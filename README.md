@@ -215,12 +215,27 @@ Both modifiers center the decoration by default and accept an alignment such
 as `alignment=RelativePoint.top_right`. A decoration can extend outside the reported bounds.
 `ZStack` sizes its composition using all of its layers.
 
-### Opacity
+### Opacity and gradient fills
 
 Use `view.opacity(0.5)` to fade text, images, fills, and strokes while keeping their
 layout. Nested opacity values multiply. Opacity is applied to each paint operation,
 so overlapping shapes in a faded stack can still show through one another in both
 SVG and PowerPoint.
+
+Set `fill=LinearGradient(...)` on `Rectangle` or `Text` to use a gradient.
+Each stop can use a color or a design token and has its own opacity. The angle
+runs clockwise from the positive x-axis, so 90 degrees runs from top to bottom.
+
+```python
+from deckkit.paint import GradientStop, LinearGradient
+from deckkit.themes import AccentColor, Color
+
+wash = LinearGradient(
+    (GradientStop(AccentColor, 0, opacity=0.6), GradientStop(Color("#FFFFFF"), 1)),
+    angle=90,
+)
+heading = Text("Results", fill=wash)
+```
 
 ### Offset and coordinate placement
 

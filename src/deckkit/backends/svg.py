@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from base64 import b64encode
 from io import BytesIO
+from math import cos, radians, sin
 from xml.etree.ElementTree import Element, SubElement, tostring
 
 from ..drawables import (
+    Bounds,
     Drawable,
     DrawableConnector,
     DrawableEllipse,
@@ -22,6 +24,7 @@ from ..drawables import (
     PathQuadratic,
 )
 from ..fonts import ResolvedFont
+from ..paint import ResolvedLinearGradient
 from ..units import Length
 from ._font_embedding import open_embeddable_font
 
@@ -72,8 +75,46 @@ def render(layout: Drawable, *, embed_fonts: bool = False) -> str:
     SubElement(root, "rect", width="100%", height="100%", fill="white")
 
     marker_count = 0
+    gradients: dict[tuple[Bounds, ResolvedLinearGradient], str] = {}
+    definitions: Element | None = None
 
-    def visit(node: Drawable, parent: Element) -> None:
+    def gradient_fill(bounds: Bounds, gradient: ResolvedLinearGradient) -> str:
+        nonlocal definitions
+        key = (bounds, gradient)
+        if key not in gradients:
+            identifier = f"deckkit-gradient-{len(gradients) + 1}"
+            gradients[key] = f"url(#{identifier})"
+            angle = radians(gradient.angle)
+            dx, dy = cos(angle), sin(angle)
+            width, height = bounds.width.points, bounds.height.points
+            half = (abs(dx) * width + abs(dy) * height) / 2
+            cx = bounds.x.points + width / 2
+            cy = bounds.y.points + height / 2
+            if definitions is None:
+                definitions = SubElement(root, "defs")
+            definition = SubElement(
+                definitions,
+                "linearGradient",
+                id=identifier,
+                gradientUnits="userSpaceOnUse",
+                x1=f"{cx - half * dx:g}",
+                y1=f"{cy - half * dy:g}",
+                x2=f"{cx + half * dx:g}",
+                y2=f"{cy + half * dy:g}",
+            )
+            for stop in gradient.stops:
+                SubElement(
+                    definition,
+                    "stop",
+                    offset=str(stop.offset),
+                    attrib={
+                        "stop-color": stop.color,
+                        "stop-opacity": str(stop.opacity),
+                    },
+                )
+        return gradients[key]
+
+    def visit(node: Drawable, parent: Element, text_fill: str | None = None) -> None:
         nonlocal marker_count
         group = SubElement(parent, "g", id=node.identity)
         opacity = node.metadata.opacity
@@ -88,7 +129,11 @@ def render(layout: Drawable, *, embed_fonts: bool = False) -> str:
                 "y": str(y),
                 "width": str(w),
                 "height": str(h),
-                "fill": node.color,
+                "fill": (
+                    gradient_fill(node.content_bounds, node.gradient)
+                    if node.gradient is not None
+                    else node.color
+                ),
             }
             if node.stroke is not None:
                 attributes.update(
@@ -220,13 +265,15 @@ def render(layout: Drawable, *, embed_fonts: bool = False) -> str:
                 text_attributes["transform"] = (
                     f"rotate({node.rotation:g} {x + w / 2:g} {y + h / 2:g})"
                 )
+            if node.gradient is not None:
+                text_fill = gradient_fill(node.content_bounds, node.gradient)
             for i, line in enumerate(m.lines):
                 SubElement(
                     group,
                     "text",
                     x=str(x),
                     y=str(y + m.ascent.points + i * m.line_height.points),
-                    fill=node.color,
+                    fill=text_fill or node.color,
                     attrib=text_attributes,
                 ).text = line
         elif isinstance(node, DrawableImage):
@@ -289,10 +336,13 @@ def render(layout: Drawable, *, embed_fonts: bool = False) -> str:
                     )
                     attributes[attribute] = f"url(#{marker_id})"
             SubElement(group, "line", attributes)
-        elif not isinstance(node, (DrawableGroup, DrawableRichText)):
+        elif isinstance(node, DrawableRichText):
+            if node.gradient is not None:
+                text_fill = gradient_fill(node.content_bounds, node.gradient)
+        elif not isinstance(node, DrawableGroup):
             raise TypeError(f"SVG cannot render {type(node).__name__}")
         for child in node.children:
-            visit(child, group)
+            visit(child, group, text_fill)
 
     visit(layout, root)
     return tostring(root, encoding="unicode")

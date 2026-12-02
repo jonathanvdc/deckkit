@@ -27,6 +27,7 @@ from ..drawables import (
     PathQuadratic,
 )
 from ..fonts import EmbeddedFont, ResolvedFont
+from ..paint import ResolvedLinearGradient
 from ..units import Length
 from ._pptx_fonts import embed_fonts
 from .pptx_animation import PptxBehaviorKind, PptxTrigger, plan_slide
@@ -39,7 +40,12 @@ def _color(value: str) -> Any:
 
 
 def _apply_font(
-    target: Any, face: ResolvedFont, size: Length, color: str, opacity: float
+    target: Any,
+    face: ResolvedFont,
+    size: Length,
+    color: str,
+    opacity: float,
+    gradient: ResolvedLinearGradient | None,
 ) -> None:
     from pptx.util import Pt
 
@@ -48,8 +54,33 @@ def _apply_font(
     target.size = Pt(size.points)
     target.bold = typeface.bold
     target.italic = typeface.italic
-    target.color.rgb = _color(color)
-    _apply_alpha(target._rPr, opacity)
+    _apply_fill(target.fill, color, opacity, gradient)
+
+
+def _apply_fill(
+    fill: Any,
+    color: str,
+    opacity: float,
+    gradient: ResolvedLinearGradient | None = None,
+) -> None:
+    if gradient is None:
+        fill.solid()
+        fill.fore_color.rgb = _color(color)
+        _apply_alpha(fill._xPr, opacity)
+        return
+    fill.gradient()
+    element = fill._xPr.get_or_change_to_gradFill()
+    element.set("rotWithShape", "1")
+    stops = _element("a:gsLst")
+    for stop in gradient.stops:
+        item = _element("a:gs", pos=round(stop.offset * 100000))
+        item.append(_element("a:srgbClr", val=stop.color[1:]))
+        _apply_alpha(item, stop.opacity * opacity)
+        stops.append(item)
+    element[:] = [
+        stops,
+        _element("a:lin", ang=round(gradient.angle * 60000) % 21600000, scaled="0"),
+    ]
 
 
 def _apply_stroke(
@@ -191,9 +222,7 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
             # DrawingML expresses this adjustment as a fraction of the shape's
             # shorter side; Deckkit's public value is an absolute length.
             shape.adjustments[0] = radius / min(w, h)
-        shape.fill.solid()
-        shape.fill.fore_color.rgb = _color(node.color)
-        _apply_alpha(shape.fill._xPr, node.fill_opacity * opacity)
+        _apply_fill(shape.fill, node.color, node.fill_opacity * opacity, node.gradient)
         shape.line.fill.background()
         if node.stroke is not None:
             _apply_stroke(
@@ -245,6 +274,7 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
                     measured_run.font_size,
                     measured_run.color,
                     opacity,
+                    node.gradient,
                 )
     elif isinstance(node, DrawableText):
         m = node.metrics
@@ -259,9 +289,23 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
             paragraph.text = line
             paragraph.space_before = paragraph.space_after = Pt(0)
             paragraph.line_spacing = Pt(m.line_height.points)
-            _apply_font(paragraph.font, node.font, node.font_size, node.color, opacity)
+            _apply_font(
+                paragraph.font,
+                node.font,
+                node.font_size,
+                node.color,
+                opacity,
+                node.gradient,
+            )
             for run in paragraph.runs:
-                _apply_font(run.font, node.font, node.font_size, node.color, opacity)
+                _apply_font(
+                    run.font,
+                    node.font,
+                    node.font_size,
+                    node.color,
+                    opacity,
+                    node.gradient,
+                )
     elif isinstance(node, DrawableImage):
         iw, ih = node.intrinsic_pixels
         if node.fit == "contain":

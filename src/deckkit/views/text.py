@@ -6,6 +6,7 @@ from ..context import Context
 from ..expanded_views import ExpandedMetadata, ExpandedText
 from ..layouts import TextLayout
 from ..measurement import StyledTextLine, StyledTextSpan, TextFlow
+from ..paint import LinearGradient
 from ..theme import Color, ColorStyle, ForegroundColor, TextStyle, Typography
 from ..tokens import DesignToken
 from .primitive_view import PrimitiveView
@@ -57,12 +58,14 @@ class TextLine:
 class Text(PrimitiveView):
     lines: tuple[TextLine, ...]
     flow: TextFlow = "wrapped"
+    fill: LinearGradient | None = None
 
     def __init__(
         self,
         content: str | TextLine,
         *lines: TextLine,
         flow: TextFlow = "wrapped",
+        fill: LinearGradient | None = None,
     ) -> None:
         if flow not in ("wrapped", "verbatim"):
             raise ValueError("Text flow must be 'wrapped' or 'verbatim'")
@@ -76,6 +79,9 @@ class Text(PrimitiveView):
             raise TypeError("Text content must be a string or TextLine")
         object.__setattr__(self, "lines", structured)
         object.__setattr__(self, "flow", flow)
+        if fill is not None and not isinstance(fill, LinearGradient):
+            raise TypeError("Text fill must be a LinearGradient")
+        object.__setattr__(self, "fill", fill)
 
     @property
     def text(self) -> str:
@@ -130,4 +136,5 @@ class Text(PrimitiveView):
             TextLayout(resolved_lines, self.flow),
             self.flow,
             resolved_lines,
+            self.fill.resolve(context.environment) if self.fill is not None else None,
         )

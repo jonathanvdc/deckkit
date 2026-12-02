@@ -25,6 +25,7 @@ from .geometry import Point
 from .identity import KeyScope, ViewIdentity
 from .layout import Layout, LayoutPlan
 from .measurement import MeasuredRichText, MeasuredText, StyledTextLine, TextFlow
+from .paint import ResolvedLinearGradient
 from .units import Length
 from .views.view import Modifier
 
@@ -182,6 +183,9 @@ class ExpandedComponent(ExpandedContainer):
 class ExpandedText(ExpandedPrimitive):
     flow: TextFlow = tracked_field()
     styled_lines: tuple[StyledTextLine, ...] = tracked_field()
+    gradient: ResolvedLinearGradient | None = field(
+        default=None, metadata={"tracked": True}
+    )
 
     @property
     def text(self) -> str:
@@ -236,6 +240,7 @@ class ExpandedText(ExpandedPrimitive):
                 first.requested_font,
                 first.font_size,
                 metrics,
+                gradient=self.gradient,
             )
 
         drawables: list[Drawable] = []
@@ -306,6 +311,7 @@ class ExpandedText(ExpandedPrimitive):
             content_bounds,
             measured_text,
             tuple(drawables),
+            self.gradient,
         )
 
 
@@ -323,6 +329,9 @@ class ExpandedRectangle(ExpandedPrimitive):
     )
     line_join: Literal["miter", "round", "bevel"] = field(
         default="miter", metadata={"tracked": True}
+    )
+    gradient: ResolvedLinearGradient | None = field(
+        default=None, metadata={"tracked": True}
     )
 
     def make_drawable(
@@ -354,6 +363,7 @@ class ExpandedRectangle(ExpandedPrimitive):
             self.stroke_opacity,
             self.line_cap,
             self.line_join,
+            self.gradient,
         )
 
 

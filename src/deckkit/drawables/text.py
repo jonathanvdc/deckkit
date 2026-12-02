@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from ..fonts import Font, ResolvedFont
 from ..measurement import MeasuredText
+from ..paint import ResolvedLinearGradient
 from ..units import Length
 from .bounds import Bounds
 from .drawable import Drawable
@@ -19,3 +20,4 @@ class DrawableText(Drawable):
     font_size: Length
     metrics: MeasuredText
     rotation: float = 0.0
+    gradient: ResolvedLinearGradient | None = None

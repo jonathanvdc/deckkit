@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from ..paint import ResolvedLinearGradient
 from ..units import Length, pt
 from .bounds import Bounds
 from .drawable import Drawable
@@ -20,3 +21,4 @@ class DrawableRectangle(Drawable):
     stroke_opacity: float = 1.0
     line_cap: Literal["butt", "round", "square"] = "butt"
     line_join: Literal["miter", "round", "bevel"] = "miter"
+    gradient: ResolvedLinearGradient | None = None
