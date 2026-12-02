@@ -13,6 +13,7 @@ from ...tokens import DesignToken, TokenResolver
 from ...units import Length, pt, require_length
 from ..ellipse import Ellipse
 from ..hstack import HStack
+from ..modifier_views import EdgeInsets
 from ..rectangle import Rectangle
 from ..text import Text, TextLine, TextSpan
 from ..view import View
@@ -118,6 +119,7 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
         dot_spacing: Length = pt(5)
         corner_radius: Length = pt(9)
         stroke: Stroke | None = None
+        header_top_padding: Length = pt(12)
 
         def __post_init__(self) -> None:
             if self.chrome not in ("dots", "title", "none"):
@@ -126,6 +128,7 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
                 self.padding,
                 self.entry_spacing,
                 self.header_spacing,
+                self.header_top_padding,
                 self.dot_size,
                 self.dot_spacing,
                 self.corner_radius,
@@ -142,6 +145,7 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
             padding=spacing * 4,
             entry_spacing=spacing,
             header_spacing=spacing * 2.5,
+            header_top_padding=spacing * 3,
         )
 
     style_token = DesignToken[Style](
@@ -238,7 +242,14 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
         panel: View = VStack(header, transcript, spacing=style.header_spacing).font(
             style.typography
         )
-        panel = panel.padding(style.padding)
+        panel = panel.padding(
+            EdgeInsets(
+                top=style.header_top_padding if header is not None else style.padding,
+                leading=style.padding,
+                bottom=style.padding,
+                trailing=style.padding,
+            )
+        )
         if self.width is not None:
             panel = panel.frame(width=self.width, alignment=RelativePoint.top_left)
         return panel.background(
