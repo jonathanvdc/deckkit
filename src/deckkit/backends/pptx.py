@@ -572,6 +572,7 @@ def _append_timing(
 
     node_id = 3
     active_version = {identity: 0 for identity, version in shape_ids if version == 0}
+    effect_counts: dict[int, int] = {}
     for build_index, (source, lowered) in enumerate(
         zip(compiled_slide.animation.builds, plan.builds), start=1
     ):
@@ -640,6 +641,8 @@ def _append_timing(
                 targets.append((behavior.kind, current))
             for target_kind, version in targets:
                 shape_id = shape_ids[(effect.identity, version)]
+                group_id = effect_counts.get(shape_id, 0)
+                effect_counts[shape_id] = group_id + 1
                 dx = dy = 0.0
                 if behavior.before is not None and behavior.after is not None:
                     width = compiled_slide.initial.drawable.bounds.width.points
@@ -650,7 +653,7 @@ def _append_timing(
                 effect_attributes: dict[str, object] = {
                     "id": node_id,
                     "fill": "hold",
-                    "grpId": 0,
+                    "grpId": group_id,
                     "nodeType": (
                         (
                             "clickEffect"
@@ -702,9 +705,16 @@ def _append_timing(
         navigation.append(condition)
         sequence_node.append(navigation)
     power_point_builds = _element("p:bldLst")
-    for shape_id in sorted(set(shape_ids.values())):
-        power_point_builds.append(_element("p:bldP", spid=shape_id, grpId=0))
-    timing.append(power_point_builds)
+    # Paragraph builds target shapes with text. Other shapes animate through
+    # their timing targets without an entry in the paragraph build list.
+    for shape in slide.shapes:
+        if shape.has_text_frame and shape.text:
+            for group_id in range(effect_counts.get(shape.shape_id, 0)):
+                power_point_builds.append(
+                    _element("p:bldP", spid=shape.shape_id, grpId=group_id)
+                )
+    if len(power_point_builds):
+        timing.append(power_point_builds)
     slide._element.append(timing)
 
 

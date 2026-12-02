@@ -155,6 +155,45 @@ def test_pptx_sequence_contains_union_shapes_and_native_timing(compiler, tmp_pat
     assert "<p:bldLst><p:bldP" in slide
 
 
+def test_pptx_enter_and_exit_get_distinct_groups(compiler, tmp_path):
+    from pptx import Presentation
+
+    from deckkit.backends import pptx
+
+    @dataclass(frozen=True)
+    class EnterThenExit(Slide):
+        def timeline(self):
+            return SlideTimeline.advance_through(
+                State(show=False), State(show=True), State(show=False)
+            )
+
+        def body(self, context):
+            return VStack(
+                Text("Static"),
+                Text("Transient") if context.state["show"] else None,
+                Rectangle().frame(width=pt(10), height=pt(10))
+                if context.state["show"]
+                else None,
+            )
+
+    output = tmp_path / "enter-then-exit.pptx"
+    pptx.render(CompiledDeck((compiler.compile_slide(EnterThenExit()),)), output)
+    slide = Presentation(output).slides[0]
+    static, text, rectangle = slide.shapes
+    for shape in (text, rectangle):
+        groups = slide.element.xpath(
+            f'.//p:cTn[@grpId][.//p:spTgt[@spid="{shape.shape_id}"]]'
+        )
+        assert [group.get("grpId") for group in groups] == ["0", "1"]
+        assert [group.get("presetClass") for group in groups] == ["entr", "exit"]
+    builds = slide.element.xpath(".//p:bldLst/p:bldP")
+    assert [(build.get("spid"), build.get("grpId")) for build in builds] == [
+        (str(text.shape_id), "0"),
+        (str(text.shape_id), "1"),
+    ]
+    assert static.text == "Static"
+
+
 def test_pptx_discrete_resize_replaces_shape(compiler, tmp_path):
     from deckkit.backends import pptx
 
