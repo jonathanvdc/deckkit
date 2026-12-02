@@ -67,9 +67,11 @@ was rendered by DeckKit's SVG backend using the Helvetica font path.
 ## Run the showcase
 
 The [showcase](examples/showcase.py) is a deck about DeckKit, made with
-DeckKit. It follows an illustrative benchmark from Python composition through
-layout, a click-through build, and two theme treatments. Run it from the
-checkout and open `output/deckkit.pptx` in PowerPoint to play the build.
+DeckKit. It follows an illustrative benchmark through composition, charting,
+layout, a click-through build, and two theme treatments. Code excerpts show
+how to reproduce each effect and how to export the result to PowerPoint or
+SVG. Run it from the checkout and open `output/deckkit.pptx` in PowerPoint to
+play the build.
 
 ```sh
 python -m examples.render

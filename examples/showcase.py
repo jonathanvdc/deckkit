@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from textwrap import dedent
+
 from deckkit import Deck
 from deckkit.animation import SlideTimeline, Transition
 from deckkit.annotations import Anchor, Annotated, Label
@@ -294,6 +297,212 @@ class Composition(Slide):
         )
 
 
+@dataclass(frozen=True)
+class Walkthrough(Slide):
+    """A short code excerpt paired with the choices behind the effect."""
+
+    title: str
+    subtitle: str
+    source: str
+    focus: tuple[str, ...]
+    notes: tuple[tuple[str, str], ...]
+
+    def body(self, context: Context) -> View:
+        lines = [
+            CodeLine(
+                CodeSpan(
+                    line,
+                    foreground_style=(
+                        _MINT if line.lstrip().startswith(self.focus) else _CODE_INK
+                    ),
+                )
+            )
+            for line in dedent(self.source).strip().splitlines()
+        ]
+        code = Code(lines[0], *lines[1:]).with_token(
+            CodeTextStyle,
+            CodeTextStyle.set(
+                Typography(context.environment[CodeFont], pt(16), line_height=pt(21))
+            ),
+        )
+        display = context.environment[_DISPLAY_FACE]
+        body_font = context.environment[BaseFont]
+        notes = VStack(
+            *(
+                VStack(
+                    Text(heading).font(Typography(display, pt(20))),
+                    Text(description)
+                    .font(Typography(body_font, pt(18), line_height=pt(24)))
+                    .foreground_style(MutedColor),
+                    spacing=pt(6),
+                )
+                for heading, description in self.notes
+            ),
+            spacing=pt(26),
+        ).frame(width=pt(254), alignment=RelativePoint.top_left)
+        return _stage(
+            _heading(self.title, self.subtitle),
+            _at(_box(568, 332, _DARK), 54, 153),
+            _at(code, 75, 171),
+            _at(_box(28, 2, _MINT), 652, 158),
+            _at(notes, 652, 176),
+            _folio(),
+        )
+
+
+_CHART_CODE = Walkthrough(
+    "Turn rows into bars",
+    "This chart uses a pair of values from each row.",
+    """
+    rows = (
+        ("Parse", 38), ("Lower", 72),
+        ("Optimize", 118), ("Emit", 54),
+    )
+    accents = {"Lower": AccentColor}
+    neutral = SurfaceColor
+    def timing_chart():
+        return Chart(BarMark(
+            rows,
+            x=value("Pass", lambda row: row[0]),
+            y=value("Time", lambda row: row[1]),
+            fill=lambda row: accents.get(row[0], neutral),
+            label=lambda row: f"{row[1]} ms",
+        ), x_axis=Axis(grid=False), y_axis=None)
+    """,
+    ("x=value", "y=value", "fill=", "label="),
+    (
+        ("Map the data", "Strings place bars by category. Numbers set their heights."),
+        (
+            "Highlight the focus",
+            "The Lower bar uses the accent. Value labels make a vertical axis optional.",
+        ),
+    ),
+)
+
+_LAYOUT_CODE = Walkthrough(
+    "Let the stack place the chart",
+    "Keep the width fixed and let the metric label take the height it needs.",
+    """
+    metric = Metric(Text("−26%"), Text(label))
+    metric = metric.frame(
+        width=pt(320), alignment=RelativePoint.top_left
+    )
+    chart = timing_chart().key("chart").frame(
+        width=pt(320), height=pt(120)
+    )
+    body = VStack(metric, chart, spacing=pt(24))
+
+    marker = Rectangle(fill=AccentColor)
+    marker = marker.frame(width=pt(12), height=pt(2))
+    view = Annotated(body, Label(
+        Anchor("chart", RelativePoint.top_right), marker
+    ))
+    """,
+    ("body = VStack", 'Anchor("chart"'),
+    (
+        (
+            "Change the label",
+            "Try a short label and then a longer one. The stack moves the chart as needed.",
+        ),
+        (
+            "Attach a marker",
+            "The anchor follows the keyed chart when its position changes.",
+        ),
+    ),
+)
+
+_BUILD_CODE = Walkthrough(
+    "Reveal a chart on click",
+    "The chart keeps its place in the layout before it appears.",
+    """
+    class Reveal(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            chart = (
+                timing_chart().key("breakdown")
+                .hidden(when=context.state["step"] == 0)
+                .transition(Transition.fade(0.35))
+                .frame(width=pt(320), height=pt(120))
+            )
+            metric = Metric(Text("−26%"), Text("Time"))
+            return VStack(metric, chart, spacing=pt(24))
+    """,
+    ("return SlideTimeline", ".hidden(", ".transition("),
+    (
+        (
+            "Declare two states",
+            "The slide opens at step 0. The first click advances it to step 1.",
+        ),
+        (
+            "Preserve the layout",
+            "The key identifies the chart in both states. Hidden content keeps its measured space.",
+        ),
+    ),
+)
+
+_THEME_CODE = Walkthrough(
+    "Restyle one copy of a view",
+    "Scope the alternate theme to the comparison on the right.",
+    """
+    report = VStack(
+        Metric(Text("−26%"), Text("Compile time")),
+        timing_chart().frame(
+            width=pt(320), height=pt(120)
+        ),
+        spacing=pt(24),
+    )
+    editorial = EditorialTheme().token_overrides()
+    comparison = HStack(
+        report,
+        report.with_tokens(editorial),
+        spacing=pt(24),
+    )
+    """,
+    ("editorial =", "report.with_tokens"),
+    (
+        (
+            "Start with Clarity",
+            "Use ClarityTheme() as the deck theme. The left copy inherits it.",
+        ),
+        (
+            "Override a subtree",
+            "The right copy uses Editorial’s tokens. Both copies use the same views and data.",
+        ),
+    ),
+)
+
+_EXPORT_CODE = Walkthrough(
+    "Choose a file and a build state",
+    "Export the whole deck to PowerPoint or one step to SVG.",
+    """
+    from pathlib import Path
+    from deckkit.backends import svg
+
+    deck = Deck([Reveal()], theme=ClarityTheme())
+    deck.write_pptx("benchmark.pptx")
+
+    reveal = deck.compile().slides[0]
+    markup = svg.render(reveal.states[1].drawable)
+    Path("benchmark.svg").write_text(
+        markup, encoding="utf-8"
+    )
+    """,
+    ("deck.write_pptx", "markup = svg.render"),
+    (
+        (
+            "Play the build",
+            "The PowerPoint file contains both states and the click timing.",
+        ),
+        (
+            "Preview the result",
+            "State 0 is the opening. State 1 shows the revealed chart.",
+        ),
+    ),
+)
+
+
 class Layout(Slide):
     def body(self, context: Context) -> View:
         return Annotated(
@@ -503,7 +712,19 @@ class Export(Slide):
 
 def showcase_deck() -> Deck:
     return Deck(
-        [Cover(), Composition(), Layout(), Build(), Themes(), Export()],
+        [
+            Cover(),
+            Composition(),
+            _CHART_CODE,
+            Layout(),
+            _LAYOUT_CODE,
+            Build(),
+            _BUILD_CODE,
+            Themes(),
+            _THEME_CODE,
+            _EXPORT_CODE,
+            Export(),
+        ],
         theme=ClarityTheme(),
         width=pt(_WIDTH),
         height=pt(_HEIGHT),
