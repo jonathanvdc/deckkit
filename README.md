@@ -612,6 +612,17 @@ surface = dark.mix(light, 0.9)
 assert surface.to_hex().startswith("#")
 ```
 
+`Card`, `Pill`, and `PipelineStage` accept an optional `Stroke` in their style
+tokens. Set it in a theme or for a single component. The stroke follows the
+surface's shape and keeps the component's measured size.
+
+```python
+from deckkit.canvas import Stroke
+from deckkit.themes import AccentColor
+
+outlined = Card(Text("Review")).style(stroke=Stroke(AccentColor, width=pt(2)))
+```
+
 The bundled `ClarityTheme` supplies the blue/teal palette and Aptos-based defaults.
 Its semantic renderer registry remains the structural escape hatch: decorated methods
 can replace a component's canonical composition when token and component-style

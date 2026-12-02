@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ...canvas import Stroke
 from ...context import Context
 from ...theme import Color, PrimaryColor, SpacingUnit, SurfaceColor
 from ...tokens import DesignToken, TokenResolver
@@ -27,6 +28,7 @@ class PipelineStage(StyledSemanticView["PipelineStage.Style"]):
         background: Color
         foreground: Color
         padding: Length
+        stroke: Stroke | None = None
 
     @staticmethod
     def _default_style(values: TokenResolver) -> Style:
@@ -52,6 +54,6 @@ class PipelineStage(StyledSemanticView["PipelineStage.Style"]):
         """Place the padded label over a themed surface rectangle."""
         style = context.environment[self.style_token]
         return ZStack(
-            Rectangle().foreground_style(style.background),
+            Rectangle(fill=style.background, stroke=style.stroke),
             self.label.foreground_style(style.foreground).padding(style.padding),
         )

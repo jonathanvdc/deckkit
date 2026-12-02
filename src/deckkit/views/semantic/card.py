@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ...canvas import Stroke
 from ...context import Context
 from ...geometry import RelativePoint
 from ...theme import (
@@ -33,6 +34,7 @@ class Card(StyledSemanticView["Card.Style"]):
         padding: Length
         corner_radius: Length
         alignment: RelativePoint = RelativePoint.top_left
+        stroke: Stroke | None = None
 
     @staticmethod
     def _default_style(values: TokenResolver) -> Style:
@@ -56,8 +58,10 @@ class Card(StyledSemanticView["Card.Style"]):
     def body(self, context: Context) -> View:
         style = context.environment[self.style_token]
         return ZStack(
-            Rectangle(corner_radius=style.corner_radius).foreground_style(
-                style.background
+            Rectangle(
+                corner_radius=style.corner_radius,
+                fill=style.background,
+                stroke=style.stroke,
             ),
             self.content.foreground_style(style.foreground)
             .frame(max_width=unbounded, alignment=style.alignment)
