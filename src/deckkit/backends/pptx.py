@@ -153,6 +153,7 @@ def _replace_freeform_path(shape: Any, node: DrawablePath) -> None:
 def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
     from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
     from pptx.enum.text import MSO_AUTO_SIZE
+    from pptx.oxml.ns import qn
     from pptx.oxml.xmlchemy import OxmlElement
     from pptx.util import Pt
 
@@ -346,6 +347,13 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
         return None
     else:
         raise TypeError(f"PPTX cannot render {type(node).__name__}")
+    # Generated geometry takes its appearance from the scene, including the
+    # absence of effects. The default shape style can add a theme shadow.
+    style = shape.element.find(qn("p:style"))
+    if style is not None:
+        effect = style.find(qn("a:effectRef"))
+        if effect is not None:
+            effect.set("idx", "0")
     shape.name = name or node.identity
     return shape
 

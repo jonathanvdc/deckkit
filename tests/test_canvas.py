@@ -470,3 +470,4 @@ def test_canvas_exports_native_powerpoint_shapes(compiler, tmp_path):
     with ZipFile(output) as archive:
         slide_xml = archive.read("ppt/slides/slide1.xml")
     assert b"custDash" in slide_xml
+    assert slide_xml.count(b'<a:effectRef idx="0"') == 4
