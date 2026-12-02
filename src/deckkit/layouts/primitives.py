@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from ..canvas import CanvasContext, CanvasRenderer, CanvasSize, scene_from
 from ..context import Environment
-from ..layout import LayoutChild, LayoutContext, LayoutPlan, ProposedSize
+from ..layout import LayoutChild, LayoutContext, LayoutPlan, ProposedSize, StackAxis
 from ..measurement import StyledTextLine, TextFlow, layout_styled_text
 from ..units import Length, pt
 from ._content import content
@@ -66,6 +66,38 @@ class DrawingLayout:
         return content(
             width,
             height,
+            canvas_context=CanvasContext(
+                self.environment, context.measurer, context.font_resolver
+            ),
+        )
+
+
+@dataclass(frozen=True)
+class DividerLayout:
+    environment: Environment
+    thickness: Length
+    orientation: StackAxis | None
+
+    def measure(
+        self,
+        proposal: ProposedSize,
+        children: Sequence[LayoutChild],
+        context: LayoutContext,
+    ) -> LayoutPlan:
+        orientation = self.orientation
+        if orientation is None:
+            orientation = (
+                "vertical" if proposal.stack_axis == "horizontal" else "horizontal"
+            )
+        width, height = (
+            (proposal.width or pt(0), self.thickness)
+            if orientation == "horizontal"
+            else (self.thickness, proposal.height or pt(0))
+        )
+        return content(
+            width,
+            height,
+            orientation=orientation,
             canvas_context=CanvasContext(
                 self.environment, context.measurer, context.font_resolver
             ),

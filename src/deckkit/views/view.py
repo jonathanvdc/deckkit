@@ -85,6 +85,11 @@ class View:
     def _layout_flex_minimum(self) -> tuple[Length, Length] | None:
         return None
 
+    @property
+    def _layout_stretches_cross_axis(self) -> bool:
+        """Request a stack's resolved cross size independently of the main size."""
+        return False
+
     def padding(
         self, amount: Length | EdgeInsets = pt(16), *, edges: EdgeSet | None = None
     ) -> View:

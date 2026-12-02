@@ -8,11 +8,18 @@ from ..canvas import Stroke
 from ..canvas.elements import Ellipse as CanvasEllipse
 from ..canvas.elements import Line as CanvasLine
 from ..canvas.path import Path as CanvasPath
-from ..context import Context
+from ..context import Context, Environment
 from ..expanded_views import ExpandedDrawing, ExpandedMetadata
 from ..layouts.primitives import DrawingLayout
 from ..theme import Color, ColorStyle
 from ..units import pt
+
+
+def resolve_stroke(paint: Stroke, environment: Environment) -> Stroke:
+    style = paint.style
+    return (
+        paint if isinstance(style, Color) else replace(paint, style=environment[style])
+    )
 
 
 def expand_drawing(
@@ -25,16 +32,15 @@ def expand_drawing(
     def color(style: ColorStyle) -> Color:
         return style if isinstance(style, Color) else environment[style]
 
-    def stroke(paint: Stroke) -> Stroke:
-        return replace(paint, style=color(paint.style))
-
     if isinstance(element, CanvasLine):
-        element = replace(element, stroke=stroke(element.stroke))
+        element = replace(element, stroke=resolve_stroke(element.stroke, environment))
     else:
         element = replace(
             element,
             fill=color(element.fill) if element.fill is not None else None,
-            stroke=stroke(element.stroke) if element.stroke is not None else None,
+            stroke=resolve_stroke(element.stroke, environment)
+            if element.stroke is not None
+            else None,
         )
 
     if isinstance(element, CanvasEllipse):

@@ -72,6 +72,7 @@ def expand_view(
             value._layout_flex,
             hidden=mods.get("hidden", False),
             flex_minimum=value._layout_flex_minimum,
+            stretches_cross_axis=value._layout_stretches_cross_axis,
             opacity=prod(m[1] for m in value._modifiers if m[0] == "opacity"),
         )
         expanded: ExpandedView

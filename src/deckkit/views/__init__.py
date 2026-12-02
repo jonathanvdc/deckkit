@@ -7,6 +7,7 @@ from ..context import (
 )
 from .canvas import Canvas
 from .code import Code, CodeHighlighter, CodeLine, CodeSpan
+from .divider import Divider
 from .ellipse import Ellipse
 from .hstack import HStack
 from .image import Image
@@ -26,6 +27,7 @@ from .zstack import ZStack
 __all__ = [
     "Canvas",
     "Context",
+    "Divider",
     "Edge",
     "EdgeInsets",
     "EdgeSet",

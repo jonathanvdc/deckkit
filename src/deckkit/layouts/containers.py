@@ -82,13 +82,16 @@ class StackLayout:
         def cross(plan: LayoutPlan) -> Length:
             return plan.height if horizontal else plan.width
 
-        def request(value: Length | None) -> ProposedSize:
+        def request(value: Length | None, cross_size: Length | None) -> ProposedSize:
             return (
-                ProposedSize(value, cross_proposal, self.axis)
+                ProposedSize(value, cross_size, self.axis)
                 if horizontal
-                else ProposedSize(cross_proposal, value, self.axis)
+                else ProposedSize(cross_size, value, self.axis)
             )
 
+        stretching = tuple(
+            getattr(child, "stretches_cross_axis", False) for child in children
+        )
         plans: dict[int, LayoutPlan] = {}
         used = self.spacing * max(0, len(children) - 1)
         flexible = []
@@ -96,7 +99,9 @@ class StackLayout:
             if child.flex:
                 flexible.append(i)
             else:
-                plans[i] = child.measure(request(None))
+                plans[i] = child.measure(
+                    request(None, None if stretching[i] else cross_proposal)
+                )
                 used += main(plans[i])
         shares = (
             _flex_shares(children, flexible, max(pt(0), available - used), self.axis)
@@ -104,8 +109,15 @@ class StackLayout:
             else {}
         )
         for i in flexible:
-            plans[i] = children[i].measure(request(shares.get(i)))
+            plans[i] = children[i].measure(
+                request(shares.get(i), None if stretching[i] else cross_proposal)
+            )
         other = max((cross(plan) for plan in plans.values()), default=pt(0))
+        # Stretching children establish their minimum before receiving the
+        # resolved cross size. Preserve their original main-axis proposals.
+        for i, stretches in enumerate(stretching):
+            if stretches:
+                plans[i] = children[i].measure(request(shares.get(i), other))
         cursor = pt(0)
         placements = []
         for i, child in enumerate(children):

@@ -8,7 +8,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 from .animation import Animation, Transition
-from .canvas import CanvasContext, CanvasRenderer, CanvasScene
+from .canvas import CanvasContext, CanvasRenderer, CanvasScene, Stroke
 from .canvas.clipping import clip_drawable
 from .canvas.elements import Ellipse as CanvasEllipse
 from .canvas.elements import Line as CanvasLine
@@ -26,7 +26,7 @@ from .drawables import (
 )
 from .geometry import Point
 from .identity import KeyScope, ViewIdentity
-from .layout import Layout, LayoutPlan
+from .layout import Layout, LayoutPlan, StackAxis
 from .measurement import MeasuredRichText, MeasuredText, StyledTextLine, TextFlow
 from .paint import ResolvedLinearGradient
 from .units import Length
@@ -53,6 +53,7 @@ class ExpandedMetadata:
     hidden: bool = field(default=False, metadata={"tracked": True})
     flex_minimum: tuple[Length, Length] | None = None
     opacity: float = field(default=1.0, metadata={"tracked": True})
+    stretches_cross_axis: bool = False
 
 
 @dataclass(frozen=True)
@@ -404,6 +405,34 @@ class ExpandedDrawing(ExpandedPrimitive):
         return replace(
             element.make_drawable(self.identity, origin, context, metadata),
             bounds=bounds,
+        )
+
+
+@dataclass(frozen=True)
+class ExpandedDivider(ExpandedPrimitive):
+    stroke: Stroke = tracked_field()
+    orientation: StackAxis | None = tracked_field()
+
+    def make_drawable(
+        self,
+        plan: LayoutPlan,
+        bounds: Bounds,
+        content_bounds: Bounds,
+        metadata: DrawableMetadata,
+        children: tuple[Drawable, ...],
+    ) -> Drawable:
+        context = plan.properties["canvas_context"]
+        assert isinstance(context, CanvasContext)
+        half = self.stroke.width / 2
+        zero = Length(0)
+        if plan.properties["orientation"] == "horizontal":
+            start, end = Point(zero, half), Point(content_bounds.width, half)
+        else:
+            start, end = Point(half, zero), Point(half, content_bounds.height)
+        line = CanvasLine(start, end, self.stroke)
+        origin = Point(content_bounds.x, content_bounds.y)
+        return replace(
+            line.make_drawable(self.identity, origin, context, metadata), bounds=bounds
         )
 
 

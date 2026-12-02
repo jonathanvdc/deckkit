@@ -201,6 +201,21 @@ from deckkit.views import HStack, Spacer, Text
 row = HStack(Text("Status"), Spacer(), Text("Ready"))
 ```
 
+Use `Divider()` to separate items without enlarging the stack along the
+divider's length. In an `HStack` it draws vertically to match the row height,
+and in a `VStack` it draws horizontally to match the column width. It takes up
+only its stroke width along the stacking axis. Outside a stack it defaults to
+horizontal and uses the offered width. Set `orientation="vertical"` to override
+the direction, and pass a `Stroke` to customize the rule.
+
+```python
+from deckkit.canvas import Stroke
+from deckkit.units import pt
+from deckkit.views import Divider, HStack, Text
+
+row = HStack(Text("Status"), Divider(Stroke(dash=(pt(3), pt(2)))), Text("Ready"))
+```
+
 ### Backgrounds and overlays
 
 Use `.background(view)` or `.overlay(view)` when a decoration should follow

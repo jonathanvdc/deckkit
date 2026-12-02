@@ -146,6 +146,7 @@ class _Child:
         self.view_identity = node.view_identity
         self.flex = node.metadata.flex
         self.flex_minimum = node.metadata.flex_minimum
+        self.stretches_cross_axis = node.metadata.stretches_cross_axis
         self.children = tuple(_Child(child, context) for child in node.children)
         self._cache: dict[ProposedSize, LayoutPlan] = {}
 

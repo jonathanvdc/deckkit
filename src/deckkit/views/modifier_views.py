@@ -33,6 +33,11 @@ class _ContentModifier(LayoutView):
         child = self.children[0]
         return None if child is None else child._layout_flex_minimum
 
+    @property
+    def _layout_stretches_cross_axis(self) -> bool:
+        child = self.children[0]
+        return child is not None and child._layout_stretches_cross_axis
+
 
 @dataclass(frozen=True, init=False)
 class Layered(_ContentModifier):
