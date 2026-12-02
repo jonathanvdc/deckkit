@@ -25,12 +25,62 @@ from deckkit.views import (
     HStack,
     LayoutView,
     Rectangle,
+    Spacer,
     State,
     Text,
     VStack,
     View,
     unbounded,
 )
+
+
+def test_spacers_reserve_fixed_lengths_and_share_space_after_minimums(compiler):
+    view = HStack(
+        Rectangle().frame(width=pt(100), height=pt(20)),
+        Spacer(pt(24)),
+        Spacer(min_length=pt(530)).padding(pt(5), edges=EdgeSet.horizontal),
+        Spacer(),
+        Rectangle().frame(width=pt(100), height=pt(20)),
+        spacing=pt(0),
+    )
+    stack = compiler.compile_view(view).drawable.children[0]
+    assert [node.bounds.width for node in stack.children] == [
+        pt(100),
+        pt(24),
+        pt(540),
+        pt(196),
+        pt(100),
+    ]
+    assert stack.bounds.height == pt(20)
+    assert all(
+        not node.children
+        for node in (
+            stack.children[1],
+            stack.children[2].children[0],
+            stack.children[3],
+        )
+    )
+    assert svg.render(stack).count("<rect") == 3  # Canvas and two visible rectangles.
+
+
+def test_spacer_expands_on_the_vertical_axis_and_uses_its_minimum_intrinsically(
+    compiler,
+):
+    view = VStack(Spacer(min_length=pt(30)), Text("Footer"), spacing=pt(0))
+    stack = compiler.compile_view(view).drawable.children[0]
+    spacer, footer = stack.children
+    assert spacer.bounds.width == pt(0)
+    assert footer.bounds.y + footer.bounds.height == pt(540)
+    intrinsic = compiler.compile_view(HStack(view)).drawable.children[0]
+    # HStack offers the available vertical dimension to its child.
+    assert intrinsic.bounds.height == pt(540)
+    nested = compiler.compile_view(VStack(HStack(Spacer(min_length=pt(30))))).drawable
+    assert nested.children[0].bounds.width == pt(960)
+    context = Context(State(), compiler.environment)
+    plan = compiler.layout_engine.measure(
+        expand_view(view, context), ProposedSize(None, None)
+    )
+    assert plan.children[0].bounds.height == pt(30)
 
 
 @pytest.mark.parametrize(

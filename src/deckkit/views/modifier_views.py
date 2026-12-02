@@ -28,6 +28,11 @@ class _ContentModifier(LayoutView):
         child = self.children[0]
         return super()._layout_flex or (0.0 if child is None else child._layout_flex)
 
+    @property
+    def _layout_flex_minimum(self) -> tuple[Length, Length] | None:
+        child = self.children[0]
+        return None if child is None else child._layout_flex_minimum
+
 
 @dataclass(frozen=True, init=False)
 class Layered(_ContentModifier):
@@ -155,6 +160,19 @@ class Frame(_ContentModifier):
         object.__setattr__(self, "spec", spec)
         super().__init__(content)
 
+    @property
+    def _layout_flex_minimum(self) -> tuple[Length, Length] | None:
+        from ..layouts.modifiers import _clamp
+
+        base = super()._layout_flex_minimum
+        if base is None:
+            return None
+        s = self.spec
+        return (
+            s.width or _clamp(base[0], s.min_width, s.max_width),
+            s.height or _clamp(base[1], s.min_height, s.max_height),
+        )
+
     def resolve_layout(self, lookup: object) -> Layout:
         from ..layouts import FrameLayout
 
@@ -175,6 +193,16 @@ class Padding(_ContentModifier):
         object.__setattr__(self, "amount", amount)
         object.__setattr__(self, "edges", edges)
         super().__init__(content)
+
+    @property
+    def _layout_flex_minimum(self) -> tuple[Length, Length] | None:
+        base = super()._layout_flex_minimum
+        if base is None:
+            return None
+        return (
+            base[0] + self.amount * len(self.edges.values & EdgeSet.horizontal.values),
+            base[1] + self.amount * len(self.edges.values & EdgeSet.vertical.values),
+        )
 
     def resolve_layout(self, lookup: object) -> Layout:
         from ..layouts import PaddingLayout

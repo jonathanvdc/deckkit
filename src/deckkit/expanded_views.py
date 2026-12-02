@@ -47,6 +47,7 @@ class ExpandedMetadata:
     animation_boundary: bool = tracked_field()
     flex: float = 0.0
     hidden: bool = field(default=False, metadata={"tracked": True})
+    flex_minimum: tuple[Length, Length] | None = None
 
 
 @dataclass(frozen=True)

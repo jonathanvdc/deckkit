@@ -49,6 +49,31 @@ class ShapeLayout:
 
 
 @dataclass(frozen=True)
+class SpacerLayout:
+    length: Length | None
+    minimum: Length
+
+    def measure(
+        self,
+        proposal: ProposedSize,
+        children: Sequence[LayoutChild],
+        context: LayoutContext,
+    ) -> LayoutPlan:
+        def extent(value: Length | None) -> Length:
+            return (
+                self.length
+                if self.length is not None
+                else max(self.minimum, value or pt(0))
+            )
+
+        width = pt(0) if proposal.stack_axis == "vertical" else extent(proposal.width)
+        height = (
+            pt(0) if proposal.stack_axis == "horizontal" else extent(proposal.height)
+        )
+        return content(width, height)
+
+
+@dataclass(frozen=True)
 class CanvasLayout:
     renderer: CanvasRenderer
     environment: Environment

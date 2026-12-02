@@ -62,6 +62,7 @@ class PaddingLayout:
             ProposedSize(
                 _subtract(proposal.width, horizontal),
                 _subtract(proposal.height, vertical),
+                proposal.stack_axis,
             )
         )
         return LayoutPlan(
@@ -131,6 +132,7 @@ class FrameLayout:
             _child_dimension(
                 proposal.height, s.height, s.min_height, s.ideal_height, s.max_height
             ),
+            proposal.stack_axis,
         )
         plan = child.measure(child_proposal)
         width = _frame_dimension(

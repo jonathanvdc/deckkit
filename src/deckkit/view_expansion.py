@@ -70,6 +70,7 @@ def expand_view(
             boundary,
             value._layout_flex,
             hidden=mods.get("hidden", False),
+            flex_minimum=value._layout_flex_minimum,
         )
         expanded: ExpandedView
         if isinstance(value, PrimitiveView):

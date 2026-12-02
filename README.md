@@ -176,12 +176,23 @@ frame and padding return wrapper views, their result type is `View`, and reversi
 their order changes which wrapper is outermost. Like SwiftUI, a frame does not clip
 or reject an oversized child; it aligns that child relative to the reported frame.
 
-### Stack alignment
+### Stack alignment and spacing
 
 `HStack` aligns children vertically using `"top"` (the default), `"center"`, or
 `"bottom"`. `VStack` aligns children horizontally using `"leading"` (the default),
 `"center"`, or `"trailing"`. For example, `HStack(figure, caption, alignment="bottom")`
 lines up the bottom edges of views of different heights.
+
+Use `Spacer()` to distribute spare space along a stack's main axis. A spacer
+with `min_length=pt(12)` keeps at least 12 points on that axis, while `Spacer(pt(12))`
+reserves exactly 12 points. Outside a horizontal or vertical stack a spacer
+uses both axes. Spacers participate in the stack's usual spacing between children.
+
+```python
+from deckkit.views import HStack, Spacer, Text
+
+row = HStack(Text("Status"), Spacer(), Text("Ready"))
+```
 
 ### Backgrounds and overlays
 

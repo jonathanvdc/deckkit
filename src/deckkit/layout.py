@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Protocol, cast
+from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
 
 from .fonts import FontResolver
 from .identity import ViewIdentity
@@ -23,12 +23,16 @@ from .drawables import (
 )
 
 
+StackAxis = Literal["horizontal", "vertical"]
+
+
 @dataclass(frozen=True)
 class ProposedSize:
     """A parent's suggested size; ``None`` requests the child's ideal size."""
 
     width: Length | None = None
     height: Length | None = None
+    stack_axis: StackAxis | None = None
 
     def __post_init__(self) -> None:
         for value in (self.width, self.height):
@@ -66,6 +70,7 @@ class LayoutChild(Protocol):
     identity: str
     view_identity: ViewIdentity
     flex: float
+    flex_minimum: tuple[Length, Length] | None
 
     def measure(self, proposal: ProposedSize) -> LayoutPlan: ...
 
@@ -141,6 +146,7 @@ class _Child:
         self.identity = node.identity
         self.view_identity = node.view_identity
         self.flex = node.metadata.flex
+        self.flex_minimum = node.metadata.flex_minimum
         self.children = tuple(_Child(child, context) for child in node.children)
         self._cache: dict[ProposedSize, LayoutPlan] = {}
 

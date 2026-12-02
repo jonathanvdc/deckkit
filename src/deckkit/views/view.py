@@ -80,6 +80,10 @@ class View:
     def _layout_flex(self) -> float:
         return next((m[1] for m in reversed(self._modifiers) if m[0] == "flex"), 0.0)
 
+    @property
+    def _layout_flex_minimum(self) -> tuple[Length, Length] | None:
+        return None
+
     def padding(self, amount: Length = pt(16), *, edges: EdgeSet | None = None) -> View:
         from .modifier_views import EdgeSet, Padding
 

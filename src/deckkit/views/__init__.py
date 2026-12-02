@@ -13,6 +13,7 @@ from .layout_view import LayoutView
 from .modifier_views import Edge, EdgeSet, FrameSpec, unbounded
 from .rectangle import Rectangle
 from .slide import Slide
+from .spacer import Spacer
 from .stack import Stack
 from .text import Text, TextLine, TextSpan
 from .view import Modifier, View
@@ -32,6 +33,7 @@ __all__ = [
     "Modifier",
     "Rectangle",
     "Slide",
+    "Spacer",
     "Stack",
     "State",
     "Text",

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Literal
 
 from ..geometry import RelativePoint
 from ..layout import (
@@ -11,14 +10,50 @@ from ..layout import (
     LayoutPlan,
     Placement,
     ProposedSize,
+    StackAxis,
 )
 from ..units import Length, pt, require_length
 from ._content import content
 
 
+def _flex_shares(
+    children: Sequence[LayoutChild],
+    indices: list[int],
+    remaining: Length,
+    axis: StackAxis,
+) -> dict[int, Length]:
+    dimension = 0 if axis == "horizontal" else 1
+    floors = {
+        i: (getattr(children[i], "flex_minimum", None) or (pt(0), pt(0)))[dimension]
+        for i in indices
+    }
+    # Reserve the most demanding floors first, then share the remaining space
+    # by weight once every unassigned child can receive at least its minimum.
+    ordered = sorted(
+        indices, key=lambda i: floors[i].points / children[i].flex, reverse=True
+    )
+    weights = []
+    weight = 0.0
+    for i in reversed(ordered):
+        weight += children[i].flex
+        weights.append(weight)
+    shares: dict[int, Length] = {}
+    for index, (child_index, weight) in enumerate(zip(ordered, reversed(weights))):
+        child_weight = children[child_index].flex
+        floor = floors[child_index]
+        if floor <= remaining * (child_weight / weight):
+            shares.update(
+                (i, remaining * (children[i].flex / weight)) for i in ordered[index:]
+            )
+            break
+        shares[child_index] = floor
+        remaining = max(pt(0), remaining - floor)
+    return shares
+
+
 @dataclass(frozen=True)
 class StackLayout:
-    axis: Literal["horizontal", "vertical"] = "horizontal"
+    axis: StackAxis = "horizontal"
     spacing: Length = pt(16)
     cross_alignment: float = 0.0
 
@@ -47,40 +82,29 @@ class StackLayout:
         def cross(plan: LayoutPlan) -> Length:
             return plan.height if horizontal else plan.width
 
+        def request(value: Length | None) -> ProposedSize:
+            return (
+                ProposedSize(value, cross_proposal, self.axis)
+                if horizontal
+                else ProposedSize(cross_proposal, value, self.axis)
+            )
+
         plans: dict[int, LayoutPlan] = {}
         used = self.spacing * max(0, len(children) - 1)
+        flexible = []
         for i, child in enumerate(children):
-            if not child.flex:
-                request = (
-                    ProposedSize(None, cross_proposal)
-                    if horizontal
-                    else ProposedSize(cross_proposal, None)
-                )
-                plans[i] = child.measure(request)
-                used += main(plans[i])
-        flexible = [child for child in children if child.flex]
-        if flexible:
-            if available is None:
-                for i, child in enumerate(children):
-                    if child.flex:
-                        request = (
-                            ProposedSize(None, cross_proposal)
-                            if horizontal
-                            else ProposedSize(cross_proposal, None)
-                        )
-                        plans[i] = child.measure(request)
+            if child.flex:
+                flexible.append(i)
             else:
-                total = sum(child.flex for child in flexible)
-                remaining = max(pt(0), available - used)
-                for i, child in enumerate(children):
-                    if child.flex:
-                        share = remaining * child.flex / total
-                        request = (
-                            ProposedSize(share, cross_proposal)
-                            if horizontal
-                            else ProposedSize(cross_proposal, share)
-                        )
-                        plans[i] = child.measure(request)
+                plans[i] = child.measure(request(None))
+                used += main(plans[i])
+        shares = (
+            _flex_shares(children, flexible, max(pt(0), available - used), self.axis)
+            if available is not None
+            else {}
+        )
+        for i in flexible:
+            plans[i] = children[i].measure(request(shares.get(i)))
         other = max((cross(plan) for plan in plans.values()), default=pt(0))
         cursor = pt(0)
         placements = []
@@ -111,7 +135,8 @@ class OverlayLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
-        initial = [child.measure(proposal) for child in children]
+        unconstrained_axis = ProposedSize(proposal.width, proposal.height)
+        initial = [child.measure(unconstrained_axis) for child in children]
         width = max((plan.width for plan in initial), default=pt(0))
         height = max((plan.height for plan in initial), default=pt(0))
         plans = [child.measure(ProposedSize(width, height)) for child in children]
