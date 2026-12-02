@@ -32,6 +32,47 @@ from deckkit.views import (
 )
 
 
+def test_background_follows_primary_size_inside_annotation(compiler):
+    from deckkit.annotations import Anchor, Annotated, Label
+    from deckkit.drawables import DrawableRectangle, DrawableText
+
+    badge = Text("Ready").padding(pt(6)).background(Rectangle()).key("badge")
+    scene = compiler.compile_view(
+        Annotated(
+            Rectangle().frame(width=pt(400), height=pt(100)).key("container"),
+            Label(Anchor("container"), badge),
+        )
+    ).drawable
+    badge_node = next(node for node in scene.walk() if "key:badge:" in node.identity)
+    background, primary = badge_node.children
+    assert isinstance(background, DrawableRectangle)
+    assert isinstance(primary.children[0], DrawableText)
+    assert background.bounds == primary.bounds == badge_node.bounds
+    assert badge_node.bounds.width == primary.children[0].bounds.width + pt(12)
+    assert badge_node.bounds.width < pt(400)
+
+
+def test_overlay_aligns_oversized_decoration_without_changing_layout(compiler):
+    scene = compiler.compile_view(
+        HStack(
+            Rectangle()
+            .frame(width=pt(60), height=pt(24))
+            .overlay(
+                Rectangle().frame(width=pt(100), height=pt(40)),
+                alignment=RelativePoint.bottom_right,
+            ),
+            Rectangle().frame(width=pt(10), height=pt(10)),
+            spacing=pt(0),
+        )
+    ).drawable
+    overlay, neighbor = scene.children[0].children
+    primary, decoration = overlay.children
+    assert primary.bounds == overlay.bounds
+    assert decoration.bounds.x == pt(-40)
+    assert decoration.bounds.y == pt(-16)
+    assert neighbor.bounds.x == pt(60)
+
+
 @dataclass(frozen=True, init=False)
 class CustomLayoutView(LayoutView):
     layout: Layout

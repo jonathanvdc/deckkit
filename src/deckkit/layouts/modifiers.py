@@ -3,9 +3,38 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from ..geometry import RelativePoint
 from ..layout import LayoutChild, LayoutContext, LayoutPlan, Placement, ProposedSize
 from ..units import Length, pt
 from ..views.modifier_views import Edge, EdgeSet, FrameMaximum, FrameSpec, unbounded
+from ._content import content
+
+
+@dataclass(frozen=True)
+class LayeredLayout:
+    alignment: RelativePoint
+    in_front: bool
+
+    def measure(
+        self,
+        proposal: ProposedSize,
+        children: Sequence[LayoutChild],
+        context: LayoutContext,
+    ) -> LayoutPlan:
+        primary, decoration = children
+        main = primary.measure(proposal)
+        layer = decoration.measure(ProposedSize(main.width, main.height))
+        foreground = Placement(primary, main)
+        secondary = Placement(
+            decoration,
+            layer,
+            (main.width - layer.width) * self.alignment.x,
+            (main.height - layer.height) * self.alignment.y,
+        )
+        placements = (
+            (foreground, secondary) if self.in_front else (secondary, foreground)
+        )
+        return content(main.width, main.height, placements)
 
 
 def _subtract(value: Length | None, amount: Length) -> Length | None:

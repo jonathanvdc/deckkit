@@ -171,6 +171,22 @@ frame and padding return wrapper views, their result type is `View`, and reversi
 their order changes which wrapper is outermost. Like SwiftUI, a frame does not clip
 or reject an oversized child; it aligns that child relative to the reported frame.
 
+### Backgrounds and overlays
+
+Use `.background(view)` or `.overlay(view)` when a decoration should follow
+the measured size of another view. Padding added before the background contributes
+to its size. In this example the padded text determines the badge's dimensions.
+
+```python
+badge = Text("Ready").padding(pt(6)).background(Rectangle(corner_radius=pt(4)))
+```
+
+Both modifiers accept an `alignment=RelativePoint...` value, with centered
+placement by default. A decoration can extend outside the reported bounds.
+`ZStack` sizes its composition using all of its layers.
+
+### Images and drawing
+
 Images use 96 DPI for intrinsic physical size by default. `Image(path, dpi=192)`
 explicitly changes that conversion; embedded DPI metadata is ignored to keep layout
 predictable. Pixel dimensions remain integers. Explicit frames and contain/cover

@@ -120,6 +120,22 @@ class View:
             raise ValueError("Flex weight must be positive")
         return self._with(("flex", float(weight)))
 
+    def background(
+        self, decoration: View, *, alignment: RelativePoint | None = None
+    ) -> View:
+        """Draw a view behind this view, using this view's measured size."""
+        from .modifier_views import Layered
+
+        return Layered(self, decoration, alignment=alignment, in_front=False)
+
+    def overlay(
+        self, decoration: View, *, alignment: RelativePoint | None = None
+    ) -> View:
+        """Draw a view in front of this view, using this view's measured size."""
+        from .modifier_views import Layered
+
+        return Layered(self, decoration, alignment=alignment, in_front=True)
+
     def animation(self, animation: Animation) -> Self:
         if not isinstance(animation, Animation):
             raise TypeError("animation() requires an Animation value")

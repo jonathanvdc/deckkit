@@ -22,6 +22,42 @@ unbounded = _Unbounded()
 FrameMaximum = Union[Length, _Unbounded]
 
 
+class _ContentModifier(LayoutView):
+    @property
+    def _layout_flex(self) -> float:
+        child = self.children[0]
+        return super()._layout_flex or (0.0 if child is None else child._layout_flex)
+
+
+@dataclass(frozen=True, init=False)
+class Layered(_ContentModifier):
+    alignment: RelativePoint
+    in_front: bool
+
+    def __init__(
+        self,
+        content: View,
+        decoration: View,
+        *,
+        alignment: RelativePoint | None,
+        in_front: bool,
+    ) -> None:
+        if not isinstance(decoration, View):
+            raise TypeError("A background or overlay must be a View")
+        if alignment is not None and not isinstance(alignment, RelativePoint):
+            raise TypeError("Layer alignment must be a RelativePoint")
+        object.__setattr__(
+            self, "alignment", RelativePoint.center if alignment is None else alignment
+        )
+        object.__setattr__(self, "in_front", in_front)
+        super().__init__(content, decoration)
+
+    def resolve_layout(self, lookup: object) -> Layout:
+        from ..layouts.modifiers import LayeredLayout
+
+        return LayeredLayout(self.alignment, self.in_front)
+
+
 class Edge(Enum):
     top = "top"
     leading = "leading"
@@ -112,20 +148,12 @@ class FrameSpec:
 
 
 @dataclass(frozen=True, init=False)
-class Frame(LayoutView):
+class Frame(_ContentModifier):
     spec: FrameSpec
 
     def __init__(self, content: View, spec: FrameSpec) -> None:
         object.__setattr__(self, "spec", spec)
         super().__init__(content)
-
-    @property
-    def _layout_flex(self) -> float:
-        own = super()._layout_flex
-        if own:
-            return own
-        child = self.children[0]
-        return 0.0 if child is None else child._layout_flex
 
     def resolve_layout(self, lookup: object) -> Layout:
         from ..layouts import FrameLayout
@@ -134,7 +162,7 @@ class Frame(LayoutView):
 
 
 @dataclass(frozen=True, init=False)
-class Padding(LayoutView):
+class Padding(_ContentModifier):
     amount: Length
     edges: EdgeSet
 
@@ -147,14 +175,6 @@ class Padding(LayoutView):
         object.__setattr__(self, "amount", amount)
         object.__setattr__(self, "edges", edges)
         super().__init__(content)
-
-    @property
-    def _layout_flex(self) -> float:
-        own = super()._layout_flex
-        if own:
-            return own
-        child = self.children[0]
-        return 0.0 if child is None else child._layout_flex
 
     def resolve_layout(self, lookup: object) -> Layout:
         from ..layouts import PaddingLayout
