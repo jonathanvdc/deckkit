@@ -17,6 +17,7 @@ from deckkit.themes import (
     TitleTextStyle,
     TokenDependencyCycle,
     TokenResolver,
+    TypeScale,
 )
 from deckkit.units import pt
 from deckkit.views import CompositeView, Context, Rectangle, Text, View, VStack
@@ -98,7 +99,9 @@ def test_theme_foundations_drive_computed_typography():
 
     assert values[BodyTextStyle].font == Font("Inter")
     assert values[TitleTextStyle].font == Font("Inter")
-    assert values[TitleTextStyle].size == values[BodyTextStyle].size * 1.6
+    assert values[TitleTextStyle].size == values[BodyTextStyle].size * (
+        1.6 * values[TypeScale]
+    )
 
 
 def test_colors_round_trip_and_interpolate():
@@ -139,7 +142,10 @@ def test_view_token_scope_recomputes_derived_values(compiler):
         )
     )
 
-    assert observed == ["#087F8C:#183153", "#777777:#333333"]
+    assert observed == [
+        f"{compiler.environment[AccentColor].hex}:{compiler.environment[PrimaryColor].hex}",
+        "#777777:#333333",
+    ]
 
 
 def test_component_style_can_be_partially_derived_in_a_subtree(compiler):

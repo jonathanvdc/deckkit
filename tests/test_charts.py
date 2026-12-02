@@ -17,7 +17,7 @@ from deckkit.charts import (
     value,
 )
 from deckkit.drawables import Bounds, DrawableEllipse, DrawableRectangle, DrawableText
-from deckkit.theme import Color
+from deckkit.theme import ChartTickTextStyle, Color
 from deckkit.units import pt
 
 
@@ -161,7 +161,9 @@ def test_chart_axes_measure_labels_and_lower_outside_plot_clip(compiler):
     assert observed[-1].plot_bounds.height < pt(116)
     assert "First" in markup
     assert "Category" in markup
-    assert 'font-size="14.0"' in markup
+    assert (
+        f'font-size="{compiler.environment[ChartTickTextStyle].size.points}"' in markup
+    )
 
 
 def test_point_mark_lowers_styled_points_with_stable_keys(compiler):

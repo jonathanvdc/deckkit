@@ -46,7 +46,10 @@ def test_role_fonts_reach_measurement_and_exports(font, tmp_path):
             )
         }
     )
-    assert theme.token_resolver()[TitleTextStyle].size == pt(36)
+    values = theme.token_resolver()
+    assert values[TitleTextStyle].size == pt(36)
+    body_style = values[BodyTextStyle]
+    expected_sizes = [36, body_style.size.points]
 
     class RecordingMeasurer:
         def __init__(self):
@@ -69,20 +72,20 @@ def test_role_fonts_reach_measurement_and_exports(font, tmp_path):
     layout = compiled.drawable
     assert [(r[1].path, r[2], r[4]) for r in measurer.requests] == [
         (str(title_font), pt(36), 1.4),
-        (font, pt(20), 1.1),
+        (font, body_style.size, body_style.line_spacing),
     ]
     elements = ET.fromstring(svg.render(layout)).findall(
         ".//{http://www.w3.org/2000/svg}text"
     )
-    assert [float(e.attrib["font-size"]) for e in elements] == [36, 20]
+    assert [float(e.attrib["font-size"]) for e in elements] == expected_sizes
     path = tmp_path / "fonts.pptx"
     from deckkit import CompiledDeck
 
     pptx.render(CompiledDeck.from_views(compiled), path)
     shapes = Presentation(path).slides[0].shapes
-    assert [s.text_frame.paragraphs[0].font.size.pt for s in shapes] == [36, 20]
+    assert [s.text_frame.paragraphs[0].font.size.pt for s in shapes] == expected_sizes
     runs = [s.text_frame.paragraphs[0].runs[0] for s in shapes]
-    assert [run.font.size.pt for run in runs] == [36, 20]
+    assert [run.font.size.pt for run in runs] == expected_sizes
     assert [run.font.name for run in runs] == [
         node.font.family for node in layout.walk() if isinstance(node, DrawableText)
     ]
@@ -166,9 +169,10 @@ def test_structured_text_materializes_styled_runs_and_backgrounds(compiler, tmp_
     ]
 
     assert [run.text for run in runs] == ["def", " greet", "(name):"]
-    assert runs[0].color == "#087F8C"
+    assert runs[0].color == compiler.environment[AccentColor].hex
+    surface = compiler.environment[SurfaceColor].hex
     assert [background.color for background in backgrounds] == [
-        "#E8EEF5",
+        surface,
         "#FFF2A8",
     ]
     assert backgrounds[0].bounds.width == group.content_bounds.width
@@ -176,7 +180,7 @@ def test_structured_text_materializes_styled_runs_and_backgrounds(compiler, tmp_
     assert backgrounds[1].bounds.width == runs[1].bounds.width
 
     rendered_svg = svg.render(compiled.drawable)
-    assert "#E8EEF5" in rendered_svg
+    assert surface in rendered_svg
     assert "#FFF2A8" in rendered_svg
     assert ">def<" in rendered_svg
 
@@ -247,8 +251,9 @@ def test_exact_line_height_keeps_highlights_on_exported_lines(compiler, tmp_path
     root = ET.fromstring(svg.render(compiled.drawable))
     y = [float(node.attrib["y"]) for node in root.findall(".//{*}text")]
     assert [b - a for a, b in zip(y, y[1:])] == [15, 15]
+    accent = compiler.environment[AccentColor].hex
     (highlight,) = [
-        rect for rect in root.findall(".//{*}rect") if rect.get("fill") == "#087F8C"
+        rect for rect in root.findall(".//{*}rect") if rect.get("fill") == accent
     ]
     assert [float(highlight.attrib[key]) for key in ("y", "height")] == [15, 15]
 

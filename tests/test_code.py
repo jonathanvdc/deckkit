@@ -48,9 +48,11 @@ def test_code_resolves_cascading_language_token_scopes(compiler):
     spans = expanded.styled_lines[0].spans
 
     assert expanded.flow == "verbatim"
-    assert [span.color for span in spans] == ["#087F8C", "#183153", "#183153"]
+    accent = compiler.environment[AccentColor].hex
+    primary = compiler.environment[PrimaryColor].hex
+    assert [span.color for span in spans] == [accent, primary, primary]
     assert spans[0].background == "#FFF2A8"
-    assert expanded.styled_lines[0].background == "#E8EEF5"
+    assert expanded.styled_lines[0].background == compiler.environment[SurfaceColor].hex
 
 
 def test_code_preserves_source_whitespace(compiler):
@@ -67,7 +69,7 @@ def test_code_block_adds_themed_container(compiler):
         node for node in compiled.drawable.walk() if isinstance(node, DrawableRectangle)
     ]
     assert len(rectangles) == 1
-    assert rectangles[0].color == "#E8EEF5"
+    assert rectangles[0].color == compiler.environment[SurfaceColor].hex
 
 
 def test_code_block_fills_card_without_knowing_its_inner_width(compiler):
@@ -117,7 +119,7 @@ def test_pygments_scopes_resolve_through_theme(compiler):
         node for node in compiled.expanded_tree.walk() if isinstance(node, ExpandedText)
     )
     assert any(
-        span.color == "#087F8C" and "hello" in span.text
+        span.color == "#745137" and "hello" in span.text
         for span in expanded.styled_lines[0].spans
     )
 

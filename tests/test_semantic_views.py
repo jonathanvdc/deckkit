@@ -131,9 +131,12 @@ def test_pill_accepts_any_view_and_before_after_uses_pills(compiler):
     background = next(
         node for node in pill.drawable.walk() if isinstance(node, DrawableRectangle)
     )
-    assert background.color == "#E8EEF5"
-    assert background.corner_radius == pt(18)
+    style = compiler.environment[Pill.style_token]
+    assert background.color == style.background.hex
+    assert background.corner_radius == style.corner_radius
 
+    label_style = compiler.environment[BeforeAfter.style_token]
+    card_style = compiler.environment[Card.style_token]
     comparison = compiler.compile_view(BeforeAfter(Text("Old"), Text("New")))
     assert (
         sum(
@@ -151,10 +154,14 @@ def test_pill_accepts_any_view_and_before_after_uses_pills(compiler):
     backgrounds = [
         node
         for node in comparison.drawable.walk()
-        if isinstance(node, DrawableRectangle) and node.bounds.width == pt(88)
+        if isinstance(node, DrawableRectangle)
+        and node.bounds.width == label_style.label_width
     ]
     assert len(labels) == len(backgrounds) == 2
-    assert all(background.bounds.height >= pt(36) for background in backgrounds)
+    assert all(
+        background.bounds.height >= label_style.label_height
+        for background in backgrounds
+    )
     for label, background in zip(labels, backgrounds):
         assert (
             label.content_bounds.x + label.content_bounds.width / 2
@@ -169,14 +176,17 @@ def test_pill_accepts_any_view_and_before_after_uses_pills(compiler):
     cards = [
         node
         for node in comparison.drawable.walk()
-        if isinstance(node, DrawableRectangle) and node.bounds.width > pt(88)
+        if isinstance(node, DrawableRectangle)
+        and node.bounds.width > label_style.label_width
     ]
     assert len(cards) == 2
     for pill_background, card_background in zip(backgrounds, cards):
-        assert pill_background.bounds.x == card_background.bounds.x + pt(20)
+        assert pill_background.bounds.x == card_background.bounds.x + card_style.padding
         assert (
             pill_background.bounds.y + pill_background.bounds.height / 2
-            == card_background.bounds.y + pt(38)
+            == card_background.bounds.y
+            + card_style.padding
+            + label_style.label_height / 2
         )
 
 

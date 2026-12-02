@@ -108,7 +108,7 @@ def test_canvas_renderer_receives_resolved_size_and_materializes_scene(compiler)
     assert len(root.findall(".//svg:ellipse", namespace)) == 1
     assert len(root.findall(".//svg:path", namespace)) == 1
     assert 'stroke-dasharray="4.0 2.0"' in markup
-    assert "#087F8C" in markup
+    assert f'fill="{compiler.environment[AccentColor].hex}"' in markup
 
 
 def test_canvas_text_measures_aligns_and_exports_natively(compiler, tmp_path):
@@ -135,7 +135,7 @@ def test_canvas_text_measures_aligns_and_exports_natively(compiler, tmp_path):
     assert text.bounds.x + text.bounds.width / 2 == pt(100)
     assert text.bounds.y + text.bounds.height == pt(80)
     assert text.bounds.height == pt(26)
-    assert text.color == "#087F8C"
+    assert text.color == compiler.environment[AccentColor].hex
     assert ">Axis label<" in svg.render(compiled.drawable)
 
     output = tmp_path / "canvas-text.pptx"
