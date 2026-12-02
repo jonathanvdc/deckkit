@@ -114,7 +114,7 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
         padding: Length = pt(16)
         entry_spacing: Length = pt(5)
         header_spacing: Length = pt(10)
-        dot_size: Length = pt(7)
+        dot_size: Length = pt(9)
         dot_spacing: Length = pt(5)
         corner_radius: Length = pt(9)
         stroke: Stroke | None = None
