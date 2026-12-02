@@ -11,20 +11,33 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Literal, Protocol
 
+from fontTools.ttLib import TTFont, TTLibError
 from PIL import ImageFont
 
 
 @dataclass(frozen=True)
 class Font:
     family: str
-    weight: Literal["regular", "bold"] = "regular"
+    weight: Literal["regular", "bold"] | int = "regular"
     italic: bool = False
 
     def __post_init__(self) -> None:
         if not self.family.strip():
             raise ValueError("Font family must not be empty")
-        if self.weight not in ("regular", "bold"):
-            raise ValueError("Supported font weights are regular and bold")
+        if self.weight not in ("regular", "bold") and (
+            type(self.weight) is not int or not 1 <= self.weight <= 1000
+        ):
+            raise ValueError(
+                "Font weight must be 'regular', 'bold', or an integer from 1 to 1000"
+            )
+
+    @property
+    def numeric_weight(self) -> int:
+        if self.weight == "regular":
+            return 400
+        if self.weight == "bold":
+            return 700
+        return self.weight
 
 
 @dataclass(frozen=True)
@@ -60,6 +73,12 @@ class ResolvedFont:
     bold: bool
     italic: bool
     pptx_typeface: PptxTypeface | None = None
+    weight: int | None = None
+    typographic_family: str | None = None
+
+    @property
+    def numeric_weight(self) -> int:
+        return self.weight if self.weight is not None else (700 if self.bold else 400)
 
     @property
     def powerpoint_typeface(self) -> PptxTypeface:
@@ -81,7 +100,7 @@ def _face(path: str, index: int) -> ResolvedFont:
     if not family or not style:
         raise ValueError(f"Font lacks family/style metadata: {path}")
     normalized = style.casefold()
-    return ResolvedFont(
+    default_face = ResolvedFont(
         path,
         index,
         family,
@@ -89,6 +108,25 @@ def _face(path: str, index: int) -> ResolvedFont:
         "bold" in normalized,
         "italic" in normalized or "oblique" in normalized,
     )
+    try:
+        with TTFont(path, fontNumber=index, lazy=True) as font:
+            if "OS/2" not in font or "name" not in font:
+                return default_face
+            names = font["name"]
+            os2 = font["OS/2"]
+            legacy_family = names.getDebugName(1) or family
+            italic = bool(os2.fsSelection & 0x0201) or default_face.italic
+            bold = bool(os2.fsSelection & 0x0020)
+            return replace(
+                default_face,
+                bold=bold,
+                italic=italic,
+                pptx_typeface=PptxTypeface(legacy_family, bold, italic),
+                weight=os2.usWeightClass,
+                typographic_family=names.getDebugName(16),
+            )
+    except TTLibError as error:
+        raise ValueError(f"Cannot read font metadata: {path}") from error
 
 
 def _system_directories() -> tuple[Path, ...]:
@@ -119,7 +157,7 @@ def _system_directories() -> tuple[Path, ...]:
 class SystemFontResolver:
     """Search standard font directories, or an explicitly supplied directory set.
 
-    Exact family and regular/bold/italic face matching only; no substitution,
+    Exact family, weight and italic face matching; no substitution,
     synthetic styles or variable-axis instancing. First directory wins ties.
     """
 
@@ -153,21 +191,7 @@ class SystemFontResolver:
             matches = [
                 face
                 for face in self._discover()
-                if face.family.casefold() == source.family.casefold()
-                and face.bold == (source.weight == "bold")
-                and face.italic == source.italic
-                and face.style.casefold()
-                in (
-                    "regular",
-                    "normal",
-                    "roman",
-                    "book",
-                    "bold",
-                    "italic",
-                    "oblique",
-                    "bold italic",
-                    "bold oblique",
-                )
+                if face.italic == source.italic and _matches_face(source, face)
             ]
             if not matches:
                 raise FontNotFoundError(
@@ -180,6 +204,24 @@ class SystemFontResolver:
             raise TypeError('Expected Font("Family")')
         self._cache[source] = result
         return result
+
+
+def _matches_face(request: Font, face: ResolvedFont) -> bool:
+    family = request.family.casefold()
+    typeface = face.powerpoint_typeface
+    legacy_family = typeface.name.casefold()
+    typographic_family = (face.typographic_family or face.family).casefold()
+    if request.numeric_weight == face.numeric_weight:
+        return family in (face.family.casefold(), typographic_family, legacy_family)
+    return (
+        family == legacy_family
+        and legacy_family != typographic_family
+        and request.numeric_weight == (700 if typeface.bold else 400)
+    )
+
+
+def _font_key(request: Font) -> tuple[str, int, bool]:
+    return request.family, request.numeric_weight, request.italic
 
 
 class FileFontResolver:
@@ -196,10 +238,15 @@ class FileFontResolver:
                 for key, value in files.items()
             }
         )
+        self._files: dict[tuple[str, int, bool], FontFile] = {}
+        for request, location in self.files.items():
+            key = _font_key(request)
+            if self._files.setdefault(key, location) != location:
+                raise ValueError(f"Multiple file mappings for {request!r}")
 
     def resolve(self, source: Font) -> ResolvedFont:
         try:
-            location = self.files[source]
+            location = self._files[_font_key(source)]
         except KeyError:
             raise FontNotFoundError(
                 f"No file mapping for {source!r}; add it to FileFontResolver"
@@ -230,10 +277,11 @@ class StandInFontResolver(FileFontResolver):
         self._fallback = fallback if fallback is not None else SystemFontResolver()
 
     def resolve(self, source: Font) -> ResolvedFont:
-        if source not in self.files:
+        location = self._files.get(_font_key(source))
+        if location is None:
             return self._fallback.resolve(source)
         face = super().resolve(source)
-        typeface = self.files[source].pptx_typeface or PptxTypeface(
-            source.family, bold=source.weight == "bold", italic=source.italic
+        typeface = location.pptx_typeface or PptxTypeface(
+            source.family, bold=source.numeric_weight == 700, italic=source.italic
         )
         return replace(face, pptx_typeface=typeface)

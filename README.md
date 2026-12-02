@@ -59,9 +59,9 @@ the concrete view type, including custom subclasses. Layout policies and text
 measurers use protocols; compiled trees, scenes, changes and traversal are typed.
 
 Application state and extensible property mappings intentionally accept arbitrary
-values. Built-in modifier payloads use a tagged union. HarfBuzz's missing typing
-metadata is isolated with a module-specific override; python-pptx's untyped color
-factory has a single local exception. Core type errors are not suppressed globally.
+values. Built-in modifier payloads use a tagged union. HarfBuzz and fontTools use
+module-specific typing overrides. The untyped python-pptx color factory has a local
+exception.
 
 
 ## Presentation builds
@@ -386,14 +386,16 @@ produce `CodeLine` values for languages or parsers outside Pygments.
 
 ## Font resolution
 
-Typography describes named requests: `Font("Aptos", weight="bold", italic=False)`.
-The default `SystemFontResolver` searches standard macOS, Windows or Linux font
-folders for a matching family and face. It does not download fonts, synthesize styles,
-or silently substitute another family. This prototype supports regular/bold and
-italic/oblique static faces; variable-axis selection and platform-specific application
-font registries are not yet supported. Missing fonts produce `FontNotFoundError`.
+Typography selects a family, a weight, and an optional italic or oblique face.
+`Font("Poppins", weight=600)` requests the static SemiBold face. Weights range from
+1 to 1000, with `"regular"` and `"bold"` as aliases for 400 and 700. The default
+`SystemFontResolver` searches standard macOS, Windows, and Linux font directories
+and matches the weight recorded in the font's OpenType metadata. Missing faces raise
+`FontNotFoundError`. Weight selection uses existing faces, with variable-axis
+instancing outside the current scope.
 
-Explicit files are a resolver configuration, not a second typography representation:
+Pin font files with `FileFontResolver` to make measurement independent of the fonts
+installed on the build machine.
 
 ```python
 from deckkit import Compiler
@@ -406,10 +408,11 @@ compiler = Compiler(ClarityTheme(), font_resolver=resolver)
 ```
 
 A string file path is also accepted as a mapping value. `FontFile` adds an explicit
-face index for collections. Mapping keys can be aliases; exports use the loaded
-face's actual family/style so they match measurement. Both the request and resolved
-face survive in the scene. HarfBuzz and FreeType use the same file and collection
-index. Font files are not embedded in SVG or PPTX; viewing machines need the fonts.
+face index for collections. Mapping keys can be aliases. By default, SVG uses the
+loaded face's typographic family and numeric weight, while PowerPoint uses its
+style-linked family and bold or italic flags. This lets the same static face appear
+as Poppins at weight 600 in SVG and as Poppins SemiBold in PowerPoint when the
+font supplies that style-linked name.
 
 Use `StandInFontResolver({Font("Consolas"): "/fonts/DejaVuSansMono.ttf"})` when
 the build machine needs a substitute but PowerPoint should still request Consolas.

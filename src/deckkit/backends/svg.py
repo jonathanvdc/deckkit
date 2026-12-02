@@ -145,11 +145,12 @@ def render(layout: Drawable) -> str:
             SubElement(group, "path", attributes)
         elif isinstance(node, DrawableText):
             m = node.metrics
+            weight = node.font.numeric_weight
             text_attributes = {
                 "{http://www.w3.org/XML/1998/namespace}space": "preserve",
-                "font-family": node.font.family,
+                "font-family": node.font.typographic_family or node.font.family,
                 "font-size": str(node.font_size.points),
-                "font-weight": "bold" if node.font.bold else "normal",
+                "font-weight": {400: "normal", 700: "bold"}.get(weight, str(weight)),
                 "font-style": "italic" if node.font.italic else "normal",
             }
             if node.rotation:

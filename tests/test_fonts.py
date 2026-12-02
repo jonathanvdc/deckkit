@@ -116,3 +116,56 @@ def test_stand_in_preserves_powerpoint_typeface_without_changing_measurement(
     run = Presentation(output).slides[0].shapes[0].text_frame.paragraphs[0].runs[0]
     assert run.font.name == (override.name if override else request.family)
     assert run.font.bold is (not explicit)
+
+
+def test_static_weights_resolve_by_typographic_family_and_export_native_styles(
+    make_font, tmp_path
+):
+    from xml.etree import ElementTree as ET
+
+    from pptx import Presentation
+
+    from deckkit import CompiledDeck
+    from deckkit.themes import DesignToken, Typography
+    from deckkit.views import TextLine, TextSpan
+
+    make_font("DeckKit Test")
+    light = make_font("DeckKit Test", weight=300, legacy_family="DeckKit Test Light")
+    semi = make_font(
+        "DeckKit Test", weight=600, legacy_family="DeckKit Test SemiBold", italic=True
+    )
+    resolver = SystemFontResolver((tmp_path,))
+    light_request = Font("DeckKit Test", 300)
+    semi_request = Font("DeckKit Test", 600, italic=True)
+    assert resolver.resolve(light_request).path == str(light)
+    assert resolver.resolve(semi_request).path == str(semi)
+    assert resolver.resolve(Font("DeckKit Test Light")).path == str(light)
+    with pytest.raises(FontNotFoundError):
+        resolver.resolve(Font("DeckKit Test", 500))
+
+    alternate = DesignToken(
+        "test.alternate", lambda _: Typography(semi_request, pt(20))
+    )
+    compiled = Compiler(
+        ClarityTheme(font=light_request), font_resolver=resolver
+    ).compile_view(Text(TextLine("A", TextSpan("A", font_style=alternate))))
+    svg_text = ET.fromstring(svg.render(compiled.drawable)).findall(".//{*}text")
+    assert [node.get("font-family") for node in svg_text] == ["DeckKit Test"] * 2
+    assert [node.get("font-weight") for node in svg_text] == ["300", "600"]
+    output = tmp_path / "weights.pptx"
+    pptx.render(CompiledDeck.from_views(compiled), output)
+    runs = Presentation(output).slides[0].shapes[0].text_frame.paragraphs[0].runs
+    assert [run.font.name for run in runs] == [
+        "DeckKit Test Light",
+        "DeckKit Test SemiBold",
+    ]
+    assert [(run.font.bold, run.font.italic) for run in runs] == [
+        (False, False),
+        (False, True),
+    ]
+
+
+def test_named_and_numeric_file_weights_are_equivalent(font):
+    request = Font("Alias", 700)
+    resolver = FileFontResolver({request: font})
+    assert resolver.resolve(Font("Alias", "bold")) == resolver.resolve(request)

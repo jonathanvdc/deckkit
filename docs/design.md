@@ -178,30 +178,13 @@ descendant overrides still win. Missing tokens produce an actionable error.
 
 ## Font resolution
 
-Typography describes named requests: `Font("Aptos", weight="bold", italic=False)`.
-The default `SystemFontResolver` searches standard macOS, Windows or Linux font
-folders for a matching family and face. It does not download fonts, synthesize styles,
-or silently substitute another family. This prototype supports regular/bold and
-italic/oblique static faces; variable-axis selection and platform-specific application
-font registries are not yet supported. Missing fonts produce `FontNotFoundError`.
-
-Explicit files are a resolver configuration, not a second typography representation:
-
-```python
-from deckkit import Compiler
-from deckkit.fonts import FileFontResolver, Font, FontFile
-from deckkit.themes import ClarityTheme
-
-body = Font("Aptos")
-resolver = FileFontResolver({body: FontFile("/fonts/Aptos.ttf", index=0)})
-compiler = Compiler(ClarityTheme(), font_resolver=resolver)
-```
-
-A string file path is also accepted as a mapping value. `FontFile` adds an explicit
-face index for collections. Mapping keys can be aliases; exports use the loaded
-face's actual family/style so they match measurement. Both the request and resolved
-face survive in the scene. HarfBuzz and FreeType use the same file and collection
-index. Font files are not embedded in SVG or PPTX; viewing machines need the fonts.
+The scene retains both the authored font request and the resolved face. HarfBuzz
+and FreeType measure from the same file and collection index. SVG uses the
+resolved typographic family and OpenType weight. PowerPoint uses the style-linked
+typeface and its bold and italic flags. An explicit stand-in can retain the
+PowerPoint typeface from the request while supplying the measurement face for
+layout and SVG. See [Font resolution](../README.md#font-resolution) for the
+resolver configuration.
 
 
 ## Theme contract and Clarity
