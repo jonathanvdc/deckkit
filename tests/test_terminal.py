@@ -31,7 +31,7 @@ def test_terminal_preserves_spacing_and_formats_lines_and_spans(compiler):
     }
     panel = rectangles["#141922"].bounds
     assert panel.width == pt(340)
-    assert dots[0].bounds.y - panel.y == pt(12)
+    assert dots[0].bounds.y - panel.y == pt(10)
     assert dots[0].bounds.x - panel.x == pt(16)
     assert rectangles["#123456"].bounds.width > rectangles["#BCDEF0"].bounds.width
 

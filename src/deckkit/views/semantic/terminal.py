@@ -119,7 +119,7 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
         dot_spacing: Length = pt(5)
         corner_radius: Length = pt(9)
         stroke: Stroke | None = None
-        header_top_padding: Length = pt(12)
+        header_top_padding: Length = pt(10)
 
         def __post_init__(self) -> None:
             if self.chrome not in ("dots", "title", "none"):
@@ -145,7 +145,7 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
             padding=spacing * 4,
             entry_spacing=spacing,
             header_spacing=spacing * 2.5,
-            header_top_padding=spacing * 3,
+            header_top_padding=spacing * 2.5,
         )
 
     style_token = DesignToken[Style](
