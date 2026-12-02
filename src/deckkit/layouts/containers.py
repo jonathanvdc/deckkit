@@ -20,6 +20,7 @@ from ._content import content
 class StackLayout:
     axis: Literal["horizontal", "vertical"] = "horizontal"
     spacing: Length = pt(16)
+    cross_alignment: float = 0.0
 
     def __post_init__(self) -> None:
         if self.axis not in ("horizontal", "vertical"):
@@ -27,6 +28,8 @@ class StackLayout:
         require_length(self.spacing)
         if self.spacing < pt(0):
             raise ValueError("Spacing must be nonnegative")
+        if not 0.0 <= self.cross_alignment <= 1.0:
+            raise ValueError("Cross-axis alignment must be between zero and one")
 
     def measure(
         self,
@@ -78,21 +81,22 @@ class StackLayout:
                             else ProposedSize(cross_proposal, share)
                         )
                         plans[i] = child.measure(request)
+        other = max((cross(plan) for plan in plans.values()), default=pt(0))
         cursor = pt(0)
         placements = []
         for i, child in enumerate(children):
             plan = plans[i]
+            cross_offset = (other - cross(plan)) * self.cross_alignment
             placements.append(
                 Placement(
                     child,
                     plan,
-                    cursor if horizontal else pt(0),
-                    pt(0) if horizontal else cursor,
+                    cursor if horizontal else cross_offset,
+                    cross_offset if horizontal else cursor,
                 )
             )
             cursor += main(plan) + self.spacing
         extent = max(pt(0), cursor - self.spacing)
-        other = max((cross(plan) for plan in plans.values()), default=pt(0))
         width, height = (extent, other) if horizontal else (other, extent)
         return content(width, height, tuple(placements))
 

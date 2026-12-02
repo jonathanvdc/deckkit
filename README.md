@@ -176,6 +176,13 @@ frame and padding return wrapper views, their result type is `View`, and reversi
 their order changes which wrapper is outermost. Like SwiftUI, a frame does not clip
 or reject an oversized child; it aligns that child relative to the reported frame.
 
+### Stack alignment
+
+`HStack` aligns children vertically using `"top"` (the default), `"center"`, or
+`"bottom"`. `VStack` aligns children horizontally using `"leading"` (the default),
+`"center"`, or `"trailing"`. For example, `HStack(figure, caption, alignment="bottom")`
+lines up the bottom edges of views of different heights.
+
 ### Backgrounds and overlays
 
 Use `.background(view)` or `.overlay(view)` when a decoration should follow

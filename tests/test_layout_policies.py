@@ -27,9 +27,32 @@ from deckkit.views import (
     Rectangle,
     State,
     Text,
+    VStack,
     View,
     unbounded,
 )
+
+
+@pytest.mark.parametrize(
+    ("stack", "alignment", "offset"),
+    [
+        (HStack, "top", 0),
+        (HStack, "center", 10),
+        (HStack, "bottom", 20),
+        (VStack, "leading", 0),
+        (VStack, "center", 10),
+        (VStack, "trailing", 20),
+    ],
+)
+def test_stack_alignment_places_children_on_the_cross_axis(
+    compiler, stack, alignment, offset
+):
+    large = Rectangle().frame(width=pt(40), height=pt(40))
+    small = Rectangle().frame(width=pt(20), height=pt(20))
+    compiled = compiler.compile_view(stack(large, small, alignment=alignment))
+    lower = compiled.drawable.children[0].children[1].bounds
+    x, y = (56, offset) if stack is HStack else (offset, 56)
+    assert (lower.x, lower.y) == (pt(x), pt(y))
 
 
 def test_background_follows_primary_size_inside_annotation(compiler):
