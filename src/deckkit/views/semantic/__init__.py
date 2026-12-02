@@ -8,6 +8,7 @@ from .pill import Pill
 from .pipeline import Pipeline
 from .pipeline_stage import PipelineStage
 from .semantic_view import SemanticView, StyledSemanticView
+from .terminal import Terminal, TerminalCommand, TerminalOutput
 
 __all__ = [
     "BeforeAfter",
@@ -19,4 +20,7 @@ __all__ = [
     "PipelineStage",
     "SemanticView",
     "StyledSemanticView",
+    "Terminal",
+    "TerminalCommand",
+    "TerminalOutput",
 ]

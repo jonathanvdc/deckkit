@@ -393,7 +393,7 @@ uses its authored `body(context)`. Recipes remain ordinary view composition, wit
 an `isinstance` dispatch chain.
 `Metric.value`, `Metric.label`, `Pill.content`, `Card.content`, `PipelineStage.label`, and every
 `BeforeAfter` content slot requires views; wrap strings in `Text(...)`. A `Pill` can
-therefore contain text or richer composed content. Style tokens such as
+therefore contain text or richer composed content.
 Component formatting lives in each component's nested `Style`; scoped `.style(...)`
 updates override inherited recipe styles.
 
@@ -405,6 +405,36 @@ View implementations live in `views/`, one file per view, with semantic componen
 under `views/semantic/`. Import authoring types from `deckkit.views`, semantic
 components from `deckkit.views.semantic`, and theme contracts and implementations
 from `deckkit.themes`. The package root is reserved for deck compilation entry points.
+
+### Terminal transcripts
+
+Use `Terminal` for command transcripts and preformatted output. Pass a multiline
+string for plain output, or mix `TerminalCommand` and `TerminalOutput` entries to
+style prompts and distinguish ordinary, muted, warning, error, and success output.
+Entries preserve indentation and blank lines. The panel fits its content by
+default. Set `width=` for matching panels and allow enough space for the longest
+line, since terminal text retains its original line breaks.
+
+```python
+from deckkit.units import pt
+from deckkit.views.semantic import Terminal, TerminalCommand, TerminalOutput
+
+transcript = Terminal(
+    TerminalCommand("inventory validate"),
+    TerminalOutput(
+        "loaded 8 records\n1 missing location", role="warning", highlight_lines=(2,)
+    ),
+    title="Inventory",
+    width=pt(380),
+).style(chrome="title")
+```
+
+Line highlights use one-based indices within each output entry, including blank
+lines. Pass `TextLine` and `TextSpan` values to set specific foregrounds,
+backgrounds, or font styles. Themes can override `Terminal.style_token`, and
+`.style(...)` can customize an individual panel. Use `chrome="dots"` for the
+three-dot header or `chrome="none"` to omit the header. An entry's `key=`
+preserves its identity when its position changes across slide builds.
 
 ## View categories
 

@@ -1,0 +1,76 @@
+import pytest
+from pptx import Presentation
+
+from deckkit import CompiledDeck
+from deckkit.animation import EffectKind, SlideTimeline
+from deckkit.backends import pptx
+from deckkit.drawables import DrawableEllipse, DrawableRectangle, DrawableRichText
+from deckkit.theme import Color
+from deckkit.units import pt
+from deckkit.views import Slide, State, TextLine, TextSpan
+from deckkit.views.semantic import Terminal, TerminalCommand, TerminalOutput
+
+
+def test_terminal_preserves_spacing_and_formats_lines_and_spans(compiler):
+    view = Terminal(
+        TerminalCommand("inspect", prompt="# "),
+        TerminalOutput(
+            TextLine("path\t", TextSpan("tmp", background_style=Color("#BCDEF0"))),
+            TextLine(""),
+            TextLine("  unavailable"),
+            role="warning",
+            highlight_lines=(3,),
+        ),
+        width=pt(340),
+    ).style(warning_color=Color("#F0CC11"), highlight=Color("#123456"))
+    nodes = tuple(compiler.compile_view(view).drawable.walk())
+    assert sum(isinstance(node, DrawableEllipse) for node in nodes) == 3
+    rectangles = {
+        node.color: node for node in nodes if isinstance(node, DrawableRectangle)
+    }
+    assert rectangles["#141922"].bounds.width == pt(340)
+    assert rectangles["#123456"].bounds.width > rectangles["#BCDEF0"].bounds.width
+
+    command, output = [node for node in nodes if isinstance(node, DrawableRichText)]
+    assert [run.text for run in command.metrics.lines[0].runs] == ["# ", "inspect"]
+    lines = output.metrics.lines
+    assert [[run.text for run in line.runs] for line in lines] == [
+        ["path    ", "tmp"],
+        [""],
+        ["  unavailable"],
+    ]
+    assert lines[-1].runs[0].color == "#F0CC11"
+
+
+def test_highlighted_terminal_output_exports_as_editable_build(compiler, tmp_path):
+    class Transcript(Slide):
+        def timeline(self):
+            return SlideTimeline.advance_through(State(show=False), State(show=True))
+
+        def body(self, context):
+            result = TerminalOutput(
+                "  missing entry", highlight_lines=(1,), key="result"
+            )
+            entries = (result,) if context.state["show"] else ()
+            return Terminal(
+                TerminalCommand("lookup", key="lookup"), *entries, width=pt(340)
+            ).style(chrome="none")
+
+    compiled = compiler.compile_slide(Transcript())
+    assert any(
+        effect.kind is EffectKind.INSERT and ":result:" in effect.identity
+        for effect in compiled.animation.builds[0].effects
+    )
+    output = tmp_path / "terminal.pptx"
+    pptx.render(CompiledDeck((compiled,)), output)
+    slide = Presentation(output).slides[0]
+    assert any(
+        shape.has_text_frame and shape.text == "  missing entry"
+        for shape in slide.shapes
+    )
+    assert slide.element.xpath(".//p:timing")
+
+
+def test_terminal_rejects_invalid_highlight_indices():
+    with pytest.raises(ValueError, match="one-based"):
+        TerminalOutput("one\ntwo", highlight_lines=(3,))
