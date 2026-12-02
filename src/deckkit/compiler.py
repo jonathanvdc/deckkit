@@ -15,7 +15,7 @@ from .animation import (
     VisualState,
 )
 from .deck import Deck
-from .drawables import Drawable, DrawableGroup
+from .drawables import Drawable, DrawableGroup, DrawableRichText
 from .expanded_views import ExpandedView
 from .fonts import FontResolver, SystemFontResolver
 from .layout import LayoutContext, LayoutEngine
@@ -115,8 +115,11 @@ def _animation_index(
             else inherited_animation
         )
         transition = node.metadata.transition or inherited_transition
-        if not node.children and not isinstance(node, DrawableGroup):
+        if isinstance(node, DrawableRichText) or (
+            not node.children and not isinstance(node, DrawableGroup)
+        ):
             result[node.identity] = _AnimatedDrawable(node, animation, transition)
+            return
         for child in node.children:
             visit(child, animation, transition)
 
@@ -125,7 +128,16 @@ def _animation_index(
 
 
 def _visual_properties(drawable: Drawable) -> tuple[tuple[str, Any], ...]:
-    ignored = {"identity", "bounds", "content_bounds", "metadata", "children"}
+    # Rich-text metrics describe its runs and highlights in local coordinates.
+    # Fallback drawables have absolute positions that change when the block moves.
+    ignored = {
+        "identity",
+        "bounds",
+        "content_bounds",
+        "metadata",
+        "children",
+        "_children",
+    }
     return tuple(
         (item.name, getattr(drawable, item.name))
         for item in fields(drawable)

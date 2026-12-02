@@ -155,6 +155,71 @@ def test_pptx_sequence_contains_union_shapes_and_native_timing(compiler, tmp_pat
     assert "<p:bldLst><p:bldP" in slide
 
 
+@pytest.mark.parametrize("initial", [None, "before"])
+def test_pptx_builds_keep_highlighted_code_and_backgrounds_together(
+    compiler, tmp_path, initial
+):
+    from pptx import Presentation
+
+    from deckkit.backends import pptx
+    from deckkit.theme import Color
+    from deckkit.views import Code, CodeLine, CodeSpan, ZStack
+
+    @dataclass(frozen=True)
+    class HighlightedBuilds(Slide):
+        def timeline(self):
+            return SlideTimeline.advance_through(
+                State(value=initial),
+                State(value="first"),
+                State(value="second"),
+                State(value=None),
+            )
+
+        def body(self, context):
+            value = context.state["value"]
+            listing = (
+                Code(
+                    CodeLine(
+                        CodeSpan("print", token="keyword"),
+                        "(",
+                        CodeSpan(value, background_style=Color("#AAFFAA")),
+                        ")",
+                        background_style=Color("#FFFFAA"),
+                    ),
+                    language="python",
+                ).key("listing")
+                if value is not None
+                else None
+            )
+            return ZStack(listing, Text("Foreground").key("foreground"))
+
+    compiled = compiler.compile_slide(HighlightedBuilds())
+    output = tmp_path / "highlighted-builds.pptx"
+    pptx.render(CompiledDeck((compiled,)), output)
+
+    slide = Presentation(output).slides[0]
+    shapes = list(slide.shapes)
+    assert shapes.pop().text == "Foreground"
+    versions = ["first", "second"] if initial is None else [initial, "first", "second"]
+    assert len(shapes) == 3 * len(versions)
+    for index, value in enumerate(versions):
+        line_background, run_background, text = shapes[index * 3 : index * 3 + 3]
+        assert str(line_background.fill.fore_color.rgb) == "FFFFAA"
+        assert str(run_background.fill.fore_color.rgb) == "AAFFAA"
+        assert [run.text for run in text.text_frame.paragraphs[0].runs] == [
+            "print",
+            "(",
+            value,
+            ")",
+        ]
+        expected = ["exit"] if index == 0 and initial is not None else ["entr", "exit"]
+        for shape in (line_background, run_background, text):
+            effects = slide.element.xpath(
+                f'.//p:cTn[@presetClass][.//p:spTgt[@spid="{shape.shape_id}"]]'
+            )
+            assert [effect.get("presetClass") for effect in effects] == expected
+
+
 def test_pptx_ignores_empty_groups_during_builds(compiler, tmp_path):
     from pptx import Presentation
 

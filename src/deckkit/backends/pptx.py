@@ -217,9 +217,6 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
                 node.line_join,
             )
     elif isinstance(node, DrawableRichText):
-        for child in node.children:
-            if isinstance(child, DrawableRectangle):
-                _add_node(slide, child)
         shape = slide.shapes.add_textbox(Pt(x), Pt(y), Pt(max(w, 1)), Pt(h))
         tf = shape.text_frame
         tf.clear()
@@ -358,6 +355,21 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
     return shape
 
 
+def _add_shapes(
+    slide: Any, node: Drawable, *, name: str | None = None
+) -> tuple[Any, ...]:
+    backgrounds = (
+        tuple(
+            _add_node(slide, child)
+            for child in node.children
+            if isinstance(child, DrawableRectangle)
+        )
+        if isinstance(node, DrawableRichText)
+        else ()
+    )
+    return (*backgrounds, _add_node(slide, node, name=name))
+
+
 def _new_presentation(width: float, height: float) -> Any:
     from pptx import Presentation
     from pptx.util import Pt
@@ -401,12 +413,12 @@ def _pptx_nodes(root: Drawable) -> list[Drawable]:
     return result
 
 
-def _place_shape_in_state_z_order(
+def _place_shapes_in_state_z_order(
     slide: Any,
-    shape: Any,
+    shapes: tuple[Any, ...],
     identity: str,
     state: Drawable,
-    shape_ids: dict[tuple[str, int], int],
+    shape_ids: dict[tuple[str, int], tuple[int, ...]],
 ) -> None:
     """Place an added animation version below later leaves in its state.
 
@@ -421,12 +433,14 @@ def _place_shape_in_state_z_order(
         return
     following_shape_ids = {
         shape_id
-        for (candidate_identity, _), shape_id in shape_ids.items()
+        for (candidate_identity, _), ids in shape_ids.items()
         if candidate_identity in following
+        for shape_id in ids
     }
     for candidate in slide.shapes:
         if candidate.shape_id in following_shape_ids:
-            candidate._element.addprevious(shape._element)
+            for shape in shapes:
+                candidate._element.addprevious(shape._element)
             return
 
 
@@ -545,7 +559,7 @@ def _preset(kind: PptxBehaviorKind) -> tuple[int | None, str | None]:
 def _append_timing(
     slide: Any,
     compiled_slide: CompiledSlide,
-    shape_ids: dict[tuple[str, int], int],
+    shape_ids: dict[tuple[str, int], tuple[int, ...]],
 ) -> None:
     plan = plan_slide(compiled_slide)
     timing = _element("p:timing")
@@ -635,8 +649,11 @@ def _append_timing(
                     current = build_index
                     active_version[effect.identity] = current
                 targets.append((behavior.kind, current))
-            for target_kind, version in targets:
-                shape_id = shape_ids[(effect.identity, version)]
+            for target_kind, shape_id in (
+                (kind, shape_id)
+                for kind, version in targets
+                for shape_id in shape_ids[(effect.identity, version)]
+            ):
                 group_id = effect_counts.get(shape_id, 0)
                 effect_counts[shape_id] = group_id + 1
                 dx = dy = 0.0
@@ -717,14 +734,15 @@ def _append_timing(
 def _render_slide(prs: Any, compiled_slide: CompiledSlide) -> None:
     initial = compiled_slide.initial.drawable
     slide = prs.slides.add_slide(prs.slide_layouts[6])
+    nodes = _leaf_index(initial)
     if not compiled_slide.is_animated:
-        for node in _pptx_nodes(initial):
-            _add_node(slide, node)
+        for node in nodes.values():
+            _add_shapes(slide, node)
         return
-    shape_ids: dict[tuple[str, int], int] = {}
-    for identity, node in _leaf_index(initial).items():
-        shape = _add_node(slide, node)
-        shape_ids[(identity, 0)] = shape.shape_id
+    shape_ids = {
+        (identity, 0): tuple(shape.shape_id for shape in _add_shapes(slide, node))
+        for identity, node in nodes.items()
+    }
 
     lowered = plan_slide(compiled_slide)
     for build_index, (build, planned) in enumerate(
@@ -748,15 +766,17 @@ def _render_slide(prs: Any, compiled_slide: CompiledSlide) -> None:
                 or discrete_resize
             ):
                 assert effect.after is not None
-                shape = _add_node(
+                shapes = _add_shapes(
                     slide,
                     effect.after.drawable,
                     name=f"{effect.identity}#build-{build_index}",
                 )
-                shape_ids[(effect.identity, build_index)] = shape.shape_id
-                _place_shape_in_state_z_order(
+                shape_ids[(effect.identity, build_index)] = tuple(
+                    shape.shape_id for shape in shapes
+                )
+                _place_shapes_in_state_z_order(
                     slide,
-                    shape,
+                    shapes,
                     effect.identity,
                     compiled_slide.states[build_index].drawable,
                     shape_ids,
