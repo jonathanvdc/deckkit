@@ -6,7 +6,7 @@ from deckkit import Deck
 from deckkit.animation import OnAdvance, SlideTimeline
 from deckkit.backends import pptx
 from deckkit.units import inch, pt
-from deckkit.views import Slide, State, Text
+from deckkit.views import Slide, SlideNumber, State, Text, VStack
 
 
 class NamedSlide(Slide):
@@ -106,6 +106,74 @@ def test_empty_deck(compiler):
     assert (
         compiler.compile_deck(Deck([], theme=compiler.environment.theme)).slides == ()
     )
+
+
+def test_slide_number_previews_use_logical_slide_order_and_share_it_across_builds(
+    compiler,
+):
+    from deckkit.backends import svg
+    from deckkit.drawables import DrawableText
+
+    class NumberedSlide(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            return VStack(Text(str(context.state["step"])), SlideNumber())
+
+    deck = Deck([NumberedSlide()] * 2, theme=compiler.environment.theme)
+    compiled = compiler.compile_deck(deck)
+    for index, slide in enumerate(compiled.slides, start=1):
+        for state in slide.states:
+            number = next(
+                node
+                for node in state.drawable.walk()
+                if isinstance(node, DrawableText) and node.is_slide_number
+            )
+            assert number.text == str(index)
+            assert f">{index}</text>" in svg.render(state.drawable)
+
+    preview = compiler.compile_view(SlideNumber(), slide_number=12)
+    assert ">12</text>" in svg.render(preview.drawable)
+
+
+def test_pptx_slide_number_fields_follow_physical_slide_order(compiler, tmp_path):
+    from uuid import UUID
+
+    from pptx import Presentation
+
+    from deckkit.themes import Color
+
+    class NumberedSlide(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            return VStack(
+                Text("Ordinary text"),
+                SlideNumber().foreground_style(Color("#123456")),
+            )
+
+    deck = Deck([NumberedSlide()] * 2, theme=compiler.environment.theme)
+    compiled = compiler.compile_deck(deck)
+    for result, expected in (
+        (compiled, [1, 2]),
+        (compiled.expanding_steps(), [1, 2, 3, 4]),
+    ):
+        output = tmp_path / f"numbers-{len(expected)}.pptx"
+        pptx.render(result, output)
+        ids = set()
+        for slide, number in zip(Presentation(output).slides, expected):
+            text, numbered = slide.shapes
+            assert text.element.xpath(".//a:fld") == []
+            assert numbered.text == str(number)
+            (field,) = numbered.element.xpath(".//a:fld")
+            assert field.get("type") == "slidenum"
+            ids.add(UUID(field.get("id")))
+            assert numbered.element.xpath(
+                ".//a:fld/a:rPr/a:solidFill/a:srgbClr/@val"
+            ) == ["123456"]
+        assert len(ids) == len(expected)
 
 
 def test_slide_timeline_and_static_expansion(compiler):

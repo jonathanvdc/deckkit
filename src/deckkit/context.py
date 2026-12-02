@@ -70,3 +70,4 @@ class Environment:
 class Context:
     state: State
     environment: Environment
+    slide_number: int = 1

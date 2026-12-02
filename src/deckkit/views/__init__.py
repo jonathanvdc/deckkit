@@ -17,6 +17,7 @@ from .modifier_views import Edge, EdgeInsets, EdgeSet, FrameSpec, unbounded
 from .path import Path
 from .rectangle import Rectangle
 from .slide import Slide
+from .slide_number import SlideNumber
 from .spacer import Spacer
 from .stack import Stack
 from .text import Text, TextLine, TextSpan
@@ -42,6 +43,7 @@ __all__ = [
     "Path",
     "Rectangle",
     "Slide",
+    "SlideNumber",
     "Spacer",
     "Stack",
     "State",

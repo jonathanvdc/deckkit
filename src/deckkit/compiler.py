@@ -249,17 +249,27 @@ class Compiler:
             LayoutContext(self.measurer, self.font_resolver)
         )
 
-    def compile_view(self, view: View, state: State | None = None) -> CompiledView:
+    def compile_view(
+        self, view: View, state: State | None = None, *, slide_number: int = 1
+    ) -> CompiledView:
+        if isinstance(slide_number, bool) or not isinstance(slide_number, int):
+            raise TypeError("Slide number must be an integer")
+        if slide_number < 1:
+            raise ValueError("Slide number must be positive")
         expanded_tree = expand_view(
             view,
-            Context(state if state is not None else State(), self.environment),
+            Context(
+                state if state is not None else State(), self.environment, slide_number
+            ),
         )
         return CompiledView(
             expanded_tree,
             self.layout_engine.layout_view(expanded_tree, self.width, self.height),
         )
 
-    def compile_slide(self, slide: Slide, state: State | None = None) -> CompiledSlide:
+    def compile_slide(
+        self, slide: Slide, state: State | None = None, *, slide_number: int = 1
+    ) -> CompiledSlide:
         """Compile a slide's initial state and all declared timeline steps."""
         if not isinstance(slide, Slide):
             raise TypeError("compile_slide() requires a Slide")
@@ -267,17 +277,28 @@ class Compiler:
         timeline = slide.timeline()
         if not isinstance(timeline, SlideTimeline):
             raise TypeError("Slide.timeline() must return SlideTimeline")
-        compiled = [self.compile_view(slide, shared.merging(timeline.initial))]
+        compiled = [
+            self.compile_view(
+                slide, shared.merging(timeline.initial), slide_number=slide_number
+            )
+        ]
         programs = []
         for step in timeline.subsequent:
-            following = self.compile_view(slide, shared.merging(step.state))
+            following = self.compile_view(
+                slide, shared.merging(step.state), slide_number=slide_number
+            )
             programs.append(_compile_build(compiled[-1], following, step))
             compiled.append(following)
         return CompiledSlide(tuple(compiled), AnimationProgram(tuple(programs)))
 
     def compile_deck(self, deck: Deck, state: State | None = None) -> CompiledDeck:
         """Compile every slide timeline, overlaying it on optional shared state."""
-        return CompiledDeck(tuple(self.compile_slide(slide, state) for slide in deck))
+        return CompiledDeck(
+            tuple(
+                self.compile_slide(slide, state, slide_number=number)
+                for number, slide in enumerate(deck, start=1)
+            )
+        )
 
     def changes(self, before: CompiledView, after: CompiledView) -> tuple[Change, ...]:
         return with_geometry(

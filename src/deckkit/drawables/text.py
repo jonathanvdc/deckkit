@@ -21,3 +21,4 @@ class DrawableText(Drawable):
     metrics: MeasuredText
     rotation: float = 0.0
     gradient: ResolvedLinearGradient | None = None
+    is_slide_number: bool = False

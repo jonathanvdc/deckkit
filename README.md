@@ -704,9 +704,9 @@ pptx.render(compiled, "presentation.pptx")
 
 `CompiledDeck.slides` contains one `CompiledSlide` per authored slide. Each compiled slide
 retains its initial scene, step endpoint scenes, and backend-neutral animation program.
-`compile_deck(deck, state=...)` overlays slide timeline state on a shared snapshot without
-treating slide position as a state source. Keys remain scoped per slide. Empty decks compile
-to an empty result; PPTX export still requires at least one slide.
+`compile_deck(deck, state=...)` overlays slide timeline state on a shared snapshot.
+Keys remain scoped per slide. Empty decks compile to an empty result. PPTX export
+requires at least one slide.
 
 There is only one deck compilation and PPTX export path. To materialize builds as ordinary
 static slides for a backend without animation support, call `compiled.expanding_steps()`
@@ -714,6 +714,35 @@ before export. SVG renders a selected endpoint such as `slide.initial.drawable` 
 
 The example runner exports a five-slide deck to `output/prototype.pptx`. It does
 not remove older files from an existing output directory.
+
+### Slide numbers
+
+Place `SlideNumber()` anywhere you can place text, including in a theme footer.
+It inherits text styling and accepts the same view modifiers, such as `.font()`
+and `.foreground_style()`.
+
+```python
+from deckkit.geometry import RelativePoint
+from deckkit.theme import MutedColor
+from deckkit.units import pt
+from deckkit.views import SlideNumber
+
+footer = (
+    SlideNumber()
+    .foreground_style(MutedColor)
+    .position(x=pt(936), y=pt(516), anchor=RelativePoint.bottom_right)
+)
+```
+
+SVG and layout use the one-based logical slide number exposed as
+`context.slide_number`. All build states of a slide share that number. When
+compiling a view or slide on its own, the number defaults to 1 and can be set
+with the `slide_number=` keyword.
+
+PPTX exports the number as a native slide-number field. PowerPoint uses the
+slide's position in the presentation, so the field follows edits to slide order.
+If you export with `expanding_steps()`, each build endpoint is a separate
+PowerPoint slide and receives its own number.
 
 
 ## Compiled results

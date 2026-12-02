@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from io import BytesIO
 from os import PathLike
 from typing import Any
+from uuid import uuid4
 
 from ..animation import EffectKind
 from ..compiler import CompiledDeck, CompiledSlide
@@ -194,9 +195,11 @@ def _replace_freeform_path(shape: Any, node: DrawablePath) -> None:
         path.append(item)
 
 
-def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
+def _add_node(
+    slide: Any, node: Drawable, slide_number: int, *, name: str | None = None
+) -> Any:
     from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
-    from pptx.enum.text import MSO_AUTO_SIZE
+    from pptx.enum.text import MSO_AUTO_SIZE, PP_ALIGN
     from pptx.oxml.ns import qn
     from pptx.oxml.xmlchemy import OxmlElement
     from pptx.util import Pt
@@ -291,7 +294,7 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
         tf.auto_size = MSO_AUTO_SIZE.NONE
         for i, line in enumerate(m.lines):
             paragraph = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
-            paragraph.text = line
+            paragraph.text = str(slide_number) if node.is_slide_number else line
             paragraph.space_before = paragraph.space_after = Pt(0)
             paragraph.line_spacing = Pt(m.line_height.points)
             _apply_font(
@@ -311,6 +314,14 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
                     opacity,
                     node.gradient,
                 )
+            if node.is_slide_number:
+                paragraph.alignment = PP_ALIGN.RIGHT
+                (run,) = paragraph.runs
+                field = _element(
+                    "a:fld", id="{" + str(uuid4()).upper() + "}", type="slidenum"
+                )
+                field.extend(list(run._r))
+                paragraph._p.replace(run._r, field)
     elif isinstance(node, DrawableImage):
         iw, ih = node.intrinsic_pixels
         if node.fit == "contain":
@@ -412,18 +423,18 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
 
 
 def _add_shapes(
-    slide: Any, node: Drawable, *, name: str | None = None
+    slide: Any, node: Drawable, slide_number: int, *, name: str | None = None
 ) -> tuple[Any, ...]:
     backgrounds = (
         tuple(
-            _add_node(slide, child)
+            _add_node(slide, child, slide_number)
             for child in node.children
             if isinstance(child, DrawableRectangle)
         )
         if isinstance(node, DrawableRichText)
         else ()
     )
-    return (*backgrounds, _add_node(slide, node, name=name))
+    return (*backgrounds, _add_node(slide, node, slide_number, name=name))
 
 
 def _new_presentation(width: float, height: float) -> Any:
@@ -446,14 +457,14 @@ def render(
         raise ValueError("At least one slide is required")
     first = deck.slides[0].initial.drawable
     prs = _new_presentation(first.bounds.width.points, first.bounds.height.points)
-    for compiled_slide in deck.slides:
+    for slide_number, compiled_slide in enumerate(deck.slides, start=1):
         layout = compiled_slide.initial.drawable
         if (layout.bounds.width, layout.bounds.height) != (
             first.bounds.width,
             first.bounds.height,
         ):
             raise ValueError("PPTX slides must share a canvas size")
-        _render_slide(prs, compiled_slide)
+        _render_slide(prs, compiled_slide, slide_number)
     embed_fonts(prs, embedded_fonts)
     prs.save(str(path))
 
@@ -793,16 +804,18 @@ def _append_timing(
     slide._element.append(timing)
 
 
-def _render_slide(prs: Any, compiled_slide: CompiledSlide) -> None:
+def _render_slide(prs: Any, compiled_slide: CompiledSlide, slide_number: int) -> None:
     initial = compiled_slide.initial.drawable
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     nodes = _leaf_index(initial)
     if not compiled_slide.is_animated:
         for node in nodes.values():
-            _add_shapes(slide, node)
+            _add_shapes(slide, node, slide_number)
         return
     shape_ids = {
-        (identity, 0): tuple(shape.shape_id for shape in _add_shapes(slide, node))
+        (identity, 0): tuple(
+            shape.shape_id for shape in _add_shapes(slide, node, slide_number)
+        )
         for identity, node in nodes.items()
     }
 
@@ -831,6 +844,7 @@ def _render_slide(prs: Any, compiled_slide: CompiledSlide) -> None:
                 shapes = _add_shapes(
                     slide,
                     effect.after.drawable,
+                    slide_number,
                     name=f"{effect.identity}#build-{build_index}",
                 )
                 shape_ids[(effect.identity, build_index)] = tuple(

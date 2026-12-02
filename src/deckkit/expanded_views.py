@@ -190,6 +190,7 @@ class ExpandedText(ExpandedPrimitive):
     gradient: ResolvedLinearGradient | None = field(
         default=None, metadata={"tracked": True}
     )
+    is_slide_number: bool = field(default=False, metadata={"tracked": True})
 
     @property
     def text(self) -> str:
@@ -245,6 +246,7 @@ class ExpandedText(ExpandedPrimitive):
                 first.font_size,
                 metrics,
                 gradient=self.gradient,
+                is_slide_number=self.is_slide_number,
             )
 
         drawables: list[Drawable] = []
