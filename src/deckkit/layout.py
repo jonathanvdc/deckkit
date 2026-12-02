@@ -168,12 +168,20 @@ class _Child:
                 ) from error
         return self._cache[proposal]
 
-    def place(self, plan: LayoutPlan, x: Length = pt(0), y: Length = pt(0)) -> Drawable:
+    def place(
+        self,
+        plan: LayoutPlan,
+        x: Length = pt(0),
+        y: Length = pt(0),
+        opacity: float = 1.0,
+    ) -> Drawable:
         bounds = Bounds(x, y, plan.width, plan.height)
+        opacity *= self.node.metadata.opacity
         metadata = DrawableMetadata(
             self.node.animation,
             self.node.transition,
             self.node.animation_boundary,
+            opacity,
         )
         if self.node.metadata.hidden:
             return DrawableGroup(self.identity, bounds, metadata, ())
@@ -182,7 +190,7 @@ class _Child:
         content_bounds = Bounds(x + dx, y + dy, w, h)
         children = tuple(
             cast(_Child, placement.child).place(
-                placement.plan, x + placement.x, y + placement.y
+                placement.plan, x + placement.x, y + placement.y, opacity
             )
             for placement in plan.placements
         )

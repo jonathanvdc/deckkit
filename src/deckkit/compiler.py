@@ -138,7 +138,7 @@ def _visual_properties(drawable: Drawable) -> tuple[tuple[str, Any], ...]:
         "children",
         "_children",
     }
-    return tuple(
+    return (("opacity", drawable.metadata.opacity),) + tuple(
         (item.name, getattr(drawable, item.name))
         for item in fields(drawable)
         if item.name not in ignored

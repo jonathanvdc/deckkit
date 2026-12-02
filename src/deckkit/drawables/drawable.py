@@ -12,6 +12,7 @@ class DrawableMetadata:
     animation: Animation | None = None
     transition: Transition | None = None
     animation_boundary: bool = False
+    opacity: float = 1.0
 
 
 @dataclass(frozen=True)

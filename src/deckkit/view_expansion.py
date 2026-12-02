@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import fields, is_dataclass, replace
+from math import prod
 from typing import Any
 
 from .expanded_views import (
@@ -71,6 +72,7 @@ def expand_view(
             value._layout_flex,
             hidden=mods.get("hidden", False),
             flex_minimum=value._layout_flex_minimum,
+            opacity=prod(m[1] for m in value._modifiers if m[0] == "opacity"),
         )
         expanded: ExpandedView
         if isinstance(value, PrimitiveView):

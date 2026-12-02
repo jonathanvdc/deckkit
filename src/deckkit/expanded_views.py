@@ -48,6 +48,7 @@ class ExpandedMetadata:
     flex: float = 0.0
     hidden: bool = field(default=False, metadata={"tracked": True})
     flex_minimum: tuple[Length, Length] | None = None
+    opacity: float = field(default=1.0, metadata={"tracked": True})
 
 
 @dataclass(frozen=True)

@@ -34,6 +34,7 @@ Modifier = Union[
     tuple[Literal["flex"], float],
     tuple[Literal["boundary"], bool],
     tuple[Literal["hidden"], bool],
+    tuple[Literal["opacity"], float],
 ]
 
 
@@ -132,6 +133,13 @@ class View:
         if not isinstance(when, bool):
             raise TypeError("hidden() requires a boolean condition")
         return self._with(("hidden", True)) if when else self
+
+    def opacity(self, amount: float) -> Self:
+        """Multiply the opacity of the fills, strokes, text, and images in this view."""
+        from ..canvas._geometry import validate_opacity
+
+        validate_opacity(amount)
+        return self._with(("opacity", float(amount)))
 
     def background(
         self, decoration: View, *, alignment: RelativePoint | None = None

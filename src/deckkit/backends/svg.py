@@ -76,6 +76,7 @@ def render(layout: Drawable, *, embed_fonts: bool = False) -> str:
     def visit(node: Drawable, parent: Element) -> None:
         nonlocal marker_count
         group = SubElement(parent, "g", id=node.identity)
+        opacity = node.metadata.opacity
         if isinstance(
             node, (DrawableText, DrawableRectangle, DrawableEllipse, DrawableImage)
         ):
@@ -99,8 +100,14 @@ def render(layout: Drawable, *, embed_fonts: bool = False) -> str:
                         node.line_join,
                     )
                 )
-                attributes["stroke-opacity"] = str(node.stroke_opacity)
-            attributes["fill-opacity"] = str(node.fill_opacity)
+                attributes["stroke-opacity"] = str(
+                    node.stroke_opacity
+                    if opacity == 1
+                    else node.stroke_opacity * opacity
+                )
+            attributes["fill-opacity"] = str(
+                node.fill_opacity if opacity == 1 else node.fill_opacity * opacity
+            )
             if node.corner_radius.points > 0:
                 attributes["rx"] = attributes["ry"] = str(node.corner_radius.points)
             SubElement(group, "rect", attributes)
@@ -122,8 +129,14 @@ def render(layout: Drawable, *, embed_fonts: bool = False) -> str:
                         node.line_join,
                     )
                 )
-                attributes["stroke-opacity"] = str(node.stroke_opacity)
-            attributes["fill-opacity"] = str(node.fill_opacity)
+                attributes["stroke-opacity"] = str(
+                    node.stroke_opacity
+                    if opacity == 1
+                    else node.stroke_opacity * opacity
+                )
+            attributes["fill-opacity"] = str(
+                node.fill_opacity if opacity == 1 else node.fill_opacity * opacity
+            )
             SubElement(group, "ellipse", attributes)
         elif isinstance(node, DrawableLine):
             attributes = {
@@ -141,7 +154,9 @@ def render(layout: Drawable, *, embed_fonts: bool = False) -> str:
                     node.line_join,
                 )
             )
-            attributes["stroke-opacity"] = str(node.opacity)
+            attributes["stroke-opacity"] = str(
+                node.opacity if opacity == 1 else node.opacity * opacity
+            )
             SubElement(group, "line", attributes)
         elif isinstance(node, DrawablePath):
             parts = []
@@ -178,8 +193,14 @@ def render(layout: Drawable, *, embed_fonts: bool = False) -> str:
                         node.line_join,
                     )
                 )
-                attributes["stroke-opacity"] = str(node.stroke_opacity)
-            attributes["fill-opacity"] = str(node.fill_opacity)
+                attributes["stroke-opacity"] = str(
+                    node.stroke_opacity
+                    if opacity == 1
+                    else node.stroke_opacity * opacity
+                )
+            attributes["fill-opacity"] = str(
+                node.fill_opacity if opacity == 1 else node.fill_opacity * opacity
+            )
             SubElement(group, "path", attributes)
         elif isinstance(node, DrawableText):
             m = node.metrics
@@ -193,6 +214,8 @@ def render(layout: Drawable, *, embed_fonts: bool = False) -> str:
                 "font-weight": _font_weight(face),
                 "font-style": "italic" if face.italic else "normal",
             }
+            if opacity < 1:
+                text_attributes["fill-opacity"] = str(opacity)
             if node.rotation:
                 text_attributes["transform"] = (
                     f"rotate({node.rotation:g} {x + w / 2:g} {y + h / 2:g})"
@@ -215,6 +238,7 @@ def render(layout: Drawable, *, embed_fonts: bool = False) -> str:
                 width=str(w),
                 height=str(h),
                 href=f"data:{node.mime};base64,{b64encode(node.data).decode()}",
+                attrib={"opacity": str(opacity)} if opacity < 1 else {},
                 preserveAspectRatio="xMidYMid meet"
                 if node.fit == "contain"
                 else "xMidYMid slice",
@@ -225,7 +249,9 @@ def render(layout: Drawable, *, embed_fonts: bool = False) -> str:
                 "y1": str(node.start.y.points),
                 "x2": str(node.end.x.points),
                 "y2": str(node.end.y.points),
-                "stroke-opacity": str(node.opacity),
+                "stroke-opacity": str(
+                    node.opacity if opacity == 1 else node.opacity * opacity
+                ),
             }
             attributes.update(
                 _stroke_attributes(
@@ -255,7 +281,11 @@ def render(layout: Drawable, *, embed_fonts: bool = False) -> str:
                         "path",
                         d="M 0 0 L 6 3 L 0 6 z",
                         fill=node.color,
-                        attrib={"fill-opacity": str(node.opacity)},
+                        attrib={
+                            "fill-opacity": str(
+                                node.opacity if opacity == 1 else node.opacity * opacity
+                            )
+                        },
                     )
                     attributes[attribute] = f"url(#{marker_id})"
             SubElement(group, "line", attributes)

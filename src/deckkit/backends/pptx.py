@@ -38,7 +38,9 @@ def _color(value: str) -> Any:
     return RGBColor.from_string(value[1:])  # type: ignore[no-untyped-call]
 
 
-def _apply_font(target: Any, face: ResolvedFont, size: Length, color: str) -> None:
+def _apply_font(
+    target: Any, face: ResolvedFont, size: Length, color: str, opacity: float
+) -> None:
     from pptx.util import Pt
 
     typeface = face.powerpoint_typeface
@@ -47,6 +49,7 @@ def _apply_font(target: Any, face: ResolvedFont, size: Length, color: str) -> No
     target.bold = typeface.bold
     target.italic = typeface.italic
     target.color.rgb = _color(color)
+    _apply_alpha(target._rPr, opacity)
 
 
 def _apply_stroke(
@@ -162,6 +165,7 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
     from pptx.oxml.xmlchemy import OxmlElement
     from pptx.util import Pt
 
+    opacity = node.metadata.opacity
     if isinstance(
         node,
         (
@@ -189,7 +193,7 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
             shape.adjustments[0] = radius / min(w, h)
         shape.fill.solid()
         shape.fill.fore_color.rgb = _color(node.color)
-        _apply_alpha(shape.fill._xPr, node.fill_opacity)
+        _apply_alpha(shape.fill._xPr, node.fill_opacity * opacity)
         shape.line.fill.background()
         if node.stroke is not None:
             _apply_stroke(
@@ -197,7 +201,7 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
                 node.stroke,
                 node.stroke_width,
                 node.dash,
-                node.stroke_opacity,
+                node.stroke_opacity * opacity,
                 node.line_cap,
                 node.line_join,
             )
@@ -208,7 +212,7 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
         else:
             shape.fill.solid()
             shape.fill.fore_color.rgb = _color(node.fill)
-            _apply_alpha(shape.fill._xPr, node.fill_opacity)
+            _apply_alpha(shape.fill._xPr, node.fill_opacity * opacity)
         if node.stroke is None:
             shape.line.fill.background()
         else:
@@ -217,7 +221,7 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
                 node.stroke,
                 node.stroke_width,
                 node.dash,
-                node.stroke_opacity,
+                node.stroke_opacity * opacity,
                 node.line_cap,
                 node.line_join,
             )
@@ -240,6 +244,7 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
                     measured_run.font,
                     measured_run.font_size,
                     measured_run.color,
+                    opacity,
                 )
     elif isinstance(node, DrawableText):
         m = node.metrics
@@ -254,9 +259,9 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
             paragraph.text = line
             paragraph.space_before = paragraph.space_after = Pt(0)
             paragraph.line_spacing = Pt(m.line_height.points)
-            _apply_font(paragraph.font, node.font, node.font_size, node.color)
+            _apply_font(paragraph.font, node.font, node.font_size, node.color, opacity)
             for run in paragraph.runs:
-                _apply_font(run.font, node.font, node.font_size, node.color)
+                _apply_font(run.font, node.font, node.font_size, node.color, opacity)
     elif isinstance(node, DrawableImage):
         iw, ih = node.intrinsic_pixels
         if node.fit == "contain":
@@ -276,6 +281,9 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
             scale = max(w / iw, h / ih)
             shape.crop_left = shape.crop_right = (1 - w / (iw * scale)) / 2
             shape.crop_top = shape.crop_bottom = (1 - h / (ih * scale)) / 2
+        if opacity < 1:
+            blip = shape.element.find(".//" + qn("a:blip"))
+            blip.append(_element("a:alphaModFix", amt=round(opacity * 100000)))
     elif isinstance(node, (DrawableConnector, DrawableLine)):
         shape = slide.shapes.add_connector(
             MSO_CONNECTOR.STRAIGHT,
@@ -289,7 +297,7 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
             node.color,
             node.width,
             node.dash,
-            node.opacity,
+            node.opacity * opacity,
             node.line_cap,
             node.line_join,
         )
@@ -323,7 +331,7 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
         else:
             shape.fill.solid()
             shape.fill.fore_color.rgb = _color(node.fill)
-            _apply_alpha(shape.fill._xPr, node.fill_opacity)
+            _apply_alpha(shape.fill._xPr, node.fill_opacity * opacity)
         if node.stroke is None:
             shape.line.fill.background()
         else:
@@ -332,7 +340,7 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
                 node.stroke,
                 node.stroke_width,
                 node.dash,
-                node.stroke_opacity,
+                node.stroke_opacity * opacity,
                 node.line_cap,
                 node.line_join,
             )

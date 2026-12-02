@@ -215,6 +215,13 @@ Both modifiers center the decoration by default and accept an alignment such
 as `alignment=RelativePoint.top_right`. A decoration can extend outside the reported bounds.
 `ZStack` sizes its composition using all of its layers.
 
+### Opacity
+
+Use `view.opacity(0.5)` to fade text, images, fills, and strokes while keeping their
+layout. Nested opacity values multiply. Opacity is applied to each paint operation,
+so overlapping shapes in a faded stack can still show through one another in both
+SVG and PowerPoint.
+
 ### Offset and coordinate placement
 
 Use `.offset(x=pt(4), y=pt(-2))` to shift the content of a view while preserving
