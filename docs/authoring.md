@@ -130,5 +130,8 @@ Use `Terminal` for transcripts. It accepts a plain multiline string or
 structured `TerminalCommand` and `TerminalOutput` entries. Output roles
 distinguish ordinary, muted, warning, error, and success text. Line
 highlights are one-based within each output entry, counting blank lines.
-Choose a width that accommodates the longest line, since the transcript
-preserves its line breaks and indentation.
+The panel sizes to its transcript by default. Set `width` or `height` to a
+length for a fixed panel size, or pass `unbounded` on either axis to fill
+the space offered by the parent on that axis. The transcript stays at the
+top left and preserves line breaks and indentation, so allow enough room
+for the longest line.

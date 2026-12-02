@@ -12,7 +12,7 @@ from deckkit.drawables import (
 )
 from deckkit.theme import Color
 from deckkit.units import pt
-from deckkit.views import Slide, State, TextLine, TextSpan
+from deckkit.views import HStack, Rectangle, Slide, State, TextLine, TextSpan, unbounded
 from deckkit.views.semantic import Terminal, TerminalCommand, TerminalOutput
 
 
@@ -65,6 +65,33 @@ def test_terminal_title_has_its_own_gap_after_the_dots(compiler):
     assert second.x - (first.x + first.width) == pt(5)
     assert last.x - (second.x + second.width) == pt(5)
     assert title.x - (last.x + last.width) == pt(9)
+
+
+def test_terminal_panel_fills_its_offered_column_at_a_fixed_height(compiler):
+    view = HStack(
+        Rectangle().frame(width=pt(100), height=pt(140)),
+        Terminal("Ready", width=unbounded, height=pt(140)).flex(),
+        spacing=pt(12),
+    ).frame(width=pt(400))
+    nodes = tuple(compiler.compile_view(view).drawable.walk())
+    panel = next(
+        node.bounds
+        for node in nodes
+        if isinstance(node, DrawableRectangle) and node.color == "#141922"
+    )
+    dot = next(node.bounds for node in nodes if isinstance(node, DrawableEllipse))
+    assert (panel.width, panel.height) == (pt(288), pt(140))
+    assert (dot.x - panel.x, dot.y - panel.y) == (pt(16), pt(10))
+
+
+def test_terminal_panel_fills_an_offered_height(compiler):
+    view = Terminal("Ready", width=pt(120), height=unbounded).frame(height=pt(180))
+    panel = next(
+        node.bounds
+        for node in compiler.compile_view(view).drawable.walk()
+        if isinstance(node, DrawableRectangle) and node.color == "#141922"
+    )
+    assert (panel.width, panel.height) == (pt(120), pt(180))
 
 
 def test_highlighted_terminal_output_exports_as_editable_build(compiler, tmp_path):

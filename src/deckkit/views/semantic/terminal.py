@@ -13,7 +13,7 @@ from ...tokens import DesignToken, TokenResolver
 from ...units import Length, pt, require_length
 from ..ellipse import Ellipse
 from ..hstack import HStack
-from ..modifier_views import EdgeInsets
+from ..modifier_views import EdgeInsets, FrameMaximum, unbounded
 from ..rectangle import Rectangle
 from ..text import Text, TextLine, TextSpan
 from ..view import View
@@ -159,24 +159,29 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
     entries: tuple[TerminalCommand | TerminalOutput, ...]
     title: str | None
     prompt: str
-    width: Length | None
+    width: FrameMaximum | None
+    height: FrameMaximum | None
 
     def __init__(
         self,
         *entries: str | TerminalCommand | TerminalOutput,
         title: str | None = None,
         prompt: str = "$ ",
-        width: Length | None = None,
+        width: FrameMaximum | None = None,
+        height: FrameMaximum | None = None,
     ) -> None:
         _validate_prompt(prompt)
         if title is not None and (
             not isinstance(title, str) or len(_lines(title)) != 1
         ):
             raise ValueError("Terminal title must be a single line")
-        if width is not None:
-            require_length(width)
-            if width <= pt(0):
-                raise ValueError("Terminal width must be positive")
+        for name, dimension in (("width", width), ("height", height)):
+            if dimension is None or dimension is unbounded:
+                continue
+            if not isinstance(dimension, Length):
+                raise TypeError(f"Terminal {name} must be a Length or unbounded")
+            if dimension <= pt(0):
+                raise ValueError(f"Terminal {name} must be positive")
         normalized = tuple(
             TerminalOutput(entry) if isinstance(entry, str) else entry
             for entry in entries
@@ -191,6 +196,7 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
         object.__setattr__(self, "title", title)
         object.__setattr__(self, "prompt", prompt)
         object.__setattr__(self, "width", width)
+        object.__setattr__(self, "height", height)
 
     def _entry_view(
         self, entry: TerminalCommand | TerminalOutput, style: Style
@@ -253,8 +259,14 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
                 trailing=style.padding,
             )
         )
-        if self.width is not None:
-            panel = panel.frame(width=self.width, alignment=RelativePoint.top_left)
+        if self.width is not None or self.height is not None:
+            panel = panel.frame(
+                width=self.width if isinstance(self.width, Length) else None,
+                height=self.height if isinstance(self.height, Length) else None,
+                max_width=unbounded if self.width is unbounded else None,
+                max_height=unbounded if self.height is unbounded else None,
+                alignment=RelativePoint.top_left,
+            )
         return panel.background(
             Rectangle(
                 fill=style.background,
