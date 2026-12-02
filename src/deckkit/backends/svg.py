@@ -184,9 +184,13 @@ def render(layout: Drawable) -> str:
                 "y1": str(node.start.y.points),
                 "x2": str(node.end.x.points),
                 "y2": str(node.end.y.points),
-                "stroke": node.color,
-                "stroke-width": "2",
+                "stroke-opacity": str(node.opacity),
             }
+            attributes.update(
+                _stroke_attributes(
+                    node.color, node.width, node.dash, node.line_cap, node.line_join
+                )
+            )
             for cap, attribute, orient in (
                 (node.start_cap, "marker-start", "auto-start-reverse"),
                 (node.end_cap, "marker-end", "auto"),
@@ -205,7 +209,13 @@ def render(layout: Drawable) -> str:
                         orient=orient,
                         markerUnits="strokeWidth",
                     )
-                    SubElement(marker, "path", d="M 0 0 L 6 3 L 0 6 z", fill=node.color)
+                    SubElement(
+                        marker,
+                        "path",
+                        d="M 0 0 L 6 3 L 0 6 z",
+                        fill=node.color,
+                        attrib={"fill-opacity": str(node.opacity)},
+                    )
                     attributes[attribute] = f"url(#{marker_id})"
             SubElement(group, "line", attributes)
         elif not isinstance(node, (DrawableGroup, DrawableRichText)):

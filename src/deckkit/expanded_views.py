@@ -386,6 +386,11 @@ class ExpandedConnector(ExpandedPrimitive):
     color: str = tracked_field()
     start_cap: Literal["none", "arrow"] = tracked_field()
     end_cap: Literal["none", "arrow"] = tracked_field()
+    width: Length = tracked_field()
+    dash: tuple[Length, ...] = tracked_field()
+    opacity: float = tracked_field()
+    line_cap: Literal["butt", "round", "square"] = tracked_field()
+    line_join: Literal["miter", "round", "bevel"] = tracked_field()
 
     def make_drawable(
         self,
@@ -408,4 +413,9 @@ class ExpandedConnector(ExpandedPrimitive):
             self.color,
             self.start_cap,
             self.end_cap,
+            self.width,
+            self.dash,
+            self.opacity,
+            self.line_cap,
+            self.line_join,
         )

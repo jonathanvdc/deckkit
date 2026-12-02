@@ -271,26 +271,7 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
             scale = max(w / iw, h / ih)
             shape.crop_left = shape.crop_right = (1 - w / (iw * scale)) / 2
             shape.crop_top = shape.crop_bottom = (1 - h / (ih * scale)) / 2
-    elif isinstance(node, DrawableConnector):
-        shape = slide.shapes.add_connector(
-            MSO_CONNECTOR.STRAIGHT,
-            Pt(node.start.x.points),
-            Pt(node.start.y.points),
-            Pt(node.end.x.points),
-            Pt(node.end.y.points),
-        )
-        shape.line.color.rgb = _color(node.color)
-        if node.start_cap == "arrow" or node.end_cap == "arrow":
-            line = shape.line._get_or_add_ln()
-            if node.start_cap == "arrow":
-                start = OxmlElement("a:headEnd")
-                start.set("type", "triangle")
-                line.append(start)
-            if node.end_cap == "arrow":
-                end = OxmlElement("a:tailEnd")
-                end.set("type", "triangle")
-                line.append(end)
-    elif isinstance(node, DrawableLine):
+    elif isinstance(node, (DrawableConnector, DrawableLine)):
         shape = slide.shapes.add_connector(
             MSO_CONNECTOR.STRAIGHT,
             Pt(node.start.x.points),
@@ -307,6 +288,16 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
             node.line_cap,
             node.line_join,
         )
+        if isinstance(node, DrawableConnector):
+            line = shape.line._get_or_add_ln()
+            if node.start_cap == "arrow":
+                start = OxmlElement("a:headEnd")
+                start.set("type", "triangle")
+                line.append(start)
+            if node.end_cap == "arrow":
+                end = OxmlElement("a:tailEnd")
+                end.set("type", "triangle")
+                line.append(end)
     elif isinstance(node, DrawablePath):
         points = _path_points(node)
         if not points:

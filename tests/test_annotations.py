@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from xml.etree import ElementTree as ET
 
 import pytest
 
@@ -11,8 +12,10 @@ from deckkit.annotations import (
     Label,
 )
 from deckkit.backends import pptx, svg
+from deckkit.canvas import Stroke
 from deckkit.drawables import DrawableConnector, DrawableRectangle, DrawableText
 from deckkit.geometry import RelativePoint
+from deckkit.themes import AccentColor, Color
 from deckkit.units import pt
 from deckkit.views import CompositeView, Context, HStack, Rectangle, Text, View, VStack
 
@@ -174,23 +177,39 @@ def test_unknown_anchor_key_is_diagnosed(compiler):
         )
 
 
-def test_connector_renders_in_both_backends(compiler, tmp_path):
+@pytest.mark.parametrize("custom_stroke", [False, True])
+def test_connector_renders_in_both_backends(compiler, tmp_path, custom_stroke):
     from pptx import Presentation
 
+    stroke = (
+        Stroke(
+            style=AccentColor,
+            width=pt(3),
+            dash=(pt(6), pt(3)),
+            opacity=0.5,
+            line_cap="round",
+        )
+        if custom_stroke
+        else None
+    )
     compiled = compiler.compile_view(
         Annotated(
             HStack(
                 Rectangle().frame(width=pt(20), height=pt(20)).key("a"),
                 Rectangle().frame(width=pt(20), height=pt(20)).key("b"),
             ),
-            Connector(Anchor("a"), Anchor("b")),
-        )
+            Connector(Anchor("a"), Anchor("b"), stroke=stroke),
+        ).with_token(AccentColor, AccentColor.set(Color("#123456")))
     )
     drawable = compiled.drawable
 
-    markup = svg.render(drawable)
-    assert "<line" in markup
-    assert "marker-end" in markup
+    markup = ET.fromstring(svg.render(drawable))
+    namespace = {"svg": "http://www.w3.org/2000/svg"}
+    line = markup.find(".//svg:line", namespace)
+    arrow = markup.find(".//svg:marker/svg:path", namespace)
+    assert line is not None and arrow is not None
+    assert line.get("marker-end")
+    assert float(line.get("stroke-width")) == (3 if custom_stroke else 2)
 
     target = tmp_path / "connector.pptx"
     from deckkit import CompiledDeck
@@ -198,3 +217,13 @@ def test_connector_renders_in_both_backends(compiler, tmp_path):
     pptx.render(CompiledDeck.from_views(compiled), target)
     connector = Presentation(target).slides[0].shapes[-1]
     assert "tailEnd" in connector.element.xml
+    assert connector.line.width.pt == (3 if custom_stroke else 2)
+    if custom_stroke:
+        assert line.get("stroke") == arrow.get("fill") == "#123456"
+        assert line.get("stroke-opacity") == arrow.get("fill-opacity") == "0.5"
+        assert line.get("stroke-dasharray") == "6.0 3.0"
+        assert line.get("stroke-linecap") == "round"
+        assert str(connector.line.color.rgb) == "123456"
+        assert connector.element.xpath(".//a:ln/@cap") == ["rnd"]
+        assert connector.element.xpath(".//a:ln//a:alpha/@val") == ["50000"]
+        assert connector.element.xpath(".//a:ln/a:custDash/a:ds/@d") == ["200000"]

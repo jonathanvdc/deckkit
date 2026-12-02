@@ -6,7 +6,9 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Callable, Literal
 
+from .canvas import Stroke
 from .context import Context
+from .drawables.connector import DEFAULT_CONNECTOR_WIDTH
 from .expanded_views import ExpandedConnector, ExpandedMetadata
 from .geometry import RelativePoint
 from .identity import ViewIdentity
@@ -18,7 +20,7 @@ from .layouts.annotations import (
     ResolvedConnector,
     ResolvedLabel,
 )
-from .theme import ColorStyle, ForegroundColor, PrimaryColor
+from .theme import Color, ColorStyle, PrimaryColor
 from .units import Length, pt, require_length
 from .views.layout_view import LayoutView
 from .views.primitive_view import PrimitiveView
@@ -81,28 +83,42 @@ class Annotation(ABC):
 class _Connector(PrimitiveView):
     start_cap: Literal["none", "arrow"]
     end_cap: Literal["none", "arrow"]
+    stroke: Stroke
 
     def expand(self, context: Context, metadata: ExpandedMetadata) -> ExpandedConnector:
+        style = self.stroke.style
+        color = style if isinstance(style, Color) else context.environment[style]
         return ExpandedConnector(
             metadata,
             ConnectorLayout(),
-            context.environment[ForegroundColor].hex,
+            color.hex,
             self.start_cap,
             self.end_cap,
+            self.stroke.width,
+            self.stroke.dash,
+            self.stroke.opacity,
+            self.stroke.line_cap,
+            self.stroke.line_join,
         )
 
 
 @dataclass(frozen=True)
 class Connector(Annotation):
+    """An anchor-to-anchor line. An explicit stroke overrides the default 2 pt style."""
+
     start: Anchor
     end: Anchor
     start_cap: Literal["none", "arrow"] = "none"
     end_cap: Literal["none", "arrow"] = "arrow"
     style: ColorStyle = PrimaryColor
+    stroke: Stroke | None = None
 
     @property
     def view(self) -> View:
-        return _Connector(self.start_cap, self.end_cap).foreground_style(self.style)
+        stroke = self.stroke
+        if stroke is None:
+            stroke = Stroke(style=self.style, width=DEFAULT_CONNECTOR_WIDTH)
+        return _Connector(self.start_cap, self.end_cap, stroke)
 
     def resolve(self, lookup: Callable[[str], ViewIdentity]) -> ResolvedConnector:
         return ResolvedConnector(self.start.resolve(lookup), self.end.resolve(lookup))
