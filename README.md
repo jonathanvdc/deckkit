@@ -106,7 +106,7 @@ VStack(
 ```
 
 To reveal content without moving its neighbors, keep it in the view tree and use
-`.hidden(when=not context.state["show_b"])`. Hidden views retain their measured
+`.hidden(when=not context.state.get("show", True))`. Hidden views retain their measured
 space and annotation anchors. Their content appears when the condition becomes
 false. Calling `.hidden()` keeps a view hidden unconditionally.
 
@@ -151,7 +151,10 @@ for the child's ideal size. Proposals are advisory: layouts may return a differe
 and may place children outside their own bounds, including at negative offsets. Drawing
 is not implicitly clipped.
 
-Frames and padding are structural views, so modifier order is visible in layout:
+## Layout
+
+Layout modifiers wrap the view they modify. Apply them in the order you want
+the resulting views to nest.
 
 ```python
 from deckkit.geometry import RelativePoint
@@ -208,9 +211,22 @@ to its size. In this example the padded text determines the badge's dimensions.
 badge = Text("Ready").padding(pt(6)).background(Rectangle(corner_radius=pt(4)))
 ```
 
-Both modifiers accept an `alignment=RelativePoint...` value, with centered
-placement by default. A decoration can extend outside the reported bounds.
+Both modifiers center the decoration by default and accept an alignment such
+as `alignment=RelativePoint.top_right`. A decoration can extend outside the reported bounds.
 `ZStack` sizes its composition using all of its layers.
+
+### Offset and coordinate placement
+
+Use `.offset(x=pt(4), y=pt(-2))` to shift the content of a view while preserving
+the space it occupies in its layout. For placement in a fixed region, use
+`.position(x=pt(120), y=pt(40))`. It places the view's center at those coordinates
+from the top-left of the region. Pass `anchor=RelativePoint.top_left` to place
+its top-left corner instead.
+
+Positions inside a fixed frame or a `ZStack` with an explicit size share that
+container's coordinates. An axis with no size proposal uses the child's measured
+size. Apply `.key()` before positioning when an annotation should follow the
+moved view's bounds.
 
 ### Images and drawing
 

@@ -22,7 +22,6 @@ from .drawables import (
     DrawableMetadata,
 )
 
-
 StackAxis = Literal["horizontal", "vertical"]
 
 

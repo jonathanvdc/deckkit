@@ -149,6 +149,27 @@ class View:
 
         return Layered(self, decoration, alignment=alignment, in_front=True)
 
+    def offset(self, *, x: Length = pt(0), y: Length = pt(0)) -> View:
+        """Shift the rendered content while keeping its original layout size."""
+        from .modifier_views import Placed
+
+        return Placed(self, x, y, anchor=None)
+
+    def position(
+        self,
+        *,
+        x: Length = pt(0),
+        y: Length = pt(0),
+        anchor: RelativePoint | None = None,
+    ) -> View:
+        """Place this view's anchor at a point in the allocated region."""
+        from ..geometry import RelativePoint
+        from .modifier_views import Placed
+
+        return Placed(
+            self, x, y, anchor=RelativePoint.center if anchor is None else anchor
+        )
+
     def animation(self, animation: Animation) -> Self:
         if not isinstance(animation, Animation):
             raise TypeError("animation() requires an Animation value")

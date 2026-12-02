@@ -44,6 +44,35 @@ class LayeredLayout:
         return content(main.width, main.height, placements)
 
 
+@dataclass(frozen=True)
+class PlacementLayout:
+    x: Length
+    y: Length
+    anchor: RelativePoint | None
+
+    def measure(
+        self,
+        proposal: ProposedSize,
+        children: Sequence[LayoutChild],
+        context: LayoutContext,
+    ) -> LayoutPlan:
+        (child,) = children
+        plan = child.measure(proposal)
+        x, y = self.x, self.y
+        width, height = plan.width, plan.height
+        if self.anchor is not None:
+            x -= plan.width * self.anchor.x
+            y -= plan.height * self.anchor.y
+            width = proposal.width if proposal.width is not None else width
+            height = proposal.height if proposal.height is not None else height
+        return LayoutPlan(
+            width,
+            height,
+            (Placement(child, plan, x, y),),
+            {"content_offset": (x, y), "content_size": (plan.width, plan.height)},
+        )
+
+
 def _subtract(value: Length | None, amount: Length) -> Length | None:
     return None if value is None else max(pt(0), value - amount)
 

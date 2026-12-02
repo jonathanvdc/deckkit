@@ -29,10 +29,63 @@ from deckkit.views import (
     Spacer,
     State,
     Text,
-    VStack,
     View,
+    VStack,
+    ZStack,
     unbounded,
 )
+
+
+def test_offset_leaves_neighbors_in_their_original_positions(compiler):
+    box = Rectangle().frame(width=pt(40), height=pt(20))
+    result = compiler.compile_view(
+        HStack(box.offset(x=pt(-10), y=pt(7)), box, spacing=pt(5))
+    ).drawable
+    shifted, neighbor = result.children[0].children
+    shifted_shape = shifted.children[0].children[0]
+    assert (shifted.bounds.x, shifted.bounds.y) == (pt(0), pt(0))
+    assert (shifted_shape.bounds.x, shifted_shape.bounds.y) == (pt(-10), pt(7))
+    assert (neighbor.bounds.x, neighbor.bounds.y) == (pt(45), pt(0))
+
+
+def test_position_uses_local_coordinates_and_an_explicit_anchor(compiler, tmp_path):
+    from xml.etree import ElementTree as ET
+
+    from pptx import Presentation
+
+    from deckkit import CompiledDeck
+    from deckkit.drawables import DrawableRectangle
+
+    view = (
+        ZStack(
+            Rectangle()
+            .frame(width=pt(40), height=pt(20))
+            .position(x=pt(100), y=pt(80)),
+            Rectangle()
+            .frame(width=pt(20), height=pt(10))
+            .position(x=pt(15), y=pt(6), anchor=RelativePoint.top_left),
+        )
+        .frame(width=pt(200), height=pt(150))
+        .offset(x=pt(5), y=pt(7))
+    )
+    compiled = compiler.compile_view(view)
+    nodes = [
+        node.bounds
+        for node in compiled.drawable.walk()
+        if isinstance(node, DrawableRectangle)
+    ]
+    expected = [(85, 77), (20, 13)]
+    assert [(bounds.x.points, bounds.y.points) for bounds in nodes] == expected
+    markup = ET.fromstring(svg.render(compiled.drawable))
+    assert [
+        (float(element.attrib["x"]), float(element.attrib["y"]))
+        for element in markup.findall(".//{*}g/{*}rect")
+    ] == expected
+    output = tmp_path / "positioned.pptx"
+    pptx.render(CompiledDeck.from_views(compiled), output)
+    assert [
+        (shape.left.pt, shape.top.pt) for shape in Presentation(output).slides[0].shapes
+    ] == expected
 
 
 def test_independent_insets_propose_and_place_content(compiler):

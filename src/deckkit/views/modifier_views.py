@@ -63,6 +63,30 @@ class Layered(_ContentModifier):
         return LayeredLayout(self.alignment, self.in_front)
 
 
+@dataclass(frozen=True, init=False)
+class Placed(_ContentModifier):
+    x: Length
+    y: Length
+    anchor: RelativePoint | None
+
+    def __init__(
+        self, content: View, x: Length, y: Length, *, anchor: RelativePoint | None
+    ) -> None:
+        require_length(x)
+        require_length(y)
+        if anchor is not None and not isinstance(anchor, RelativePoint):
+            raise TypeError("Position anchor must be a RelativePoint")
+        object.__setattr__(self, "x", x)
+        object.__setattr__(self, "y", y)
+        object.__setattr__(self, "anchor", anchor)
+        super().__init__(content)
+
+    def resolve_layout(self, lookup: object) -> Layout:
+        from ..layouts.modifiers import PlacementLayout
+
+        return PlacementLayout(self.x, self.y, self.anchor)
+
+
 class Edge(Enum):
     top = "top"
     leading = "leading"
