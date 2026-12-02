@@ -203,6 +203,63 @@ def test_pptx_sequence_contains_union_shapes_and_native_timing(compiler, tmp_pat
     assert "<p:bldLst><p:bldP" in slide
 
 
+@pytest.mark.parametrize(
+    "animation",
+    [Animation.discrete(), Animation.smooth(fallback=FallbackPolicy.CROSSFADE)],
+)
+@pytest.mark.parametrize("insert", [False, True])
+def test_pptx_chains_motion_from_each_emitted_shape_origin(
+    compiler, tmp_path, animation, insert
+):
+    from pptx import Presentation
+    from pptx.oxml.ns import qn
+
+    from deckkit.backends import pptx
+    from deckkit.theme import Color
+
+    class MovingShape(Slide):
+        def timeline(self):
+            states = (
+                State(x=48),
+                State(x=144),
+                State(x=336),
+                State(x=480, changed=True),
+                State(x=576, changed=True),
+                State(x=384, changed=True),
+            )
+            return SlideTimeline.advance_through(
+                *((State(), *states) if insert else states)
+            )
+
+        def body(self, context):
+            x = context.state.get("x")
+            if x is None:
+                return VStack()
+            fill = Color("#000000" if context.state.get("changed") else "#FFFFFF")
+            return (
+                Rectangle(fill=fill)
+                .frame(width=pt(10), height=pt(10))
+                .offset(x=pt(x), y=pt(x * 9 / 16))
+                .key("marker")
+                .animation(animation)
+            )
+
+    output = tmp_path / "chained.pptx"
+    pptx.render(CompiledDeck((compiler.compile_slide(MovingShape()),)), output)
+    slide = Presentation(output).slides[0]
+    paths = slide.element.xpath(".//p:animMotion")
+    targets = [path.find(".//" + qn("p:spTgt")).get("spid") for path in paths]
+    assert [path.get("path") for path in paths] == [
+        "M 0 0 L 0.1 0.1 E",
+        "M 0.1 0.1 L 0.3 0.3 E",
+        "M 0 0 L 0.1 0.1 E",
+        "M 0.1 0.1 L -0.1 -0.1 E",
+    ]
+    assert targets[0] == targets[1]
+    assert targets[2] == targets[3]
+    assert targets[0] != targets[2]
+
+
 @pytest.mark.parametrize("initial", [None, "before"])
 def test_pptx_builds_keep_highlighted_code_and_backgrounds_together(
     compiler, tmp_path, initial

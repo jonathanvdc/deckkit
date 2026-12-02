@@ -632,14 +632,14 @@ def _effect_elements(
     shape_id: int,
     node_id: int,
     duration: int,
-    dx: float = 0,
-    dy: float = 0,
+    motion_path: str | None = None,
 ) -> tuple[list[Any], int]:
     if kind is PptxBehaviorKind.MOTION:
+        assert motion_path is not None
         result = _element(
             "p:animMotion",
             origin="layout",
-            path=f"M 0 0 L {dx:g} {dy:g} E",
+            path=motion_path,
             pathEditMode="relative",
             ptsTypes="",
         )
@@ -689,8 +689,10 @@ def _append_timing(
     slide: Any,
     compiled_slide: CompiledSlide,
     shape_ids: dict[tuple[str, int], tuple[int, ...]],
+    shape_origins: dict[tuple[str, int], Bounds],
 ) -> None:
     plan = plan_slide(compiled_slide)
+    slide_bounds = compiled_slide.initial.drawable.bounds
     timing = _element("p:timing")
     timing_list = _element("p:tnLst")
     timing.append(timing_list)
@@ -778,19 +780,27 @@ def _append_timing(
                     current = build_index
                     active_version[effect.identity] = current
                 targets.append((behavior.kind, current))
-            for target_kind, shape_id in (
-                (kind, shape_id)
+            for target_kind, target_version, shape_id in (
+                (kind, version, shape_id)
                 for kind, version in targets
                 for shape_id in shape_ids[(effect.identity, version)]
             ):
                 group_id = effect_counts.get(shape_id, 0)
                 effect_counts[shape_id] = group_id + 1
-                dx = dy = 0.0
-                if behavior.before is not None and behavior.after is not None:
-                    width = compiled_slide.initial.drawable.bounds.width.points
-                    height = compiled_slide.initial.drawable.bounds.height.points
-                    dx = (behavior.after.x - behavior.before.x).points / width
-                    dy = (behavior.after.y - behavior.before.y).points / height
+                motion_path = None
+                if target_kind is PptxBehaviorKind.MOTION:
+                    assert behavior.before is not None and behavior.after is not None
+                    # PowerPoint anchors every path to the emitted shape's layout position.
+                    origin = shape_origins[(effect.identity, target_version)]
+                    width, height = (
+                        slide_bounds.width.points,
+                        slide_bounds.height.points,
+                    )
+                    start_x = (behavior.before.x - origin.x).points / width
+                    start_y = (behavior.before.y - origin.y).points / height
+                    end_x = (behavior.after.x - origin.x).points / width
+                    end_y = (behavior.after.y - origin.y).points / height
+                    motion_path = f"M {start_x:g} {start_y:g} L {end_x:g} {end_y:g} E"
                 preset_id, preset_class = _preset(target_kind)
                 effect_attributes: dict[str, object] = {
                     "id": node_id,
@@ -831,8 +841,7 @@ def _append_timing(
                     shape_id,
                     node_id,
                     behavior.duration_ms,
-                    dx,
-                    dy,
+                    motion_path,
                 )
                 for element in elements:
                     behavior_list.append(element)
@@ -874,6 +883,7 @@ def _render_slide(prs: Any, compiled_slide: CompiledSlide, slide_number: int) ->
         )
         for identity, node in nodes.items()
     }
+    shape_origins = {(identity, 0): node.bounds for identity, node in nodes.items()}
 
     lowered = plan_slide(compiled_slide)
     for build_index, (build, planned) in enumerate(
@@ -906,6 +916,7 @@ def _render_slide(prs: Any, compiled_slide: CompiledSlide, slide_number: int) ->
                 shape_ids[(effect.identity, build_index)] = tuple(
                     shape.shape_id for shape in shapes
                 )
+                shape_origins[(effect.identity, build_index)] = effect.after.bounds
                 _place_shapes_in_state_z_order(
                     slide,
                     shapes,
@@ -914,4 +925,4 @@ def _render_slide(prs: Any, compiled_slide: CompiledSlide, slide_number: int) ->
                     shape_ids,
                 )
 
-    _append_timing(slide, compiled_slide, shape_ids)
+    _append_timing(slide, compiled_slide, shape_ids, shape_origins)
