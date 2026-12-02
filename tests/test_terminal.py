@@ -4,7 +4,12 @@ from pptx import Presentation
 from deckkit import CompiledDeck
 from deckkit.animation import EffectKind, SlideTimeline
 from deckkit.backends import pptx
-from deckkit.drawables import DrawableEllipse, DrawableRectangle, DrawableRichText
+from deckkit.drawables import (
+    DrawableEllipse,
+    DrawableRectangle,
+    DrawableRichText,
+    DrawableText,
+)
 from deckkit.theme import Color
 from deckkit.units import pt
 from deckkit.views import Slide, State, TextLine, TextSpan
@@ -44,6 +49,22 @@ def test_terminal_preserves_spacing_and_formats_lines_and_spans(compiler):
         ["  unavailable"],
     ]
     assert lines[-1].runs[0].color == "#F0CC11"
+
+
+def test_terminal_title_has_its_own_gap_after_the_dots(compiler):
+    compiled = compiler.compile_view(Terminal("Ready", title="Session"))
+    nodes = tuple(compiled.drawable.walk())
+    first, second, last = (
+        node.bounds for node in nodes if isinstance(node, DrawableEllipse)
+    )
+    title = next(
+        node.bounds
+        for node in nodes
+        if isinstance(node, DrawableText) and node.text == "Session"
+    )
+    assert second.x - (first.x + first.width) == pt(5)
+    assert last.x - (second.x + second.width) == pt(5)
+    assert title.x - (last.x + last.width) == pt(9)
 
 
 def test_highlighted_terminal_output_exports_as_editable_build(compiler, tmp_path):

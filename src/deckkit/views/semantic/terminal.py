@@ -120,6 +120,7 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
         corner_radius: Length = pt(9)
         stroke: Stroke | None = None
         header_top_padding: Length = pt(10)
+        title_spacing: Length = pt(9)
 
         def __post_init__(self) -> None:
             if self.chrome not in ("dots", "title", "none"):
@@ -131,6 +132,7 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
                 self.header_top_padding,
                 self.dot_size,
                 self.dot_spacing,
+                self.title_spacing,
                 self.corner_radius,
             ):
                 require_length(value)
@@ -221,17 +223,18 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
     def body(self, context: Context) -> View:
         style = context.environment[self.style_token]
         header_items: list[View] = []
-        if style.chrome == "dots":
-            header_items.extend(
+        if style.chrome == "dots" and style.dots:
+            dots = (
                 Ellipse(fill=color).frame(width=style.dot_size, height=style.dot_size)
                 for color in style.dots
             )
+            header_items.append(HStack(*dots, spacing=style.dot_spacing))
         if style.chrome != "none" and self.title:
             header_items.append(
                 Text(self.title, flow="verbatim").foreground_style(style.title_color)
             )
         header = (
-            HStack(*header_items, spacing=style.dot_spacing, alignment="center")
+            HStack(*header_items, spacing=style.title_spacing, alignment="center")
             if header_items
             else None
         )
