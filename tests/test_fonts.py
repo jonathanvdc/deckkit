@@ -47,6 +47,16 @@ def test_missing_font_does_not_substitute(tmp_path):
         )
 
 
+@pytest.mark.parametrize("flow", ["wrapped", "verbatim"])
+def test_measurement_warns_when_shaping_a_missing_glyph(make_font, flow):
+    request = Font("Coverage Fixture")
+    face = FileFontResolver({request: str(make_font(request.family))}).resolve(request)
+    with pytest.warns(UserWarning, match="Coverage Fixture.*missing glyphs.*→"):
+        metrics = PillowMeasurer.measure("A →", face, pt(20), pt(100), flow=flow)
+    assert metrics.lines == ("A →",)
+    assert metrics.width > pt(0)
+
+
 def test_collection_face_index(font):
     from PIL import ImageFont
 

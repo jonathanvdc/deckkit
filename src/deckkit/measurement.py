@@ -7,6 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 from re import finditer
 from typing import Literal, Protocol
+from warnings import warn
 
 import uharfbuzz as hb
 from PIL import ImageFont
@@ -120,13 +121,20 @@ class PillowMeasurer:
         font = PillowMeasurer._font(face.path, face.index, size.points)
         shaping_font = PillowMeasurer._shaping_font(face.path, face.index)
 
-        def length(value: str) -> float:
+        def length(value: str, *, check_coverage: bool = False) -> float:
             if not value:
                 return 0.0
             buffer = hb.Buffer()
             buffer.add_str(value)
             buffer.guess_segment_properties()
             hb.shape(shaping_font, buffer)
+            if check_coverage and any(
+                info.codepoint == 0 for info in buffer.glyph_infos
+            ):
+                warn(
+                    f"Measured font {font.getname()} is missing glyphs in {value!r}",
+                    stacklevel=2,
+                )
             return float(
                 sum(p.x_advance for p in buffer.glyph_positions)
                 * size.points
@@ -152,7 +160,7 @@ class PillowMeasurer:
         family, style = font.getname()
         return MeasuredText(
             tuple(lines),
-            pt(max(map(length, lines), default=0)),
+            pt(max((length(line, check_coverage=True) for line in lines), default=0)),
             pt(len(lines) * line_height),
             pt(ascent),
             pt(line_height),
