@@ -4,12 +4,15 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 from .animation import Animation, Transition
 from .canvas import CanvasContext, CanvasRenderer, CanvasScene
 from .canvas.clipping import clip_drawable
+from .canvas.elements import Ellipse as CanvasEllipse
+from .canvas.elements import Line as CanvasLine
+from .canvas.path import Path as CanvasPath
 from .drawables import (
     Bounds,
     Drawable,
@@ -364,6 +367,43 @@ class ExpandedRectangle(ExpandedPrimitive):
             self.line_cap,
             self.line_join,
             self.gradient,
+        )
+
+
+@dataclass(frozen=True)
+class ExpandedDrawing(ExpandedPrimitive):
+    element: CanvasEllipse | CanvasLine | CanvasPath = tracked_field()
+    intrinsic_bounds: Bounds | None = None
+
+    def make_drawable(
+        self,
+        plan: LayoutPlan,
+        bounds: Bounds,
+        content_bounds: Bounds,
+        metadata: DrawableMetadata,
+        children: tuple[Drawable, ...],
+    ) -> Drawable:
+        context = plan.properties["canvas_context"]
+        assert isinstance(context, CanvasContext)
+        element = self.element
+        local = self.intrinsic_bounds
+        if isinstance(element, CanvasEllipse):
+            element = replace(
+                element,
+                bounds=Bounds(
+                    Length(0), Length(0), content_bounds.width, content_bounds.height
+                ),
+            )
+            origin = Point(content_bounds.x, content_bounds.y)
+        else:
+            assert local is not None
+            origin = Point(
+                content_bounds.x - local.x + (content_bounds.width - local.width) / 2,
+                content_bounds.y - local.y + (content_bounds.height - local.height) / 2,
+            )
+        return replace(
+            element.make_drawable(self.identity, origin, context, metadata),
+            bounds=bounds,
         )
 
 

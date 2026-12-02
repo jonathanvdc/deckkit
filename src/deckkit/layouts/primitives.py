@@ -49,6 +49,30 @@ class ShapeLayout:
 
 
 @dataclass(frozen=True)
+class DrawingLayout:
+    environment: Environment
+    intrinsic_size: tuple[Length, Length] | None = None
+
+    def measure(
+        self,
+        proposal: ProposedSize,
+        children: Sequence[LayoutChild],
+        context: LayoutContext,
+    ) -> LayoutPlan:
+        width, height = self.intrinsic_size or (
+            proposal.width or pt(0),
+            proposal.height or pt(0),
+        )
+        return content(
+            width,
+            height,
+            canvas_context=CanvasContext(
+                self.environment, context.measurer, context.font_resolver
+            ),
+        )
+
+
+@dataclass(frozen=True)
 class SpacerLayout:
     length: Length | None
     minimum: Length

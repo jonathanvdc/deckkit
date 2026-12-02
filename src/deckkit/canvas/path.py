@@ -6,6 +6,7 @@ from math import cos, isfinite, pi, sin, tan
 
 from ..drawables import (
     Bounds,
+    DrawableMetadata,
     DrawablePath,
     DrawablePathCommand,
     PathClose,
@@ -18,6 +19,7 @@ from ..geometry import Point
 from ..theme import ColorStyle
 from ..units import Length, pt, require_length
 from ._geometry import points_bounds, translate_point, validate_key, validate_opacity
+from .context import CanvasContext
 from .elements import CanvasElement
 from .style import Stroke
 
@@ -211,7 +213,13 @@ class Path(CanvasElement):
             tuple(point for command in commands for point in command.points)
         )
 
-    def make_drawable(self, identity, origin, context, metadata):  # type: ignore[no-untyped-def]
+    def make_drawable(
+        self,
+        identity: str,
+        origin: Point,
+        context: CanvasContext,
+        metadata: DrawableMetadata,
+    ) -> DrawablePath:
         commands = _resolve_path_commands(self.commands)
         points = tuple(point for command in commands for point in command.points)
         translated = tuple(command.make_drawable(origin) for command in commands)

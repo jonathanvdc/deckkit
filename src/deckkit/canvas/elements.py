@@ -197,7 +197,13 @@ class Line(CanvasElement):
     def anchor_bounds(self) -> Bounds:
         return point_bounds(self.start, self.end)
 
-    def make_drawable(self, identity, origin, context, metadata):  # type: ignore[no-untyped-def]
+    def make_drawable(
+        self,
+        identity: str,
+        origin: Point,
+        context: CanvasContext,
+        metadata: DrawableMetadata,
+    ) -> DrawableLine:
         start = translate_point(self.start, origin)
         end = translate_point(self.end, origin)
         bounds = point_bounds(start, end)
@@ -233,7 +239,13 @@ class Ellipse(CanvasElement):
     def anchor_bounds(self) -> Bounds:
         return self.bounds
 
-    def make_drawable(self, identity, origin, context, metadata):  # type: ignore[no-untyped-def]
+    def make_drawable(
+        self,
+        identity: str,
+        origin: Point,
+        context: CanvasContext,
+        metadata: DrawableMetadata,
+    ) -> DrawableEllipse:
         bounds = translate_bounds(self.bounds, origin)
         return DrawableEllipse(
             identity,

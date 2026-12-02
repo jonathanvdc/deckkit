@@ -27,6 +27,7 @@ from ..drawables import (
     PathQuadratic,
 )
 from ..fonts import EmbeddedFont, ResolvedFont
+from ..geometry import Point
 from ..paint import ResolvedLinearGradient
 from ..units import Length
 from ._pptx_fonts import embed_fonts
@@ -145,8 +146,12 @@ def _apply_alpha(element: Any, opacity: float) -> None:
         color.append(alpha)
 
 
-def _path_points(node: DrawablePath) -> list[Any]:
+def _path_points(node: DrawablePath) -> list[Point]:
     return [point for command in node.commands for point in command.points]
+
+
+def _path_coordinate(value: Length) -> int:
+    return round(value.points * 12700)
 
 
 def _replace_freeform_path(shape: Any, node: DrawablePath) -> None:
@@ -159,13 +164,13 @@ def _replace_freeform_path(shape: Any, node: DrawablePath) -> None:
     for command in tuple(path):
         path.remove(command)
     points = _path_points(node)
-    min_x = min(point.x.points for point in points)
-    min_y = min(point.y.points for point in points)
+    min_x = min(_path_coordinate(point.x) for point in points)
+    min_y = min(_path_coordinate(point.y) for point in points)
 
-    def point(parent: Any, value: Any) -> None:
+    def point(parent: Any, value: Point) -> None:
         item = OxmlElement("a:pt")
-        item.set("x", str(round(value.x.points - min_x)))
-        item.set("y", str(round(value.y.points - min_y)))
+        item.set("x", str(_path_coordinate(value.x) - min_x))
+        item.set("y", str(_path_coordinate(value.y) - min_y))
         parent.append(item)
 
     for command in node.commands:
@@ -360,12 +365,15 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
         if not points:
             return None
         builder = slide.shapes.build_freeform(
-            points[0].x.points,
-            points[0].y.points,
-            scale=12700,
+            _path_coordinate(points[0].x),
+            _path_coordinate(points[0].y),
+            scale=1,
         )
         builder.add_line_segments(
-            [(point.x.points, point.y.points) for point in points[1:]],
+            [
+                (_path_coordinate(point.x), _path_coordinate(point.y))
+                for point in points[1:]
+            ],
             close=any(isinstance(command, PathClose) for command in node.commands),
         )
         shape = builder.convert_to_shape()

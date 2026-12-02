@@ -250,6 +250,39 @@ container's coordinates. An axis with no size proposal uses the child's measured
 size. Apply `.key()` before positioning when an annotation should follow the
 moved view's bounds.
 
+### Shapes in layout
+
+Use `Ellipse`, `Line`, and `Path` from `deckkit.views` alongside text and other
+views in stacks, frames, backgrounds, and overlays. An ellipse fills the
+space offered by layout, so give it a frame when you want a specific size.
+Lines and paths measure themselves from their endpoints and control points,
+with each dimension at least as large as the stroke width. A frame positions
+their geometry within its bounds while preserving the original dimensions in
+points. SVG and PowerPoint both export the shapes as native vectors.
+
+```python
+from deckkit.canvas import LineTo, MoveTo, QuadraticTo, Stroke
+from deckkit.geometry import Point
+from deckkit.theme import AccentColor
+from deckkit.units import pt
+from deckkit.views import Ellipse, HStack, Line, Path
+
+stroke = Stroke(AccentColor, pt(2))
+shapes = HStack(
+    Ellipse(fill=AccentColor).frame(width=pt(24), height=pt(16)),
+    Line(Point(pt(0), pt(0)), Point(pt(28), pt(0)), stroke),
+    Path(
+        (
+            MoveTo(Point(pt(0), pt(0))),
+            QuadraticTo(Point(pt(14), pt(24)), Point(pt(28), pt(0))),
+            LineTo(Point(pt(35), pt(0))),
+        ),
+        stroke=stroke,
+    ),
+    spacing=pt(12),
+)
+```
+
 ### Images and drawing
 
 Images use 96 DPI for intrinsic physical size by default. `Image(path, dpi=192)`

@@ -15,9 +15,16 @@ from .animation import (
     VisualState,
 )
 from .deck import Deck
-from .drawables import Drawable, DrawableGroup, DrawableRichText
+from .drawables import (
+    Drawable,
+    DrawableGroup,
+    DrawableLine,
+    DrawablePath,
+    DrawableRichText,
+)
 from .expanded_views import ExpandedView
 from .fonts import FontResolver, SystemFontResolver
+from .geometry import Point
 from .layout import LayoutContext, LayoutEngine
 from .measurement import PillowMeasurer, TextMeasurer
 from .reconcile import Change, reconcile, with_geometry
@@ -138,11 +145,29 @@ def _visual_properties(drawable: Drawable) -> tuple[tuple[str, Any], ...]:
         "children",
         "_children",
     }
-    return (("opacity", drawable.metadata.opacity),) + tuple(
-        (item.name, getattr(drawable, item.name))
+    properties = {
+        item.name: getattr(drawable, item.name)
         for item in fields(drawable)
         if item.name not in ignored
-    )
+    }
+
+    def local(point: Point) -> tuple[float, float]:
+        return (
+            round((point.x - drawable.bounds.x).points, 9),
+            round((point.y - drawable.bounds.y).points, 9),
+        )
+
+    # These drawables store scene-space points. Compare their geometry relative
+    # to their layout bounds so ordinary translations can use motion effects.
+    if isinstance(drawable, DrawableLine):
+        properties["start"] = local(drawable.start)
+        properties["end"] = local(drawable.end)
+    elif isinstance(drawable, DrawablePath):
+        properties["commands"] = tuple(
+            (type(command), tuple(local(point) for point in command.points))
+            for command in drawable.commands
+        )
+    return (("opacity", drawable.metadata.opacity), *properties.items())
 
 
 def _compile_build(

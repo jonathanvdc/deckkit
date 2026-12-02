@@ -7,10 +7,13 @@ from ..context import (
 )
 from .canvas import Canvas
 from .code import Code, CodeHighlighter, CodeLine, CodeSpan
+from .ellipse import Ellipse
 from .hstack import HStack
 from .image import Image
 from .layout_view import LayoutView
+from .line import Line
 from .modifier_views import Edge, EdgeInsets, EdgeSet, FrameSpec, unbounded
+from .path import Path
 from .rectangle import Rectangle
 from .slide import Slide
 from .spacer import Spacer
@@ -26,12 +29,15 @@ __all__ = [
     "Edge",
     "EdgeInsets",
     "EdgeSet",
+    "Ellipse",
     "Environment",
     "FrameSpec",
     "HStack",
     "Image",
     "LayoutView",
+    "Line",
     "Modifier",
+    "Path",
     "Rectangle",
     "Slide",
     "Spacer",
