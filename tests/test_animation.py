@@ -155,6 +155,31 @@ def test_pptx_sequence_contains_union_shapes_and_native_timing(compiler, tmp_pat
     assert "<p:bldLst><p:bldP" in slide
 
 
+def test_pptx_ignores_empty_groups_during_builds(compiler, tmp_path):
+    from pptx import Presentation
+
+    from deckkit.backends import pptx
+
+    @dataclass(frozen=True)
+    class EmptyStacks(Slide):
+        def timeline(self):
+            return SlideTimeline.advance_through(State(first=True), State(first=False))
+
+        def body(self, context):
+            return VStack(
+                Text("Visible"),
+                VStack().key("first" if context.state["first"] else "second"),
+            )
+
+    compiled = compiler.compile_slide(EmptyStacks())
+    assert not compiled.animation.builds[0].effects
+    output = tmp_path / "empty-stacks.pptx"
+    pptx.render(CompiledDeck((compiled,)), output)
+    assert [shape.text for shape in Presentation(output).slides[0].shapes] == [
+        "Visible"
+    ]
+
+
 def test_pptx_enter_and_exit_get_distinct_groups(compiler, tmp_path):
     from pptx import Presentation
 

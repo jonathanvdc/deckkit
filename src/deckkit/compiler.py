@@ -15,7 +15,7 @@ from .animation import (
     VisualState,
 )
 from .deck import Deck
-from .drawables import Drawable
+from .drawables import Drawable, DrawableGroup
 from .expanded_views import ExpandedView
 from .fonts import FontResolver, SystemFontResolver
 from .layout import LayoutContext, LayoutEngine
@@ -115,7 +115,7 @@ def _animation_index(
             else inherited_animation
         )
         transition = node.metadata.transition or inherited_transition
-        if not node.children:
+        if not node.children and not isinstance(node, DrawableGroup):
             result[node.identity] = _AnimatedDrawable(node, animation, transition)
         for child in node.children:
             visit(child, animation, transition)

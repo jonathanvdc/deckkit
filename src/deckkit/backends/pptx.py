@@ -388,7 +388,7 @@ def _leaf_index(root: Drawable) -> dict[str, Drawable]:
     return {
         node.identity: node
         for node in _pptx_nodes(root)
-        if isinstance(node, DrawableRichText) or not node.children
+        if not isinstance(node, DrawableGroup)
     }
 
 
@@ -414,11 +414,7 @@ def _place_shape_in_state_z_order(
     after the initial-state shapes, so leaving them appended can put an opaque
     replacement background above unchanged foreground content.
     """
-    order = [
-        node.identity
-        for node in _pptx_nodes(state)
-        if isinstance(node, DrawableRichText) or not node.children
-    ]
+    order = list(_leaf_index(state))
     try:
         following = set(order[order.index(identity) + 1 :])
     except ValueError:
