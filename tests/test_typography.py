@@ -81,6 +81,11 @@ def test_role_fonts_reach_measurement_and_exports(font, tmp_path):
     pptx.render(CompiledDeck.from_views(compiled), path)
     shapes = Presentation(path).slides[0].shapes
     assert [s.text_frame.paragraphs[0].font.size.pt for s in shapes] == [36, 20]
+    runs = [s.text_frame.paragraphs[0].runs[0] for s in shapes]
+    assert [run.font.size.pt for run in runs] == [36, 20]
+    assert [run.font.name for run in runs] == [
+        node.font.family for node in layout.walk() if isinstance(node, DrawableText)
+    ]
 
 
 def test_missing_role_is_actionable(font):

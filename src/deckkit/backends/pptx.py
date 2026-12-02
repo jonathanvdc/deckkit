@@ -34,6 +34,16 @@ def _color(value: str) -> Any:
     return RGBColor.from_string(value[1:])  # type: ignore[no-untyped-call]
 
 
+def _apply_font(target: Any, face: Any, size: Any, color: str) -> None:
+    from pptx.util import Pt
+
+    target.name = face.family
+    target.size = Pt(size.points)
+    target.bold = face.bold
+    target.italic = face.italic
+    target.color.rgb = _color(color)
+
+
 def _apply_stroke(
     line: Any,
     color: str,
@@ -222,11 +232,12 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
             for measured_run in visual_line.runs:
                 run = paragraph.add_run()
                 run.text = measured_run.text
-                run.font.name = measured_run.font.family
-                run.font.size = Pt(measured_run.font_size.points)
-                run.font.bold = measured_run.font.bold
-                run.font.italic = measured_run.font.italic
-                run.font.color.rgb = _color(measured_run.color)
+                _apply_font(
+                    run.font,
+                    measured_run.font,
+                    measured_run.font_size,
+                    measured_run.color,
+                )
     elif isinstance(node, DrawableText):
         m = node.metrics
         shape = slide.shapes.add_textbox(Pt(x), Pt(y), Pt(max(w, 1)), Pt(h))
@@ -240,11 +251,9 @@ def _add_node(slide: Any, node: Drawable, *, name: str | None = None) -> Any:
             paragraph.text = line
             paragraph.space_before = paragraph.space_after = Pt(0)
             paragraph.line_spacing = Pt(m.line_height.points)
-            paragraph.font.name = node.font.family
-            paragraph.font.size = Pt(node.font_size.points)
-            paragraph.font.bold = node.font.bold
-            paragraph.font.italic = node.font.italic
-            paragraph.font.color.rgb = _color(node.color)
+            _apply_font(paragraph.font, node.font, node.font_size, node.color)
+            for run in paragraph.runs:
+                _apply_font(run.font, node.font, node.font_size, node.color)
     elif isinstance(node, DrawableImage):
         iw, ih = node.intrinsic_pixels
         if node.fit == "contain":
