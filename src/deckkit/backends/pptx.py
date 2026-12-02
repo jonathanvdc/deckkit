@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from io import BytesIO
 from os import PathLike
 from typing import Any
@@ -25,8 +26,9 @@ from ..drawables import (
     PathMove,
     PathQuadratic,
 )
-from ..fonts import ResolvedFont
+from ..fonts import EmbeddedFont, ResolvedFont
 from ..units import Length
+from ._pptx_fonts import embed_fonts
 from .pptx_animation import PptxBehaviorKind, PptxTrigger, plan_slide
 
 
@@ -373,7 +375,12 @@ def _new_presentation(width: float, height: float) -> Any:
     return prs
 
 
-def render(deck: CompiledDeck, path: str | PathLike[str]) -> None:
+def render(
+    deck: CompiledDeck,
+    path: str | PathLike[str],
+    *,
+    embedded_fonts: Sequence[EmbeddedFont] = (),
+) -> None:
     """Render static and animated logical slides through one PPTX path."""
     if not deck.slides:
         raise ValueError("At least one slide is required")
@@ -387,6 +394,7 @@ def render(deck: CompiledDeck, path: str | PathLike[str]) -> None:
         ):
             raise ValueError("PPTX slides must share a canvas size")
         _render_slide(prs, compiled_slide)
+    embed_fonts(prs, embedded_fonts)
     prs.save(str(path))
 
 

@@ -36,12 +36,22 @@ def make_font(tmp_path):
     from fontTools.fontBuilder import FontBuilder
     from fontTools.pens.ttGlyphPen import TTGlyphPen
 
-    def make(family, *, weight=400, legacy_family=None, italic=False, fs_type=0):
+    def make(
+        family,
+        *,
+        weight=400,
+        legacy_family=None,
+        italic=False,
+        fs_type=0,
+        fs_selection=None,
+    ):
         linked_family = legacy_family or family
         bold = weight == 700 and linked_family == family
         subfamily = (
             ("Bold " if bold else "") + ("Italic" if italic else "")
         ).strip() or "Regular"
+        if fs_selection is None:
+            fs_selection = (0x20 if bold else 0) | (1 if italic else 0)
         postscript_name = f"{linked_family}-{subfamily}".replace(" ", "")
         builder = FontBuilder(1000, isTTF=True)
         builder.setupGlyphOrder([".notdef", "space", "A"])
@@ -70,13 +80,17 @@ def make_font(tmp_path):
         builder.setupOS2(
             usWeightClass=weight,
             fsType=fs_type,
-            fsSelection=(0x20 if bold else 0) | (1 if italic else 0),
+            fsSelection=fs_selection,
             sTypoAscender=800,
             sTypoDescender=-200,
             usWinAscent=800,
             usWinDescent=200,
         )
-        builder.setupHead(macStyle=(1 if bold else 0) | (2 if italic else 0))
+        builder.setupHead(
+            macStyle=(1 if fs_selection & 0x20 else 0) | (2 if italic else 0),
+            created=3_786_912_000,
+            modified=3_786_912_000,
+        )
         builder.setupPost(italicAngle=-12 if italic else 0)
         path = tmp_path / f"{postscript_name}-{weight}-{fs_type}.ttf"
         builder.save(path)

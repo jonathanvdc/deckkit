@@ -440,6 +440,39 @@ to distribute in web content. Fonts whose embedding flags prohibit full outlines
 or allow only Preview & Print embedding raise `FontEmbeddingError`.
 
 
+### Embedding fonts in PowerPoint
+
+Pass `embedded_fonts` to `deck.write_pptx()` or `pptx.render()` to package the
+faces a recipient needs. Each `EmbeddedFont` uses the typeface name written to
+PowerPoint and can supply any of its regular, bold, italic, and bold-italic slots.
+For a named weight such as Poppins SemiBold, use the face's style-linked name as
+the typeface and supply the file in its regular slot.
+
+```python
+from deckkit.fonts import EmbeddedFont, FileFontResolver, Font
+
+regular = "/fonts/Poppins-Regular.ttf"
+semibold = "/fonts/Poppins-SemiBold.ttf"
+resolver = FileFontResolver({Font("Poppins"): regular, Font("Poppins", 600): semibold})
+
+deck.write_pptx(
+    "portable.pptx",
+    font_resolver=resolver,
+    embedded_fonts=[
+        EmbeddedFont("Poppins", regular=regular),
+        EmbeddedFont("Poppins SemiBold", regular=semibold),
+    ],
+)
+```
+
+The resolver controls layout and the embedding list controls which files travel with
+the deck. When measuring with a stand-in, supply the intended PowerPoint face in
+the embedding list. DeckKit packages whole static OpenType faces, including a
+selected face from a collection, and checks their names and OpenType embedding
+permissions. Fonts with Preview & Print permissions can restrict editing in
+PowerPoint.
+
+
 ## Design tokens, themes, and Clarity
 
 Themes establish the root values of an open-ended, typed design-token graph. A token

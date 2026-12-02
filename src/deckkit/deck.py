@@ -14,7 +14,7 @@ from .views.slide import Slide
 if TYPE_CHECKING:
     from .compiler import CompiledDeck
     from .context import State
-    from .fonts import FontResolver
+    from .fonts import EmbeddedFont, FontResolver
     from .measurement import TextMeasurer
 
 
@@ -93,6 +93,7 @@ class Deck(Sequence[Slide]):
         *,
         measurer: TextMeasurer | None = None,
         font_resolver: FontResolver | None = None,
+        embedded_fonts: Sequence[EmbeddedFont] = (),
     ) -> None:
         """Compile and write this deck as a PowerPoint presentation."""
         from .backends import pptx
@@ -104,4 +105,5 @@ class Deck(Sequence[Slide]):
                 font_resolver=font_resolver,
             ),
             path,
+            embedded_fonts=embedded_fonts,
         )

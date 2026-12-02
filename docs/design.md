@@ -48,9 +48,9 @@ Measurement caches immutable requests including text, font file, size and availa
 A concrete font file selects weight/style (no synthetic bold). Line spacing is explicit.
 Pillow supplies FreeType vertical metrics; uharfbuzz supplies shaped glyph advances. The first line breaker
 is whitespace-based with explicit newlines and a hard diagnostic for an unbreakable word.
-Unicode line breaking, bidi paragraph layout, font fallback and exact PowerPoint parity
-remain open. SVG and PPTX receive prebroken lines; installed fonts still affect glyph
-rendering. Production needs pinned redistributable fonts and PowerPoint visual tests.
+Unicode line breaking, bidi paragraph layout, per-glyph fallback and exact
+PowerPoint parity remain open. SVG and PPTX receive prebroken lines. The fonts
+available to the viewer affect how those lines are drawn.
 
 Layout intentionally supports intrinsic sizing, fixed frames and weighted flex allocation,
 with stacks and overlay. Padding/frame order is preserved. Flex children split remaining
@@ -183,8 +183,10 @@ and FreeType measure from the same file and collection index. SVG uses the
 resolved typographic family and OpenType weight. PowerPoint uses the style-linked
 typeface and its bold and italic flags. An explicit stand-in can retain the
 PowerPoint typeface from the request while supplying the measurement face for
-layout and SVG. See [Font resolution](../README.md#font-resolution) for the
-resolver configuration.
+layout and SVG. SVG can package the measured face as WOFF. PPTX packages
+explicitly supplied faces in font parts keyed by the PowerPoint typeface and
+style. See [Font resolution](../README.md#font-resolution) for resolver and
+export configuration.
 
 
 ## Theme contract and Clarity

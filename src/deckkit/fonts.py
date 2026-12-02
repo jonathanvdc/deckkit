@@ -7,6 +7,7 @@ import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from functools import lru_cache
+from os import PathLike
 from pathlib import Path
 from types import MappingProxyType
 from typing import Literal, Protocol
@@ -65,6 +66,26 @@ class FontFile:
 
 
 @dataclass(frozen=True)
+class EmbeddedFont:
+    """Files for the styles of one typeface used in a PowerPoint export."""
+
+    typeface: str
+    regular: FontFile | str | PathLike[str] | None = None
+    bold: FontFile | str | PathLike[str] | None = None
+    italic: FontFile | str | PathLike[str] | None = None
+    bold_italic: FontFile | str | PathLike[str] | None = None
+
+    def __post_init__(self) -> None:
+        if not self.typeface.strip():
+            raise ValueError("Embedded font typeface must not be empty")
+        if all(
+            face is None
+            for face in (self.regular, self.bold, self.italic, self.bold_italic)
+        ):
+            raise ValueError("An embedded font requires at least one face")
+
+
+@dataclass(frozen=True)
 class ResolvedFont:
     path: str
     index: int
@@ -97,6 +118,19 @@ class FontResolver(Protocol):
     def resolve(self, source: Font) -> ResolvedFont: ...
 
 
+_STYLE_LINKS = {
+    "regular": (False, False),
+    "roman": (False, False),
+    "normal": (False, False),
+    "book": (False, False),
+    "bold": (True, False),
+    "italic": (False, True),
+    "oblique": (False, True),
+    "bold italic": (True, True),
+    "bold oblique": (True, True),
+}
+
+
 @lru_cache(maxsize=2048)
 def _face(path: str, index: int) -> ResolvedFont:
     face = ImageFont.truetype(path, 16, index=index)
@@ -121,11 +155,13 @@ def _face(path: str, index: int) -> ResolvedFont:
             legacy_family = names.getDebugName(1) or family
             italic = bool(os2.fsSelection & 0x0201) or default_face.italic
             bold = bool(os2.fsSelection & 0x0020)
+            linked_style = (names.getDebugName(2) or "").casefold()
+            linked_bold, linked_italic = _STYLE_LINKS.get(linked_style, (bold, italic))
             return replace(
                 default_face,
                 bold=bold,
                 italic=italic,
-                pptx_typeface=PptxTypeface(legacy_family, bold, italic),
+                pptx_typeface=PptxTypeface(legacy_family, linked_bold, linked_italic),
                 weight=os2.usWeightClass,
                 typographic_family=names.getDebugName(16),
             )

@@ -133,7 +133,11 @@ def test_static_weights_resolve_by_typographic_family_and_export_native_styles(
     make_font("DeckKit Test")
     light = make_font("DeckKit Test", weight=300, legacy_family="DeckKit Test Light")
     semi = make_font(
-        "DeckKit Test", weight=600, legacy_family="DeckKit Test SemiBold", italic=True
+        "DeckKit Test",
+        weight=600,
+        legacy_family="DeckKit Test SemiBold",
+        italic=True,
+        fs_selection=0x21,
     )
     resolver = SystemFontResolver((tmp_path,))
     light_request = Font("DeckKit Test", 300)
