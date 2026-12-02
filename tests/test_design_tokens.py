@@ -63,6 +63,16 @@ def test_transform_can_compute_from_other_tokens():
     assert themed.with_token(text_size, text_size.set(24))[title_size] == 48
 
 
+def test_inherited_transforms_compose_across_multiple_scopes():
+    base = DesignToken[int]("example.base", lambda values: 2)
+    size = DesignToken[int]("example.size", lambda values: values[base])
+    outer = TokenResolver({size: size.derive(lambda value: value + 3)})
+    inner = outer.with_token(size, size.derive(lambda value: value * 4))
+
+    assert inner[size] == 20
+    assert inner.with_token(base, base.set(5))[size] == 32
+
+
 def test_tokens_support_aliases_transforms_and_cycles():
     source = DesignToken[int]("example.source", lambda values: 3)
     alias = DesignToken[int]("example.alias")

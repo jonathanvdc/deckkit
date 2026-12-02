@@ -212,12 +212,9 @@ class TokenResolver:
     def _value_without_override(
         self, token: DesignToken[T], skipped: TokenResolver
     ) -> T:
-        """Resolve against this scope while ignoring one transform layer."""
-        scope: TokenResolver | None = self
+        """Find the next outer assignment and resolve it in the active scope."""
+        scope = skipped._parent
         while scope is not None:
-            if scope is skipped:
-                scope = scope._parent
-                continue
             if token in scope._overrides:
                 override = scope._overrides[token]
                 self._assigning.append((token, scope))
