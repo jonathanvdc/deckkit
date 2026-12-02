@@ -310,6 +310,17 @@ class ExpandedText(ExpandedPrimitive):
 class ExpandedRectangle(ExpandedPrimitive):
     color: str = tracked_field()
     corner_radius: Length = field(default=Length(0), metadata={"tracked": True})
+    stroke: str | None = field(default=None, metadata={"tracked": True})
+    stroke_width: Length = field(default=Length(0), metadata={"tracked": True})
+    dash: tuple[Length, ...] = field(default=(), metadata={"tracked": True})
+    fill_opacity: float = field(default=1.0, metadata={"tracked": True})
+    stroke_opacity: float = field(default=1.0, metadata={"tracked": True})
+    line_cap: Literal["butt", "round", "square"] = field(
+        default="butt", metadata={"tracked": True}
+    )
+    line_join: Literal["miter", "round", "bevel"] = field(
+        default="miter", metadata={"tracked": True}
+    )
 
     def make_drawable(
         self,
@@ -333,6 +344,13 @@ class ExpandedRectangle(ExpandedPrimitive):
             content_bounds,
             self.color,
             effective_radius,
+            self.stroke,
+            self.stroke_width,
+            self.dash,
+            self.fill_opacity,
+            self.stroke_opacity,
+            self.line_cap,
+            self.line_join,
         )
 
 

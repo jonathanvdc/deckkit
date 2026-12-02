@@ -19,7 +19,7 @@ def validate_bounds(bounds: Bounds) -> None:
 
 def validate_opacity(value: float) -> None:
     if not isfinite(value) or not 0 <= value <= 1:
-        raise ValueError("Canvas opacity must be between zero and one")
+        raise ValueError("Opacity must be between zero and one")
 
 
 def translate_point(point: Point, origin: Point) -> Point:
