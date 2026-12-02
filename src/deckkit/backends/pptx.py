@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from io import BytesIO
+from math import cos, radians, sin
 from os import PathLike
 from typing import Any
 from uuid import uuid4
@@ -11,6 +12,7 @@ from uuid import uuid4
 from ..animation import EffectKind
 from ..compiler import CompiledDeck, CompiledSlide
 from ..drawables import (
+    Bounds,
     Drawable,
     DrawableConnector,
     DrawableEllipse,
@@ -30,7 +32,7 @@ from ..drawables import (
 from ..fonts import EmbeddedFont, ResolvedFont
 from ..geometry import Point
 from ..paint import ResolvedLinearGradient
-from ..units import Length
+from ..units import Length, pt
 from ._pptx_fonts import embed_fonts
 from .pptx_animation import PptxBehaviorKind, PptxTrigger, plan_slide
 
@@ -195,6 +197,45 @@ def _replace_freeform_path(shape: Any, node: DrawablePath) -> None:
         path.append(item)
 
 
+def _text_frame_bounds(node: DrawableText | DrawableRichText) -> Bounds:
+    bounds = node.content_bounds
+    # Some importers reflow premeasured text despite wrap="none". Allow room
+    # for their text insets and for small differences in measured font width.
+    extra = pt(16) + bounds.width * 0.08
+    x, y = bounds.x, bounds.y
+    if isinstance(node, DrawableText):
+        if node.is_slide_number:
+            x -= extra
+        elif node.rotation:
+            # Widen from the left text edge in the rotated coordinate system.
+            angle = radians(node.rotation)
+            x += extra * ((cos(angle) - 1) / 2)
+            y += extra * (sin(angle) / 2)
+    return Bounds(x, y, bounds.width + extra, bounds.height)
+
+
+def _solid_rule_bounds(node: DrawableLine) -> Bounds | None:
+    """Represent a flat, axis-aligned stroke as an equivalent filled rule."""
+    if node.dash or node.line_cap != "butt":
+        return None
+    start, end = node.start, node.end
+    if start.y == end.y and start.x != end.x:
+        return Bounds(
+            min(start.x, end.x),
+            start.y - node.width / 2,
+            max(start.x, end.x) - min(start.x, end.x),
+            node.width,
+        )
+    if start.x == end.x and start.y != end.y:
+        return Bounds(
+            start.x - node.width / 2,
+            min(start.y, end.y),
+            node.width,
+            max(start.y, end.y) - min(start.y, end.y),
+        )
+    return None
+
+
 def _add_node(
     slide: Any, node: Drawable, slide_number: int, *, name: str | None = None
 ) -> Any:
@@ -205,11 +246,12 @@ def _add_node(
     from pptx.util import Pt
 
     opacity = node.metadata.opacity
-    if isinstance(
+    if isinstance(node, (DrawableText, DrawableRichText)):
+        b = _text_frame_bounds(node)
+        x, y, w, h = b.x.points, b.y.points, b.width.points, b.height.points
+    elif isinstance(
         node,
         (
-            DrawableText,
-            DrawableRichText,
             DrawableRectangle,
             DrawableEllipse,
             DrawableImage,
@@ -263,7 +305,7 @@ def _add_node(
                 node.line_join,
             )
     elif isinstance(node, DrawableRichText):
-        shape = slide.shapes.add_textbox(Pt(x), Pt(y), Pt(max(w, 1)), Pt(h))
+        shape = slide.shapes.add_textbox(Pt(x), Pt(y), Pt(w), Pt(h))
         tf = shape.text_frame
         tf.clear()
         tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
@@ -286,7 +328,7 @@ def _add_node(
                 )
     elif isinstance(node, DrawableText):
         m = node.metrics
-        shape = slide.shapes.add_textbox(Pt(x), Pt(y), Pt(max(w, 1)), Pt(h))
+        shape = slide.shapes.add_textbox(Pt(x), Pt(y), Pt(w), Pt(h))
         shape.rotation = node.rotation
         tf = shape.text_frame
         tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
@@ -345,22 +387,36 @@ def _add_node(
             blip = shape.element.find(".//" + qn("a:blip"))
             blip.append(_element("a:alphaModFix", amt=round(opacity * 100000)))
     elif isinstance(node, (DrawableConnector, DrawableLine)):
-        shape = slide.shapes.add_connector(
-            MSO_CONNECTOR.STRAIGHT,
-            Pt(node.start.x.points),
-            Pt(node.start.y.points),
-            Pt(node.end.x.points),
-            Pt(node.end.y.points),
-        )
-        _apply_stroke(
-            shape.line,
-            node.color,
-            node.width,
-            node.dash,
-            node.opacity * opacity,
-            node.line_cap,
-            node.line_join,
-        )
+        rule = _solid_rule_bounds(node) if isinstance(node, DrawableLine) else None
+        if rule is not None:
+            # Quick Look can render filled rules directly in its slide
+            # preview instead of caching a separate drawing for each line.
+            shape = slide.shapes.add_shape(
+                MSO_SHAPE.RECTANGLE,
+                Pt(rule.x.points),
+                Pt(rule.y.points),
+                Pt(rule.width.points),
+                Pt(rule.height.points),
+            )
+            _apply_fill(shape.fill, node.color, node.opacity * opacity)
+            shape.line.fill.background()
+        else:
+            shape = slide.shapes.add_connector(
+                MSO_CONNECTOR.STRAIGHT,
+                Pt(node.start.x.points),
+                Pt(node.start.y.points),
+                Pt(node.end.x.points),
+                Pt(node.end.y.points),
+            )
+            _apply_stroke(
+                shape.line,
+                node.color,
+                node.width,
+                node.dash,
+                node.opacity * opacity,
+                node.line_cap,
+                node.line_join,
+            )
         if isinstance(node, DrawableConnector):
             line = shape.line._get_or_add_ln()
             if node.start_cap == "arrow":

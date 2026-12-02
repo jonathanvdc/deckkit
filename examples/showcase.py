@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from deckkit import Deck
 from deckkit.animation import SlideTimeline, Transition
-from deckkit.annotations import Anchor, Annotated, Connector
+from deckkit.annotations import Anchor, Annotated, Label
 from deckkit.canvas import Stroke
 from deckkit.charts import (
     Axis,
@@ -103,12 +103,10 @@ def _box(
     color: Color | LinearGradient,
     *,
     border: Color | None = None,
-    radius: int = 0,
 ) -> View:
     return Rectangle(
         fill=color,
         stroke=Stroke(border, pt(1)) if border is not None else None,
-        corner_radius=pt(radius),
     ).frame(width=pt(width), height=pt(height))
 
 
@@ -207,9 +205,7 @@ def _benchmark_sheet(
     return (
         benchmark(width - 44, label, chart_height, chart_key)
         .padding(pt(22))
-        .background(
-            Rectangle(fill=paper, stroke=Stroke(border, pt(1)), corner_radius=pt(6))
-        )
+        .background(Rectangle(fill=paper, stroke=Stroke(border, pt(1))))
     )
 
 
@@ -235,8 +231,8 @@ class Cover(Slide):
                 59,
                 250,
             ),
-            _at(_box(410, 301, _DARK_PANEL, border=_DARK_RULE, radius=6), 514, 111),
-            _at(_box(410, 301, _DARK_PANEL, border=_DARK_RULE, radius=6), 500, 124),
+            _at(_box(410, 301, _DARK_PANEL, border=_DARK_RULE), 514, 111),
+            _at(_box(410, 301, _DARK_PANEL, border=_DARK_RULE), 500, 124),
             _at(_benchmark_sheet(410, border=_WHITE), 486, 137),
             _at(
                 Text("Illustrative benchmark")
@@ -291,7 +287,7 @@ class Composition(Slide):
                 542,
                 151,
             ),
-            _at(_box(454, 296, _DARK, radius=6), 54, 178),
+            _at(_box(454, 296, _DARK), 54, 178),
             _at(code, 78, 208),
             _at(_benchmark_sheet(364, chart_height=125), 542, 178),
             _folio(),
@@ -335,10 +331,15 @@ class Layout(Slide):
                 ),
                 _folio(),
             ),
-            Connector(
-                Anchor("short-chart", RelativePoint.top_right, offset_x=pt(4)),
-                Anchor("wrapped-chart", RelativePoint.top_left, offset_x=pt(-4)),
-                stroke=Stroke(AccentColor, pt(1), (pt(3), pt(3))),
+            Label(
+                Anchor("short-chart", RelativePoint.top_right, offset_x=pt(7)),
+                Rectangle(fill=AccentColor).frame(width=pt(21), height=pt(1.5)),
+                alignment=RelativePoint.left,
+            ),
+            Label(
+                Anchor("wrapped-chart", RelativePoint.top_left, offset_x=pt(-7)),
+                Rectangle(fill=AccentColor).frame(width=pt(21), height=pt(1.5)),
+                alignment=RelativePoint.right,
             ),
         )
 
@@ -415,7 +416,7 @@ class Themes(Slide):
 def _selection(font: Font) -> View:
     """A small editable result with the selection handles drawn as shapes."""
     return ZStack(
-        _box(166, 96, _DARK_PANEL, border=_DARK_RULE, radius=3),
+        _box(166, 96, _DARK_PANEL, border=_DARK_RULE),
         _at(_box(100, 50, _DARK_PANEL, border=_MINT), 33, 23),
         _at(
             Text(_METRIC).font(Typography(font, pt(32))).foreground_style(_LIGHT),
@@ -433,7 +434,7 @@ def _selection(font: Font) -> View:
 def _vector_preview() -> View:
     """Draw a simplified vector endpoint using the real timing values."""
     return ZStack(
-        _box(166, 96, _DARK_PANEL, border=_DARK_RULE, radius=3),
+        _box(166, 96, _DARK_PANEL, border=_DARK_RULE),
         _at(_box(128, 1, _LIGHT_MUTED), 19, 72),
         *(
             _at(

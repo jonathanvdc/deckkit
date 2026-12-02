@@ -197,7 +197,7 @@ class _ThroughputChart(CompositeView):
             y_axis=Axis(grid=False),
         )
         return ZStack(
-            Rectangle(fill=SurfaceColor, corner_radius=pt(6)),
+            Rectangle(fill=SurfaceColor),
             VStack(
                 Text("Compilation throughput").font(BodyTextStyle),
                 Text("Illustrative modules per minute")
@@ -287,7 +287,6 @@ def _canvas_demo(context: CanvasContext, size: CanvasSize) -> CanvasScene:
             Rect(
                 Bounds(x, y, bar_width, height),
                 fill=AccentColor if index == 2 else MutedColor,
-                corner_radius=pt(5),
                 key=f"bar:{index}",
             )
         )

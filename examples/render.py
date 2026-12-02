@@ -1,6 +1,7 @@
 """Render the DeckKit showcase or the component gallery."""
 
 import argparse
+from dataclasses import replace
 from pathlib import Path
 
 from deckkit import Deck
@@ -14,6 +15,8 @@ from deckkit.fonts import (
     SystemFontResolver,
 )
 from deckkit.themes import ClarityTheme
+from deckkit.units import pt
+from deckkit.views.semantic import Card, Pill
 
 from .api_sketch import (
     BarChartSlide,
@@ -40,7 +43,20 @@ def gallery_deck() -> Deck:
             ScatterChartSlide(),
             BarChartSlide(),
         ],
-        theme=ClarityTheme(),
+        theme=ClarityTheme(
+            {
+                Card.style_token: Card.style_token.transform(
+                    lambda values: replace(
+                        values.inherited(Card.style_token), corner_radius=pt(0)
+                    )
+                ),
+                Pill.style_token: Pill.style_token.transform(
+                    lambda values: replace(
+                        values.inherited(Pill.style_token), corner_radius=pt(0)
+                    )
+                ),
+            }
+        ),
     )
 
 

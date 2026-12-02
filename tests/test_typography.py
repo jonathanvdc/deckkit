@@ -199,6 +199,9 @@ def test_structured_text_materializes_styled_runs_and_backgrounds(compiler, tmp_
         for shape in Presentation(path).slides[0].shapes
         if shape.has_text_frame and shape.text
     )
+    assert text_shape.left.pt == pytest.approx(group.content_bounds.x.points, abs=0.001)
+    assert text_shape.width.pt > group.content_bounds.width.points + 10
+    assert text_shape.text_frame.word_wrap is False
     assert [run.text for run in text_shape.text_frame.paragraphs[0].runs] == [
         "def",
         " greet",

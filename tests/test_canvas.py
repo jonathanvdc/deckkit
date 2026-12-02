@@ -142,6 +142,9 @@ def test_canvas_text_measures_aligns_and_exports_natively(compiler, tmp_path):
     pptx.render(CompiledDeck.from_views(compiled), output)
     shape = Presentation(output).slides[0].shapes[0]
     assert shape.text == "Axis label"
+    assert shape.left.pt == pytest.approx(text.content_bounds.x.points, abs=0.001)
+    assert shape.width.pt > text.content_bounds.width.points + 10
+    assert shape.text_frame.word_wrap is False
 
 
 def test_canvas_text_rotates_around_its_center(compiler, tmp_path):
@@ -170,7 +173,41 @@ def test_canvas_text_rotates_around_its_center(compiler, tmp_path):
 
     output = tmp_path / "rotated-text.pptx"
     pptx.render(CompiledDeck.from_views(compiled), output)
-    assert Presentation(output).slides[0].shapes[0].rotation == pytest.approx(270)
+    shape = Presentation(output).slides[0].shapes[0]
+    assert shape.rotation == pytest.approx(270)
+    # A -90° rotation places the left edge below the center. Widening the
+    # shape must leave the original position of that edge in place.
+    bounds = text.content_bounds
+    growth = shape.width.pt - bounds.width.points
+    assert growth > 0
+    assert shape.left.pt + growth / 2 == pytest.approx(bounds.x.points, abs=0.001)
+    assert shape.top.pt + growth / 2 == pytest.approx(bounds.y.points, abs=0.001)
+
+
+def test_pptx_exports_plain_axis_aligned_lines_as_filled_rules(compiler, tmp_path):
+    from pptx import Presentation
+
+    view = Canvas(
+        lambda context, size: (
+            Line(_point(30, 10), _point(10, 10), Stroke(width=pt(2))),
+            Line(_point(50, 30), _point(50, 10), Stroke(width=pt(4))),
+        )
+    ).frame(width=pt(80), height=pt(60))
+    output = tmp_path / "rules.pptx"
+    pptx.render(CompiledDeck.from_views(compiler.compile_view(view)), output)
+
+    horizontal, vertical = Presentation(output).slides[0].shapes
+    for shape, expected in (
+        (horizontal, (10, 9, 20, 2)),
+        (vertical, (48, 10, 4, 20)),
+    ):
+        assert shape.element.xpath(".//a:prstGeom/@prst") == ["rect"]
+        assert (
+            shape.left.pt,
+            shape.top.pt,
+            shape.width.pt,
+            shape.height.pt,
+        ) == expected
 
 
 def test_canvas_bezier_paths_export_natively(compiler, tmp_path):
