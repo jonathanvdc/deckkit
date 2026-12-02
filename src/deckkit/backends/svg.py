@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from base64 import b64encode
+from io import BytesIO
 from xml.etree.ElementTree import Element, SubElement, tostring
 
 from ..drawables import (
@@ -20,10 +21,46 @@ from ..drawables import (
     PathMove,
     PathQuadratic,
 )
+from ..fonts import ResolvedFont
 from ..units import Length
+from ._font_embedding import open_embeddable_font
 
 
-def render(layout: Drawable) -> str:
+def _font_weight(face: ResolvedFont) -> str:
+    weight = face.numeric_weight
+    return {400: "normal", 700: "bold"}.get(weight, str(weight))
+
+
+def _embed_fonts(root: Element, layout: Drawable) -> dict[tuple[str, int], str]:
+    aliases: dict[tuple[str, int], str] = {}
+    rules = []
+    for node in layout.walk():
+        if not isinstance(node, DrawableText):
+            continue
+        face = node.font
+        key = (face.path, face.index)
+        if key in aliases:
+            continue
+        alias = f"deckkit-font-{len(aliases) + 1}"
+        aliases[key] = alias
+        buffer = BytesIO()
+        with open_embeddable_font(face.path, face.index) as font:
+            font.flavor = "woff"
+            font.save(buffer)
+        data = b64encode(buffer.getvalue()).decode("ascii")
+        style = "italic" if face.italic else "normal"
+        rules.append(
+            f"@font-face {{ font-family: {alias}; font-weight: {_font_weight(face)}; "
+            f"font-style: {style}; src: url(data:font/woff;base64,{data}) format('woff'); }}"
+        )
+    if rules:
+        SubElement(root, "style").text = "\n".join(rules)
+    return aliases
+
+
+def render(layout: Drawable, *, embed_fonts: bool = False) -> str:
+    """Render a scene, optionally including the faces used to measure its text."""
+
     root = Element(
         "svg",
         xmlns="http://www.w3.org/2000/svg",
@@ -31,6 +68,7 @@ def render(layout: Drawable) -> str:
         height=f"{layout.bounds.height.points:g}pt",
         viewBox=f"0 0 {layout.bounds.width.points:g} {layout.bounds.height.points:g}",
     )
+    font_aliases = _embed_fonts(root, layout) if embed_fonts else {}
     SubElement(root, "rect", width="100%", height="100%", fill="white")
 
     marker_count = 0
@@ -145,13 +183,15 @@ def render(layout: Drawable) -> str:
             SubElement(group, "path", attributes)
         elif isinstance(node, DrawableText):
             m = node.metrics
-            weight = node.font.numeric_weight
+            face = node.font
             text_attributes = {
                 "{http://www.w3.org/XML/1998/namespace}space": "preserve",
-                "font-family": node.font.typographic_family or node.font.family,
+                "font-family": font_aliases.get(
+                    (face.path, face.index), face.typographic_family or face.family
+                ),
                 "font-size": str(node.font_size.points),
-                "font-weight": {400: "normal", 700: "bold"}.get(weight, str(weight)),
-                "font-style": "italic" if node.font.italic else "normal",
+                "font-weight": _font_weight(face),
+                "font-style": "italic" if face.italic else "normal",
             }
             if node.rotation:
                 text_attributes["transform"] = (

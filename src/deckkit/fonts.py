@@ -89,6 +89,10 @@ class FontNotFoundError(ValueError):
     pass
 
 
+class FontEmbeddingError(ValueError):
+    """A font cannot be packaged for the requested export."""
+
+
 class FontResolver(Protocol):
     def resolve(self, source: Font) -> ResolvedFont: ...
 

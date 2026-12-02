@@ -7,6 +7,7 @@ from deckkit.backends import pptx, svg
 from deckkit.fonts import (
     FileFontResolver,
     Font,
+    FontEmbeddingError,
     FontFile,
     FontNotFoundError,
     PptxTypeface,
@@ -169,3 +170,78 @@ def test_named_and_numeric_file_weights_are_equivalent(font):
     request = Font("Alias", 700)
     resolver = FileFontResolver({request: font})
     assert resolver.resolve(Font("Alias", "bold")) == resolver.resolve(request)
+
+
+def test_svg_embeds_each_measured_face_once_even_from_a_collection(make_font, tmp_path):
+    import re
+    from base64 import b64decode
+    from io import BytesIO
+    from xml.etree import ElementTree as ET
+
+    from fontTools.ttLib import TTCollection, TTFont
+
+    from deckkit.themes import Typography
+    from deckkit.views import VStack
+
+    normal_path = make_font("DeckKit Preview")
+    light_path = make_font("DeckKit Preview", weight=300, italic=True)
+    collection_path = tmp_path / "preview.ttc"
+    collection = TTCollection()
+    with TTFont(normal_path) as normal, TTFont(light_path) as light:
+        collection.fonts = [normal, light]
+        collection.save(collection_path)
+
+    normal_request = Font("DeckKit Preview")
+    light_request = Font("Preview Target", weight=300, italic=True)
+    resolver = StandInFontResolver(
+        {
+            normal_request: str(collection_path),
+            light_request: FontFile(str(collection_path), 1),
+        }
+    )
+    compiled = Compiler(
+        ClarityTheme(font=normal_request), font_resolver=resolver
+    ).compile_view(
+        VStack(Text("A"), Text("A").font(Typography(light_request, pt(16))), Text("AA"))
+    )
+    assert "data:font/" not in svg.render(compiled.drawable)
+    rendered = svg.render(compiled.drawable, embed_fonts=True)
+    assert rendered == svg.render(compiled.drawable, embed_fonts=True)
+    assert "Preview Target" not in rendered
+    root = ET.fromstring(rendered)
+    css = root.findtext("./{*}style")
+    assert css.count("@font-face") == 2
+    text_elements = root.findall(".//{*}text")
+    assert [element.get("font-family") for element in text_elements] == [
+        "deckkit-font-1",
+        "deckkit-font-2",
+        "deckkit-font-1",
+    ]
+    assert [element.get("font-weight") for element in text_elements] == [
+        "normal",
+        "300",
+        "normal",
+    ]
+    assert text_elements[1].get("font-style") == "italic"
+    weights = []
+    for data in re.findall(r"data:font/woff;base64,([A-Za-z0-9+/=]+)", css):
+        with TTFont(BytesIO(b64decode(data))) as packaged:
+            assert packaged.flavor == "woff"
+            weights.append(packaged["OS/2"].usWeightClass)
+    assert weights == [400, 300]
+
+
+@pytest.mark.parametrize(
+    ("fs_type", "reason"),
+    [(2, "forbid embedding"), (4, "Preview & Print"), (0x200, "bitmap embedding")],
+)
+def test_svg_rejects_fonts_that_cannot_be_packaged(make_font, fs_type, reason):
+    request = Font("DeckKit Restricted")
+    path = make_font(request.family, fs_type=fs_type)
+    resolver = FileFontResolver({request: str(path)})
+    compiled = Compiler(
+        ClarityTheme(font=request), font_resolver=resolver
+    ).compile_view(Text("A"))
+    svg.render(compiled.drawable)
+    with pytest.raises(FontEmbeddingError, match=reason):
+        svg.render(compiled.drawable, embed_fonts=True)

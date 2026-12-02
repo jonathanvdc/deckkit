@@ -41,11 +41,11 @@ Start with [API examples](examples/api_sketch.py) and [design decisions](docs/de
 The public API is provisional. State snapshots accept independent named inputs. Modifiers
 copy values; order matters. Explicit keys are slide-global and must be unique.
 
-Current limits: whitespace wrapping, named fonts per typography role, no font fallback,
+Current limits: whitespace wrapping, named fonts per typography role, explicit font stand-ins,
 no automatic text shrinking, no Grid/media runtime, a deliberately small native animation
 subset, and no PowerPoint grouping yet. Geometry is shared by both backends, but font rendering
-and baseline placement still require validation in PowerPoint. Text is prewrapped;
-fonts are not embedded. Image payloads are stored in the resolved scene.
+and baseline placement still require validation in PowerPoint. Text is prewrapped.
+Image payloads are stored in the resolved scene.
 
 PyPI packaging is scaffolded, but nothing has been published. The distribution name,
 license and compatibility policy remain decisions for the project owner.
@@ -420,6 +420,24 @@ DeckKit measures and previews with DejaVu Sans Mono, so line breaks and slide ge
 still depend on its metrics. Unmapped requests go to the system resolver by default.
 For an explicit PowerPoint name or style, pass a `PptxTypeface` in
 `FontFile(..., pptx_typeface=...)`.
+
+
+### Self-contained SVG previews
+
+To preview a compiled slide without installing its fonts in the browser, render
+the selected state with `embed_fonts=True`.
+
+```python
+from deckkit.backends import svg
+
+markup = svg.render(compiled.slides[0].initial.drawable, embed_fonts=True)
+```
+
+DeckKit includes one WOFF payload per measured face in the SVG, including faces
+selected from font collections and stand-ins used for measurement. This keeps
+text editable and increases the size of each SVG. Use font files you have permission
+to distribute in web content. Fonts whose embedding flags prohibit full outlines
+or allow only Preview & Print embedding raise `FontEmbeddingError`.
 
 
 ## Design tokens, themes, and Clarity
