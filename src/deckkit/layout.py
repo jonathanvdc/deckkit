@@ -170,6 +170,8 @@ class _Child:
             self.node.transition,
             self.node.animation_boundary,
         )
+        if self.node.metadata.hidden:
+            return DrawableGroup(self.identity, bounds, metadata, ())
         dx, dy = plan.properties.get("content_offset", (pt(0), pt(0)))
         w, h = plan.properties.get("content_size", (plan.width, plan.height))
         content_bounds = Bounds(x + dx, y + dy, w, h)

@@ -46,6 +46,7 @@ class ExpandedMetadata:
     transition: Transition | None = tracked_field()
     animation_boundary: bool = tracked_field()
     flex: float = 0.0
+    hidden: bool = field(default=False, metadata={"tracked": True})
 
 
 @dataclass(frozen=True)

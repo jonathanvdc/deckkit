@@ -105,6 +105,11 @@ VStack(
 ).animation(Animation.smooth())
 ```
 
+To reveal content without moving its neighbors, keep it in the view tree and use
+`.hidden(when=not context.state["show_b"])`. Hidden views retain their measured
+space and annotation anchors. Their content appears when the condition becomes
+false. Calling `.hidden()` keeps a view hidden unconditionally.
+
 The shared animation program retains identities, endpoint geometry, triggers, effects,
 and shape lifetimes without depending on PresentationML. PPTX currently lowers appear,
 disappear, fade, positional reflow, presenter advance, and timed builds. Unsupported

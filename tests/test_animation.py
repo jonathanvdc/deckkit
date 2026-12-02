@@ -101,6 +101,54 @@ def test_sequence_defaults_to_presenter_advance_and_compiles_reflow(compiler):
     assert any(b.kind is PptxBehaviorKind.MOTION for b in pptx_plan.builds[0].behaviors)
 
 
+def test_hidden_view_preserves_layout_and_anchors_while_building(compiler, tmp_path):
+    from pptx import Presentation
+
+    from deckkit.annotations import Anchor, Annotated, Label
+    from deckkit.backends import pptx, svg
+    from deckkit.drawables import DrawableText
+
+    @dataclass(frozen=True)
+    class Reveal(Slide):
+        def timeline(self):
+            return SlideTimeline.advance_through(State(show=False), State(show=True))
+
+        def body(self, context):
+            return Annotated(
+                VStack(
+                    Text("Reveal").key("reveal").hidden(when=not context.state["show"]),
+                    Text("Neighbor").key("neighbor"),
+                ),
+                Label(Anchor("reveal"), Text("Label").key("label")),
+            )
+
+    compiled = compiler.compile_slide(Reveal())
+    before, after = compiled.states
+    scope = {
+        node.text: node.bounds
+        for node in before.drawable.walk()
+        if isinstance(node, DrawableText)
+    }
+    assert set(scope) == {"Neighbor", "Label"}
+    assert {
+        node.text: node.bounds
+        for node in after.drawable.walk()
+        if isinstance(node, DrawableText) and node.text != "Reveal"
+    } == scope
+    assert ">Reveal<" not in svg.render(before.drawable)
+    assert ">Reveal<" in svg.render(after.drawable)
+    (effect,) = compiled.animation.builds[0].effects
+    assert effect.kind is EffectKind.INSERT
+    assert "key:reveal:" in effect.identity
+    output = tmp_path / "hidden.pptx"
+    pptx.render(CompiledDeck((compiled,)), output)
+    slide = Presentation(output).slides[0]
+    target = next(shape for shape in slide.shapes if shape.text == "Reveal")
+    assert slide.element.xpath(
+        f'.//p:cTn[@presetClass="entr"]//p:spTgt[@spid="{target.shape_id}"]'
+    )
+
+
 def test_timed_build_lowers_to_after_previous(compiler):
     sequence = compiler.compile_slide(
         ReflowExample(

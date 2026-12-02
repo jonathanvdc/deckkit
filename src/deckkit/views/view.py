@@ -33,6 +33,7 @@ Modifier = Union[
     tuple[Literal["tokens"], Mapping[DesignToken[Any], TokenAssignment[Any]]],
     tuple[Literal["flex"], float],
     tuple[Literal["boundary"], bool],
+    tuple[Literal["hidden"], bool],
 ]
 
 
@@ -119,6 +120,12 @@ class View:
         if weight <= 0:
             raise ValueError("Flex weight must be positive")
         return self._with(("flex", float(weight)))
+
+    def hidden(self, *, when: bool = True) -> Self:
+        """Keep this view in layout while hiding its rendered content."""
+        if not isinstance(when, bool):
+            raise TypeError("hidden() requires a boolean condition")
+        return self._with(("hidden", True)) if when else self
 
     def background(
         self, decoration: View, *, alignment: RelativePoint | None = None
