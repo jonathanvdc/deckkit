@@ -126,6 +126,40 @@ source = CodeBlock(
 )
 ```
 
+Set `mark="highlight"` on a `CodeLine` to draw a band behind it. Adjacent
+lines with the same role form one band, and `CodeBlock` extends the band
+through its padding to the panel edges. To give a role its own appearance,
+set the `CodeMarks` token to a mapping from role names to functions that
+receive a `CodeMarkRun` and return a view. For a custom container, set
+`CodeMarkRegionStyle` with a `CodeMarkRegion` to control the band width and
+how far it extends into the padding.
+
+For a listing that changes during builds, pass `animate_lines=True` to
+`Code` or `Code.highlight()`. Each line becomes its own editable PowerPoint
+textbox and follows the listing's animation and transition settings.
+DeckKit matches unchanged source lines across builds, and a change to
+ordinary leading indentation can move the text horizontally. Use a
+`CodeLine(key=...)` to preserve a line's identity through edits or to
+distinguish repeated lines. Give a band a stable `mark_key` if you insert,
+remove, or reorder other bands of the same role. Use the same `mark_key`
+on each line in a band that spans several lines.
+
+```python
+from deckkit.animation import Animation, FallbackPolicy, Transition
+from deckkit.views import Code, CodeLine
+from deckkit.views.semantic import CodeBlock
+
+source = CodeBlock(
+    Code(
+        CodeLine("value = load()", key="load", mark="highlight", mark_key="focus"),
+        CodeLine("process(value)", key="process"),
+        animate_lines=True,
+    )
+    .animation(Animation.smooth(fallback=FallbackPolicy.CROSSFADE))
+    .transition(Transition.fade())
+)
+```
+
 Use `Terminal` for transcripts. It accepts a plain multiline string or
 structured `TerminalCommand` and `TerminalOutput` entries. Output roles
 distinguish ordinary, muted, warning, error, and success text. Line

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from ...context import Context
 from ...theme import ColorStyle
 from ...tokens import DesignToken
-from ..code import Code
+from ..code import Code, CodeMarkRegion, CodeMarkRegionStyle
 from ..view import View
 from .card import Card
 from .semantic_view import SemanticView
@@ -29,4 +29,10 @@ class CodeBlock(SemanticView):
         background = self.background_style
         if isinstance(background, DesignToken):
             background = context.environment[background]
-        return card.style(background=background) if background is not None else card
+        if background is not None:
+            card = card.style(background=background)
+        padding = context.environment[Card.style_token].padding
+        return card.with_token(
+            CodeMarkRegionStyle,
+            CodeMarkRegionStyle.set(CodeMarkRegion(padding, padding, fill_width=True)),
+        )

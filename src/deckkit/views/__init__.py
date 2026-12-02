@@ -6,7 +6,17 @@ from ..context import (
     State,
 )
 from .canvas import Canvas
-from .code import Code, CodeHighlighter, CodeLine, CodeSpan
+from .code import (
+    Code,
+    CodeHighlighter,
+    CodeLine,
+    CodeMarkRegion,
+    CodeMarkRegionStyle,
+    CodeMarkRun,
+    CodeMarks,
+    CodeMarkView,
+    CodeSpan,
+)
 from .divider import Divider
 from .ellipse import Ellipse
 from .hstack import HStack
@@ -64,6 +74,11 @@ __all__ += [
     "Code",
     "CodeHighlighter",
     "CodeLine",
+    "CodeMarkRegion",
+    "CodeMarkRegionStyle",
+    "CodeMarkRun",
+    "CodeMarkView",
+    "CodeMarks",
     "CodeSpan",
     "CompositeView",
     "PrimitiveView",

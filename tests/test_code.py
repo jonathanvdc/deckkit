@@ -91,6 +91,144 @@ def test_code_block_fills_card_without_knowing_its_inner_width(compiler):
     assert content_frame.bounds.x == rectangle.bounds.x + pt(20)
 
 
+def test_code_marks_use_measured_runs_and_fill_the_card(compiler, tmp_path):
+    from pptx import Presentation
+
+    from deckkit import CompiledDeck
+    from deckkit.backends import pptx
+    from deckkit.drawables import DrawableRectangle, DrawableText
+    from deckkit.geometry import RelativePoint
+    from deckkit.views import CodeMarkRun, CodeMarks, Rectangle
+
+    runs = []
+    tint = Color("#FFEEDD")
+    tab = Color("#AA4400")
+
+    def highlight(run):
+        runs.append(run)
+        return Rectangle(fill=tint).overlay(
+            Rectangle(fill=tab).frame(width=pt(3)), alignment=RelativePoint.left
+        )
+
+    view = CodeBlock(
+        Code(
+            CodeLine("one", mark="custom"),
+            CodeLine("two", mark="custom"),
+            CodeLine("three"),
+            CodeLine("four", mark="custom"),
+        ).with_token(CodeMarks, CodeMarks.set({"custom": highlight}))
+    ).frame(width=pt(300))
+    compiled = compiler.compile_view(view)
+    assert runs == [CodeMarkRun("custom", 0, 0, 2), CodeMarkRun("custom", 1, 3, 1)]
+    nodes = tuple(compiled.drawable.walk())
+    backgrounds = [node for node in nodes if isinstance(node, DrawableRectangle)]
+    card, first, first_tab, last, last_tab = backgrounds
+    listing = next(node for node in nodes if isinstance(node, DrawableText))
+    pitch = listing.metrics.line_height
+    assert first.content_bounds.x == last.content_bounds.x == card.content_bounds.x
+    assert first.content_bounds.width == last.content_bounds.width == pt(300)
+    assert (first.content_bounds.y, first.content_bounds.height) == (
+        listing.content_bounds.y,
+        pitch * 2,
+    )
+    assert (last.content_bounds.y, last.content_bounds.height) == (
+        listing.content_bounds.y + pitch * 3,
+        pitch,
+    )
+    for band, edge in ((first, first_tab), (last, last_tab)):
+        assert (
+            edge.content_bounds.x,
+            edge.content_bounds.width,
+            edge.content_bounds.height,
+        ) == (band.content_bounds.x, pt(3), band.content_bounds.height)
+    path = tmp_path / "marked-code.pptx"
+    pptx.render(CompiledDeck.from_views(compiled), path)
+    shapes = Presentation(path).slides[0].shapes
+    assert len(shapes) == 6
+    assert shapes[-1].text == "one\ntwo\nthree\nfour"
+
+
+def test_code_mark_role_must_have_a_factory(compiler):
+    with pytest.raises(ValueError, match="CodeMarks.*unregistered"):
+        compiler.compile_view(Code(CodeLine("test", mark="unregistered")))
+
+
+def test_animated_lines_and_mark_retain_identity_across_builds(compiler, tmp_path):
+    from pptx import Presentation
+    from pptx.oxml.ns import qn
+
+    from deckkit import CompiledDeck
+    from deckkit.animation import Animation, EffectKind, FallbackPolicy, SlideTimeline
+    from deckkit.backends import pptx
+    from deckkit.drawables import DrawableRectangle, DrawableText
+    from deckkit.views import Slide, State
+
+    class Listing(Slide):
+        def timeline(self):
+            return SlideTimeline.advance_through(
+                State(step=0), State(step=1), State(step=2)
+            )
+
+        def body(self, context):
+            step = context.state["step"]
+            lines = ([CodeLine("added", mark="highlight")] if step >= 1 else []) + [
+                CodeLine(
+                    "\tvalue" if step >= 1 else "value",
+                    key="value",
+                    mark="highlight",
+                    mark_key="value",
+                ),
+                CodeLine("unchanged"),
+            ]
+            if step >= 2:
+                lines.insert(1, CodeLine("another"))
+            return CodeBlock(
+                Code(lines[0], *lines[1:], animate_lines=True).animation(
+                    Animation.smooth(fallback=FallbackPolicy.CROSSFADE)
+                )
+            ).frame(width=pt(300))
+
+    compiled = compiler.compile_slide(Listing())
+    for build in compiled.animation.builds:
+        moves = [effect for effect in build.effects if effect.kind is EffectKind.MOVE]
+        assert any(
+            isinstance(effect.after.drawable, DrawableText)
+            and effect.after.drawable.text == "unchanged"
+            for effect in moves
+        )
+        line = next(
+            effect
+            for effect in moves
+            if isinstance(effect.after.drawable, DrawableText)
+            and effect.after.drawable.text == "value"
+        )
+        assert line.after.bounds.y > line.before.bounds.y
+        assert (line.after.bounds.x > line.before.bounds.x) == (
+            build is compiled.animation.builds[0]
+        )
+        assert any(
+            isinstance(effect.after.drawable, DrawableRectangle)
+            and effect.after.bounds.width == pt(300)
+            for effect in moves
+        )
+
+    path = tmp_path / "animated-code.pptx"
+    pptx.render(CompiledDeck((compiled,)), path)
+    slide = Presentation(path).slides[0]
+    value = next(
+        shape
+        for shape in slide.shapes
+        if shape.has_text_frame and shape.text == "value"
+    )
+    paths = [
+        element.get("path")
+        for element in slide.element.xpath(".//p:animMotion")
+        if element.find(".//" + qn("p:spTgt")).get("spid") == str(value.shape_id)
+    ]
+    first, second = [path.split() for path in paths]
+    assert first[4:6] == second[1:3]
+
+
 def test_pygments_highlighting_produces_manual_code_model():
     source = 'def greet(name):\n\treturn f"Hi, {name}"\n'
     code = Code.highlight(source, language="python")

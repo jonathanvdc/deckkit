@@ -2,13 +2,29 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
+from hashlib import blake2b
+from itertools import groupby
 from typing import Protocol
 
 from ..context import Context
-from ..theme import CodeTextStyle, ColorStyle, Typography
+from ..identity import ViewIdentity
+from ..layout import (
+    Layout,
+    LayoutChild,
+    LayoutContext,
+    LayoutPlan,
+    Placement,
+    ProposedSize,
+)
+from ..measurement import MeasuredRichText, MeasuredTextLine
+from ..theme import AccentColor, CodeTextStyle, ColorStyle, Typography
 from ..tokens import DesignToken
+from ..units import Length, pt, require_length
 from .composite_view import CompositeView
+from .layout_view import LayoutView
+from .rectangle import Rectangle
 from .text import Text, TextLine, TextSpan
 from .view import View
 
@@ -44,16 +60,26 @@ class CodeSpan:
 
 @dataclass(frozen=True, init=False)
 class CodeLine:
-    """One logical source line, optionally highlighted across its full width."""
+    """One logical source line with optional styling and build identity."""
 
     spans: tuple[CodeSpan, ...]
     background_style: ColorStyle | None
+    mark: str | None
+    key: str | None
+    mark_key: str | None
 
     def __init__(
         self,
         *spans: CodeSpan | str,
         background_style: ColorStyle | None = None,
+        mark: str | None = None,
+        key: str | int | None = None,
+        mark_key: str | int | None = None,
     ) -> None:
+        if mark is not None and (not isinstance(mark, str) or not mark.strip()):
+            raise ValueError("CodeLine.mark must name a mark role")
+        if mark_key is not None and mark is None:
+            raise ValueError("CodeLine.mark_key requires a mark role")
         normalized = []
         for span in spans:
             if isinstance(span, CodeSpan):
@@ -64,6 +90,48 @@ class CodeLine:
                 raise TypeError("CodeLine values must be strings or CodeSpan values")
         object.__setattr__(self, "spans", tuple(normalized) or (CodeSpan(""),))
         object.__setattr__(self, "background_style", background_style)
+        object.__setattr__(self, "mark", mark)
+        object.__setattr__(self, "key", None if key is None else str(key))
+        object.__setattr__(
+            self, "mark_key", None if mark_key is None else str(mark_key)
+        )
+
+
+@dataclass(frozen=True)
+class CodeMarkRun:
+    """A contiguous mark, addressed by zero-based line and role ordinal."""
+
+    role: str
+    ordinal: int
+    first_line: int
+    line_count: int
+
+
+CodeMarkView = Callable[[CodeMarkRun], View]
+CodeMarks = DesignToken[Mapping[str, CodeMarkView]](
+    "code.marks",
+    lambda _: {"highlight": lambda run: Rectangle(fill=AccentColor).opacity(0.18)},
+)
+
+
+@dataclass(frozen=True)
+class CodeMarkRegion:
+    """The distance marks extend beyond their listing's text."""
+
+    leading: Length = pt(0)
+    trailing: Length = pt(0)
+    fill_width: bool = False
+
+    def __post_init__(self) -> None:
+        for extent in (self.leading, self.trailing):
+            require_length(extent)
+            if extent < pt(0):
+                raise ValueError("Code mark extensions must be nonnegative")
+
+
+CodeMarkRegionStyle = DesignToken[CodeMarkRegion](
+    "code.mark_region", lambda _: CodeMarkRegion(), value_type=CodeMarkRegion
+)
 
 
 class CodeHighlighter(Protocol):
@@ -78,24 +146,34 @@ class Code(CompositeView):
 
     lines: tuple[CodeLine, ...]
     language: str | None
+    animate_lines: bool
 
     def __init__(
         self,
         content: str | CodeLine,
         *lines: CodeLine,
         language: str | None = None,
+        animate_lines: bool = False,
     ) -> None:
         _scope(language, "Code.language")
         if isinstance(content, str):
             if lines:
                 raise TypeError("Additional CodeLine values require a CodeLine first")
             structured = tuple(CodeLine(line) for line in content.split("\n"))
-        elif isinstance(content, CodeLine):
+        elif isinstance(content, CodeLine) and all(
+            isinstance(line, CodeLine) for line in lines
+        ):
             structured = (content, *lines)
         else:
             raise TypeError("Code content must be a string or CodeLine")
         object.__setattr__(self, "lines", structured)
         object.__setattr__(self, "language", language)
+        object.__setattr__(self, "animate_lines", animate_lines)
+        keys = [line.key for line in structured if line.key is not None]
+        if animate_lines and len(keys) != len(set(keys)):
+            raise ValueError(
+                "CodeLine.key values must be unique in an animated listing"
+            )
 
     @classmethod
     def highlight(
@@ -104,6 +182,7 @@ class Code(CompositeView):
         *,
         language: str,
         highlighter: CodeHighlighter | None = None,
+        animate_lines: bool = False,
     ) -> Code:
         """Tokenize source into semantic spans using a pluggable highlighter."""
         if not isinstance(source, str):
@@ -122,7 +201,7 @@ class Code(CompositeView):
             raise TypeError(
                 "Code highlighters must return a nonempty tuple of CodeLine"
             )
-        return cls(lines[0], *lines[1:], language=language)
+        return cls(lines[0], *lines[1:], language=language, animate_lines=animate_lines)
 
     def body(self, context: Context) -> View:
         theme = context.environment.theme
@@ -140,4 +219,199 @@ class Code(CompositeView):
                     )
                 )
             lines.append(TextLine(*spans, background_style=line.background_style))
-        return Text(lines[0], *lines[1:], flow="verbatim").font(CodeTextStyle)
+        if self.animate_lines:
+            texts, indents = self._animated_text(lines)
+        else:
+            texts = [Text(lines[0], *lines[1:], flow="verbatim").font(CodeTextStyle)]
+            indents = {}
+        runs, marks = self._marks(context)
+        layout = _CodeLayout(
+            self.animate_lines,
+            tuple(indents),
+            runs,
+            context.environment[CodeMarkRegionStyle],
+        )
+        # Keep text at the same child slots when the number of marks changes.
+        return _CodeListing(layout, *texts, *indents.values(), *marks)
+
+    def _animated_text(
+        self, lines: Sequence[TextLine]
+    ) -> tuple[list[View], dict[int, View]]:
+        texts: list[View] = []
+        indents: dict[int, View] = {}
+        counts: dict[str, int] = {}
+        for index, (line, text) in enumerate(zip(self.lines, lines)):
+            prefix, main = _split_indent(text)
+            if prefix:
+                indents[index] = Text(TextLine(*prefix), flow="verbatim").font(
+                    CodeTextStyle
+                )
+            if line.key is None:
+                source = "".join(span.text for span in line.spans).lstrip(" \t")
+                digest = blake2b(source.encode("utf-8"), digest_size=16).hexdigest()
+                ordinal = counts.get(digest, 0)
+                counts[digest] = ordinal + 1
+                key = f"line:auto:{digest}:{ordinal}"
+            else:
+                key = f"line:explicit:{line.key}"
+            texts.append(Text(main, flow="verbatim").font(CodeTextStyle).key(key))
+        return texts, indents
+
+    def _marks(self, context: Context) -> tuple[tuple[CodeMarkRun, ...], list[View]]:
+        runs = []
+        marks: list[View] = []
+        ordinals: dict[str, int] = {}
+        implicit_ordinals: dict[str, int] = {}
+        keys: set[tuple[str, str]] = set()
+        for (role, explicit), group in groupby(
+            enumerate(self.lines), key=lambda item: (item[1].mark, item[1].mark_key)
+        ):
+            if role is None:
+                continue
+            members = tuple(group)
+            first = members[0][0]
+            ordinal = ordinals.get(role, 0)
+            ordinals[role] = ordinal + 1
+            run = CodeMarkRun(role, ordinal, first, len(members))
+            factory = context.environment[CodeMarks].get(role)
+            if factory is None:
+                raise ValueError(f"CodeMarks has no view for role {role!r}")
+            if explicit is None:
+                implicit = implicit_ordinals.get(role, 0)
+                implicit_ordinals[role] = implicit + 1
+                key = repr(("mark", role, implicit))
+            else:
+                if (role, explicit) in keys:
+                    raise ValueError(
+                        f"Code mark key {explicit!r} is repeated for role {role!r}"
+                    )
+                keys.add((role, explicit))
+                key = repr(("mark", role, explicit))
+            runs.append(run)
+            marks.append(_CodeMark(factory(run)).key(key))
+        return tuple(runs), marks
+
+
+def _split_indent(line: TextLine) -> tuple[tuple[TextSpan, ...], TextLine]:
+    # Keep legacy backgrounds attached to their original text geometry.
+    if line.background_style is not None:
+        return (), line
+    prefix = []
+    for index, span in enumerate(line.spans):
+        text = span.text.lstrip(" \t")
+        if text != span.text:
+            if span.background_style is not None:
+                return (), line
+            prefix.append(replace(span, text=span.text[: len(span.text) - len(text)]))
+        if text:
+            if not prefix:
+                return (), line
+            remaining = (replace(span, text=text), *line.spans[index + 1 :])
+            # Expand tabs at their original columns, including tabs inside the line.
+            column = len("".join(part.text for part in prefix).expandtabs(4))
+            expanded = []
+            for part in remaining:
+                value = (" " * (column % 4) + part.text).expandtabs(4)[column % 4 :]
+                column += len(value)
+                expanded.append(replace(part, text=value))
+            return tuple(prefix), TextLine(*expanded)
+    return (), line
+
+
+@dataclass(frozen=True)
+class _CodeMark(CompositeView):
+    view: View
+
+    def body(self, context: Context) -> View:
+        return self.view
+
+
+class _CodeListing(LayoutView):
+    def __init__(self, layout: _CodeLayout, *children: View) -> None:
+        super().__init__(*children)
+        object.__setattr__(self, "_layout", layout)
+
+    _layout: _CodeLayout
+
+    def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> Layout:
+        return self._layout
+
+
+def _measured_lines(plan: LayoutPlan) -> tuple[MeasuredTextLine, ...]:
+    text = plan.properties["measured_text"]
+    assert isinstance(text, MeasuredRichText)
+    return text.lines
+
+
+@dataclass(frozen=True)
+class _CodeLayout:
+    animated: bool
+    indented_lines: tuple[int, ...]
+    runs: tuple[CodeMarkRun, ...]
+    region: CodeMarkRegion
+
+    def measure(
+        self,
+        proposal: ProposedSize,
+        children: Sequence[LayoutChild],
+        context: LayoutContext,
+    ) -> LayoutPlan:
+        text_count = len(children) - len(self.indented_lines) - len(self.runs)
+        texts = children[:text_count]
+        indent_children = children[text_count : text_count + len(self.indented_lines)]
+        mark_children = children[text_count + len(self.indented_lines) :]
+        plans = [text.measure(proposal) for text in texts]
+        if self.animated:
+            indents = {
+                index: child.measure(proposal)
+                for index, child in zip(self.indented_lines, indent_children)
+            }
+            width = max(
+                (plan.width + indents[index].width if index in indents else plan.width)
+                for index, plan in enumerate(plans)
+            )
+            text_placements = []
+            edges = [pt(0)]
+            for index, (child, plan) in enumerate(zip(texts, plans)):
+                indent = indents.get(index)
+                ascent = _measured_lines(plan)[0].ascent
+                offset = (
+                    max(pt(0), _measured_lines(indent)[0].ascent - ascent)
+                    if indent is not None
+                    else pt(0)
+                )
+                text_placements.append(
+                    Placement(
+                        child,
+                        plan,
+                        indent.width if indent is not None else pt(0),
+                        edges[-1] + offset,
+                    )
+                )
+                height = max(
+                    plan.height + offset, indent.height if indent is not None else pt(0)
+                )
+                edges.append(edges[-1] + height)
+        else:
+            plan = plans[0]
+            width = plan.width
+            text_placements = [Placement(texts[0], plan)]
+            edges = [pt(0)]
+            for line in _measured_lines(plan):
+                edges.append(edges[-1] + line.height)
+
+        region_width = (
+            (
+                max(width, proposal.width)
+                if self.region.fill_width and proposal.width is not None
+                else width
+            )
+            + self.region.leading
+            + self.region.trailing
+        )
+        mark_placements = []
+        for child, run in zip(mark_children, self.runs):
+            top, bottom = edges[run.first_line], edges[run.first_line + run.line_count]
+            plan = child.measure(ProposedSize(region_width, bottom - top))
+            mark_placements.append(Placement(child, plan, -self.region.leading, top))
+        return LayoutPlan(width, edges[-1], (*mark_placements, *text_placements))
