@@ -25,6 +25,8 @@ from ..drawables import (
     PathMove,
     PathQuadratic,
 )
+from ..fonts import ResolvedFont
+from ..units import Length
 from .pptx_animation import PptxBehaviorKind, PptxTrigger, plan_slide
 
 
@@ -34,13 +36,14 @@ def _color(value: str) -> Any:
     return RGBColor.from_string(value[1:])  # type: ignore[no-untyped-call]
 
 
-def _apply_font(target: Any, face: Any, size: Any, color: str) -> None:
+def _apply_font(target: Any, face: ResolvedFont, size: Length, color: str) -> None:
     from pptx.util import Pt
 
-    target.name = face.family
+    typeface = face.powerpoint_typeface
+    target.name = typeface.name
     target.size = Pt(size.points)
-    target.bold = face.bold
-    target.italic = face.italic
+    target.bold = typeface.bold
+    target.italic = typeface.italic
     target.color.rgb = _color(color)
 
 

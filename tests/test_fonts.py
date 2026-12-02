@@ -9,6 +9,8 @@ from deckkit.fonts import (
     Font,
     FontFile,
     FontNotFoundError,
+    PptxTypeface,
+    StandInFontResolver,
     SystemFontResolver,
 )
 from deckkit.measurement import PillowMeasurer
@@ -83,3 +85,34 @@ def test_exports_use_resolved_family_not_file_alias(font, tmp_path):
     assert para.font.name == face.family
     assert para.font.bold == face.bold
     assert para.font.italic == face.italic
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+def test_stand_in_preserves_powerpoint_typeface_without_changing_measurement(
+    font, tmp_path, explicit
+):
+    from pptx import Presentation
+
+    from deckkit import CompiledDeck
+
+    request = Font("Target Mono", weight="bold")
+    override = PptxTypeface("Target Medium") if explicit else None
+    fallback_font = Font("Fallback")
+    fallback = FileFontResolver({fallback_font: font})
+    resolver = StandInFontResolver(
+        {request: FontFile(font, pptx_typeface=override)}, fallback=fallback
+    )
+    assert resolver.resolve(fallback_font) == fallback.resolve(fallback_font)
+
+    compiler = Compiler(ClarityTheme(font=request), font_resolver=resolver)
+    compiled = compiler.compile_view(Text("Hello"))
+    node = compiled.drawable.children[0]
+    measured_face = fallback.resolve(fallback_font)
+    assert node.metrics.family == measured_face.family
+    assert f'font-family="{measured_face.family}"' in svg.render(compiled.drawable)
+
+    output = tmp_path / "stand-in.pptx"
+    pptx.render(CompiledDeck.from_views(compiled), output)
+    run = Presentation(output).slides[0].shapes[0].text_frame.paragraphs[0].runs[0]
+    assert run.font.name == (override.name if override else request.family)
+    assert run.font.bold is (not explicit)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import sys
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 from types import MappingProxyType
@@ -28,9 +28,23 @@ class Font:
 
 
 @dataclass(frozen=True)
+class PptxTypeface:
+    """The typeface name and style PowerPoint will request for editable text."""
+
+    name: str
+    bold: bool = False
+    italic: bool = False
+
+    def __post_init__(self) -> None:
+        if not self.name.strip():
+            raise ValueError("PowerPoint typeface must not be empty")
+
+
+@dataclass(frozen=True)
 class FontFile:
     path: str
     index: int = 0
+    pptx_typeface: PptxTypeface | None = None
 
     def __post_init__(self) -> None:
         if self.index < 0:
@@ -45,6 +59,11 @@ class ResolvedFont:
     style: str
     bold: bool
     italic: bool
+    pptx_typeface: PptxTypeface | None = None
+
+    @property
+    def powerpoint_typeface(self) -> PptxTypeface:
+        return self.pptx_typeface or PptxTypeface(self.family, self.bold, self.italic)
 
 
 class FontNotFoundError(ValueError):
@@ -166,8 +185,8 @@ class SystemFontResolver:
 class FileFontResolver:
     """Resolve named requests using pinned files, without searching system fonts.
 
-    Mapping keys may be logical aliases. Exports use the loaded face's actual
-    family/style metadata, matching the face used for measurement.
+    Mapping keys may be logical aliases. Exports default to the loaded face's
+    actual metadata. FontFile can specify a different PowerPoint typeface.
     """
 
     def __init__(self, files: Mapping[Font, FontFile | str]) -> None:
@@ -186,10 +205,35 @@ class FileFontResolver:
                 f"No file mapping for {source!r}; add it to FileFontResolver"
             ) from None
         try:
-            return _face(
+            face = _face(
                 str(Path(location.path).expanduser().resolve()), location.index
             )
         except (OSError, ValueError) as error:
             raise FontNotFoundError(
                 f"Cannot load {location.path!r}, face {location.index}"
             ) from error
+        if location.pptx_typeface is not None:
+            return replace(face, pptx_typeface=location.pptx_typeface)
+        return face
+
+
+class StandInFontResolver(FileFontResolver):
+    """Measure explicit substitutions and preserve the requested PPTX typeface."""
+
+    def __init__(
+        self,
+        files: Mapping[Font, FontFile | str],
+        *,
+        fallback: FontResolver | None = None,
+    ) -> None:
+        super().__init__(files)
+        self._fallback = fallback if fallback is not None else SystemFontResolver()
+
+    def resolve(self, source: Font) -> ResolvedFont:
+        if source not in self.files:
+            return self._fallback.resolve(source)
+        face = super().resolve(source)
+        typeface = self.files[source].pptx_typeface or PptxTypeface(
+            source.family, bold=source.weight == "bold", italic=source.italic
+        )
+        return replace(face, pptx_typeface=typeface)

@@ -411,6 +411,13 @@ face's actual family/style so they match measurement. Both the request and resol
 face survive in the scene. HarfBuzz and FreeType use the same file and collection
 index. Font files are not embedded in SVG or PPTX; viewing machines need the fonts.
 
+Use `StandInFontResolver({Font("Consolas"): "/fonts/DejaVuSansMono.ttf"})` when
+the build machine needs a substitute but PowerPoint should still request Consolas.
+DeckKit measures and previews with DejaVu Sans Mono, so line breaks and slide geometry
+still depend on its metrics. Unmapped requests go to the system resolver by default.
+For an explicit PowerPoint name or style, pass a `PptxTypeface` in
+`FontFile(..., pptx_typeface=...)`.
+
 
 ## Design tokens, themes, and Clarity
 
