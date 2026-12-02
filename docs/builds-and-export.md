@@ -1,0 +1,140 @@
+# Builds and export
+
+A build changes the content of a slide while the presentation remains on
+that slide. In DeckKit, you describe what the slide looks like at each
+step, and the compiler works out what enters, leaves, moves, or changes.
+PowerPoint can play those builds. An SVG shows one state at a time.
+
+## Add a build to a slide
+
+Override `timeline()` and read the active state from `context.state` in
+your slide's body or content. `SlideTimeline.steps(2)` produces an initial
+state with `step=0` and one presenter advance to `step=1`. Here the click
+reveals a result while the slide's layout stays in place.
+
+```python
+from deckkit import Deck
+from deckkit.animation import SlideTimeline, Transition
+from deckkit.themes import ClarityTheme
+from deckkit.units import pt
+from deckkit.views import Text, VStack
+from deckkit.views.slides import TitleAndContentSlide
+
+
+class ResultsSlide(TitleAndContentSlide):
+    @property
+    def title(self):
+        return Text("Compiler performance")
+
+    def timeline(self):
+        return SlideTimeline.steps(2)
+
+    def content(self, context):
+        return VStack(
+            Text("Throughput after optimization").key("caption"),
+            Text("2.7×")
+            .key("result")
+            .hidden(when=context.state["step"] == 0)
+            .transition(Transition.fade()),
+            spacing=pt(16),
+        )
+
+
+deck = Deck([ResultsSlide()], theme=ClarityTheme())
+```
+
+A hidden view retains its measured space and annotation anchors. If the
+reveal should make room by moving nearby content, conditionally include
+the view and return `None` in its place while it is absent. Stacks accept
+that optional child. Give views stable `.key(...)` values when they move
+or when siblings can appear, disappear, or reorder. A composite's body
+has its own scope for keys, so two instances of the same component can
+reuse internal keys. Use each key once per scope and keep it stable across
+states to identify the same view.
+
+Use `.transition(...)` for an insertion or removal and `.animation(...)`
+for a change to a view that persists. Applying an animation to a container
+lets descendants inherit it. Use `.animation_boundary()` to stop an ancestor's
+animation and transition settings from propagating into a subtree.
+
+The [showcase build](../examples/showcase.py) uses a timeline to reveal
+a chart alongside an existing benchmark result. See
+[Run the showcase](../README.md#run-the-showcase) to try it in PowerPoint.
+
+## Use named states and timed steps
+
+When a number is awkward to read in the slide body, give the state fields
+names with `State` from `deckkit.context`. Use
+`SlideTimeline.advance_through(initial, *states)` for successive presenter
+clicks. Use `SlideTimeline(initial, subsequent)` with a tuple of
+`TimelineStep` values when you need to specify triggers or animation per
+step.
+
+```python
+from deckkit.animation import AfterPrevious, SlideTimeline, TimelineStep
+from deckkit.context import State
+
+timeline = SlideTimeline(
+    State(show_result=False, emphasize=False),
+    (
+        TimelineStep(State(show_result=True, emphasize=False)),
+        TimelineStep(
+            State(show_result=True, emphasize=True),
+            trigger=AfterPrevious(delay=0.5),
+        ),
+    ),
+)
+```
+
+`TimelineStep` defaults to `OnAdvance()`. `AfterPrevious` waits for the
+preceding build, and `WithPrevious` starts alongside it. Delays are in
+seconds. Treat each step as a snapshot and include all the fields your
+slide needs. A shared state passed to `Deck.compile()` or `Deck.write_pptx()`
+supplies inputs to every slide, and the slide's snapshot takes precedence
+for keys it defines.
+
+## Export PowerPoint
+
+Call `deck.write_pptx("results.pptx")` to compile and export in one step.
+PowerPoint export requires at least one slide. Pass the same `font_resolver`
+used for previews when you need to use specific font files. See
+[Themes and fonts](themes-and-fonts.md#make-fonts-available-to-readers) for embedding.
+
+The PowerPoint backend supports native appear, disappear, fade, positional
+motion, and build timing. A change that the backend cannot animate raises
+an error by default. You can select `FallbackPolicy.CROSSFADE` to swap
+editable shapes with a fade, or `FallbackPolicy.DISCRETE` to swap them
+directly. For example, use
+`Animation.smooth(fallback=FallbackPolicy.DISCRETE)` with `.animation()`.
+
+To review all endpoints on separate pages or share a static version of a
+deck, expand its builds before export. The initial state and each build
+endpoint become independent slides.
+
+```python
+from deckkit.backends import pptx
+
+compiled = deck.compile()
+pptx.render(compiled.expanding_steps(), "results-static.pptx")
+```
+
+## Preview a state in SVG
+
+The compiled deck retains the initial scene and the scene at the end of
+each build. Pick `slide.initial` for the opening view or index into
+`slide.states`, where index zero is the initial state.
+
+```python
+from pathlib import Path
+
+from deckkit.backends import svg
+
+slide = deck.compile().slides[0]
+markup = svg.render(slide.states[1].drawable)
+Path("results.svg").write_text(markup, encoding="utf-8")
+```
+
+The SVG and PowerPoint backends share measured geometry and line breaks.
+Viewer font availability and rendering can still affect how the text
+appears. Add `embed_fonts=True` when you want an SVG to carry the measured
+faces and their embedding permissions allow it.

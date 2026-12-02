@@ -1,0 +1,134 @@
+# Authoring slides
+
+A `Deck` holds an ordered sequence of slides, a theme, and a canvas size. A
+slide describes its content as a tree of views. DeckKit measures and places
+that tree before exporting it. The [first-slide example](../README.md#make-a-slide)
+shows the entire workflow.
+
+## Compose views
+
+Use `TitleAndContentSlide` when you want a themed title and margins. Supply a
+`title` property and a `content(context)` method that each return a view. Use
+`Slide.body(context)` for a custom slide layout, or `CompositeView.body(context)`
+to package a reusable part of a slide. The context gives your composition
+access to slide state, theme values, and the current slide number.
+
+Stacks and primitives live in `deckkit.views`. Components such as `Card`,
+`Pill`, `Metric`, `BeforeAfter`, and `Pipeline` live in
+`deckkit.views.semantic`. They accept views in their content slots, so you can
+use a stack as a card's content or a styled `Text` as a metric's value.
+
+```python
+from deckkit.units import pt
+from deckkit.views import HStack, Spacer, Text
+from deckkit.views.semantic import Pill
+
+status = HStack(
+    Text("Release build"),
+    Spacer(min_length=pt(12)),
+    Pill(Text("Ready")),
+    alignment="center",
+)
+```
+
+Use `SlideNumber()` wherever you would place text, including in a shared
+footer. It measures using the one-based logical slide number and exports as
+a live number field in PowerPoint. All build states of a logical slide share
+that number. If you [expand builds into static slides](builds-and-export.md#export-powerpoint),
+each resulting PowerPoint slide receives its own number.
+
+## Size and arrange content
+
+Use `HStack` for rows, `VStack` for columns, and `ZStack` for layered views.
+Set stack spacing and other physical dimensions with `pt(...)`, `inch(...)`,
+or `cm(...)`. For example, `pt(72)` and `inch(1)` describe the same length.
+The default deck is 960 × 540 points. Pass `width` and `height` to `Deck` for
+a different canvas.
+
+Stacks align children across their main axis. `HStack` accepts `"top"`,
+`"center"`, and `"bottom"`. `VStack` accepts `"leading"`, `"center"`, and
+`"trailing"`. Use `Spacer()` to take up spare room along the stack axis,
+`Spacer(pt(12))` for a fixed gap, or `Divider()` for a rule perpendicular to
+the stack axis. The stack applies its normal spacing around spacers and
+dividers.
+
+Layout modifiers wrap views in call order. In the following badge, the
+background follows the size of the text including its padding. Moving the
+padding call after the background call puts that space outside the badge.
+
+```python
+from deckkit.themes import SurfaceColor
+from deckkit.units import pt
+from deckkit.views import Rectangle, Text
+
+badge = (
+    Text("Ready")
+    .padding(pt(6))
+    .background(Rectangle(fill=SurfaceColor, corner_radius=pt(4)))
+)
+```
+
+Use `frame(width=..., height=...)` for a fixed allocation. To negotiate size
+with the parent, use minimum, ideal, and maximum dimensions. For example,
+`frame(min_width=pt(120), max_width=unbounded)` takes the offered width when
+it is large enough and uses the child's ideal size when the parent leaves
+the width unspecified. Import `unbounded` from `deckkit.views`. Frames can
+align an oversized child, and their contents can extend past their edges.
+
+Use `background()` and `overlay()` for decoration by reference to a single
+view's measured size. Use `ZStack` when the layers should contribute to the
+size of the composition. For different padding on each edge, pass an
+`EdgeInsets` value to `padding()`. Omitted edges default to zero.
+
+`offset(x=..., y=...)` shifts the drawing while
+preserving its layout space. `position(x=..., y=...)` places the view's center
+at coordinates measured from the top left of its container. Pass an
+`anchor` such as `RelativePoint.top_left` to place another point on the view.
+Apply `.key()` before positioning a view when annotations should follow its
+moved bounds.
+
+An `Image` uses 96 DPI for its intrinsic size unless you provide a `dpi`
+value. A frame and the image's contain or cover fit determine how it is
+drawn. For vector graphics inside a layout, use `Rectangle`, `Ellipse`,
+`Line`, or `Path` from `deckkit.views`. For size-dependent drawing, see
+[Charts and diagrams](charts-and-diagrams.md).
+
+Pass a `LinearGradient` as the fill for text or a rectangle when you need
+more than one color. Use `.opacity(0.5)` to make a view translucent without
+changing its layout. Nested opacity values multiply and apply to individual
+paint operations, so overlapping shapes remain visible through one another.
+
+## Set text, code, and terminal output
+
+`Text` accepts plain strings or structured `TextLine` and `TextSpan` values.
+Use spans to style parts of a line, and a line background when the highlight
+should follow every wrapped line. The default wrapped flow uses whitespace
+breaks. Choose `flow="verbatim"` to preserve spaces and line breaks. If text
+is too long for the available width, adjust the text, layout, or typography
+explicitly.
+
+Use `Code` for language tokens that should take their styling from the theme.
+With the `highlight` extra installed, `Code.highlight()` can tokenize source
+with Pygments. Wrap it in `CodeBlock` for a padded panel. For hand-authored
+highlighting, use `CodeLine` and `CodeSpan` with scopes such as
+`keyword.declaration`. See [Themes and fonts](themes-and-fonts.md#style-text-and-code)
+for typography and token styling.
+
+```python
+from deckkit.views import Code
+from deckkit.views.semantic import CodeBlock
+
+source = CodeBlock(
+    Code.highlight(
+        'def greet(name):\n    return f"Hello, {name}"',
+        language="python",
+    )
+)
+```
+
+Use `Terminal` for transcripts. It accepts a plain multiline string or
+structured `TerminalCommand` and `TerminalOutput` entries. Output roles
+distinguish ordinary, muted, warning, error, and success text. Line
+highlights are one-based within each output entry, counting blank lines.
+Choose a width that accommodates the longest line, since the transcript
+preserves its line breaks and indentation.

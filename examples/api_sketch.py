@@ -1,11 +1,13 @@
-"""API-first examples A–G; implemented subset except the clearly marked video sketch."""
+"""A component gallery for the optional DeckKit example deck."""
 
 from dataclasses import dataclass
+from typing import TypedDict
 
 from deckkit.animation import Animation, FallbackPolicy, SlideTimeline, Transition
 from deckkit.annotations import Anchor, Annotated, Connector, Label
 from deckkit.canvas import (
     CanvasContext,
+    CanvasElement,
     CanvasScene,
     CanvasSize,
     Ellipse,
@@ -16,13 +18,23 @@ from deckkit.canvas import (
     Rect,
     Stroke,
 )
-from deckkit.charts import Axis, BarMark, Chart, PointMark, value
+from deckkit.charts import (
+    Axis,
+    BandScaleSpec,
+    BarMark,
+    Chart,
+    OrdinalScaleSpec,
+    PointMark,
+    value,
+)
 from deckkit.drawables import Bounds
 from deckkit.geometry import Point, RelativePoint
 from deckkit.themes import (
     AccentColor,
     BodyTextStyle,
     CaptionTextStyle,
+    ChartGridColor,
+    Color,
     MutedColor,
     PrimaryColor,
     SurfaceColor,
@@ -32,11 +44,14 @@ from deckkit.views import (
     Canvas,
     Code,
     CompositeView,
+    Context,
     HStack,
     Rectangle,
     Text,
+    View,
     VStack,
     ZStack,
+    unbounded,
 )
 from deckkit.views.semantic import (
     BeforeAfter,
@@ -50,36 +65,43 @@ from deckkit.views.slides import TitleAndContentSlide
 
 class MetricsSlide(TitleAndContentSlide):
     @property
-    def title(self):
+    def title(self) -> Text:
         return Text("Compiler performance")
 
-    def content(self, context):
-        return HStack(
-            Metric(Text("2.7×"), Text("Throughput")),
-            Metric(Text("−38%"), Text("Compile time")),
-            Metric(Text("−22%"), Text("Memory")),
-            spacing=pt(32),
+    def content(self, context: Context) -> View:
+        ink = context.environment[PrimaryColor]
+        return VStack(
+            Text("Illustrative benchmarks")
+            .font(CaptionTextStyle)
+            .foreground_style(MutedColor),
+            HStack(
+                Metric(Text("2.7×"), Text("Throughput")),
+                Metric(Text("−38%"), Text("Compile time")).style(value_color=ink),
+                Metric(Text("−22%"), Text("Memory")).style(value_color=ink),
+                spacing=pt(64),
+            ),
+            spacing=pt(24),
         )
 
 
 class ComparisonSlide(TitleAndContentSlide):
     @property
-    def title(self):
+    def title(self) -> Text:
         return Text("A simpler lowering pipeline")
 
-    def content(self, context):
+    def content(self, context: Context) -> View:
         return BeforeAfter(
-            Text("Parse · Lower · Optimize"),
-            Text("Parse · Optimize"),
+            Text("Parse → Lower → Optimize"),
+            Text("Parse → Optimize"),
         )
 
 
 class CodeSlide(TitleAndContentSlide):
     @property
-    def title(self):
-        return Text("Language-aware code styling")
+    def title(self) -> Text:
+        return Text("Syntax highlighting follows the theme")
 
-    def content(self, context):
+    def content(self, context: Context) -> View:
         return VStack(
             CodeBlock(
                 Code.highlight(
@@ -89,7 +111,7 @@ class CodeSlide(TitleAndContentSlide):
                     language="python",
                 )
             ).frame(width=pt(760)),
-            Text("Token scopes resolve through the active theme.")
+            Text("DeckKit styles the token scopes that Pygments supplies.")
             .font(CaptionTextStyle)
             .foreground_style(MutedColor),
             spacing=pt(28),
@@ -98,28 +120,34 @@ class CodeSlide(TitleAndContentSlide):
 
 class PipelineSlide(TitleAndContentSlide):
     @property
-    def title(self):
-        return Text("A simpler lowering pipeline")
+    def title(self) -> Text:
+        return Text("Following a compiler pipeline")
 
-    def timeline(self):
+    def timeline(self) -> SlideTimeline:
         return SlideTimeline.steps(3)
 
-    def content(self, context):
+    def content(self, context: Context) -> View:
         step = context.state.get("step", 0)
+        surface = context.environment[SurfaceColor]
+        emphasis = context.environment[AccentColor].mix(surface, 0.75)
         return VStack(
             Pipeline(
                 PipelineStage(Text("Parse"))
                 .style(
+                    padding=pt(28),
+                    background=emphasis if step == 0 else surface,
                     foreground=context.environment[
                         PrimaryColor if step == 0 else MutedColor
-                    ]
+                    ],
                 )
                 .key("parse"),
                 PipelineStage(Text("Optimize"))
                 .style(
+                    padding=pt(28),
+                    background=emphasis if step == 1 else surface,
                     foreground=context.environment[
                         PrimaryColor if step == 1 else MutedColor
-                    ]
+                    ],
                 )
                 .key("opt"),
                 annotations=(
@@ -137,8 +165,9 @@ class PipelineSlide(TitleAndContentSlide):
                         alignment=RelativePoint.center,
                     ),
                 ),
-            ),
-            Text("Three passes disappear")
+            ).style(spacing=pt(64)),
+            Text("Optimized IR is ready")
+            .font(CaptionTextStyle)
             .key("annotation")
             .transition(Transition.fade())
             if step >= 2
@@ -148,27 +177,54 @@ class PipelineSlide(TitleAndContentSlide):
 
 
 @dataclass(frozen=True)
-class ChartPlaceholder(CompositeView):
-    """Placeholder composition, not a charting engine."""
+class _ThroughputChart(CompositeView):
+    """A responsive throughput comparison used by the results build."""
 
-    def body(self, context):
+    def body(self, context: Context) -> View:
+        measurements = (("After", 270), ("Before", 100))
+        chart = Chart(
+            BarMark(
+                measurements,
+                x=value("Modules per minute", lambda row: row[1]),
+                y=value("Pipeline", lambda row: row[0]),
+                orientation="horizontal",
+                fill=lambda row: AccentColor if row[0] == "After" else MutedColor,
+                key=lambda row: row[0],
+                label=lambda row: str(row[1]),
+            ),
+            y_scale=BandScaleSpec(padding_inner=0.42),
+            x_axis=None,
+            y_axis=Axis(grid=False),
+        )
         return ZStack(
-            Rectangle(corner_radius=pt(16)).foreground_style(SurfaceColor),
-            Text("Compilation throughput").font(BodyTextStyle),
-        ).frame(height=pt(230))
+            Rectangle(fill=SurfaceColor, corner_radius=pt(6)),
+            VStack(
+                Text("Compilation throughput").font(BodyTextStyle),
+                Text("Illustrative modules per minute")
+                .font(CaptionTextStyle)
+                .foreground_style(MutedColor),
+                chart.frame(height=pt(152), max_width=unbounded),
+                alignment="center",
+                spacing=pt(8),
+            ).padding(pt(20)),
+        ).frame(height=pt(272))
+
+
+# Retain the original example import for readers of earlier guides.
+ChartPlaceholder = _ThroughputChart
 
 
 class ResultsSlide(TitleAndContentSlide):
     @property
-    def title(self):
-        return Text("Compiler performance")
+    def title(self) -> Text:
+        return Text("Revealing a result")
 
-    def timeline(self):
+    def timeline(self) -> SlideTimeline:
         return SlideTimeline.steps(2)
 
-    def content(self, context):
+    def content(self, context: Context) -> View:
         return HStack(
-            ChartPlaceholder()
+            _ThroughputChart()
             .key("results")
             .flex()
             .animation(Animation.smooth(fallback=FallbackPolicy.DISCRETE))
@@ -178,7 +234,8 @@ class ResultsSlide(TitleAndContentSlide):
             .transition(Transition.fade())
             if context.state.get("step", 0)
             else None,
-            spacing=pt(24),
+            alignment="center",
+            spacing=pt(28),
         )
 
 
@@ -192,7 +249,7 @@ def _canvas_demo(context: CanvasContext, size: CanvasSize) -> CanvasScene:
     slot = plot_width / len(values)
     bar_width = slot * 0.55
 
-    elements = [
+    elements: list[CanvasElement] = [
         Rect(Bounds(pt(0), pt(0), size.width, size.height), fill=SurfaceColor),
     ]
     for index in range(1, 5):
@@ -201,7 +258,7 @@ def _canvas_demo(context: CanvasContext, size: CanvasSize) -> CanvasScene:
             Line(
                 Point(left, y),
                 Point(left + plot_width, y),
-                Stroke(MutedColor, pt(1), (pt(3), pt(4))),
+                Stroke(ChartGridColor, pt(1)),
             )
         )
     elements.extend(
@@ -229,7 +286,7 @@ def _canvas_demo(context: CanvasContext, size: CanvasSize) -> CanvasScene:
         elements.append(
             Rect(
                 Bounds(x, y, bar_width, height),
-                fill=AccentColor,
+                fill=AccentColor if index == 2 else MutedColor,
                 corner_radius=pt(5),
                 key=f"bar:{index}",
             )
@@ -256,10 +313,10 @@ def _canvas_demo(context: CanvasContext, size: CanvasSize) -> CanvasScene:
 
 class CanvasSlide(TitleAndContentSlide):
     @property
-    def title(self):
-        return Text("Size-dependent native drawing")
+    def title(self) -> Text:
+        return Text("A label follows the drawing")
 
-    def content(self, context):
+    def content(self, context: Context) -> View:
         return VStack(
             Annotated(
                 Canvas(_canvas_demo)
@@ -278,14 +335,20 @@ class CanvasSlide(TitleAndContentSlide):
                     alignment=RelativePoint.bottom,
                 ),
             ),
-            Text("Bars, grid lines, points, and the trend path remain native shapes.")
+            Text("The label tracks the third bar when the canvas changes size.")
             .font(CaptionTextStyle)
             .foreground_style(MutedColor),
             spacing=pt(18),
         )
 
 
-_COMPILER_RUNS = (
+class _CompilerRun(TypedDict):
+    configuration: str
+    modules: int
+    seconds: float
+
+
+_COMPILER_RUNS: tuple[_CompilerRun, ...] = (
     {"configuration": "Debug", "modules": 18, "seconds": 8.4},
     {"configuration": "Debug", "modules": 31, "seconds": 12.1},
     {"configuration": "Debug", "modules": 45, "seconds": 16.8},
@@ -297,54 +360,59 @@ _COMPILER_RUNS = (
 
 class ScatterChartSlide(TitleAndContentSlide):
     @property
-    def title(self):
+    def title(self) -> Text:
         return Text("Compile time by module count")
 
-    def content(self, context):
+    def content(self, context: Context) -> View:
         return Chart(
             PointMark(
                 _COMPILER_RUNS,
                 x=value("Modules", lambda run: run["modules"]),
                 y=value("Compile time", lambda run: run["seconds"]),
                 color=value("Configuration", lambda run: run["configuration"]),
-                radius=pt(5),
+                radius=pt(6),
                 key=lambda run: f"{run['configuration']}:{run['modules']}",
                 series="compiler-runs",
+            ),
+            color_scale=OrdinalScaleSpec(
+                (Color("#789083"), AccentColor), domain=("Debug", "Release")
             ),
             x_axis=Axis(title="Modules"),
             y_axis=Axis(title="Seconds"),
         ).frame(width=pt(760), height=pt(330))
 
 
-_PASS_TIMES = (
-    {"pass": "Parse", "milliseconds": 38},
-    {"pass": "Lower", "milliseconds": 72},
-    {"pass": "Optimize", "milliseconds": 118},
-    {"pass": "Emit", "milliseconds": 54},
+class _PassTiming(TypedDict):
+    name: str
+    milliseconds: int
+
+
+_PASS_TIMES: tuple[_PassTiming, ...] = (
+    {"name": "Parse", "milliseconds": 38},
+    {"name": "Lower", "milliseconds": 72},
+    {"name": "Optimize", "milliseconds": 118},
+    {"name": "Emit", "milliseconds": 54},
 )
 
 
 class BarChartSlide(TitleAndContentSlide):
     @property
-    def title(self):
+    def title(self) -> Text:
         return Text("Time spent in each compiler pass")
 
-    def content(self, context):
+    def content(self, context: Context) -> View:
         return Chart(
             BarMark(
                 _PASS_TIMES,
-                x=value("Pass", lambda item: item["pass"]),
+                x=value("Pass", lambda item: item["name"]),
                 y=value("Duration", lambda item: item["milliseconds"]),
-                key=lambda item: item["pass"],
+                fill=lambda item: (
+                    AccentColor if item["name"] == "Optimize" else MutedColor
+                ),
+                key=lambda item: item["name"],
                 series="pass-duration",
                 label=lambda item: f"{item['milliseconds']} ms",
             ),
-            x_axis=Axis(title="Compiler pass"),
+            x_axis=Axis(grid=False),
             y_axis=Axis(title="Milliseconds"),
         ).frame(width=pt(760), height=pt(330))
-
-
-# G: future API sketch, intentionally not an implemented media runtime:
-# Video("demo.mp4", time=context.state["demo_clock"]).key("demo")
-# State(step=1, demo_clock=4.25) and State(step=1, demo_clock=4.50)
-# are distinct snapshots with the same presenter step.

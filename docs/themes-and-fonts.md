@@ -1,0 +1,125 @@
+# Themes and fonts
+
+A deck's theme supplies the colors, typography, spacing, and component styles
+used by its views. Start with `ClarityTheme` and override the values you need.
+Then choose how fonts are resolved on the build machine and made available
+to readers.
+
+## Customize Clarity
+
+Clarity pairs Aptos and Aptos Mono with dark green ink, teal accents, and
+cool neutral surfaces. Slide titles and metric values anchor the type scale,
+with chart labels and quiet gridlines styled separately. Changing the base
+font or accent updates the values derived from those choices. Pass
+`code_font=` to set a separate face for code and terminal text.
+
+```python
+from deckkit.fonts import Font
+from deckkit.themes import ClarityTheme
+
+theme = ClarityTheme(font=Font("Inter"), accent="#C026D3")
+```
+
+Theme values are typed design tokens. Pass token assignments in the theme's
+`overrides` mapping for deck-wide changes. Apply `.with_tokens(...)` to a view
+to change those values only in that subtree. Computed defaults resolve against
+the active scope, so an accent override also affects colors derived from it.
+Reusable components can define their own `DesignToken` values. A computed
+default can read existing tokens to make the component follow the theme.
+
+```python
+from deckkit.themes import AccentColor, Color
+from deckkit.units import pt
+from deckkit.views import Text
+from deckkit.views.semantic import Card, Pill
+
+notice = (
+    Card(Pill(Text("Ready")))
+    .style(padding=pt(12))
+    .with_tokens({AccentColor: AccentColor.set(Color("#087F8C"))})
+)
+```
+
+Use `.style(...)` to change the nested style of a single semantic component.
+For example, a `Card` can take a different padding or an outline `Stroke`.
+Use a component's `style_token` for the same adjustment across a theme or
+subtree. If you need to change the component's structure, register a method
+with `@semantic_renderer(ComponentType)` on a theme subclass and compose the
+views supplied in the component's slots. The
+[editorial theme](../examples/themes.py) shows how to replace a recipe.
+The [showcase](../examples/showcase.py) applies Editorial's token
+overrides to one of two copies of the same benchmark, so you can compare
+the typography, color, and spacing side by side.
+
+## Style text and code
+
+Use a typography token such as `TitleTextStyle` with `Text.font()` when the
+text should follow the theme's scale. Use a `Typography` value when you need a
+specific face, size, or line height. For example,
+`Typography(Font("Aptos Mono"), pt(11), line_height=pt(15))` fixes the line
+pitch at 15 points. Without an explicit height, DeckKit uses the font metrics
+and line-spacing multiplier. The largest requested line height applies when
+spans on the same line use different heights.
+
+For code, a theme maps token scopes to `CodeTokenStyle` values. Rules cascade
+from broad to specific, such as `keyword`, `keyword.declaration`, and
+`python.keyword.declaration`. An explicit style on a `CodeSpan` takes
+precedence. `Code.highlight()` uses Pygments to produce these scopes, and the
+active DeckKit theme supplies their visual styles.
+
+## Resolve fonts on the build machine
+
+DeckKit measures text using a specific font face before export. The default
+system resolver looks up the requested family, weight, and style in standard
+font directories. Fonts are supplied by the build machine, and an unresolved
+request raises `FontNotFoundError`. For reproducible builds, map the requested
+faces directly to files using `FileFontResolver`.
+
+```python
+from deckkit.fonts import FileFontResolver, Font, FontFile
+from deckkit.themes import ClarityTheme
+
+body = Font("Aptos")
+theme = ClarityTheme(font=body)
+resolver = FileFontResolver({body: FontFile("/fonts/Aptos.ttf")})
+```
+
+Pass the resolver to `deck.compile(font_resolver=resolver)` or
+`deck.write_pptx(..., font_resolver=resolver)`. A path is accepted in place of
+a `FontFile`. To select a face from a font collection, set the `FontFile`
+index. Map each weight and style your deck uses when pinning fonts.
+
+Use `StandInFontResolver` when the build machine must measure with one face
+but PowerPoint should request another. For example, mapping `Font("Consolas")`
+to a DejaVu Sans Mono file preserves the Consolas request in PowerPoint while
+using DejaVu for measurement and SVG. Line breaks and geometry follow the
+face used during measurement. Use `FontFile(..., pptx_typeface=...)` with a
+`PptxTypeface` when you need to set the PowerPoint name or style explicitly.
+
+## Make fonts available to readers
+
+SVG uses the resolved face's typographic family and weight. To include the
+measured faces in the file, pass `embed_fonts=True` to `svg.render()`. DeckKit
+adds a WOFF payload per face, including selected faces from collections and
+stand-ins. The text remains selectable.
+
+PowerPoint uses a style-linked typeface name with bold and italic flags.
+Supply `embedded_fonts` when exporting to package the matching faces. Give
+each `EmbeddedFont` the name used in PowerPoint and supply its regular, bold,
+italic, or bold-italic files as needed. For a separate family entry such as
+Poppins SemiBold, supply its file in that entry's regular slot.
+
+```python
+from deckkit.fonts import EmbeddedFont
+
+# With a deck configured to use Aptos, pass this list as embedded_fonts.
+embedded_fonts = [EmbeddedFont("Aptos", regular="/fonts/Aptos.ttf")]
+```
+
+The resolver determines the font used to measure the slide. The embedding
+list determines which font files travel with the presentation, so supply
+the intended PowerPoint face when using a stand-in. Use files whose license
+allows the intended distribution. DeckKit checks OpenType embedding flags
+and can reject restricted files. Preview & Print permissions can limit
+editing in PowerPoint. SVG embedding requires permission to include the
+full outlines and rejects Preview & Print-only faces.
