@@ -21,7 +21,7 @@ from ..units import Length, pt
 
 if TYPE_CHECKING:
     from ..geometry import RelativePoint
-    from .modifier_views import EdgeSet, FrameMaximum
+    from .modifier_views import EdgeInsets, EdgeSet, FrameMaximum
 
 T = TypeVar("T")
 
@@ -84,10 +84,12 @@ class View:
     def _layout_flex_minimum(self) -> tuple[Length, Length] | None:
         return None
 
-    def padding(self, amount: Length = pt(16), *, edges: EdgeSet | None = None) -> View:
-        from .modifier_views import EdgeSet, Padding
+    def padding(
+        self, amount: Length | EdgeInsets = pt(16), *, edges: EdgeSet | None = None
+    ) -> View:
+        from .modifier_views import Padding
 
-        return Padding(self, amount, EdgeSet.all if edges is None else edges)
+        return Padding(self, amount, edges)
 
     def frame(
         self,

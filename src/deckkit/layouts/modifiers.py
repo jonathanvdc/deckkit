@@ -6,7 +6,14 @@ from dataclasses import dataclass
 from ..geometry import RelativePoint
 from ..layout import LayoutChild, LayoutContext, LayoutPlan, Placement, ProposedSize
 from ..units import Length, pt
-from ..views.modifier_views import Edge, EdgeSet, FrameMaximum, FrameSpec, unbounded
+from ..views.modifier_views import (
+    EdgeInsets,
+    EdgeSet,
+    FrameMaximum,
+    FrameSpec,
+    _padding_insets,
+    unbounded,
+)
 from ._content import content
 
 
@@ -41,10 +48,14 @@ def _subtract(value: Length | None, amount: Length) -> Length | None:
     return None if value is None else max(pt(0), value - amount)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class PaddingLayout:
-    amount: Length
-    edges: EdgeSet
+    insets: EdgeInsets
+
+    def __init__(
+        self, amount: Length | EdgeInsets, edges: EdgeSet | None = None
+    ) -> None:
+        object.__setattr__(self, "insets", _padding_insets(amount, edges))
 
     def measure(
         self,
@@ -53,23 +64,22 @@ class PaddingLayout:
         context: LayoutContext,
     ) -> LayoutPlan:
         (child,) = children
-        left = self.amount if Edge.leading in self.edges.values else pt(0)
-        right = self.amount if Edge.trailing in self.edges.values else pt(0)
-        top = self.amount if Edge.top in self.edges.values else pt(0)
-        bottom = self.amount if Edge.bottom in self.edges.values else pt(0)
-        horizontal, vertical = left + right, top + bottom
+        insets = self.insets
         plan = child.measure(
             ProposedSize(
-                _subtract(proposal.width, horizontal),
-                _subtract(proposal.height, vertical),
+                _subtract(proposal.width, insets.horizontal),
+                _subtract(proposal.height, insets.vertical),
                 proposal.stack_axis,
             )
         )
         return LayoutPlan(
-            plan.width + horizontal,
-            plan.height + vertical,
-            (Placement(child, plan, left, top),),
-            {"content_offset": (left, top), "content_size": (plan.width, plan.height)},
+            plan.width + insets.horizontal,
+            plan.height + insets.vertical,
+            (Placement(child, plan, insets.leading, insets.top),),
+            {
+                "content_offset": (insets.leading, insets.top),
+                "content_size": (plan.width, plan.height),
+            },
         )
 
 

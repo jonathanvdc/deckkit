@@ -10,7 +10,7 @@ from .code import Code, CodeHighlighter, CodeLine, CodeSpan
 from .hstack import HStack
 from .image import Image
 from .layout_view import LayoutView
-from .modifier_views import Edge, EdgeSet, FrameSpec, unbounded
+from .modifier_views import Edge, EdgeInsets, EdgeSet, FrameSpec, unbounded
 from .rectangle import Rectangle
 from .slide import Slide
 from .spacer import Spacer
@@ -24,6 +24,7 @@ __all__ = [
     "Canvas",
     "Context",
     "Edge",
+    "EdgeInsets",
     "EdgeSet",
     "Environment",
     "FrameSpec",

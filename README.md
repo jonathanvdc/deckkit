@@ -176,6 +176,10 @@ frame and padding return wrapper views, their result type is `View`, and reversi
 their order changes which wrapper is outermost. Like SwiftUI, a frame does not clip
 or reject an oversized child; it aligns that child relative to the reported frame.
 
+For different amounts on each side, pass `EdgeInsets` to `padding()`. Omitted
+insets default to zero, so `padding(EdgeInsets(top=pt(8), leading=pt(16)))`
+adds space above and to the leading side in one call.
+
 ### Stack alignment and spacing
 
 `HStack` aligns children vertically using `"top"` (the default), `"center"`, or

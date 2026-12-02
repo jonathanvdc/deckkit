@@ -89,6 +89,53 @@ EdgeSet.vertical = EdgeSet(Edge.top, Edge.bottom)
 
 
 @dataclass(frozen=True)
+class EdgeInsets:
+    """Independent padding lengths for the four edges."""
+
+    top: Length = pt(0)
+    leading: Length = pt(0)
+    bottom: Length = pt(0)
+    trailing: Length = pt(0)
+
+    def __post_init__(self) -> None:
+        for value in (self.top, self.leading, self.bottom, self.trailing):
+            require_length(value)
+            if value < pt(0):
+                raise ValueError("Padding must be nonnegative")
+
+    @property
+    def horizontal(self) -> Length:
+        return self.leading + self.trailing
+
+    @property
+    def vertical(self) -> Length:
+        return self.top + self.bottom
+
+
+def _padding_insets(amount: Length | EdgeInsets, edges: EdgeSet | None) -> EdgeInsets:
+    if isinstance(amount, EdgeInsets):
+        if edges is not None:
+            raise TypeError("Padding with EdgeInsets does not take an edges argument")
+        return amount
+    require_length(amount)
+    if amount < pt(0):
+        raise ValueError("Padding must be nonnegative")
+    selected = EdgeSet.all if edges is None else edges
+    if not isinstance(selected, EdgeSet):
+        raise TypeError("padding edges must be an EdgeSet")
+
+    def inset(edge: Edge) -> Length:
+        return amount if edge in selected.values else pt(0)
+
+    return EdgeInsets(
+        top=inset(Edge.top),
+        leading=inset(Edge.leading),
+        bottom=inset(Edge.bottom),
+        trailing=inset(Edge.trailing),
+    )
+
+
+@dataclass(frozen=True)
 class FrameSpec:
     width: Length | None = None
     height: Length | None = None
@@ -181,17 +228,12 @@ class Frame(_ContentModifier):
 
 @dataclass(frozen=True, init=False)
 class Padding(_ContentModifier):
-    amount: Length
-    edges: EdgeSet
+    insets: EdgeInsets
 
-    def __init__(self, content: View, amount: Length, edges: EdgeSet) -> None:
-        require_length(amount)
-        if amount < pt(0):
-            raise ValueError("Padding must be nonnegative")
-        if not isinstance(edges, EdgeSet):
-            raise TypeError("padding edges must be an EdgeSet")
-        object.__setattr__(self, "amount", amount)
-        object.__setattr__(self, "edges", edges)
+    def __init__(
+        self, content: View, amount: Length | EdgeInsets, edges: EdgeSet | None = None
+    ) -> None:
+        object.__setattr__(self, "insets", _padding_insets(amount, edges))
         super().__init__(content)
 
     @property
@@ -200,11 +242,11 @@ class Padding(_ContentModifier):
         if base is None:
             return None
         return (
-            base[0] + self.amount * len(self.edges.values & EdgeSet.horizontal.values),
-            base[1] + self.amount * len(self.edges.values & EdgeSet.vertical.values),
+            base[0] + self.insets.horizontal,
+            base[1] + self.insets.vertical,
         )
 
     def resolve_layout(self, lookup: object) -> Layout:
         from ..layouts import PaddingLayout
 
-        return PaddingLayout(self.amount, self.edges)
+        return PaddingLayout(self.insets)

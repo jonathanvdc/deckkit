@@ -21,6 +21,7 @@ from deckkit.units import Length, pt
 from deckkit.view_expansion import expand_view
 from deckkit.views import (
     Context,
+    EdgeInsets,
     EdgeSet,
     HStack,
     LayoutView,
@@ -32,6 +33,19 @@ from deckkit.views import (
     View,
     unbounded,
 )
+
+
+def test_independent_insets_propose_and_place_content(compiler):
+    view = Rectangle().padding(
+        EdgeInsets(top=pt(10), leading=pt(20), bottom=pt(30), trailing=pt(40))
+    )
+    padding = compiler.compile_view(view).drawable.children[0]
+    (rect,) = padding.children
+    assert (padding.bounds.width, padding.bounds.height) == (pt(960), pt(540))
+    assert (rect.bounds.x, rect.bounds.y) == (pt(20), pt(10))
+    assert (rect.bounds.width, rect.bounds.height) == (pt(900), pt(500))
+    with pytest.raises(TypeError, match="does not take an edges argument"):
+        view.padding(EdgeInsets(top=pt(5)), edges=EdgeSet.vertical)
 
 
 def test_spacers_reserve_fixed_lengths_and_share_space_after_minimums(compiler):
