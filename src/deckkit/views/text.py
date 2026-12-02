@@ -117,6 +117,7 @@ class Text(PrimitiveView):
                         color(span.background_style)
                         if span.background_style is not None
                         else None,
+                        line_height=typography.line_height,
                     )
                 )
             result.append(

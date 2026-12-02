@@ -470,6 +470,12 @@ theme = ClarityTheme(font=Font("Inter"), accent="#C026D3")
 `.font(TitleTextStyle)` selects a strongly typed typography token; descendant
 overrides still win. Missing tokens produce an actionable error.
 
+Set `line_height` on `Typography` to use a fixed line pitch in points.
+For example, `Typography(Font("Aptos Mono"), pt(11), line_height=pt(15))`
+advances 15 points per line and uses that same height for line highlights.
+When spans on the same line request different heights, the largest wins.
+Omitting `line_height` uses the font metrics and `line_spacing` multiplier.
+
 Text can also contain styled spans and logical lines. The compiler resolves theme
 roles, measures runs, and wraps them within the proposed width; author code never
 supplies text geometry. Span backgrounds cover the measured run, while a line

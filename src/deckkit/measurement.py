@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 from re import finditer
@@ -25,6 +25,7 @@ class StyledTextSpan:
     line_spacing: float
     color: str
     background: str | None = None
+    line_height: Length | None = None
 
 
 @dataclass(frozen=True)
@@ -71,6 +72,12 @@ class MeasuredText:
     line_height: Length
     family: str
     style: str
+
+    def with_line_height(self, height: Length | None) -> MeasuredText:
+        """Apply an exact line height while preserving the measured glyph metrics."""
+        if height is None:
+            return self
+        return replace(self, line_height=height, height=height * len(self.lines))
 
 
 class TextMeasurer(Protocol):
@@ -184,7 +191,7 @@ def layout_styled_text(
             source.line_spacing,
             "verbatim",
         )
-        return Piece(text, source, font, metrics)
+        return Piece(text, source, font, metrics.with_line_height(source.line_height))
 
     def words(line: StyledTextLine) -> list[tuple[Piece | None, list[Piece]]]:
         result: list[tuple[Piece | None, list[Piece]]] = []

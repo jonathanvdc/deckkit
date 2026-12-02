@@ -89,7 +89,7 @@ class CanvasText(CanvasElement):
             typography.line_spacing,
             "verbatim",
         )
-        return typography, font, metrics
+        return typography, font, metrics.with_line_height(typography.line_height)
 
     def _local_bounds(self, context: CanvasContext) -> Bounds:
         _, _, metrics = self._measure(context)

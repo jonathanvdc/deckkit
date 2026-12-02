@@ -217,7 +217,10 @@ class ExpandedText(ExpandedPrimitive):
             first.font_size,
             first.color,
         )
-        if all(line.background is None for line in measured_text.lines) and all(
+        if all(
+            line.background is None and line.height == first.metrics.line_height
+            for line in measured_text.lines
+        ) and all(
             run.background is None
             and (run.font, run.requested_font, run.font_size, run.color) == first_style
             for run in runs

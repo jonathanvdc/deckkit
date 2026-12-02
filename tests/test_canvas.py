@@ -36,8 +36,9 @@ from deckkit.drawables import (
     PathMove,
     PathQuadratic,
 )
+from deckkit.fonts import Font
 from deckkit.geometry import Point, RelativePoint
-from deckkit.theme import AccentColor, Color, MutedColor
+from deckkit.theme import AccentColor, Color, MutedColor, Typography
 from deckkit.units import pt
 from deckkit.views import Canvas, Text
 
@@ -120,6 +121,7 @@ def test_canvas_text_measures_aligns_and_exports_natively(compiler, tmp_path):
                     "Axis label",
                     Point(size.width / 2, size.height),
                     color=AccentColor,
+                    typography=Typography(Font("Aptos"), pt(20), line_height=pt(26)),
                     horizontal_alignment="center",
                     vertical_alignment="bottom",
                     key="label",
@@ -132,6 +134,7 @@ def test_canvas_text_measures_aligns_and_exports_natively(compiler, tmp_path):
     assert isinstance(text, DrawableText)
     assert text.bounds.x + text.bounds.width / 2 == pt(100)
     assert text.bounds.y + text.bounds.height == pt(80)
+    assert text.bounds.height == pt(26)
     assert text.color == "#087F8C"
     assert ">Axis label<" in svg.render(compiled.drawable)
 

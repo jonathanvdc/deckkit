@@ -228,6 +228,59 @@ def test_structured_text_wraps_across_span_boundaries(compiler):
     )
 
 
+def test_exact_line_height_keeps_highlights_on_exported_lines(compiler, tmp_path):
+    from pptx import Presentation
+
+    from deckkit import CompiledDeck
+
+    compiled = compiler.compile_view(
+        Text(
+            TextLine("first"),
+            TextLine("second", background_style=AccentColor),
+            TextLine("third"),
+            flow="verbatim",
+        ).font(Typography(Font("Aptos"), pt(11), 2.0, line_height=pt(15)))
+    )
+    rich = compiled.drawable.children[0]
+    assert isinstance(rich, DrawableRichText)
+    assert rich.bounds.height == pt(45)
+    root = ET.fromstring(svg.render(compiled.drawable))
+    y = [float(node.attrib["y"]) for node in root.findall(".//{*}text")]
+    assert [b - a for a, b in zip(y, y[1:])] == [15, 15]
+    (highlight,) = [
+        rect for rect in root.findall(".//{*}rect") if rect.get("fill") == "#087F8C"
+    ]
+    assert [float(highlight.attrib[key]) for key in ("y", "height")] == [15, 15]
+
+    path = tmp_path / "exact-line-height.pptx"
+    pptx.render(CompiledDeck.from_views(compiled), path)
+    background, text = Presentation(path).slides[0].shapes
+    assert (background.top.pt, background.height.pt) == (15, 15)
+    assert text.element.xpath(".//a:lnSpc/a:spcPts/@val") == ["1500"] * 3
+
+
+def test_mixed_line_heights_keep_individual_line_pitches(compiler):
+    tall = DesignToken[Typography](
+        "test.tall-line",
+        lambda _: Typography(Font("Aptos"), pt(11), line_height=pt(20)),
+    )
+    compiled = compiler.compile_view(
+        Text(
+            TextLine("first"),
+            TextLine("a ", TextSpan("tall span", font_style=tall)),
+            TextLine("third"),
+        ).font(Typography(Font("Aptos"), pt(11), line_height=pt(14.25)))
+    )
+    text = compiled.drawable.children[0]
+    assert isinstance(text, DrawableRichText)
+    assert [line.height for line in text.metrics.lines] == [
+        pt(14.25),
+        pt(20),
+        pt(14.25),
+    ]
+    assert text.bounds.height == pt(48.5)
+
+
 def test_editorial_is_an_example_subclass(font):
     theme = ClarityTheme()
     assert not hasattr(theme, "editorial")
@@ -241,3 +294,8 @@ def test_editorial_is_an_example_subclass(font):
 def test_invalid_typography(size, spacing):
     with pytest.raises(ValueError):
         Typography(Font("Test Font"), size, spacing)
+
+
+def test_exact_line_height_must_be_positive():
+    with pytest.raises(ValueError, match="Line height"):
+        Typography(Font("Aptos"), pt(11), line_height=pt(0))

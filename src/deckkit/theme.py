@@ -35,14 +35,16 @@ def semantic_renderer(component_type: type[object]) -> Callable[[F], F]:
 
 @dataclass(frozen=True)
 class Typography:
-    """A typography role's font face, physical size and line-height multiplier.
+    """A typography role's font face, physical size and line spacing.
 
     Font weight/style are selected by the font file, without synthetic styling.
+    An explicit line height takes precedence over the line-spacing multiplier.
     """
 
     font: Font
     size: Length
     line_spacing: float = 1.1
+    line_height: Length | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.font, Font):
@@ -54,6 +56,10 @@ class Typography:
             raise ValueError("Font size must be positive")
         if not isfinite(self.line_spacing) or self.line_spacing <= 0:
             raise ValueError("Line spacing must be finite and positive")
+        if self.line_height is not None:
+            require_length(self.line_height)
+            if self.line_height <= pt(0):
+                raise ValueError("Line height must be positive")
 
 
 @dataclass(frozen=True, init=False)
