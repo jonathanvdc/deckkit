@@ -413,5 +413,9 @@ class _CodeLayout:
         for child, run in zip(mark_children, self.runs):
             top, bottom = edges[run.first_line], edges[run.first_line + run.line_count]
             plan = child.measure(ProposedSize(region_width, bottom - top))
-            mark_placements.append(Placement(child, plan, -self.region.leading, top))
+            mark_placements.append(
+                Placement(
+                    child, plan, -self.region.leading, top, propagates_guides=False
+                )
+            )
         return LayoutPlan(width, edges[-1], (*mark_placements, *text_placements))

@@ -52,6 +52,23 @@ Stacks align children across their main axis. `HStack` accepts `"top"`,
 the stack axis. The stack applies its normal spacing around spacers and
 dividers.
 
+Use `HStack(alignment="first_baseline")` to align the first lines of
+mixed-size text, or `"last_baseline"` to align the last lines of multiline
+labels. A view without text aligns by its bottom edge. For a swatch or icon
+beside a label, use `"cap_center"` to align the shape's center with the
+middle of the capitals on the first text line. When cap height is unavailable,
+DeckKit uses the center of that line's measured box. Guides follow the
+positions of text through nested stacks, padding, and frames.
+PowerPoint still determines where text sits inside each editable textbox.
+
+To change a particular child's guide, use `.alignment_guide()` with a
+function that returns an offset from the top of its measured box. For
+example, `icon.alignment_guide("first_baseline", lambda box: box.height / 2)`
+places the icon's center on the baseline. You can also create a
+`VerticalAlignment` with a fallback function and pass it both to
+`HStack` and to `.alignment_guide()`. A custom guide averages the positions
+reported by nested children unless you supply a different combining function.
+
 Layout modifiers wrap views in call order. In the following badge, the
 background follows the size of the text including its padding. Moving the
 padding call after the background call puts that space outside the badge.

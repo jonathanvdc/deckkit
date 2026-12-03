@@ -73,6 +73,7 @@ class MeasuredText:
     line_height: Length
     family: str
     style: str
+    cap_height: Length | None = None
 
     def with_line_height(self, height: Length | None) -> MeasuredText:
         """Apply an exact line height while preserving the measured glyph metrics."""
@@ -158,6 +159,13 @@ class PillowMeasurer:
         ascent, descent = (v / 4 for v in font.getmetrics())
         line_height = (ascent + descent) * line_spacing
         family, style = font.getname()
+        cap_height = shaping_font.get_metric_position(hb.OTMetricsTag.CAP_HEIGHT)
+        if cap_height is None or cap_height <= 0:
+            glyph = shaping_font.get_nominal_glyph(ord("H"))
+            extents = (
+                shaping_font.get_glyph_extents(glyph) if glyph is not None else None
+            )
+            cap_height = extents.y_bearing if extents is not None else None
         return MeasuredText(
             tuple(lines),
             pt(max((length(line, check_coverage=True) for line in lines), default=0)),
@@ -166,6 +174,9 @@ class PillowMeasurer:
             pt(line_height),
             family or face.family,
             style or "Regular",
+            pt(cap_height * size.points / shaping_font.face.upem)
+            if cap_height is not None and cap_height > 0
+            else None,
         )
 
 

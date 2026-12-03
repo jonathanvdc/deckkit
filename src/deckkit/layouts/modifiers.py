@@ -37,6 +37,7 @@ class LayeredLayout:
             layer,
             (main.width - layer.width) * self.alignment.x,
             (main.height - layer.height) * self.alignment.y,
+            propagates_guides=False,
         )
         placements = (
             (foreground, secondary) if self.in_front else (secondary, foreground)
@@ -68,8 +69,9 @@ class PlacementLayout:
         return LayoutPlan(
             width,
             height,
-            (Placement(child, plan, x, y),),
+            (Placement(child, plan, x, y, propagates_guides=self.anchor is not None),),
             {"content_offset": (x, y), "content_size": (plan.width, plan.height)},
+            vertical_guides=plan.vertical_guides if self.anchor is None else {},
         )
 
 

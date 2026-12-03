@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
 
@@ -23,6 +23,48 @@ from .drawables import (
 )
 
 StackAxis = Literal["horizontal", "vertical"]
+VerticalAlignmentName = Literal[
+    "top", "center", "bottom", "first_baseline", "last_baseline", "cap_center"
+]
+
+
+def _mean(guides: Sequence[Length]) -> Length:
+    return sum(guides, pt(0)) / len(guides)
+
+
+@dataclass(frozen=True, eq=False)
+class VerticalAlignment:
+    """A vertical guide with a fallback and a rule for merging child guides."""
+
+    default_value: Callable[[LayoutPlan], Length]
+    combine: Callable[[Sequence[Length]], Length] = _mean
+
+
+_TOP = VerticalAlignment(lambda plan: pt(0))
+_CENTER = VerticalAlignment(lambda plan: plan.height / 2)
+_BOTTOM = VerticalAlignment(lambda plan: plan.height)
+FIRST_BASELINE = VerticalAlignment(_BOTTOM.default_value, min)
+LAST_BASELINE = VerticalAlignment(_BOTTOM.default_value, max)
+CAP_CENTER = VerticalAlignment(_CENTER.default_value, min)
+
+_VERTICAL_ALIGNMENTS = {
+    "top": _TOP,
+    "center": _CENTER,
+    "bottom": _BOTTOM,
+    "first_baseline": FIRST_BASELINE,
+    "last_baseline": LAST_BASELINE,
+    "cap_center": CAP_CENTER,
+}
+
+
+def resolve_vertical_alignment(
+    alignment: VerticalAlignmentName | VerticalAlignment,
+) -> VerticalAlignment:
+    if isinstance(alignment, VerticalAlignment):
+        return alignment
+    if not isinstance(alignment, str) or alignment not in _VERTICAL_ALIGNMENTS:
+        raise ValueError(f"Unknown vertical alignment {alignment!r}")
+    return _VERTICAL_ALIGNMENTS[alignment]
 
 
 @dataclass(frozen=True)
@@ -80,6 +122,7 @@ class Placement:
     plan: LayoutPlan
     x: Length = pt(0)
     y: Length = pt(0)
+    propagates_guides: bool = True
 
     def __post_init__(self) -> None:
         require_length(self.x)
@@ -105,6 +148,7 @@ class LayoutPlan:
     placements: tuple[Placement, ...] = ()
     properties: Mapping[str, Any] = field(default_factory=dict)
     anchors: Mapping[str, Bounds] = field(default_factory=dict)
+    vertical_guides: Mapping[VerticalAlignment, Length] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         require_length(self.width)
@@ -115,6 +159,30 @@ class LayoutPlan:
             raise TypeError("Layout anchors must map names to Bounds")
         object.__setattr__(self, "properties", MappingProxyType(dict(self.properties)))
         object.__setattr__(self, "anchors", MappingProxyType(dict(self.anchors)))
+        inherited: dict[VerticalAlignment, list[Length]] = {}
+        for placement in self.placements:
+            if placement.propagates_guides:
+                for guide, value in placement.plan.vertical_guides.items():
+                    inherited.setdefault(guide, []).append(placement.y + value)
+        guides = {
+            guide: guide.combine(values)
+            for guide, values in inherited.items()
+            if guide not in self.vertical_guides
+        }
+        guides.update(self.vertical_guides)
+        for value in guides.values():
+            require_length(value)
+        object.__setattr__(self, "vertical_guides", MappingProxyType(guides))
+
+    def vertical_guide(
+        self, alignment: VerticalAlignmentName | VerticalAlignment
+    ) -> Length:
+        guide = resolve_vertical_alignment(alignment)
+        if guide in self.vertical_guides:
+            return self.vertical_guides[guide]
+        value = guide.default_value(self)
+        require_length(value)
+        return value
 
 
 class Layout(Protocol):
@@ -155,6 +223,16 @@ class _Child:
             try:
                 plan = self.node.layout.measure(proposal, self.children, self.context)
                 plan = checked(plan, self.identity)
+                for modifier in self.node.modifiers:
+                    if modifier[0] == "alignment_guide":
+                        guide, compute = modifier[1]
+                        plan = replace(
+                            plan,
+                            vertical_guides={
+                                **plan.vertical_guides,
+                                guide: compute(plan),
+                            },
+                        )
                 for placement in plan.placements:
                     if not any(placement.child is child for child in self.children):
                         raise ValueError(

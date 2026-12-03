@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from ..drawables import Bounds
-from ..layout import LayoutPlan, Placement
+from ..layout import LayoutPlan, Placement, VerticalAlignment
 from ..units import Length
 
 
@@ -14,6 +14,7 @@ def content(
     placements: tuple[Placement, ...] = (),
     *,
     anchors: Mapping[str, Bounds] | None = None,
+    vertical_guides: Mapping[VerticalAlignment, Length] | None = None,
     **properties: Any,
 ) -> LayoutPlan:
     return LayoutPlan(
@@ -22,4 +23,5 @@ def content(
         placements,
         dict(properties, content_size=(width, height)),
         anchors or {},
+        vertical_guides or {},
     )

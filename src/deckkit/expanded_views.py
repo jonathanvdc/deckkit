@@ -236,6 +236,7 @@ class ExpandedText(ExpandedPrimitive):
                 first.metrics.line_height,
                 first.metrics.family,
                 first.metrics.style,
+                first.metrics.cap_height,
             )
             return DrawableText(
                 self.identity,

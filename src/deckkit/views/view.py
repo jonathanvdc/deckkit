@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from copy import copy
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, Union
@@ -21,6 +21,7 @@ from ..units import Length, pt
 
 if TYPE_CHECKING:
     from ..geometry import RelativePoint
+    from ..layout import LayoutPlan, VerticalAlignment, VerticalAlignmentName
     from .modifier_views import EdgeInsets, EdgeSet, FrameMaximum
 
 T = TypeVar("T")
@@ -35,6 +36,10 @@ Modifier = Union[
     tuple[Literal["boundary"], bool],
     tuple[Literal["hidden"], bool],
     tuple[Literal["opacity"], float],
+    tuple[
+        Literal["alignment_guide"],
+        tuple["VerticalAlignment", Callable[["LayoutPlan"], Length]],
+    ],
 ]
 
 
@@ -76,6 +81,18 @@ class View:
             else ForegroundColor.set(style)
         )
         return self.with_token(ForegroundColor, override)
+
+    def alignment_guide(
+        self,
+        alignment: VerticalAlignmentName | VerticalAlignment,
+        compute: Callable[[LayoutPlan], Length],
+    ) -> Self:
+        """Set a vertical guide relative to the top of this view's measured box."""
+        from ..layout import resolve_vertical_alignment
+
+        return self._with(
+            ("alignment_guide", (resolve_vertical_alignment(alignment), compute))
+        )
 
     @property
     def _layout_flex(self) -> float:

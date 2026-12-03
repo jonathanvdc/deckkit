@@ -5,7 +5,16 @@ from dataclasses import dataclass
 
 from ..canvas import CanvasContext, CanvasRenderer, CanvasSize, scene_from
 from ..context import Environment
-from ..layout import LayoutChild, LayoutContext, LayoutPlan, ProposedSize, StackAxis
+from ..layout import (
+    CAP_CENTER,
+    FIRST_BASELINE,
+    LAST_BASELINE,
+    LayoutChild,
+    LayoutContext,
+    LayoutPlan,
+    ProposedSize,
+    StackAxis,
+)
 from ..measurement import StyledTextLine, TextFlow, layout_styled_text
 from ..units import Length, pt
 from ._content import content
@@ -29,11 +38,30 @@ class TextLayout:
             proposal.width if proposal.width is not None else pt(1_000_000_000),
             self.flow,
         )
+        guides = {}
+        if measured_text.lines:
+            first, last = measured_text.lines[0], measured_text.lines[-1]
+            cap_height = max(
+                (
+                    run.metrics.cap_height
+                    for run in first.runs
+                    if run.metrics.cap_height is not None
+                ),
+                default=None,
+            )
+            guides = {
+                FIRST_BASELINE: first.ascent,
+                LAST_BASELINE: measured_text.height - last.height + last.ascent,
+                CAP_CENTER: first.ascent - cap_height / 2
+                if cap_height is not None
+                else first.height / 2,
+            }
         return content(
             measured_text.width,
             measured_text.height,
             measured_text=measured_text,
             line_width=measured_text.width,
+            vertical_guides=guides,
         )
 
 

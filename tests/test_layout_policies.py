@@ -6,6 +6,8 @@ from typing import Callable
 import pytest
 
 from deckkit.backends import pptx, svg
+from deckkit.drawables import DrawableLine, DrawableRectangle, DrawableText
+from deckkit.fonts import Font
 from deckkit.geometry import RelativePoint
 from deckkit.identity import ViewIdentity
 from deckkit.layout import (
@@ -17,10 +19,12 @@ from deckkit.layout import (
     ProposedSize,
 )
 from deckkit.layouts import StackLayout
+from deckkit.theme import Typography
 from deckkit.units import Length, pt
 from deckkit.view_expansion import expand_view
 from deckkit.views import (
     Context,
+    Divider,
     EdgeInsets,
     EdgeSet,
     HStack,
@@ -29,11 +33,93 @@ from deckkit.views import (
     Spacer,
     State,
     Text,
+    VerticalAlignment,
     View,
     VStack,
     ZStack,
     unbounded,
 )
+
+
+@pytest.mark.parametrize(
+    ("alignment", "label", "line"),
+    [("first_baseline", "Top", 0), ("last_baseline", "Bottom\nTwo", 1)],
+)
+def test_hstack_aligns_baselines_through_nested_content(
+    compiler, alignment, label, line
+):
+    def text(value, size):
+        return Text(value).font(Typography(Font("Aptos"), pt(size)))
+
+    decorated = (
+        VStack(text("Top", 12), text("Bottom\nTwo", 24), spacing=pt(6))
+        .padding(pt(10))
+        .background(
+            text("Decoration", 10).position(y=pt(-40), anchor=RelativePoint.top_left)
+        )
+    )
+    view = HStack(
+        text("Peer", 20),
+        Divider(),
+        decorated,
+        Rectangle().frame(width=pt(8), height=pt(8)),
+        alignment=alignment,
+    )
+    compiled = compiler.compile_view(view).drawable
+    nodes = tuple(compiled.walk())
+    texts = {node.text: node for node in nodes if isinstance(node, DrawableText)}
+    peer = texts["Peer"]
+    peer_baseline = peer.content_bounds.y + peer.metrics.ascent
+    selected = texts[label]
+    assert (
+        selected.content_bounds.y
+        + selected.metrics.ascent
+        + selected.metrics.line_height * line
+    ).points == pytest.approx(peer_baseline.points)
+    (shape,) = [node for node in nodes if isinstance(node, DrawableRectangle)]
+    assert (
+        shape.content_bounds.y + shape.content_bounds.height
+    ).points == pytest.approx(peer_baseline.points)
+    (divider,) = [node for node in nodes if isinstance(node, DrawableLine)]
+    assert (divider.start.y, divider.end.y) == (
+        compiled.children[0].bounds.y,
+        compiled.children[0].bounds.y + compiled.children[0].bounds.height,
+    )
+
+
+def test_hstack_aligns_shape_center_to_measured_cap_height(compiler):
+    view = HStack(
+        Text("CAPS").font(Typography(Font("Aptos"), pt(22))),
+        Rectangle().frame(width=pt(9), height=pt(9)),
+        alignment="cap_center",
+    )
+    nodes = tuple(compiler.compile_view(view).drawable.walk())
+    (text,) = [node for node in nodes if isinstance(node, DrawableText)]
+    (swatch,) = [node for node in nodes if isinstance(node, DrawableRectangle)]
+    assert text.metrics.cap_height is not None
+    caps = text.content_bounds.y + text.metrics.ascent - text.metrics.cap_height / 2
+    center = swatch.content_bounds.y + swatch.content_bounds.height / 2
+    assert center.points == pytest.approx(caps.points)
+
+
+def test_custom_vertical_guides_propagate_and_override_fallbacks(compiler):
+    guide = VerticalAlignment(lambda plan: plan.height / 2)
+    first = (
+        Rectangle()
+        .frame(width=pt(12), height=pt(20))
+        .alignment_guide(guide, lambda plan: plan.height - pt(2))
+    )
+    second = Rectangle().frame(width=pt(8), height=pt(10))
+    row = HStack(first.padding(pt(4)), second, alignment=guide)
+    third = (
+        Rectangle()
+        .frame(width=pt(10), height=pt(26))
+        .alignment_guide(guide, lambda plan: pt(25))
+    )
+    result = compiler.compile_view(HStack(row, third, alignment=guide)).drawable
+    a, b, c = (node for node in result.walk() if isinstance(node, DrawableRectangle))
+    assert a.content_bounds.y + pt(18) == b.content_bounds.y + pt(5)
+    assert b.content_bounds.y + pt(5) == c.content_bounds.y + pt(25)
 
 
 def test_offset_leaves_neighbors_in_their_original_positions(compiler):

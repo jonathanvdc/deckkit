@@ -5,6 +5,7 @@ from ..context import (
     Environment,
     State,
 )
+from ..layout import VerticalAlignment
 from .canvas import Canvas
 from .code import (
     Code,
@@ -61,6 +62,7 @@ __all__ = [
     "TextLine",
     "TextSpan",
     "VStack",
+    "VerticalAlignment",
     "View",
     "ZStack",
     "unbounded",

@@ -11,6 +11,7 @@ from ..layout import (
     Placement,
     ProposedSize,
     StackAxis,
+    VerticalAlignment,
 )
 from ..units import Length, pt, require_length
 from ._content import content
@@ -56,6 +57,7 @@ class StackLayout:
     axis: StackAxis = "horizontal"
     spacing: Length = pt(16)
     cross_alignment: float = 0.0
+    vertical_alignment: VerticalAlignment | None = None
 
     def __post_init__(self) -> None:
         if self.axis not in ("horizontal", "vertical"):
@@ -65,6 +67,8 @@ class StackLayout:
             raise ValueError("Spacing must be nonnegative")
         if not 0.0 <= self.cross_alignment <= 1.0:
             raise ValueError("Cross-axis alignment must be between zero and one")
+        if self.vertical_alignment is not None and self.axis != "horizontal":
+            raise ValueError("Vertical guides require a horizontal stack")
 
     def measure(
         self,
@@ -113,6 +117,22 @@ class StackLayout:
                 request(shares.get(i), None if stretching[i] else cross_proposal)
             )
         other = max((cross(plan) for plan in plans.values()), default=pt(0))
+        guide_offsets: dict[int, Length] = {}
+        if self.vertical_alignment is not None:
+            guides = {
+                i: plan.vertical_guide(self.vertical_alignment)
+                for i, plan in plans.items()
+                if not stretching[i]
+            }
+            row_guide = max(guides.values(), default=pt(0))
+            guide_offsets = {i: row_guide - value for i, value in guides.items()}
+            other = max(
+                other,
+                max(
+                    (plans[i].height + offset for i, offset in guide_offsets.items()),
+                    default=pt(0),
+                ),
+            )
         # Stretching children establish their minimum before receiving the
         # resolved cross size. Preserve their original main-axis proposals.
         for i, stretches in enumerate(stretching):
@@ -122,13 +142,16 @@ class StackLayout:
         placements = []
         for i, child in enumerate(children):
             plan = plans[i]
-            cross_offset = (other - cross(plan)) * self.cross_alignment
+            cross_offset = guide_offsets.get(
+                i, (other - cross(plan)) * self.cross_alignment
+            )
             placements.append(
                 Placement(
                     child,
                     plan,
                     cursor if horizontal else cross_offset,
                     cross_offset if horizontal else cursor,
+                    propagates_guides=not stretching[i],
                 )
             )
             cursor += main(plan) + self.spacing
