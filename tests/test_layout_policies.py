@@ -69,11 +69,11 @@ def test_hstack_aligns_baselines_through_nested_content(
     nodes = tuple(compiled.walk())
     texts = {node.text: node for node in nodes if isinstance(node, DrawableText)}
     peer = texts["Peer"]
-    peer_baseline = peer.content_bounds.y + peer.metrics.ascent
+    peer_baseline = peer.content_bounds.y + peer.metrics.baseline
     selected = texts[label]
     assert (
         selected.content_bounds.y
-        + selected.metrics.ascent
+        + selected.metrics.baseline
         + selected.metrics.line_height * line
     ).points == pytest.approx(peer_baseline.points)
     (shape,) = [node for node in nodes if isinstance(node, DrawableRectangle)]
@@ -97,7 +97,7 @@ def test_hstack_aligns_shape_center_to_measured_cap_height(compiler):
     (text,) = [node for node in nodes if isinstance(node, DrawableText)]
     (swatch,) = [node for node in nodes if isinstance(node, DrawableRectangle)]
     assert text.metrics.cap_height is not None
-    caps = text.content_bounds.y + text.metrics.ascent - text.metrics.cap_height / 2
+    caps = text.content_bounds.y + text.metrics.baseline - text.metrics.cap_height / 2
     center = swatch.content_bounds.y + swatch.content_bounds.height / 2
     assert center.points == pytest.approx(caps.points)
 

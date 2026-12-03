@@ -50,7 +50,9 @@ def measured_text_drawable(
         first.explicit_typeface,
     )
     if all(
-        line.background is None and line.height == first.metrics.line_height
+        line.background is None
+        and line.height == first.metrics.line_height
+        and line.baseline == first.metrics.baseline
         for line in measured_text.lines
     ) and all(
         run.background is None
@@ -75,6 +77,7 @@ def measured_text_drawable(
             first.metrics.family,
             first.metrics.style,
             first.metrics.cap_height,
+            descent=first.metrics.descent,
         )
         return DrawableText(
             identity,
@@ -113,7 +116,7 @@ def measured_text_drawable(
                 )
             )
         for run_index, run in enumerate(line.runs):
-            run_y = y + line.ascent - run.metrics.ascent
+            run_y = y + line.baseline - run.metrics.baseline
             run_bounds = Bounds(
                 content_bounds.x + run.x,
                 run_y,

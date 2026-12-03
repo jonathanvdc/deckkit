@@ -378,9 +378,9 @@ class _CodeLayout:
             edges = [pt(0)]
             for index, (child, plan) in enumerate(zip(texts, plans)):
                 indent = indents.get(index)
-                ascent = _measured_lines(plan)[0].ascent
+                baseline = _measured_lines(plan)[0].baseline
                 offset = (
-                    max(pt(0), _measured_lines(indent)[0].ascent - ascent)
+                    max(pt(0), _measured_lines(indent)[0].baseline - baseline)
                     if indent is not None
                     else pt(0)
                 )

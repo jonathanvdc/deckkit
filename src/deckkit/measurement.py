@@ -58,7 +58,7 @@ class MeasuredTextLine:
     runs: tuple[MeasuredTextRun, ...]
     width: Length
     height: Length
-    ascent: Length
+    baseline: Length
     background: str | None
 
 
@@ -79,12 +79,24 @@ class MeasuredText:
     family: str
     style: str
     cap_height: Length | None = None
+    descent: Length | None = None
+
+    @property
+    def baseline(self) -> Length:
+        """Distance from the top of a line to its baseline."""
+        return _baseline_offset(self.ascent, self.descent, self.line_height)
 
     def with_line_height(self, height: Length | None) -> MeasuredText:
         """Apply an exact line height while preserving the measured glyph metrics."""
         if height is None:
             return self
         return replace(self, line_height=height, height=height * len(self.lines))
+
+
+def _baseline_offset(ascent: Length, descent: Length | None, height: Length) -> Length:
+    if descent is None:
+        return ascent
+    return ascent + (height - ascent - descent) / 2
 
 
 class TextMeasurer(Protocol):
@@ -253,6 +265,7 @@ class PillowMeasurer:
             pt(cap_height * size.points / shaping_font.face.upem)
             if cap_height is not None and cap_height > 0
             else None,
+            descent=pt(descent),
         )
 
 
@@ -347,6 +360,13 @@ def layout_styled_text(
                     ),
                 ]
             )
+        descents = [item.metrics.descent for item in pieces]
+        descent = (
+            max(value for value in descents if value is not None)
+            if None not in descents
+            else None
+        )
+        baseline = _baseline_offset(ascent, descent, height)
         x = pt(0)
         runs = []
         for item in pieces:
@@ -365,7 +385,7 @@ def layout_styled_text(
                 )
             )
             x += item.width
-        return MeasuredTextLine(tuple(runs), x, height, ascent, background)
+        return MeasuredTextLine(tuple(runs), x, height, baseline, background)
 
     visual_lines: list[MeasuredTextLine] = []
     for logical in lines:

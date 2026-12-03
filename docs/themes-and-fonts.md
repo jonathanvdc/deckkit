@@ -59,7 +59,9 @@ specific face, size, or line height. For example,
 `Typography(Font("Aptos Mono"), pt(11), line_height=pt(15))` fixes the line
 pitch at 15 points. Without an explicit height, DeckKit uses the font metrics
 and line-spacing multiplier. The largest requested line height applies when
-spans on the same line use different heights.
+spans on the same line use different heights. DeckKit places half the space
+added by the line height above the font's natural line box and half below
+it. On a line with mixed fonts, the spans share one baseline.
 
 For code, a theme maps token scopes to `CodeTokenStyle` values. Rules cascade
 from broad to specific, such as `keyword`, `keyword.declaration`, and

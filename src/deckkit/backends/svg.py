@@ -272,7 +272,7 @@ def render(layout: Drawable, *, embed_fonts: bool = False) -> str:
                     group,
                     "text",
                     x=str(x),
-                    y=str(y + m.ascent.points + i * m.line_height.points),
+                    y=str(y + m.baseline.points + i * m.line_height.points),
                     fill=text_fill or node.color,
                     attrib=text_attributes,
                 ).text = line

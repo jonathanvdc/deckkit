@@ -52,9 +52,9 @@ class TextLayout:
                 default=None,
             )
             guides = {
-                FIRST_BASELINE: first.ascent,
-                LAST_BASELINE: measured_text.height - last.height + last.ascent,
-                CAP_CENTER: first.ascent - cap_height / 2
+                FIRST_BASELINE: first.baseline,
+                LAST_BASELINE: measured_text.height - last.height + last.baseline,
+                CAP_CENTER: first.baseline - cap_height / 2
                 if cap_height is not None
                 else first.height / 2,
             }

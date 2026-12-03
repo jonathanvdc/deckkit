@@ -259,6 +259,11 @@ def test_exact_line_height_keeps_highlights_on_exported_lines(compiler, tmp_path
         rect for rect in root.findall(".//{*}rect") if rect.get("fill") == accent
     ]
     assert [float(highlight.attrib[key]) for key in ("y", "height")] == [15, 15]
+    run_metrics = rich.metrics.lines[1].runs[0].metrics
+    assert run_metrics.descent is not None
+    space_above = y[1] - run_metrics.ascent.points - 15
+    space_below = 30 - (y[1] + run_metrics.descent.points)
+    assert space_above == pytest.approx(space_below)
 
     path = tmp_path / "exact-line-height.pptx"
     pptx.render(CompiledDeck.from_views(compiled), path)
@@ -287,6 +292,30 @@ def test_mixed_line_heights_keep_individual_line_pitches(compiler):
         pt(14.25),
     ]
     assert text.bounds.height == pt(48.5)
+
+
+def test_mixed_font_sizes_share_a_centered_baseline_in_svg(compiler):
+    large = DesignToken[Typography](
+        "test.large-text",
+        lambda _: Typography(Font("Aptos"), pt(21), line_height=pt(36)),
+    )
+    compiled = compiler.compile_view(
+        Text(TextLine("small ", TextSpan("large", font_style=large))).font(
+            Typography(Font("Aptos"), pt(11))
+        )
+    )
+    text = compiled.drawable.children[0]
+    assert isinstance(text, DrawableRichText)
+    (line,) = text.metrics.lines
+    svg_text = ET.fromstring(svg.render(compiled.drawable)).findall(".//{*}text")
+    assert [float(node.get("y")) for node in svg_text] == pytest.approx(
+        [line.baseline.points] * len(line.runs)
+    )
+    ascents = [run.metrics.ascent.points for run in line.runs]
+    descents = [run.metrics.descent.points for run in line.runs]
+    assert line.baseline.points - max(ascents) == pytest.approx(
+        line.height.points - line.baseline.points - max(descents)
+    )
 
 
 def test_editorial_is_an_example_subclass(font):
