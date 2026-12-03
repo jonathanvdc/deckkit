@@ -93,6 +93,7 @@ def test_code_block_fills_card_without_knowing_its_inner_width(compiler):
 
 def test_code_marks_use_measured_runs_and_fill_the_card(compiler, tmp_path):
     from pptx import Presentation
+    from pptx.enum.text import MSO_ANCHOR
 
     from deckkit import CompiledDeck
     from deckkit.backends import pptx
@@ -145,8 +146,15 @@ def test_code_marks_use_measured_runs_and_fill_the_card(compiler, tmp_path):
     path = tmp_path / "marked-code.pptx"
     pptx.render(CompiledDeck.from_views(compiled), path)
     shapes = Presentation(path).slides[0].shapes
-    assert len(shapes) == 6
-    assert shapes[-1].text == "one\ntwo\nthree\nfour"
+    assert len(shapes) == 9
+    textboxes = list(shapes)[5:]
+    assert [shape.text for shape in textboxes] == ["one", "two", "three", "four"]
+    assert all(
+        shape.text_frame.vertical_anchor == MSO_ANCHOR.MIDDLE for shape in textboxes
+    )
+    assert [shape.top.pt for shape in textboxes] == pytest.approx(
+        [(listing.content_bounds.y + pitch * i).points for i in range(4)], abs=0.001
+    )
 
 
 def test_code_mark_role_must_have_a_factory(compiler):
@@ -154,8 +162,63 @@ def test_code_mark_role_must_have_a_factory(compiler):
         compiler.compile_view(Code(CodeLine("test", mark="unregistered")))
 
 
+def test_code_mark_can_appear_without_replacing_row_textboxes(compiler, tmp_path):
+    from pptx import Presentation
+    from pptx.enum.shapes import MSO_SHAPE_TYPE
+    from pptx.enum.text import MSO_ANCHOR
+
+    from deckkit import CompiledDeck
+    from deckkit.animation import EffectKind, SlideTimeline
+    from deckkit.backends import pptx
+    from deckkit.drawables import DrawableRectangle
+    from deckkit.views import Slide, State
+
+    class Listing(Slide):
+        def timeline(self):
+            return SlideTimeline.advance_through(
+                State(mark=None), State(mark="highlight"), State(mark=None)
+            )
+
+        def body(self, context):
+            return Code(
+                CodeLine("first", mark=context.state["mark"]), CodeLine("second")
+            )
+
+    compiled = compiler.compile_slide(Listing())
+    show, hide = compiled.animation.builds
+    (insert,) = show.effects
+    (remove,) = hide.effects
+    assert insert.kind is EffectKind.INSERT
+    assert remove.kind is EffectKind.REMOVE
+    assert isinstance(insert.after.drawable, DrawableRectangle)
+
+    path = tmp_path / "mark-build.pptx"
+    pptx.render(CompiledDeck((compiled,)), path)
+    textboxes = [
+        shape
+        for shape in Presentation(path).slides[0].shapes
+        if shape.shape_type == MSO_SHAPE_TYPE.TEXT_BOX
+    ]
+    assert [shape.text for shape in textboxes] == ["first", "second"]
+    assert all(
+        shape.text_frame.vertical_anchor == MSO_ANCHOR.MIDDLE for shape in textboxes
+    )
+
+    snapshots = tmp_path / "mark-snapshots.pptx"
+    pptx.render(CompiledDeck(compiled.expanding_steps()), snapshots)
+    assert [
+        [
+            shape.text
+            for shape in slide.shapes
+            if shape.shape_type == MSO_SHAPE_TYPE.TEXT_BOX
+        ]
+        for slide in Presentation(snapshots).slides
+    ] == [["first", "second"]] * 3
+
+
 def test_animated_lines_and_mark_retain_identity_across_builds(compiler, tmp_path):
     from pptx import Presentation
+    from pptx.enum.text import MSO_ANCHOR
     from pptx.oxml.ns import qn
 
     from deckkit import CompiledDeck
@@ -221,6 +284,7 @@ def test_animated_lines_and_mark_retain_identity_across_builds(compiler, tmp_pat
         for shape in slide.shapes
         if shape.has_text_frame and shape.text == "value"
     )
+    assert value.text_frame.vertical_anchor == MSO_ANCHOR.MIDDLE
     paths = [
         element.get("path")
         for element in slide.element.xpath(".//p:animMotion")

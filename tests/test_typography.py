@@ -237,6 +237,7 @@ def test_structured_text_wraps_across_span_boundaries(compiler):
 
 def test_exact_line_height_keeps_highlights_on_exported_lines(compiler, tmp_path):
     from pptx import Presentation
+    from pptx.enum.text import MSO_ANCHOR
 
     from deckkit import CompiledDeck
 
@@ -267,9 +268,20 @@ def test_exact_line_height_keeps_highlights_on_exported_lines(compiler, tmp_path
 
     path = tmp_path / "exact-line-height.pptx"
     pptx.render(CompiledDeck.from_views(compiled), path)
-    background, text = Presentation(path).slides[0].shapes
+    background, *textboxes = Presentation(path).slides[0].shapes
     assert (background.top.pt, background.height.pt) == (15, 15)
-    assert text.element.xpath(".//a:lnSpc/a:spcPts/@val") == ["1500"] * 3
+    assert [shape.text for shape in textboxes] == ["first", "second", "third"]
+    assert [(shape.top.pt, shape.height.pt) for shape in textboxes] == [
+        (0, 15),
+        (15, 15),
+        (30, 15),
+    ]
+    assert all(
+        shape.text_frame.vertical_anchor == MSO_ANCHOR.MIDDLE for shape in textboxes
+    )
+    assert [shape.text_frame.paragraphs[0].line_spacing for shape in textboxes] == [
+        1.0
+    ] * 3
 
 
 def test_mixed_line_heights_keep_individual_line_pitches(compiler):

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from typing import Any
 
 from .animation import (
@@ -21,6 +21,7 @@ from .drawables import (
     DrawableLine,
     DrawablePath,
     DrawableRichText,
+    DrawableText,
 )
 from .expanded_views import ExpandedView
 from .fonts import FontResolver, SystemFontResolver
@@ -101,6 +102,31 @@ class _AnimatedDrawable:
     drawable: Drawable
     animation: Animation
     transition: Transition | None
+
+
+def _preserve_text_placement(states: list[CompiledView]) -> tuple[CompiledView, ...]:
+    """Use row placement for a text identity whenever any build requires it."""
+    row_identities = {
+        node.identity
+        for view in states
+        for node in view.drawable.walk()
+        if isinstance(node, (DrawableText, DrawableRichText))
+        and node.text_placement == "rows"
+    }
+    if not row_identities:
+        return tuple(states)
+
+    def place_rows(node: Drawable) -> Drawable:
+        if isinstance(node, DrawableGroup):
+            children = tuple(place_rows(child) for child in node.children)
+            if any(new is not old for new, old in zip(children, node.children)):
+                return replace(node, children=children)
+        elif isinstance(node, (DrawableText, DrawableRichText)):
+            if node.identity in row_identities and node.text_placement == "block":
+                return replace(node, text_placement="rows")
+        return node
+
+    return tuple(replace(view, drawable=place_rows(view.drawable)) for view in states)
 
 
 def _animation_index(
@@ -282,14 +308,18 @@ class Compiler:
                 slide, shared.merging(timeline.initial), slide_number=slide_number
             )
         ]
-        programs = []
-        for step in timeline.subsequent:
-            following = self.compile_view(
+        compiled.extend(
+            self.compile_view(
                 slide, shared.merging(step.state), slide_number=slide_number
             )
-            programs.append(_compile_build(compiled[-1], following, step))
-            compiled.append(following)
-        return CompiledSlide(tuple(compiled), AnimationProgram(tuple(programs)))
+            for step in timeline.subsequent
+        )
+        states = _preserve_text_placement(compiled)
+        programs = tuple(
+            _compile_build(before, after, step)
+            for before, after, step in zip(states, states[1:], timeline.subsequent)
+        )
+        return CompiledSlide(states, AnimationProgram(programs))
 
     def compile_deck(self, deck: Deck, state: State | None = None) -> CompiledDeck:
         """Compile every slide timeline, overlaying it on optional shared state."""

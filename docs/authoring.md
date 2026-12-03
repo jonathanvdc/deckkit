@@ -151,6 +151,12 @@ receive a `CodeMarkRun` and return a view. For a custom container, set
 `CodeMarkRegionStyle` with a `CodeMarkRegion` to control the band width and
 how far it extends into the padding.
 
+In PowerPoint, a listing with marks and a text block with line backgrounds
+each get an editable textbox per line. DeckKit places each box at its
+measured row and vertically centers its text. A mark that appears later in
+a build uses the same textboxes throughout the slide. Ordinary paragraphs
+stay in a single textbox.
+
 For a listing that changes during builds, pass `animate_lines=True` to
 `Code` or `Code.highlight()`. Each line becomes its own editable PowerPoint
 textbox and follows the listing's animation and transition settings.

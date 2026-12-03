@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from dataclasses import replace
 from io import BytesIO
 from math import cos, radians, sin
 from os import PathLike
@@ -220,6 +221,19 @@ def _text_frame_bounds(node: DrawableText | DrawableRichText) -> Bounds:
     return Bounds(x, y, bounds.width + extra, bounds.height)
 
 
+def _text_frame(shape: Any, node: DrawableText | DrawableRichText) -> Any:
+    from pptx.enum.text import MSO_ANCHOR, MSO_AUTO_SIZE
+
+    shape.rotation = node.rotation
+    frame = shape.text_frame
+    frame.margin_left = frame.margin_right = frame.margin_top = frame.margin_bottom = 0
+    frame.word_wrap = False
+    frame.auto_size = MSO_AUTO_SIZE.NONE
+    if node.text_placement == "rows":
+        frame.vertical_anchor = MSO_ANCHOR.MIDDLE
+    return frame
+
+
 def _solid_rule_bounds(node: DrawableLine) -> Bounds | None:
     """Represent a flat, axis-aligned stroke as an equivalent filled rule."""
     if node.dash or node.line_cap != "butt":
@@ -246,7 +260,7 @@ def _add_node(
     slide: Any, node: Drawable, slide_number: int, *, name: str | None = None
 ) -> Any:
     from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
-    from pptx.enum.text import MSO_AUTO_SIZE, PP_ALIGN
+    from pptx.enum.text import PP_ALIGN
     from pptx.oxml.ns import qn
     from pptx.oxml.xmlchemy import OxmlElement
     from pptx.util import Pt
@@ -312,16 +326,14 @@ def _add_node(
             )
     elif isinstance(node, DrawableRichText):
         shape = slide.shapes.add_textbox(Pt(x), Pt(y), Pt(w), Pt(h))
-        shape.rotation = node.rotation
-        tf = shape.text_frame
+        tf = _text_frame(shape, node)
         tf.clear()
-        tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
-        tf.word_wrap = False
-        tf.auto_size = MSO_AUTO_SIZE.NONE
         for line_index, visual_line in enumerate(node.metrics.lines):
             paragraph = tf.paragraphs[0] if line_index == 0 else tf.add_paragraph()
             paragraph.space_before = paragraph.space_after = Pt(0)
-            paragraph.line_spacing = Pt(visual_line.height.points)
+            paragraph.line_spacing = (
+                1.0 if node.text_placement == "rows" else Pt(visual_line.height.points)
+            )
             for measured_run in visual_line.runs:
                 run = paragraph.add_run()
                 run.text = measured_run.text
@@ -337,16 +349,14 @@ def _add_node(
     elif isinstance(node, DrawableText):
         m = node.metrics
         shape = slide.shapes.add_textbox(Pt(x), Pt(y), Pt(w), Pt(h))
-        shape.rotation = node.rotation
-        tf = shape.text_frame
-        tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
-        tf.word_wrap = False
-        tf.auto_size = MSO_AUTO_SIZE.NONE
+        tf = _text_frame(shape, node)
         for i, line in enumerate(m.lines):
             paragraph = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
             paragraph.text = str(slide_number) if node.is_slide_number else line
             paragraph.space_before = paragraph.space_after = Pt(0)
-            paragraph.line_spacing = Pt(m.line_height.points)
+            paragraph.line_spacing = (
+                1.0 if node.text_placement == "rows" else Pt(m.line_height.points)
+            )
             _apply_font(
                 paragraph.font,
                 node.font,
@@ -488,6 +498,35 @@ def _add_node(
     return shape
 
 
+def _text_rows(
+    node: DrawableText | DrawableRichText,
+) -> Iterator[DrawableText | DrawableRichText]:
+    rows: Iterator[DrawableText | DrawableRichText]
+    if isinstance(node, DrawableText):
+        metrics = node.metrics
+        rows = (
+            replace(
+                node,
+                metrics=replace(metrics, lines=(line,), height=metrics.line_height),
+            )
+            for line in metrics.lines
+        )
+    else:
+        rich_metrics = node.metrics
+        rows = (
+            replace(
+                node, metrics=replace(rich_metrics, lines=(line,), height=line.height)
+            )
+            for line in rich_metrics.lines
+        )
+    bounds = node.content_bounds
+    y = bounds.y
+    for row in rows:
+        height = row.metrics.height
+        yield replace(row, content_bounds=replace(bounds, y=y, height=height))
+        y += height
+
+
 def _add_shapes(
     slide: Any, node: Drawable, slide_number: int, *, name: str | None = None
 ) -> tuple[Any, ...]:
@@ -500,6 +539,18 @@ def _add_shapes(
         if isinstance(node, DrawableRichText)
         else ()
     )
+    if (
+        isinstance(node, (DrawableText, DrawableRichText))
+        and node.text_placement == "rows"
+    ):
+        row_name = name or node.identity
+        if len(node.metrics.lines) == 1:
+            return (*backgrounds, _add_node(slide, node, slide_number, name=row_name))
+        textboxes = tuple(
+            _add_node(slide, row, slide_number, name=f"{row_name}/row:{index}")
+            for index, row in enumerate(_text_rows(node))
+        )
+        return (*backgrounds, *textboxes)
     return (*backgrounds, _add_node(slide, node, slide_number, name=name))
 
 

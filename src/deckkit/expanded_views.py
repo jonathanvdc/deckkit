@@ -221,6 +221,7 @@ class ExpandedText(ExpandedPrimitive):
             line_width,
             gradient=self.gradient,
             is_slide_number=self.is_slide_number,
+            place_rows=plan.properties.get("place_text_rows") is True,
         )
 
 

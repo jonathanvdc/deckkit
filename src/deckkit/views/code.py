@@ -365,6 +365,11 @@ class _CodeLayout:
         indent_children = children[text_count : text_count + len(self.indented_lines)]
         mark_children = children[text_count + len(self.indented_lines) :]
         plans = [text.measure(proposal) for text in texts]
+        if self.animated or self.runs:
+            plans = [
+                replace(plan, properties={**plan.properties, "place_text_rows": True})
+                for plan in plans
+            ]
         if self.animated:
             indents = {
                 index: child.measure(proposal)

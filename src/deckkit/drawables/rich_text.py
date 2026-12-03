@@ -8,7 +8,7 @@ from ..units import Length
 from .bounds import Bounds
 from .drawable import Drawable, DrawableMetadata
 from .rectangle import DrawableRectangle
-from .text import DrawableText
+from .text import DrawableText, TextPlacement
 
 
 @dataclass(frozen=True)
@@ -20,6 +20,7 @@ class DrawableRichText(Drawable):
     _children: tuple[Drawable, ...]
     gradient: ResolvedLinearGradient | None = None
     rotation: float = 0.0
+    text_placement: TextPlacement = "block"
 
     @property
     def children(self) -> tuple[Drawable, ...]:
@@ -38,8 +39,15 @@ def measured_text_drawable(
     gradient: ResolvedLinearGradient | None = None,
     rotation: float = 0.0,
     is_slide_number: bool = False,
+    place_rows: bool = False,
 ) -> DrawableText | DrawableRichText:
     """Keep uniform text simple and carry measured runs for mixed text."""
+    placement: TextPlacement = (
+        "rows"
+        if place_rows
+        or any(line.background is not None for line in measured_text.lines)
+        else "block"
+    )
     runs = tuple(run for line in measured_text.lines for run in line.runs)
     first = runs[0]
     first_style = (
@@ -94,6 +102,7 @@ def measured_text_drawable(
             gradient=gradient,
             is_slide_number=is_slide_number,
             explicit_typeface=first.explicit_typeface,
+            text_placement=placement,
         )
 
     drawables: list[Drawable] = []
@@ -163,4 +172,5 @@ def measured_text_drawable(
         tuple(drawables),
         gradient,
         rotation,
+        placement,
     )

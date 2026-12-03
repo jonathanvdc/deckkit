@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 
 from ..fonts import Font, ResolvedFont
 from ..measurement import MeasuredText
@@ -8,6 +9,8 @@ from ..paint import ResolvedLinearGradient
 from ..units import Length
 from .bounds import Bounds
 from .drawable import Drawable
+
+TextPlacement = Literal["block", "rows"]
 
 
 @dataclass(frozen=True)
@@ -23,3 +26,4 @@ class DrawableText(Drawable):
     gradient: ResolvedLinearGradient | None = None
     is_slide_number: bool = False
     explicit_typeface: bool = False
+    text_placement: TextPlacement = "block"
