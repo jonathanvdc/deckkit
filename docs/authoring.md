@@ -115,6 +115,40 @@ more than one color. Use `.opacity(0.5)` to make a view translucent without
 changing its layout. Nested opacity values multiply and apply to individual
 paint operations, so overlapping shapes remain visible through one another.
 
+## Add shadows and preserve groups
+
+Attach `.shadow()` to the view that should cast the shadow. In this example
+the rounded background casts the shadow and the text sits above it. Moving
+`.shadow(lift)` after `.background(surface)` uses the assembled view's
+combined silhouette. Shadows can extend beyond a view's layout bounds,
+while its measured size and annotation anchors stay in place.
+
+```python
+from deckkit.effects import Shadow
+from deckkit.themes import Color, SurfaceColor
+from deckkit.units import pt
+from deckkit.views import Rectangle, Text
+from deckkit.views.semantic import Card
+
+lift = Shadow.drop(color=Color("#142033"), opacity=0.18, radius=pt(8), y=pt(3))
+surface = Rectangle(fill=SurfaceColor, corner_radius=pt(10))
+badge = Text("Ready").padding(pt(8)).background(surface.shadow(lift))
+card = Card(Text("Release complete")).style(shadow=lift)
+```
+
+`Card` applies its `shadow` style field to the default recipe's surface. Set
+that field through `Card.style_token` for a shared theme treatment.
+`.shadow()` also accepts a `DesignToken[Shadow]`, and `Shadow.color` accepts
+a color token. Canvas elements such as `Rect` and `CanvasText` accept the
+same shadow values via their `shadow` argument.
+
+Use `.grouped().key("results")` on a composite when its contents should
+stay together in the exported file. PowerPoint recipients can select it
+as a group and edit its children. Keyed children can still be revealed or
+moved in builds. Grouping is independent of whether the view has a shadow.
+See [Builds and export](builds-and-export.md#export-shadows-to-powerpoint)
+for PowerPoint shadow support.
+
 ## Set text, code, and terminal output
 
 `Text` accepts plain strings or structured `TextLine` and `TextSpan` values.

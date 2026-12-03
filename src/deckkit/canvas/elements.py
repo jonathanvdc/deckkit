@@ -14,6 +14,7 @@ from ..drawables import (
     DrawableRectangle,
 )
 from ..drawables.rich_text import measured_text_drawable
+from ..effects import ShadowStyle
 from ..geometry import Point
 from ..measurement import (
     MeasuredRichText,
@@ -38,6 +39,7 @@ from .style import Stroke
 
 class CanvasElement(ABC):
     key: str | None
+    shadow: ShadowStyle | None = None
 
     @property
     @abstractmethod
@@ -66,6 +68,7 @@ class CanvasText(CanvasElement):
     vertical_alignment: Literal["top", "center", "bottom"] = "top"
     key: str | None = None
     rotation: float = 0.0
+    shadow: ShadowStyle | None = None
 
     def __post_init__(self) -> None:
         validate_key(self.key)
@@ -154,6 +157,7 @@ class Rect(CanvasElement):
     corner_radius: Length = pt(0)
     fill_opacity: float = 1.0
     key: str | None = None
+    shadow: ShadowStyle | None = None
 
     def __post_init__(self) -> None:
         validate_key(self.key)
@@ -199,6 +203,7 @@ class Line(CanvasElement):
     end: Point
     stroke: Stroke = field(default_factory=Stroke)
     key: str | None = None
+    shadow: ShadowStyle | None = None
 
     def __post_init__(self) -> None:
         validate_key(self.key)
@@ -239,6 +244,7 @@ class Ellipse(CanvasElement):
     stroke: Stroke | None = None
     fill_opacity: float = 1.0
     key: str | None = None
+    shadow: ShadowStyle | None = None
 
     def __post_init__(self) -> None:
         validate_key(self.key)

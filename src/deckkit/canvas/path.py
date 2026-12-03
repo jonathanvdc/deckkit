@@ -15,6 +15,7 @@ from ..drawables import (
     PathMove,
     PathQuadratic,
 )
+from ..effects import ShadowStyle
 from ..geometry import Point
 from ..theme import ColorStyle
 from ..units import Length, pt, require_length
@@ -193,6 +194,7 @@ class Path(CanvasElement):
     stroke: Stroke | None = field(default_factory=Stroke)
     fill_opacity: float = 1.0
     key: str | None = None
+    shadow: ShadowStyle | None = None
 
     def __post_init__(self) -> None:
         validate_key(self.key)

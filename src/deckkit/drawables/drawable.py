@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 from ..animation import Animation, Transition
+from ..effects import ResolvedShadow
 from .bounds import Bounds
 
 
@@ -13,6 +14,10 @@ class DrawableMetadata:
     transition: Transition | None = None
     animation_boundary: bool = False
     opacity: float = 1.0
+    shadow: ResolvedShadow | None = None
+    grouped: bool = False
+    group_name: str | None = None
+    shadow_clip: Bounds | None = None
 
 
 @dataclass(frozen=True)

@@ -23,9 +23,10 @@ from ..drawables import (
     PathMove,
     PathQuadratic,
 )
+from ..effects import ResolvedShadow
 from ..fonts import ResolvedFont
 from ..paint import ResolvedLinearGradient
-from ..units import Length
+from ..units import Length, pt
 from ._font_embedding import open_embeddable_font
 
 
@@ -63,23 +64,45 @@ def _embed_fonts(root: Element, layout: Drawable) -> dict[tuple[str, int], str]:
 
 def render(layout: Drawable, *, embed_fonts: bool = False) -> str:
     """Render a scene, optionally including the faces used to measure its text."""
+    viewport = Bounds(pt(0), pt(0), layout.bounds.width, layout.bounds.height)
+    return _render(layout, viewport, embed_fonts=embed_fonts, background=True)
 
+
+def _render(
+    layout: Drawable,
+    viewport: Bounds,
+    *,
+    embed_fonts: bool = False,
+    background: bool = False,
+    shadow_only: bool = False,
+) -> str:
     root = Element(
         "svg",
         xmlns="http://www.w3.org/2000/svg",
-        width=f"{layout.bounds.width.points:g}pt",
-        height=f"{layout.bounds.height.points:g}pt",
-        viewBox=f"0 0 {layout.bounds.width.points:g} {layout.bounds.height.points:g}",
+        width=f"{viewport.width.points:g}pt",
+        height=f"{viewport.height.points:g}pt",
+        viewBox=(
+            f"{viewport.x.points:g} {viewport.y.points:g} "
+            f"{viewport.width.points:g} {viewport.height.points:g}"
+        ),
     )
     font_aliases = _embed_fonts(root, layout) if embed_fonts else {}
-    SubElement(root, "rect", width="100%", height="100%", fill="white")
+    if background:
+        SubElement(root, "rect", width="100%", height="100%", fill="white")
 
     marker_count = 0
     gradients: dict[tuple[Bounds, ResolvedLinearGradient], str] = {}
+    shadows: dict[tuple[ResolvedShadow, bool], str] = {}
+    clips: dict[Bounds, str] = {}
     definitions: Element | None = None
 
-    def gradient_fill(bounds: Bounds, gradient: ResolvedLinearGradient) -> str:
+    def defs() -> Element:
         nonlocal definitions
+        if definitions is None:
+            definitions = SubElement(root, "defs")
+        return definitions
+
+    def gradient_fill(bounds: Bounds, gradient: ResolvedLinearGradient) -> str:
         key = (bounds, gradient)
         if key not in gradients:
             identifier = f"deckkit-gradient-{len(gradients) + 1}"
@@ -90,10 +113,8 @@ def render(layout: Drawable, *, embed_fonts: bool = False) -> str:
             half = (abs(dx) * width + abs(dy) * height) / 2
             cx = bounds.x.points + width / 2
             cy = bounds.y.points + height / 2
-            if definitions is None:
-                definitions = SubElement(root, "defs")
             definition = SubElement(
-                definitions,
+                defs(),
                 "linearGradient",
                 id=identifier,
                 gradientUnits="userSpaceOnUse",
@@ -114,9 +135,84 @@ def render(layout: Drawable, *, embed_fonts: bool = False) -> str:
                 )
         return gradients[key]
 
+    def shadow_filter(shadow: ResolvedShadow, only: bool) -> str:
+        key = (shadow, only)
+        if key not in shadows:
+            identifier = f"deckkit-shadow-{len(shadows) + 1}"
+            shadows[key] = f"url(#{identifier})"
+            # Include source pixels just outside the viewport that can cast into it.
+            inset_x = shadow.radius.points * 4 + abs(shadow.x.points)
+            inset_y = shadow.radius.points * 4 + abs(shadow.y.points)
+            effect = SubElement(
+                defs(),
+                "filter",
+                id=identifier,
+                filterUnits="userSpaceOnUse",
+                x=str(viewport.x.points - inset_x),
+                y=str(viewport.y.points - inset_y),
+                width=str(viewport.width.points + 2 * inset_x),
+                height=str(viewport.height.points + 2 * inset_y),
+                attrib={"color-interpolation-filters": "sRGB"},
+            )
+            SubElement(
+                effect,
+                "feGaussianBlur",
+                stdDeviation=str(shadow.radius.points),
+                attrib={"in": "SourceAlpha"},
+            )
+            SubElement(
+                effect,
+                "feOffset",
+                dx=str(shadow.x.points),
+                dy=str(shadow.y.points),
+                result="offset",
+            )
+            SubElement(
+                effect,
+                "feFlood",
+                attrib={
+                    "flood-color": shadow.color,
+                    "flood-opacity": str(shadow.opacity),
+                },
+            )
+            SubElement(
+                effect, "feComposite", in2="offset", operator="in", result="shadow"
+            )
+            if not only:
+                merge = SubElement(effect, "feMerge")
+                SubElement(merge, "feMergeNode", attrib={"in": "shadow"})
+                SubElement(merge, "feMergeNode", attrib={"in": "SourceGraphic"})
+        return shadows[key]
+
+    def clip_path(bounds: Bounds) -> str:
+        if bounds not in clips:
+            identifier = f"deckkit-shadow-clip-{len(clips) + 1}"
+            clips[bounds] = f"url(#{identifier})"
+            clip = SubElement(defs(), "clipPath", id=identifier)
+            SubElement(
+                clip,
+                "rect",
+                x=str(bounds.x.points),
+                y=str(bounds.y.points),
+                width=str(bounds.width.points),
+                height=str(bounds.height.points),
+            )
+        return clips[bounds]
+
     def visit(node: Drawable, parent: Element, text_fill: str | None = None) -> None:
         nonlocal marker_count
         group = SubElement(parent, "g", id=node.identity)
+        if node.metadata.grouped:
+            group.set("data-deckkit-group", "true")
+        if node.metadata.shadow is not None:
+            if node.metadata.shadow_clip is not None:
+                group.set("clip-path", clip_path(node.metadata.shadow_clip))
+                group = SubElement(group, "g")
+            group.set(
+                "filter",
+                shadow_filter(node.metadata.shadow, shadow_only and node is layout),
+            )
+            group = SubElement(group, "g")
         opacity = node.metadata.opacity
         if isinstance(
             node, (DrawableText, DrawableRectangle, DrawableEllipse, DrawableImage)

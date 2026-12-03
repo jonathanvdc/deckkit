@@ -118,6 +118,26 @@ compiled = deck.compile()
 pptx.render(compiled.expanding_steps(), "results-static.pptx")
 ```
 
+### Export shadows to PowerPoint
+
+PowerPoint exports a native shadow on a rectangle, ellipse, line, connector,
+or path. SVG can also shadow text, images, and the combined silhouette of
+an assembled view. For these targets, or a shadow constrained by a Canvas
+clip, PowerPoint export requires opting into a rasterized shadow layer.
+
+```python
+from deckkit.effects import ShadowFallback
+
+deck.write_pptx("results.pptx", shadow_fallback=ShadowFallback.RASTERIZE)
+```
+
+This option uses `rsvg-convert` from librsvg on the build machine. Make the
+fonts for any shadowed text available to librsvg. DeckKit places a transparent
+image containing just the shadow behind the editable foreground shapes.
+The image switches at each build boundary where the silhouette changes.
+For a shadow that needs to follow a moving shape continuously, use a native
+shadow on the shape.
+
 ## Preview a state in SVG
 
 The compiled deck retains the initial scene and the scene at the end of

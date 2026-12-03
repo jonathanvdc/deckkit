@@ -193,7 +193,15 @@ def _visual_properties(drawable: Drawable) -> tuple[tuple[str, Any], ...]:
             (type(command), tuple(local(point) for point in command.points))
             for command in drawable.commands
         )
-    return (("opacity", drawable.metadata.opacity), *properties.items())
+    clip = drawable.metadata.shadow_clip
+    if clip is not None:
+        clip = replace(clip, x=clip.x - drawable.bounds.x, y=clip.y - drawable.bounds.y)
+    return (
+        ("opacity", drawable.metadata.opacity),
+        ("shadow", drawable.metadata.shadow),
+        ("shadow_clip", clip),
+        *properties.items(),
+    )
 
 
 def _compile_build(

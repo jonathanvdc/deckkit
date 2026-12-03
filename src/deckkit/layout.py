@@ -7,6 +7,7 @@ from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
 
+from .effects import ResolvedShadow
 from .fonts import FontResolver
 from .identity import ViewIdentity
 from .measurement import TextMeasurer
@@ -253,6 +254,7 @@ class _Child:
         x: Length = pt(0),
         y: Length = pt(0),
         opacity: float = 1.0,
+        shadow: ResolvedShadow | None = None,
     ) -> Drawable:
         bounds = Bounds(x, y, plan.width, plan.height)
         opacity *= self.node.metadata.opacity
@@ -264,21 +266,47 @@ class _Child:
         )
         if self.node.metadata.hidden:
             return DrawableGroup(self.identity, bounds, metadata, ())
+        shadow = shadow or self.node.metadata.shadow
+        child_shadow = None
+        if shadow is not None and len(plan.placements) == 1:
+            from .layouts.containers import PassthroughLayout
+            from .layouts.modifiers import FrameLayout, PaddingLayout, PlacementLayout
+
+            placement = plan.placements[0]
+            child = cast(_Child, placement.child)
+            if child.node.metadata.shadow is None and isinstance(
+                self.node.layout,
+                (FrameLayout, PaddingLayout, PlacementLayout, PassthroughLayout),
+            ):
+                child_shadow, shadow = shadow, None
         dx, dy = plan.properties.get("content_offset", (pt(0), pt(0)))
         w, h = plan.properties.get("content_size", (plan.width, plan.height))
         content_bounds = Bounds(x + dx, y + dy, w, h)
         children = tuple(
             cast(_Child, placement.child).place(
-                placement.plan, x + placement.x, y + placement.y, opacity
+                placement.plan, x + placement.x, y + placement.y, opacity, child_shadow
             )
             for placement in plan.placements
         )
-        return self.node.make_drawable(
+        drawable = self.node.make_drawable(
             plan,
             bounds,
             content_bounds,
             metadata,
             children,
+        )
+        if shadow is None and not self.node.metadata.grouped:
+            return drawable
+        return replace(
+            drawable,
+            metadata=replace(
+                drawable.metadata,
+                shadow=shadow,
+                grouped=self.node.metadata.grouped,
+                group_name=self.node.metadata.key
+                if self.node.metadata.grouped
+                else None,
+            ),
         )
 
 

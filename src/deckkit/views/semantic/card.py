@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from ...canvas import Stroke
 from ...context import Context
+from ...effects import ShadowStyle
 from ...geometry import RelativePoint
 from ...theme import (
     Color,
@@ -35,6 +36,7 @@ class Card(StyledSemanticView["Card.Style"]):
         corner_radius: Length
         alignment: RelativePoint = RelativePoint.top_left
         stroke: Stroke | None = None
+        shadow: ShadowStyle | None = None
 
     @staticmethod
     def _default_style(values: TokenResolver) -> Style:
@@ -57,12 +59,13 @@ class Card(StyledSemanticView["Card.Style"]):
 
     def body(self, context: Context) -> View:
         style = context.environment[self.style_token]
+        surface = Rectangle(
+            corner_radius=style.corner_radius,
+            fill=style.background,
+            stroke=style.stroke,
+        )
         return ZStack(
-            Rectangle(
-                corner_radius=style.corner_radius,
-                fill=style.background,
-                stroke=style.stroke,
-            ),
+            surface.shadow(style.shadow) if style.shadow is not None else surface,
             self.content.foreground_style(style.foreground)
             .frame(max_width=unbounded, alignment=style.alignment)
             .padding(style.padding),

@@ -6,6 +6,7 @@ from dataclasses import fields, is_dataclass, replace
 from math import prod
 from typing import Any
 
+from .effects import resolve_shadow
 from .expanded_views import (
     ExpandedComponent,
     ExpandedLayout,
@@ -74,6 +75,8 @@ def expand_view(
             flex_minimum=value._layout_flex_minimum,
             stretches_cross_axis=value._layout_stretches_cross_axis,
             opacity=prod(m[1] for m in value._modifiers if m[0] == "opacity"),
+            shadow=resolve_shadow(mods.get("shadow"), environment),
+            grouped=mods.get("grouped", False),
         )
         expanded: ExpandedView
         if isinstance(value, PrimitiveView):

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Literal, TypeVar, Union
 from typing_extensions import Self
 
 from ..animation import Animation, Transition
+from ..effects import Shadow, ShadowStyle
 from ..theme import (
     ColorStyle,
     ForegroundColor,
@@ -36,6 +37,8 @@ Modifier = Union[
     tuple[Literal["boundary"], bool],
     tuple[Literal["hidden"], bool],
     tuple[Literal["opacity"], float],
+    tuple[Literal["shadow"], ShadowStyle],
+    tuple[Literal["grouped"], bool],
     tuple[
         Literal["alignment_guide"],
         tuple["VerticalAlignment", Callable[["LayoutPlan"], Length]],
@@ -162,6 +165,16 @@ class View:
 
         validate_opacity(amount)
         return self._with(("opacity", float(amount)))
+
+    def shadow(self, style: ShadowStyle) -> Self:
+        """Cast a shadow from this view's painted content."""
+        if not isinstance(style, (Shadow, DesignToken)):
+            raise TypeError("shadow() requires a Shadow or a shadow token")
+        return self._with(("shadow", style))
+
+    def grouped(self) -> Self:
+        """Preserve this view's painted children as an editable export group."""
+        return self._with(("grouped", True))
 
     def background(
         self, decoration: View, *, alignment: RelativePoint | None = None

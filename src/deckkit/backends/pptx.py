@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from io import BytesIO
-from math import cos, radians, sin
+from math import atan2, cos, degrees, hypot, radians, sin
 from os import PathLike
 from typing import Any
 from uuid import uuid4
 
-from ..animation import EffectKind
+from ..animation import AnimationProgram, EffectInstance, EffectKind, VisualState
 from ..compiler import CompiledDeck, CompiledSlide
 from ..drawables import (
     Bounds,
@@ -30,11 +30,13 @@ from ..drawables import (
     PathMove,
     PathQuadratic,
 )
+from ..effects import ShadowFallback
 from ..fonts import EmbeddedFont, ResolvedFont
 from ..geometry import Point
 from ..paint import ResolvedLinearGradient
 from ..units import Length, pt
 from ._pptx_fonts import embed_fonts
+from ._pptx_shadows import prepare as prepare_shadows
 from .pptx_animation import PptxBehaviorKind, PptxTrigger, plan_slide
 
 
@@ -257,7 +259,7 @@ def _solid_rule_bounds(node: DrawableLine) -> Bounds | None:
 
 
 def _add_node(
-    slide: Any, node: Drawable, slide_number: int, *, name: str | None = None
+    shapes: Any, node: Drawable, slide_number: int, *, name: str | None = None
 ) -> Any:
     from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
     from pptx.enum.text import PP_ALIGN
@@ -281,7 +283,7 @@ def _add_node(
         x, y, w, h = b.x.points, b.y.points, b.width.points, b.height.points
     if isinstance(node, DrawableRectangle):
         radius = node.corner_radius.points
-        shape = slide.shapes.add_shape(
+        shape = shapes.add_shape(
             MSO_SHAPE.ROUNDED_RECTANGLE if radius > 0 else MSO_SHAPE.RECTANGLE,
             Pt(x),
             Pt(y),
@@ -305,7 +307,7 @@ def _add_node(
                 node.line_join,
             )
     elif isinstance(node, DrawableEllipse):
-        shape = slide.shapes.add_shape(MSO_SHAPE.OVAL, Pt(x), Pt(y), Pt(w), Pt(h))
+        shape = shapes.add_shape(MSO_SHAPE.OVAL, Pt(x), Pt(y), Pt(w), Pt(h))
         if node.fill is None:
             shape.fill.background()
         else:
@@ -325,7 +327,7 @@ def _add_node(
                 node.line_join,
             )
     elif isinstance(node, DrawableRichText):
-        shape = slide.shapes.add_textbox(Pt(x), Pt(y), Pt(w), Pt(h))
+        shape = shapes.add_textbox(Pt(x), Pt(y), Pt(w), Pt(h))
         tf = _text_frame(shape, node)
         tf.clear()
         for line_index, visual_line in enumerate(node.metrics.lines):
@@ -348,7 +350,7 @@ def _add_node(
                 )
     elif isinstance(node, DrawableText):
         m = node.metrics
-        shape = slide.shapes.add_textbox(Pt(x), Pt(y), Pt(w), Pt(h))
+        shape = shapes.add_textbox(Pt(x), Pt(y), Pt(w), Pt(h))
         tf = _text_frame(shape, node)
         for i, line in enumerate(m.lines):
             paragraph = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
@@ -389,7 +391,7 @@ def _add_node(
         if node.fit == "contain":
             scale = min(w / iw, h / ih)
             rw, rh = iw * scale, ih * scale
-            shape = slide.shapes.add_picture(
+            shape = shapes.add_picture(
                 BytesIO(node.data),
                 Pt(x + (w - rw) / 2),
                 Pt(y + (h - rh) / 2),
@@ -397,9 +399,7 @@ def _add_node(
                 Pt(rh),
             )
         else:
-            shape = slide.shapes.add_picture(
-                BytesIO(node.data), Pt(x), Pt(y), Pt(w), Pt(h)
-            )
+            shape = shapes.add_picture(BytesIO(node.data), Pt(x), Pt(y), Pt(w), Pt(h))
             scale = max(w / iw, h / ih)
             shape.crop_left = shape.crop_right = (1 - w / (iw * scale)) / 2
             shape.crop_top = shape.crop_bottom = (1 - h / (ih * scale)) / 2
@@ -411,7 +411,7 @@ def _add_node(
         if rule is not None:
             # Quick Look can render filled rules directly in its slide
             # preview instead of caching a separate drawing for each line.
-            shape = slide.shapes.add_shape(
+            shape = shapes.add_shape(
                 MSO_SHAPE.RECTANGLE,
                 Pt(rule.x.points),
                 Pt(rule.y.points),
@@ -421,7 +421,7 @@ def _add_node(
             _apply_fill(shape.fill, node.color, node.opacity * opacity)
             shape.line.fill.background()
         else:
-            shape = slide.shapes.add_connector(
+            shape = shapes.add_connector(
                 MSO_CONNECTOR.STRAIGHT,
                 Pt(node.start.x.points),
                 Pt(node.start.y.points),
@@ -451,7 +451,7 @@ def _add_node(
         points = _path_points(node)
         if not points:
             return None
-        builder = slide.shapes.build_freeform(
+        builder = shapes.build_freeform(
             _path_coordinate(points[0].x),
             _path_coordinate(points[0].y),
             scale=1,
@@ -494,6 +494,26 @@ def _add_node(
         effect = style.find(qn("a:effectRef"))
         if effect is not None:
             effect.set("idx", "0")
+    shadow = node.metadata.shadow
+    if shadow is not None:
+        properties = shape.element.find(qn("p:spPr"))
+        effects = properties.find(qn("a:effectLst"))
+        if effects is None:
+            effects = _element("a:effectLst")
+            properties.insert_element_before(effects, "a:scene3d", "a:sp3d", "a:extLst")
+        angle = degrees(atan2(shadow.y.points, shadow.x.points)) % 360
+        native = _element(
+            "a:outerShdw",
+            blurRad=_path_coordinate(shadow.radius),
+            dist=round(hypot(shadow.x.points, shadow.y.points) * 12700),
+            dir=round(angle * 60000) % 21600000,
+            algn="ctr",
+            rotWithShape=0,
+        )
+        color = _element("a:srgbClr", val=shadow.color[1:])
+        color.append(_element("a:alpha", val=round(shadow.opacity * 100000)))
+        native.append(color)
+        effects.append(native)
     shape.name = name or node.identity
     return shape
 
@@ -528,11 +548,11 @@ def _text_rows(
 
 
 def _add_shapes(
-    slide: Any, node: Drawable, slide_number: int, *, name: str | None = None
+    shapes: Any, node: Drawable, slide_number: int, *, name: str | None = None
 ) -> tuple[Any, ...]:
     backgrounds = (
         tuple(
-            _add_node(slide, child, slide_number)
+            _add_node(shapes, child, slide_number)
             for child in node.children
             if isinstance(child, DrawableRectangle)
         )
@@ -545,13 +565,13 @@ def _add_shapes(
     ):
         row_name = name or node.identity
         if len(node.metrics.lines) == 1:
-            return (*backgrounds, _add_node(slide, node, slide_number, name=row_name))
+            return (*backgrounds, _add_node(shapes, node, slide_number, name=row_name))
         textboxes = tuple(
-            _add_node(slide, row, slide_number, name=f"{row_name}/row:{index}")
+            _add_node(shapes, row, slide_number, name=f"{row_name}/row:{index}")
             for index, row in enumerate(_text_rows(node))
         )
         return (*backgrounds, *textboxes)
-    return (*backgrounds, _add_node(slide, node, slide_number, name=name))
+    return (*backgrounds, _add_node(shapes, node, slide_number, name=name))
 
 
 def _new_presentation(width: float, height: float) -> Any:
@@ -568,8 +588,11 @@ def render(
     path: str | PathLike[str],
     *,
     embedded_fonts: Sequence[EmbeddedFont] = (),
+    shadow_fallback: ShadowFallback = ShadowFallback.ERROR,
 ) -> None:
     """Render static and animated logical slides through one PPTX path."""
+    if not isinstance(shadow_fallback, ShadowFallback):
+        raise TypeError("shadow_fallback must be a ShadowFallback")
     if not deck.slides:
         raise ValueError("At least one slide is required")
     first = deck.slides[0].initial.drawable
@@ -581,57 +604,42 @@ def render(
             first.bounds.height,
         ):
             raise ValueError("PPTX slides must share a canvas size")
-        _render_slide(prs, compiled_slide, slide_number)
+        _render_slide(
+            prs, prepare_shadows(compiled_slide, shadow_fallback), slide_number
+        )
     embed_fonts(prs, embedded_fonts)
     prs.save(str(path))
 
 
-def _leaf_index(root: Drawable) -> dict[str, Drawable]:
-    return {
-        node.identity: node
-        for node in _pptx_nodes(root)
-        if not isinstance(node, DrawableGroup)
-    }
+@dataclass(frozen=True)
+class _ExportItem:
+    node: Drawable
+    parent: tuple[str, ...]
 
 
-def _pptx_nodes(root: Drawable) -> list[Drawable]:
-    """Flatten a drawable tree while keeping rich text atomic for PowerPoint."""
-    result = [root]
-    if not isinstance(root, DrawableRichText):
-        for child in root.children:
-            result.extend(_pptx_nodes(child))
-    return result
+def _export_items(root: Drawable) -> dict[str, _ExportItem]:
+    """Retain explicit groups, flatten layout groups and keep rich text atomic."""
+    items: dict[str, _ExportItem] = {}
+
+    def visit(node: Drawable, parent: tuple[str, ...]) -> None:
+        if isinstance(node, DrawableGroup):
+            if node.metadata.grouped:
+                items[node.identity] = _ExportItem(node, parent)
+                parent = (*parent, node.identity)
+            for child in node.children:
+                visit(child, parent)
+        else:
+            items[node.identity] = _ExportItem(node, parent)
+
+    visit(root, ())
+    return items
 
 
-def _place_shapes_in_state_z_order(
-    slide: Any,
-    shapes: tuple[Any, ...],
-    identity: str,
-    state: Drawable,
-    shape_ids: dict[tuple[str, int], tuple[int, ...]],
-) -> None:
-    """Place an added animation version below later leaves in its state.
-
-    PowerPoint uses document order as z-order. Replacement shapes are created
-    after the initial-state shapes, so leaving them appended can put an opaque
-    replacement background above unchanged foreground content.
-    """
-    order = list(_leaf_index(state))
-    try:
-        following = set(order[order.index(identity) + 1 :])
-    except ValueError:
-        return
-    following_shape_ids = {
-        shape_id
-        for (candidate_identity, _), ids in shape_ids.items()
-        if candidate_identity in following
-        for shape_id in ids
-    }
-    for candidate in slide.shapes:
-        if candidate.shape_id in following_shape_ids:
-            for shape in shapes:
-                candidate._element.addprevious(shape._element)
-            return
+def _walk_shapes(shapes: Any) -> Iterator[Any]:
+    for shape in shapes:
+        yield shape
+        if hasattr(shape, "shapes"):
+            yield from _walk_shapes(shape.shapes)
 
 
 def _element(name: str, **attributes: object) -> Any:
@@ -919,7 +927,7 @@ def _append_timing(
     power_point_builds = _element("p:bldLst")
     # Paragraph builds target shapes with text. Other shapes animate through
     # their timing targets without an entry in the paragraph build list.
-    for shape in slide.shapes:
+    for shape in _walk_shapes(slide.shapes):
         if shape.has_text_frame and shape.text:
             for group_id in range(effect_counts.get(shape.shape_id, 0)):
                 power_point_builds.append(
@@ -931,21 +939,98 @@ def _append_timing(
 
 
 def _render_slide(prs: Any, compiled_slide: CompiledSlide, slide_number: int) -> None:
-    initial = compiled_slide.initial.drawable
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    nodes = _leaf_index(initial)
-    if not compiled_slide.is_animated:
-        for node in nodes.values():
-            _add_shapes(slide, node, slide_number)
-        return
-    shape_ids = {
-        (identity, 0): tuple(
-            shape.shape_id for shape in _add_shapes(slide, node, slide_number)
-        )
-        for identity, node in nodes.items()
-    }
-    shape_origins = {(identity, 0): node.bounds for identity, node in nodes.items()}
+    states = [_export_items(state.drawable) for state in compiled_slide.states]
+    shape_ids: dict[tuple[str, int], tuple[int, ...]] = {}
+    shape_origins: dict[tuple[str, int], Bounds] = {}
+    groups: dict[tuple[str, ...], Any] = {}
 
+    def position(
+        shapes: Any,
+        added: tuple[Any, ...],
+        item: _ExportItem,
+        state: dict[str, _ExportItem],
+    ) -> None:
+        siblings = (
+            identity
+            for identity, sibling in state.items()
+            if sibling.parent == item.parent
+        )
+        for identity in siblings:
+            if identity == item.node.identity:
+                break
+        following = set(siblings)
+        if not following:
+            return
+        later_ids = {
+            shape_id
+            for (identity, _), ids in shape_ids.items()
+            if identity in following
+            for shape_id in ids
+        }
+        later_ids.update(
+            group.shape_id
+            for address, group in groups.items()
+            if address[:-1] == item.parent and address[-1] in following
+        )
+        for candidate in shapes:
+            if candidate.shape_id in later_ids:
+                for shape in added:
+                    candidate._element.addprevious(shape._element)
+                break
+
+    def shape_tree(parent: tuple[str, ...], build_index: int) -> Any:
+        if not parent:
+            return slide.shapes
+        if parent not in groups:
+            state = states[build_index]
+            item = state[parent[-1]]
+            containers = shape_tree(item.parent, build_index)
+            group = containers.add_group_shape()
+            group.name = item.node.metadata.group_name or item.node.identity
+            groups[parent] = group
+            if build_index:
+                position(containers, (group,), item, state)
+        return groups[parent].shapes
+
+    def add_shape(node: Drawable, build_index: int, *, name: str | None = None) -> None:
+        state = states[build_index]
+        item = state[node.identity]
+        tree = shape_tree(item.parent, build_index)
+        shapes = _add_shapes(tree, node, slide_number, name=name)
+        shape_ids[(node.identity, build_index)] = tuple(
+            shape.shape_id for shape in shapes
+        )
+        shape_origins[(node.identity, build_index)] = node.bounds
+        if build_index:
+            position(tree, shapes, item, state)
+
+    for item in states[0].values():
+        if not isinstance(item.node, DrawableGroup):
+            add_shape(item.node, 0)
+    if not compiled_slide.is_animated:
+        return
+
+    builds = []
+    for index, build in enumerate(compiled_slide.animation.builds):
+        before, after = states[index], states[index + 1]
+        effects = {effect.identity: effect for effect in build.effects}
+        for identity in sorted(before.keys() & after.keys()):
+            old, new = before[identity], after[identity]
+            if old.parent == new.parent or isinstance(new.node, DrawableGroup):
+                continue
+            # The old shape stays in its group. Materialize a version in the
+            # new group even if the underlying drawable has not changed.
+            left = VisualState(old.node.bounds, old.node)
+            right = VisualState(new.node.bounds, new.node)
+            original = effects.get(identity)
+            effects[identity] = (
+                EffectInstance(identity, EffectKind.CHANGE, left, right)
+                if original is None
+                else replace(original, kind=EffectKind.CHANGE)
+            )
+        builds.append(replace(build, effects=tuple(effects.values())))
+    compiled_slide = replace(compiled_slide, animation=AnimationProgram(tuple(builds)))
     lowered = plan_slide(compiled_slide)
     for build_index, (build, planned) in enumerate(
         zip(compiled_slide.animation.builds, lowered.builds), start=1
@@ -968,22 +1053,10 @@ def _render_slide(prs: Any, compiled_slide: CompiledSlide, slide_number: int) ->
                 or discrete_resize
             ):
                 assert effect.after is not None
-                shapes = _add_shapes(
-                    slide,
+                add_shape(
                     effect.after.drawable,
-                    slide_number,
+                    build_index,
                     name=f"{effect.identity}#build-{build_index}",
-                )
-                shape_ids[(effect.identity, build_index)] = tuple(
-                    shape.shape_id for shape in shapes
-                )
-                shape_origins[(effect.identity, build_index)] = effect.after.bounds
-                _place_shapes_in_state_z_order(
-                    slide,
-                    shapes,
-                    effect.identity,
-                    compiled_slide.states[build_index].drawable,
-                    shape_ids,
                 )
 
     _append_timing(slide, compiled_slide, shape_ids, shape_origins)

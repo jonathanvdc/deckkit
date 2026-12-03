@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from os import PathLike
 from typing import TYPE_CHECKING, overload
 
+from .effects import ShadowFallback
 from .theme import Theme
 from .units import Length, pt, require_length
 from .views.slide import Slide
@@ -94,6 +95,7 @@ class Deck(Sequence[Slide]):
         measurer: TextMeasurer | None = None,
         font_resolver: FontResolver | None = None,
         embedded_fonts: Sequence[EmbeddedFont] = (),
+        shadow_fallback: ShadowFallback = ShadowFallback.ERROR,
     ) -> None:
         """Compile and write this deck as a PowerPoint presentation."""
         from .backends import pptx
@@ -106,4 +108,5 @@ class Deck(Sequence[Slide]):
             ),
             path,
             embedded_fonts=embedded_fonts,
+            shadow_fallback=shadow_fallback,
         )

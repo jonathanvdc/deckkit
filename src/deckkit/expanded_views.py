@@ -8,7 +8,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 from .animation import Animation, Transition
-from .canvas import CanvasContext, CanvasRenderer, CanvasScene, Stroke
+from .canvas import CanvasContext, CanvasElement, CanvasRenderer, CanvasScene, Stroke
 from .canvas.clipping import clip_drawable
 from .canvas.elements import Ellipse as CanvasEllipse
 from .canvas.elements import Line as CanvasLine
@@ -23,6 +23,7 @@ from .drawables import (
     DrawableRectangle,
 )
 from .drawables.rich_text import measured_text_drawable
+from .effects import ResolvedShadow, resolve_shadow
 from .geometry import Point
 from .identity import KeyScope, ViewIdentity
 from .layout import Layout, LayoutPlan, StackAxis
@@ -53,6 +54,8 @@ class ExpandedMetadata:
     flex_minimum: tuple[Length, Length] | None = None
     opacity: float = field(default=1.0, metadata={"tracked": True})
     stretches_cross_axis: bool = False
+    shadow: ResolvedShadow | None = field(default=None, metadata={"tracked": True})
+    grouped: bool = field(default=False, metadata={"tracked": True})
 
 
 @dataclass(frozen=True)
@@ -130,8 +133,9 @@ class ExpandedCanvas(ExpandedPrimitive):
         if not isinstance(context, CanvasContext) or not isinstance(scene, CanvasScene):
             raise TypeError("Canvas layout must provide a context and resolved scene")
         origin = Point(content_bounds.x, content_bounds.y)
-        drawables = tuple(
-            element.make_drawable(
+
+        def draw(index: int, element: CanvasElement) -> Drawable:
+            drawable = element.make_drawable(
                 f"{self.identity}/key:{element.key}"
                 if element.key is not None
                 else f"{self.identity}/element:{index}",
@@ -139,7 +143,13 @@ class ExpandedCanvas(ExpandedPrimitive):
                 context,
                 metadata,
             )
-            for index, element in enumerate(scene.elements)
+            shadow = resolve_shadow(element.shadow, context.environment)
+            if shadow is None:
+                return drawable
+            return replace(drawable, metadata=replace(drawable.metadata, shadow=shadow))
+
+        drawables = tuple(
+            draw(index, element) for index, element in enumerate(scene.elements)
         )
         if scene.clip is not None:
             clip = Bounds(
@@ -148,7 +158,13 @@ class ExpandedCanvas(ExpandedPrimitive):
                 scene.clip.width,
                 scene.clip.height,
             )
-            drawables = tuple(clip_drawable(drawable, clip) for drawable in drawables)
+            clipped = (clip_drawable(drawable, clip) for drawable in drawables)
+            drawables = tuple(
+                replace(drawable, metadata=replace(drawable.metadata, shadow_clip=clip))
+                if drawable.metadata.shadow is not None
+                else drawable
+                for drawable in clipped
+            )
         return DrawableGroup(self.identity, bounds, metadata, drawables)
 
 
