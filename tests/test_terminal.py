@@ -2,7 +2,7 @@ import pytest
 from pptx import Presentation
 
 from deckkit import CompiledDeck
-from deckkit.animation import EffectKind, SlideTimeline
+from deckkit.animation import Animation, EffectKind, FallbackPolicy, SlideTimeline
 from deckkit.backends import pptx
 from deckkit.drawables import (
     DrawableEllipse,
@@ -10,9 +10,21 @@ from deckkit.drawables import (
     DrawableRichText,
     DrawableText,
 )
-from deckkit.theme import Color
+from deckkit.theme import Color, Typography
 from deckkit.units import pt
-from deckkit.views import HStack, Rectangle, Slide, State, TextLine, TextSpan, unbounded
+from deckkit.views import (
+    Code,
+    CodeLine,
+    CodeMarkRun,
+    CodeMarks,
+    HStack,
+    Rectangle,
+    Slide,
+    State,
+    TextLine,
+    TextSpan,
+    unbounded,
+)
 from deckkit.views.semantic import Terminal, TerminalCommand, TerminalOutput
 
 
@@ -126,3 +138,104 @@ def test_highlighted_terminal_output_exports_as_editable_build(compiler, tmp_pat
 def test_terminal_rejects_invalid_highlight_indices():
     with pytest.raises(ValueError, match="one-based"):
         TerminalOutput("one\ntwo", highlight_lines=(3,))
+
+
+@pytest.mark.parametrize("mode", ["title", "command", "fixed", "offered"])
+def test_terminal_sizes_code_marks_to_the_panel(compiler, mode):
+    from deckkit.fonts import Font
+
+    accent = Color("#123456")
+    mark_runs = []
+
+    def mark(run):
+        mark_runs.append(run)
+        return Rectangle(fill=accent)
+
+    code = Code(CodeLine("x", mark="custom"), CodeLine("y", mark="custom"))
+    code = code.with_token(CodeMarks, CodeMarks.set({"custom": mark}))
+    command = (
+        [TerminalCommand("inspect the full configuration file")]
+        if mode == "command"
+        else []
+    )
+    terminal = Terminal(
+        *command,
+        code,
+        title="Complete configuration listing" if mode == "title" else None,
+        width={"fixed": pt(160), "offered": unbounded}.get(mode),
+    ).style(
+        typography=Typography(Font("Aptos Mono"), pt(13)),
+        foreground=Color("#FEDCBA"),
+    )
+    nodes = tuple(compiler.compile_view(terminal.frame(width=pt(260))).drawable.walk())
+    rectangles = {
+        node.color: node.content_bounds
+        for node in nodes
+        if isinstance(node, DrawableRectangle)
+    }
+    panel, band = rectangles["#141922"], rectangles[accent.hex]
+    listing = next(
+        node for node in nodes if isinstance(node, DrawableText) and node.text == "x\ny"
+    )
+    assert mark_runs == [CodeMarkRun("custom", 0, 0, 2)]
+    assert band.x == panel.x
+    assert band.width.points == pytest.approx(panel.width.points, abs=1e-9)
+    assert band.width > listing.content_bounds.width + pt(32)
+    assert band.height.points == pytest.approx(listing.metrics.height.points, abs=1e-9)
+    assert listing.font_size == pt(13)
+    assert listing.color == "#FEDCBA"
+    if mode in ("fixed", "offered"):
+        assert panel.width == {"fixed": pt(160), "offered": pt(260)}[mode]
+
+
+def test_terminal_preserves_code_syntax_styles(compiler):
+    code = Code.highlight('message = "hello"', language="python")
+    nodes = compiler.compile_view(Terminal(code)).drawable.walk()
+    listing = next(node for node in nodes if isinstance(node, DrawableRichText))
+    assert any(
+        "hello" in run.text and run.color == "#745137"
+        for run in listing.metrics.lines[0].runs
+    )
+
+
+def test_terminal_preserves_code_line_and_mark_animation(compiler, tmp_path):
+    class Transcript(Slide):
+        def timeline(self):
+            return SlideTimeline.advance_through(State(show=False), State(show=True))
+
+        def body(self, context):
+            lines = [
+                CodeLine(
+                    "workers = 4", key="workers", mark="highlight", mark_key="focus"
+                ),
+                CodeLine("timeout = 30", key="timeout"),
+            ]
+            if context.state["show"]:
+                lines.insert(0, CodeLine("enabled = True", key="enabled"))
+            code = (
+                Code(lines[0], *lines[1:], animate_lines=True)
+                .key("config")
+                .animation(Animation.smooth(fallback=FallbackPolicy.CROSSFADE))
+            )
+            return Terminal(TerminalCommand("cat config.py"), code, width=pt(300))
+
+    compiled = compiler.compile_slide(Transcript())
+    moves = [
+        effect.after.drawable
+        for effect in compiled.animation.builds[0].effects
+        if effect.kind is EffectKind.MOVE
+    ]
+    assert {node.text for node in moves if isinstance(node, DrawableText)} == {
+        "workers = 4",
+        "timeout = 30",
+    }
+    assert any(
+        isinstance(node, DrawableRectangle) and node.content_bounds.width == pt(300)
+        for node in moves
+    )
+    output = tmp_path / "terminal-code.pptx"
+    pptx.render(CompiledDeck((compiled,)), output)
+    slide = Presentation(output).slides[0]
+    text_shapes = {shape.text for shape in slide.shapes if shape.has_text_frame}
+    assert {"workers = 4", "timeout = 30", "enabled = True"} <= text_shapes
+    assert slide.element.xpath(".//p:animMotion")

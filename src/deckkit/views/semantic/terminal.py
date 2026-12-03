@@ -2,22 +2,33 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
 
 from ...canvas import Stroke
 from ...context import Context
 from ...geometry import RelativePoint
+from ...identity import ViewIdentity
+from ...layout import (
+    Layout,
+    LayoutChild,
+    LayoutContext,
+    LayoutPlan,
+    Placement,
+    ProposedSize,
+)
 from ...theme import CodeTextStyle, Color, ColorStyle, SpacingUnit, Typography
 from ...tokens import DesignToken, TokenResolver
 from ...units import Length, pt, require_length
+from ..code import Code, CodeMarkRegion, CodeMarkRegionStyle
 from ..ellipse import Ellipse
 from ..hstack import HStack
+from ..layout_view import LayoutView
 from ..modifier_views import EdgeInsets, FrameMaximum, unbounded
 from ..rectangle import Rectangle
 from ..text import Text, TextLine, TextSpan
 from ..view import View
-from ..vstack import VStack
 from .semantic_view import StyledSemanticView
 
 TerminalRole = Literal["output", "muted", "warning", "error", "success"]
@@ -156,7 +167,7 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
         value_type=Style,
     )
 
-    entries: tuple[TerminalCommand | TerminalOutput, ...]
+    entries: tuple[TerminalCommand | TerminalOutput | Code, ...]
     title: str | None
     prompt: str
     width: FrameMaximum | None
@@ -164,7 +175,7 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
 
     def __init__(
         self,
-        *entries: str | TerminalCommand | TerminalOutput,
+        *entries: str | TerminalCommand | TerminalOutput | Code,
         title: str | None = None,
         prompt: str = "$ ",
         width: FrameMaximum | None = None,
@@ -187,10 +198,11 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
             for entry in entries
         )
         if not all(
-            isinstance(entry, (TerminalCommand, TerminalOutput)) for entry in normalized
+            isinstance(entry, (TerminalCommand, TerminalOutput, Code))
+            for entry in normalized
         ):
             raise TypeError(
-                "Terminal entries must be strings, TerminalCommand, or TerminalOutput"
+                "Terminal entries must be strings, TerminalCommand, TerminalOutput, or Code"
             )
         object.__setattr__(self, "entries", normalized)
         object.__setattr__(self, "title", title)
@@ -199,8 +211,10 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
         object.__setattr__(self, "height", height)
 
     def _entry_view(
-        self, entry: TerminalCommand | TerminalOutput, style: Style
+        self, entry: TerminalCommand | TerminalOutput | Code, style: Style
     ) -> View:
+        if isinstance(entry, Code):
+            return entry
         if isinstance(entry, TerminalCommand):
             prompt = self.prompt if entry.prompt is None else entry.prompt
             first, *rest = _lines(entry.text)
@@ -244,12 +258,29 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
             if header_items
             else None
         )
-        transcript = VStack(
-            *(self._entry_view(entry, style) for entry in self.entries),
-            spacing=style.entry_spacing,
+        layout = _TerminalContentLayout(
+            has_header=header is not None,
+            header_spacing=style.header_spacing,
+            entry_spacing=style.entry_spacing,
+            fills_width=self.width is not None,
+            code_entries=tuple(isinstance(entry, Code) for entry in self.entries),
         )
-        panel: View = VStack(header, transcript, spacing=style.header_spacing).font(
-            style.typography
+        panel: View = (
+            _TerminalContent(
+                layout,
+                header,
+                *(self._entry_view(entry, style) for entry in self.entries),
+            )
+            .font(style.typography)
+            .foreground_style(style.foreground)
+            .with_tokens(
+                {
+                    CodeTextStyle: CodeTextStyle.set(style.typography),
+                    CodeMarkRegionStyle: CodeMarkRegionStyle.set(
+                        CodeMarkRegion(style.padding, style.padding, fill_width=True)
+                    ),
+                }
+            )
         )
         panel = panel.padding(
             EdgeInsets(
@@ -274,3 +305,57 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
                 corner_radius=style.corner_radius,
             )
         )
+
+
+class _TerminalContent(LayoutView):
+    def __init__(self, layout: _TerminalContentLayout, *children: View | None) -> None:
+        super().__init__(*children)
+        object.__setattr__(self, "_layout", layout)
+
+    _layout: _TerminalContentLayout
+
+    def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> Layout:
+        return self._layout
+
+
+@dataclass(frozen=True)
+class _TerminalContentLayout:
+    has_header: bool
+    header_spacing: Length
+    entry_spacing: Length
+    fills_width: bool
+    code_entries: tuple[bool, ...]
+
+    def measure(
+        self,
+        proposal: ProposedSize,
+        children: Sequence[LayoutChild],
+        context: LayoutContext,
+    ) -> LayoutPlan:
+        is_code = (False, *self.code_entries) if self.has_header else self.code_entries
+        offered = ProposedSize(proposal.width, stack_axis="vertical")
+        intrinsic = ProposedSize(stack_axis="vertical")
+        plans = [
+            child.measure(intrinsic if code and not self.fills_width else offered)
+            for child, code in zip(children, is_code)
+        ]
+        width = (
+            proposal.width
+            if self.fills_width and proposal.width is not None
+            else max((plan.width for plan in plans), default=pt(0))
+        )
+        # The header and all entries contribute to an intrinsic panel's width.
+        # Give code that resolved width so its marks can reach both edges.
+        resolved = ProposedSize(width, stack_axis="vertical")
+        placements = []
+        y = pt(0)
+        for index, (child, plan, code) in enumerate(zip(children, plans, is_code)):
+            if code:
+                plan = child.measure(resolved)
+            placements.append(Placement(child, plan, y=y))
+            y += plan.height
+            if index == 0 and self.has_header:
+                y += self.header_spacing
+            elif index + 1 < len(children):
+                y += self.entry_spacing
+        return LayoutPlan(width, y, tuple(placements))

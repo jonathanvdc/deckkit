@@ -178,9 +178,33 @@ source = CodeBlock(
 ```
 
 Use `Terminal` for transcripts. It accepts a plain multiline string or
-structured `TerminalCommand` and `TerminalOutput` entries. Output roles
+entries made from `TerminalCommand`, `TerminalOutput`, and `Code`. Output roles
 distinguish ordinary, muted, warning, error, and success text. Line
 highlights are one-based within each output entry, counting blank lines.
+
+Use a `Code` entry when a command prints source, or when you want to animate
+individual lines of output. The listing uses the terminal's typography and
+supports syntax styles, line keys, and custom mark views. Marks fill the
+terminal panel, including its side padding.
+
+```python
+from deckkit.animation import Animation, FallbackPolicy, Transition
+from deckkit.views import Code, CodeLine
+from deckkit.views.semantic import Terminal, TerminalCommand
+
+transcript = Terminal(
+    TerminalCommand("cat config.py"),
+    Code(
+        CodeLine("workers = 4", key="workers", mark="highlight", mark_key="focus"),
+        CodeLine("timeout = 30", key="timeout"),
+        animate_lines=True,
+    )
+    .key("config")
+    .animation(Animation.smooth(fallback=FallbackPolicy.CROSSFADE))
+    .transition(Transition.fade()),
+)
+```
+
 The panel sizes to its transcript by default. Set `width` or `height` to a
 length for a fixed panel size, or pass `unbounded` on either axis to fill
 the space offered by the parent on that axis. The transcript stays at the

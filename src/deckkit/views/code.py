@@ -116,7 +116,11 @@ CodeMarks = DesignToken[Mapping[str, CodeMarkView]](
 
 @dataclass(frozen=True)
 class CodeMarkRegion:
-    """The distance marks extend beyond their listing's text."""
+    """The horizontal space used by code marks.
+
+    With `fill_width`, use the proposed listing width when available.
+    Otherwise, use the measured text width. Add both side extensions.
+    """
 
     leading: Length = pt(0)
     trailing: Length = pt(0)
@@ -402,7 +406,7 @@ class _CodeLayout:
 
         region_width = (
             (
-                max(width, proposal.width)
+                proposal.width
                 if self.region.fill_width and proposal.width is not None
                 else width
             )
