@@ -15,6 +15,7 @@ from ..drawables import (
     DrawablePath,
     DrawablePathCommand,
     DrawableRectangle,
+    DrawableRichText,
     DrawableText,
     PathClose,
     PathCubic,
@@ -142,7 +143,7 @@ def clip_drawable(node: Drawable, clip: Bounds) -> Drawable:
             node.line_cap,
             node.line_join,
         )
-    if isinstance(node, DrawableText):
+    if isinstance(node, (DrawableText, DrawableRichText)):
         return node if _intersection(node.bounds, clip) is not None else _empty(node)
     return node
 

@@ -12,9 +12,15 @@ from ..drawables import (
     DrawableLine,
     DrawableMetadata,
     DrawableRectangle,
-    DrawableText,
 )
+from ..drawables.rich_text import measured_text_drawable
 from ..geometry import Point
+from ..measurement import (
+    MeasuredRichText,
+    StyledTextLine,
+    StyledTextSpan,
+    layout_styled_text,
+)
 from ..theme import ColorStyle, ForegroundColor, TextStyle, Typography
 from ..tokens import DesignToken
 from ..units import Length, pt, require_length
@@ -74,25 +80,30 @@ class CanvasText(CanvasElement):
         if not isfinite(self.rotation):
             raise ValueError("CanvasText rotation must be finite")
 
-    def _measure(self, context: CanvasContext):  # type: ignore[no-untyped-def]
+    def _measure(self, context: CanvasContext) -> MeasuredRichText:
         typography = (
             self.typography
             if isinstance(self.typography, Typography)
             else context.environment[self.typography]
         )
-        font = context.font_resolver.resolve(typography.font)
-        metrics = context.measurer.measure(
+        span = StyledTextSpan(
             self.text,
-            font,
+            typography.font,
             typography.size,
-            pt(1_000_000_000),
             typography.line_spacing,
+            context.color(self.color).hex,
+            line_height=typography.line_height,
+            fallback_fonts=typography.fallback_fonts,
+        )
+        return layout_styled_text(
+            context.measurer,
+            context.font_resolver,
+            (StyledTextLine((span,)),),
+            pt(1_000_000_000),
             "verbatim",
         )
-        return typography, font, metrics.with_line_height(typography.line_height)
 
-    def _local_bounds(self, context: CanvasContext) -> Bounds:
-        _, _, metrics = self._measure(context)
+    def _local_bounds(self, metrics: MeasuredRichText) -> Bounds:
         horizontal = {"left": 0.0, "center": 0.5, "right": 1.0}[
             self.horizontal_alignment
         ]
@@ -109,7 +120,9 @@ class CanvasText(CanvasElement):
         return Bounds(self.position.x, self.position.y, pt(0), pt(0))
 
     def measured_anchor_bounds(self, context: CanvasContext) -> Bounds:
-        return _rotated_bounds(self._local_bounds(context), self.rotation)
+        return _rotated_bounds(
+            self._local_bounds(self._measure(context)), self.rotation
+        )
 
     def make_drawable(
         self,
@@ -118,21 +131,18 @@ class CanvasText(CanvasElement):
         context: CanvasContext,
         metadata: DrawableMetadata,
     ) -> Drawable:
-        typography, font, metrics = self._measure(context)
-        content_bounds = translate_bounds(self._local_bounds(context), origin)
+        metrics = self._measure(context)
+        content_bounds = translate_bounds(self._local_bounds(metrics), origin)
         bounds = _rotated_bounds(content_bounds, self.rotation)
-        return DrawableText(
+        return measured_text_drawable(
             identity,
-            content_bounds,
-            metadata,
             bounds,
+            metadata,
+            content_bounds,
             self.text,
-            context.color(self.color).hex,
-            font,
-            typography.font,
-            typography.size,
             metrics,
-            self.rotation,
+            metrics.width,
+            rotation=self.rotation,
         )
 
 

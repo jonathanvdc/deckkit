@@ -21,13 +21,12 @@ from .drawables import (
     DrawableImage,
     DrawableMetadata,
     DrawableRectangle,
-    DrawableRichText,
-    DrawableText,
 )
+from .drawables.rich_text import measured_text_drawable
 from .geometry import Point
 from .identity import KeyScope, ViewIdentity
 from .layout import Layout, LayoutPlan, StackAxis
-from .measurement import MeasuredRichText, MeasuredText, StyledTextLine, TextFlow
+from .measurement import MeasuredRichText, StyledTextLine, TextFlow
 from .paint import ResolvedLinearGradient
 from .units import Length
 from .views.view import Modifier
@@ -209,119 +208,19 @@ class ExpandedText(ExpandedPrimitive):
         measured_text = plan.properties["measured_text"]
         if not isinstance(measured_text, MeasuredRichText):
             raise TypeError("Text layout must produce MeasuredRichText")
-        runs = tuple(run for line in measured_text.lines for run in line.runs)
-        first = runs[0]
-        first_style = (
-            first.font,
-            first.requested_font,
-            first.font_size,
-            first.color,
-        )
-        if all(
-            line.background is None and line.height == first.metrics.line_height
-            for line in measured_text.lines
-        ) and all(
-            run.background is None
-            and (run.font, run.requested_font, run.font_size, run.color) == first_style
-            for run in runs
-        ):
-            metrics = MeasuredText(
-                tuple(
-                    "".join(run.text for run in line.runs)
-                    for line in measured_text.lines
-                ),
-                measured_text.width,
-                measured_text.height,
-                first.metrics.ascent,
-                first.metrics.line_height,
-                first.metrics.family,
-                first.metrics.style,
-                first.metrics.cap_height,
-            )
-            return DrawableText(
-                self.identity,
-                bounds,
-                metadata,
-                content_bounds,
-                self.text,
-                first.color,
-                first.font,
-                first.requested_font,
-                first.font_size,
-                metrics,
-                gradient=self.gradient,
-                is_slide_number=self.is_slide_number,
-            )
-
-        drawables: list[Drawable] = []
         line_width = plan.properties["line_width"]
         if not isinstance(line_width, Length):
             raise TypeError("Text layout must produce a line width")
-        y = content_bounds.y
-        for line_index, line in enumerate(measured_text.lines):
-            if line.background is not None:
-                line_bounds = Bounds(
-                    content_bounds.x,
-                    y,
-                    line_width,
-                    line.height,
-                )
-                drawables.append(
-                    DrawableRectangle(
-                        f"{self.identity}/line:{line_index}:background",
-                        line_bounds,
-                        metadata,
-                        line_bounds,
-                        line.background,
-                    )
-                )
-            for run_index, run in enumerate(line.runs):
-                run_y = y + line.ascent - run.metrics.ascent
-                run_bounds = Bounds(
-                    content_bounds.x + run.x,
-                    run_y,
-                    run.width,
-                    line.height,
-                )
-                if run.background is not None:
-                    background_bounds = Bounds(
-                        run_bounds.x,
-                        y,
-                        run_bounds.width,
-                        line.height,
-                    )
-                    drawables.append(
-                        DrawableRectangle(
-                            f"{self.identity}/line:{line_index}/run:{run_index}:background",
-                            background_bounds,
-                            metadata,
-                            background_bounds,
-                            run.background,
-                        )
-                    )
-                drawables.append(
-                    DrawableText(
-                        f"{self.identity}/line:{line_index}/run:{run_index}",
-                        run_bounds,
-                        metadata,
-                        run_bounds,
-                        run.text,
-                        run.color,
-                        run.font,
-                        run.requested_font,
-                        run.font_size,
-                        run.metrics,
-                    )
-                )
-            y += line.height
-        return DrawableRichText(
+        return measured_text_drawable(
             self.identity,
             bounds,
             metadata,
             content_bounds,
+            self.text,
             measured_text,
-            tuple(drawables),
-            self.gradient,
+            line_width,
+            gradient=self.gradient,
+            is_slide_number=self.is_slide_number,
         )
 
 

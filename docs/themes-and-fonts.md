@@ -89,6 +89,27 @@ Pass the resolver to `deck.compile(font_resolver=resolver)` or
 a `FontFile`. To select a face from a font collection, set the `FontFile`
 index. Map each weight and style your deck uses when pinning fonts.
 
+Set `Typography.fallback_fonts` when the primary face lacks characters your
+deck needs. For example, this label uses Poppins for its letters and can use
+Arial for the arrow.
+
+```python
+from deckkit.fonts import Font
+from deckkit.themes import Typography
+from deckkit.units import pt
+from deckkit.views import Text
+
+body = Typography(Font("Poppins"), pt(16), fallback_fonts=(Font("Arial"),))
+label = Text("Input → Output").font(body)
+```
+
+DeckKit tries the listed faces in order for each unsupported cluster, so a
+base character and its combining marks can move to the same fallback face.
+The selected face supplies the width used for wrapping and the metrics used
+for alignment. Make each listed face available to the build machine or map
+it in your `FileFontResolver`. If none of the faces can shape a cluster, the
+default measurer warns and keeps the primary face for that text.
+
 Use `StandInFontResolver` when the build machine must measure with one face
 but PowerPoint should request another. For example, mapping `Font("Consolas")`
 to a DejaVu Sans Mono file preserves the Consolas request in PowerPoint while
@@ -118,7 +139,8 @@ embedded_fonts = [EmbeddedFont("Aptos", regular="/fonts/Aptos.ttf")]
 
 The resolver determines the font used to measure the slide. The embedding
 list determines which font files travel with the presentation, so supply
-the intended PowerPoint face when using a stand-in. Use files whose license
+the intended PowerPoint face when using a stand-in. Include any fallback
+faces your readers need in the same list. Use files whose license
 allows the intended distribution. DeckKit checks OpenType embedding flags
 and can reject restricted files. Preview & Print permissions can limit
 editing in PowerPoint. SVG embedding requires permission to include the

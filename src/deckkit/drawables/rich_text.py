@@ -2,10 +2,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ..measurement import MeasuredRichText
+from ..measurement import MeasuredRichText, MeasuredText
 from ..paint import ResolvedLinearGradient
+from ..units import Length
 from .bounds import Bounds
-from .drawable import Drawable
+from .drawable import Drawable, DrawableMetadata
+from .rectangle import DrawableRectangle
+from .text import DrawableText
 
 
 @dataclass(frozen=True)
@@ -16,7 +19,145 @@ class DrawableRichText(Drawable):
     metrics: MeasuredRichText
     _children: tuple[Drawable, ...]
     gradient: ResolvedLinearGradient | None = None
+    rotation: float = 0.0
 
     @property
     def children(self) -> tuple[Drawable, ...]:
         return self._children
+
+
+def measured_text_drawable(
+    identity: str,
+    bounds: Bounds,
+    metadata: DrawableMetadata,
+    content_bounds: Bounds,
+    text: str,
+    measured_text: MeasuredRichText,
+    line_width: Length,
+    *,
+    gradient: ResolvedLinearGradient | None = None,
+    rotation: float = 0.0,
+    is_slide_number: bool = False,
+) -> DrawableText | DrawableRichText:
+    """Keep uniform text simple and carry measured runs for mixed text."""
+    runs = tuple(run for line in measured_text.lines for run in line.runs)
+    first = runs[0]
+    first_style = (
+        first.font,
+        first.requested_font,
+        first.font_size,
+        first.color,
+        first.explicit_typeface,
+    )
+    if all(
+        line.background is None and line.height == first.metrics.line_height
+        for line in measured_text.lines
+    ) and all(
+        run.background is None
+        and (
+            run.font,
+            run.requested_font,
+            run.font_size,
+            run.color,
+            run.explicit_typeface,
+        )
+        == first_style
+        for run in runs
+    ):
+        metrics = MeasuredText(
+            tuple(
+                "".join(run.text for run in line.runs) for line in measured_text.lines
+            ),
+            measured_text.width,
+            measured_text.height,
+            first.metrics.ascent,
+            first.metrics.line_height,
+            first.metrics.family,
+            first.metrics.style,
+            first.metrics.cap_height,
+        )
+        return DrawableText(
+            identity,
+            bounds,
+            metadata,
+            content_bounds,
+            text,
+            first.color,
+            first.font,
+            first.requested_font,
+            first.font_size,
+            metrics,
+            rotation=rotation,
+            gradient=gradient,
+            is_slide_number=is_slide_number,
+            explicit_typeface=first.explicit_typeface,
+        )
+
+    drawables: list[Drawable] = []
+    y = content_bounds.y
+    for line_index, line in enumerate(measured_text.lines):
+        if line.background is not None:
+            line_bounds = Bounds(
+                content_bounds.x,
+                y,
+                line_width,
+                line.height,
+            )
+            drawables.append(
+                DrawableRectangle(
+                    f"{identity}/line:{line_index}:background",
+                    line_bounds,
+                    metadata,
+                    line_bounds,
+                    line.background,
+                )
+            )
+        for run_index, run in enumerate(line.runs):
+            run_y = y + line.ascent - run.metrics.ascent
+            run_bounds = Bounds(
+                content_bounds.x + run.x,
+                run_y,
+                run.width,
+                line.height,
+            )
+            if run.background is not None:
+                background_bounds = Bounds(
+                    run_bounds.x,
+                    y,
+                    run_bounds.width,
+                    line.height,
+                )
+                drawables.append(
+                    DrawableRectangle(
+                        f"{identity}/line:{line_index}/run:{run_index}:background",
+                        background_bounds,
+                        metadata,
+                        background_bounds,
+                        run.background,
+                    )
+                )
+            drawables.append(
+                DrawableText(
+                    f"{identity}/line:{line_index}/run:{run_index}",
+                    run_bounds,
+                    metadata,
+                    run_bounds,
+                    run.text,
+                    run.color,
+                    run.font,
+                    run.requested_font,
+                    run.font_size,
+                    run.metrics,
+                )
+            )
+        y += line.height
+    return DrawableRichText(
+        identity,
+        bounds,
+        metadata,
+        content_bounds,
+        measured_text,
+        tuple(drawables),
+        gradient,
+        rotation,
+    )

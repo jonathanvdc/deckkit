@@ -50,11 +50,18 @@ def _apply_font(
     color: str,
     opacity: float,
     gradient: ResolvedLinearGradient | None,
+    *,
+    explicit_typeface: bool = False,
 ) -> None:
     from pptx.util import Pt
 
     typeface = face.powerpoint_typeface
     target.name = typeface.name
+    if explicit_typeface:
+        # DrawingML chooses a font slot according to the script in the run.
+        latin = target._element.latin
+        for tag in ("a:sym", "a:cs", "a:ea"):
+            latin.addnext(_element(tag, typeface=typeface.name))
     target.size = Pt(size.points)
     target.bold = typeface.bold
     target.italic = typeface.italic
@@ -203,14 +210,13 @@ def _text_frame_bounds(node: DrawableText | DrawableRichText) -> Bounds:
     # for their text insets and for small differences in measured font width.
     extra = pt(16) + bounds.width * 0.08
     x, y = bounds.x, bounds.y
-    if isinstance(node, DrawableText):
-        if node.is_slide_number:
-            x -= extra
-        elif node.rotation:
-            # Widen from the left text edge in the rotated coordinate system.
-            angle = radians(node.rotation)
-            x += extra * ((cos(angle) - 1) / 2)
-            y += extra * (sin(angle) / 2)
+    if isinstance(node, DrawableText) and node.is_slide_number:
+        x -= extra
+    elif node.rotation:
+        # Widen from the left text edge in the rotated coordinate system.
+        angle = radians(node.rotation)
+        x += extra * ((cos(angle) - 1) / 2)
+        y += extra * (sin(angle) / 2)
     return Bounds(x, y, bounds.width + extra, bounds.height)
 
 
@@ -306,6 +312,7 @@ def _add_node(
             )
     elif isinstance(node, DrawableRichText):
         shape = slide.shapes.add_textbox(Pt(x), Pt(y), Pt(w), Pt(h))
+        shape.rotation = node.rotation
         tf = shape.text_frame
         tf.clear()
         tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
@@ -325,6 +332,7 @@ def _add_node(
                     measured_run.color,
                     opacity,
                     node.gradient,
+                    explicit_typeface=measured_run.explicit_typeface,
                 )
     elif isinstance(node, DrawableText):
         m = node.metrics
@@ -346,6 +354,7 @@ def _add_node(
                 node.color,
                 opacity,
                 node.gradient,
+                explicit_typeface=node.explicit_typeface,
             )
             for run in paragraph.runs:
                 _apply_font(
@@ -355,6 +364,7 @@ def _add_node(
                     node.color,
                     opacity,
                     node.gradient,
+                    explicit_typeface=node.explicit_typeface,
                 )
             if node.is_slide_number:
                 paragraph.alignment = PP_ALIGN.RIGHT

@@ -39,17 +39,25 @@ class Typography:
 
     Font weight/style are selected by the font file, without synthetic styling.
     An explicit line height takes precedence over the line-spacing multiplier.
+    Fallback faces are tried in order when the primary face lacks glyphs.
     """
 
     font: Font
     size: Length
     line_spacing: float = 1.1
     line_height: Length | None = None
+    fallback_fonts: tuple[Font, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.font, Font):
             raise TypeError(
                 "Typography.font must be a Font request; configure files on FileFontResolver"
+            )
+        if not isinstance(self.fallback_fonts, tuple) or not all(
+            isinstance(font, Font) for font in self.fallback_fonts
+        ):
+            raise TypeError(
+                "Typography.fallback_fonts must be a tuple of Font requests"
             )
         require_length(self.size)
         if self.size <= pt(0):

@@ -337,6 +337,11 @@ def render(layout: Drawable, *, embed_fonts: bool = False) -> str:
                     attributes[attribute] = f"url(#{marker_id})"
             SubElement(group, "line", attributes)
         elif isinstance(node, DrawableRichText):
+            if node.rotation:
+                bounds = node.content_bounds
+                cx = (bounds.x + bounds.width / 2).points
+                cy = (bounds.y + bounds.height / 2).points
+                group.set("transform", f"rotate({node.rotation:g} {cx:g} {cy:g})")
             if node.gradient is not None:
                 text_fill = gradient_fill(node.content_bounds, node.gradient)
         elif not isinstance(node, DrawableGroup):

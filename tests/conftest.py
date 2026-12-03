@@ -44,6 +44,7 @@ def make_font(tmp_path):
         italic=False,
         fs_type=0,
         fs_selection=None,
+        extra_advances=None,
     ):
         linked_family = legacy_family or family
         bold = weight == 700 and linked_family == family
@@ -54,17 +55,37 @@ def make_font(tmp_path):
             fs_selection = (0x20 if bold else 0) | (1 if italic else 0)
         postscript_name = f"{linked_family}-{subfamily}".replace(" ", "")
         builder = FontBuilder(1000, isTTF=True)
-        builder.setupGlyphOrder([".notdef", "space", "A"])
-        builder.setupCharacterMap({32: "space", 65: "A"})
+        extra_advances = extra_advances or {}
+        extra_glyphs = {
+            ord(character): f"uni{ord(character):04X}" for character in extra_advances
+        }
+        builder.setupGlyphOrder([".notdef", "space", "A", *extra_glyphs.values()])
+        builder.setupCharacterMap({32: "space", 65: "A", **extra_glyphs})
         pen = TTGlyphPen(None)
         empty = pen.glyph()
         pen.moveTo((40, 0))
         pen.lineTo((280, 720))
         pen.lineTo((530, 0))
         pen.closePath()
-        builder.setupGlyf({".notdef": empty, "space": empty, "A": pen.glyph()})
+        visible = pen.glyph()
+        builder.setupGlyf(
+            {
+                ".notdef": empty,
+                "space": empty,
+                "A": visible,
+                **dict.fromkeys(extra_glyphs.values(), visible),
+            }
+        )
         builder.setupHorizontalMetrics(
-            {".notdef": (600, 0), "space": (300, 0), "A": (600, 40)}
+            {
+                ".notdef": (600, 0),
+                "space": (300, 0),
+                "A": (600, 40),
+                **{
+                    extra_glyphs[ord(character)]: (width, 40)
+                    for character, width in extra_advances.items()
+                },
+            }
         )
         builder.setupHorizontalHeader(ascent=800, descent=-200)
         builder.setupNameTable(

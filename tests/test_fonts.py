@@ -259,3 +259,179 @@ def test_svg_rejects_fonts_that_cannot_be_packaged(make_font, fs_type, reason):
     svg.render(compiled.drawable)
     with pytest.raises(FontEmbeddingError, match=reason):
         svg.render(compiled.drawable, embed_fonts=True)
+
+
+@pytest.fixture
+def glyph_fallbacks(make_font):
+    from deckkit.themes import Typography
+
+    primary, first, second = map(Font, ("Primary Face", "First Face", "Second Face"))
+    resolver = FileFontResolver(
+        {
+            primary: str(make_font(primary.family)),
+            first: str(make_font(first.family, extra_advances={"→": 1200, "🇨": 700})),
+            second: str(
+                make_font(
+                    second.family,
+                    extra_advances={
+                        "→": 900,
+                        "\u0301": 0,
+                        "🇨": 500,
+                        "🇦": 500,
+                        **dict.fromkeys("0123456789", 600),
+                    },
+                )
+            ),
+        }
+    )
+    return Compiler(ClarityTheme(), font_resolver=resolver), Typography(
+        primary, pt(10), fallback_fonts=(first, second)
+    )
+
+
+def test_ordered_glyph_fallback_uses_the_selected_face_in_both_exports(
+    glyph_fallbacks, tmp_path
+):
+    from xml.etree import ElementTree as ET
+    from zipfile import ZipFile
+
+    from pptx import Presentation
+
+    from deckkit import CompiledDeck
+    from deckkit.drawables import DrawableRichText
+
+    compiler, style = glyph_fallbacks
+    compiled = compiler.compile_view(Text("A→→A", flow="verbatim").font(style))
+    node = compiled.drawable.children[0]
+    assert isinstance(node, DrawableRichText)
+    runs = node.metrics.lines[0].runs
+    assert [(run.text, run.x, run.width) for run in runs] == [
+        ("A", pt(0), pt(6)),
+        ("→→", pt(6), pt(24)),
+        ("A", pt(30), pt(6)),
+    ]
+
+    svg_text = ET.fromstring(svg.render(compiled.drawable)).findall(".//{*}text")
+    expected = [("A", "Primary Face"), ("→→", "First Face"), ("A", "Primary Face")]
+    assert [(item.text, item.get("font-family")) for item in svg_text] == expected
+    assert len({item.get("y") for item in svg_text}) == 1
+    assert svg.render(compiled.drawable, embed_fonts=True).count("data:font/woff") == 2
+
+    output = tmp_path / "fallback.pptx"
+    pptx.render(CompiledDeck.from_views(compiled), output)
+    (shape,) = Presentation(output).slides[0].shapes
+    assert [
+        (run.text, run.font.name) for run in shape.text_frame.paragraphs[0].runs
+    ] == expected
+    with ZipFile(output) as archive:
+        drawing = ET.fromstring(archive.read("ppt/slides/slide1.xml"))
+    run_style = drawing.findall(".//{*}rPr")[1]
+    assert [
+        run_style.find(f"{{*}}{slot}").get("typeface")
+        for slot in ("latin", "ea", "cs", "sym")
+    ] == ["First Face"] * 4
+
+
+@pytest.mark.parametrize("cluster", ["A\u0301", "🇨🇦"])
+def test_fallback_keeps_unicode_graphemes_together(glyph_fallbacks, cluster):
+    compiler, style = glyph_fallbacks
+    compiled = compiler.compile_view(Text(f"A{cluster}A", flow="verbatim").font(style))
+    line = compiled.drawable.children[0].metrics.lines[0]
+    assert [(run.text, run.requested_font) for run in line.runs] == [
+        ("A", style.font),
+        (cluster, style.fallback_fonts[1]),
+        ("A", style.font),
+    ]
+
+
+def test_fallback_advance_changes_wrapping_and_preserves_exact_height(glyph_fallbacks):
+    from dataclasses import replace
+
+    from deckkit.drawables import DrawableRichText
+
+    compiler, style = glyph_fallbacks
+    styled = replace(style, line_height=pt(16))
+    view = Text("A A→A").font(styled).frame(width=pt(30))
+    node = next(
+        node
+        for node in compiler.compile_view(view).drawable.walk()
+        if isinstance(node, DrawableRichText)
+    )
+    assert ["".join(run.text for run in line.runs) for line in node.metrics.lines] == [
+        "A",
+        "A→A",
+    ]
+    assert node.metrics.width == pt(24)
+    assert node.metrics.height == pt(32)
+
+
+def test_fallback_exhaustion_still_warns(glyph_fallbacks):
+    compiler, style = glyph_fallbacks
+    with pytest.warns(UserWarning, match="Primary Face.*missing glyphs.*∑"):
+        compiled = compiler.compile_view(Text("A∑", flow="verbatim").font(style))
+    assert compiled.drawable.children[0].requested_font == style.font
+
+
+def test_canvas_fallback_preserves_rotation_and_one_editable_label(
+    glyph_fallbacks, tmp_path
+):
+    from xml.etree import ElementTree as ET
+
+    from pptx import Presentation
+
+    from deckkit import CompiledDeck
+    from deckkit.canvas import CanvasScene, CanvasText
+    from deckkit.geometry import Point
+    from deckkit.views import Canvas
+
+    compiler, style = glyph_fallbacks
+    view = Canvas(
+        lambda context, size: CanvasScene(
+            CanvasText("A→", Point(pt(40), pt(30)), style, rotation=30)
+        )
+    )
+    compiled = compiler.compile_view(view.frame(width=pt(100), height=pt(100)))
+    root = ET.fromstring(svg.render(compiled.drawable))
+    rotated = [group for group in root.findall(".//{*}g") if group.get("transform")]
+    (text_group,) = rotated
+    assert text_group.get("transform").startswith("rotate(30 ")
+    assert [text.get("font-family") for text in text_group.findall(".//{*}text")] == [
+        "Primary Face",
+        "First Face",
+    ]
+
+    output = tmp_path / "canvas-fallback.pptx"
+    pptx.render(CompiledDeck.from_views(compiled), output)
+    (shape,) = Presentation(output).slides[0].shapes
+    assert shape.rotation == 30
+    assert shape.text == "A→"
+
+
+def test_slide_number_fallback_preserves_a_live_field(glyph_fallbacks, tmp_path):
+    from xml.etree import ElementTree as ET
+    from zipfile import ZipFile
+
+    from deckkit import CompiledDeck
+    from deckkit.drawables import DrawableText
+    from deckkit.theme import TextStyle
+    from deckkit.views import SlideNumber
+
+    compiler, style = glyph_fallbacks
+    compiled = compiler.compile_view(
+        SlideNumber().with_tokens({TextStyle: TextStyle.set(style)}),
+        slide_number=12,
+    )
+    node = next(
+        node
+        for node in compiled.drawable.walk()
+        if isinstance(node, DrawableText) and node.is_slide_number
+    )
+    assert node.requested_font == style.fallback_fonts[1]
+    assert node.text == "12"
+    output = tmp_path / "field-fallback.pptx"
+    pptx.render(CompiledDeck.from_views(compiled), output)
+    with ZipFile(output) as archive:
+        root = ET.fromstring(archive.read("ppt/slides/slide1.xml"))
+    (field,) = root.findall(".//{*}fld")
+    assert field.get("type") == "slidenum"
+    assert field.find(".//{*}latin").get("typeface") == "Second Face"

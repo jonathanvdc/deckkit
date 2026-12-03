@@ -24,6 +24,7 @@ from ._content import content
 class TextLayout:
     styled_lines: tuple[StyledTextLine, ...]
     flow: TextFlow = "wrapped"
+    font_sample: str = ""
 
     def measure(
         self,
@@ -37,6 +38,7 @@ class TextLayout:
             self.styled_lines,
             proposal.width if proposal.width is not None else pt(1_000_000_000),
             self.flow,
+            font_sample=self.font_sample,
         )
         guides = {}
         if measured_text.lines:

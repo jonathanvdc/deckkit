@@ -22,3 +22,4 @@ class DrawableText(Drawable):
     rotation: float = 0.0
     gradient: ResolvedLinearGradient | None = None
     is_slide_number: bool = False
+    explicit_typeface: bool = False

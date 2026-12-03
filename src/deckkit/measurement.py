@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
@@ -11,11 +12,13 @@ from warnings import warn
 
 import uharfbuzz as hb
 from PIL import ImageFont
+from regex import compile as compile_regex
 
 from .fonts import Font, FontResolver, ResolvedFont
 from .units import Length, pt, require_length
 
 TextFlow = Literal["wrapped", "verbatim"]
+_GRAPHEMES = compile_regex(r"\X")
 
 
 @dataclass(frozen=True)
@@ -27,6 +30,7 @@ class StyledTextSpan:
     color: str
     background: str | None = None
     line_height: Length | None = None
+    fallback_fonts: tuple[Font, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -46,6 +50,7 @@ class MeasuredTextRun:
     font_size: Length
     color: str
     background: str | None
+    explicit_typeface: bool = False
 
 
 @dataclass(frozen=True)
@@ -94,12 +99,86 @@ class TextMeasurer(Protocol):
     ) -> MeasuredText: ...
 
 
-class PillowMeasurer:
-    @staticmethod
-    @lru_cache(maxsize=128)
-    def _shaping_font(path: str, index: int) -> hb.Font:
-        return hb.Font(hb.Face(Path(path).read_bytes(), index))
+@lru_cache(maxsize=128)
+def _shaping_font(path: str, index: int) -> hb.Font:
+    return hb.Font(hb.Face(Path(path).read_bytes(), index))
 
+
+def _shape(text: str, font: hb.Font) -> hb.Buffer:
+    buffer = hb.Buffer()
+    buffer.add_str(text)
+    buffer.guess_segment_properties()
+    hb.shape(font, buffer)
+    return buffer
+
+
+@lru_cache(maxsize=2048)
+def _missing_clusters(
+    text: str, face: ResolvedFont
+) -> tuple[frozenset[int], frozenset[int]]:
+    if not text:
+        return frozenset(), frozenset()
+    glyphs = _shape(text, _shaping_font(face.path, face.index)).glyph_infos
+    return (
+        frozenset(glyph.cluster for glyph in glyphs),
+        frozenset(glyph.cluster for glyph in glyphs if glyph.codepoint == 0),
+    )
+
+
+def _font_runs(
+    text: str, source: StyledTextSpan, resolver: FontResolver, font_sample: str
+) -> Iterator[tuple[str, Font, ResolvedFont]]:
+    primary = resolver.resolve(source.font)
+    if not source.fallback_fonts or not text:
+        yield text, source.font, primary
+        return
+
+    if font_sample:
+        # A live field can only carry one typeface, even if its value changes.
+        for request in (source.font, *source.fallback_fonts):
+            face = resolver.resolve(request)
+            if not _missing_clusters(font_sample, face)[1]:
+                yield text, request, face
+                return
+        yield text, source.font, primary
+        return
+
+    clusters, missing = _missing_clusters(text, primary)
+    if not missing:
+        yield text, source.font, primary
+        return
+
+    # Split only at boundaries shared by HarfBuzz and Unicode grapheme clusters.
+    boundaries = [0]
+    boundaries.extend(
+        match.start()
+        for match in _GRAPHEMES.finditer(text)
+        if match.start() and match.start() in clusters
+    )
+    boundaries.append(len(text))
+    missing_starts = iter(sorted(missing))
+    next_missing = next(missing_starts, len(text))
+    run_start = 0
+    current = (source.font, primary)
+    for start, end in zip(boundaries, boundaries[1:]):
+        selected = (source.font, primary)
+        if next_missing < end:
+            while next_missing < end:
+                next_missing = next(missing_starts, len(text))
+            for request in source.fallback_fonts:
+                face = resolver.resolve(request)
+                if not _missing_clusters(text[start:end], face)[1]:
+                    selected = (request, face)
+                    break
+        if start == 0:
+            current = selected
+        elif current != selected:
+            yield text[run_start:start], *current
+            run_start, current = start, selected
+    yield text[run_start:], *current
+
+
+class PillowMeasurer:
     @staticmethod
     @lru_cache(maxsize=128)
     def _font(path: str, index: int, size: float) -> ImageFont.FreeTypeFont:
@@ -120,15 +199,12 @@ class PillowMeasurer:
         require_length(size)
         require_length(width)
         font = PillowMeasurer._font(face.path, face.index, size.points)
-        shaping_font = PillowMeasurer._shaping_font(face.path, face.index)
+        shaping_font = _shaping_font(face.path, face.index)
 
         def length(value: str, *, check_coverage: bool = False) -> float:
             if not value:
                 return 0.0
-            buffer = hb.Buffer()
-            buffer.add_str(value)
-            buffer.guess_segment_properties()
-            hb.shape(shaping_font, buffer)
+            buffer = _shape(value, shaping_font)
             if check_coverage and any(
                 info.codepoint == 0 for info in buffer.glyph_infos
             ):
@@ -186,6 +262,8 @@ def layout_styled_text(
     lines: tuple[StyledTextLine, ...],
     width: Length,
     flow: TextFlow,
+    *,
+    font_sample: str = "",
 ) -> MeasuredRichText:
     """Shape and wrap styled logical lines into positioned visual runs."""
 
@@ -194,23 +272,25 @@ def layout_styled_text(
         text: str
         source: StyledTextSpan
         font: ResolvedFont
+        requested_font: Font
         metrics: MeasuredText
 
         @property
         def width(self) -> Length:
             return self.metrics.width
 
-    def piece(text: str, source: StyledTextSpan) -> Piece:
-        font = resolver.resolve(source.font)
-        metrics = measurer.measure(
-            text,
-            font,
-            source.size,
-            width,
-            source.line_spacing,
-            "verbatim",
-        )
-        return Piece(text, source, font, metrics.with_line_height(source.line_height))
+    def measure_pieces(text: str, source: StyledTextSpan) -> Iterator[Piece]:
+        for value, request, font in _font_runs(text, source, resolver, font_sample):
+            metrics = measurer.measure(
+                value, font, source.size, width, source.line_spacing, "verbatim"
+            )
+            yield Piece(
+                value,
+                source,
+                font,
+                request,
+                metrics.with_line_height(source.line_height),
+            )
 
     def words(line: StyledTextLine) -> list[tuple[Piece | None, list[Piece]]]:
         result: list[tuple[Piece | None, list[Piece]]] = []
@@ -223,9 +303,9 @@ def layout_styled_text(
                     if current:
                         result.append((pending_space, current))
                         current = []
-                    pending_space = piece(" ", span)
+                    pending_space = next(measure_pieces(" ", span))
                 else:
-                    current.append(piece(value, span))
+                    current.extend(measure_pieces(value, span))
         if current:
             result.append((pending_space, current))
         return result
@@ -244,7 +324,7 @@ def layout_styled_text(
                     value += character
                     column += 1
             if value or not result:
-                result.append(piece(value, span))
+                result.extend(measure_pieces(value, span))
         return result
 
     def visual(
@@ -253,9 +333,20 @@ def layout_styled_text(
         fallback: StyledTextSpan,
     ) -> MeasuredTextLine:
         if not pieces:
-            pieces = [piece("", fallback)]
+            pieces = [next(measure_pieces("", fallback))]
         ascent = max((item.metrics.ascent for item in pieces), default=pt(0))
         height = max((item.metrics.line_height for item in pieces), default=pt(0))
+        if any(item.requested_font != item.source.font for item in pieces):
+            height = max(
+                [
+                    height,
+                    *(
+                        ascent + item.metrics.line_height - item.metrics.ascent
+                        for item in pieces
+                        if item.source.line_height is None
+                    ),
+                ]
+            )
         x = pt(0)
         runs = []
         for item in pieces:
@@ -266,10 +357,11 @@ def layout_styled_text(
                     item.width,
                     item.metrics,
                     item.font,
-                    item.source.font,
+                    item.requested_font,
                     item.source.size,
                     item.source.color,
                     item.source.background,
+                    bool(item.source.fallback_fonts),
                 )
             )
             x += item.width
