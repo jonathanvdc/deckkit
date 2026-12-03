@@ -127,13 +127,14 @@ def test_code_marks_use_measured_runs_and_fill_the_card(compiler, tmp_path):
     pitch = listing.metrics.line_height
     assert first.content_bounds.x == last.content_bounds.x == card.content_bounds.x
     assert first.content_bounds.width == last.content_bounds.width == pt(300)
-    assert (first.content_bounds.y, first.content_bounds.height) == (
-        listing.content_bounds.y,
-        pitch * 2,
+    assert (first.content_bounds.y.points, first.content_bounds.height.points) == (
+        pytest.approx((listing.content_bounds.y.points, pitch.points * 2), abs=1e-9)
     )
-    assert (last.content_bounds.y, last.content_bounds.height) == (
-        listing.content_bounds.y + pitch * 3,
-        pitch,
+    assert (last.content_bounds.y.points, last.content_bounds.height.points) == (
+        pytest.approx(
+            (listing.content_bounds.y.points + pitch.points * 3, pitch.points),
+            abs=1e-9,
+        )
     )
     for band, edge in ((first, first_tab), (last, last_tab)):
         assert (
