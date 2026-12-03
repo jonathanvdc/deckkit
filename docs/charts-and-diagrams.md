@@ -1,9 +1,52 @@
 # Charts and diagrams
 
 Use a chart when your data should determine mark positions and axis labels.
+Use a timeline when you want to tell the story of an ordered series of events.
 Use a canvas when you want to draw your own geometry at the size assigned by
-layout. Both fit into a slide as views, so you can arrange them in stacks and
+layout. All three fit into a slide as views, so you can arrange them in stacks and
 attach annotations to their measured geometry.
+
+## Show a sequence of milestones
+
+Use `Timeline` for an ordered list of events with a shared vertical rail.
+Labels are display text, so they can repeat and can describe dates, phases,
+or release versions. Each marker aligns with the first line of its event.
+A string description starts beside the label and wraps to the text column.
+For richer content, pass a view to `TimelineEvent` and it appears below the
+label.
+
+```python
+from deckkit.themes import Color
+from deckkit.units import pt
+from deckkit.views.semantic import Timeline, TimelineEvent
+
+timeline = (
+    Timeline(
+        TimelineEvent("May 6", "Pilot opens to the support team."),
+        TimelineEvent("May 13", "Feedback review and accessibility checks."),
+        TimelineEvent("May 13", "Updated onboarding goes live."),
+        fill_height=True,
+    )
+    .style(
+        marker_color=Color("#00675B"),
+        spacing=pt(14),
+    )
+    .frame(width=pt(320), height=pt(260))
+)
+```
+
+By default the timeline takes the height its events need. With
+`fill_height=True`, a taller allocation spreads the gaps evenly while keeping
+`spacing` as the minimum. In a stack, use `.flex()` on the timeline to let it
+share spare room along the stack's main axis. To claim the offered width, use
+`.frame(max_width=unbounded, alignment=RelativePoint.top_left)`.
+Import `unbounded` from `deckkit.views` and `RelativePoint` from `deckkit.geometry`.
+
+The rail, markers, labels, and spacing draw their defaults from the theme.
+Use `.style(...)` for one timeline or override `Timeline.style_token` for
+the whole theme. The style can also set `label_font` to a typography token
+and hide the rail with `rail_width=pt(0)`. Give each event a distinct
+`.key(...)` if events move or change across slide builds.
 
 ## Map data to marks
 

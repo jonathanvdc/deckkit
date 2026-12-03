@@ -9,6 +9,7 @@ from .pipeline import Pipeline
 from .pipeline_stage import PipelineStage
 from .semantic_view import SemanticView, StyledSemanticView
 from .terminal import Terminal, TerminalCommand, TerminalOutput
+from .timeline import Timeline, TimelineEvent
 
 __all__ = [
     "BeforeAfter",
@@ -23,4 +24,6 @@ __all__ = [
     "Terminal",
     "TerminalCommand",
     "TerminalOutput",
+    "Timeline",
+    "TimelineEvent",
 ]
