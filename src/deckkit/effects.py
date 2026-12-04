@@ -54,7 +54,7 @@ ShadowStyle: TypeAlias = Union[Shadow, DesignToken[Shadow]]
 
 
 class ShadowFallback(str, Enum):
-    """How an exporter handles a shadow without native support."""
+    """Whether PowerPoint uses native effects or rasterizes some shadow targets."""
 
     ERROR = "error"
     RASTERIZE = "rasterize"

@@ -10,7 +10,13 @@ from os import PathLike
 from typing import Any
 from uuid import uuid4
 
-from ..animation import AnimationProgram, EffectInstance, EffectKind, VisualState
+from ..animation import (
+    AnimationProgram,
+    BuildProgram,
+    EffectInstance,
+    EffectKind,
+    VisualState,
+)
 from ..compiler import CompiledDeck, CompiledSlide
 from ..drawables import (
     Bounds,
@@ -30,7 +36,7 @@ from ..drawables import (
     PathMove,
     PathQuadratic,
 )
-from ..effects import ShadowFallback
+from ..effects import ResolvedShadow, ShadowFallback
 from ..fonts import EmbeddedFont, ResolvedFont
 from ..geometry import Point
 from ..paint import ResolvedLinearGradient
@@ -55,6 +61,7 @@ def _apply_font(
     gradient: ResolvedLinearGradient | None,
     *,
     explicit_typeface: bool = False,
+    shadow: ResolvedShadow | None = None,
 ) -> None:
     from pptx.util import Pt
 
@@ -69,6 +76,30 @@ def _apply_font(
     target.bold = typeface.bold
     target.italic = typeface.italic
     _apply_fill(target.fill, color, opacity, gradient)
+    if shadow is not None:
+        _apply_shadow(target._element, shadow, "a:latin")
+
+
+def _apply_shadow(properties: Any, shadow: ResolvedShadow, *successors: str) -> None:
+    from pptx.oxml.ns import qn
+
+    effects = properties.find(qn("a:effectLst"))
+    if effects is None:
+        effects = _element("a:effectLst")
+        properties.insert_element_before(effects, *successors)
+    angle = degrees(atan2(shadow.y.points, shadow.x.points)) % 360
+    native = _element(
+        "a:outerShdw",
+        blurRad=_path_coordinate(shadow.radius),
+        dist=round(hypot(shadow.x.points, shadow.y.points) * 12700),
+        dir=round(angle * 60000) % 21600000,
+        algn="ctr",
+        rotWithShape=0,
+    )
+    color = _element("a:srgbClr", val=shadow.color[1:])
+    color.append(_element("a:alpha", val=round(shadow.opacity * 100000)))
+    native.append(color)
+    effects.append(native)
 
 
 def _apply_fill(
@@ -268,6 +299,7 @@ def _add_node(
     from pptx.util import Pt
 
     opacity = node.metadata.opacity
+    shadow = node.metadata.shadow
     if isinstance(node, (DrawableText, DrawableRichText)):
         b = _text_frame_bounds(node)
         x, y, w, h = b.x.points, b.y.points, b.width.points, b.height.points
@@ -347,6 +379,7 @@ def _add_node(
                     opacity,
                     node.gradient,
                     explicit_typeface=measured_run.explicit_typeface,
+                    shadow=shadow,
                 )
     elif isinstance(node, DrawableText):
         m = node.metrics
@@ -377,6 +410,7 @@ def _add_node(
                     opacity,
                     node.gradient,
                     explicit_typeface=node.explicit_typeface,
+                    shadow=shadow,
                 )
             if node.is_slide_number:
                 paragraph.alignment = PP_ALIGN.RIGHT
@@ -494,26 +528,10 @@ def _add_node(
         effect = style.find(qn("a:effectRef"))
         if effect is not None:
             effect.set("idx", "0")
-    shadow = node.metadata.shadow
-    if shadow is not None:
-        properties = shape.element.find(qn("p:spPr"))
-        effects = properties.find(qn("a:effectLst"))
-        if effects is None:
-            effects = _element("a:effectLst")
-            properties.insert_element_before(effects, "a:scene3d", "a:sp3d", "a:extLst")
-        angle = degrees(atan2(shadow.y.points, shadow.x.points)) % 360
-        native = _element(
-            "a:outerShdw",
-            blurRad=_path_coordinate(shadow.radius),
-            dist=round(hypot(shadow.x.points, shadow.y.points) * 12700),
-            dir=round(angle * 60000) % 21600000,
-            algn="ctr",
-            rotWithShape=0,
+    if shadow is not None and not isinstance(node, (DrawableText, DrawableRichText)):
+        _apply_shadow(
+            shape.element.find(qn("p:spPr")), shadow, "a:scene3d", "a:sp3d", "a:extLst"
         )
-        color = _element("a:srgbClr", val=shadow.color[1:])
-        color.append(_element("a:alpha", val=round(shadow.opacity * 100000)))
-        native.append(color)
-        effects.append(native)
     shape.name = name or node.identity
     return shape
 
@@ -550,6 +568,19 @@ def _text_rows(
 def _add_shapes(
     shapes: Any, node: Drawable, slide_number: int, *, name: str | None = None
 ) -> tuple[Any, ...]:
+    shadow = node.metadata.shadow
+    if (
+        shadow is not None
+        and isinstance(node, DrawableRichText)
+        and any(isinstance(child, DrawableRectangle) for child in node.children)
+    ):
+        # The text and its highlights paint a single silhouette.
+        group = shapes.add_group_shape()
+        group.name = name or node.identity
+        _apply_shadow(group.element.grpSpPr, shadow, "a:scene3d", "a:extLst")
+        plain = replace(node, metadata=replace(node.metadata, shadow=None))
+        _add_shapes(group.shapes, plain, slide_number, name=name)
+        return (group,)
     backgrounds = (
         tuple(
             _add_node(shapes, child, slide_number)
@@ -612,20 +643,31 @@ def render(
 
 
 @dataclass(frozen=True)
+class _GroupKey:
+    identity: str
+    shadow: ResolvedShadow | None
+
+
+@dataclass(frozen=True)
 class _ExportItem:
     node: Drawable
-    parent: tuple[str, ...]
+    parent: tuple[_GroupKey, ...]
+
+    @property
+    def group_address(self) -> tuple[_GroupKey, ...]:
+        return (*self.parent, _GroupKey(self.node.identity, self.node.metadata.shadow))
 
 
-def _export_items(root: Drawable) -> dict[str, _ExportItem]:
-    """Retain explicit groups, flatten layout groups and keep rich text atomic."""
+def _export_items(root: Drawable, shadow_groups: set[str]) -> dict[str, _ExportItem]:
+    """Retain authored groups and groups needed to carry a native shadow."""
     items: dict[str, _ExportItem] = {}
 
-    def visit(node: Drawable, parent: tuple[str, ...]) -> None:
+    def visit(node: Drawable, parent: tuple[_GroupKey, ...]) -> None:
         if isinstance(node, DrawableGroup):
-            if node.metadata.grouped:
-                items[node.identity] = _ExportItem(node, parent)
-                parent = (*parent, node.identity)
+            if node.metadata.grouped or node.identity in shadow_groups:
+                item = _ExportItem(node, parent)
+                items[node.identity] = item
+                parent = item.group_address
             for child in node.children:
                 visit(child, parent)
         else:
@@ -938,12 +980,80 @@ def _append_timing(
     slide._element.append(timing)
 
 
+def _add_group_visibility(
+    builds: list[BuildProgram],
+    states: list[dict[str, _ExportItem]],
+    groups: dict[tuple[_GroupKey, ...], Any],
+    shape_ids: dict[tuple[str, int], tuple[int, ...]],
+) -> None:
+    # Explicitly hide inactive versions so their shadows cannot show through
+    # before their children enter or after their children leave.
+    styles: dict[str, set[ResolvedShadow | None]] = {}
+    for address in groups:
+        key = address[-1]
+        styles.setdefault(key.identity, set()).add(key.shadow)
+    changing = {identity for identity, values in styles.items() if len(values) > 1}
+    if not changing:
+        return
+
+    active: list[dict[int, Drawable]] = []
+    for state in states:
+        active_groups: dict[int, Drawable] = {}
+        for item in state.values():
+            if isinstance(item.node, DrawableGroup):
+                continue
+            for depth, key in enumerate(item.parent, start=1):
+                if key.identity not in changing:
+                    continue
+                shape_id = groups[item.parent[:depth]].shape_id
+                active_groups[shape_id] = state[key.identity].node
+        active.append(active_groups)
+    for shape_id in active[0]:
+        shape_ids[(f"pptx:group:{shape_id}", 0)] = (shape_id,)
+    for i, (before, after) in enumerate(zip(active, active[1:]), start=1):
+        additional = []
+        for shape_id in sorted(before.keys() ^ after.keys()):
+            identity = f"pptx:group:{shape_id}"
+            if shape_id in after:
+                node = after[shape_id]
+                shape_ids[(identity, i)] = (shape_id,)
+                additional.append(
+                    EffectInstance(
+                        identity,
+                        EffectKind.INSERT,
+                        None,
+                        VisualState(node.bounds, node),
+                    )
+                )
+            else:
+                node = before[shape_id]
+                additional.append(
+                    EffectInstance(
+                        identity,
+                        EffectKind.REMOVE,
+                        VisualState(node.bounds, node),
+                        None,
+                    )
+                )
+        builds[i - 1] = replace(
+            builds[i - 1], effects=(*builds[i - 1].effects, *additional)
+        )
+
+
 def _render_slide(prs: Any, compiled_slide: CompiledSlide, slide_number: int) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    states = [_export_items(state.drawable) for state in compiled_slide.states]
+    shadow_groups = {
+        node.identity
+        for state in compiled_slide.states
+        for node in state.drawable.walk()
+        if isinstance(node, DrawableGroup) and node.metadata.shadow is not None
+    }
+    states = [
+        _export_items(state.drawable, shadow_groups) for state in compiled_slide.states
+    ]
     shape_ids: dict[tuple[str, int], tuple[int, ...]] = {}
     shape_origins: dict[tuple[str, int], Bounds] = {}
-    groups: dict[tuple[str, ...], Any] = {}
+    groups: dict[tuple[_GroupKey, ...], Any] = {}
 
     def position(
         shapes: Any,
@@ -971,7 +1081,7 @@ def _render_slide(prs: Any, compiled_slide: CompiledSlide, slide_number: int) ->
         later_ids.update(
             group.shape_id
             for address, group in groups.items()
-            if address[:-1] == item.parent and address[-1] in following
+            if address[:-1] == item.parent and address[-1].identity in following
         )
         for candidate in shapes:
             if candidate.shape_id in later_ids:
@@ -979,15 +1089,22 @@ def _render_slide(prs: Any, compiled_slide: CompiledSlide, slide_number: int) ->
                     candidate._element.addprevious(shape._element)
                 break
 
-    def shape_tree(parent: tuple[str, ...], build_index: int) -> Any:
+    def shape_tree(parent: tuple[_GroupKey, ...], build_index: int) -> Any:
         if not parent:
             return slide.shapes
         if parent not in groups:
             state = states[build_index]
-            item = state[parent[-1]]
+            item = state[parent[-1].identity]
             containers = shape_tree(item.parent, build_index)
             group = containers.add_group_shape()
             group.name = item.node.metadata.group_name or item.node.identity
+            if item.node.metadata.shadow is not None:
+                _apply_shadow(
+                    group.element.grpSpPr,
+                    item.node.metadata.shadow,
+                    "a:scene3d",
+                    "a:extLst",
+                )
             groups[parent] = group
             if build_index:
                 position(containers, (group,), item, state)
@@ -1024,9 +1141,14 @@ def _render_slide(prs: Any, compiled_slide: CompiledSlide, slide_number: int) ->
             left = VisualState(old.node.bounds, old.node)
             right = VisualState(new.node.bounds, new.node)
             original = effects.get(identity)
+            # Versions of a group with different shadow settings switch at the
+            # build boundary. Descendants start at the new version's geometry.
+            same_group_path = tuple(key.identity for key in old.parent) == tuple(
+                key.identity for key in new.parent
+            )
             effects[identity] = (
                 EffectInstance(identity, EffectKind.CHANGE, left, right)
-                if original is None
+                if original is None or same_group_path
                 else replace(original, kind=EffectKind.CHANGE)
             )
         builds.append(replace(build, effects=tuple(effects.values())))
@@ -1059,4 +1181,6 @@ def _render_slide(prs: Any, compiled_slide: CompiledSlide, slide_number: int) ->
                     name=f"{effect.identity}#build-{build_index}",
                 )
 
+    _add_group_visibility(builds, states, groups, shape_ids)
+    compiled_slide = replace(compiled_slide, animation=AnimationProgram(tuple(builds)))
     _append_timing(slide, compiled_slide, shape_ids, shape_origins)

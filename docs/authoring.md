@@ -145,7 +145,8 @@ same shadow values via their `shadow` argument.
 Use `.grouped().key("results")` on a composite when its contents should
 stay together in the exported file. PowerPoint recipients can select it
 as a group and edit its children. Keyed children can still be revealed or
-moved in builds. Grouping is independent of whether the view has a shadow.
+moved in builds. PowerPoint also creates an editable group when a native
+shadow spans multiple shapes.
 See [Builds and export](builds-and-export.md#export-shadows-to-powerpoint)
 for PowerPoint shadow support.
 

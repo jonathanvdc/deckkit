@@ -4,7 +4,7 @@ from shutil import which
 from xml.etree import ElementTree
 
 import pytest
-from PIL import Image
+from PIL import Image as PILImage
 from pptx import Presentation
 from pptx.enum.shapes import MSO_SHAPE_TYPE
 
@@ -17,7 +17,17 @@ from deckkit.effects import Shadow, ShadowFallback
 from deckkit.geometry import RelativePoint
 from deckkit.themes import AccentColor, ClarityTheme, Color, DesignToken
 from deckkit.units import pt
-from deckkit.views import Canvas, Rectangle, Slide, Text, VStack, ZStack
+from deckkit.views import (
+    Canvas,
+    Image,
+    Rectangle,
+    Slide,
+    Text,
+    TextLine,
+    TextSpan,
+    VStack,
+    ZStack,
+)
 from deckkit.views.semantic import Card
 
 LIFT = Shadow.drop(radius=pt(4), x=pt(-3), y=pt(4), color=AccentColor, opacity=0.4)
@@ -57,7 +67,7 @@ def test_theme_shadow_on_card_surface_preserves_size_and_exports_natively(
     assert surface.element.xpath(".//a:outerShdw//a:alpha/@val") == ["40000"]
 
 
-def test_canvas_effect_is_clipped_and_preserves_the_source_anchor(compiler):
+def test_canvas_effect_is_clipped_and_preserves_the_source_anchor(compiler, tmp_path):
     shape_bounds = Bounds(pt(3), pt(7), pt(30), pt(20))
     crop = Bounds(pt(0), pt(0), pt(32), pt(30))
 
@@ -78,6 +88,8 @@ def test_canvas_effect_is_clipped_and_preserves_the_source_anchor(compiler):
     assert filter_.find("./{*}feGaussianBlur").get("in") == "SourceAlpha"
     assert filter_.find("./{*}feOffset").get("dx") == "-3.0"
     assert draw(None, None).anchors["tile"] == shape_bounds
+    with pytest.raises(ValueError, match="shadow_fallback=ShadowFallback.RASTERIZE"):
+        pptx.render(CompiledDeck.from_views(result), tmp_path / "clipped.pptx")
 
 
 class BadgeSlide(Slide):
@@ -177,7 +189,7 @@ def test_export_group_can_move_between_editable_parents(compiler, tmp_path):
     assert (new.shape_id, "visible") in visibility
 
 
-def test_composite_shadow_is_one_svg_filter_and_pptx_requires_opt_in(
+def test_composite_shadow_keeps_native_group_and_independent_child_fades(
     compiler, tmp_path
 ):
     compiled = compiler.compile_slide(ShadowedBadgeSlide())
@@ -186,8 +198,98 @@ def test_composite_shadow_is_one_svg_filter_and_pptx_requires_opt_in(
     assert effect.get("data-deckkit-group") == "true"
     assert len(effect.findall(".//{*}rect")) == 2
     assert effect.find(".//{*}text").text == "Live"
-    with pytest.raises(ValueError, match="shadow_fallback=ShadowFallback.RASTERIZE"):
-        pptx.render(CompiledDeck((compiled,)), tmp_path / "unsupported.pptx")
+    path = tmp_path / "shadowed-group.pptx"
+    pptx.render(CompiledDeck((compiled,)), path)
+    slide = Presentation(path).slides[0]
+    group, sibling = slide.shapes
+    assert group.name == "card"
+    assert group.element.xpath("./p:grpSpPr/a:effectLst/a:outerShdw")
+    surface, badge_background, badge_label = group.shapes
+    assert not surface.element.xpath(".//a:outerShdw")
+    assert sibling.text == "Following sibling"
+    assert badge_label.text == "Live"
+    assert {
+        int(target)
+        for target in slide._element.xpath(
+            ".//p:animEffect/p:cBhvr/p:tgtEl/p:spTgt/@spid"
+        )
+    } == {badge_background.shape_id, badge_label.shape_id}
+
+
+def test_text_and_images_receive_native_effects_on_the_editable_objects(
+    compiler, tmp_path
+):
+    asset = tmp_path / "picture.png"
+    picture = PILImage.new("RGBA", (80, 40))
+    picture.paste("#00675B", (6, 8, 74, 32))
+    picture.save(asset)
+    layout = VStack(
+        Text("Plain text").shadow(LIFT),
+        Text(
+            TextLine("Rich ", TextSpan("text", foreground_style=Color("#673500")))
+        ).shadow(LIFT),
+        Image(str(asset), fit="cover").frame(width=pt(40), height=pt(40)).shadow(LIFT),
+    )
+    path = tmp_path / "text-and-picture.pptx"
+    pptx.render(CompiledDeck.from_views(compiler.compile_view(layout)), path)
+    plain, rich, photo = Presentation(path).slides[0].shapes
+    for shape, expected in ((plain, "Plain text"), (rich, "Rich text")):
+        assert shape.text == expected
+        runs = shape.element.xpath(".//a:r/a:rPr")
+        assert runs
+        assert len(shape.element.xpath(".//a:rPr/a:effectLst/a:outerShdw")) == len(runs)
+        assert not shape.element.xpath("./p:spPr/a:effectLst")
+    assert photo.shape_type == MSO_SHAPE_TYPE.PICTURE
+    assert photo.image.blob == asset.read_bytes()
+    assert photo.crop_left == pytest.approx(0.25)
+    assert photo.element.xpath("./p:spPr/a:effectLst/a:outerShdw")
+
+
+def test_a_single_native_shadow_covers_text_and_highlights(compiler, tmp_path):
+    view = Text(TextLine("Highlight", background_style=Color("#F9E5AB"))).shadow(LIFT)
+    path = tmp_path / "highlight.pptx"
+    pptx.render(CompiledDeck.from_views(compiler.compile_view(view)), path)
+    (group,) = Presentation(path).slides[0].shapes
+    assert group.shape_type == MSO_SHAPE_TYPE.GROUP
+    rectangle, label = group.shapes
+    assert rectangle.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE
+    assert label.text == "Highlight"
+    assert len(group.element.xpath(".//a:outerShdw")) == 1
+    assert group.element.xpath("./p:grpSpPr/a:effectLst/a:outerShdw")
+
+
+def test_changing_a_native_group_shadow_switches_editable_group_versions(
+    compiler, tmp_path
+):
+    class ChangingShadow(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(3)
+
+        def body(self, context):
+            card = ZStack(
+                Rectangle(fill=Color("#F1F6F3")),
+                Text("Group").padding(pt(15)),
+            )
+            if context.state["step"] == 1:
+                card = card.shadow(LIFT)
+            return card.key("changing")
+
+    path = tmp_path / "changing.pptx"
+    pptx.render(CompiledDeck((compiler.compile_slide(ChangingShadow()),)), path)
+    slide = Presentation(path).slides[0]
+    plain, shadowed = slide.shapes
+    assert not plain.element.xpath("./p:grpSpPr/a:effectLst/a:outerShdw")
+    assert shadowed.element.xpath("./p:grpSpPr/a:effectLst/a:outerShdw")
+    for group in (plain, shadowed):
+        assert all(shape.text == "Group" for shape in group.shapes if shape.text)
+        visibility = [
+            change.find(".//{*}strVal").attrib["val"]
+            for change in slide._element.xpath(".//p:set")
+            if change.find(".//{*}spTgt").attrib["spid"] == str(group.shape_id)
+        ]
+        assert visibility == (
+            ["hidden", "visible"] if group is plain else ["visible", "hidden"]
+        )
 
 
 @pytest.mark.skipif(which("rsvg-convert") is None, reason="librsvg is optional")
@@ -201,6 +303,7 @@ def test_rasterized_group_updates_shadow_only_at_build_boundaries(compiler, tmp_
     )
     slide = Presentation(path).slides[0]
     group = slide.shapes[0]
+    assert not group.element.xpath(".//a:outerShdw")
     pictures = [
         shape for shape in group.shapes if shape.shape_type == MSO_SHAPE_TYPE.PICTURE
     ]
@@ -210,8 +313,8 @@ def test_rasterized_group_updates_shadow_only_at_build_boundaries(compiler, tmp_
         shape.text for shape in group.shapes if shape.has_text_frame and shape.text
     ] == ["Live"]
     with (
-        Image.open(BytesIO(pictures[0].image.blob)) as before,
-        Image.open(BytesIO(pictures[1].image.blob)) as after,
+        PILImage.open(BytesIO(pictures[0].image.blob)) as before,
+        PILImage.open(BytesIO(pictures[1].image.blob)) as after,
     ):
         assert before.mode == after.mode == "RGBA"
         assert after.width > before.width

@@ -1,4 +1,4 @@
-"""Lower unsupported PowerPoint shadows to optional per-state images."""
+"""Prepare PowerPoint shadows and optional per-state shadow images."""
 
 from __future__ import annotations
 
@@ -27,19 +27,6 @@ from ..drawables import (
 )
 from ..effects import ShadowFallback
 from . import svg
-
-
-def is_native(node: Drawable) -> bool:
-    return node.metadata.shadow_clip is None and isinstance(
-        node,
-        (
-            DrawableRectangle,
-            DrawableEllipse,
-            DrawableLine,
-            DrawableConnector,
-            DrawablePath,
-        ),
-    )
 
 
 def _visible(node: Drawable) -> bool:
@@ -130,7 +117,13 @@ def prepare(slide: CompiledSlide, fallback: ShadowFallback) -> CompiledSlide:
     ) -> Drawable:
         shadow = node.metadata.shadow
         visible = _visible(node) if shadow is not None else False
-        if shadow is not None and (not is_native(node) or not visible):
+        rasterize = node.metadata.shadow_clip is not None or (
+            fallback is ShadowFallback.RASTERIZE
+            and isinstance(
+                node, (DrawableGroup, DrawableImage, DrawableText, DrawableRichText)
+            )
+        )
+        if shadow is not None and (rasterize or not visible):
             if visible:
                 if fallback is ShadowFallback.ERROR:
                     raise ValueError(

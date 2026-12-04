@@ -120,10 +120,15 @@ pptx.render(compiled.expanding_steps(), "results-static.pptx")
 
 ### Export shadows to PowerPoint
 
-PowerPoint exports a native shadow on a rectangle, ellipse, line, connector,
-or path. SVG can also shadow text, images, and the combined silhouette of
-an assembled view. For these targets, or a shadow constrained by a Canvas
-clip, PowerPoint export requires opting into a rasterized shadow layer.
+PowerPoint exports shadows on shapes, pictures, and text as editable
+effects. A text shadow follows the glyphs. A shadow on an assembled view
+creates a native group with one shadow for the whole group. Its children
+stay editable and retain their individual build targets. When a group's
+shadow settings change, DeckKit switches the group at the build boundary.
+
+Use a rasterized shadow layer when a viewer omits native shadows on
+composites, text, or pictures, or when the shadow must respect a Canvas
+clip. With this option, unclipped vector shapes keep their native shadows.
 
 ```python
 from deckkit.effects import ShadowFallback
