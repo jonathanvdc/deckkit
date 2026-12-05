@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
+from .._diagnostics import SlideLocation
 from ..drawables import (
     Drawable,
     DrawableGroup,
@@ -31,7 +32,7 @@ def _incompatible(table: DrawableTable, reason: str) -> ValueError:
     )
 
 
-def lower_native_tables(slide: CompiledSlide) -> CompiledSlide:
+def lower_native_tables(slide: CompiledSlide, location: SlideLocation) -> CompiledSlide:
     """Keep static native tables atomic while the rest of the slide can build."""
     snapshots = [
         {
@@ -47,18 +48,36 @@ def lower_native_tables(slide: CompiledSlide) -> CompiledSlide:
     if not all_tables:
         return slide
     for identity, table in all_tables.items():
-        if table.native_error is not None:
-            raise _incompatible(table, table.native_error)
-        if table.metadata.opacity != 1 or table.metadata.shadow is not None:
-            raise _incompatible(table, "uses opacity or a shadow")
-        if any(state.get(identity) != table for state in snapshots):
-            raise _incompatible(table, "changes across slide builds")
-    targets = {
-        effect.identity for build in slide.animation.builds for effect in build.effects
-    }
+        first = snapshots[0].get(identity)
+        for step, snapshot in enumerate(snapshots):
+            current = snapshot.get(identity)
+            with location.context(step):
+                if current is not None:
+                    if current.native_error is not None:
+                        raise _incompatible(current, current.native_error)
+                    if (
+                        current.metadata.opacity != 1
+                        or current.metadata.shadow is not None
+                    ):
+                        raise _incompatible(current, "uses opacity or a shadow")
+                if current != first:
+                    raise _incompatible(table, "changes across slide builds")
+    targets: dict[str, int] = {}
+    for step, build in enumerate(slide.animation.builds, start=1):
+        for effect in build.effects:
+            targets.setdefault(effect.identity, step)
     for table in all_tables.values():
-        if any(node.identity in targets for node in table.walk()):
-            raise _incompatible(table, "contains animated content")
+        first_step = min(
+            (
+                targets[node.identity]
+                for node in table.walk()
+                if node.identity in targets
+            ),
+            default=None,
+        )
+        if first_step is not None:
+            with location.context(first_step):
+                raise _incompatible(table, "contains animated content")
 
     def lower(node: Drawable) -> Drawable:
         if isinstance(node, DrawableTable):

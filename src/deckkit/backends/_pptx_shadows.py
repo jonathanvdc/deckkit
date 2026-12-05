@@ -9,6 +9,7 @@ from subprocess import run
 
 from PIL import Image
 
+from .._diagnostics import SlideLocation
 from ..animation import AnimationProgram, EffectInstance, EffectKind, VisualState
 from ..compiler import CompiledSlide, _visual_properties
 from ..drawables import (
@@ -103,7 +104,9 @@ def _shadow_image(
     )
 
 
-def prepare(slide: CompiledSlide, fallback: ShadowFallback) -> CompiledSlide:
+def prepare(
+    slide: CompiledSlide, fallback: ShadowFallback, location: SlideLocation
+) -> CompiledSlide:
     pictures: dict[str, tuple[Bounds, bytes, tuple[int, int]] | None] = {}
     snapshots: list[dict[str, DrawableImage]] = []
     stripped: list[dict[str, Drawable]] = []
@@ -161,18 +164,19 @@ def prepare(slide: CompiledSlide, fallback: ShadowFallback) -> CompiledSlide:
                 return replace(node, children=children)
         return node
 
-    for state in slide.states:
+    for step, state in enumerate(slide.states):
         images: dict[str, DrawableImage] = {}
         clean_leaves: dict[str, Drawable] = {}
 
-        states.append(
-            replace(
-                state,
-                drawable=lower(
-                    state.drawable, state.drawable.bounds, images, clean_leaves
-                ),
+        with location.context(step):
+            states.append(
+                replace(
+                    state,
+                    drawable=lower(
+                        state.drawable, state.drawable.bounds, images, clean_leaves
+                    ),
+                )
             )
-        )
         snapshots.append(images)
         stripped.append(clean_leaves)
 

@@ -110,9 +110,20 @@ class LayoutOverflow(ValueError):
         required: tuple[Length | None, Length | None],
     ) -> None:
         self.identity, self.available, self.required = identity, available, required
+        component = (
+            identity.rsplit("/", 1)[-1].rsplit(".", 1)[-1] if identity else "View"
+        )
+        dimensions = [
+            f"{component} needs {needed.points:,.6g} pt of {axis}, "
+            f"but only {room.points:,.6g} pt is available."
+            for axis, room, needed in zip(("width", "height"), available, required)
+            if needed is not None
+        ]
+        details = " ".join(dimensions) or f"{component} exceeds the available space."
+        path = f"\nView path: {identity}" if identity else ""
         super().__init__(
-            f"LayoutOverflow at {identity}: available {available}, required {required}. "
-            "Shorten content, increase its frame, or allocate flexible space."
+            f"{details} Shorten content, increase its frame, or allocate flexible space."
+            f"{path}"
         )
 
 

@@ -311,7 +311,10 @@ def test_native_tables_allow_unrelated_builds_but_require_static_cells(
     deck = CompiledDeck((compiler.compile_slide(Reveal()),))
     output = tmp_path / "animated.pptx"
     if change_table:
-        with pytest.raises(ValueError, match="changes across slide builds"):
+        with pytest.raises(
+            ValueError,
+            match=r"^Slide 1 \(Reveal\), build step 1: .*changes across slide builds",
+        ):
             pptx.render(deck, output)
     else:
         pptx.render(deck, output)

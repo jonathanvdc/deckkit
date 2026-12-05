@@ -200,3 +200,17 @@ Viewer font availability and rendering can still affect how the text
 appears. Pass `embed_fonts=True` to either SVG writer to include the measured
 faces when their embedding permissions allow it. Use `svg.render(drawable)`
 when you need SVG markup as a string.
+
+## Find the slide behind an error
+
+Errors tied to a slide identify its position in the deck. They also include
+an inline text title or the slide's class name when available. A failure in
+a particular state also identifies the opening state or the build step
+number. Build steps use the same numbering as SVG previews, including timed
+steps.
+
+For example, a layout error that starts with
+`Slide 2 (Results), build step 1: Grid needs 1,016 pt of width, but only 864 pt is available`
+points to the first build endpoint on the second slide. The view path below
+the message can help locate a nested grid. If an error applies to a whole
+slide, such as a canvas size mismatch, it identifies the slide alone.

@@ -49,3 +49,7 @@ class _StaticTitleAndContentSlide(TitleAndContentSlide):
 
     def body_without_margins(self, context: Context) -> View:
         return self._composition
+
+    def _diagnostic_label(self) -> str | None:
+        title = self._composition.title
+        return " ".join(title.text.split()) if isinstance(title, Text) else None

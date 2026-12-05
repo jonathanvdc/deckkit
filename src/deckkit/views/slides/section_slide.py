@@ -67,6 +67,11 @@ class SectionSlide(Slide, StyledSemanticView["SectionSlide.Style"]):
         object.__setattr__(self, "title", title_view)
         object.__setattr__(self, "subtitle", subtitle_view)
 
+    def _diagnostic_label(self) -> str | None:
+        if isinstance(self.title, Text):
+            return " ".join(self.title.text.split())
+        return super()._diagnostic_label()
+
     def body(self, context: Context) -> View:
         style = context.environment[self.style_token]
         return SlideMargins(

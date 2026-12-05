@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from xml.etree.ElementTree import Element, SubElement, tostring
 
+from .._diagnostics import SlideLocation
 from ..drawables import (
     Bounds,
     Drawable,
@@ -91,10 +92,12 @@ def write_svg(
         raise IndexError(
             f"Slide {slide} is out of range for a {len(deck.slides)}-slide deck"
         )
-    states = deck.slides[slide - 1].states
+    compiled = deck.slides[slide - 1]
+    states = compiled.states
     if not 0 <= step < len(states):
         raise IndexError(f"Build step {step} is out of range for slide {slide}")
-    return _write_scene(states[step].drawable, Path(path), embed_fonts=embed_fonts)
+    with SlideLocation(slide, compiled.label).context(step):
+        return _write_scene(states[step].drawable, Path(path), embed_fonts=embed_fonts)
 
 
 def write_svgs(
@@ -109,10 +112,14 @@ def write_svgs(
     target.mkdir(parents=True, exist_ok=True)
     paths = []
     for number, slide in enumerate(deck.slides, start=1):
+        location = SlideLocation(number, slide.label)
         states = slide.states if all_states else (slide.initial,)
         for step, state in enumerate(states):
             path = target / f"slide-{number:02d}-state-{step:02d}.svg"
-            paths.append(_write_scene(state.drawable, path, embed_fonts=embed_fonts))
+            with location.context(step):
+                paths.append(
+                    _write_scene(state.drawable, path, embed_fonts=embed_fonts)
+                )
     return tuple(paths)
 
 

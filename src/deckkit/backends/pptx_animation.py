@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass
 from enum import Enum
 
+from .._diagnostics import SlideLocation
 from ..animation import (
     AfterPrevious,
     AnimationProgram,
@@ -149,20 +151,25 @@ def _lower_effect(
     ), diagnostic
 
 
-def plan(program: AnimationProgram) -> PptxAnimationPlan:
+def plan(
+    program: AnimationProgram, *, location: SlideLocation | None = None
+) -> PptxAnimationPlan:
     builds = []
     diagnostics = []
-    for build in program.builds:
-        trigger, trigger_delay = _trigger(build.trigger)
-        behaviors = []
-        for effect in build.effects:
-            behavior, diagnostic = _lower_effect(effect)
-            behaviors.append(behavior)
-            if diagnostic is not None:
-                diagnostics.append(diagnostic)
-        builds.append(PptxBuild(trigger, trigger_delay, tuple(behaviors)))
+    for step, build in enumerate(program.builds, start=1):
+        with location.context(step) if location else nullcontext():
+            trigger, trigger_delay = _trigger(build.trigger)
+            behaviors = []
+            for effect in build.effects:
+                behavior, diagnostic = _lower_effect(effect)
+                behaviors.append(behavior)
+                if diagnostic is not None:
+                    diagnostics.append(diagnostic)
+            builds.append(PptxBuild(trigger, trigger_delay, tuple(behaviors)))
     return PptxAnimationPlan(tuple(builds), tuple(diagnostics))
 
 
-def plan_slide(slide: CompiledSlide) -> PptxAnimationPlan:
-    return plan(slide.animation)
+def plan_slide(
+    slide: CompiledSlide, *, location: SlideLocation | None = None
+) -> PptxAnimationPlan:
+    return plan(slide.animation, location=location)

@@ -22,6 +22,9 @@ class Slide(SemanticView):
         """Describe this slide's authored presentation states and triggers."""
         return SlideTimeline.static()
 
+    def _diagnostic_label(self) -> str | None:
+        return type(self).__name__
+
 
 @dataclass(frozen=True)
 class _ViewSlide(Slide):
@@ -29,3 +32,6 @@ class _ViewSlide(Slide):
 
     def body(self, context: Context) -> View:
         return self._view
+
+    def _diagnostic_label(self) -> str | None:
+        return None

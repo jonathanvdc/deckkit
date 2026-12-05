@@ -10,6 +10,7 @@ from os import PathLike
 from typing import Any
 from uuid import uuid4
 
+from .._diagnostics import SlideLocation
 from ..animation import (
     AnimationProgram,
     BuildProgram,
@@ -632,18 +633,31 @@ def render(
         raise ValueError("At least one slide is required")
     first = deck.slides[0].initial.drawable
     prs = _new_presentation(first.bounds.width.points, first.bounds.height.points)
-    for slide_number, compiled_slide in enumerate(deck.slides, start=1):
-        layout = compiled_slide.initial.drawable
-        if (layout.bounds.width, layout.bounds.height) != (
-            first.bounds.width,
-            first.bounds.height,
-        ):
-            raise ValueError("PPTX slides must share a canvas size")
-        lowered = lower_native_tables(compiled_slide)
-        _render_slide(prs, prepare_shadows(lowered, shadow_fallback), slide_number)
-    scenes = (state.drawable for slide in deck.slides for state in slide.states)
-    fonts = collect_embedded_fonts(scenes, embedded_fonts, include_custom=embed_fonts)
-    embed_font_parts(prs, fonts)
+    locations = [
+        SlideLocation(number, slide.label)
+        for number, slide in enumerate(deck.slides, start=1)
+    ]
+    for location, compiled_slide in zip(locations, deck.slides):
+        with location.context():
+            layout = compiled_slide.initial.drawable
+            if (layout.bounds.width, layout.bounds.height) != (
+                first.bounds.width,
+                first.bounds.height,
+            ):
+                raise ValueError("PPTX slides must share a canvas size")
+            lowered = lower_native_tables(compiled_slide, location)
+            _render_slide(
+                prs, prepare_shadows(lowered, shadow_fallback, location), location
+            )
+    scenes = (
+        (location, step, state.drawable)
+        for location, slide in zip(locations, deck.slides)
+        for step, state in enumerate(slide.states)
+    )
+    fonts, uses = collect_embedded_fonts(
+        scenes, embedded_fonts, include_custom=embed_fonts
+    )
+    embed_font_parts(prs, fonts, uses)
     prs.save(str(path))
 
 
@@ -806,8 +820,9 @@ def _append_timing(
     compiled_slide: CompiledSlide,
     shape_ids: dict[tuple[str, int], tuple[int, ...]],
     shape_origins: dict[tuple[str, int], Bounds],
+    location: SlideLocation,
 ) -> None:
-    plan = plan_slide(compiled_slide)
+    plan = plan_slide(compiled_slide, location=location)
     slide_bounds = compiled_slide.initial.drawable.bounds
     timing = _element("p:timing")
     timing_list = _element("p:tnLst")
@@ -905,18 +920,21 @@ def _append_timing(
                     current = build_index
                     active_version[effect.identity] = current
                 targets.append((behavior.kind, current))
-            for target_kind, target_version, shape_id in (
-                (kind, version, shape_id)
-                for kind, version in targets
-                for shape_id in shape_ids[(effect.identity, version)]
-            ):
+            with location.context(build_index):
+                target_shapes = [
+                    (kind, version, shape_id)
+                    for kind, version in targets
+                    for shape_id in shape_ids[(effect.identity, version)]
+                ]
+            for target_kind, target_version, shape_id in target_shapes:
                 group_id = effect_counts.get(shape_id, 0)
                 effect_counts[shape_id] = group_id + 1
                 motion_path = None
                 if target_kind is PptxBehaviorKind.MOTION:
                     assert behavior.before is not None and behavior.after is not None
                     # PowerPoint anchors every path to the emitted shape's layout position.
-                    origin = shape_origins[(effect.identity, target_version)]
+                    with location.context(build_index):
+                        origin = shape_origins[(effect.identity, target_version)]
                     width, height = (
                         slide_bounds.width.points,
                         slide_bounds.height.points,
@@ -1059,7 +1077,9 @@ def _add_group_visibility(
         )
 
 
-def _render_slide(prs: Any, compiled_slide: CompiledSlide, slide_number: int) -> None:
+def _render_slide(
+    prs: Any, compiled_slide: CompiledSlide, location: SlideLocation
+) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     shadow_groups = {
         node.identity
@@ -1130,16 +1150,17 @@ def _render_slide(prs: Any, compiled_slide: CompiledSlide, slide_number: int) ->
         return groups[parent].shapes
 
     def add_shape(node: Drawable, build_index: int, *, name: str | None = None) -> None:
-        state = states[build_index]
-        item = state[node.identity]
-        tree = shape_tree(item.parent, build_index)
-        shapes = _add_shapes(tree, node, slide_number, name=name)
-        shape_ids[(node.identity, build_index)] = tuple(
-            shape.shape_id for shape in shapes
-        )
-        shape_origins[(node.identity, build_index)] = node.bounds
-        if build_index:
-            position(tree, shapes, item, state)
+        with location.context(build_index):
+            state = states[build_index]
+            item = state[node.identity]
+            tree = shape_tree(item.parent, build_index)
+            shapes = _add_shapes(tree, node, location.number, name=name)
+            shape_ids[(node.identity, build_index)] = tuple(
+                shape.shape_id for shape in shapes
+            )
+            shape_origins[(node.identity, build_index)] = node.bounds
+            if build_index:
+                position(tree, shapes, item, state)
 
     for item in states[0].values():
         if not isinstance(item.node, DrawableGroup):
@@ -1172,7 +1193,7 @@ def _render_slide(prs: Any, compiled_slide: CompiledSlide, slide_number: int) ->
             )
         builds.append(replace(build, effects=tuple(effects.values())))
     compiled_slide = replace(compiled_slide, animation=AnimationProgram(tuple(builds)))
-    lowered = plan_slide(compiled_slide)
+    lowered = plan_slide(compiled_slide, location=location)
     for build_index, (build, planned) in enumerate(
         zip(compiled_slide.animation.builds, lowered.builds), start=1
     ):
@@ -1201,4 +1222,4 @@ def _render_slide(prs: Any, compiled_slide: CompiledSlide, slide_number: int) ->
 
     _add_group_visibility(builds, states, groups, shape_ids)
     compiled_slide = replace(compiled_slide, animation=AnimationProgram(tuple(builds)))
-    _append_timing(slide, compiled_slide, shape_ids, shape_origins)
+    _append_timing(slide, compiled_slide, shape_ids, shape_origins, location)
