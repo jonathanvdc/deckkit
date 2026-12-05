@@ -41,6 +41,7 @@ from deckkit.views import (
     CodeSpan,
     CompositeView,
     Context,
+    EdgeInsets,
     HStack,
     LayoutView,
     PygmentsHighlighter,
@@ -58,6 +59,8 @@ from deckkit.views.semantic import (
     Pill,
     Pipeline,
     PipelineStage,
+    Step,
+    StepList,
 )
 
 
@@ -147,6 +150,42 @@ def check_api(compiler: Compiler) -> None:
     assert_type(style.background, Color)
     assert_type(card.style(style), Card)
     assert_type(card.style(padding=pt(8)), Card)
+
+    def surface(appearance: Card.SurfaceStyle) -> Rectangle:
+        return Rectangle(fill=appearance.background)
+
+    def invalid_surface(appearance: Card.SurfaceStyle) -> str:
+        return "invalid"
+
+    assert_type(
+        card.style(
+            padding=EdgeInsets(leading=pt(8)),
+            surface=surface,
+        ),
+        Card,
+    )
+    card.style(padding=8)  # type: ignore[call-overload]
+    card.style(surface=invalid_surface)  # type: ignore[arg-type]
+    card.style(surafce=None)  # type: ignore[call-overload]
+
+    steps = StepList(Step("Draft"))
+
+    def marker(number: int) -> Text:
+        return Text(str(number))
+
+    def row(content: View) -> Card:
+        return Card(content)
+
+    def invalid_marker(number: int) -> int:
+        return number
+
+    assert_type(steps.style(compiler.environment[StepList.style_token]), StepList)
+    assert_type(steps.style(marker=marker, row=row), StepList)
+    assert_type(steps.style(row=None), StepList)
+    steps.style(marker=invalid_marker)  # type: ignore[arg-type]
+    steps.style(row=Text("invalid"))  # type: ignore[call-overload]
+    steps.style(marker_gap=8)  # type: ignore[call-overload]
+
     assert_type(Text("Concrete").font(compiler.environment[TitleTextStyle]), Text)
     assert_type(compiler.environment[TitleTextStyle], Typography)
     assert_type(

@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import overload
+
+from typing_extensions import Self
 
 from ...canvas import Stroke
 from ...context import Context
@@ -69,6 +72,28 @@ class Card(StyledSemanticView["Card.Style"]):
     )
 
     content: View
+
+    # The base method accepts fields from any style dataclass.
+    @overload  # type: ignore[override]
+    def style(self, style: Card.Style, /) -> Self: ...
+
+    @overload
+    def style(
+        self,
+        *,
+        background: Color = ...,
+        foreground: Color = ...,
+        padding: Length | EdgeInsets = ...,
+        corner_radius: Length = ...,
+        alignment: RelativePoint = ...,
+        stroke: Stroke | None = ...,
+        shadow: ShadowStyle | None = ...,
+        surface: Callable[[Card.SurfaceStyle], View] | None = ...,
+    ) -> Self: ...
+
+    def style(self, *styles: Card.Style, **changes: object) -> Self:
+        """Replace the whole style or override specific card fields."""
+        return super().style(*styles, **changes)
 
     def __post_init__(self) -> None:
         if not isinstance(self.content, View):

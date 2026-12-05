@@ -15,7 +15,6 @@ from ..composite_view import CompositeView
 from ..view import View
 
 StyleT = TypeVar("StyleT")
-_MISSING_STYLE = object()
 
 
 @dataclass(frozen=True)
@@ -55,21 +54,14 @@ class StyledSemanticView(SemanticView, Generic[StyleT]):
     @overload
     def style(self, **changes: object) -> Self: ...
 
-    def style(  # type: ignore[misc]  # mypy cannot model positional-only-or-kwargs
-        self,
-        replacement: object = _MISSING_STYLE,
-        /,
-        **changes: object,
-    ) -> Self:
+    def style(self, *styles: StyleT, **changes: object) -> Self:
         """Replace the complete style or derive selected dataclass fields."""
-        if replacement is not _MISSING_STYLE:
-            if changes:
+        if styles:
+            if len(styles) != 1 or changes:
                 raise TypeError(
                     "style accepts either a complete style or keyword fields"
                 )
-            return self.with_token(
-                self.style_token, self.style_token.set(cast(StyleT, replacement))
-            )
+            return self.with_token(self.style_token, self.style_token.set(styles[0]))
         return self.with_token(
             self.style_token,
             _StyleFields(self.style_token, tuple(sorted(changes.items()))),

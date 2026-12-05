@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Union
+from typing import overload
+
+from typing_extensions import Self
 
 from ...context import Context
 from ...geometry import RelativePoint
 from ...identity import ViewIdentity
-from ...layout import Layout, _SharedWidthLayout
+from ...layout import Layout, _SharedWidthGroup, _SharedWidthLayout
 from ...theme import AccentColor, SpacingUnit
 from ...tokens import DesignToken, TokenResolver
 from ...units import Length, pt, require_length
@@ -29,19 +31,19 @@ def _number_marker(number: int) -> View:
 @dataclass(frozen=True)
 class _StepPosition:
     number: int
-    column: object
+    column: _SharedWidthGroup
 
 
-_POSITION = DesignToken[Union[_StepPosition, None]](
+_POSITION: DesignToken[_StepPosition | None] = DesignToken(
     "internal.step-position", lambda values: None
 )
 
 
 @dataclass(frozen=True, init=False)
 class _MarkerColumn(LayoutView):
-    column: object
+    column: _SharedWidthGroup
 
-    def __init__(self, marker: View, column: object) -> None:
+    def __init__(self, marker: View, column: _SharedWidthGroup) -> None:
         object.__setattr__(self, "column", column)
         super().__init__(marker)
 
@@ -118,6 +120,24 @@ class StepList(StyledSemanticView["StepList.Style"]):
 
     steps: tuple[Step, ...]
 
+    # The base method accepts fields from any style dataclass.
+    @overload  # type: ignore[override]
+    def style(self, style: StepList.Style, /) -> Self: ...
+
+    @overload
+    def style(
+        self,
+        *,
+        spacing: Length = ...,
+        marker_gap: Length = ...,
+        marker: Callable[[int], View] = ...,
+        row: Callable[[View], View] | None = ...,
+    ) -> Self: ...
+
+    def style(self, *styles: StepList.Style, **changes: object) -> Self:
+        """Replace the whole style or override specific list fields."""
+        return super().style(*styles, **changes)
+
     def __init__(self, *steps: Step) -> None:
         if not all(isinstance(step, Step) for step in steps):
             raise TypeError("StepList children must be Step instances")
@@ -125,7 +145,7 @@ class StepList(StyledSemanticView["StepList.Style"]):
 
     def body(self, context: Context) -> View:
         style = context.environment[self.style_token]
-        column = object()
+        column = _SharedWidthGroup()
         return VStack(
             *(
                 step.with_token(_POSITION, _POSITION.set(_StepPosition(number, column)))

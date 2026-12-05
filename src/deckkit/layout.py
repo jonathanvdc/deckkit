@@ -85,13 +85,19 @@ class ProposedSize:
                     raise ValueError("Proposed dimensions must be nonnegative")
 
 
+class _SharedWidthGroup:
+    """An identity shared by the layout nodes that use one width."""
+
+    __slots__ = ()
+
+
 @dataclass(frozen=True)
 class LayoutContext:
     """Services available while views respond to layout proposals."""
 
     measurer: TextMeasurer
     font_resolver: FontResolver
-    _shared_width: Callable[[object], Length] | None = field(
+    _shared_width: Callable[[_SharedWidthGroup], Length] | None = field(
         default=None, repr=False, compare=False
     )
 
@@ -215,7 +221,7 @@ def checked(plan: LayoutPlan, identity: str | None) -> LayoutPlan:
 class _SharedWidthLayout:
     """Center one child within the widest ideal width in its group."""
 
-    group: object
+    group: _SharedWidthGroup
 
     def measure(
         self,
@@ -237,7 +243,7 @@ class _Child:
         self,
         node: ExpandedView,
         context: LayoutContext,
-        shared_widths: dict[object, list[_Child]],
+        shared_widths: dict[_SharedWidthGroup, list[_Child]],
     ) -> None:
         self.node = node
         self.context = context
@@ -352,10 +358,10 @@ class LayoutEngine:
         self.context = context
 
     def measure(self, node: ExpandedView, proposal: ProposedSize) -> Drawable:
-        shared_widths: dict[object, list[_Child]] = {}
+        shared_widths: dict[_SharedWidthGroup, list[_Child]] = {}
 
         @cache
-        def shared_width(group: object) -> Length:
+        def shared_width(group: _SharedWidthGroup) -> Length:
             return max(
                 child.measure(ProposedSize()).width for child in shared_widths[group]
             )
