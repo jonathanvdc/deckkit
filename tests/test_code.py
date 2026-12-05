@@ -91,6 +91,34 @@ def test_code_block_fills_card_without_knowing_its_inner_width(compiler):
     assert content_frame.bounds.x == rectangle.bounds.x + pt(20)
 
 
+def test_code_marks_fill_card_with_asymmetric_padding(compiler):
+    from dataclasses import replace
+
+    from deckkit.drawables import DrawableRectangle, DrawableText
+    from deckkit.views import EdgeInsets
+    from deckkit.views.semantic import Card
+
+    token = Card.style_token
+    view = (
+        CodeBlock(Code(CodeLine("value", mark="highlight")))
+        .with_token(
+            token,
+            token.derive(
+                lambda style: replace(
+                    style, padding=EdgeInsets(leading=pt(30), trailing=pt(10))
+                )
+            ),
+        )
+        .frame(width=pt(300))
+    )
+    nodes = tuple(compiler.compile_view(view).drawable.walk())
+    surface, mark = (node for node in nodes if isinstance(node, DrawableRectangle))
+    label = next(node for node in nodes if isinstance(node, DrawableText))
+    assert label.bounds.x == pt(30)
+    assert mark.bounds.x == surface.bounds.x
+    assert mark.bounds.width == surface.bounds.width
+
+
 def test_code_marks_use_measured_runs_and_fill_the_card(compiler, tmp_path):
     from pptx import Presentation
     from pptx.enum.text import MSO_ANCHOR
