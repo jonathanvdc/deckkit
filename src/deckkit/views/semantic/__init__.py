@@ -5,13 +5,13 @@ from .bullet_graph import BulletBand, BulletGraph
 from .card import Card
 from .code_block import CodeBlock
 from .estimate_interval import EstimateInterval
+from .item_list import ItemList, ListItem
 from .metric import Metric
 from .pill import Pill
 from .pipeline import Pipeline
 from .pipeline_stage import PipelineStage
 from .semantic_view import SemanticView, StyledSemanticView
 from .sparkline import Sparkline
-from .step_list import Step, StepList
 from .table import CellStyle, ColumnWidth, RowStyle, Table, TableColumn
 from .terminal import Terminal, TerminalCommand, TerminalOutput
 from .timeline import Timeline, TimelineEvent
@@ -25,6 +25,8 @@ __all__ = [
     "CodeBlock",
     "ColumnWidth",
     "EstimateInterval",
+    "ItemList",
+    "ListItem",
     "Metric",
     "Pill",
     "Pipeline",
@@ -32,8 +34,6 @@ __all__ = [
     "RowStyle",
     "SemanticView",
     "Sparkline",
-    "Step",
-    "StepList",
     "StyledSemanticView",
     "Table",
     "TableColumn",

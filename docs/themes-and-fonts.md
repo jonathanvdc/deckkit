@@ -47,7 +47,7 @@ subtree. A card's optional `surface` factory receives a `Card.SurfaceStyle`
 with the background color, corner radius, stroke, and shadow. The factory
 returns a view that draws behind the padded content using its measured size.
 The factory decides how to draw the outline and shadow. See the
-[striped card recipe](authoring.md#present-an-ordered-procedure) for an example.
+[striped card recipe](authoring.md#present-a-list-of-items) for an example.
 
 If you need to change the component's structure, register a method
 with `@semantic_renderer(ComponentType)` on a theme subclass and compose the

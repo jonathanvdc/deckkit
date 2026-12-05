@@ -59,13 +59,13 @@ from deckkit.views.semantic import (
     CellStyle,
     CodeBlock,
     EstimateInterval,
+    ItemList,
+    ListItem,
     Metric,
     Pill,
     Pipeline,
     PipelineStage,
     Sparkline,
-    Step,
-    StepList,
     Table,
     TableColumn,
 )
@@ -175,23 +175,26 @@ def check_api(compiler: Compiler) -> None:
     card.style(surface=invalid_surface)  # type: ignore[arg-type]
     card.style(surafce=None)  # type: ignore[call-overload]
 
-    steps = StepList(Step("Draft"))
+    items = ItemList(
+        "Draft", Text("Edit"), ListItem("Publish").key("publish"), ordered=True
+    )
 
-    def marker(number: int) -> Text:
-        return Text(str(number))
+    def marker(ordinal: int | None) -> Text:
+        return Text(str(ordinal) if ordinal is not None else "*")
 
     def row(content: View) -> Card:
         return Card(content)
 
-    def invalid_marker(number: int) -> int:
-        return number
+    def invalid_marker(ordinal: int) -> Text:
+        return Text(str(ordinal))
 
-    assert_type(steps.style(compiler.environment[StepList.style_token]), StepList)
-    assert_type(steps.style(marker=marker, row=row), StepList)
-    assert_type(steps.style(row=None), StepList)
-    steps.style(marker=invalid_marker)  # type: ignore[arg-type]
-    steps.style(row=Text("invalid"))  # type: ignore[call-overload]
-    steps.style(marker_gap=8)  # type: ignore[call-overload]
+    assert_type(items.items, tuple[ListItem, ...])
+    assert_type(items.style(compiler.environment[ItemList.style_token]), ItemList)
+    assert_type(items.style(marker=marker, row=row), ItemList)
+    assert_type(items.style(row=None), ItemList)
+    items.style(marker=invalid_marker)  # type: ignore[arg-type]
+    items.style(row=Text("invalid"))  # type: ignore[call-overload]
+    items.style(marker_gap=8)  # type: ignore[call-overload]
 
     @dataclass(frozen=True)
     class Timing:

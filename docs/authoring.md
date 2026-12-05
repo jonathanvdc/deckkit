@@ -115,36 +115,53 @@ more than one color. Use `.opacity(0.5)` to make a view translucent without
 changing its layout. Nested opacity values multiply and apply to individual
 paint operations, so overlapping shapes remain visible through one another.
 
-## Present an ordered procedure
+## Present a list of items
 
-Use `StepList` to number steps in the order you supply them. Each `Step`
-accepts a string or a view. Rows take the width offered by the parent and
-grow with their content. Use `.frame(width=...)` to give the list a specific
-width and wrap longer labels to fit. When the parent leaves the width
-unspecified, rows use their natural widths.
+Use `ItemList` to present related points or a sequence. It accepts strings
+and views, keeps them in the order you supply them, and uses bullets by
+default. Pass `ordered=True` when the sequence matters and you want numbered
+markers. Both marker styles inherit the text color. Clarity leaves 10 pt
+after the marker column and 12 pt between rows.
 
-The marker factory receives the one-based number and returns a view.
-DeckKit sizes a shared marker column to the widest marker so the content
-starts in the same place for every step. The row factory receives the
-assembled marker and content, so it can add padding and decorate the whole
-row. Here the row factory wraps that content in a `Card` and supplies a
-surface that draws a stripe along the card's rounded leading edge.
+```python
+from deckkit.views.semantic import ItemList
+
+requirements = ItemList(
+    "Support Python 3.9 and later.",
+    "Keep PowerPoint export optional.",
+)
+```
+
+Rows take the width offered by the parent and grow with their content. Use
+`.frame(width=...)` to wrap longer labels to a specific width. With no width
+proposal, rows use their natural widths. DeckKit sizes the shared marker
+column to the widest marker and aligns markers with the first line of text,
+so wrapped lines start at the same inset as the first line.
+
+A custom `marker` factory receives the one-based ordinal for numbered lists
+or `None` for bullet lists. A `row` factory receives the assembled marker and
+content. This example wraps the assembly in a `Card` with a stripe along its
+leading edge.
 The [banded surface example](../examples/card_surfaces.py) supports bands on
 any `Edge` and draws overlapping bands in the order supplied.
 
 ```python
+from __future__ import annotations
+
 from deckkit.canvas import Stroke
 from deckkit.themes import AccentColor, CaptionTextStyle, MutedColor, OnAccentColor
 from deckkit.units import pt
 from deckkit.views import Edge, EdgeInsets, EdgeSet, Ellipse, Text, View
-from deckkit.views.semantic import Card, Step, StepList
+from deckkit.views.semantic import Card, ItemList, ListItem
 
 from examples.card_surfaces import BandedSurface, EdgeBand
 
 
-def number_badge(number: int) -> View:
+def list_marker(ordinal: int | None) -> View:
+    if ordinal is None:
+        return Ellipse(fill=AccentColor).frame(width=pt(5), height=pt(5))
     return (
-        Text(str(number), flow="verbatim")
+        Text(str(ordinal), flow="verbatim")
         .font(CaptionTextStyle)
         .foreground_style(OnAccentColor)
         .padding(pt(4), edges=EdgeSet.horizontal)
@@ -172,24 +189,25 @@ def striped_row(content: View) -> View:
     )
 
 
-procedure = StepList(
-    Step("Read through your old agent chats"),
-    Step("Find the places where you corrected the agent"),
-    Step(Text("Turn recurring corrections into rules or skills")),
-).style(marker=number_badge, row=striped_row, spacing=pt(8), marker_gap=pt(12))
+procedure = ItemList(
+    "Read through your old agent chats",
+    "Find the places where you corrected the agent",
+    ListItem(Text("Turn recurring corrections into rules or skills")).key("rules"),
+    ordered=True,
+).style(marker=list_marker, row=striped_row, spacing=pt(8), marker_gap=pt(12))
 ```
 
 The surface receives the measured size of the row, including its padding.
 The 16 pt leading inset leaves 12 pt of space between the 4 pt band and the
 content, and the stripe grows as the label wraps.
 
-Set `StepList.style_token` in a theme to share the factories and spacing
+Set `ItemList.style_token` in a theme to share the factories and spacing
 across a deck. A list's `.style(...)` can override individual fields.
-Wrap the assembled row once and use consistent leading padding across rows
-to keep their content aligned. Give each step a distinct `.key(...)` when
-steps move across builds so each row keeps its identity as its number changes.
+Use consistent leading padding across rows to keep their content aligned.
+Wrap content in `ListItem` and give it a distinct `.key(...)` when you want
+the whole row to keep its identity as it moves across builds.
 For a different arrangement, register a
-[semantic renderer](themes-and-fonts.md#customize-clarity) for `StepList`.
+[semantic renderer](themes-and-fonts.md#customize-clarity) for `ItemList`.
 
 ## Present exact values in a table
 
