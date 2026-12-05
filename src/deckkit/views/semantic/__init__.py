@@ -8,6 +8,7 @@ from .pill import Pill
 from .pipeline import Pipeline
 from .pipeline_stage import PipelineStage
 from .semantic_view import SemanticView, StyledSemanticView
+from .step_list import Step, StepList
 from .terminal import Terminal, TerminalCommand, TerminalOutput
 from .timeline import Timeline, TimelineEvent
 
@@ -20,6 +21,8 @@ __all__ = [
     "Pipeline",
     "PipelineStage",
     "SemanticView",
+    "Step",
+    "StepList",
     "StyledSemanticView",
     "Terminal",
     "TerminalCommand",

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from functools import cache
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
 
@@ -90,6 +91,9 @@ class LayoutContext:
 
     measurer: TextMeasurer
     font_resolver: FontResolver
+    _shared_width: Callable[[object], Length] | None = field(
+        default=None, repr=False, compare=False
+    )
 
 
 class LayoutOverflow(ValueError):
@@ -207,8 +211,34 @@ def checked(plan: LayoutPlan, identity: str | None) -> LayoutPlan:
     return plan
 
 
+@dataclass(frozen=True)
+class _SharedWidthLayout:
+    """Center one child within the widest ideal width in its group."""
+
+    group: object
+
+    def measure(
+        self,
+        proposal: ProposedSize,
+        children: Sequence[LayoutChild],
+        context: LayoutContext,
+    ) -> LayoutPlan:
+        (child,) = children
+        plan = child.measure(ProposedSize())
+        assert context._shared_width is not None
+        width = context._shared_width(self.group)
+        return LayoutPlan(
+            width, plan.height, (Placement(child, plan, (width - plan.width) / 2),)
+        )
+
+
 class _Child:
-    def __init__(self, node: ExpandedView, context: LayoutContext) -> None:
+    def __init__(
+        self,
+        node: ExpandedView,
+        context: LayoutContext,
+        shared_widths: dict[object, list[_Child]],
+    ) -> None:
         self.node = node
         self.context = context
         self.identity = node.identity
@@ -216,7 +246,12 @@ class _Child:
         self.flex = node.metadata.flex
         self.flex_minimum = node.metadata.flex_minimum
         self.stretches_cross_axis = node.metadata.stretches_cross_axis
-        self.children = tuple(_Child(child, context) for child in node.children)
+        self.children = tuple(
+            _Child(child, context, shared_widths) for child in node.children
+        )
+        if isinstance(node.layout, _SharedWidthLayout):
+            (child,) = self.children
+            shared_widths.setdefault(node.layout.group, []).append(child)
         self._cache: dict[ProposedSize, LayoutPlan] = {}
 
     def measure(self, proposal: ProposedSize) -> LayoutPlan:
@@ -317,8 +352,21 @@ class LayoutEngine:
         self.context = context
 
     def measure(self, node: ExpandedView, proposal: ProposedSize) -> Drawable:
-        child = _Child(node, self.context)
-        return child.place(child.measure(proposal))
+        shared_widths: dict[object, list[_Child]] = {}
+
+        @cache
+        def shared_width(group: object) -> Length:
+            return max(
+                child.measure(ProposedSize()).width for child in shared_widths[group]
+            )
+
+        context = replace(self.context, _shared_width=shared_width)
+        child = _Child(node, context, shared_widths)
+        try:
+            return child.place(child.measure(proposal))
+        finally:
+            shared_widths.clear()
+            shared_width.cache_clear()
 
     def layout_view(
         self, node: ExpandedView, width: Length = pt(960), height: Length = pt(540)

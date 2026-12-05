@@ -43,7 +43,13 @@ notice = (
 Use `.style(...)` to change the nested style of a single semantic component.
 For example, a `Card` can take a different padding or an outline `Stroke`.
 Use a component's `style_token` for the same adjustment across a theme or
-subtree. If you need to change the component's structure, register a method
+subtree. A card's optional `surface` factory receives a `Card.SurfaceStyle`
+with the background color, corner radius, stroke, and shadow. The factory
+returns a view that draws behind the padded content using its measured size.
+The factory decides how to draw the outline and shadow. See the
+[striped card recipe](authoring.md#present-an-ordered-procedure) for an example.
+
+If you need to change the component's structure, register a method
 with `@semantic_renderer(ComponentType)` on a theme subclass and compose the
 views supplied in the component's slots. The
 [editorial theme](../examples/themes.py) shows how to replace a recipe.

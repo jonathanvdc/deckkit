@@ -8,6 +8,8 @@ from .views.semantic import (
     Pipeline,
     PipelineStage,
     SemanticView,
+    Step,
+    StepList,
     Timeline,
     TimelineEvent,
 )
@@ -20,6 +22,8 @@ __all__ = [
     "Pipeline",
     "PipelineStage",
     "SemanticView",
+    "Step",
+    "StepList",
     "Timeline",
     "TimelineEvent",
 ]

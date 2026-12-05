@@ -115,6 +115,82 @@ more than one color. Use `.opacity(0.5)` to make a view translucent without
 changing its layout. Nested opacity values multiply and apply to individual
 paint operations, so overlapping shapes remain visible through one another.
 
+## Present an ordered procedure
+
+Use `StepList` to number steps in the order you supply them. Each `Step`
+accepts a string or a view. Rows take the width offered by the parent and
+grow with their content. Use `.frame(width=...)` to give the list a specific
+width and wrap longer labels to fit. When the parent leaves the width
+unspecified, rows use their natural widths.
+
+The marker factory receives the one-based number and returns a view.
+DeckKit sizes a shared marker column to the widest marker so the content
+starts in the same place for every step. The row factory receives the
+assembled marker and content, so it can add padding and decorate the whole
+row. Here the row factory wraps that content in a `Card` and supplies a
+surface that draws a stripe along the card's rounded leading edge.
+The [banded surface example](../examples/card_surfaces.py) supports bands on
+any `Edge` and draws overlapping bands in the order supplied.
+
+```python
+from deckkit.canvas import Stroke
+from deckkit.themes import AccentColor, CaptionTextStyle, MutedColor, OnAccentColor
+from deckkit.units import pt
+from deckkit.views import Edge, EdgeInsets, EdgeSet, Ellipse, Text, View
+from deckkit.views.semantic import Card, Step, StepList
+
+from examples.card_surfaces import BandedSurface, EdgeBand
+
+
+def number_badge(number: int) -> View:
+    return (
+        Text(str(number), flow="verbatim")
+        .font(CaptionTextStyle)
+        .foreground_style(OnAccentColor)
+        .padding(pt(4), edges=EdgeSet.horizontal)
+        .frame(min_width=pt(28), min_height=pt(28))
+        .background(Ellipse(fill=AccentColor))
+    )
+
+
+def striped_surface(style: Card.SurfaceStyle) -> View:
+    return BandedSurface(
+        fill=style.background,
+        corner_radius=style.corner_radius,
+        stroke=style.stroke,
+        shadow_style=style.shadow,
+        bands=(EdgeBand(Edge.leading, color=AccentColor, width=pt(4)),),
+    )
+
+
+def striped_row(content: View) -> View:
+    return Card(content).style(
+        surface=striped_surface,
+        corner_radius=pt(6),
+        padding=EdgeInsets(top=pt(12), leading=pt(16), bottom=pt(12), trailing=pt(12)),
+        stroke=Stroke(MutedColor, pt(0.75), opacity=0.35),
+    )
+
+
+procedure = StepList(
+    Step("Read through your old agent chats"),
+    Step("Find the places where you corrected the agent"),
+    Step(Text("Turn recurring corrections into rules or skills")),
+).style(marker=number_badge, row=striped_row, spacing=pt(8), marker_gap=pt(12))
+```
+
+The surface receives the measured size of the row, including its padding.
+The 16 pt leading inset leaves 12 pt of space between the 4 pt band and the
+content, and the stripe grows as the label wraps.
+
+Set `StepList.style_token` in a theme to share the factories and spacing
+across a deck. A list's `.style(...)` can override individual fields.
+Wrap the assembled row once and use consistent leading padding across rows
+to keep their content aligned. Give each step a distinct `.key(...)` when
+steps move across builds so each row keeps its identity as its number changes.
+For a different arrangement, register a
+[semantic renderer](themes-and-fonts.md#customize-clarity) for `StepList`.
+
 ## Add shadows and preserve groups
 
 Attach `.shadow()` to the view that should cast the shadow. In this example
