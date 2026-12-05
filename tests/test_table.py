@@ -65,7 +65,7 @@ def test_table_measures_shared_columns_and_paints_row_and_cell_styles(
                 separator=Stroke(ACCENT),
             ),
             TableColumn(
-                VStack(Text("Recent", flow="verbatim"), spacing=pt(0)),
+                VStack(Text("Trend", flow="verbatim"), spacing=pt(0)),
                 lambda row: row.history,
                 cell=lambda values: (
                     Rectangle(fill=ACCENT)
@@ -178,7 +178,7 @@ def test_fixed_and_ideal_column_widths_support_proposal_dependent_cells(compiler
         columns=(
             TableColumn("Fixed", lambda row: row, cell=cell, width=pt(80)),
             TableColumn(
-                "Preferred",
+                "Ideal",
                 lambda row: row,
                 cell=cell,
                 width=ColumnWidth(minimum=pt(83), ideal=pt(110)),
