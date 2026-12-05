@@ -101,6 +101,7 @@ and font options.
 Follow the guide that matches what you want to add to your deck.
 
 - [Authoring slides](docs/authoring.md) covers reusable views, layout, and text.
+- [Number and reference content](docs/variables.md) covers sections, figures, counters, and citations.
 - [Charts and diagrams](docs/charts-and-diagrams.md) covers data marks, custom drawing, and annotations.
 - [Themes and fonts](docs/themes-and-fonts.md) covers styling, font resolution, and embedding.
 - [Builds and export](docs/builds-and-export.md) covers slide states, PowerPoint timing, and SVG previews.

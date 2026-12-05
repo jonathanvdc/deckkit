@@ -35,11 +35,15 @@ class SemanticView(CompositeView, ABC):
     otherwise that body is used.
     """
 
-    def _resolve_body(self, context: Context) -> View:
+    def _resolve_body(
+        self, context: Context, *, on_theme_override: Callable[[], None] | None = None
+    ) -> View:
         """Resolve a theme recipe, falling back to the authored body."""
         recipe = context.environment.theme.render_semantic(self, context)
         if recipe is None:
-            recipe = self.body(context)
+            return self.body(context)
+        if on_theme_override is not None:
+            on_theme_override()
         return recipe
 
 

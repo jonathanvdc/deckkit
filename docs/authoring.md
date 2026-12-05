@@ -11,7 +11,7 @@ Use `TitleAndContentSlide` when you want a themed title and margins. Supply a
 `title` property and a `content(context)` method that each return a view. Use
 `Slide.body(context)` for a custom slide layout, or `CompositeView.body(context)`
 to package a reusable part of a slide. The context gives your composition
-access to slide state, theme values, and the current slide number.
+access to slide state and theme values.
 
 Stacks and primitives live in `deckkit.views`. Components such as `Card`,
 `Pill`, `Metric`, `BeforeAfter`, and `Pipeline` live in
@@ -36,6 +36,14 @@ footer. It measures using the one-based logical slide number and exports as
 a live number field in PowerPoint. All build states of a logical slide share
 that number. If you [expand builds into static slides](builds-and-export.md#export-powerpoint),
 each resulting PowerPoint slide receives its own number.
+
+Insert `SectionSlide(Text("Performance"), subtitle=Text("What we measured"))`
+from `deckkit.views.slides` to start a section. The default theme displays
+the section number above the title. Set `.style(show_number=False)` to
+hide that label while still starting the section. Use `SectionNumber()`
+from `deckkit.views` to show the active section on subsequent slides. It
+displays nothing before the first opener. See [Number and reference content](variables.md)
+for figures, build-by-build counters, and citations.
 
 ## Size and arrange content
 

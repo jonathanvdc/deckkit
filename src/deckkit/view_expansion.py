@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import fields, is_dataclass, replace
 from math import prod
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .effects import resolve_shadow
 from .expanded_views import (
@@ -24,14 +24,41 @@ from .views import (
     PrimitiveView,
     View,
 )
+from .views.semantic.semantic_view import SemanticView
+
+if TYPE_CHECKING:
+    from .variables import Occurrence
 
 
 def expand_view(
     view: View,
     context: Context,
+    *,
+    occurrences: list[Occurrence[Any]] | None = None,
+    root: ViewIdentity | None = None,
 ) -> ExpandedView:
     """Expand composite bodies, select theme styles and attach layout policies."""
     keys: dict[ScopedKey, ViewIdentity] = {}
+
+    def record_occurrences(value: View) -> None:
+        if occurrences is not None:
+            occurrences.extend(
+                modifier[1]
+                for modifier in value._modifiers
+                if modifier[0] == "variable_occurrence"
+            )
+
+    def record_authored_subtree(value: View) -> None:
+        record_occurrences(value)
+        if isinstance(value, LayoutView):
+            for child in value.children:
+                if child is not None:
+                    record_authored_subtree(child)
+        elif isinstance(value, SemanticView) and is_dataclass(value):
+            for item in fields(value):
+                child = getattr(value, item.name)
+                if isinstance(child, View):
+                    record_authored_subtree(child)
 
     def visit(
         value: View,
@@ -43,7 +70,13 @@ def expand_view(
     ) -> ExpandedView:
         if depth > 100:
             raise ValueError("Composite body recursion exceeds 100 levels")
-        mods: dict[str, Any] = dict(value._modifiers)
+        record_occurrences(value)
+        modifiers = tuple(
+            modifier
+            for modifier in value._modifiers
+            if modifier[0] != "variable_occurrence"
+        )
+        mods: dict[str, Any] = dict(modifiers)
         view_type = type(value)
         typename = view_type.__module__ + "." + view_type.__qualname__
         key: str | None = None
@@ -57,7 +90,7 @@ def expand_view(
         else:
             identity = parent.child(slot, view_type)
         environment = context.environment
-        for modifier in value._modifiers:
+        for modifier in modifiers:
             if modifier[0] == "tokens":
                 environment = environment.with_tokens(modifier[1])
         local_context = replace(context, environment=environment)
@@ -68,7 +101,7 @@ def expand_view(
             identity,
             key,
             key_scope,
-            value._modifiers,
+            modifiers,
             animation,
             transition,
             boundary,
@@ -106,12 +139,24 @@ def expand_view(
                     metadata, layout, children, value._expanded_spacing
                 )
         elif isinstance(value, CompositeView):
-            semantic = ()
+            semantic: tuple[tuple[str, Any], ...] = ()
             if is_dataclass(value):
                 semantic = tuple(
                     (f.name, getattr(value, f.name)) for f in fields(value)
                 )
-            body = value._resolve_body(local_context)
+
+            def record_authored_slots() -> None:
+                # Recipes may rearrange or omit directly authored view slots.
+                for _, child in semantic:
+                    if isinstance(child, View):
+                        record_authored_subtree(child)
+
+            if occurrences is not None and isinstance(value, SemanticView):
+                body = value._resolve_body(
+                    local_context, on_theme_override=record_authored_slots
+                )
+            else:
+                body = value._resolve_body(local_context)
             if not isinstance(body, View):
                 raise TypeError(f"{typename}.body() must return a View")
             expanded = ExpandedComponent(
@@ -136,5 +181,5 @@ def expand_view(
             )
         return expanded
 
-    root = ViewIdentity.root("slide")
-    return visit(view, root, 0, context, KeyScope(root))
+    parent = ViewIdentity.root("slide") if root is None else root
+    return visit(view, parent, 0, context, KeyScope(parent))

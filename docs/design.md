@@ -23,6 +23,13 @@ views in place of the component's body. For example, `TitleAndContentSlide`
 composes `SlideMargins` and `TitleAndContent` separately, so a theme can
 replace either recipe independently.
 
+Expansion also records authored variable occurrences and leaves their text
+unresolved. The compiler evaluates the occurrences in slide and build order.
+Once it has current, captured, and final values, it supplies them through a
+scoped environment token and resolves the text before measurement. This lets a
+reference use the correct width even when its target appears on a later slide.
+See [Number and reference content](variables.md) for the authoring API.
+
 [Layout](../src/deckkit/layout.py) proposes sizes, measures the expanded
 tree, and places the measured plans. Geometry stays in physical
 `Length` values through placement. The text measurer uses HarfBuzz for

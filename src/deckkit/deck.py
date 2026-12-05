@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from os import PathLike
-from typing import TYPE_CHECKING, overload
+from typing import TYPE_CHECKING, Any, overload
 
 from .effects import ShadowFallback
 from .theme import Theme
@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from .context import State
     from .fonts import EmbeddedFont, FontResolver
     from .measurement import TextMeasurer
+    from .variables import Variable
 
 
 @dataclass(frozen=True, init=False)
@@ -25,6 +26,7 @@ class Deck(Sequence[Slide]):
     theme: Theme
     width: Length
     height: Length
+    variables: tuple[Variable[Any], ...]
 
     def __init__(
         self,
@@ -33,12 +35,18 @@ class Deck(Sequence[Slide]):
         theme: Theme,
         width: Length = pt(960),
         height: Length = pt(540),
+        variables: Iterable[Variable[Any]] = (),
     ) -> None:
+        from .variables import Variable
+
         items = tuple(slides)
         if any(not isinstance(slide, Slide) for slide in items):
             raise TypeError("Deck entries must be Slide instances")
         if not isinstance(theme, Theme):
             raise TypeError("Deck theme must be a Theme")
+        registered_variables = tuple(variables)
+        if any(not isinstance(variable, Variable) for variable in registered_variables):
+            raise TypeError("Deck variables must be Variable instances")
         require_length(width)
         require_length(height)
         if width.points <= 0 or height.points <= 0:
@@ -47,6 +55,7 @@ class Deck(Sequence[Slide]):
         object.__setattr__(self, "theme", theme)
         object.__setattr__(self, "width", width)
         object.__setattr__(self, "height", height)
+        object.__setattr__(self, "variables", registered_variables)
 
     def __len__(self) -> int:
         return len(self.slides)
@@ -66,6 +75,7 @@ class Deck(Sequence[Slide]):
                 theme=self.theme,
                 width=self.width,
                 height=self.height,
+                variables=self.variables,
             )
         return self.slides[index]
 

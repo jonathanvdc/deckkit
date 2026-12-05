@@ -6,6 +6,7 @@ from .card import Card
 from .code_block import CodeBlock
 from .diff import Diff, DiffHunk, DiffLine
 from .estimate_interval import EstimateInterval
+from .figure import Figure
 from .item_list import ItemList, ListItem
 from .metric import Metric
 from .pill import Pill
@@ -29,6 +30,7 @@ __all__ = [
     "DiffHunk",
     "DiffLine",
     "EstimateInterval",
+    "Figure",
     "ItemList",
     "ListItem",
     "Metric",

@@ -23,6 +23,7 @@ from ..units import Length, pt
 if TYPE_CHECKING:
     from ..geometry import RelativePoint
     from ..layout import LayoutPlan, VerticalAlignment, VerticalAlignmentName
+    from ..variables import Occurrence
     from .modifier_views import EdgeInsets, EdgeSet, FrameMaximum
 
 T = TypeVar("T")
@@ -39,6 +40,7 @@ Modifier = Union[
     tuple[Literal["opacity"], float],
     tuple[Literal["shadow"], ShadowStyle],
     tuple[Literal["grouped"], bool],
+    tuple[Literal["variable_occurrence"], "Occurrence[Any]"],
     tuple[
         Literal["alignment_guide"],
         tuple["VerticalAlignment", Callable[["LayoutPlan"], Length]],

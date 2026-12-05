@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
@@ -13,6 +13,7 @@ from .canvas.clipping import clip_drawable
 from .canvas.elements import Ellipse as CanvasEllipse
 from .canvas.elements import Line as CanvasLine
 from .canvas.path import Path as CanvasPath
+from .context import Context
 from .drawables import (
     Bounds,
     Drawable,
@@ -118,6 +119,24 @@ class ExpandedView(ABC):
 @dataclass(frozen=True)
 class ExpandedPrimitive(ExpandedView, ABC):
     """A resolved rendering leaf."""
+
+
+@dataclass(frozen=True)
+class ExpandedDeferred(ExpandedPrimitive):
+    """An expanded leaf whose content needs the completed deck evaluation."""
+
+    resolve: Callable[[Context], ExpandedView]
+    context: Context
+
+    def make_drawable(
+        self,
+        plan: LayoutPlan,
+        bounds: Bounds,
+        content_bounds: Bounds,
+        metadata: DrawableMetadata,
+        children: tuple[Drawable, ...],
+    ) -> Drawable:
+        raise RuntimeError("Deferred views must be resolved before layout")
 
 
 @dataclass(frozen=True)

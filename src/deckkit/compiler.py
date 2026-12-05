@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, fields, replace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .animation import (
     Animation,
@@ -31,8 +31,11 @@ from .measurement import PillowMeasurer, TextMeasurer
 from .reconcile import Change, reconcile, with_geometry
 from .theme import Theme
 from .units import Length, pt, require_length
-from .view_expansion import expand_view
 from .views import Context, Environment, Slide, State, View
+
+if TYPE_CHECKING:
+    from ._variable_evaluation import VariableBuild, VariableEvaluation
+    from .variables import Variable
 
 
 @dataclass(frozen=True)
@@ -286,16 +289,29 @@ class Compiler:
     def compile_view(
         self, view: View, state: State | None = None, *, slide_number: int = 1
     ) -> CompiledView:
+        evaluation = self._variable_evaluation(slide_number)
+        evaluation.begin_slide(view if isinstance(view, Slide) else None)
+        build = evaluation.expand(
+            view, Context(state if state is not None else State(), self.environment)
+        )
+        return self._layout_build(evaluation, build)
+
+    @staticmethod
+    def _variable_evaluation(
+        slide_number: int, variables: tuple[Variable[Any], ...] = ()
+    ) -> VariableEvaluation:
+        from ._variable_evaluation import VariableEvaluation
+
         if isinstance(slide_number, bool) or not isinstance(slide_number, int):
             raise TypeError("Slide number must be an integer")
         if slide_number < 1:
             raise ValueError("Slide number must be positive")
-        expanded_tree = expand_view(
-            view,
-            Context(
-                state if state is not None else State(), self.environment, slide_number
-            ),
-        )
+        return VariableEvaluation(variables, first_slide_number=slide_number)
+
+    def _layout_build(
+        self, evaluation: VariableEvaluation, build: VariableBuild
+    ) -> CompiledView:
+        expanded_tree = evaluation.resolve(build)
         return CompiledView(
             expanded_tree,
             self.layout_engine.layout_view(expanded_tree, self.width, self.height),
@@ -305,24 +321,37 @@ class Compiler:
         self, slide: Slide, state: State | None = None, *, slide_number: int = 1
     ) -> CompiledSlide:
         """Compile a slide's initial state and all declared timeline steps."""
+        evaluation = self._variable_evaluation(slide_number)
+        timeline, builds = self._expand_slide(evaluation, slide, state)
+        return self._layout_slide(evaluation, timeline, builds)
+
+    def _expand_slide(
+        self, evaluation: VariableEvaluation, slide: Slide, state: State | None
+    ) -> tuple[SlideTimeline, tuple[VariableBuild, ...]]:
         if not isinstance(slide, Slide):
             raise TypeError("compile_slide() requires a Slide")
         shared = state if state is not None else State()
         timeline = slide.timeline()
         if not isinstance(timeline, SlideTimeline):
             raise TypeError("Slide.timeline() must return SlideTimeline")
-        compiled = [
-            self.compile_view(
-                slide, shared.merging(timeline.initial), slide_number=slide_number
+        evaluation.begin_slide(slide)
+        return timeline, tuple(
+            evaluation.expand(slide, Context(shared.merging(local), self.environment))
+            for local in (
+                timeline.initial,
+                *(step.state for step in timeline.subsequent),
             )
-        ]
-        compiled.extend(
-            self.compile_view(
-                slide, shared.merging(step.state), slide_number=slide_number
-            )
-            for step in timeline.subsequent
         )
-        states = _preserve_text_placement(compiled)
+
+    def _layout_slide(
+        self,
+        evaluation: VariableEvaluation,
+        timeline: SlideTimeline,
+        builds: tuple[VariableBuild, ...],
+    ) -> CompiledSlide:
+        states = _preserve_text_placement(
+            [self._layout_build(evaluation, build) for build in builds]
+        )
         programs = tuple(
             _compile_build(before, after, step)
             for before, after, step in zip(states, states[1:], timeline.subsequent)
@@ -331,10 +360,12 @@ class Compiler:
 
     def compile_deck(self, deck: Deck, state: State | None = None) -> CompiledDeck:
         """Compile every slide timeline, overlaying it on optional shared state."""
+        evaluation = self._variable_evaluation(1, deck.variables)
+        slides = tuple(self._expand_slide(evaluation, slide, state) for slide in deck)
         return CompiledDeck(
             tuple(
-                self.compile_slide(slide, state, slide_number=number)
-                for number, slide in enumerate(deck, start=1)
+                self._layout_slide(evaluation, timeline, builds)
+                for timeline, builds in slides
             )
         )
 

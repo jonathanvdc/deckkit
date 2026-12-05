@@ -31,6 +31,7 @@ from .line import Line
 from .modifier_views import Edge, EdgeInsets, EdgeSet, FrameSpec, unbounded
 from .path import Path
 from .rectangle import Rectangle
+from .section_number import SectionNumber
 from .slide import Slide
 from .slide_number import SlideNumber
 from .spacer import Spacer
@@ -61,6 +62,7 @@ __all__ = [
     "Modifier",
     "Path",
     "Rectangle",
+    "SectionNumber",
     "Slide",
     "SlideNumber",
     "Spacer",
