@@ -1,0 +1,438 @@
+"""Tables with typed columns, custom cell views, and shared layout."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field, replace
+from decimal import Decimal
+from numbers import Real
+from typing import Any, Generic, Literal, TypeVar, overload
+
+from typing_extensions import Self, TypeAlias
+
+from ...canvas import Stroke
+from ...context import Context
+from ...drawables.table import TableCellGeometry, TableRowGeometry
+from ...geometry import RelativePoint
+from ...identity import ViewIdentity
+from ...layout import Layout
+from ...layouts.table import ColumnWidth, TableLayout, TableRowLayout
+from ...theme import (
+    AccentColor,
+    CaptionTextStyle,
+    Color,
+    ColorStyle,
+    MutedColor,
+    PrimaryColor,
+    SpacingUnit,
+    SurfaceColor,
+    Typography,
+)
+from ...tokens import DesignToken, TokenResolver
+from ...units import Length, pt, require_length
+from ..composite_view import CompositeView
+from ..layout_view import LayoutView
+from ..modifier_views import EdgeInsets, _padding_insets
+from ..text import Text
+from ..view import View
+from .semantic_view import StyledSemanticView
+
+__all__ = ["CellStyle", "ColumnWidth", "RowStyle", "Table", "TableColumn"]
+
+RowT = TypeVar("RowT")
+ValueT = TypeVar("ValueT")
+_Pptx: TypeAlias = Literal["shapes", "native"]
+
+
+@dataclass(frozen=True)
+class CellStyle:
+    """Optional overrides for a cell's content and its surrounding area."""
+
+    background: ColorStyle | None = None
+    foreground: ColorStyle | None = None
+    font: DesignToken[Typography] | Typography | None = None
+    padding: Length | EdgeInsets | None = None
+    alignment: RelativePoint | None = None
+
+    def __post_init__(self) -> None:
+        if self.padding is not None:
+            _padding_insets(self.padding, None)
+        if self.alignment is not None and (
+            not 0 <= self.alignment.x <= 1 or not 0 <= self.alignment.y <= 1
+        ):
+            raise ValueError("Table cell alignment must be within the cell")
+
+
+@dataclass(frozen=True)
+class RowStyle:
+    """Appearance and vertical padding for a complete table row."""
+
+    background: ColorStyle | None = None
+    foreground: ColorStyle | None = None
+    font: DesignToken[Typography] | Typography | None = None
+    vertical_padding: Length | None = None
+    rule_above: Stroke | None = None
+    rule_below: Stroke | None = None
+
+    def __post_init__(self) -> None:
+        if self.vertical_padding is not None:
+            require_length(self.vertical_padding)
+            if self.vertical_padding < pt(0):
+                raise ValueError("Table row padding must be nonnegative")
+
+
+@dataclass(frozen=True)
+class TableColumn(Generic[RowT, ValueT]):
+    """Select and display one typed value per row."""
+
+    title: str | View
+    value: Callable[[RowT], ValueT]
+    format: Callable[[ValueT], str] | None = None
+    cell: Callable[[ValueT], View] | None = None
+    width: Length | ColumnWidth = field(default_factory=ColumnWidth)
+    style: CellStyle = CellStyle()
+    header_style: CellStyle = CellStyle()
+    style_cell: Callable[[ValueT, CellStyle], CellStyle] | None = None
+    separator: Stroke | None = None
+    key: str | int | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.title, (str, View)):
+            raise TypeError("TableColumn.title must be a string or a View")
+        if self.cell is not None and self.format is not None:
+            raise ValueError("TableColumn accepts a formatter or a cell view factory")
+        for callback in (self.format, self.cell, self.style_cell):
+            if callback is not None and not callable(callback):
+                raise TypeError("Table column callbacks must be callable")
+        if not callable(self.value):
+            raise TypeError("TableColumn.value must be callable")
+        if not isinstance(self.width, ColumnWidth):
+            require_length(self.width)
+            if self.width <= pt(0):
+                raise ValueError("A fixed table column width must be positive")
+
+    def _content(self, value: ValueT) -> View:
+        if self.cell is not None:
+            result = self.cell(value)
+            if not isinstance(result, View):
+                raise TypeError("TableColumn.cell must return a View")
+            return result
+        label = (
+            self.format(value)
+            if self.format is not None
+            else ("" if value is None else str(value))
+        )
+        if not isinstance(label, str):
+            raise TypeError("TableColumn.format must return a string")
+        return Text(label)
+
+
+def _color(style: ColorStyle | None, context: Context) -> str | None:
+    if style is None:
+        return None
+    return (style if isinstance(style, Color) else context.environment[style]).hex
+
+
+def _stroke(stroke: Stroke | None, context: Context) -> Stroke | None:
+    if stroke is not None and isinstance(stroke.style, DesignToken):
+        return replace(stroke, style=context.environment[stroke.style])
+    return stroke
+
+
+def _numeric(values: tuple[object, ...]) -> bool:
+    present = [value for value in values if value is not None]
+    return bool(present) and all(
+        isinstance(value, (Real, Decimal)) and not isinstance(value, bool)
+        for value in present
+    )
+
+
+@dataclass(frozen=True)
+class _Cell(CompositeView):
+    content: View
+    style: CellStyle
+
+    def body(self, context: Context) -> View:
+        return self.content
+
+
+@dataclass(frozen=True, init=False)
+class _RowGrid(LayoutView):
+    policy: TableRowLayout
+
+    def __init__(self, policy: TableRowLayout, cells: tuple[View, ...]) -> None:
+        object.__setattr__(self, "policy", policy)
+        super().__init__(*cells)
+
+    def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> Layout:
+        return self.policy
+
+
+@dataclass(frozen=True)
+class _Row(CompositeView):
+    grid: _RowGrid
+
+    def body(self, context: Context) -> View:
+        return self.grid
+
+
+@dataclass(frozen=True, init=False)
+class _TableGrid(LayoutView):
+    policy: TableLayout
+
+    def __init__(self, policy: TableLayout, rows: tuple[View, ...]) -> None:
+        object.__setattr__(self, "policy", policy)
+        super().__init__(*rows)
+
+    def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> Layout:
+        return self.policy
+
+
+@dataclass(frozen=True, init=False)
+class Table(StyledSemanticView["Table.Style"], Generic[RowT]):
+    """Arrange typed rows in a shared grid with editable shape export by default."""
+
+    @dataclass(frozen=True)
+    class Style:
+        header: RowStyle
+        body: RowStyle
+        alternate_row: RowStyle | None = None
+        cell: CellStyle = CellStyle()
+        row_separator: Stroke | None = None
+
+    @staticmethod
+    def _default_style(values: TokenResolver) -> Style:
+        unit = values[SpacingUnit]
+        return Table.Style(
+            header=RowStyle(
+                foreground=MutedColor,
+                font=CaptionTextStyle,
+                rule_below=Stroke(AccentColor, unit / 3),
+            ),
+            body=RowStyle(foreground=PrimaryColor),
+            cell=CellStyle(
+                padding=EdgeInsets(
+                    top=unit * 2, leading=unit * 3, bottom=unit * 2, trailing=unit * 3
+                )
+            ),
+            row_separator=Stroke(
+                values[MutedColor].mix(values[SurfaceColor], 0.76), unit / 6
+            ),
+        )
+
+    style_token = DesignToken[Style](
+        "component.table", lambda values: Table._default_style(values), value_type=Style
+    )
+
+    rows: tuple[RowT, ...]
+    columns: tuple[TableColumn[RowT, Any], ...]
+    row_key: Callable[[RowT], str | int] | None
+    row_style: Callable[[RowT, int, RowStyle], RowStyle] | None
+    pptx: _Pptx
+
+    def __init__(
+        self,
+        rows: Iterable[RowT],
+        *,
+        columns: Iterable[TableColumn[RowT, Any]],
+        row_key: Callable[[RowT], str | int] | None = None,
+        row_style: Callable[[RowT, int, RowStyle], RowStyle] | None = None,
+        pptx: _Pptx = "shapes",
+    ) -> None:
+        column_tuple = tuple(columns)
+        if not column_tuple:
+            raise ValueError("Table requires at least one column")
+        if not all(isinstance(column, TableColumn) for column in column_tuple):
+            raise TypeError("Table columns must be TableColumn instances")
+        if pptx not in ("shapes", "native"):
+            raise ValueError("Table.pptx must be 'shapes' or 'native'")
+        for callback in (row_key, row_style):
+            if callback is not None and not callable(callback):
+                raise TypeError("Table row callbacks must be callable")
+        object.__setattr__(self, "rows", tuple(rows))
+        object.__setattr__(self, "columns", column_tuple)
+        object.__setattr__(self, "row_key", row_key)
+        object.__setattr__(self, "row_style", row_style)
+        object.__setattr__(self, "pptx", pptx)
+
+    # The base method accepts fields from any style dataclass.
+    @overload  # type: ignore[override]
+    def style(self, style: Table.Style, /) -> Self: ...
+
+    @overload
+    def style(
+        self,
+        *,
+        header: RowStyle = ...,
+        body: RowStyle = ...,
+        alternate_row: RowStyle | None = ...,
+        cell: CellStyle = ...,
+        row_separator: Stroke | None = ...,
+    ) -> Self: ...
+
+    def style(self, *styles: Table.Style, **changes: object) -> Self:
+        """Replace the table style or override specific fields."""
+        return super().style(*styles, **changes)
+
+    def body(self, context: Context) -> View:
+        style = context.environment[self.style_token]
+        column_keys = tuple(
+            str(column.key if column.key is not None else index)
+            for index, column in enumerate(self.columns)
+        )
+        if len(set(column_keys)) != len(column_keys):
+            raise ValueError("Table column keys must be unique")
+        row_keys = tuple(
+            str(self.row_key(row) if self.row_key is not None else index)
+            for index, row in enumerate(self.rows)
+        )
+        if len(set(row_keys)) != len(row_keys):
+            raise ValueError("Table row keys must be unique")
+
+        values = tuple(
+            tuple(column.value(row) for row in self.rows) for column in self.columns
+        )
+        widths = tuple(column.width for column in self.columns)
+        numeric = tuple(_numeric(items) for items in values)
+        row_styles = [style.header]
+        alternate = (
+            _alternate_style(style.body, style.alternate_row)
+            if style.alternate_row is not None
+            else style.body
+        )
+        for index, row in enumerate(self.rows):
+            row_base = alternate if index % 2 else style.body
+            result = (
+                self.row_style(row, index, row_base) if self.row_style else row_base
+            )
+            if not isinstance(result, RowStyle):
+                raise TypeError("Table.row_style must return a RowStyle")
+            row_styles.append(result)
+
+        geometry = []
+        views: list[View] = []
+        for index, row_style in enumerate(row_styles):
+            is_header = index == 0
+            cells, cell_views = [], []
+            for j, column in enumerate(self.columns):
+                if is_header:
+                    label = column.title
+                    view = Text(label) if isinstance(label, str) else label
+                    patch = column.header_style
+                    plain = isinstance(label, str)
+                else:
+                    value = values[j][index - 1]
+                    view = column._content(value)
+                    patch = column.style
+                    plain = column.cell is None
+                default_alignment = (
+                    RelativePoint.right if numeric[j] else RelativePoint.left
+                )
+                base = _cell_style(
+                    style.cell,
+                    row_style,
+                    patch,
+                    default_alignment,
+                    column.style.alignment,
+                )
+                if not is_header and column.style_cell is not None:
+                    base = column.style_cell(value, base)
+                    if not isinstance(base, CellStyle):
+                        raise TypeError(
+                            "TableColumn.style_cell must return a CellStyle"
+                        )
+                padding = _padding_insets(
+                    base.padding if base.padding is not None else pt(0), None
+                )
+                cells.append(
+                    TableCellGeometry(
+                        padding,
+                        base.alignment or default_alignment,
+                        _color(base.background, context),
+                        plain,
+                    )
+                )
+                cell: View = _Cell(view, base).key(column_keys[j])
+                # Scope defaults to the cell so a custom view can override them.
+                if base.foreground is not None:
+                    cell = cell.foreground_style(base.foreground)
+                if base.font is not None:
+                    cell = cell.font(base.font)
+                cell_views.append(cell)
+            measured_row = TableRowGeometry(
+                tuple(cells), _color(row_style.background, context)
+            )
+            geometry.append(measured_row)
+            key = "header" if is_header else f"row:{row_keys[index - 1]}"
+            views.append(
+                _Row(
+                    _RowGrid(TableRowLayout(measured_row, widths), tuple(cell_views))
+                ).key(key)
+            )
+
+        horizontal = [row_styles[0].rule_above]
+        for index, (above, below) in enumerate(zip(row_styles, row_styles[1:])):
+            interior = style.row_separator if index > 0 else None
+            horizontal.append(below.rule_above or above.rule_below or interior)
+        horizontal.append(row_styles[-1].rule_below)
+        native_error = None
+        if self.pptx == "native":
+            for column in self.columns:
+                if column.cell is not None or isinstance(column.title, View):
+                    native_error = f"column {column.key if column.key is not None else column.title!r} uses a custom view"
+                    break
+        return _TableGrid(
+            TableLayout(
+                widths,
+                numeric,
+                tuple(geometry),
+                tuple(_stroke(rule, context) for rule in horizontal),
+                tuple(_stroke(column.separator, context) for column in self.columns),
+                self.pptx == "native",
+                native_error,
+            ),
+            tuple(views),
+        )
+
+
+def _cell_style(
+    default: CellStyle,
+    row: RowStyle,
+    column: CellStyle,
+    alignment: RelativePoint,
+    column_alignment: RelativePoint | None,
+) -> CellStyle:
+    padding = _padding_insets(
+        default.padding if default.padding is not None else pt(0), None
+    )
+    if row.vertical_padding is not None:
+        padding = replace(
+            padding, top=row.vertical_padding, bottom=row.vertical_padding
+        )
+    return CellStyle(
+        background=column.background
+        if column.background is not None
+        else default.background,
+        foreground=column.foreground or row.foreground or default.foreground,
+        font=column.font or row.font or default.font,
+        padding=column.padding if column.padding is not None else padding,
+        alignment=column.alignment
+        or column_alignment
+        or default.alignment
+        or alignment,
+    )
+
+
+def _alternate_style(body: RowStyle, alternate: RowStyle) -> RowStyle:
+    return RowStyle(
+        background=alternate.background or body.background,
+        foreground=alternate.foreground or body.foreground,
+        font=alternate.font or body.font,
+        vertical_padding=(
+            alternate.vertical_padding
+            if alternate.vertical_padding is not None
+            else body.vertical_padding
+        ),
+        rule_above=alternate.rule_above or body.rule_above,
+        rule_below=alternate.rule_below or body.rule_below,
+    )

@@ -43,6 +43,7 @@ from ..paint import ResolvedLinearGradient
 from ..units import Length, pt
 from ._pptx_fonts import embed_fonts
 from ._pptx_shadows import prepare as prepare_shadows
+from ._pptx_tables import NativeTable, add_native_table, lower_native_tables
 from .pptx_animation import PptxBehaviorKind, PptxTrigger, plan_slide
 
 
@@ -568,6 +569,8 @@ def _text_rows(
 def _add_shapes(
     shapes: Any, node: Drawable, slide_number: int, *, name: str | None = None
 ) -> tuple[Any, ...]:
+    if isinstance(node, NativeTable):
+        return (add_native_table(shapes, node, name),)
     shadow = node.metadata.shadow
     if (
         shadow is not None
@@ -635,9 +638,8 @@ def render(
             first.bounds.height,
         ):
             raise ValueError("PPTX slides must share a canvas size")
-        _render_slide(
-            prs, prepare_shadows(compiled_slide, shadow_fallback), slide_number
-        )
+        lowered = lower_native_tables(compiled_slide)
+        _render_slide(prs, prepare_shadows(lowered, shadow_fallback), slide_number)
     embed_fonts(prs, embedded_fonts)
     prs.save(str(path))
 

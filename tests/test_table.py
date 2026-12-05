@@ -1,0 +1,318 @@
+from dataclasses import dataclass, replace
+from xml.etree import ElementTree
+
+import pytest
+from pptx import Presentation
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.oxml.ns import qn
+
+from deckkit import CompiledDeck
+from deckkit.animation import SlideTimeline
+from deckkit.backends import pptx, svg
+from deckkit.canvas import CanvasScene, Stroke
+from deckkit.drawables import DrawableLine, DrawableRectangle, DrawableText
+from deckkit.geometry import RelativePoint
+from deckkit.layout import LayoutOverflow
+from deckkit.themes import Color
+from deckkit.units import pt
+from deckkit.views import Canvas, Rectangle, Slide, State, Text, VStack
+from deckkit.views.semantic import CellStyle, ColumnWidth, RowStyle, Table, TableColumn
+
+
+@dataclass(frozen=True)
+class Timing:
+    key: str
+    label: str
+    value: int
+    history: tuple[int, ...] = ()
+
+
+ROWS = (
+    Timing("parse", "Parse", 38, (40, 38)),
+    Timing("types", "Type checking and inference", 73, (89, 73)),
+    Timing("total", "Total", 111, (129, 111)),
+)
+STRIPE = Color("#F0F4F2")
+TINT = Color("#CDEBDD")
+ACCENT = Color("#276349")
+HEADER = Color("#E6EDF8")
+BODY = Color("#233C2D")
+
+
+def test_table_measures_shared_columns_and_paints_row_and_cell_styles(
+    compiler, tmp_path
+):
+    calls = []
+
+    def style_row(row, index, base):
+        calls.append((row.key, index))
+        return replace(base, rule_above=Stroke(ACCENT)) if row.key == "total" else base
+
+    design = Table(
+        ROWS,
+        row_key=lambda row: row.key,
+        row_style=style_row,
+        columns=(
+            TableColumn("Pass", lambda row: row.label, width=ColumnWidth(weight=1)),
+            TableColumn(
+                "After (ms)",
+                lambda row: row.value,
+                width=pt(100),
+                format=lambda value: f"{value} ms",
+                style_cell=lambda value, base: (
+                    replace(base, background=TINT) if value == 73 else base
+                ),
+                separator=Stroke(ACCENT),
+            ),
+            TableColumn(
+                VStack(Text("Recent", flow="verbatim"), spacing=pt(0)),
+                lambda row: row.history,
+                cell=lambda values: (
+                    Rectangle(fill=ACCENT)
+                    .frame(width=pt(32), height=pt(10))
+                    .key("spark")
+                ),
+                style=CellStyle(alignment=RelativePoint.center),
+                width=pt(100),
+            ),
+        ),
+    ).style(
+        body=RowStyle(foreground=BODY),
+        alternate_row=RowStyle(background=STRIPE),
+        header=RowStyle(background=HEADER, rule_below=Stroke(ACCENT)),
+    )
+    compiled = compiler.compile_view(design.frame(width=pt(342)))
+    assert calls == [("parse", 0), ("types", 1), ("total", 2)]
+    nodes = tuple(compiled.drawable.walk())
+    text = {node.text: node for node in nodes if isinstance(node, DrawableText)}
+    assert len(text["Type checking and inference"].metrics.lines) > 1
+    assert text["Type checking and inference"].color == BODY.hex
+    assert {
+        text[label].bounds.x + text[label].bounds.width
+        for label in ("After (ms)", "38 ms", "73 ms", "111 ms")
+    } == {pt(230)}
+    fills = {
+        node.color: node
+        for node in nodes
+        if isinstance(node, DrawableRectangle) and node.color != ACCENT.hex
+    }
+    stripe = fills[STRIPE.hex]
+    tint = fills[TINT.hex]
+    assert fills[HEADER.hex].bounds.width == pt(342)
+    assert stripe.bounds.width == pt(342)
+    assert tint.bounds.width == pt(100)
+    assert tint.bounds.x == pt(142)
+    assert tint.bounds.y == stripe.bounds.y
+    assert tint.bounds.height == stripe.bounds.height
+    sparks = [
+        node
+        for node in nodes
+        if isinstance(node, DrawableRectangle) and node.color == ACCENT.hex
+    ]
+    assert len(sparks) == 3
+    assert all(spark.bounds.x == pt(276) for spark in sparks)
+    assert sparks[1].bounds.y == stripe.bounds.y + (stripe.bounds.height - pt(10)) / 2
+
+    rules = [node for node in nodes if isinstance(node, DrawableLine)]
+    assert len(rules) == 4
+    assert sum(rule.start.x == rule.end.x for rule in rules) == 1
+    assert sum(rule.color == ACCENT.hex for rule in rules) == 3
+    ElementTree.fromstring(svg.render(compiled.drawable))
+    path = tmp_path / "shapes.pptx"
+    pptx.render(CompiledDeck.from_views(compiled), path)
+    shapes = Presentation(path).slides[0].shapes
+    assert any(shape.has_text_frame and shape.text == "73 ms" for shape in shapes)
+    assert not any(shape.has_table for shape in shapes)
+
+
+def test_table_redistributes_width_after_a_column_reaches_its_maximum(compiler):
+    table = Table(
+        [("A", "B", 5)],
+        columns=(
+            TableColumn(
+                "A",
+                lambda row: row[0],
+                width=ColumnWidth(
+                    minimum=pt(50), ideal=pt(65), maximum=pt(75), weight=2
+                ),
+            ),
+            TableColumn(
+                "B",
+                lambda row: row[1],
+                width=ColumnWidth(minimum=pt(50), ideal=pt(65), weight=1),
+            ),
+            TableColumn("C", lambda row: row[2], width=pt(60)),
+        ),
+    )
+    layout = compiler.compile_view(table.frame(width=pt(240))).drawable
+    labels = [node for node in layout.walk() if isinstance(node, DrawableText)]
+    assert labels[1].bounds.x == pt(75 + 12)
+    assert labels[2].bounds.x + labels[2].bounds.width == pt(240 - 12)
+    with pytest.raises(LayoutOverflow) as failure:
+        compiler.compile_view(table.frame(width=pt(159)))
+    assert failure.value.required[0] == pt(160)
+
+
+def test_table_reports_a_cell_that_cannot_fit_a_fixed_column(compiler):
+    table = Table(
+        ["unbreakable"],
+        columns=(TableColumn("Label", lambda row: row, width=pt(70), key="label"),),
+    )
+    with pytest.raises(LayoutOverflow, match="key:label"):
+        compiler.compile_view(table)
+
+
+def test_fixed_and_ideal_column_widths_support_proposal_dependent_cells(compiler):
+    proposals = []
+
+    def cell(value):
+        def draw(context, size):
+            proposals.append(size.width)
+            assert size.width >= pt(50)
+            return CanvasScene()
+
+        return Canvas(draw).frame(height=pt(10))
+
+    view = Table(
+        [1],
+        columns=(
+            TableColumn("Fixed", lambda row: row, cell=cell, width=pt(80)),
+            TableColumn(
+                "Preferred",
+                lambda row: row,
+                cell=cell,
+                width=ColumnWidth(minimum=pt(83), ideal=pt(110)),
+            ),
+        ),
+    )
+    compiler.compile_view(view)
+    assert proposals == [pt(56), pt(86)]
+
+
+def test_table_accepts_header_only_and_rejects_duplicate_keys(compiler):
+    column = TableColumn("Caption", lambda row: row, key="label")
+    header = Table([], columns=(column,))
+    result = compiler.compile_view(header)
+    assert [n.text for n in result.drawable.walk() if isinstance(n, DrawableText)] == [
+        "Caption"
+    ]
+    with pytest.raises(ValueError, match="column keys must be unique"):
+        compiler.compile_view(Table([], columns=(column, column)))
+    with pytest.raises(ValueError, match="row keys must be unique"):
+        compiler.compile_view(Table(["a", "a"], columns=(column,), row_key=str))
+
+
+def test_table_exports_native_cells_with_borders_styles_and_alignment(
+    compiler, tmp_path
+):
+    table = Table(
+        [("Longer label wraps across two lines", 75), ("Other", 25)],
+        pptx="native",
+        columns=(
+            TableColumn(
+                "Pass", lambda row: row[0], width=pt(163), separator=Stroke(ACCENT)
+            ),
+            TableColumn("After (ms)", lambda row: row[1], width=pt(99)),
+        ),
+    ).style(
+        header=RowStyle(background=HEADER, rule_below=Stroke(ACCENT)),
+        alternate_row=RowStyle(background=STRIPE),
+    )
+    compiled = compiler.compile_view(table)
+    output = tmp_path / "native.pptx"
+    pptx.render(CompiledDeck.from_views(compiled), output)
+    shapes = Presentation(output).slides[0].shapes
+    assert len(shapes) == 1 and shapes[0].has_table
+    native = shapes[0].table
+    assert native.first_row
+    assert [column.width.pt for column in native.columns] == [163, 99]
+    assert native.rows[1].height > native.rows[2].height
+    assert native.cell(1, 0).text == "Longer label wraps across two lines"
+    assert native.cell(1, 0).text_frame.word_wrap
+    assert native.cell(1, 1).text_frame.paragraphs[0].alignment == PP_ALIGN.RIGHT
+    assert native.cell(1, 1).vertical_anchor == MSO_ANCHOR.MIDDLE
+    assert str(native.cell(0, 0).fill.fore_color.rgb) == HEADER.hex[1:]
+    assert str(native.cell(2, 0).fill.fore_color.rgb) == STRIPE.hex[1:]
+    props = native.cell(0, 0)._tc.tcPr
+    for edge in ("R", "B"):
+        color = props.find(qn(f"a:ln{edge}")).find(".//" + qn("a:srgbClr"))
+        assert color.get("val") == ACCENT.hex[1:]
+
+
+def test_native_requested_with_custom_cells_identifies_column(compiler, tmp_path):
+    result = compiler.compile_view(
+        Table(
+            ROWS,
+            columns=(
+                TableColumn(
+                    "Trend", lambda row: row.history, cell=lambda _: Text("Trend")
+                ),
+            ),
+            pptx="native",
+        )
+    )
+    assert "Trend" in svg.render(result.drawable)
+    with pytest.raises(ValueError, match="column 'Trend'.*custom view"):
+        pptx.render(CompiledDeck.from_views(result), tmp_path / "native.pptx")
+
+
+def test_table_row_and_column_keys_retain_shape_identity_across_builds(
+    compiler, tmp_path
+):
+    class Reveal(Slide):
+        def timeline(self):
+            return SlideTimeline.advance_through(State(show=False), State(show=True))
+
+        def body(self, context):
+            columns = [TableColumn("Label", lambda row: row.label, key="label")]
+            if context.state["show"]:
+                columns.insert(
+                    0, TableColumn("After", lambda row: row.value, key="value")
+                )
+            return Table(
+                ROWS if context.state["show"] else ROWS[1:],
+                columns=columns,
+                row_key=lambda row: row.key,
+            )
+
+    slide = compiler.compile_slide(Reveal())
+    labels = [
+        next(
+            node
+            for node in state.drawable.walk()
+            if isinstance(node, DrawableText) and node.text == "Total"
+        )
+        for state in slide.states
+    ]
+    assert labels[0].identity == labels[1].identity
+    assert labels[0].bounds != labels[1].bounds
+    pptx.render(CompiledDeck((slide,)), tmp_path / "animated.pptx")
+
+
+@pytest.mark.parametrize("change_table", [False, True])
+def test_native_tables_allow_unrelated_builds_but_require_static_cells(
+    compiler, tmp_path, change_table
+):
+    class Reveal(Slide):
+        def timeline(self):
+            return SlideTimeline.advance_through(State(show=False), State(show=True))
+
+        def body(self, context):
+            shown = context.state["show"]
+            return VStack(
+                Table(
+                    ROWS if not change_table or shown else ROWS[:-1],
+                    columns=(TableColumn("Label", lambda row: row.label),),
+                    pptx="native",
+                ),
+                Text("More") if shown else None,
+            )
+
+    deck = CompiledDeck((compiler.compile_slide(Reveal()),))
+    output = tmp_path / "animated.pptx"
+    if change_table:
+        with pytest.raises(ValueError, match="changes across slide builds"):
+            pptx.render(deck, output)
+    else:
+        pptx.render(deck, output)
+        assert any(shape.has_table for shape in Presentation(output).slides[0].shapes)

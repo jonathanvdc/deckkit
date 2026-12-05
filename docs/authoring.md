@@ -191,6 +191,81 @@ steps move across builds so each row keeps its identity as its number changes.
 For a different arrangement, register a
 [semantic renderer](themes-and-fonts.md#customize-clarity) for `StepList`.
 
+## Present exact values in a table
+
+Use `Table` when readers need to compare or look up values. A `TableColumn`
+gives a header and selects a value from each row. Numeric columns align to
+the trailing edge, including when a formatter adds a unit or percent sign.
+Headers follow their column's alignment by default.
+
+```python
+from dataclasses import dataclass
+
+from deckkit.themes import SurfaceColor
+from deckkit.units import pt
+from deckkit.views.semantic import ColumnWidth, RowStyle, Table, TableColumn
+
+
+@dataclass(frozen=True)
+class Timing:
+    name: str
+    before_ms: int
+    after_ms: int
+
+
+timings = [
+    Timing("Parse", 40, 38),
+    Timing("Optimize", 160, 112),
+    Timing("Emit", 60, 54),
+]
+comparison = (
+    Table(
+        timings,
+        row_key=lambda row: row.name,
+        columns=(
+            TableColumn(
+                "Compiler pass", lambda row: row.name, width=ColumnWidth(weight=1)
+            ),
+            TableColumn("Before (ms)", lambda row: row.before_ms),
+            TableColumn("After (ms)", lambda row: row.after_ms),
+            TableColumn(
+                "Change",
+                lambda row: row.after_ms / row.before_ms - 1,
+                format=lambda change: f"{change:+.0%}",
+            ),
+        ),
+    )
+    .style(alternate_row=RowStyle(background=SurfaceColor))
+    .frame(width=pt(550))
+)
+```
+
+A length sets a fixed column width. `ColumnWidth` can set a minimum, ideal,
+and maximum. With a finite width proposal, a positive `weight` lets the
+column share extra room. At narrower widths, labels wrap within their
+columns and the tallest cell determines the row height. If the content and
+width limits cannot fit the proposal, DeckKit reports a layout overflow.
+
+Use `cell=` to turn the selected value into a view. The
+[timings example](../examples/tables.py) returns a `Sparkline` on a shared
+scale for each row and reserves a fixed width for its column. Its `style_cell`
+callback tints selected values while keeping their ordinary text formatting.
+`TableColumn.style` and `header_style` can set a cell's background,
+foreground, font, padding, and alignment. A header can also be a view.
+
+Use `Table.style_token` for a theme's header, body, alternate rows,
+cell defaults, and row separators. Fields set on `alternate_row` augment
+the body style. A table's `row_style` callback can adjust the result for
+each body row, such as adding a rule above a total. From there, column
+overrides and `style_cell` refine each cell. A cell fill sits over the row
+fill, and the rules draw over both. Use `separator=` on a column for a rule
+at its trailing edge. At a shared row boundary, the following row's
+`rule_above` takes precedence over the preceding row's `rule_below`.
+
+Use distinct row and column keys if they can move across builds. The
+[PowerPoint export guide](builds-and-export.md#export-tables-to-powerpoint)
+covers native tables and the default shape export.
+
 ## Add shadows and preserve groups
 
 Attach `.shadow()` to the view that should cast the shadow. In this example

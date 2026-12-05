@@ -11,10 +11,12 @@ from .expanded_views import (
     ExpandedComponent,
     ExpandedLayout,
     ExpandedMetadata,
+    ExpandedTable,
     ExpandedView,
 )
 from .identity import KeyScope, ScopedKey, ViewIdentity
 from .layouts import PassthroughLayout
+from .layouts.table import TableLayout
 from .views import (
     CompositeView,
     Context,
@@ -96,12 +98,13 @@ def expand_view(
                         f"Unknown key {key!r} in annotation scope {key_scope.owner}"
                     ) from None
 
-            expanded = ExpandedLayout(
-                metadata,
-                value.resolve_layout(resolve_key),
-                children,
-                value._expanded_spacing,
-            )
+            layout = value.resolve_layout(resolve_key)
+            if isinstance(layout, TableLayout):
+                expanded = ExpandedTable(metadata, layout, children)
+            else:
+                expanded = ExpandedLayout(
+                    metadata, layout, children, value._expanded_spacing
+                )
         elif isinstance(value, CompositeView):
             semantic = ()
             if is_dataclass(value):

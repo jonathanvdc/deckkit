@@ -118,6 +118,23 @@ compiled = deck.compile()
 pptx.render(compiled.expanding_steps(), "results-static.pptx")
 ```
 
+### Export tables to PowerPoint
+
+`Table` exports editable text and shapes by default. That keeps custom cell
+views and lets keyed content participate in slide builds. Pass
+`pptx="native"` to the `Table` constructor when the reader needs to edit
+the table as a grid, including adding rows or resizing columns. DeckKit uses
+the measured column widths and row heights and marks the first row as a
+header.
+
+Native export supports tables with text headers and text or formatted values
+in the body. Use the default shape export for custom views in cells,
+fractional alignment, shape grouping, or tables that change across builds.
+An incompatible native request raises an error. An unrelated build
+elsewhere on the slide can still run with a static native table. See
+[table authoring](authoring.md#present-exact-values-in-a-table) for the
+layout and styling API.
+
 ### Export shadows to PowerPoint
 
 PowerPoint exports shadows on shapes, pictures, and text as editable

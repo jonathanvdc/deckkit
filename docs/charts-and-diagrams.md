@@ -93,6 +93,65 @@ the marks stable per-row keys, and give separate mark sets distinct series
 names when they share a chart. DeckKit exports marks as drawing elements
 and labels, so in PowerPoint you can edit the individual shapes and text.
 
+## Show a trend over time
+
+`LineMark` connects observations in the order you supply them. Sort by the
+x value first if the data arrives out of order. The x channel accepts
+numeric positions or categories, while the y channel takes numbers.
+Return `None` from the y accessor to leave a gap at that x position.
+An isolated observation draws as a dot. Set `point_radius=pt(0)` to
+hide isolated points.
+
+```python
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from deckkit.charts import Axis, Chart, LineMark, value
+from deckkit.units import pt
+
+
+@dataclass(frozen=True)
+class Run:
+    number: int
+    duration_ms: float | None
+
+
+runs = [Run(1, 89), Run(2, 86), Run(3, None), Run(4, 82), Run(5, 73)]
+trend = Chart(
+    LineMark(
+        runs,
+        x=value("Run", lambda run: run.number),
+        y=value("Duration", lambda run: run.duration_ms),
+    ),
+    x_axis=Axis(title="Run"),
+    y_axis=Axis(title="Milliseconds"),
+).frame(width=pt(420), height=pt(200))
+```
+
+Use `Sparkline` for a compact trend inside a table cell, metric, or
+other view. It uses equally spaced observations and fills the width
+offered by its parent. When the width is unspecified, it uses its
+themed ideal width. Use `.frame(width=...)` to reserve a specific
+width, or set the height through `.style(...)`.
+
+```python
+from deckkit.units import pt
+from deckkit.views.semantic import Sparkline
+
+recent = Sparkline(
+    [0, -0.06, None, -0.14, -0.19],
+    domain=(-0.25, 0.05),
+    reference=0,
+).style(height=pt(20))
+```
+
+Set the same y `domain` on sparklines that readers should compare. When
+you omit it, the range includes the available observations and the
+optional `reference` line. Set `Sparkline.style_token` for theme-wide
+stroke and sizing defaults. The [timings table](../examples/tables.py)
+uses a shared domain to compare relative changes across rows.
+
 ## Draw at the allocated size
 
 A `Canvas` calls its renderer with a drawing context and the resolved size.

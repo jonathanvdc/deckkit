@@ -11,6 +11,7 @@ from typing_extensions import assert_type
 from deckkit import CompiledDeck, CompiledSlide, CompiledView, Compiler, Deck
 from deckkit.animation import Animation, SlideTimeline
 from deckkit.annotations import Anchor, Annotated, Connector
+from deckkit.charts import LineMark, Value, value
 from deckkit.drawables import Drawable
 from deckkit.fonts import Font
 from deckkit.geometry import RelativePoint
@@ -54,13 +55,17 @@ from deckkit.views import (
 )
 from deckkit.views.semantic import (
     Card,
+    CellStyle,
     CodeBlock,
     Metric,
     Pill,
     Pipeline,
     PipelineStage,
+    Sparkline,
     Step,
     StepList,
+    Table,
+    TableColumn,
 )
 
 
@@ -185,6 +190,34 @@ def check_api(compiler: Compiler) -> None:
     steps.style(marker=invalid_marker)  # type: ignore[arg-type]
     steps.style(row=Text("invalid"))  # type: ignore[call-overload]
     steps.style(marker_gap=8)  # type: ignore[call-overload]
+
+    @dataclass(frozen=True)
+    class Timing:
+        label: str
+        ms: int
+
+    def numeric_cell(value: int) -> Text:
+        return Text(str(value))
+
+    def numeric_style(value: int, inherited: CellStyle) -> CellStyle:
+        return inherited
+
+    number_column: TableColumn[Timing, int] = TableColumn(
+        "Time", lambda row: row.ms, cell=numeric_cell, style_cell=numeric_style
+    )
+    timings = Table(
+        [Timing("Parse", 38)],
+        columns=(TableColumn("Pass", lambda row: row.label), number_column),
+    )
+    assert_type(timings, Table[Timing])
+    assert_type(timings.style(alternate_row=None), Table[Timing])
+    duration: Value[Timing, int] = value("Duration", lambda row: row.ms)
+    pass_name: Value[Timing, str] = value("Pass", lambda row: row.label)
+    assert_type(
+        LineMark([Timing("Parse", 38)], x=pass_name, y=duration),
+        LineMark[Timing],
+    )
+    assert_type(Sparkline([1, None, 2]).style(height=pt(20)), Sparkline)
 
     assert_type(Text("Concrete").font(compiler.environment[TitleTextStyle]), Text)
     assert_type(compiler.environment[TitleTextStyle], Typography)

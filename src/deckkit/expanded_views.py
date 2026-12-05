@@ -19,16 +19,20 @@ from .drawables import (
     DrawableConnector,
     DrawableGroup,
     DrawableImage,
+    DrawableLine,
     DrawableMetadata,
     DrawableRectangle,
 )
 from .drawables.rich_text import measured_text_drawable
+from .drawables.table import DrawableTable, TableGeometry
 from .effects import ResolvedShadow, resolve_shadow
 from .geometry import Point
 from .identity import KeyScope, ViewIdentity
 from .layout import Layout, LayoutPlan, StackAxis
+from .layouts.table import TableLayout
 from .measurement import MeasuredRichText, StyledTextLine, TextFlow
 from .paint import ResolvedLinearGradient
+from .theme import Color
 from .units import Length
 from .views.view import Modifier
 
@@ -190,6 +194,119 @@ class ExpandedContainer(ExpandedView):
 @dataclass(frozen=True)
 class ExpandedLayout(ExpandedContainer):
     spacing: Length | None = tracked_field()
+
+
+@dataclass(frozen=True)
+class ExpandedTable(ExpandedContainer):
+    layout: TableLayout
+
+    def make_drawable(
+        self,
+        plan: LayoutPlan,
+        bounds: Bounds,
+        content_bounds: Bounds,
+        metadata: DrawableMetadata,
+        children: tuple[Drawable, ...],
+    ) -> Drawable:
+        widths: tuple[Length, ...] = plan.properties["column_widths"]
+        paint = DrawableMetadata(opacity=metadata.opacity)
+
+        def rule(
+            suffix: str, start: Point, end: Point, stroke: Stroke | None
+        ) -> DrawableLine | None:
+            if stroke is None:
+                return None
+            assert isinstance(stroke.style, Color)
+            return DrawableLine(
+                suffix,
+                Bounds(start.x, start.y, end.x - start.x, end.y - start.y),
+                paint,
+                start,
+                end,
+                stroke.style.hex,
+                stroke.width,
+                stroke.dash,
+                stroke.opacity,
+                stroke.line_cap,
+                stroke.line_join,
+            )
+
+        rows = []
+        for row, geometry in zip(children, self.layout.rows):
+            assert isinstance(row, DrawableGroup)
+            fills = []
+            if geometry.background is not None:
+                fills.append(
+                    DrawableRectangle(
+                        f"{row.identity}/fill",
+                        row.bounds,
+                        paint,
+                        row.bounds,
+                        geometry.background,
+                    )
+                )
+            x = row.bounds.x
+            # Each row group contains its row layout, which holds the keyed cells.
+            (grid,) = row.children
+            for cell, style, width in zip(grid.children, geometry.cells, widths):
+                if style.background is not None:
+                    area = Bounds(x, row.bounds.y, width, row.bounds.height)
+                    fills.append(
+                        DrawableRectangle(
+                            f"{cell.identity}/fill", area, paint, area, style.background
+                        )
+                    )
+                x += width
+            rows.append(replace(row, children=(*fills, grid)))
+
+        right = bounds.x + bounds.width
+        bottom = bounds.y + bounds.height
+        horizontal = tuple(
+            rule(
+                f"{row.identity}/leading-rule",
+                Point(bounds.x, row.bounds.y),
+                Point(right, row.bounds.y),
+                stroke,
+            )
+            for row, stroke in zip(rows, self.layout.horizontal_rules)
+        ) + (
+            rule(
+                f"{self.identity}/bottom-rule",
+                Point(bounds.x, bottom),
+                Point(right, bottom),
+                self.layout.horizontal_rules[-1],
+            ),
+        )
+
+        x = bounds.x
+        vertical = []
+        (header_grid,) = children[0].children
+        for cell, width, stroke in zip(
+            header_grid.children, widths, self.layout.vertical_rules
+        ):
+            x += width
+            vertical.append(
+                rule(
+                    f"{cell.identity}/trailing-rule",
+                    Point(x, bounds.y),
+                    Point(x, bottom),
+                    stroke,
+                )
+            )
+        layers = (
+            *rows,
+            *(line for line in (*horizontal, *vertical) if line is not None),
+        )
+        if self.layout.native:
+            return DrawableTable(
+                self.identity,
+                bounds,
+                metadata,
+                layers,
+                TableGeometry(widths, self.layout.rows, horizontal, tuple(vertical)),
+                self.layout.native_error,
+            )
+        return DrawableGroup(self.identity, bounds, metadata, layers)
 
 
 @dataclass(frozen=True)

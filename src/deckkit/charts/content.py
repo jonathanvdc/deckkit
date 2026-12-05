@@ -10,15 +10,15 @@ from ..units import Length, pt, require_length
 from .context import ChartContext
 
 Datum = TypeVar("Datum")
-ValueType = TypeVar("ValueType")
+ValueType_co = TypeVar("ValueType_co", covariant=True)
 Channel = Literal["x", "y", "color"]
 DomainKind = Literal["quantitative", "categorical"]
 
 
 @dataclass(frozen=True)
-class Value(Generic[Datum, ValueType]):
+class Value(Generic[Datum, ValueType_co]):
     label: str
-    accessor: Callable[[Datum], ValueType]
+    accessor: Callable[[Datum], ValueType_co]
 
     def __post_init__(self) -> None:
         if not self.label:
@@ -26,13 +26,13 @@ class Value(Generic[Datum, ValueType]):
         if not callable(self.accessor):
             raise TypeError("Chart value accessors must be callable")
 
-    def __call__(self, datum: Datum) -> ValueType:
+    def __call__(self, datum: Datum) -> ValueType_co:
         return self.accessor(datum)
 
 
 def value(
-    label: str, accessor: Callable[[Datum], ValueType]
-) -> Value[Datum, ValueType]:
+    label: str, accessor: Callable[[Datum], ValueType_co]
+) -> Value[Datum, ValueType_co]:
     return Value(label, accessor)
 
 

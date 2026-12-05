@@ -8,22 +8,30 @@ from .pill import Pill
 from .pipeline import Pipeline
 from .pipeline_stage import PipelineStage
 from .semantic_view import SemanticView, StyledSemanticView
+from .sparkline import Sparkline
 from .step_list import Step, StepList
+from .table import CellStyle, ColumnWidth, RowStyle, Table, TableColumn
 from .terminal import Terminal, TerminalCommand, TerminalOutput
 from .timeline import Timeline, TimelineEvent
 
 __all__ = [
     "BeforeAfter",
     "Card",
+    "CellStyle",
     "CodeBlock",
+    "ColumnWidth",
     "Metric",
     "Pill",
     "Pipeline",
     "PipelineStage",
+    "RowStyle",
     "SemanticView",
+    "Sparkline",
     "Step",
     "StepList",
     "StyledSemanticView",
+    "Table",
+    "TableColumn",
     "Terminal",
     "TerminalCommand",
     "TerminalOutput",

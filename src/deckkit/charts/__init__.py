@@ -13,7 +13,7 @@ from .content import (
 )
 from .context import ChartContext, ResolvedPositionScale
 from .legends import Legend
-from .marks import BarMark, PointMark
+from .marks import BarMark, LineMark, PointMark
 from .scales import (
     BandScale,
     BandScaleSpec,
@@ -40,6 +40,7 @@ __all__ = [
     "CompositeChartContent",
     "DomainContribution",
     "Legend",
+    "LineMark",
     "LinearScale",
     "LinearScaleSpec",
     "OrdinalScale",
