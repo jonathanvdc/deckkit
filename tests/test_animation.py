@@ -483,6 +483,35 @@ def test_pptx_enter_and_exit_get_distinct_groups(compiler, tmp_path):
     assert static.text == "Static"
 
 
+@pytest.mark.parametrize("animation", [Animation.smooth(), Animation.discrete()])
+def test_pptx_motion_keeps_one_shape_despite_size_roundoff(
+    compiler, tmp_path, animation
+):
+    from pptx import Presentation
+
+    from deckkit.backends import pptx
+
+    class MovingSlide(Slide):
+        def timeline(self):
+            return SlideTimeline.advance_through(State(moved=False), State(moved=True))
+
+        def body(self, context):
+            moved = context.state["moved"]
+            height = pt((0.1 + 0.2) * 100 if moved else 30)
+            return (
+                Rectangle()
+                .frame(width=pt(100), height=height)
+                .offset(x=pt(40 if moved else 0))
+                .animation(animation)
+            )
+
+    output = tmp_path / "motion.pptx"
+    pptx.render(CompiledDeck((compiler.compile_slide(MovingSlide()),)), output)
+    slide = Presentation(output).slides[0]
+    assert len(slide.shapes) == 1
+    assert len(slide.element.xpath(".//p:animMotion")) == 1
+
+
 def test_pptx_discrete_resize_replaces_shape(compiler, tmp_path):
     from deckkit.backends import pptx
 

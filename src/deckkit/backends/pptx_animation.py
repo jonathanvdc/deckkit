@@ -17,6 +17,7 @@ from ..animation import (
 )
 from ..compiler import CompiledSlide
 from ..drawables import Bounds
+from ..units import pt
 
 
 class PptxTrigger(str, Enum):
@@ -92,6 +93,15 @@ def _trigger(value: object) -> tuple[PptxTrigger, int]:
     raise TypeError(f"Unsupported build trigger: {type(value).__name__}")
 
 
+def _same_size(before: Bounds, after: Bounds) -> bool:
+    # Layout arithmetic can introduce roundoff below one DrawingML unit.
+    emu = pt(1 / 12_700)
+    return all(
+        -emu < difference < emu
+        for difference in (after.width - before.width, after.height - before.height)
+    )
+
+
 def _lower_effect(
     effect: EffectInstance,
 ) -> tuple[PptxBehavior, PptxLoweringDiagnostic | None]:
@@ -120,7 +130,7 @@ def _lower_effect(
     elif effect.kind is EffectKind.MOVE and before is not None and after is not None:
         if animation.is_discrete:
             kind = PptxBehaviorKind.DISCRETE
-        elif before.width == after.width and before.height == after.height:
+        elif _same_size(before, after):
             kind = PptxBehaviorKind.MOTION
         else:
             kind, diagnostic = _unsupported(

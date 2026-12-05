@@ -44,7 +44,7 @@ from ..units import Length, pt
 from ._pptx_fonts import embed_fonts
 from ._pptx_shadows import prepare as prepare_shadows
 from ._pptx_tables import NativeTable, add_native_table, lower_native_tables
-from .pptx_animation import PptxBehaviorKind, PptxTrigger, plan_slide
+from .pptx_animation import PptxBehaviorKind, PptxTrigger, _same_size, plan_slide
 
 
 def _color(value: str) -> Any:
@@ -891,10 +891,7 @@ def _append_timing(
                 and effect.kind is EffectKind.MOVE
             ):
                 assert behavior.before is not None and behavior.after is not None
-                if (behavior.before.width, behavior.before.height) != (
-                    behavior.after.width,
-                    behavior.after.height,
-                ):
+                if not _same_size(behavior.before, behavior.after):
                     targets.append((PptxBehaviorKind.DISAPPEAR, current))
                     targets.append((PptxBehaviorKind.APPEAR, build_index))
                     active_version[effect.identity] = build_index
@@ -1182,8 +1179,7 @@ def _render_slide(prs: Any, compiled_slide: CompiledSlide, slide_number: int) ->
                 and behavior.kind is PptxBehaviorKind.DISCRETE
                 and behavior.before is not None
                 and behavior.after is not None
-                and (behavior.before.width, behavior.before.height)
-                != (behavior.after.width, behavior.after.height)
+                and not _same_size(behavior.before, behavior.after)
             )
             if (
                 effect.kind in (EffectKind.INSERT, EffectKind.CHANGE)
