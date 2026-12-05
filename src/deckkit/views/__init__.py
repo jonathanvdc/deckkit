@@ -6,6 +6,7 @@ from ..context import (
     State,
 )
 from ..layout import VerticalAlignment
+from ..layouts.grid import ColumnWidth
 from .canvas import Canvas
 from .code import (
     Code,
@@ -20,6 +21,7 @@ from .code import (
 )
 from .divider import Divider
 from .ellipse import Ellipse
+from .grid import Grid, GridCell, GridRow
 from .hstack import HStack
 from .image import Image
 from .layout_view import LayoutView
@@ -38,6 +40,7 @@ from .zstack import ZStack
 
 __all__ = [
     "Canvas",
+    "ColumnWidth",
     "Context",
     "Divider",
     "Edge",
@@ -46,6 +49,9 @@ __all__ = [
     "Ellipse",
     "Environment",
     "FrameSpec",
+    "Grid",
+    "GridCell",
+    "GridRow",
     "HStack",
     "Image",
     "LayoutView",

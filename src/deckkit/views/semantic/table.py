@@ -16,7 +16,8 @@ from ...drawables.table import TableCellGeometry, TableRowGeometry
 from ...geometry import RelativePoint
 from ...identity import ViewIdentity
 from ...layout import Layout
-from ...layouts.table import ColumnWidth, TableLayout, TableRowLayout
+from ...layouts.grid import ColumnWidth
+from ...layouts.table import TableLayout, TableRowLayout
 from ...theme import (
     AccentColor,
     CaptionTextStyle,

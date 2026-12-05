@@ -115,6 +115,40 @@ more than one color. Use `.opacity(0.5)` to make a view translucent without
 changing its layout. Nested opacity values multiply and apply to individual
 paint operations, so overlapping shapes remain visible through one another.
 
+## Align views in a grid
+
+Use `Grid` when views in different rows need to share column widths. Each
+`GridRow` places its views in successive columns, and each row is as tall
+as its tallest cell after text wraps. The example gives two panels flexible
+columns, with a divider above a note that spans both.
+
+```python
+from deckkit.units import pt
+from deckkit.views import ColumnWidth, Divider, Grid, GridCell, GridRow, Text
+
+overview = Grid(
+    GridRow(Text("Pilot"), Text("Full rollout")),
+    GridRow(Text("One support team"), Text("All support teams")),
+    Divider(),
+    GridRow(
+        GridCell(Text("Both plans use the same training material."), column_span=2)
+    ),
+    columns=(ColumnWidth(weight=1), ColumnWidth(weight=1)),
+    horizontal_spacing=pt(24),
+    vertical_spacing=pt(8),
+).frame(width=pt(460))
+```
+
+Pass a length to fix a column's width, or use `ColumnWidth` for width limits
+and a share of any extra space. Other columns size to their content. Use
+`None` inside a row to leave a column empty before the next cell. A view
+placed directly in the grid, like the divider, spans the whole grid.
+
+The grid aligns content to the top left of each cell by default. Use a
+`RelativePoint` on the grid, a row, or a cell to change that alignment.
+Set `contributes_width=False` on a `GridCell` when the view should take the
+width assigned to it without influencing the width of the columns.
+
 ## Present a list of items
 
 Use `ItemList` to present related points or a sequence. It accepts strings

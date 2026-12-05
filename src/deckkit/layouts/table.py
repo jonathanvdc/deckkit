@@ -4,47 +4,18 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from math import isfinite
 
 from ..canvas import Stroke
 from ..drawables.table import TableRowGeometry
 from ..layout import (
     LayoutChild,
     LayoutContext,
-    LayoutOverflow,
     LayoutPlan,
     Placement,
     ProposedSize,
 )
-from ..units import Length, pt, require_length
-
-_EPSILON = pt(1e-6)
-
-
-@dataclass(frozen=True)
-class ColumnWidth:
-    """Bounds, preferred width and share of extra width for a table column."""
-
-    minimum: Length = pt(0)
-    ideal: Length | None = None
-    maximum: Length | None = None
-    weight: float = 0
-
-    def __post_init__(self) -> None:
-        for length in (self.minimum, self.ideal, self.maximum):
-            if length is not None:
-                require_length(length)
-                if length < pt(0):
-                    raise ValueError("Table column widths must be nonnegative")
-        if self.maximum is not None and self.maximum < self.minimum:
-            raise ValueError("Table column maximum must be at least its minimum")
-        if self.ideal is not None and (
-            self.ideal < self.minimum
-            or (self.maximum is not None and self.ideal > self.maximum)
-        ):
-            raise ValueError("Table column ideal must be within its width limits")
-        if not isfinite(self.weight) or self.weight < 0:
-            raise ValueError("Table column weight must be finite and nonnegative")
+from ..units import Length, pt
+from .grid import ColumnWidth, _CellArea, _measure_grid_row, _resolve_column_widths
 
 
 @dataclass(frozen=True)
@@ -67,21 +38,21 @@ class TableRowLayout:
         if not isinstance(proposal, _RowProposal):
             natural, minimums = [], []
             for child, cell, column in zip(children, cells, self.columns):
-                padding = cell.padding.horizontal
+                horizontal = cell.padding.horizontal
                 if isinstance(column, Length):
                     natural.append(column)
-                    minimums.append(padding)
+                    minimums.append(horizontal)
                 elif cell.plain_text:
-                    natural.append(padding + child.measure(ProposedSize()).width)
+                    natural.append(horizontal + child.measure(ProposedSize()).width)
                     minimums.append(
-                        padding + child.measure(ProposedSize(width=pt(0))).width
+                        horizontal + child.measure(ProposedSize(width=pt(0))).width
                     )
                 elif column.ideal is not None:
                     # An explicit ideal also supports views with no intrinsic width.
                     natural.append(column.ideal)
-                    minimums.append(padding)
+                    minimums.append(horizontal)
                 else:
-                    preferred = padding + child.measure(ProposedSize()).width
+                    preferred = horizontal + child.measure(ProposedSize()).width
                     natural.append(preferred)
                     minimums.append(preferred)
             return LayoutPlan(
@@ -90,36 +61,23 @@ class TableRowLayout:
                 properties={"natural": tuple(natural), "minimums": tuple(minimums)},
             )
 
-        plans = []
-        for child, cell, width in zip(children, cells, proposal.columns):
-            inner_width = max(pt(0), width - cell.padding.horizontal)
-            plan = child.measure(ProposedSize(width=inner_width))
-            if plan.width > inner_width + _EPSILON:
-                raise LayoutOverflow(
-                    child.identity,
-                    (width, plan.height + cell.padding.vertical),
-                    (plan.width + cell.padding.horizontal, None),
-                )
-            plans.append(plan)
-        height = max(
-            plan.height + cell.padding.vertical for plan, cell in zip(plans, cells)
-        )
         x = pt(0)
-        placements = []
-        for child, cell, width, plan in zip(children, cells, proposal.columns, plans):
-            placements.append(
-                Placement(
-                    child,
-                    plan,
-                    x
-                    + cell.padding.leading
-                    + (width - cell.padding.horizontal - plan.width) * cell.alignment.x,
-                    cell.padding.top
-                    + (height - cell.padding.vertical - plan.height) * cell.alignment.y,
+        areas = []
+        for cell, width in zip(cells, proposal.columns):
+            padding = cell.padding
+            areas.append(
+                _CellArea(
+                    x,
+                    width,
+                    cell.alignment,
+                    padding.leading,
+                    padding.top,
+                    padding.horizontal,
+                    padding.vertical,
                 )
             )
             x += width
-        return LayoutPlan(x, height, tuple(placements))
+        return _measure_grid_row(children, areas, x)
 
 
 @dataclass(frozen=True)
@@ -165,66 +123,17 @@ class TableLayout:
         required: list[tuple[Length, ...]] = [
             row.properties["minimums"] for row in rows
         ]
-        minimums = []
-        widths = []
-        for index, column in enumerate(self.columns):
-            if isinstance(column, Length):
-                minimum = max(row[index] for row in required)
-                ideal = column
-            else:
-                minimum = max(column.minimum, *(row[index] for row in required))
-                if self.numeric[index]:
-                    # Keep values intact while allowing longer headers to wrap.
-                    minimum = max(
-                        [minimum]
-                        + [
-                            widths[index]
-                            for row, widths in zip(self.rows[1:], natural[1:])
-                            if row.cells[index].plain_text
-                        ]
-                    )
-                ideal = max(minimum, column.ideal or max(row[index] for row in natural))
-                if column.maximum is not None:
-                    ideal = min(ideal, column.maximum)
-            if ideal + _EPSILON < minimum:
-                raise LayoutOverflow(None, (ideal, pt(0)), (minimum, None))
-            minimums.append(ideal if isinstance(column, Length) else minimum)
-            widths.append(ideal)
-
-        if proposal.width is None:
-            return widths
-        floor = sum(minimums, pt(0))
-        if floor > proposal.width + _EPSILON:
-            raise LayoutOverflow(
-                None, (proposal.width, proposal.height or pt(0)), (floor, None)
-            )
-        preferred = sum(widths, pt(0))
-        if preferred > proposal.width:
-            slack = preferred - floor
-            fraction = max(0.0, (proposal.width - floor) / slack) if slack else 0.0
-            return [lo + (hi - lo) * fraction for lo, hi in zip(minimums, widths)]
-
-        # Redistribute shares when a growing column reaches its maximum.
-        extra = proposal.width - preferred
-        growing = {
-            index: column
-            for index, column in enumerate(self.columns)
-            if isinstance(column, ColumnWidth) and column.weight > 0
-        }
-        while growing and extra > _EPSILON:
-            weight = sum(column.weight for column in growing.values())
-            for index, column in tuple(growing.items()):
-                share = extra * (column.weight / weight)
-                if (
-                    column.maximum is not None
-                    and widths[index] + share >= column.maximum
-                ):
-                    extra -= column.maximum - widths[index]
-                    widths[index] = column.maximum
-                    del growing[index]
-                    break
-            else:
-                for index, column in growing.items():
-                    widths[index] += extra * (column.weight / weight)
-                break
-        return widths
+        preferred = [max(row[i] for row in natural) for i in range(len(self.columns))]
+        minimums = [max(row[i] for row in required) for i in range(len(self.columns))]
+        for i, column in enumerate(self.columns):
+            if self.numeric[i] and isinstance(column, ColumnWidth):
+                # Keep numbers intact while allowing their headers to wrap.
+                minimums[i] = max(
+                    [minimums[i]]
+                    + [
+                        widths[i]
+                        for row, widths in zip(self.rows[1:], natural[1:])
+                        if row.cells[i].plain_text
+                    ]
+                )
+        return _resolve_column_widths(self.columns, preferred, minimums, proposal)
