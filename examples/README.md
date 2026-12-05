@@ -1,10 +1,10 @@
 # Run the DeckKit examples
 
-Run these commands from the checkout after [installing DeckKit with PowerPoint
-support](../README.md#make-a-slide). The showcase is a presentation about
+Run these commands from the checkout. The showcase is a presentation about
 DeckKit built with the same views covered in the guides.
 
 ```sh
+python -m pip install -e '.[pptx]'
 python -m examples.render
 ```
 

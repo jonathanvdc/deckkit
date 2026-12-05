@@ -1,12 +1,14 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "deckkit"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Declarative presentation views compiled to backend-independent scenes"
 readme = "README.md"
+license = "MIT AND OFL-1.1"
+license-files = ["LICENSE", "src/deckkit/_font_assets/*-LICENSE.txt"]
 requires-python = ">=3.9"
 dependencies = ["Pillow>=10", "uharfbuzz>=0.40", "fonttools>=4.49", "regex>=2024.11.6", "typing-extensions>=4.6"]
 
@@ -14,6 +16,11 @@ dependencies = ["Pillow>=10", "uharfbuzz>=0.40", "fonttools>=4.49", "regex>=2024
 pptx = ["python-pptx>=1.0"]
 highlight = ["Pygments>=2.18"]
 dev = ["pytest>=8", "build>=1", "mypy>=1.19,<2", "ruff>=0.16,<1", "Pygments>=2.18"]
+
+[project.urls]
+Repository = "https://github.com/jonathanvdc/deckkit"
+Documentation = "https://github.com/jonathanvdc/deckkit#documentation"
+Issues = "https://github.com/jonathanvdc/deckkit/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]

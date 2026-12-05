@@ -5,17 +5,17 @@ slides with text, charts, and diagrams, and let DeckKit calculate their layout.
 Export editable text and shapes to PowerPoint, or render a slide as SVG. Give
 a slide a sequence of states to create click-through builds in PowerPoint.
 
-![DeckKit cover showing a benchmark slide with a −26% compile-time metric and a four-bar chart.](docs/assets/showcase.png)
+![DeckKit cover showing a benchmark slide with a −26% compile-time metric and a four-bar chart.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/showcase.png)
 
 ## Make a slide
 
-From a checkout with Python 3.9 or later, install DeckKit with PowerPoint support.
+With Python 3.9 or later, install DeckKit with PowerPoint support.
 
 ```sh
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install -e '.[pptx]'
+python -m pip install 'deckkit[pptx]'
 ```
 
 In Windows PowerShell, use `.\.venv\Scripts\Activate.ps1` in place of the
@@ -52,36 +52,42 @@ arranges the metrics horizontally, and `ClarityTheme` supplies their
 typography and colors. The script writes `metrics.pptx` in your current
 directory and embeds its font in the file.
 
-![Example slide showing a 26% reduction in compile time, from 282 ms to 210 ms.](docs/assets/metrics.png)
+![Example slide showing a 26% reduction in compile time, from 282 ms to 210 ms.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/metrics.png)
 
-Once you have a slide, you can [compose your own layout](docs/authoring.md#compose-views),
-[reveal the metric on a click](docs/builds-and-export.md#add-a-build-to-a-slide),
-or [preview a specific build as SVG](docs/builds-and-export.md#preview-a-state-in-svg).
+Once you have a slide, you can [compose your own layout](https://github.com/jonathanvdc/deckkit/blob/main/docs/authoring.md#compose-views),
+[reveal the metric on a click](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md#add-a-build-to-a-slide),
+or [preview a specific build as SVG](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md#preview-a-state-in-svg).
 
 ## Run the showcase
 
-The [showcase](examples/showcase.py) is a deck about DeckKit, made with
+The [showcase](https://github.com/jonathanvdc/deckkit/blob/main/examples/showcase.py) is a deck about DeckKit, made with
 DeckKit. It follows an illustrative benchmark through composition, charting,
 layout, a click-through build, and two theme treatments. Code excerpts show
 how to reproduce each effect and how to export the result to PowerPoint or
-SVG. Run it from the checkout and open `output/deckkit.pptx` in PowerPoint to
-play the build.
+SVG. Run these commands from a checkout to use the matching library and examples.
+Open `output/deckkit.pptx` in PowerPoint to play the build.
 
 ```sh
+python -m pip install -e '.[pptx]'
 python -m examples.render
 ```
 
-The [example instructions](examples/README.md) cover the component gallery,
+The [example instructions](https://github.com/jonathanvdc/deckkit/blob/main/examples/README.md) cover the component gallery,
 SVG previews of the full deck, and using your own fonts.
 
 ## Documentation
 
 Follow the guide that matches what you want to add to your deck.
 
-- [Authoring slides](docs/authoring.md) covers slide templates, reusable views, and layout.
-- [Number and reference content](docs/variables.md) covers citations, figures, sections, and values that carry across builds.
-- [Present source code and terminal output](docs/presenting-code.md) covers listings, diffs, and animated code walkthroughs.
-- [Charts and diagrams](docs/charts-and-diagrams.md) covers data marks, custom drawing, and annotations.
-- [Themes and fonts](docs/themes-and-fonts.md) covers styling, font resolution, and embedding.
-- [Builds and export](docs/builds-and-export.md) covers slide states, PowerPoint timing, and SVG previews.
-- [Architecture](docs/design.md) explains compilation, custom layout, and how to run the project's checks.
+- [Authoring slides](https://github.com/jonathanvdc/deckkit/blob/main/docs/authoring.md) covers slide templates, reusable views, and layout.
+- [Number and reference content](https://github.com/jonathanvdc/deckkit/blob/main/docs/variables.md) covers citations, figures, sections, and values that carry across builds.
+- [Present source code and terminal output](https://github.com/jonathanvdc/deckkit/blob/main/docs/presenting-code.md) covers listings, diffs, and animated code walkthroughs.
+- [Charts and diagrams](https://github.com/jonathanvdc/deckkit/blob/main/docs/charts-and-diagrams.md) covers data marks, custom drawing, and annotations.
+- [Themes and fonts](https://github.com/jonathanvdc/deckkit/blob/main/docs/themes-and-fonts.md) covers styling, font resolution, and embedding.
+- [Builds and export](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md) covers slide states, PowerPoint timing, and SVG previews.
+- [Architecture](https://github.com/jonathanvdc/deckkit/blob/main/docs/design.md) explains compilation, custom layout, and how to run the project's checks.
+
+## License
+
+DeckKit is available under the [MIT License](https://github.com/jonathanvdc/deckkit/blob/main/LICENSE).
+Its bundled fonts use the SIL Open Font License 1.1.
