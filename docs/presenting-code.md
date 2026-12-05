@@ -1,0 +1,199 @@
+# Present source code and terminal output
+
+Use a code listing when the audience needs to read a snippet, a diff when
+they need to compare two versions on one slide, and `CodeEvolution` when they
+need to follow changes one build at a time. Use a terminal panel to put a
+command beside its output. Each view fits into the same slide layouts as
+[ordinary text](authoring.md#set-text).
+
+## Format a code listing
+
+Use `Code` for language tokens that should take their styling from the theme.
+With the `highlight` extra installed, `Code.highlight()` can tokenize source
+with Pygments. Wrap it in `CodeBlock` for a padded panel. For hand-authored
+highlighting, use `CodeLine` and `CodeSpan` with scopes such as
+`keyword.declaration`. See [Themes and fonts](themes-and-fonts.md#style-text-and-code)
+for typography and token styling.
+
+```python
+from deckkit.views import Code
+from deckkit.views.semantic import CodeBlock
+
+source = CodeBlock(
+    Code.highlight(
+        'def greet(name):\n    return f"Hello, {name}"',
+        language="python",
+    )
+)
+```
+
+Set `mark="highlight"` on a `CodeLine` to draw a band behind it. Adjacent
+lines with the same role form one band, and `CodeBlock` extends the band
+through its padding to the panel edges. To give a role its own appearance,
+set the `CodeMarks` token to a mapping from role names to functions that
+receive a `CodeMarkRun` and return a view. For a custom container, set
+`CodeMarkRegionStyle` with a `CodeMarkRegion` to control the band width and
+how far it extends into the padding.
+
+In PowerPoint, a listing with marks and a text block with line backgrounds
+each get an editable textbox per line. DeckKit places each box at its
+measured row and vertically centers its text. A mark that appears later in
+a build uses the same textboxes throughout the slide. Ordinary paragraphs
+stay in a single textbox.
+
+For a listing that changes during builds, pass `animate_lines=True` to
+`Code` or `Code.highlight()`. Each line becomes its own editable PowerPoint
+textbox and follows the listing's animation and transition settings.
+DeckKit matches unchanged source lines across builds, and a change to
+ordinary leading indentation can move the text horizontally. Use a
+`CodeLine(key=...)` to preserve a line's identity through edits or to
+distinguish repeated lines. Give a band a stable `mark_key` if you insert,
+remove, or reorder other bands of the same role. Use the same `mark_key`
+on each line in a band that spans several lines.
+
+```python
+from deckkit.animation import Animation, FallbackPolicy, Transition
+from deckkit.views import Code, CodeLine
+from deckkit.views.semantic import CodeBlock
+
+source = CodeBlock(
+    Code(
+        CodeLine("value = load()", key="load", mark="highlight", mark_key="focus"),
+        CodeLine("process(value)", key="process"),
+        animate_lines=True,
+    )
+    .animation(Animation.smooth(fallback=FallbackPolicy.CROSSFADE))
+    .transition(Transition.fade())
+)
+```
+
+## Show code changes across builds
+
+Use `CodeEvolution` when you have complete versions of a snippet to reveal
+during a slide. Prepare the named versions once, then call `.at()` in the
+slide body to select the current version. Set the version and optional
+one-based `focus_line` in the [slide timeline](builds-and-export.md#use-named-states-and-timed-steps).
+Several builds can select the same version while the focus moves.
+
+```python
+from deckkit.views import CodeEvolution
+from deckkit.views.semantic import CodeBlock
+
+evolution = CodeEvolution.from_text(
+    ("initial", "data = load()\nsave(data)"),
+    ("guarded", "data = load()\nif data:\n    save(data)"),
+    language="python",
+)
+
+# In a slide's body:
+listing = CodeBlock(
+    evolution.at(context.state["version"], focus_line=context.state["focus"])
+)
+```
+
+The guarded version shades the new line and slides `save(data)` into its
+indented position. Each version shows changes from the preceding declared
+version. To clear the edit fills, keep the current version and set
+`show_changes=False` on a later build. The focus and edit bands can overlap
+because each has its own identity.
+
+For a rewrite that automatic matching cannot identify, construct
+`CodeEvolution` with named sequences of `CodeLine` values and give the
+corresponding lines the same `key`. To layer bands in a hand-authored
+`Code` listing, pass `marks=(CodeMark(role, key), ...)` to `CodeLine`.
+Reuse a role and key on the destination line to make the band slide. The
+`CodeMarks` token controls the `"added"`, `"edited"`, and `"focus"` roles.
+
+The [two-slide example](../examples/code_evolution.py) shows both an edit
+sequence and a walkthrough of unchanged code. Export it as an editable
+PowerPoint with `python -m examples.code_evolution output/code-evolution.pptx`.
+
+## Present terminal output
+
+Use `Terminal` for transcripts. It accepts a plain multiline string or
+entries made from `TerminalCommand`, `TerminalOutput`, and `Code`. Output roles
+distinguish ordinary, muted, warning, error, and success text. Line
+highlights are one-based within each output entry, counting blank lines.
+
+Use a `Code` entry when a command prints source, or when you want to animate
+individual lines of output. The listing uses the terminal's typography and
+supports syntax styles, line keys, and custom mark views. Marks fill the
+terminal panel, including its side padding.
+
+```python
+from deckkit.animation import Animation, FallbackPolicy, Transition
+from deckkit.views import Code, CodeLine
+from deckkit.views.semantic import Terminal, TerminalCommand
+
+transcript = Terminal(
+    TerminalCommand("cat config.py"),
+    Code(
+        CodeLine("workers = 4", key="workers", mark="highlight", mark_key="focus"),
+        CodeLine("timeout = 30", key="timeout"),
+        animate_lines=True,
+    )
+    .key("config")
+    .animation(Animation.smooth(fallback=FallbackPolicy.CROSSFADE))
+    .transition(Transition.fade()),
+)
+```
+
+The panel sizes to its transcript by default. Set `width` or `height` to a
+length for a fixed panel size, or pass `unbounded` on either axis to fill
+the space offered by the parent on that axis. The transcript stays at the
+top left and preserves line breaks and indentation, so allow enough room
+for the longest line.
+
+## Compare source snippets
+
+Use a diff when the audience needs to see which lines changed. The default
+unified layout puts deletions and additions in one listing. Set
+`layout="split"` for side-by-side columns. The split layout aligns matching
+context lines and pairs deletions with additions in order within each block
+of changes. When one side runs out of lines, its remaining cells are blank.
+
+`Diff.from_text()` keeps three lines of context around each change by default.
+Pass `context_lines=0` to show only changes, or `context_lines=None` to show
+all surrounding lines. It normalizes line endings and treats a final line
+terminator as optional. Interior blank lines and indentation are preserved.
+With the `highlight` extra installed, passing a `language` highlights each
+complete snippet before selecting the visible lines.
+
+```python
+from deckkit.themes import Color
+from deckkit.views import unbounded
+from deckkit.views.semantic import Diff
+
+changes = Diff.from_text(
+    "limit = 10\nreturn fetch(limit)\n",
+    "limit = 25\nreturn fetch(limit)\n",
+    language="python",
+    context_lines=2,
+    width=unbounded,
+).style(
+    show_line_numbers=False,
+    show_hunk_headers=False,
+    added=Diff.LineStyle(marker="+", accent=Color("#157A50")),
+    removed=Diff.LineStyle(marker="−", accent=Color("#B34040")),
+)
+```
+
+The listing sizes to its content by default. Set `width` to a length for a
+fixed panel, or use `unbounded` to fill the offered width. Add `.flex()` when
+the diff should take a share of the remaining space in an `HStack`. Source
+lines stay on one row, so leave enough room for the longest line and its
+gutters. In split layout, both columns have the same width.
+
+Use `.style(...)` to set typography, spacing, the divider, or the appearance
+of each role for one diff. A `Diff.LineStyle` can set a marker, a text color,
+a full-width background, and a leading rule independently of syntax colors.
+Set `Diff.style_token` in a theme to share those choices across slides.
+For a different composition, register a
+[semantic renderer](themes-and-fonts.md#customize-clarity) for `Diff` and
+read the component's `hunks`.
+
+When the presentation calls for a curated excerpt, pass one or more
+`DiffHunk` values directly to `Diff`. Each hunk takes `DiffLine` values with
+the role `"context"`, `"removed"`, or `"added"` and a string or `CodeLine`.
+Supply old and new line numbers where relevant, a hunk header if useful, and
+stable keys for lines or hunks that persist across builds.

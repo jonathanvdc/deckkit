@@ -1,60 +1,167 @@
 # Number and reference content
 
-DeckKit assigns numbers to slide and section labels, figures, and citations
-using the order in which they appear in the deck. Use a counter when you need
-your own sequence. Use a variable when the value that carries across slides or
-builds is something else, such as the topic in a running header.
+DeckKit assigns numbers to citations, figures, and slide and section labels
+in presentation order. These numbers follow the deck as you add or reorder
+content. You can also carry your own values across builds, such as the topic
+in a running header.
 
-## Number slides, sections, and figures
+## Cite a source on its first-use slide
 
-[Slide and section labels](authoring.md#compose-views) follow the deck
-automatically. To change a section opener's typography, spacing, or number
-format, use `SectionSlide.style(...)` or set `SectionSlide.style_token` in
-your theme. A [semantic renderer](themes-and-fonts.md#customize-clarity) for
-`SectionSlide` can replace its layout and place `SectionNumber()` anywhere
-on the slide.
-
-For items within slides, create a `Counter` and give each item its own
-occurrence key. For example, use an occurrence as the `number` of a
-`Figure`. The figure's default caption starts with its assigned number.
+Keep your sources in a single `Citations` catalog. The first slide below
+cites an illustrative benchmark in the claim and places its full reference
+in a footer. The next slide cites the same work again, and the last slide
+lists the cited works. Save the example as `cited-results.py`.
 
 ```python
-from deckkit.variables import Counter
-from deckkit.views import Text, VStack
-from deckkit.views.semantic import Figure
+from deckkit import Deck
+from deckkit.citations import Citations, Reference
+from deckkit.themes import CaptionTextStyle, ClarityTheme, MutedColor, TitleTextStyle
+from deckkit.units import pt
+from deckkit.views import HStack, Slide, Spacer, Text, VStack
+from deckkit.views.slides import SlideMargins, TitleAndContentSlide
 
-figures = Counter()
-latency = figures.occurrence("latency")
-
-results = VStack(
-    Figure(
-        Text("Median latency: 34 ms"), caption=Text("Cache enabled"), number=latency
-    ),
-    latency.label(format=lambda number: f"See Figure {number}"),
+references = Citations(
+    {
+        "benchmark": Reference(
+            "Compiler cache benchmark", authors=("Engineering team",), year=2025
+        ),
+    }
 )
+
+claim = HStack(
+    Text("Compile time fell from 282 ms to 210 ms."),
+    references.cite("benchmark"),
+    alignment="first_baseline",
+    spacing=pt(4),
+)
+footer = references.bibliography().font(CaptionTextStyle).foreground_style(MutedColor)
+first_use = Slide.from_view(
+    SlideMargins(
+        VStack(
+            Text("Illustrative compile times").font(TitleTextStyle),
+            claim,
+            Spacer(min_length=pt(24)),
+            footer,
+            spacing=pt(24),
+        )
+    )
+)
+recap = TitleAndContentSlide.of(
+    "Takeaway",
+    HStack(
+        Text("The optimization saved 72 ms."),
+        references.cite("benchmark"),
+        alignment="first_baseline",
+        spacing=pt(4),
+    ),
+)
+works_cited = TitleAndContentSlide.of(
+    "Works cited", references.bibliography(final=True)
+)
+deck = Deck([first_use, recap, works_cited], theme=ClarityTheme())
+deck.write_svg("cited-results.svg", slide=1, embed_fonts=True)
+deck.write_pptx("cited-results.pptx")
 ```
 
-The reference can also appear earlier in the deck. It displays the number
-assigned to the figure wherever that figure first appears. A figure keeps that
-number when it returns on a later build. A custom figure renderer can use
-`component.number.label()` to place the label. Omitting the label from the
-recipe still counts the figure.
+![The claim ends with [1]. The footer reads [1] Engineering team (2025). Compiler cache benchmark.](assets/metrics-citation.png)
 
-Use `example.anchor(view)` for an occurrence that belongs to arbitrary
-content. Two keys on the same build are numbered in authored order.
-`examples.view(format="02d")` displays the latest number as of the end of the
-current build. It displays nothing until the first advance. You can change the
-first number with `start=` or attach `examples.reset(key="restart")` to a view
-at the point where the next occurrence should start the sequence again.
+On the first slide, `cite("benchmark")` records the source and displays
+`[1]` beside the claim. The two views in the `HStack` share a baseline.
+`bibliography()` lists the sources cited through the current build, so on
+this slide it contains one entry. The footer position comes from the
+`VStack` and its `Spacer()`, which takes the available space between the
+claim and the reference. The recap shows the same `[1]` because it uses
+the same catalog and source key.
 
-For a rule tied to slide boundaries, pass `advance_on=` or `reset_on=` a
-predicate that accepts a slide and register the counter with
-`Deck(..., variables=(figures,))`. For instance,
-`Counter(reset_on=lambda slide: isinstance(slide, SectionSlide))` starts a
-fresh figure sequence in each section. When both predicates match, the reset
-runs first. An occurrence that already has a number retains that number
-after a reset. Counters using only authored occurrences are discovered
-automatically.
+Each source appears once in the bibliography, in first-citation order.
+`bibliography(final=True)` includes all works cited anywhere in the deck,
+so the works-cited slide can also go before slides that cite more sources.
+A footer using `bibliography()` on a later slide includes sources cited on
+earlier slides as well.
+
+Use `cite("benchmark", locator="p. 4")` to display `[1, p. 4]`. Use `Author`
+for personal names that a renderer may rearrange or abbreviate, and a
+string for an organization. The default renderers export the marker and
+full reference as editable PowerPoint text. For another citation style,
+register [semantic renderers](themes-and-fonts.md#customize-clarity) for
+`Citation`, `BibliographyEntry`, or `Bibliography`. A citation renderer can
+call `citation.number()` for a view containing just the assigned number.
+The entry renderer receives that number and the reference data, and the
+bibliography renderer receives the entry views.
+
+## Number figures and refer to them from other slides
+
+Create a `Counter` and give each figure its own occurrence key. In this
+example, the first slide points to Figure 1 before the figure appears.
+The second slide displays the same number at the start of its caption.
+
+```python
+from deckkit import Deck
+from deckkit.themes import ClarityTheme
+from deckkit.variables import Counter
+from deckkit.views import Text
+from deckkit.views.semantic import Figure, Metric
+from deckkit.views.slides import TitleAndContentSlide
+
+figures = Counter()
+compile_time = figures.occurrence("compile-time")
+
+overview = TitleAndContentSlide.of(
+    "Benchmark overview",
+    compile_time.label(format=lambda number: f"See Figure {number} for the result."),
+)
+results = TitleAndContentSlide.of(
+    "Benchmark result",
+    Figure(
+        Metric(Text("−26%"), Text("Compile time")),
+        caption=Text("Compile time fell from 282 ms to 210 ms."),
+        number=compile_time,
+    ),
+)
+deck = Deck([overview, results], theme=ClarityTheme())
+deck.write_svgs("figure-previews", embed_fonts=True)
+```
+
+| Forward reference | Numbered figure |
+| --- | --- |
+| ![The overview reads “See Figure 1 for the result.”](assets/figure-reference.png) | ![The metric has a caption that starts “Figure 1” and describes the change from 282 ms to 210 ms.](assets/figure-caption.png) |
+
+`compile_time.label(...)` reads the number. Passing `number=compile_time`
+to `Figure` registers the occurrence where the figure appears. DeckKit
+resolves the reference before measuring it. A figure keeps its assigned
+number when it returns in a later build. A custom figure renderer can use
+`component.number.label()` to place the number in its own layout. Omitting
+the label from that layout still counts the figure.
+
+For a numbered item outside `Figure`, attach its occurrence to the view
+with `compile_time.anchor(view)` in place of passing it to `Figure`.
+Two distinct keys on the same build are numbered in authored order.
+`figures.view(format="02d")` displays the latest number at the end of the
+current build and displays nothing until the counter first advances. Set
+`start=` when creating the counter to change its first number. Attach
+`figures.reset(key="restart").anchor(view)` where the next occurrence should
+start the sequence again.
+
+To restart figure numbering at each section opener, create the counter
+with `Counter(reset_on=lambda slide: isinstance(slide, SectionSlide))`
+and pass it to `Deck(..., variables=(figures,))`. Use `advance_on=` for
+a predicate that advances a counter at a slide boundary. When both
+predicates match, the reset runs first. An assigned occurrence keeps
+its number after a reset. Counters driven by authored occurrences alone
+are discovered automatically.
+
+## Number slides and sections
+
+[Slide and section labels](authoring.md#number-slides-and-sections) follow
+the deck automatically. Use `SlideNumber()` for a live field in PowerPoint
+or `slide_count.view()` from `deckkit.variables` for ordinary text. These
+replace reads of `context.slide_number` in slide bodies.
+
+To change a section opener's typography, spacing, or number format, use
+`SectionSlide.style(...)` or set `SectionSlide.style_token` in your theme.
+A [semantic renderer](themes-and-fonts.md#customize-clarity) for
+`SectionSlide` can replace its layout and place `SectionNumber()` anywhere
+on the slide.
 
 ## Carry a value across builds
 
@@ -113,50 +220,3 @@ deck = Deck(
 Build state still determines which views a build creates. Variable reads
 produce views whose values resolve before layout. Both current values and
 occurrence references display nothing for a missing or `None` value.
-
-If you previously read `context.slide_number` to display a page number, use
-`SlideNumber()` for a live field in PowerPoint or `slide_count.view()` from
-`deckkit.variables` for ordinary text.
-
-## Cite sources
-
-Give `Citations` a catalog of source keys and `Reference` records. Each
-record holds the details of a work, including its title and any authors,
-publication year, or venue. Use `Author` for personal names that a renderer
-may rearrange or abbreviate, and a string for an organization. Use the same
-catalog throughout the deck so repeated citations keep their first numbers.
-
-```python
-from deckkit.citations import Citations, Reference
-from deckkit.views import HStack, Text
-
-references = Citations(
-    {
-        "benchmark": Reference(
-            "Cache benchmark", authors=("Engineering team",), year=2025
-        ),
-        "trace": Reference("Query trace", authors=("Operations team",), year=2025),
-    }
-)
-
-claim = HStack(
-    Text("Caching reduced median latency."),
-    references.cite("benchmark", locator="p. 4"),
-    alignment="first_baseline",
-)
-works_cited = references.bibliography()
-```
-
-By default, citations use bracketed numbers and the bibliography lists each
-cited source once in first-citation order. The bibliography includes sources
-cited through the current build. Use `bibliography(final=True)` when it
-appears before some of its citations. The default renderers export citation
-labels and bibliography entries as editable text in PowerPoint.
-
-Register [semantic renderers](themes-and-fonts.md#customize-clarity) for
-`Citation`, `BibliographyEntry`, and `Bibliography` to use a different style.
-The citation renderer sees the reference and its locator. It can format an
-author and year from the record, or use `citation.number()` to place a numbered
-label. The entry renderer sees the same reference and its assigned number.
-The bibliography renderer receives the entry views, so it can change the
-order or layout while each entry retains its source.

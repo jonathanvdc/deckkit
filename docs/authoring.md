@@ -7,6 +7,7 @@ shows the entire workflow.
 
 ## Compose views
 
+Choose a slide constructor based on how you want to supply the layout.
 Use `TitleAndContentSlide.of("Results", chart)` to place a view in a slide with
 a themed title and margins. The title can be a string or a view, so you can
 use a styled `Text` or a richer composition in the same slot.
@@ -16,11 +17,49 @@ If you already have a complete layout, use `Slide.from_view(layout)` from
 with `Slide.from_view(SlideMargins(layout))` using `SlideMargins` from
 `deckkit.views.slides`.
 
-Subclass `TitleAndContentSlide` when you need to compute the content from
-slide state or theme values. Supply a `title` property and a
-`content(context)` method that each return a view. For a custom slide that
-needs context, implement `Slide.body(context)`. Implement
+The summary puts a status line under a themed title. The cover arranges its
+own label and headline, then applies the slide margins. The results slide
+keeps the themed title and reads a timing supplied at compile time.
+
+```python
+from deckkit import Deck
+from deckkit.context import State
+from deckkit.themes import ClarityTheme, MutedColor, TitleTextStyle
+from deckkit.units import pt
+from deckkit.views import Slide, Text, VStack
+from deckkit.views.slides import SlideMargins, TitleAndContentSlide
+
+summary = TitleAndContentSlide.of("Benchmark", Text("Run complete."))
+cover = Slide.from_view(
+    SlideMargins(
+        VStack(
+            Text("Compiler benchmark").foreground_style(MutedColor),
+            Text("Performance review").font(TitleTextStyle),
+            spacing=pt(12),
+        )
+    )
+)
+
+
+class Results(TitleAndContentSlide):
+    @property
+    def title(self):
+        return Text("Build time")
+
+    def content(self, context):
+        return Text(f"{context.state['duration_ms']} ms after optimization")
+
+
+deck = Deck([cover, summary, Results()], theme=ClarityTheme())
+deck.write_svg("results.svg", slide=3, state=State(duration_ms=210))
+```
+
+A `TitleAndContentSlide` subclass supplies a `title` property and a
+`content(context)` method that each return a view. For a custom slide
+layout that reads context, implement `Slide.body(context)`. Implement
 `CompositeView.body(context)` to package a reusable part of a slide.
+A [build timeline](builds-and-export.md#add-a-build-to-a-slide) can also
+supply state to your slide.
 
 Stacks and primitives live in `deckkit.views`. Components such as `Card`,
 `Pill`, `Metric`, `BeforeAfter`, and `Pipeline` live in
@@ -39,6 +78,8 @@ status = HStack(
     alignment="center",
 )
 ```
+
+## Number slides and sections
 
 Use `SlideNumber()` wherever you would place text, including in a shared
 footer. It measures using the one-based logical slide number and exports as
@@ -190,68 +231,40 @@ proposal, rows use their natural widths. DeckKit sizes the shared marker
 column to the widest marker and aligns markers with the first line of text,
 so wrapped lines start at the same inset as the first line.
 
-A custom `marker` factory receives the one-based ordinal for numbered lists
-or `None` for bullet lists. A `row` factory receives the assembled marker and
-content. This example wraps the assembly in a `Card` with a stripe along its
-leading edge.
-The [banded surface example](../examples/card_surfaces.py) supports bands on
-any `Edge` and draws overlapping bands in the order supplied.
+A custom `marker` factory receives the one-based ordinal for a numbered
+list or `None` for a bulleted list. A `row` factory receives the assembled
+marker and content together. Here the marker adds a leading zero to
+each step number, and the row factory wraps the whole step in a card.
 
 ```python
-from __future__ import annotations
+from typing import Optional
 
-from deckkit.canvas import Stroke
-from deckkit.themes import AccentColor, CaptionTextStyle, MutedColor, OnAccentColor
+from deckkit.themes import AccentColor
 from deckkit.units import pt
-from deckkit.views import Edge, EdgeInsets, EdgeSet, Ellipse, Text, View
-from deckkit.views.semantic import Card, ItemList, ListItem
-
-from examples.card_surfaces import BandedSurface, EdgeBand
+from deckkit.views import Text, View
+from deckkit.views.semantic import Card, ItemList
 
 
-def list_marker(ordinal: int | None) -> View:
-    if ordinal is None:
-        return Ellipse(fill=AccentColor).frame(width=pt(5), height=pt(5))
-    return (
-        Text(str(ordinal), flow="verbatim")
-        .font(CaptionTextStyle)
-        .foreground_style(OnAccentColor)
-        .padding(pt(4), edges=EdgeSet.horizontal)
-        .frame(min_width=pt(28), min_height=pt(28))
-        .background(Ellipse(fill=AccentColor))
-    )
+def step_marker(ordinal: Optional[int]) -> View:
+    label = f"{ordinal:02d}" if ordinal is not None else "•"
+    return Text(label).foreground_style(AccentColor)
 
 
-def striped_surface(style: Card.SurfaceStyle) -> View:
-    return BandedSurface(
-        fill=style.background,
-        corner_radius=style.corner_radius,
-        stroke=style.stroke,
-        shadow_style=style.shadow,
-        bands=(EdgeBand(Edge.leading, color=AccentColor, width=pt(4)),),
-    )
-
-
-def striped_row(content: View) -> View:
-    return Card(content).style(
-        surface=striped_surface,
-        corner_radius=pt(6),
-        padding=EdgeInsets(top=pt(12), leading=pt(16), bottom=pt(12), trailing=pt(12)),
-        stroke=Stroke(MutedColor, pt(0.75), opacity=0.35),
-    )
+def step_row(content: View) -> View:
+    return Card(content).style(padding=pt(12))
 
 
 procedure = ItemList(
-    "Read through your old agent chats",
-    "Find the places where you corrected the agent",
-    ListItem(Text("Turn recurring corrections into rules or skills")).key("rules"),
+    "Run the benchmark.",
+    "Compare against the baseline.",
     ordered=True,
-).style(marker=list_marker, row=striped_row, spacing=pt(8), marker_gap=pt(12))
+).style(marker=step_marker, row=step_row)
 ```
 
-The surface receives the measured size of the row, including its padding.
-The 16 pt leading inset leaves 12 pt of space between the 4 pt band and the
-content, and the stripe grows as the label wraps.
+To add a stripe to the card, supply a custom `surface` factory to
+`Card.style(...)`. The [banded surface example](../examples/card_surfaces.py)
+draws bands along any edge of the padded row and layers overlapping bands
+in the order supplied.
 
 Set `ItemList.style_token` in a theme to share the factories and spacing
 across a deck. A list's `.style(...)` can override individual fields.
@@ -371,7 +384,7 @@ shadow spans multiple shapes.
 See [Builds and export](builds-and-export.md#export-shadows-to-powerpoint)
 for PowerPoint shadow support.
 
-## Set text, code, and terminal output
+## Set text
 
 `Text` accepts plain strings or structured `TextLine` and `TextSpan` values.
 Use spans to style parts of a line, and a line background when the highlight
@@ -380,192 +393,5 @@ breaks. Choose `flow="verbatim"` to preserve spaces and line breaks. If text
 is too long for the available width, adjust the text, layout, or typography
 explicitly.
 
-Use `Code` for language tokens that should take their styling from the theme.
-With the `highlight` extra installed, `Code.highlight()` can tokenize source
-with Pygments. Wrap it in `CodeBlock` for a padded panel. For hand-authored
-highlighting, use `CodeLine` and `CodeSpan` with scopes such as
-`keyword.declaration`. See [Themes and fonts](themes-and-fonts.md#style-text-and-code)
-for typography and token styling.
-
-```python
-from deckkit.views import Code
-from deckkit.views.semantic import CodeBlock
-
-source = CodeBlock(
-    Code.highlight(
-        'def greet(name):\n    return f"Hello, {name}"',
-        language="python",
-    )
-)
-```
-
-Set `mark="highlight"` on a `CodeLine` to draw a band behind it. Adjacent
-lines with the same role form one band, and `CodeBlock` extends the band
-through its padding to the panel edges. To give a role its own appearance,
-set the `CodeMarks` token to a mapping from role names to functions that
-receive a `CodeMarkRun` and return a view. For a custom container, set
-`CodeMarkRegionStyle` with a `CodeMarkRegion` to control the band width and
-how far it extends into the padding.
-
-In PowerPoint, a listing with marks and a text block with line backgrounds
-each get an editable textbox per line. DeckKit places each box at its
-measured row and vertically centers its text. A mark that appears later in
-a build uses the same textboxes throughout the slide. Ordinary paragraphs
-stay in a single textbox.
-
-For a listing that changes during builds, pass `animate_lines=True` to
-`Code` or `Code.highlight()`. Each line becomes its own editable PowerPoint
-textbox and follows the listing's animation and transition settings.
-DeckKit matches unchanged source lines across builds, and a change to
-ordinary leading indentation can move the text horizontally. Use a
-`CodeLine(key=...)` to preserve a line's identity through edits or to
-distinguish repeated lines. Give a band a stable `mark_key` if you insert,
-remove, or reorder other bands of the same role. Use the same `mark_key`
-on each line in a band that spans several lines.
-
-```python
-from deckkit.animation import Animation, FallbackPolicy, Transition
-from deckkit.views import Code, CodeLine
-from deckkit.views.semantic import CodeBlock
-
-source = CodeBlock(
-    Code(
-        CodeLine("value = load()", key="load", mark="highlight", mark_key="focus"),
-        CodeLine("process(value)", key="process"),
-        animate_lines=True,
-    )
-    .animation(Animation.smooth(fallback=FallbackPolicy.CROSSFADE))
-    .transition(Transition.fade())
-)
-```
-
-### Show code changes across builds
-
-Use `CodeEvolution` when you have complete versions of a snippet to reveal
-during a slide. Prepare the named versions once, then call `.at()` in the
-slide body to select the current version. Set the version and optional
-one-based `focus_line` in the [slide timeline](builds-and-export.md#use-named-states-and-timed-steps).
-Several builds can select the same version while the focus moves.
-
-```python
-from deckkit.views import CodeEvolution
-from deckkit.views.semantic import CodeBlock
-
-evolution = CodeEvolution.from_text(
-    ("initial", "data = load()\nsave(data)"),
-    ("guarded", "data = load()\nif data:\n    save(data)"),
-    language="python",
-)
-
-# In a slide's body:
-listing = CodeBlock(
-    evolution.at(context.state["version"], focus_line=context.state["focus"])
-)
-```
-
-The guarded version shades the new line and slides `save(data)` into its
-indented position. Each version shows changes from the preceding declared
-version. To clear the edit fills, keep the current version and set
-`show_changes=False` on a later build. The focus and edit bands can overlap
-because each has its own identity.
-
-For a rewrite that automatic matching cannot identify, construct
-`CodeEvolution` with named sequences of `CodeLine` values and give the
-corresponding lines the same `key`. To layer bands in a hand-authored
-`Code` listing, pass `marks=(CodeMark(role, key), ...)` to `CodeLine`.
-Reuse a role and key on the destination line to make the band slide. The
-`CodeMarks` token controls the `"added"`, `"edited"`, and `"focus"` roles.
-
-The [two-slide example](../examples/code_evolution.py) shows both an edit
-sequence and a walkthrough of unchanged code. Export it as an editable
-PowerPoint with `python -m examples.code_evolution output/code-evolution.pptx`.
-
-### Present terminal output
-
-Use `Terminal` for transcripts. It accepts a plain multiline string or
-entries made from `TerminalCommand`, `TerminalOutput`, and `Code`. Output roles
-distinguish ordinary, muted, warning, error, and success text. Line
-highlights are one-based within each output entry, counting blank lines.
-
-Use a `Code` entry when a command prints source, or when you want to animate
-individual lines of output. The listing uses the terminal's typography and
-supports syntax styles, line keys, and custom mark views. Marks fill the
-terminal panel, including its side padding.
-
-```python
-from deckkit.animation import Animation, FallbackPolicy, Transition
-from deckkit.views import Code, CodeLine
-from deckkit.views.semantic import Terminal, TerminalCommand
-
-transcript = Terminal(
-    TerminalCommand("cat config.py"),
-    Code(
-        CodeLine("workers = 4", key="workers", mark="highlight", mark_key="focus"),
-        CodeLine("timeout = 30", key="timeout"),
-        animate_lines=True,
-    )
-    .key("config")
-    .animation(Animation.smooth(fallback=FallbackPolicy.CROSSFADE))
-    .transition(Transition.fade()),
-)
-```
-
-The panel sizes to its transcript by default. Set `width` or `height` to a
-length for a fixed panel size, or pass `unbounded` on either axis to fill
-the space offered by the parent on that axis. The transcript stays at the
-top left and preserves line breaks and indentation, so allow enough room
-for the longest line.
-
-## Compare source snippets
-
-Use a diff when the audience needs to see which lines changed. The default
-unified layout puts deletions and additions in one listing. Set
-`layout="split"` for side-by-side columns. The split layout aligns matching
-context lines and pairs deletions with additions in order within each block
-of changes. When one side runs out of lines, its remaining cells are blank.
-
-`Diff.from_text()` keeps three lines of context around each change by default.
-Pass `context_lines=0` to show only changes, or `context_lines=None` to show
-all surrounding lines. It normalizes line endings and treats a final line
-terminator as optional. Interior blank lines and indentation are preserved.
-With the `highlight` extra installed, passing a `language` highlights each
-complete snippet before selecting the visible lines.
-
-```python
-from deckkit.theme import Color
-from deckkit.views import unbounded
-from deckkit.views.semantic import Diff
-
-changes = Diff.from_text(
-    "limit = 10\nreturn fetch(limit)\n",
-    "limit = 25\nreturn fetch(limit)\n",
-    language="python",
-    context_lines=2,
-    width=unbounded,
-).style(
-    show_line_numbers=False,
-    show_hunk_headers=False,
-    added=Diff.LineStyle(marker="+", accent=Color("#157A50")),
-    removed=Diff.LineStyle(marker="−", accent=Color("#B34040")),
-)
-```
-
-The listing sizes to its content by default. Set `width` to a length for a
-fixed panel, or use `unbounded` to fill the offered width. Add `.flex()` when
-the diff should take a share of the remaining space in an `HStack`. Source
-lines stay on one row, so leave enough room for the longest line and its
-gutters. In split layout, both columns have the same width.
-
-Use `.style(...)` to set typography, spacing, the divider, or the appearance
-of each role for one diff. A `Diff.LineStyle` can set a marker, a text color,
-a full-width background, and a leading rule independently of syntax colors.
-Set `Diff.style_token` in a theme to share those choices across slides.
-For a different composition, register a
-[semantic renderer](themes-and-fonts.md#customize-clarity) for `Diff` and
-read the component's `hunks`.
-
-When the presentation calls for a curated excerpt, pass one or more
-`DiffHunk` values directly to `Diff`. Each hunk takes `DiffLine` values with
-the role `"context"`, `"removed"`, or `"added"` and a string or `CodeLine`.
-Supply old and new line numbers where relevant, a hunk header if useful, and
-stable keys for lines or hunks that persist across builds.
+See [Present source code and terminal output](presenting-code.md) for syntax
+highlighting, code marks, diffs, and animated walkthroughs.

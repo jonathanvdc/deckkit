@@ -50,8 +50,10 @@ Use a component's `style_token` for the same adjustment across a theme or
 subtree. A card's optional `surface` factory receives a `Card.SurfaceStyle`
 with the background color, corner radius, stroke, and shadow. The factory
 returns a view that draws behind the padded content using its measured size.
-The factory decides how to draw the outline and shadow. See the
-[striped card recipe](authoring.md#present-a-list-of-items) for an example.
+The factory decides how to draw the outline and shadow. The
+[banded surface example](../examples/card_surfaces.py) draws edge bands
+inside a rounded outline, and the [list recipe](authoring.md#present-a-list-of-items)
+shows how to apply card styling to every row.
 
 If you need to change the component's structure, register a method
 with `@semantic_renderer(ComponentType)` on a theme subclass and compose the
@@ -78,6 +80,8 @@ from broad to specific, such as `keyword`, `keyword.declaration`, and
 `python.keyword.declaration`. An explicit style on a `CodeSpan` takes
 precedence. `Code.highlight()` uses Pygments to produce these scopes, and the
 active DeckKit theme supplies their visual styles.
+See [Present source code and terminal output](presenting-code.md#format-a-code-listing)
+for listing examples and themed line marks.
 
 ## Resolve fonts on the build machine
 
@@ -97,10 +101,10 @@ theme = ClarityTheme(font=body)
 resolver = FileFontResolver({body: FontFile("/fonts/Aptos.ttf")})
 ```
 
-Pass the resolver to `deck.compile(font_resolver=resolver)` or
-`deck.write_pptx(..., font_resolver=resolver)`. A path is accepted in place of
-a `FontFile`. To select a face from a font collection, set the `FontFile`
-index. Map each weight and style your deck uses when pinning fonts.
+Pass the resolver as `font_resolver=` to `deck.compile()`, `deck.write_pptx()`,
+`deck.write_svg()`, or `deck.write_svgs()`. A path is accepted in place of a
+`FontFile`. To select a face from a font collection, set the `FontFile` index.
+Map each weight and style your deck uses when pinning fonts.
 
 Set `Typography.fallback_fonts` when the primary face lacks characters your
 deck needs. For example, this label uses Poppins for its letters and can use
@@ -132,8 +136,9 @@ face used during measurement. Use `FontFile(..., pptx_typeface=...)` with a
 
 ## Make fonts available to readers
 
-SVG uses the resolved face's typographic family and weight. To include the
-measured faces in the file, pass `embed_fonts=True` to `deck.write_svg()` or
+SVG uses the resolved face's typographic family and weight and leaves font
+embedding off by default. To include the measured faces in the file, pass
+`embed_fonts=True` to `deck.write_svg()` or
 `deck.write_svgs()`. The same option works with `svg.render()` when you
 need a string. DeckKit adds a WOFF payload per face, including selected
 faces from collections and stand-ins. The text remains selectable.

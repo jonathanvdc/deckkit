@@ -7,50 +7,76 @@ PowerPoint can play those builds. An SVG shows one state at a time.
 
 ## Add a build to a slide
 
-Override `timeline()` and read the active state from `context.state` in
-your slide's body or content. `SlideTimeline.steps(2)` produces an initial
-state with `step=0` and one presenter advance to `step=1`. Here the click
-reveals a result while the slide's layout stays in place.
+The [first slide](../README.md#make-a-slide) shows a compile-time comparison
+as soon as it opens. To introduce the benchmark first and reveal the result
+on the presenter's next click, put the same metric in a slide whose content
+can read the active build state. Save this example as `results.py`.
 
 ```python
 from deckkit import Deck
 from deckkit.animation import SlideTimeline, Transition
-from deckkit.themes import ClarityTheme
+from deckkit.themes import ClarityTheme, MutedColor
 from deckkit.units import pt
-from deckkit.views import Text, VStack
+from deckkit.views import HStack, Text, VStack
+from deckkit.views.semantic import Metric
 from deckkit.views.slides import TitleAndContentSlide
 
 
 class ResultsSlide(TitleAndContentSlide):
     @property
     def title(self):
-        return Text("Compiler performance")
+        return Text("Illustrative compile times")
 
     def timeline(self):
         return SlideTimeline.steps(2)
 
     def content(self, context):
+        result = HStack(
+            Metric(Text("−26%"), Text("Compile time")),
+            Text("282 ms before\n210 ms after").foreground_style(MutedColor),
+            alignment="center",
+            spacing=pt(56),
+        )
         return VStack(
-            Text("Throughput after optimization").key("caption"),
-            Text("2.7×")
-            .key("result")
+            Text("How much time did the optimization save?"),
+            result.key("compile-time-result")
             .hidden(when=context.state["step"] == 0)
             .transition(Transition.fade()),
-            spacing=pt(16),
+            spacing=pt(32),
         )
 
 
 deck = Deck([ResultsSlide()], theme=ClarityTheme())
 ```
 
-A hidden view retains its measured space and annotation anchors. If the
-reveal should make room by moving nearby content, conditionally include
-the view and return `None` in its place while it is absent. Stacks accept
-that optional child. Give views stable `.key(...)` values when they move
-or when siblings can appear, disappear, or reorder. A composite's body
-has its own scope for keys, so two instances of the same component can
-reuse internal keys. Use each key once per scope and keep it stable across
-states to identify the same view.
+`timeline()` returns `SlideTimeline.steps(2)`, which gives the slide an
+opening state with `step=0` and one presenter advance to `step=1`. DeckKit
+calls `content(context)` for both states. The `.hidden(...)` condition is
+true at step 0, so the result row still takes up space while only the
+question is visible. The stable `.key("compile-time-result")` identifies
+the row across both states, and `.transition(Transition.fade())` fades it
+in at step 1. The question stays in the same position.
+
+Add these lines to `results.py` and run it to compare the two endpoints as
+SVG and play the reveal in PowerPoint. `slide=1` selects the first logical
+slide for both previews.
+
+```python
+deck.write_svg("results-opening.svg", slide=1, step=0, embed_fonts=True)
+deck.write_svg("results-revealed.svg", slide=1, step=1, embed_fonts=True)
+deck.write_pptx("results.pptx")
+```
+
+| Opening state (`step=0`) | After one click (`step=1`) |
+| --- | --- |
+| ![The slide asks how much time the optimization saved.](assets/metrics-opening.png) | ![The question stays in place and the slide adds a 26% reduction, from 282 ms to 210 ms.](assets/metrics-revealed.png) |
+
+A hidden view also retains its annotation anchors. If the reveal should
+move nearby content, conditionally include the view and pass `None` to
+the stack in states where the view is absent. Give views stable keys when
+they move or when siblings can appear, disappear, or reorder. A composite
+body has its own scope for keys, so two instances of the same component
+can reuse internal keys. Use each key once per scope.
 
 Use `.transition(...)` for an insertion or removal and `.animation(...)`
 for a change to a view that persists. Applying an animation to a container
@@ -96,11 +122,12 @@ for keys it defines.
 ## Export PowerPoint
 
 Call `deck.write_pptx("results.pptx")` to compile and export in one step.
-PowerPoint export requires at least one slide. Pass the same `font_resolver`
-used for previews when you need to use specific font files. Add
-`embed_fonts=True` to include the resolved faces in the presentation.
-[Themes and fonts](themes-and-fonts.md#make-fonts-available-to-readers) explains
-the default and how to supply a different face for PowerPoint.
+PowerPoint export requires at least one slide. DeckKit embeds the bundled
+faces used by the deck by default, including faces introduced during a build.
+Pass `embed_fonts=True` to include the resolved custom and fallback faces as
+well. Use the same `font_resolver` for your previews when measuring with
+specific files. [Themes and fonts](themes-and-fonts.md#make-fonts-available-to-readers)
+covers embedding permissions and supplying a different face for PowerPoint.
 
 The PowerPoint backend supports native appear, disappear, fade, positional
 motion, and build timing. A change that the backend cannot animate raises
@@ -168,10 +195,12 @@ shadow on the shape.
 Use `deck.write_svg()` to preview one slide state. Slides are numbered from
 1 in deck order. Step 0 is the opening state, and each subsequent step is the
 endpoint of a build, including timed builds. For the results slide above,
-step 1 shows the revealed metric.
+step 1 shows the revealed metric. SVG font embedding is opt-in, including
+for the bundled faces. Pass `embed_fonts=True` to make the measured faces
+available to the viewer when their embedding permissions allow it.
 
 ```python
-deck.write_svg("results.svg", slide=1, step=1, embed_fonts=True)
+deck.write_svg("results-revealed.svg", slide=1, step=1, embed_fonts=True)
 ```
 
 Use `deck.write_svgs()` to write the opening state of every slide to a
@@ -197,9 +226,10 @@ svg.write_svgs(compiled, "output/previews", all_states=True)
 
 The SVG and PowerPoint backends share measured geometry and line breaks.
 Viewer font availability and rendering can still affect how the text
-appears. Pass `embed_fonts=True` to either SVG writer to include the measured
-faces when their embedding permissions allow it. Use `svg.render(drawable)`
-when you need SVG markup as a string.
+appears. See [font embedding](themes-and-fonts.md#make-fonts-available-to-readers)
+for format details, and [the error guide](#find-the-slide-behind-an-error)
+if a preview reports a slide or build you need to locate.
+Use `svg.render(drawable)` when you need SVG markup as a string.
 
 ## Find the slide behind an error
 

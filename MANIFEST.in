@@ -1,4 +1,8 @@
 recursive-include examples *.py
+include examples/README.md
 recursive-include tests *.py
 recursive-include docs *.md
 include docs/assets/metrics.png docs/assets/showcase.png
+include docs/assets/metrics-opening.png docs/assets/metrics-revealed.png
+include docs/assets/metrics-citation.png
+include docs/assets/figure-reference.png docs/assets/figure-caption.png
