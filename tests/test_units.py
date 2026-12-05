@@ -63,7 +63,7 @@ def test_mixed_units_and_physical_exports(font, tmp_path):
         ClarityTheme(),
         width=inch(10),
         height=cm(12.7),
-        font_resolver=FileFontResolver({Font("Aptos"): font}),
+        font_resolver=FileFontResolver({Font("Source Sans 3"): font}),
     )
     compiled = compiler.compile_view(
         Rectangle().frame(width=cm(2.54), height=inch(1)).padding(pt(12))

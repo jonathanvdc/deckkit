@@ -67,7 +67,7 @@ def test_deck_compiles_and_writes_pptx(compiler, font, tmp_path):
         width=inch(10),
         height=inch(5.625),
     )
-    resolver = FileFontResolver({Font("Aptos"): font})
+    resolver = FileFontResolver({Font("Source Sans 3"): font})
     compiled = deck.compile(State(step=3), font_resolver=resolver)
     assert compiled.slides[0].initial.drawable.bounds.width == inch(10)
     assert compiled.slides[0].initial.drawable.bounds.height == inch(5.625)

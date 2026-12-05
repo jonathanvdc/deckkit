@@ -16,7 +16,7 @@ from deckkit.theme import (
     TitleTextStyle,
     Typography,
 )
-from deckkit.themes import ClarityTheme
+from deckkit.themes import ClarityTheme, CodeFont
 from deckkit.units import pt
 from deckkit.views import CodeEvolution, Context, Slide, State, Text, View, VStack
 from deckkit.views.semantic import Terminal
@@ -134,10 +134,13 @@ def make_deck(theme: ClarityTheme, code_font: Font) -> Deck:
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--font", default="Aptos")
-    parser.add_argument("--code-font", default="Aptos Mono")
+    parser.add_argument("--font")
+    parser.add_argument("--code-font")
     args = parser.parse_args()
-    code_font = Font(args.code_font)
-    theme = ClarityTheme(font=Font(args.font), code_font=code_font)
+    theme = ClarityTheme(
+        font=Font(args.font) if args.font else None,
+        code_font=Font(args.code_font) if args.code_font else None,
+    )
+    code_font = theme.token_resolver()[CodeFont]
     args.output.parent.mkdir(parents=True, exist_ok=True)
     make_deck(theme, code_font).write_pptx(args.output)

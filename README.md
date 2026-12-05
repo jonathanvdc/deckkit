@@ -21,16 +21,12 @@ python -m pip install -e '.[pptx]'
 In Windows PowerShell, use `.\.venv\Scripts\Activate.ps1` in place of the
 `source` command.
 
-Save the following as `metrics.py` and run `python metrics.py`. The example uses
-Clarity's default Aptos font. If Aptos is unavailable, pass the path to a
-TrueType or OpenType font as the first argument. For example, on macOS run
-`python metrics.py /System/Library/Fonts/Helvetica.ttc`.
+Save the following as `metrics.py` and run `python metrics.py`. Clarity uses
+fonts bundled with DeckKit, so the example works without installing fonts
+separately.
 
 ```python
-import sys
-
 from deckkit import Deck
-from deckkit.fonts import FileFontResolver, Font
 from deckkit.themes import ClarityTheme, MutedColor
 from deckkit.units import pt
 from deckkit.views import HStack, Text
@@ -53,14 +49,13 @@ class MetricsSlide(TitleAndContentSlide):
 
 
 deck = Deck([MetricsSlide()], theme=ClarityTheme())
-resolver = FileFontResolver({Font("Aptos"): sys.argv[1]}) if len(sys.argv) > 1 else None
-deck.write_pptx("metrics.pptx", font_resolver=resolver)
+deck.write_pptx("metrics.pptx")
 ```
 
 `TitleAndContentSlide` provides the title layout and margins, `HStack` arranges
 the metrics horizontally, and `ClarityTheme` supplies their typography and
-colors. The script writes `metrics.pptx` in your current directory. This detail
-was rendered by DeckKit's SVG backend using the Helvetica font path.
+colors. The script writes `metrics.pptx` in your current directory and
+embeds its font in the file.
 
 ![Example slide showing a 26% reduction in compile time, from 282 ms to 210 ms.](docs/assets/metrics.png)
 
@@ -77,13 +72,14 @@ play the build.
 python -m examples.render
 ```
 
-The examples use Aptos and Aptos Mono by default. Pass
+The examples use the bundled Source Sans 3 and Source Code Pro. Pass
 `--font /path/to/font.ttf` to use one local file for all faces. Use
 `--display-font` or `--code-font` to supply separate files for display
 type or code. Use `--output slides.pptx` to write to a different path.
 
 Pass `--svg-dir output/svg` to also render every slide state as SVG, with
-filenames such as `slide-01-state-00.svg`. The
+filenames such as `slide-01-state-00.svg`. These SVGs include the default
+fonts when no font override is supplied. The
 [component gallery](examples/api_sketch.py) has individual examples of
 semantic components, charts, canvas drawing, and annotations. Install
 the highlighting extra to run its highlighted code example.

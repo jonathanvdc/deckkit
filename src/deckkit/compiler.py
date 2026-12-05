@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass, fields, replace
 from typing import TYPE_CHECKING, Any
 
+from ._bundled_fonts import DefaultFontResolver
+
 from .animation import (
     Animation,
     AnimationProgram,
@@ -24,7 +26,7 @@ from .drawables import (
     DrawableText,
 )
 from .expanded_views import ExpandedView
-from .fonts import FontResolver, SystemFontResolver
+from .fonts import FontResolver
 from .geometry import Point
 from .layout import LayoutContext, LayoutEngine
 from .measurement import PillowMeasurer, TextMeasurer
@@ -280,7 +282,7 @@ class Compiler:
         self.width, self.height = width, height
         self.measurer = measurer if measurer is not None else PillowMeasurer()
         self.font_resolver = (
-            font_resolver if font_resolver is not None else SystemFontResolver()
+            font_resolver if font_resolver is not None else DefaultFontResolver()
         )
         self.layout_engine = LayoutEngine(
             LayoutContext(self.measurer, self.font_resolver)

@@ -97,8 +97,10 @@ for keys it defines.
 
 Call `deck.write_pptx("results.pptx")` to compile and export in one step.
 PowerPoint export requires at least one slide. Pass the same `font_resolver`
-used for previews when you need to use specific font files. See
-[Themes and fonts](themes-and-fonts.md#make-fonts-available-to-readers) for embedding.
+used for previews when you need to use specific font files. Add
+`embed_fonts=True` to include the resolved faces in the presentation.
+[Themes and fonts](themes-and-fonts.md#make-fonts-available-to-readers) explains
+the default and how to supply a different face for PowerPoint.
 
 The PowerPoint backend supports native appear, disappear, fade, positional
 motion, and build timing. A change that the backend cannot animate raises
@@ -154,9 +156,10 @@ deck.write_pptx("results.pptx", shadow_fallback=ShadowFallback.RASTERIZE)
 ```
 
 This option uses `rsvg-convert` from librsvg on the build machine. Make the
-fonts for any shadowed text available to librsvg. DeckKit places a transparent
-image containing just the shadow behind the editable foreground shapes.
-The image switches at each build boundary where the silhouette changes.
+fonts for any shadowed text available to librsvg, including bundled Clarity
+faces when used. DeckKit places a transparent image containing just the shadow
+behind the editable foreground shapes. The image switches at each build
+boundary where the silhouette changes.
 For a shadow that needs to follow a moving shape continuously, use a native
 shadow on the shape.
 

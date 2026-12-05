@@ -164,7 +164,7 @@ def test_terminal_sizes_code_marks_to_the_panel(compiler, mode):
         title="Complete configuration listing" if mode == "title" else None,
         width={"fixed": pt(160), "offered": unbounded}.get(mode),
     ).style(
-        typography=Typography(Font("Aptos Mono"), pt(13)),
+        typography=Typography(Font("Source Code Pro"), pt(13)),
         foreground=Color("#FEDCBA"),
     )
     nodes = tuple(compiler.compile_view(terminal.frame(width=pt(260))).drawable.walk())

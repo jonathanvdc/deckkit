@@ -64,7 +64,7 @@ def test_role_fonts_reach_measurement_and_exports(font, tmp_path):
         theme,
         measurer=measurer,
         font_resolver=FileFontResolver(
-            {Font("Aptos"): font, Font("Title Font"): str(title_font)}
+            {Font("Source Sans 3"): font, Font("Title Font"): str(title_font)}
         ),
     ).compile_view(
         VStack(Text("Title"), Text("Body").font(BodyTextStyle)).font(TitleTextStyle)
@@ -96,7 +96,7 @@ def test_missing_role_is_actionable(font):
     with pytest.raises(MissingTokenError, match="text.missing"):
         Compiler(
             ClarityTheme(),
-            font_resolver=FileFontResolver({Font("Aptos"): font}),
+            font_resolver=FileFontResolver({Font("Source Sans 3"): font}),
         ).compile_view(Text("Hello").font(missing))
 
 
@@ -247,7 +247,7 @@ def test_exact_line_height_keeps_highlights_on_exported_lines(compiler, tmp_path
             TextLine("second", background_style=AccentColor),
             TextLine("third"),
             flow="verbatim",
-        ).font(Typography(Font("Aptos"), pt(11), 2.0, line_height=pt(15)))
+        ).font(Typography(Font("Source Sans 3"), pt(11), 2.0, line_height=pt(15)))
     )
     rich = compiled.drawable.children[0]
     assert isinstance(rich, DrawableRichText)
@@ -287,14 +287,14 @@ def test_exact_line_height_keeps_highlights_on_exported_lines(compiler, tmp_path
 def test_mixed_line_heights_keep_individual_line_pitches(compiler):
     tall = DesignToken[Typography](
         "test.tall-line",
-        lambda _: Typography(Font("Aptos"), pt(11), line_height=pt(20)),
+        lambda _: Typography(Font("Source Sans 3"), pt(11), line_height=pt(20)),
     )
     compiled = compiler.compile_view(
         Text(
             TextLine("first"),
             TextLine("a ", TextSpan("tall span", font_style=tall)),
             TextLine("third"),
-        ).font(Typography(Font("Aptos"), pt(11), line_height=pt(14.25)))
+        ).font(Typography(Font("Source Sans 3"), pt(11), line_height=pt(14.25)))
     )
     text = compiled.drawable.children[0]
     assert isinstance(text, DrawableRichText)
@@ -309,11 +309,11 @@ def test_mixed_line_heights_keep_individual_line_pitches(compiler):
 def test_mixed_font_sizes_share_a_centered_baseline_in_svg(compiler):
     large = DesignToken[Typography](
         "test.large-text",
-        lambda _: Typography(Font("Aptos"), pt(21), line_height=pt(36)),
+        lambda _: Typography(Font("Source Sans 3"), pt(21), line_height=pt(36)),
     )
     compiled = compiler.compile_view(
         Text(TextLine("small ", TextSpan("large", font_style=large))).font(
-            Typography(Font("Aptos"), pt(11))
+            Typography(Font("Source Sans 3"), pt(11))
         )
     )
     text = compiled.drawable.children[0]
@@ -347,4 +347,4 @@ def test_invalid_typography(size, spacing):
 
 def test_exact_line_height_must_be_positive():
     with pytest.raises(ValueError, match="Line height"):
-        Typography(Font("Aptos"), pt(11), line_height=pt(0))
+        Typography(Font("Source Sans 3"), pt(11), line_height=pt(0))

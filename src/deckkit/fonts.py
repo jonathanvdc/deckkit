@@ -313,8 +313,10 @@ class StandInFontResolver(FileFontResolver):
         *,
         fallback: FontResolver | None = None,
     ) -> None:
+        from ._bundled_fonts import DefaultFontResolver
+
         super().__init__(files)
-        self._fallback = fallback if fallback is not None else SystemFontResolver()
+        self._fallback = fallback if fallback is not None else DefaultFontResolver()
 
     def resolve(self, source: Font) -> ResolvedFont:
         location = self._files.get(_font_key(source))

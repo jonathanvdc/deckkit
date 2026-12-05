@@ -104,10 +104,11 @@ class Deck(Sequence[Slide]):
         *,
         measurer: TextMeasurer | None = None,
         font_resolver: FontResolver | None = None,
+        embed_fonts: bool = False,
         embedded_fonts: Sequence[EmbeddedFont] = (),
         shadow_fallback: ShadowFallback = ShadowFallback.ERROR,
     ) -> None:
-        """Compile and write this deck as a PowerPoint presentation."""
+        """Export PowerPoint, optionally embedding all resolved text faces."""
         from .backends import pptx
 
         pptx.render(
@@ -117,6 +118,7 @@ class Deck(Sequence[Slide]):
                 font_resolver=font_resolver,
             ),
             path,
+            embed_fonts=embed_fonts,
             embedded_fonts=embedded_fonts,
             shadow_fallback=shadow_fallback,
         )

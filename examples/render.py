@@ -4,17 +4,17 @@ import argparse
 from dataclasses import replace
 from pathlib import Path
 
-from deckkit import Deck
+from deckkit import Compiler, Deck
 from deckkit.backends import pptx, svg
 from deckkit.fonts import (
     FileFontResolver,
     Font,
     FontFile,
     FontNotFoundError,
+    FontResolver,
     ResolvedFont,
-    SystemFontResolver,
 )
-from deckkit.themes import ClarityTheme
+from deckkit.themes import BaseFont, ClarityTheme, CodeFont
 from deckkit.units import pt
 from deckkit.views.semantic import Card, Pill
 
@@ -82,16 +82,22 @@ def main() -> None:
         "output/gallery.pptx" if args.gallery else "output/deckkit.pptx"
     )
     deck = gallery_deck() if args.gallery else showcase_deck()
+    tokens = deck.theme.token_resolver()
+    body_font = tokens[BaseFont]
     files = {
         request: FontFile(str(path))
         for request, path in (
-            (Font("Aptos"), args.font),
-            (Font("Aptos", "bold"), args.display_font or args.font),
-            (Font("Aptos Mono"), args.code_font or args.font),
+            (body_font, args.font),
+            (Font(body_font.family, "bold"), args.display_font or args.font),
+            (tokens[CodeFont], args.code_font or args.font),
         )
         if path is not None
     }
-    resolver = ExampleFontResolver(files) if files else None
+    resolver = (
+        ExampleFontResolver(files, Compiler(deck.theme).font_resolver)
+        if files
+        else None
+    )
     try:
         compiled = deck.compile(font_resolver=resolver)
     except FontNotFoundError as error:
@@ -108,22 +114,24 @@ def main() -> None:
         for number, slide in enumerate(compiled.slides, start=1):
             for index, state in enumerate(slide.states):
                 path = args.svg_dir / f"slide-{number:02d}-state-{index:02d}.svg"
-                path.write_text(svg.render(state.drawable), encoding="utf-8")
+            path.write_text(
+                svg.render(state.drawable, embed_fonts=not files), encoding="utf-8"
+            )
         print(f"Wrote SVG previews to {args.svg_dir}")
 
 
 class ExampleFontResolver:
-    """Use pinned faces for the selected roles and system lookup for the rest."""
+    """Use pinned faces for the selected roles and the defaults for the rest."""
 
-    def __init__(self, files: dict[Font, FontFile]) -> None:
+    def __init__(self, files: dict[Font, FontFile], fallback: FontResolver) -> None:
         self._files = files
         self._pinned = FileFontResolver(files)
-        self._system = SystemFontResolver()
+        self._fallback = fallback
 
     def resolve(self, request: Font) -> ResolvedFont:
         if request in self._files:
             return self._pinned.resolve(request)
-        return self._system.resolve(request)
+        return self._fallback.resolve(request)
 
 
 if __name__ == "__main__":

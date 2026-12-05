@@ -41,7 +41,7 @@ from ..fonts import EmbeddedFont, ResolvedFont
 from ..geometry import Point
 from ..paint import ResolvedLinearGradient
 from ..units import Length, pt
-from ._pptx_fonts import embed_fonts
+from ._pptx_fonts import collect_embedded_fonts, embed_font_parts
 from ._pptx_shadows import prepare as prepare_shadows
 from ._pptx_tables import NativeTable, add_native_table, lower_native_tables
 from .pptx_animation import PptxBehaviorKind, PptxTrigger, _same_size, plan_slide
@@ -621,10 +621,11 @@ def render(
     deck: CompiledDeck,
     path: str | PathLike[str],
     *,
+    embed_fonts: bool = False,
     embedded_fonts: Sequence[EmbeddedFont] = (),
     shadow_fallback: ShadowFallback = ShadowFallback.ERROR,
 ) -> None:
-    """Render static and animated logical slides through one PPTX path."""
+    """Render logical slides, optionally embedding all resolved text faces."""
     if not isinstance(shadow_fallback, ShadowFallback):
         raise TypeError("shadow_fallback must be a ShadowFallback")
     if not deck.slides:
@@ -640,7 +641,9 @@ def render(
             raise ValueError("PPTX slides must share a canvas size")
         lowered = lower_native_tables(compiled_slide)
         _render_slide(prs, prepare_shadows(lowered, shadow_fallback), slide_number)
-    embed_fonts(prs, embedded_fonts)
+    scenes = (state.drawable for slide in deck.slides for state in slide.states)
+    fonts = collect_embedded_fonts(scenes, embedded_fonts, include_custom=embed_fonts)
+    embed_font_parts(prs, fonts)
     prs.save(str(path))
 
 

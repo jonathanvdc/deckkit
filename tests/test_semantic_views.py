@@ -106,7 +106,7 @@ def test_rich_content_in_every_before_after_slot(font, tmp_path):
     for theme_type in (ClarityTheme, EditorialTheme):
         result = Compiler(
             theme_type(),
-            font_resolver=FileFontResolver({Font("Aptos"): font}),
+            font_resolver=FileFontResolver({Font("Source Sans 3"): font}),
         ).compile_view(component)
         assert set(texts(result)) >= {
             "Old",
@@ -198,11 +198,11 @@ def test_theme_hook_applies_to_all_semantic_types(font):
     )
     normal = Compiler(
         ClarityTheme(),
-        font_resolver=FileFontResolver({Font("Aptos"): font}),
+        font_resolver=FileFontResolver({Font("Source Sans 3"): font}),
     ).compile_view(source)
     themed = Compiler(
         RecipeTheme(),
-        font_resolver=FileFontResolver({Font("Aptos"): font}),
+        font_resolver=FileFontResolver({Font("Source Sans 3"): font}),
     ).compile_view(source)
     assert texts(normal) == ["Value", "Label", "Parse", "Default", "Content"]
     assert texts(themed) == [
@@ -216,7 +216,7 @@ def test_theme_hook_applies_to_all_semantic_types(font):
 
 
 def test_theme_can_replace_a_slide_recipe(font):
-    resolver = FileFontResolver({Font("Aptos"): font})
+    resolver = FileFontResolver({Font("Source Sans 3"): font})
     slide = CustomSlide(Text("Content"))
 
     normal = Deck([slide], theme=ClarityTheme()).compile(font_resolver=resolver)
@@ -227,7 +227,7 @@ def test_theme_can_replace_a_slide_recipe(font):
 
 
 def test_title_and_content_slide_uses_default_and_theme_recipes(font):
-    resolver = FileFontResolver({Font("Aptos"): font})
+    resolver = FileFontResolver({Font("Source Sans 3"): font})
     slide = CustomTitleAndContentSlide()
 
     normal = Deck([slide], theme=ClarityTheme()).compile(font_resolver=resolver)
@@ -272,12 +272,12 @@ def test_keyed_children_survive_recipe_changes(font):
     source = CustomSemantic(content).key("semantic")
     compiler = Compiler(
         ClarityTheme(),
-        font_resolver=FileFontResolver({Font("Aptos"): font}),
+        font_resolver=FileFontResolver({Font("Source Sans 3"): font}),
     )
     before = compiler.compile_view(source)
     after = Compiler(
         RecipeTheme(),
-        font_resolver=FileFontResolver({Font("Aptos"): font}),
+        font_resolver=FileFontResolver({Font("Source Sans 3"): font}),
     ).compile_view(source)
     changes = compiler.changes(before, after)
     assert not any(

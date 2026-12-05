@@ -34,7 +34,7 @@ module = ["uharfbuzz", "fontTools.*", "regex"]
 ignore_missing_imports = true
 
 [tool.setuptools.package-data]
-deckkit = ["py.typed"]
+deckkit = ["py.typed", "_font_assets/*.ttf", "_font_assets/*.txt"]
 
 [tool.ruff]
 target-version = "py39"

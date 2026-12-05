@@ -1,0 +1,9 @@
+DeckKit includes unmodified static TrueType faces from these Adobe releases.
+
+Source Sans 3, version 3.052
+https://github.com/adobe-fonts/source-sans/tree/3.052R
+License: SourceSans3-LICENSE.txt
+
+Source Code Pro, version 2.042 upright and 1.062 italic
+https://github.com/adobe-fonts/source-code-pro/tree/d3f1a59
+License: SourceCodePro-LICENSE.txt

@@ -10,6 +10,7 @@ from fontTools.ttLib import TTCollection, TTFont
 from pptx import Presentation
 
 from deckkit import Deck
+from deckkit.animation import SlideTimeline
 from deckkit.fonts import (
     EmbeddedFont,
     FileFontResolver,
@@ -17,10 +18,11 @@ from deckkit.fonts import (
     FontEmbeddingError,
     FontFile,
     StandInFontResolver,
+    SystemFontResolver,
 )
-from deckkit.themes import ClarityTheme, Typography
+from deckkit.themes import BodyTextStyle, ClarityTheme, CodeFont, Typography
 from deckkit.units import pt
-from deckkit.views import Slide, Text
+from deckkit.views import Context, Slide, Text, View, VStack
 
 
 @dataclass(frozen=True)
@@ -29,6 +31,38 @@ class FontSlide(Slide):
 
     def body(self, context):
         return Text("AAA").font(Typography(self.request, pt(30)))
+
+
+def test_default_fonts_are_resolved_offline_and_embedded_across_builds(
+    monkeypatch, tmp_path
+):
+    def unexpected_system_lookup(self, source):
+        pytest.fail(f"Unexpected system font lookup for {source}")
+
+    monkeypatch.setattr(SystemFontResolver, "resolve", unexpected_system_lookup)
+
+    class BuildSlide(Slide):
+        def timeline(self) -> SlideTimeline:
+            return SlideTimeline.steps(2)
+
+        def body(self, context: Context) -> View:
+            code_font = Font(context.environment[CodeFont].family, "bold", italic=True)
+            return VStack(
+                Text("Results").font(BodyTextStyle),
+                Text("return 42").font(Typography(code_font, pt(16)))
+                if context.state["step"]
+                else None,
+            )
+
+    output = tmp_path / "default-fonts.pptx"
+    Deck([BuildSlide()], theme=ClarityTheme()).write_pptx(output)
+
+    with ZipFile(output) as archive:
+        root = ET.fromstring(archive.read("ppt/presentation.xml"))
+        assert {
+            entry[0].get("typeface"): [style.tag.split("}")[1] for style in entry[1:]]
+            for entry in root.findall("./{*}embeddedFontLst/{*}embeddedFont")
+        } == {"Source Sans 3": ["regular"], "Source Code Pro": ["boldItalic"]}
 
 
 def test_deck_packages_open_type_faces_for_each_powerpoint_style(make_font, tmp_path):
@@ -60,9 +94,9 @@ def test_deck_packages_open_type_faces_for_each_powerpoint_style(make_font, tmp_
     deck.write_pptx(
         output,
         font_resolver=resolver,
+        embed_fonts=True,
         embedded_fonts=[
             EmbeddedFont(family, regular, bold, italic, bold_italic),
-            EmbeddedFont(semibold, regular=collection_face),
         ],
     )
     presentation = Presentation(output)
@@ -132,6 +166,75 @@ def test_deck_packages_open_type_faces_for_each_powerpoint_style(make_font, tmp_
                     assert unpack_from("<H", blob, 32) == (extracted["OS/2"].fsType,)
                     if typeface == semibold:
                         assert extracted["OS/2"].usWeightClass == 600
+
+
+@pytest.mark.parametrize("embed_fonts", [False, True])
+def test_pptx_embeds_used_custom_faces_only_when_requested(
+    make_font, tmp_path, embed_fonts
+):
+    request = Font("DeckKit Custom")
+    used = make_font(request.family)
+    fallback_request = Font("DeckKit Fallback")
+    fallback = make_font(fallback_request.family, extra_advances={"B": 700})
+    unused_request = Font("DeckKit Unused")
+    unused = make_font(unused_request.family)
+    resolver = FileFontResolver(
+        {
+            request: str(used),
+            fallback_request: str(fallback),
+            unused_request: str(unused),
+        }
+    )
+
+    class FallbackSlide(Slide):
+        def body(self, context: Context) -> View:
+            return Text("AB").font(
+                Typography(request, pt(30), fallback_fonts=(fallback_request,))
+            )
+
+    output = tmp_path / "custom.pptx"
+    Deck([FallbackSlide()], theme=ClarityTheme()).write_pptx(
+        output, font_resolver=resolver, embed_fonts=embed_fonts
+    )
+
+    with ZipFile(output) as archive:
+        root = ET.fromstring(archive.read("ppt/presentation.xml"))
+        entries = root.findall("./{*}embeddedFontLst/{*}embeddedFont")
+        assert [entry[0].get("typeface") for entry in entries] == (
+            [request.family, fallback_request.family] if embed_fonts else []
+        )
+        if embed_fonts:
+            parts = [
+                archive.read(name)
+                for name in archive.namelist()
+                if name.endswith(".fntdata")
+            ]
+            assert len(parts) == 2
+            for source in (used, fallback):
+                assert any(part.endswith(source.read_bytes()) for part in parts)
+
+
+def test_pptx_reports_conflicting_resolved_faces(make_font, tmp_path):
+    first, second = Font("First Request"), Font("Second Request")
+    regular = make_font("Shared Typeface").rename(tmp_path / "first.ttf")
+    alternate = make_font("Shared Typeface", extra_advances={"B": 800})
+    resolver = FileFontResolver({first: str(regular), second: str(alternate)})
+    output = tmp_path / "conflict.pptx"
+    deck = Deck([FontSlide(first), FontSlide(second)], theme=ClarityTheme())
+    with pytest.raises(FontEmbeddingError, match="Shared Typeface.*uses two faces"):
+        deck.write_pptx(output, font_resolver=resolver, embed_fonts=True)
+    assert not output.exists()
+
+
+def test_pptx_reports_restricted_resolved_face(make_font, tmp_path):
+    request = Font("Restricted Face")
+    restricted = make_font(request.family, fs_type=2)
+    resolver = FileFontResolver({request: str(restricted)})
+    output = tmp_path / "restricted.pptx"
+    deck = Deck([FontSlide(request)], theme=ClarityTheme())
+    with pytest.raises(FontEmbeddingError, match="forbid embedding"):
+        deck.write_pptx(output, font_resolver=resolver, embed_fonts=True)
+    assert not output.exists()
 
 
 @pytest.mark.parametrize(

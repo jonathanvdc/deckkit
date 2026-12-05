@@ -53,11 +53,15 @@ def test_theme_changes_structure(font):
     source = ComparisonSlide()
     a = Compiler(
         ClarityTheme(),
-        font_resolver=FileFontResolver({Font("Aptos"): font, Font("Aptos Mono"): font}),
+        font_resolver=FileFontResolver(
+            {Font("Source Sans 3"): font, Font("Source Code Pro"): font}
+        ),
     ).compile_view(source)
     b = Compiler(
         EditorialTheme(),
-        font_resolver=FileFontResolver({Font("Aptos"): font, Font("Aptos Mono"): font}),
+        font_resolver=FileFontResolver(
+            {Font("Source Sans 3"): font, Font("Source Code Pro"): font}
+        ),
     ).compile_view(source)
     assert any(
         isinstance(n, ExpandedLayout)

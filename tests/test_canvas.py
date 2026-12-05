@@ -121,7 +121,9 @@ def test_canvas_text_measures_aligns_and_exports_natively(compiler, tmp_path):
                     "Axis label",
                     Point(size.width / 2, size.height),
                     color=AccentColor,
-                    typography=Typography(Font("Aptos"), pt(20), line_height=pt(26)),
+                    typography=Typography(
+                        Font("Source Sans 3"), pt(20), line_height=pt(26)
+                    ),
                     horizontal_alignment="center",
                     vertical_alignment="bottom",
                     key="label",

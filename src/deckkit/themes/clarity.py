@@ -5,6 +5,7 @@ from dataclasses import replace
 from types import MappingProxyType
 from typing import Any, ClassVar
 
+from .._bundled_fonts import SOURCE_CODE, SOURCE_SANS
 from ..fonts import Font
 from ..theme import (
     AccentColor,
@@ -51,8 +52,8 @@ class ClarityTheme(Theme):
         accent: Color | str | None = None,
     ) -> None:
         values: dict[DesignToken[Any], TokenAssignment[Any]] = {
-            BaseFont: BaseFont.set(Font("Aptos")),
-            CodeFont: CodeFont.set(Font("Aptos Mono")),
+            BaseFont: BaseFont.set(SOURCE_SANS),
+            CodeFont: CodeFont.set(SOURCE_CODE),
             BaseFontSize: BaseFontSize.set(pt(22)),
             TypeScale: TypeScale.set(1.1),
             LineSpacing: LineSpacing.set(1.1),

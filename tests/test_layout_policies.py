@@ -49,7 +49,7 @@ def test_hstack_aligns_baselines_through_nested_content(
     compiler, alignment, label, line
 ):
     def text(value, size):
-        return Text(value).font(Typography(Font("Aptos"), pt(size)))
+        return Text(value).font(Typography(Font("Source Sans 3"), pt(size)))
 
     decorated = (
         VStack(text("Top", 12), text("Bottom\nTwo", 24), spacing=pt(6))
@@ -89,7 +89,7 @@ def test_hstack_aligns_baselines_through_nested_content(
 
 def test_hstack_aligns_shape_center_to_measured_cap_height(compiler):
     view = HStack(
-        Text("CAPS").font(Typography(Font("Aptos"), pt(22))),
+        Text("CAPS").font(Typography(Font("Source Sans 3"), pt(22))),
         Rectangle().frame(width=pt(9), height=pt(9)),
         alignment="cap_center",
     )

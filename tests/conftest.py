@@ -26,7 +26,9 @@ def font():
 def compiler(font):
     return Compiler(
         ClarityTheme(),
-        font_resolver=FileFontResolver({Font("Aptos"): font, Font("Aptos Mono"): font}),
+        font_resolver=FileFontResolver(
+            {Font("Source Sans 3"): font, Font("Source Code Pro"): font}
+        ),
     )
 
 

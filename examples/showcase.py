@@ -236,13 +236,16 @@ class Cover(Slide):
             ),
             _at(_box(410, 301, _DARK_PANEL, border=_DARK_RULE), 514, 111),
             _at(_box(410, 301, _DARK_PANEL, border=_DARK_RULE), 500, 124),
-            _at(_benchmark_sheet(410, border=_WHITE), 486, 137),
             _at(
-                Text("Illustrative benchmark")
-                .font(_FOLIO_TYPE)
-                .foreground_style(_LIGHT_MUTED),
+                VStack(
+                    _benchmark_sheet(410, border=_WHITE),
+                    Text("Illustrative benchmark")
+                    .font(_FOLIO_TYPE)
+                    .foreground_style(_LIGHT_MUTED),
+                    spacing=pt(12),
+                ),
                 486,
-                446,
+                137,
             ),
             background=_COVER_GROUND,
         )

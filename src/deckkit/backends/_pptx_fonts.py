@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from io import BytesIO
 from os import PathLike
 from pathlib import Path
@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING
 
 from fontTools.ttLib import TTFont
 
+from .._bundled_fonts import is_bundled_face
+from ..drawables import Drawable, DrawableText
 from ..fonts import EmbeddedFont, FontEmbeddingError, FontFile
 from ._font_embedding import open_embeddable_font
 
@@ -21,6 +23,55 @@ if TYPE_CHECKING:
 # EOT 2.1 fixed header through Reserved4, followed by UTF-16LE name records.
 _EOT_HEADER = Struct("<4I10sBBIHH11I")
 _FONT_CONTENT_TYPE = "application/x-fontdata"
+
+
+def collect_embedded_fonts(
+    scenes: Iterable[Drawable],
+    explicit: Sequence[EmbeddedFont],
+    *,
+    include_custom: bool,
+) -> tuple[EmbeddedFont, ...]:
+    """Collect measured faces for each typeface the caller has not supplied."""
+    explicit_names = {font.typeface.casefold() for font in explicit}
+    families: dict[str, tuple[str, dict[tuple[bool, bool], FontFile]]] = {}
+    for scene in scenes:
+        for node in scene.walk():
+            if not isinstance(node, DrawableText):
+                continue
+            face = node.font
+            if not include_custom and not is_bundled_face(face):
+                continue
+            typeface = face.powerpoint_typeface
+            name_key = typeface.name.casefold()
+            if name_key in explicit_names:
+                continue
+            _, styles = families.setdefault(name_key, (typeface.name, {}))
+            style = (typeface.bold, typeface.italic)
+            source = FontFile(face.path, face.index)
+            previous = styles.setdefault(style, source)
+            if previous != source:
+                style_name = ("Bold " if typeface.bold else "") + (
+                    "Italic" if typeface.italic else ""
+                )
+                raise FontEmbeddingError(
+                    f"PowerPoint typeface {typeface.name!r} ({style_name.strip() or 'Regular'}) "
+                    f"uses two faces: {previous.path!r} (index {previous.index}) and "
+                    f"{source.path!r} (index {source.index}). "
+                    "Select one with embedded_fonts or use distinct typeface names."
+                )
+    return (
+        *explicit,
+        *(
+            EmbeddedFont(
+                name,
+                regular=faces.get((False, False)),
+                bold=faces.get((True, False)),
+                italic=faces.get((False, True)),
+                bold_italic=faces.get((True, True)),
+            )
+            for name, faces in families.values()
+        ),
+    )
 
 
 def _font_part(source: FontFile | str | PathLike[str], typeface: str) -> bytes:
@@ -109,7 +160,7 @@ def _font_part(source: FontFile | str | PathLike[str], typeface: str) -> bytes:
         )
 
 
-def embed_fonts(presentation: Presentation, fonts: Sequence[EmbeddedFont]) -> None:
+def embed_font_parts(presentation: Presentation, fonts: Sequence[EmbeddedFont]) -> None:
     """Add the font list and the relationships to its font parts."""
     from pptx.opc.constants import RELATIONSHIP_TYPE as RT
     from pptx.opc.package import Part

@@ -7,10 +7,10 @@ to readers.
 
 ## Customize Clarity
 
-Clarity pairs Aptos and Aptos Mono with dark green ink, teal accents, and
-cool neutral surfaces. Slide titles and metric values anchor the type scale,
-with chart labels and quiet gridlines styled separately. Changing the base
-font or accent updates the values derived from those choices. Pass
+Clarity pairs Source Sans 3 and Source Code Pro with dark green ink, teal
+accents, and cool neutral surfaces. Slide titles and metric values anchor the
+type scale, with chart labels and quiet gridlines styled separately. Changing
+the base font or accent updates the values derived from those choices. Pass
 `code_font=` to set a separate face for code and terminal text.
 
 ```python
@@ -19,6 +19,10 @@ from deckkit.themes import ClarityTheme
 
 theme = ClarityTheme(font=Font("Inter"), accent="#C026D3")
 ```
+
+Clarity previously defaulted to Aptos and Aptos Mono. To preserve those font
+metrics when rebuilding an existing deck, make both faces available and use
+`ClarityTheme(font=Font("Aptos"), code_font=Font("Aptos Mono"))`.
 
 Theme values are typed design tokens. Pass token assignments in the theme's
 `overrides` mapping for deck-wide changes. Apply `.with_tokens(...)` to a view
@@ -62,7 +66,7 @@ the typography, color, and spacing side by side.
 Use a typography token such as `TitleTextStyle` with `Text.font()` when the
 text should follow the theme's scale. Use a `Typography` value when you need a
 specific face, size, or line height. For example,
-`Typography(Font("Aptos Mono"), pt(11), line_height=pt(15))` fixes the line
+`Typography(Font("Source Code Pro"), pt(11), line_height=pt(15))` fixes the line
 pitch at 15 points. Without an explicit height, DeckKit uses the font metrics
 and line-spacing multiplier. The largest requested line height applies when
 spans on the same line use different heights. DeckKit places half the space
@@ -78,10 +82,11 @@ active DeckKit theme supplies their visual styles.
 ## Resolve fonts on the build machine
 
 DeckKit measures text using a specific font face before export. The default
-system resolver looks up the requested family, weight, and style in standard
-font directories. Fonts are supplied by the build machine, and an unresolved
-request raises `FontNotFoundError`. For reproducible builds, map the requested
-faces directly to files using `FileFontResolver`.
+resolver uses bundled files for the regular, bold, italic, and bold italic
+faces of Source Sans 3 and Source Code Pro. It looks up other family, weight,
+and style requests in standard font directories. An unresolved request raises
+`FontNotFoundError`. To pin custom faces for reproducible builds, map them
+directly to files using `FileFontResolver`.
 
 ```python
 from deckkit.fonts import FileFontResolver, Font, FontFile
@@ -133,23 +138,38 @@ adds a WOFF payload per face, including selected faces from collections and
 stand-ins. The text remains selectable.
 
 PowerPoint uses a style-linked typeface name with bold and italic flags.
-Supply `embedded_fonts` when exporting to package the matching faces. Give
-each `EmbeddedFont` the name used in PowerPoint and supply its regular, bold,
-italic, or bold-italic files as needed. For a separate family entry such as
-Poppins SemiBold, supply its file in that entry's regular slot.
+DeckKit embeds the bundled faces used in any slide state, including faces
+introduced during a build. Pass `embed_fonts=True` to also embed the resolved
+custom and fallback faces used in the deck. This works with system fonts or
+with a resolver you supply. Each embedded face includes its full character
+set so readers can edit the text when the font permits it.
+
+```python
+deck.write_pptx("report.pptx", font_resolver=resolver, embed_fonts=True)
+```
+
+Supply `embedded_fonts` when a PowerPoint typeface needs a different file
+from the one used for measurement. For example, if a resolver measures
+Consolas text with a stand-in, supply the actual Consolas files for export.
+An explicit entry takes precedence for the entire typeface. Give each
+`EmbeddedFont` the name used in PowerPoint and supply its regular, bold,
+italic, or bold-italic files as needed. When PowerPoint treats a weight such
+as Poppins SemiBold as a separate family, use that entry's regular slot.
 
 ```python
 from deckkit.fonts import EmbeddedFont
 
-# With a deck configured to use Aptos, pass this list as embedded_fonts.
-embedded_fonts = [EmbeddedFont("Aptos", regular="/fonts/Aptos.ttf")]
+deck.write_pptx(
+    "report.pptx",
+    font_resolver=stand_in_resolver,
+    embed_fonts=True,
+    embedded_fonts=[EmbeddedFont("Consolas", regular="/fonts/consola.ttf")],
+)
 ```
 
-The resolver determines the font used to measure the slide. The embedding
-list determines which font files travel with the presentation, so supply
-the intended PowerPoint face when using a stand-in. Include any fallback
-faces your readers need in the same list. Use files whose license
-allows the intended distribution. DeckKit checks OpenType embedding flags
-and can reject restricted files. Preview & Print permissions can limit
-editing in PowerPoint. SVG embedding requires permission to include the
-full outlines and rejects Preview & Print-only faces.
+Use files whose license allows the intended distribution. DeckKit raises
+`FontEmbeddingError` if a selected face cannot be packaged. For example,
+PowerPoint embedding requires a static face and can only carry one face per
+typeface and style. Preview & Print permissions can limit editing in
+PowerPoint. SVG embedding requires permission to include the full outlines
+and rejects Preview & Print-only faces.
