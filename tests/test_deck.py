@@ -4,7 +4,7 @@ import pytest
 
 from deckkit import Deck
 from deckkit.animation import OnAdvance, SlideTimeline
-from deckkit.backends import pptx
+from deckkit.backends import pptx, svg
 from deckkit.units import inch, pt
 from deckkit.views import Slide, SlideNumber, State, Text, VStack
 
@@ -108,10 +108,67 @@ def test_empty_deck(compiler):
     )
 
 
+def test_deck_writes_svg_states_in_presentation_order(compiler, tmp_path):
+    class AnimatedSlide(NamedSlide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            return VStack(super().body(context), SlideNumber())
+
+    deck = Deck(
+        [NamedSlide("Opening"), AnimatedSlide("Result")],
+        theme=compiler.environment.theme,
+    )
+    directory = tmp_path / "previews"
+    openings = deck.write_svgs(directory)
+    assert [path.name for path in openings] == [
+        "slide-01-state-00.svg",
+        "slide-02-state-00.svg",
+    ]
+    assert ">Opening: 0</text>" in openings[0].read_text(encoding="utf-8")
+    assert ">Result: 0</text>" in openings[1].read_text(encoding="utf-8")
+
+    compiled = deck.compile()
+    all_paths = svg.write_svgs(compiled, directory, all_states=True, embed_fonts=True)
+    assert [path.name for path in all_paths] == [
+        "slide-01-state-00.svg",
+        "slide-02-state-00.svg",
+        "slide-02-state-01.svg",
+    ]
+
+    single = deck.write_svg(tmp_path / "result.svg", slide=2, step=1, embed_fonts=True)
+    markup = single.read_text(encoding="utf-8")
+    assert markup == all_paths[-1].read_text(encoding="utf-8")
+    assert ">Result: 1</text>" in markup
+    assert ">2</text>" in markup
+    assert "data:font/woff" in markup
+
+
+@pytest.mark.parametrize(
+    ("slide", "step", "error", "message"),
+    [
+        (0, 0, IndexError, "Slide 0"),
+        (2, 0, IndexError, "Slide 2"),
+        (1, -1, IndexError, "Build step -1"),
+        (1, 1, IndexError, "Build step 1"),
+        (True, 0, TypeError, "Slide number"),
+        (1, False, TypeError, "Build step"),
+    ],
+)
+def test_write_svg_rejects_invalid_slide_or_step(
+    compiler, tmp_path, slide, step, error, message
+):
+    deck = Deck([NamedSlide("One")], theme=compiler.environment.theme)
+    output = tmp_path / "invalid.svg"
+    with pytest.raises(error, match=message):
+        deck.write_svg(output, slide=slide, step=step)
+    assert not output.exists()
+
+
 def test_slide_number_previews_use_logical_slide_order_and_share_it_across_builds(
     compiler,
 ):
-    from deckkit.backends import svg
     from deckkit.drawables import DrawableText
 
     class NumberedSlide(Slide):

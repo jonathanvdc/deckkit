@@ -13,6 +13,8 @@ from .units import Length, pt, require_length
 from .views.slide import Slide
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from .compiler import CompiledDeck
     from .context import State
     from .fonts import EmbeddedFont, FontResolver
@@ -121,4 +123,46 @@ class Deck(Sequence[Slide]):
             embed_fonts=embed_fonts,
             embedded_fonts=embedded_fonts,
             shadow_fallback=shadow_fallback,
+        )
+
+    def write_svg(
+        self,
+        path: str | PathLike[str],
+        state: State | None = None,
+        *,
+        slide: int = 1,
+        step: int = 0,
+        measurer: TextMeasurer | None = None,
+        font_resolver: FontResolver | None = None,
+        embed_fonts: bool = False,
+    ) -> Path:
+        """Write one slide state, with one-based slides and zero-based steps."""
+        from .backends import svg
+
+        return svg.write_svg(
+            self.compile(state, measurer=measurer, font_resolver=font_resolver),
+            path,
+            slide=slide,
+            step=step,
+            embed_fonts=embed_fonts,
+        )
+
+    def write_svgs(
+        self,
+        directory: str | PathLike[str],
+        state: State | None = None,
+        *,
+        all_states: bool = False,
+        measurer: TextMeasurer | None = None,
+        font_resolver: FontResolver | None = None,
+        embed_fonts: bool = False,
+    ) -> tuple[Path, ...]:
+        """Compile once and write opening states or every build endpoint."""
+        from .backends import svg
+
+        return svg.write_svgs(
+            self.compile(state, measurer=measurer, font_resolver=font_resolver),
+            directory,
+            all_states=all_states,
+            embed_fonts=embed_fonts,
         )

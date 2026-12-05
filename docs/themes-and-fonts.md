@@ -133,9 +133,10 @@ face used during measurement. Use `FontFile(..., pptx_typeface=...)` with a
 ## Make fonts available to readers
 
 SVG uses the resolved face's typographic family and weight. To include the
-measured faces in the file, pass `embed_fonts=True` to `svg.render()`. DeckKit
-adds a WOFF payload per face, including selected faces from collections and
-stand-ins. The text remains selectable.
+measured faces in the file, pass `embed_fonts=True` to `deck.write_svg()` or
+`deck.write_svgs()`. The same option works with `svg.render()` when you
+need a string. DeckKit adds a WOFF payload per face, including selected
+faces from collections and stand-ins. The text remains selectable.
 
 PowerPoint uses a style-linked typeface name with bold and italic flags.
 DeckKit embeds the bundled faces used in any slide state, including faces

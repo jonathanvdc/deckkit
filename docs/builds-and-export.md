@@ -89,7 +89,7 @@ timeline = SlideTimeline(
 `TimelineStep` defaults to `OnAdvance()`. `AfterPrevious` waits for the
 preceding build, and `WithPrevious` starts alongside it. Delays are in
 seconds. Treat each step as a snapshot and include all the fields your
-slide needs. A shared state passed to `Deck.compile()` or `Deck.write_pptx()`
+slide needs. A shared state passed to `Deck.compile()` or a deck export method
 supplies inputs to every slide, and the slide's snapshot takes precedence
 for keys it defines.
 
@@ -165,21 +165,38 @@ shadow on the shape.
 
 ## Preview a state in SVG
 
-The compiled deck retains the initial scene and the scene at the end of
-each build. Pick `slide.initial` for the opening view or index into
-`slide.states`, where index zero is the initial state.
+Use `deck.write_svg()` to preview one slide state. Slides are numbered from
+1 in deck order. Step 0 is the opening state, and each subsequent step is the
+endpoint of a build, including timed builds. For the results slide above,
+step 1 shows the revealed metric.
 
 ```python
-from pathlib import Path
+deck.write_svg("results.svg", slide=1, step=1, embed_fonts=True)
+```
 
-from deckkit.backends import svg
+Use `deck.write_svgs()` to write the opening state of every slide to a
+directory, or add `all_states=True` to include every build endpoint. The
+method returns the paths it wrote in slide and step order, with names such
+as `slide-01-state-00.svg` and `slide-01-state-01.svg`.
 
-slide = deck.compile().slides[0]
-markup = svg.render(slide.states[1].drawable)
-Path("results.svg").write_text(markup, encoding="utf-8")
+```python
+paths = deck.write_svgs("output/previews", all_states=True)
+```
+
+Both methods compile the full deck so previews use its slide numbering and
+references. To produce both formats from one compilation, pass the compiled
+deck to the backends.
+
+```python
+from deckkit.backends import pptx, svg
+
+compiled = deck.compile()
+pptx.render(compiled, "results.pptx")
+svg.write_svgs(compiled, "output/previews", all_states=True)
 ```
 
 The SVG and PowerPoint backends share measured geometry and line breaks.
 Viewer font availability and rendering can still affect how the text
-appears. Add `embed_fonts=True` when you want an SVG to carry the measured
-faces and their embedding permissions allow it.
+appears. Pass `embed_fonts=True` to either SVG writer to include the measured
+faces when their embedding permissions allow it. Use `svg.render(drawable)`
+when you need SVG markup as a string.

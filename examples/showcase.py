@@ -478,21 +478,17 @@ _THEME_CODE = Walkthrough(
 
 _EXPORT_CODE = Walkthrough(
     "Choose a file and a build state",
-    "Export the whole deck to PowerPoint or one step to SVG.",
+    "Export PowerPoint and preview individual SVG states.",
     """
-    from pathlib import Path
-    from deckkit.backends import svg
-
     deck = Deck([Reveal()], theme=ClarityTheme())
     deck.write_pptx("benchmark.pptx")
-
-    reveal = deck.compile().slides[0]
-    markup = svg.render(reveal.states[1].drawable)
-    Path("benchmark.svg").write_text(
-        markup, encoding="utf-8"
+    deck.write_svg(
+        "benchmark.svg", slide=1, step=1,
+        embed_fonts=True,
     )
+    deck.write_svgs("preview", all_states=True)
     """,
-    ("deck.write_pptx", "markup = svg.render"),
+    ("deck.write_pptx", "deck.write_svg(", "deck.write_svgs"),
     (
         (
             "Play the build",
@@ -500,7 +496,7 @@ _EXPORT_CODE = Walkthrough(
         ),
         (
             "Preview the result",
-            "State 0 is the opening. State 1 shows the revealed chart.",
+            "Step 1 shows the revealed chart. The directory contains both states.",
         ),
     ),
 )

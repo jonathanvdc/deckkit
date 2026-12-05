@@ -3,6 +3,9 @@ from __future__ import annotations
 from base64 import b64encode
 from io import BytesIO
 from math import cos, radians, sin
+from os import PathLike
+from pathlib import Path
+from typing import TYPE_CHECKING
 from xml.etree.ElementTree import Element, SubElement, tostring
 
 from ..drawables import (
@@ -28,6 +31,9 @@ from ..fonts import ResolvedFont
 from ..paint import ResolvedLinearGradient
 from ..units import Length, pt
 from ._font_embedding import open_embeddable_font
+
+if TYPE_CHECKING:
+    from ..compiler import CompiledDeck
 
 
 def _font_weight(face: ResolvedFont) -> str:
@@ -66,6 +72,53 @@ def render(layout: Drawable, *, embed_fonts: bool = False) -> str:
     """Render a scene, optionally including the faces used to measure its text."""
     viewport = Bounds(pt(0), pt(0), layout.bounds.width, layout.bounds.height)
     return _render(layout, viewport, embed_fonts=embed_fonts, background=True)
+
+
+def write_svg(
+    deck: CompiledDeck,
+    path: str | PathLike[str],
+    *,
+    slide: int = 1,
+    step: int = 0,
+    embed_fonts: bool = False,
+) -> Path:
+    """Write one state from an already compiled deck."""
+    if isinstance(slide, bool) or not isinstance(slide, int):
+        raise TypeError("Slide number must be an integer")
+    if isinstance(step, bool) or not isinstance(step, int):
+        raise TypeError("Build step must be an integer")
+    if not 1 <= slide <= len(deck.slides):
+        raise IndexError(
+            f"Slide {slide} is out of range for a {len(deck.slides)}-slide deck"
+        )
+    states = deck.slides[slide - 1].states
+    if not 0 <= step < len(states):
+        raise IndexError(f"Build step {step} is out of range for slide {slide}")
+    return _write_scene(states[step].drawable, Path(path), embed_fonts=embed_fonts)
+
+
+def write_svgs(
+    deck: CompiledDeck,
+    directory: str | PathLike[str],
+    *,
+    all_states: bool = False,
+    embed_fonts: bool = False,
+) -> tuple[Path, ...]:
+    """Write numbered SVGs in slide and step order from a compiled deck."""
+    target = Path(directory)
+    target.mkdir(parents=True, exist_ok=True)
+    paths = []
+    for number, slide in enumerate(deck.slides, start=1):
+        states = slide.states if all_states else (slide.initial,)
+        for step, state in enumerate(states):
+            path = target / f"slide-{number:02d}-state-{step:02d}.svg"
+            paths.append(_write_scene(state.drawable, path, embed_fonts=embed_fonts))
+    return tuple(paths)
+
+
+def _write_scene(layout: Drawable, path: Path, *, embed_fonts: bool) -> Path:
+    path.write_text(render(layout, embed_fonts=embed_fonts), encoding="utf-8")
+    return path
 
 
 def _render(

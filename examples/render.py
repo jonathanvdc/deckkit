@@ -110,13 +110,7 @@ def main() -> None:
     print(f"Wrote {len(deck)} slides to {output}")
 
     if args.svg_dir:
-        args.svg_dir.mkdir(parents=True, exist_ok=True)
-        for number, slide in enumerate(compiled.slides, start=1):
-            for index, state in enumerate(slide.states):
-                path = args.svg_dir / f"slide-{number:02d}-state-{index:02d}.svg"
-            path.write_text(
-                svg.render(state.drawable, embed_fonts=not files), encoding="utf-8"
-            )
+        svg.write_svgs(compiled, args.svg_dir, all_states=True, embed_fonts=not files)
         print(f"Wrote SVG previews to {args.svg_dir}")
 
 
