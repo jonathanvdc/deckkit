@@ -226,9 +226,17 @@ def test_theme_can_replace_a_slide_recipe(font):
     assert texts(themed.slides[0].initial) == ["ClarityTheme slide", "Content"]
 
 
-def test_title_and_content_slide_uses_default_and_theme_recipes(font):
+@pytest.mark.parametrize(
+    "slide",
+    [
+        CustomTitleAndContentSlide(),
+        TitleAndContentSlide.of("Title", Text("Content")),
+        TitleAndContentSlide.of(Text("Title"), Text("Content")),
+    ],
+    ids=["subclass", "inline-string", "inline-view"],
+)
+def test_title_and_content_slide_uses_default_and_theme_recipes(font, slide):
     resolver = FileFontResolver({Font("Source Sans 3"): font})
-    slide = CustomTitleAndContentSlide()
 
     normal = Deck([slide], theme=ClarityTheme()).compile(font_resolver=resolver)
     themed = Deck([slide], theme=RecipeTheme()).compile(font_resolver=resolver)
@@ -298,6 +306,8 @@ def test_keyed_children_survive_recipe_changes(font):
         lambda: SlideMargins("content"),
         lambda: TitleAndContent("title", Text("content")),
         lambda: TitleAndContent(Text("title"), "content"),
+        lambda: TitleAndContentSlide.of(12, Text("content")),
+        lambda: TitleAndContentSlide.of("title", "content"),
     ],
 )
 def test_semantic_content_requires_views(factory):

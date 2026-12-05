@@ -1,10 +1,12 @@
-"""A semantic slide with a title and context-dependent content."""
+"""A semantic slide with a title and content."""
 
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 
 from ...context import Context
+from ..text import Text
 from ..view import View
 from .slide_with_margins import SlideWithMargins
 from .title_and_content import TitleAndContent
@@ -12,6 +14,12 @@ from .title_and_content import TitleAndContent
 
 class TitleAndContentSlide(SlideWithMargins, ABC):
     """A slide with a title and content."""
+
+    @staticmethod
+    def of(title: str | View, content: View) -> TitleAndContentSlide:
+        """Create a static slide from a title and a content view."""
+        title_view = Text(title) if isinstance(title, str) else title
+        return _StaticTitleAndContentSlide(TitleAndContent(title_view, content))
 
     @property
     @abstractmethod
@@ -26,3 +34,18 @@ class TitleAndContentSlide(SlideWithMargins, ABC):
 
     def body_without_margins(self, context: Context) -> View:
         return TitleAndContent(self.title, self.content(context))
+
+
+@dataclass(frozen=True)
+class _StaticTitleAndContentSlide(TitleAndContentSlide):
+    _composition: TitleAndContent
+
+    @property
+    def title(self) -> View:
+        return self._composition.title
+
+    def content(self, context: Context) -> View:
+        return self._composition.content
+
+    def body_without_margins(self, context: Context) -> View:
+        return self._composition

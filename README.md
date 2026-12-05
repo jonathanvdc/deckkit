@@ -34,28 +34,23 @@ from deckkit.views.semantic import Metric
 from deckkit.views.slides import TitleAndContentSlide
 
 
-class MetricsSlide(TitleAndContentSlide):
-    @property
-    def title(self):
-        return Text("Illustrative compile times")
-
-    def content(self, context):
-        return HStack(
-            Metric(Text("−26%"), Text("Compile time")),
-            Text("282 ms before\n210 ms after").foreground_style(MutedColor),
-            alignment="center",
-            spacing=pt(56),
-        )
-
-
-deck = Deck([MetricsSlide()], theme=ClarityTheme())
+slide = TitleAndContentSlide.of(
+    "Illustrative compile times",
+    HStack(
+        Metric(Text("−26%"), Text("Compile time")),
+        Text("282 ms before\n210 ms after").foreground_style(MutedColor),
+        alignment="center",
+        spacing=pt(56),
+    ),
+)
+deck = Deck([slide], theme=ClarityTheme())
 deck.write_pptx("metrics.pptx")
 ```
 
-`TitleAndContentSlide` provides the title layout and margins, `HStack` arranges
-the metrics horizontally, and `ClarityTheme` supplies their typography and
-colors. The script writes `metrics.pptx` in your current directory and
-embeds its font in the file.
+`TitleAndContentSlide.of()` provides the title layout and margins. `HStack`
+arranges the metrics horizontally, and `ClarityTheme` supplies their
+typography and colors. The script writes `metrics.pptx` in your current
+directory and embeds its font in the file.
 
 ![Example slide showing a 26% reduction in compile time, from 282 ms to 210 ms.](docs/assets/metrics.png)
 

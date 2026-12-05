@@ -7,11 +7,15 @@ shows the entire workflow.
 
 ## Compose views
 
-Use `TitleAndContentSlide` when you want a themed title and margins. Supply a
-`title` property and a `content(context)` method that each return a view. Use
-`Slide.body(context)` for a custom slide layout, or `CompositeView.body(context)`
-to package a reusable part of a slide. The context gives your composition
-access to slide state and theme values.
+Use `TitleAndContentSlide.of("Results", chart)` to place a view in a slide with
+a themed title and margins. The title can be a string or a view, so you can
+use a styled `Text` or a richer composition in the same slot.
+
+Subclass `TitleAndContentSlide` when you need to compute the content from
+slide state or theme values. Supply a `title` property and a
+`content(context)` method that each return a view. Use `Slide.body(context)`
+for a custom slide layout, or `CompositeView.body(context)` to package a
+reusable part of a slide.
 
 Stacks and primitives live in `deckkit.views`. Components such as `Card`,
 `Pill`, `Metric`, `BeforeAfter`, and `Pipeline` live in
