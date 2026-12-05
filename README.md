@@ -9,7 +9,8 @@ a slide a sequence of states to create click-through builds in PowerPoint.
 
 ## Make a slide
 
-With Python 3.9 or later, install DeckKit with PowerPoint support.
+With Python 3.9 or later, install DeckKit with PowerPoint support from
+[PyPI](https://pypi.org/project/deckkit/).
 
 ```sh
 python -m venv .venv
