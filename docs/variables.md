@@ -104,7 +104,7 @@ def read_section_title(previous: str, slide: Slide) -> str:
 
 section_title = Variable(initial="", on_slide=read_section_title)
 deck = Deck(
-    [SectionSlide(Text("Performance"))],
+    [SectionSlide("Performance")],
     theme=ClarityTheme(),
     variables=(section_title,),
 )

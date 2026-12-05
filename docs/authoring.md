@@ -11,11 +11,16 @@ Use `TitleAndContentSlide.of("Results", chart)` to place a view in a slide with
 a themed title and margins. The title can be a string or a view, so you can
 use a styled `Text` or a richer composition in the same slot.
 
+If you already have a complete layout, use `Slide.from_view(layout)` from
+`deckkit.views`. To inset the layout by the theme's slide margins, wrap it
+with `Slide.from_view(SlideMargins(layout))` using `SlideMargins` from
+`deckkit.views.slides`.
+
 Subclass `TitleAndContentSlide` when you need to compute the content from
 slide state or theme values. Supply a `title` property and a
-`content(context)` method that each return a view. Use `Slide.body(context)`
-for a custom slide layout, or `CompositeView.body(context)` to package a
-reusable part of a slide.
+`content(context)` method that each return a view. For a custom slide that
+needs context, implement `Slide.body(context)`. Implement
+`CompositeView.body(context)` to package a reusable part of a slide.
 
 Stacks and primitives live in `deckkit.views`. Components such as `Card`,
 `Pill`, `Metric`, `BeforeAfter`, and `Pipeline` live in
@@ -41,10 +46,11 @@ a live number field in PowerPoint. All build states of a logical slide share
 that number. If you [expand builds into static slides](builds-and-export.md#export-powerpoint),
 each resulting PowerPoint slide receives its own number.
 
-Insert `SectionSlide(Text("Performance"), subtitle=Text("What we measured"))`
-from `deckkit.views.slides` to start a section. The default theme displays
-the section number above the title. Set `.style(show_number=False)` to
-hide that label while still starting the section. Use `SectionNumber()`
+Insert `SectionSlide("Performance", subtitle="What we measured")` from
+`deckkit.views.slides` to start a section. The title and subtitle each accept
+a string or a view. The default theme displays the section number above the
+title. Set `.style(show_number=False)` to hide that label while still
+starting the section. Use `SectionNumber()`
 from `deckkit.views` to show the active section on subsequent slides. It
 displays nothing before the first opener. See [Number and reference content](variables.md)
 for figures, build-by-build counters, and citations.

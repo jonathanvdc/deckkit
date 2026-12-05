@@ -24,7 +24,13 @@ from deckkit.views.semantic import (
     PipelineStage,
     SemanticView,
 )
-from deckkit.views.slides import SlideMargins, TitleAndContent, TitleAndContentSlide
+from deckkit.views.slides import (
+    SectionSlide,
+    SlideMargin,
+    SlideMargins,
+    TitleAndContent,
+    TitleAndContentSlide,
+)
 from examples.themes import EditorialTheme
 
 
@@ -226,6 +232,25 @@ def test_theme_can_replace_a_slide_recipe(font):
     assert texts(themed.slides[0].initial) == ["ClarityTheme slide", "Content"]
 
 
+def test_slide_from_view_uses_the_authored_layout(compiler):
+    content = Text("Content")
+    deck = Deck(
+        [Slide.from_view(content), Slide.from_view(SlideMargins(content))],
+        theme=compiler.environment.theme,
+    )
+    result = compiler.compile_deck(deck)
+    margin = compiler.environment[SlideMargin]
+    for slide, inset in zip(result.slides, (pt(0), margin)):
+        assert len(slide.states) == 1
+        (text,) = (
+            node
+            for node in slide.initial.drawable.walk()
+            if isinstance(node, DrawableText)
+        )
+        assert text.text == "Content"
+        assert (text.bounds.x, text.bounds.y) == (inset, inset)
+
+
 @pytest.mark.parametrize(
     "slide",
     [
@@ -304,6 +329,9 @@ def test_keyed_children_survive_recipe_changes(font):
         lambda: Pill("label"),
         lambda: Card("content"),
         lambda: SlideMargins("content"),
+        lambda: Slide.from_view("content"),
+        lambda: SectionSlide(12),
+        lambda: SectionSlide("Title", subtitle=12),
         lambda: TitleAndContent("title", Text("content")),
         lambda: TitleAndContent(Text("title"), "content"),
         lambda: TitleAndContentSlide.of(12, Text("content")),

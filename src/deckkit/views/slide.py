@@ -1,12 +1,31 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from ..animation import SlideTimeline
+from ..context import Context
 from .semantic.semantic_view import SemanticView
+from .view import View
 
 
 class Slide(SemanticView):
     """A theme-overridable top-level presentation view."""
 
+    @staticmethod
+    def from_view(view: View) -> Slide:
+        """Create a static slide with the given view as its body."""
+        if not isinstance(view, View):
+            raise TypeError("Slide.from_view() requires a View")
+        return _ViewSlide(view)
+
     def timeline(self) -> SlideTimeline:
         """Describe this slide's authored presentation states and triggers."""
         return SlideTimeline.static()
+
+
+@dataclass(frozen=True)
+class _ViewSlide(Slide):
+    _view: View
+
+    def body(self, context: Context) -> View:
+        return self._view

@@ -44,8 +44,8 @@ def test_section_openers_count_even_when_the_label_is_hidden(compiler):
     deck = compile_deck(
         compiler,
         Content(SectionNumber(), SlideNumber()),
-        SectionSlide(Text("Performance"), subtitle=Text("Measurements")),
-        SectionSlide(Text("Deployment")).style(show_number=False),
+        SectionSlide("Performance", subtitle="Measurements"),
+        SectionSlide("Deployment").style(show_number=False),
         Content(SectionNumber(format="02d"), SlideNumber()),
         SectionSlide(Text("Results")),
     )
