@@ -152,6 +152,41 @@ optional `reference` line. Set `Sparkline.style_token` for theme-wide
 stroke and sizing defaults. The [timings table](../examples/tables.py)
 uses a shared domain to compare relative changes across rows.
 
+## Compare against a target or show an interval
+
+`BulletGraph` draws a zero-based bar for an actual value and a tick for its
+target. Both values must lie within the supplied domain. Optional
+`BulletBand` values fill consecutive portions of that domain up to each
+band's upper bound. The view uses the same colors for values above and
+below the target, so the caller can use it for either a minimum or a limit.
+
+`EstimateInterval` draws a point estimate, a line between the bounds, and
+end caps. State what the bounds represent in the surrounding text or the
+table header. Use the same domain for rows that readers should compare.
+Without an explicit domain, the view fits the scale to the estimate and
+its bounds. Both views take the offered width and use a compact themed
+height. Set defaults through each view's `style_token`.
+
+```python
+from deckkit.themes import Color
+from deckkit.views.semantic import BulletBand, BulletGraph, EstimateInterval
+
+attainment = BulletGraph(
+    78,
+    target=85,
+    domain=(0, 100),
+    bands=(BulletBand(70, Color("#C7D8D1")), BulletBand(85, Color("#DEE9E4"))),
+)
+latency = EstimateInterval(24, lower=18, upper=31, domain=(0, 120))
+```
+
+Return either view from a table column's `cell` factory. The
+[compact table examples](../examples/compact_tables.py) keep the exact values
+beside the graphics and share a scale across the rows. To plot several
+estimates together with chart axes, use `IntervalMark` with accessors for
+the category, estimate, lower bound, and upper bound. Use
+`orientation="vertical"` to put the numeric scale on the y axis.
+
 ## Draw at the allocated size
 
 A `Canvas` calls its renderer with a drawing context and the resolved size.

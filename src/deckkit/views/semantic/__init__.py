@@ -1,8 +1,10 @@
 """Semantic presentation components with overridable theme recipes."""
 
 from .before_after import BeforeAfter
+from .bullet_graph import BulletBand, BulletGraph
 from .card import Card
 from .code_block import CodeBlock
+from .estimate_interval import EstimateInterval
 from .metric import Metric
 from .pill import Pill
 from .pipeline import Pipeline
@@ -16,10 +18,13 @@ from .timeline import Timeline, TimelineEvent
 
 __all__ = [
     "BeforeAfter",
+    "BulletBand",
+    "BulletGraph",
     "Card",
     "CellStyle",
     "CodeBlock",
     "ColumnWidth",
+    "EstimateInterval",
     "Metric",
     "Pill",
     "Pipeline",

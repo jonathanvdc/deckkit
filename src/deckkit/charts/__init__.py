@@ -12,6 +12,7 @@ from .content import (
     value,
 )
 from .context import ChartContext, ResolvedPositionScale
+from .interval import IntervalMark
 from .legends import Legend
 from .marks import BarMark, LineMark, PointMark
 from .scales import (
@@ -39,6 +40,7 @@ __all__ = [
     "ColorScaleSpec",
     "CompositeChartContent",
     "DomainContribution",
+    "IntervalMark",
     "Legend",
     "LineMark",
     "LinearScale",

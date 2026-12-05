@@ -2,9 +2,12 @@
 
 from .views.semantic import (
     BeforeAfter,
+    BulletBand,
+    BulletGraph,
     Card,
     CellStyle,
     ColumnWidth,
+    EstimateInterval,
     Metric,
     Pill,
     Pipeline,
@@ -22,9 +25,12 @@ from .views.semantic import (
 
 __all__ = [
     "BeforeAfter",
+    "BulletBand",
+    "BulletGraph",
     "Card",
     "CellStyle",
     "ColumnWidth",
+    "EstimateInterval",
     "Metric",
     "Pill",
     "Pipeline",

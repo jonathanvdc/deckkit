@@ -11,7 +11,7 @@ from typing_extensions import assert_type
 from deckkit import CompiledDeck, CompiledSlide, CompiledView, Compiler, Deck
 from deckkit.animation import Animation, SlideTimeline
 from deckkit.annotations import Anchor, Annotated, Connector
-from deckkit.charts import LineMark, Value, value
+from deckkit.charts import IntervalMark, LineMark, Value, value
 from deckkit.drawables import Drawable
 from deckkit.fonts import Font
 from deckkit.geometry import RelativePoint
@@ -54,9 +54,11 @@ from deckkit.views import (
     View,
 )
 from deckkit.views.semantic import (
+    BulletGraph,
     Card,
     CellStyle,
     CodeBlock,
+    EstimateInterval,
     Metric,
     Pill,
     Pipeline,
@@ -218,6 +220,22 @@ def check_api(compiler: Compiler) -> None:
         LineMark[Timing],
     )
     assert_type(Sparkline([1, None, 2]).style(height=pt(20)), Sparkline)
+    assert_type(
+        IntervalMark(
+            [Timing("Parse", 38)],
+            category=pass_name,
+            estimate=duration,
+            lower=duration,
+            upper=duration,
+        ),
+        IntervalMark[Timing],
+    )
+    assert_type(
+        BulletGraph(78, target=85, domain=(0, 100)).style(height=pt(20)), BulletGraph
+    )
+    assert_type(
+        EstimateInterval(24, lower=18, upper=31).style(height=pt(20)), EstimateInterval
+    )
 
     assert_type(Text("Concrete").font(compiler.environment[TitleTextStyle]), Text)
     assert_type(compiler.environment[TitleTextStyle], Typography)
