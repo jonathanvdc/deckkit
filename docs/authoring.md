@@ -421,6 +421,49 @@ source = CodeBlock(
 )
 ```
 
+### Show code changes across builds
+
+Use `CodeEvolution` when you have complete versions of a snippet to reveal
+during a slide. Prepare the named versions once, then call `.at()` in the
+slide body to select the current version. Set the version and optional
+one-based `focus_line` in the [slide timeline](builds-and-export.md#use-named-states-and-timed-steps).
+Several builds can select the same version while the focus moves.
+
+```python
+from deckkit.views import CodeEvolution
+from deckkit.views.semantic import CodeBlock
+
+evolution = CodeEvolution.from_text(
+    ("initial", "data = load()\nsave(data)"),
+    ("guarded", "data = load()\nif data:\n    save(data)"),
+    language="python",
+)
+
+# In a slide's body:
+listing = CodeBlock(
+    evolution.at(context.state["version"], focus_line=context.state["focus"])
+)
+```
+
+The guarded version shades the new line and slides `save(data)` into its
+indented position. Each version shows changes from the preceding declared
+version. To clear the edit fills, keep the current version and set
+`show_changes=False` on a later build. The focus and edit bands can overlap
+because each has its own identity.
+
+For a rewrite that automatic matching cannot identify, construct
+`CodeEvolution` with named sequences of `CodeLine` values and give the
+corresponding lines the same `key`. To layer bands in a hand-authored
+`Code` listing, pass `marks=(CodeMark(role, key), ...)` to `CodeLine`.
+Reuse a role and key on the destination line to make the band slide. The
+`CodeMarks` token controls the `"added"`, `"edited"`, and `"focus"` roles.
+
+The [two-slide example](../examples/code_evolution.py) shows both an edit
+sequence and a walkthrough of unchanged code. Export it as an editable
+PowerPoint with `python -m examples.code_evolution output/code-evolution.pptx`.
+
+### Present terminal output
+
 Use `Terminal` for transcripts. It accepts a plain multiline string or
 entries made from `TerminalCommand`, `TerminalOutput`, and `Code`. Output roles
 distinguish ordinary, muted, warning, error, and success text. Line

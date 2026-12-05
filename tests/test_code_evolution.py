@@ -1,0 +1,186 @@
+from collections.abc import Iterable
+
+import pytest
+from pptx import Presentation
+from pptx.oxml.ns import qn
+
+from deckkit import CompiledDeck
+from deckkit.animation import AfterPrevious, EffectKind, SlideTimeline, TimelineStep
+from deckkit.backends import pptx
+from deckkit.drawables import DrawableRectangle, DrawableText
+from deckkit.units import pt
+from deckkit.views import Code, CodeEvolution, CodeLine, CodeMark, Slide, State
+from deckkit.views.semantic import Terminal
+
+
+def _roles(line: CodeLine) -> set[str]:
+    return {mark.role for mark in line.marks}
+
+
+def _text(lines: Iterable[CodeLine]) -> list[str]:
+    return ["".join(span.text for span in line.spans) for line in lines]
+
+
+def test_prepares_insertions_edits_reordering_and_indentation():
+    evolution = CodeEvolution.from_text(
+        (
+            "initial",
+            "items = load()\nresult = transform(items, limit=10)\nsave(result)\nfinish()",
+        ),
+        (
+            "guarded",
+            "items = load()\nif items:\n    result = transform(items, limit=25)\n    finish()\n    save(result)",
+        ),
+    )
+    before = evolution.at("initial").lines
+    after = evolution.at("guarded", focus_line=3).lines
+    assert [line.key for line in before] == [after[i].key for i in (0, 2, 4, 3)]
+    assert [_roles(line) for line in after] == [
+        set(),
+        {"added"},
+        {"edited", "focus"},
+        set(),
+        set(),
+    ]
+    cleared = evolution.at("guarded", focus_line=5, show_changes=False).lines
+    assert [line.key for line in after] == [line.key for line in cleared]
+    assert [_roles(line) for line in cleared] == [set(), set(), set(), set(), {"focus"}]
+    assert after[2].marks[-1] == cleared[4].marks[-1]
+
+
+def test_repeated_lines_use_local_anchors_and_explicit_keys_handle_rewrites():
+    evolution = CodeEvolution(
+        (
+            "before",
+            (
+                CodeLine("begin()"),
+                CodeLine("log()"),
+                CodeLine("middle()"),
+                CodeLine("log()"),
+                CodeLine("end()"),
+                CodeLine("close()", key="last"),
+            ),
+        ),
+        (
+            "after",
+            (
+                CodeLine("begin()"),
+                CodeLine("log()"),
+                CodeLine("middle()"),
+                CodeLine("log()"),
+                CodeLine("log()"),
+                CodeLine("end()"),
+                CodeLine("write_report()", key="last"),
+            ),
+        ),
+    )
+    old = evolution.at("before").lines
+    new = evolution.at("after").lines
+    assert old[1].key == new[1].key
+    assert old[3].key not in {new[3].key, new[4].key}
+    assert old[5].key == new[6].key
+    assert _roles(new[6]) == {"edited"}
+
+
+def test_complete_source_is_highlighted_and_empty_versions_are_supported():
+    evolution = CodeEvolution.from_text(
+        ("empty", ""),
+        ("source", 'value = """\nmultiline\n"""\n'),
+        language="python",
+    )
+    assert _text(evolution.at("empty").lines) == [""]
+    after = evolution.at("source").lines
+    assert _text(after) == ['value = """', "multiline", '"""']
+    assert after[1].spans[0].token == "literal.string.double"
+    with pytest.raises(ValueError, match="one-based"):
+        evolution.at("empty", focus_line=1)
+
+
+def test_layered_marks_keep_contiguous_bands_independent_of_row_marks(compiler):
+    focus = CodeMark("focus", "current")
+    view = Code(
+        CodeLine("first", marks=(focus,)),
+        CodeLine("second", marks=(CodeMark("added", "new"), focus)),
+    )
+    bands = [
+        node
+        for node in compiler.compile_view(view).drawable.walk()
+        if isinstance(node, DrawableRectangle)
+    ]
+    assert len(bands) == 2
+    outline = next(band for band in bands if band.stroke_width > pt(0))
+    fill = next(band for band in bands if band.stroke_width == pt(0))
+    assert outline.bounds.y < fill.bounds.y
+    assert (
+        outline.bounds.y + outline.bounds.height == fill.bounds.y + fill.bounds.height
+    )
+
+
+def test_evolution_exports_motion_and_independent_band_fades(compiler, tmp_path):
+    evolution = CodeEvolution.from_text(
+        (
+            "initial",
+            "items = load()\nresult = transform(items, limit=10)\nsave(result)",
+        ),
+        (
+            "guarded",
+            "items = load()\nif items:\n    result = transform(items, limit=25)\n    save(result)",
+        ),
+    )
+
+    class Demo(Slide):
+        def timeline(self):
+            return SlideTimeline(
+                State(version="initial", focus=1, changes=False),
+                (
+                    TimelineStep(State(version="guarded", focus=3, changes=True)),
+                    TimelineStep(
+                        State(version="guarded", focus=3, changes=False),
+                        trigger=AfterPrevious(delay=1.0),
+                    ),
+                    TimelineStep(State(version="guarded", focus=4, changes=False)),
+                ),
+            )
+
+        def body(self, context):
+            return Terminal(
+                evolution.at(
+                    context.state["version"],
+                    focus_line=context.state["focus"],
+                    show_changes=context.state["changes"],
+                ),
+                width=pt(500),
+                height=pt(180),
+            ).style(chrome="none")
+
+    slide = compiler.compile_slide(Demo())
+    edits, clear, follow = (build.effects for build in slide.animation.builds)
+    slide_text = next(
+        effect
+        for effect in edits
+        if effect.kind is EffectKind.MOVE
+        and isinstance(effect.after.drawable, DrawableText)
+        and effect.after.drawable.text == "save(result)"
+    )
+    assert slide_text.after.bounds.x > slide_text.before.bounds.x
+    assert slide_text.after.bounds.y > slide_text.before.bounds.y
+    assert any(effect.kind is EffectKind.CHANGE for effect in edits)
+    assert len(clear) == 2 and all(effect.kind is EffectKind.REMOVE for effect in clear)
+    assert all(
+        isinstance(effect.before.drawable, DrawableRectangle) for effect in clear
+    )
+    (motion,) = follow
+    assert motion.kind is EffectKind.MOVE and "focus" in motion.identity
+
+    output = tmp_path / "evolution.pptx"
+    pptx.render(CompiledDeck((slide,)), output)
+    exported = Presentation(output).slides[0]
+    paths = exported.element.xpath(".//p:animMotion")
+    targets = [path.find(".//" + qn("p:spTgt")).get("spid") for path in paths]
+    assert len(paths) == 3
+    assert len(set(targets)) == 2
+    assert exported.element.xpath(".//p:animEffect[@filter='fade']")
+    assert any(
+        shape.has_text_frame and shape.text == "save(result)"
+        for shape in exported.shapes
+    )

@@ -12,6 +12,7 @@ from .code import (
     Code,
     CodeHighlighter,
     CodeLine,
+    CodeMark,
     CodeMarkRegion,
     CodeMarkRegionStyle,
     CodeMarkRun,
@@ -19,6 +20,7 @@ from .code import (
     CodeMarkView,
     CodeSpan,
 )
+from .code_evolution import CodeEvolution
 from .divider import Divider
 from .ellipse import Ellipse
 from .grid import Grid, GridCell, GridRow
@@ -80,8 +82,10 @@ from .pygments_highlighter import PygmentsHighlighter
 
 __all__ += [
     "Code",
+    "CodeEvolution",
     "CodeHighlighter",
     "CodeLine",
+    "CodeMark",
     "CodeMarkRegion",
     "CodeMarkRegionStyle",
     "CodeMarkRun",

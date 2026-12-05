@@ -32,7 +32,8 @@ from ...theme import (
 )
 from ...tokens import DesignToken, TokenResolver
 from ...units import Length, pt, require_length
-from ..code import Code, CodeHighlighter, CodeLine, _resolve_code_line, _scope
+from .._code_source import _code_text, _highlight_lines, _source_lines
+from ..code import CodeHighlighter, CodeLine, _resolve_code_line, _scope
 from ..layout_view import LayoutView
 from ..modifier_views import FrameMaximum, unbounded
 from ..rectangle import Rectangle
@@ -49,10 +50,6 @@ def _single_line(value: str, name: str) -> None:
         raise TypeError(f"{name} must be a string")
     if "\n" in value or "\r" in value:
         raise ValueError(f"{name} must be a single line")
-
-
-def _code_text(line: CodeLine) -> str:
-    return "".join(span.text for span in line.spans)
 
 
 @dataclass(frozen=True)
@@ -434,37 +431,6 @@ class Diff(StyledSemanticView["Diff.Style"]):
             .font(style.typography)
             .background(Rectangle(fill=style.background))
         )
-
-
-def _source_lines(source: str) -> tuple[str, tuple[str, ...]]:
-    if not isinstance(source, str):
-        raise TypeError("Diff sources must be strings")
-    normalized = source.replace("\r\n", "\n").replace("\r", "\n")
-    return normalized, tuple(
-        normalized.removesuffix("\n").split("\n")
-    ) if normalized else ()
-
-
-def _highlight_lines(
-    source: str,
-    lines: tuple[str, ...],
-    language: str | None,
-    highlighter: CodeHighlighter | None,
-) -> Sequence[str | CodeLine]:
-    if not lines or language is None:
-        return lines
-    highlighted = Code.highlight(
-        source, language=language, highlighter=highlighter
-    ).lines
-    if (
-        source.endswith("\n")
-        and len(highlighted) == len(lines) + 1
-        and not _code_text(highlighted[-1])
-    ):
-        highlighted = highlighted[:-1]
-    if tuple(map(_code_text, highlighted)) != lines:
-        raise ValueError("Diff highlighters must preserve source lines and whitespace")
-    return highlighted
 
 
 def _hunk_range(start: int, end: int) -> str:

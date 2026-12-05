@@ -8,6 +8,7 @@ from hashlib import blake2b
 from itertools import groupby
 from typing import Protocol
 
+from ..canvas import Stroke
 from ..context import Context
 from ..identity import ViewIdentity
 from ..layout import (
@@ -19,7 +20,7 @@ from ..layout import (
     ProposedSize,
 )
 from ..measurement import MeasuredRichText, MeasuredTextLine
-from ..theme import AccentColor, CodeTextStyle, ColorStyle, Typography
+from ..theme import AccentColor, CodeTextStyle, Color, ColorStyle, Typography
 from ..tokens import DesignToken
 from ..units import Length, pt, require_length
 from .composite_view import CompositeView
@@ -59,6 +60,22 @@ class CodeSpan:
 
 
 @dataclass(frozen=True, init=False)
+class CodeMark:
+    """A named band that retains its identity as it moves between code lines."""
+
+    role: str
+    key: str
+
+    def __init__(self, role: str, key: str | int) -> None:
+        if not isinstance(role, str) or not role.strip():
+            raise ValueError("CodeMark.role must name a mark role")
+        if not isinstance(key, (str, int)) or not str(key):
+            raise ValueError("CodeMark.key must name a mark")
+        object.__setattr__(self, "role", role)
+        object.__setattr__(self, "key", str(key))
+
+
+@dataclass(frozen=True, init=False)
 class CodeLine:
     """One logical source line with optional styling and build identity."""
 
@@ -67,6 +84,7 @@ class CodeLine:
     mark: str | None
     key: str | None
     mark_key: str | None
+    marks: tuple[CodeMark, ...]
 
     def __init__(
         self,
@@ -75,11 +93,15 @@ class CodeLine:
         mark: str | None = None,
         key: str | int | None = None,
         mark_key: str | int | None = None,
+        marks: Sequence[CodeMark] = (),
     ) -> None:
         if mark is not None and (not isinstance(mark, str) or not mark.strip()):
             raise ValueError("CodeLine.mark must name a mark role")
         if mark_key is not None and mark is None:
             raise ValueError("CodeLine.mark_key requires a mark role")
+        bands = tuple(marks)
+        if not all(isinstance(band, CodeMark) for band in bands):
+            raise TypeError("CodeLine.marks must contain CodeMark values")
         normalized = []
         for span in spans:
             if isinstance(span, CodeSpan):
@@ -95,6 +117,7 @@ class CodeLine:
         object.__setattr__(
             self, "mark_key", None if mark_key is None else str(mark_key)
         )
+        object.__setattr__(self, "marks", bands)
 
 
 @dataclass(frozen=True)
@@ -110,7 +133,14 @@ class CodeMarkRun:
 CodeMarkView = Callable[[CodeMarkRun], View]
 CodeMarks = DesignToken[Mapping[str, CodeMarkView]](
     "code.marks",
-    lambda _: {"highlight": lambda run: Rectangle(fill=AccentColor).opacity(0.18)},
+    lambda _: {
+        "highlight": lambda run: Rectangle(fill=AccentColor).opacity(0.18),
+        "added": lambda run: Rectangle(fill=Color("#24A36A")).opacity(0.22),
+        "edited": lambda run: Rectangle(fill=Color("#D79528")).opacity(0.24),
+        "focus": lambda run: Rectangle(
+            fill_opacity=0, stroke=Stroke(AccentColor, pt(1.5))
+        ),
+    },
 )
 
 
@@ -268,37 +298,52 @@ class Code(CompositeView):
         return texts, indents
 
     def _marks(self, context: Context) -> tuple[tuple[CodeMarkRun, ...], list[View]]:
-        runs = []
+        runs: list[CodeMarkRun] = []
         marks: list[View] = []
         ordinals: dict[str, int] = {}
         implicit_ordinals: dict[str, int] = {}
-        keys: set[tuple[str, str]] = set()
-        for (role, explicit), group in groupby(
-            enumerate(self.lines), key=lambda item: (item[1].mark, item[1].mark_key)
-        ):
-            if role is None:
-                continue
-            members = tuple(group)
-            first = members[0][0]
+        keys: set[str] = set()
+
+        def add(role: str, explicit: str | None, first: int, count: int) -> None:
             ordinal = ordinals.get(role, 0)
             ordinals[role] = ordinal + 1
-            run = CodeMarkRun(role, ordinal, first, len(members))
+            run = CodeMarkRun(role, ordinal, first, count)
             factory = context.environment[CodeMarks].get(role)
             if factory is None:
                 raise ValueError(f"CodeMarks has no view for role {role!r}")
+            identity: str | int
             if explicit is None:
-                implicit = implicit_ordinals.get(role, 0)
-                implicit_ordinals[role] = implicit + 1
-                key = repr(("mark", role, implicit))
+                identity = implicit_ordinals.get(role, 0)
+                implicit_ordinals[role] = identity + 1
             else:
-                if (role, explicit) in keys:
-                    raise ValueError(
-                        f"Code mark key {explicit!r} is repeated for role {role!r}"
-                    )
-                keys.add((role, explicit))
-                key = repr(("mark", role, explicit))
+                identity = explicit
+            key = repr(("mark", role, identity))
+            if key in keys:
+                raise ValueError(
+                    f"Code mark key {explicit!r} is repeated for role {role!r}"
+                )
+            keys.add(key)
             runs.append(run)
             marks.append(_CodeMark(factory(run)).key(key))
+
+        for (role, explicit), group in groupby(
+            enumerate(self.lines), key=lambda item: (item[1].mark, item[1].mark_key)
+        ):
+            if role is not None:
+                members = tuple(group)
+                add(role, explicit, members[0][0], len(members))
+
+        layers: dict[CodeMark, list[int]] = {}
+        for index, line in enumerate(self.lines):
+            for mark in line.marks:
+                layers.setdefault(mark, []).append(index)
+        for mark, indices in layers.items():
+            first = indices[0]
+            if any(index != first + offset for offset, index in enumerate(indices)):
+                raise ValueError(
+                    f"Code mark {mark.key!r} for role {mark.role!r} must cover contiguous lines once"
+                )
+            add(mark.role, mark.key, first, len(indices))
         return tuple(runs), marks
 
 
