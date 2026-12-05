@@ -819,43 +819,55 @@ def _append_timing(
     root_children.append(sequence_node)
     sequence_time = _element("p:cTn", id=2, dur="indefinite", nodeType="mainSeq")
     sequence_node.append(sequence_time)
-    builds_element = _element("p:childTnLst")
-    sequence_time.append(builds_element)
+    sequence_children = _element("p:childTnLst")
+    sequence_time.append(sequence_children)
 
     node_id = 3
     active_version = {identity: 0 for identity, version in shape_ids if version == 0}
     effect_counts: dict[int, int] = {}
+    click_children: Any = None
+    effects_element: Any = None
+    group_start = build_start = build_end = 0
     for build_index, (source, lowered) in enumerate(
         zip(compiled_slide.animation.builds, plan.builds), start=1
     ):
-        build_par = _element("p:par")
-        build_time = _element("p:cTn", id=node_id, fill="hold")
-        node_id += 1
-        build_par.append(build_time)
-        conditions = _element("p:stCondLst")
-        conditions.append(
-            _element(
-                "p:cond",
-                delay=(
-                    "indefinite"
-                    if lowered.trigger is PptxTrigger.ON_CLICK
-                    else lowered.delay_ms
-                ),
-            )
-        )
-        build_time.append(conditions)
-        build_children = _element("p:childTnLst")
-        build_time.append(build_children)
-        synchronized = _element("p:par")
-        build_children.append(synchronized)
-        synchronized_time = _element("p:cTn", id=node_id, fill="hold")
-        node_id += 1
-        synchronized.append(synchronized_time)
-        synchronized_conditions = _element("p:stCondLst")
-        synchronized_conditions.append(_element("p:cond", delay=0))
-        synchronized_time.append(synchronized_conditions)
-        effects_element = _element("p:childTnLst")
-        synchronized_time.append(effects_element)
+        on_click = lowered.trigger is PptxTrigger.ON_CLICK
+        if on_click or click_children is None:
+            # The main sequence seeks between these groups on Back and Forward.
+            click_par = _element("p:par")
+            sequence_children.append(click_par)
+            click_time = _element("p:cTn", id=node_id, fill="hold")
+            node_id += 1
+            click_par.append(click_time)
+            conditions = _element("p:stCondLst")
+            conditions.append(_element("p:cond", delay="indefinite"))
+            if not on_click:
+                begin = _element("p:cond", evt="onBegin", delay=0)
+                begin.append(_element("p:tn", val=sequence_time.get("id")))
+                conditions.append(begin)
+            click_time.append(conditions)
+            click_children = _element("p:childTnLst")
+            click_time.append(click_children)
+            effects_element = None
+            build_start = build_end = 0
+
+        after_previous = lowered.trigger is PptxTrigger.AFTER_PREVIOUS
+        build_start = (build_end if after_previous else build_start) + lowered.delay_ms
+        build_end = build_start
+        # After Previous starts a new parallel group at an offset from the click.
+        # With Previous shares the last parallel group and offsets its effects.
+        if effects_element is None or after_previous:
+            group_start = build_start
+            synchronized = _element("p:par")
+            click_children.append(synchronized)
+            synchronized_time = _element("p:cTn", id=node_id, fill="hold")
+            node_id += 1
+            synchronized.append(synchronized_time)
+            conditions = _element("p:stCondLst")
+            conditions.append(_element("p:cond", delay=group_start))
+            synchronized_time.append(conditions)
+            effects_element = _element("p:childTnLst")
+            synchronized_time.append(effects_element)
         effect_number = 0
 
         for effect, behavior in zip(source.effects, lowered.behaviors):
@@ -918,16 +930,10 @@ def _append_timing(
                     "fill": "hold",
                     "grpId": group_id,
                     "nodeType": (
-                        (
-                            "clickEffect"
-                            if lowered.trigger is PptxTrigger.ON_CLICK
-                            else (
-                                "withEffect"
-                                if lowered.trigger is PptxTrigger.WITH_PREVIOUS
-                                else "afterEffect"
-                            )
-                        )
-                        if effect_number == 0
+                        "clickEffect"
+                        if effect_number == 0 and on_click
+                        else "afterEffect"
+                        if effect_number == 0 and after_previous
                         else "withEffect"
                     ),
                 }
@@ -943,21 +949,32 @@ def _append_timing(
                 node_id += 1
                 effect_par.append(effect_time)
                 effect_conditions = _element("p:stCondLst")
-                effect_conditions.append(_element("p:cond", delay=behavior.delay_ms))
+                effect_start = build_start + behavior.delay_ms
+                effect_conditions.append(
+                    _element("p:cond", delay=effect_start - group_start)
+                )
                 effect_time.append(effect_conditions)
                 behavior_list = _element("p:childTnLst")
                 effect_time.append(behavior_list)
+                # A visibility set takes 1 ms. Other effects run for their
+                # emitted duration, including the minimum nonzero duration.
+                duration = (
+                    1
+                    if target_kind
+                    in (PptxBehaviorKind.APPEAR, PptxBehaviorKind.DISAPPEAR)
+                    else max(behavior.duration_ms, 1)
+                )
+                build_end = max(build_end, effect_start + duration)
                 elements, node_id = _effect_elements(
                     target_kind,
                     shape_id,
                     node_id,
-                    behavior.duration_ms,
+                    duration,
                     motion_path,
                 )
                 for element in elements:
                     behavior_list.append(element)
                 effects_element.append(effect_par)
-        builds_element.append(build_par)
     for name, event in (("p:prevCondLst", "onPrev"), ("p:nextCondLst", "onNext")):
         navigation = _element(name)
         condition = _element("p:cond", evt=event, delay=0)

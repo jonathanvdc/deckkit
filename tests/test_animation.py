@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from zipfile import ZipFile
 
 import pytest
@@ -13,6 +13,7 @@ from deckkit.animation import (
     SlideTimeline,
     TimelineStep,
     Transition,
+    WithPrevious,
 )
 from deckkit.backends.pptx_animation import (
     PptxBehaviorKind,
@@ -161,6 +162,99 @@ def test_timed_build_lowers_to_after_previous(compiler):
     build = plan_slide(sequence).builds[0]
     assert build.trigger is PptxTrigger.AFTER_PREVIOUS
     assert build.delay_ms == 1250
+
+
+def test_pptx_automatic_builds_share_click_rewind_boundary(compiler, tmp_path):
+    from pptx import Presentation
+
+    from deckkit.backends import pptx
+    from deckkit.views import ZStack
+
+    transitions = {
+        name: replace(
+            Transition.fade(duration), animation=Animation.smooth(duration, delay=delay)
+        )
+        for name, duration, delay in (
+            ("long", 0.4, 0.2),
+            ("short", 0.1, 0.3),
+            ("parallel", 0.25, 0.05),
+        )
+    }
+
+    @dataclass(frozen=True)
+    class AutomaticBuilds(Slide):
+        def timeline(self):
+            return SlideTimeline(
+                State(shown=0),
+                (
+                    TimelineStep(State(shown=1), WithPrevious(delay=0.025)),
+                    TimelineStep(State(shown=2), AfterPrevious(delay=0.075)),
+                    TimelineStep(State(shown=4)),
+                    TimelineStep(State(shown=5), AfterPrevious(delay=0.04)),
+                    TimelineStep(State(shown=6), WithPrevious(delay=0.1)),
+                    TimelineStep(State(shown=7), AfterPrevious(delay=0.02)),
+                    TimelineStep(State(shown=6)),
+                ),
+            )
+
+        def body(self, context):
+            names = ("intro", "ready", "long", "short", "after", "parallel", "tail")
+            return ZStack(
+                *[
+                    Text(name)
+                    .frame(width=pt(120), height=pt(40))
+                    .key(name)
+                    .transition(transitions.get(name, Transition.appear()))
+                    for name in names[: context.state["shown"]]
+                ]
+            )
+
+    output = tmp_path / "click-groups.pptx"
+    pptx.render(CompiledDeck((compiler.compile_slide(AutomaticBuilds()),)), output)
+    slide = Presentation(output).slides[0]
+    xpath = slide.element.xpath
+    main = './/p:cTn[@nodeType="mainSeq"]'
+    clicks = main + "/p:childTnLst/p:par"
+    groups = "/p:cTn/p:childTnLst/p:par"
+    assert len(xpath(clicks)) == 3
+    assert xpath(clicks + "/p:cTn/p:stCondLst/p:cond[1]/@delay") == ["indefinite"] * 3
+    assert xpath(
+        clicks + '[1]/p:cTn/p:stCondLst/p:cond[@evt="onBegin"]/p:tn/@val'
+    ) == xpath(main + "/@id")
+    assert not xpath(clicks + "[position() > 1]/p:cTn/p:stCondLst/p:cond[@evt]")
+    assert xpath(clicks + "[1]" + groups + "/p:cTn/p:stCondLst/p:cond/@delay") == [
+        "25",
+        "101",
+    ]
+
+    click_groups = clicks + "[2]" + groups
+    assert xpath(click_groups + "/p:cTn/p:stCondLst/p:cond/@delay") == [
+        "0",
+        "640",
+        "1060",
+    ]
+    effects = click_groups + groups + "/p:cTn"
+    assert xpath(effects + "/@nodeType") == [
+        "clickEffect",
+        "withEffect",
+        "afterEffect",
+        "withEffect",
+        "afterEffect",
+    ]
+    assert xpath(effects + "/p:stCondLst/p:cond/@delay") == [
+        "200",
+        "300",
+        "0",
+        "150",
+        "0",
+    ]
+
+    tail = next(shape for shape in slide.shapes if shape.text == "tail")
+    tail_target = f'.//p:spTgt[@spid="{tail.shape_id}"]'
+    assert xpath(effects + f"[{tail_target}]/@grpId") == ["0"]
+    final_click = clicks + "[3]" + groups + groups + "/p:cTn"
+    assert xpath(final_click + f"[{tail_target}]/@grpId") == ["1"]
+    assert xpath(final_click + "/p:stCondLst/p:cond/@delay") == ["0"]
 
 
 def test_unanimated_reflow_is_explicitly_discrete(compiler):
