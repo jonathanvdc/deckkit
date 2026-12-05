@@ -4,6 +4,7 @@ from .before_after import BeforeAfter
 from .bullet_graph import BulletBand, BulletGraph
 from .card import Card
 from .code_block import CodeBlock
+from .diff import Diff, DiffHunk, DiffLine
 from .estimate_interval import EstimateInterval
 from .item_list import ItemList, ListItem
 from .metric import Metric
@@ -24,6 +25,9 @@ __all__ = [
     "CellStyle",
     "CodeBlock",
     "ColumnWidth",
+    "Diff",
+    "DiffHunk",
+    "DiffLine",
     "EstimateInterval",
     "ItemList",
     "ListItem",

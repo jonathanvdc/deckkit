@@ -144,6 +144,24 @@ class CodeHighlighter(Protocol):
     def highlight(self, source: str, language: str) -> tuple[CodeLine, ...]: ...
 
 
+def _resolve_code_line(
+    line: CodeLine, language: str | None, context: Context
+) -> TextLine:
+    theme = context.environment.theme
+    spans = []
+    for span in line.spans:
+        style = theme.code_style(language, span.token)
+        spans.append(
+            TextSpan(
+                span.text,
+                span.font_style or style.font_style,
+                span.foreground_style or style.foreground_style,
+                span.background_style or style.background_style,
+            )
+        )
+    return TextLine(*spans, background_style=line.background_style)
+
+
 @dataclass(frozen=True, init=False)
 class Code(CompositeView):
     """Syntax-aware code text without block-level decoration."""
@@ -208,21 +226,9 @@ class Code(CompositeView):
         return cls(lines[0], *lines[1:], language=language, animate_lines=animate_lines)
 
     def body(self, context: Context) -> View:
-        theme = context.environment.theme
-        lines = []
-        for line in self.lines:
-            spans = []
-            for span in line.spans:
-                style = theme.code_style(self.language, span.token)
-                spans.append(
-                    TextSpan(
-                        span.text,
-                        span.font_style or style.font_style,
-                        span.foreground_style or style.foreground_style,
-                        span.background_style or style.background_style,
-                    )
-                )
-            lines.append(TextLine(*spans, background_style=line.background_style))
+        lines = [
+            _resolve_code_line(line, self.language, context) for line in self.lines
+        ]
         if self.animate_lines:
             texts, indents = self._animated_text(lines)
         else:

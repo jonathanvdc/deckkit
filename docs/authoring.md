@@ -454,3 +454,57 @@ length for a fixed panel size, or pass `unbounded` on either axis to fill
 the space offered by the parent on that axis. The transcript stays at the
 top left and preserves line breaks and indentation, so allow enough room
 for the longest line.
+
+## Compare source snippets
+
+Use a diff when the audience needs to see which lines changed. The default
+unified layout puts deletions and additions in one listing. Set
+`layout="split"` for side-by-side columns. The split layout aligns matching
+context lines and pairs deletions with additions in order within each block
+of changes. When one side runs out of lines, its remaining cells are blank.
+
+`Diff.from_text()` keeps three lines of context around each change by default.
+Pass `context_lines=0` to show only changes, or `context_lines=None` to show
+all surrounding lines. It normalizes line endings and treats a final line
+terminator as optional. Interior blank lines and indentation are preserved.
+With the `highlight` extra installed, passing a `language` highlights each
+complete snippet before selecting the visible lines.
+
+```python
+from deckkit.theme import Color
+from deckkit.views import unbounded
+from deckkit.views.semantic import Diff
+
+changes = Diff.from_text(
+    "limit = 10\nreturn fetch(limit)\n",
+    "limit = 25\nreturn fetch(limit)\n",
+    language="python",
+    context_lines=2,
+    width=unbounded,
+).style(
+    show_line_numbers=False,
+    show_hunk_headers=False,
+    added=Diff.LineStyle(marker="+", accent=Color("#157A50")),
+    removed=Diff.LineStyle(marker="−", accent=Color("#B34040")),
+)
+```
+
+The listing sizes to its content by default. Set `width` to a length for a
+fixed panel, or use `unbounded` to fill the offered width. Add `.flex()` when
+the diff should take a share of the remaining space in an `HStack`. Source
+lines stay on one row, so leave enough room for the longest line and its
+gutters. In split layout, both columns have the same width.
+
+Use `.style(...)` to set typography, spacing, the divider, or the appearance
+of each role for one diff. A `Diff.LineStyle` can set a marker, a text color,
+a full-width background, and a leading rule independently of syntax colors.
+Set `Diff.style_token` in a theme to share those choices across slides.
+For a different composition, register a
+[semantic renderer](themes-and-fonts.md#customize-clarity) for `Diff` and
+read the component's `hunks`.
+
+When the presentation calls for a curated excerpt, pass one or more
+`DiffHunk` values directly to `Diff`. Each hunk takes `DiffLine` values with
+the role `"context"`, `"removed"`, or `"added"` and a string or `CodeLine`.
+Supply old and new line numbers where relevant, a hunk header if useful, and
+stable keys for lines or hunks that persist across builds.
