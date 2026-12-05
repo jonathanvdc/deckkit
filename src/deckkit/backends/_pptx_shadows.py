@@ -10,7 +10,7 @@ from subprocess import run
 from PIL import Image
 
 from .._diagnostics import SlideLocation
-from ..animation import AnimationProgram, EffectInstance, EffectKind, VisualState
+from ..animation import EffectInstance, EffectKind, VisualState
 from ..compiler import CompiledSlide, _visual_properties
 from ..drawables import (
     Bounds,
@@ -237,5 +237,7 @@ def prepare(
             )
         builds.append(replace(build, effects=tuple(effects)))
     return replace(
-        slide, states=tuple(states), animation=AnimationProgram(tuple(builds))
+        slide,
+        states=tuple(states),
+        animation=replace(slide.animation, builds=tuple(builds)),
     )

@@ -1,25 +1,34 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextlib import nullcontext
 from dataclasses import dataclass, field, fields, replace
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from ._bundled_fonts import DefaultFontResolver
-
+from ._diagnostics import SlideLocation
 from .animation import (
+    AfterPrevious,
     Animation,
     AnimationProgram,
+    BuildChange,
     BuildProgram,
     EffectInstance,
     EffectKind,
+    Endpoint,
+    LocalAnimation,
+    MotionSpace,
     SlideTimeline,
     TimelineStep,
     Transition,
+    TransitionEffect,
     VisualState,
+    _TextPrefix,
 )
 from .deck import Deck
-from ._diagnostics import SlideLocation
 from .drawables import (
+    Bounds,
     Drawable,
     DrawableGroup,
     DrawableLine,
@@ -27,14 +36,17 @@ from .drawables import (
     DrawableRichText,
     DrawableText,
 )
-from .expanded_views import ExpandedView
+from .drawables._text_reveal import TextReveal
+from .expanded_views import ExpandedComponent, ExpandedView
 from .fonts import FontResolver
 from .geometry import Point
-from .layout import LayoutContext, LayoutEngine
+from .identity import ViewIdentity
+from .layout import LayoutContext, LayoutEngine, ProposedSize
 from .measurement import PillowMeasurer, TextMeasurer
 from .reconcile import Change, reconcile, with_geometry
 from .theme import Theme
 from .units import Length, pt, require_length
+from .view_expansion import expand_view
 from .views import Context, Environment, Slide, State, View
 
 if TYPE_CHECKING:
@@ -48,8 +60,8 @@ class CompiledView:
 
     The resolved tree preserves logical identity/properties for reconciliation;
     the layout contains measured text and concrete geometry for export. Both
-    artifacts come from the same evaluation. This is not an animation or a
-    backend document, and it does not retain the source state or environment.
+    artifacts come from the same evaluation. Animated components retain the
+    context needed to build intermediate slot content.
     """
 
     expanded_tree: ExpandedView
@@ -139,7 +151,9 @@ def _preserve_text_placement(states: list[CompiledView]) -> tuple[CompiledView, 
 
 
 def _animation_index(
-    root: Drawable, default: Animation
+    root: Drawable,
+    default: Animation,
+    groups: frozenset[str] = frozenset(),
 ) -> dict[str, _AnimatedDrawable]:
     result: dict[str, _AnimatedDrawable] = {}
 
@@ -157,6 +171,8 @@ def _animation_index(
             else inherited_animation
         )
         transition = node.metadata.transition or inherited_transition
+        if node.identity in groups:
+            result[node.identity] = _AnimatedDrawable(node, animation, transition)
         if isinstance(node, DrawableRichText) or (
             not node.children and not isinstance(node, DrawableGroup)
         ):
@@ -213,61 +229,491 @@ def _visual_properties(drawable: Drawable) -> tuple[tuple[str, Any], ...]:
     )
 
 
+def _visual_state(node: Drawable, space: MotionSpace | None, step: int) -> VisualState:
+    return VisualState(
+        space.local_bounds(node.bounds, step) if space else node.bounds, node
+    )
+
+
 def _compile_build(
-    before: CompiledView, after: CompiledView, step: TimelineStep
+    before: CompiledView,
+    after: CompiledView,
+    step: TimelineStep,
+    local_effects: tuple[EffectInstance, ...],
+    claimed: frozenset[str],
+    motion: _MotionBuild,
 ) -> BuildProgram:
-    old = _animation_index(before.drawable, step.animation)
-    new = _animation_index(after.drawable, step.animation)
-    effects: list[EffectInstance] = []
-    for identity in sorted(old.keys() | new.keys()):
+    groups = frozenset(motion.spaces)
+    old = _animation_index(before.drawable, step.animation, groups)
+    new = _animation_index(after.drawable, step.animation, groups)
+    effects = motion.group_effects(old, new)
+    for identity in sorted((old.keys() | new.keys()) - claimed - groups):
         a, b = old.get(identity), new.get(identity)
+        space = motion.space_for(identity)
+        left = _visual_state(a.drawable, space, motion.index - 1) if a else None
+        right = _visual_state(b.drawable, space, motion.index) if b else None
+        transition = None
         if a is None:
             assert b is not None
-            effects.append(
-                EffectInstance(
-                    identity,
-                    EffectKind.INSERT,
-                    None,
-                    VisualState(b.drawable.bounds, b.drawable),
-                    animation=b.animation,
-                    transition=b.transition,
-                )
-            )
+            kind = EffectKind.INSERT
+            animation, transition = b.animation, b.transition
         elif b is None:
-            effects.append(
-                EffectInstance(
-                    identity,
-                    EffectKind.REMOVE,
-                    VisualState(a.drawable.bounds, a.drawable),
-                    None,
-                    animation=a.animation,
-                    transition=a.transition,
-                )
-            )
+            kind = EffectKind.REMOVE
+            animation, transition = a.animation, a.transition
         else:
+            animation = b.animation
             if type(a.drawable) is not type(b.drawable) or _visual_properties(
                 a.drawable
             ) != _visual_properties(b.drawable):
-                effects.append(
-                    EffectInstance(
-                        identity,
-                        EffectKind.CHANGE,
-                        VisualState(a.drawable.bounds, a.drawable),
-                        VisualState(b.drawable.bounds, b.drawable),
-                        b.animation,
+                kind = EffectKind.CHANGE
+            elif left and right and left.bounds != right.bounds:
+                kind = EffectKind.MOVE
+            else:
+                continue
+        effects.append(
+            EffectInstance(
+                identity,
+                kind,
+                left,
+                right,
+                animation,
+                transition,
+                space=space.identity if space else None,
+            )
+        )
+    return BuildProgram(step.trigger, (*effects, *local_effects))
+
+
+@dataclass(frozen=True)
+class _BuildSlotEndpoint:
+    node: Drawable
+    context: Context
+
+    def artwork(self, motion: _MotionBuild, step: int) -> dict[str, VisualState]:
+        return {
+            identity: _visual_state(item.drawable, motion.space_for(identity), step)
+            for identity, item in _animation_index(
+                self.node, Animation.discrete()
+            ).items()
+        }
+
+
+def _build_participants(
+    view: CompiledView,
+) -> tuple[dict[str, ExpandedComponent], dict[tuple[str, str], _BuildSlotEndpoint]]:
+    components = {}
+    slots = {}
+    drawn = {node.identity: node for node in view.drawable.walk()}
+    for node in view.expanded_tree.walk():
+        if not isinstance(node, ExpandedComponent) or node.build_context is None:
+            continue
+        if node.animate_build is not None:
+            if node.identity in drawn and not node.metadata.hidden:
+                components[node.identity] = node
+        elif node.metadata.key is not None and node.identity in drawn:
+            owner = str(node.metadata.key_scope.owner)
+            slots[owner, node.metadata.key] = _BuildSlotEndpoint(
+                drawn[node.identity], node.build_context
+            )
+    return components, slots
+
+
+def _local_plans(
+    before: dict[str, ExpandedComponent], after: dict[str, ExpandedComponent]
+) -> dict[str, LocalAnimation]:
+    plans = {}
+    for owner in dict.fromkeys((*before, *after)):
+        old, new = before.get(owner), after.get(owner)
+        component = new or old
+        assert component and component.animate_build and component.build_context
+        plan = component.animate_build(
+            BuildChange(
+                old.build_state if old else None, new.build_state if new else None
+            ),
+            component.build_context,
+        )
+        if plan is not None and plan.steps:
+            plans[owner] = plan
+    return plans
+
+
+def _motion_members(root: Drawable, spaces: set[str]) -> dict[str, str | None]:
+    members: dict[str, str | None] = {}
+
+    def visit(node: Drawable, parent: str | None) -> None:
+        members[node.identity] = parent
+        for child in node.children:
+            visit(child, node.identity if node.identity in spaces else parent)
+
+    visit(root, None)
+    return members
+
+
+def _motion_spaces(
+    states: tuple[CompiledView, ...],
+    owners: set[str],
+    animated_slots: set[str],
+) -> tuple[dict[str, MotionSpace], tuple[dict[str, str | None], ...]]:
+    if not owners:
+        return {}, tuple({} for _ in states)
+    origins = [
+        {
+            node.identity: Point(
+                pt(round(node.bounds.x.points, 9)), pt(round(node.bounds.y.points, 9))
+            )
+            for node in state.drawable.walk()
+            if node.identity in owners or node.identity in animated_slots
+        }
+        for state in states
+    ]
+    moving = {
+        owner
+        for owner in owners
+        if len({points[owner] for points in origins if owner in points}) > 1
+    }
+    zero = Point(pt(0), pt(0))
+    members = tuple(_motion_members(state.drawable, moving) for state in states)
+    moving_slots = set()
+    for slot in animated_slots:
+        positions = set()
+        for items, points in zip(members, origins):
+            if slot in points:
+                parent = items[slot]
+                origin = points[parent] if parent is not None else zero
+                position = points[slot]
+                positions.add(
+                    (
+                        round((position.x - origin.x).points, 9),
+                        round((position.y - origin.y).points, 9),
                     )
                 )
-            elif a.drawable.bounds != b.drawable.bounds:
+        if len(positions) > 1:
+            moving_slots.add(slot)
+    if moving_slots:
+        moving.update(moving_slots)
+        members = tuple(_motion_members(state.drawable, moving) for state in states)
+    if not moving:
+        return {}, tuple({} for _ in states)
+    spaces: dict[str, MotionSpace] = {}
+    pending: set[str] = set()
+
+    def resolve(owner: str) -> MotionSpace:
+        if owner in spaces:
+            return spaces[owner]
+        parents = {items[owner] for items in members if owner in items}
+        if len(parents) != 1 or owner in pending:
+            raise ValueError(
+                f"{owner}: moving views must retain their parent motion space"
+            )
+        pending.add(owner)
+        (parent,) = parents
+        parent_positions = resolve(parent).origins if parent else (zero,) * len(states)
+        # Keep an unmounted group at its last local position until it returns.
+        offsets = [
+            Point(points[owner].x - p.x, points[owner].y - p.y)
+            if owner in points
+            else None
+            for points, p in zip(origins, parent_positions)
+        ]
+        offset = next(point for point in offsets if point is not None)
+        positions = []
+        for point, p in zip(offsets, parent_positions):
+            if point is not None:
+                offset = point
+            positions.append(Point(p.x + offset.x, p.y + offset.y))
+        space = MotionSpace(owner, parent, tuple(positions))
+        spaces[owner] = space
+        pending.remove(owner)
+        return space
+
+    for identity in sorted(moving):
+        resolve(identity)
+    return spaces, members
+
+
+@dataclass(frozen=True)
+class _MotionBuild:
+    index: int
+    spaces: dict[str, MotionSpace]
+    before: dict[str, str | None]
+    after: dict[str, str | None]
+
+    def space_for(self, identity: str) -> MotionSpace | None:
+        previous, current = self.before.get(identity), self.after.get(identity)
+        if identity in self.before and identity in self.after and previous != current:
+            raise ValueError(
+                f"{identity}: cannot move between motion spaces during a build"
+            )
+        owner = current or previous
+        return self.spaces[owner] if owner else None
+
+    def group_effects(
+        self,
+        before: dict[str, _AnimatedDrawable],
+        after: dict[str, _AnimatedDrawable],
+    ) -> list[EffectInstance]:
+        effects = []
+        for identity, space in self.spaces.items():
+            old, new = before.get(identity), after.get(identity)
+            if new is None:
+                continue
+            parent = self.spaces.get(space.parent) if space.parent else None
+            left, right = space.origins[self.index - 1 : self.index + 1]
+            states = []
+            for index, point, item in (
+                (self.index - 1, left, old or new),
+                (self.index, right, new),
+            ):
+                bounds = Bounds(point.x, point.y, pt(0), pt(0))
+                if parent is not None:
+                    bounds = parent.local_bounds(bounds, index)
+                states.append(VisualState(bounds, item.drawable))
+            if states[0].bounds != states[1].bounds:
                 effects.append(
                     EffectInstance(
                         identity,
                         EffectKind.MOVE,
-                        VisualState(a.drawable.bounds, a.drawable),
-                        VisualState(b.drawable.bounds, b.drawable),
-                        b.animation,
+                        states[0],
+                        states[1],
+                        new.animation if old else Animation.discrete(),
+                        space=space.parent,
                     )
                 )
-    return BuildProgram(step.trigger, tuple(effects))
+        return effects
+
+
+@dataclass
+class _SlotPlayback:
+    endpoint: _BuildSlotEndpoint
+    initial: dict[str, VisualState]
+    final: dict[str, VisualState]
+    current: dict[str, VisualState]
+    space: MotionSpace | None
+    step: int
+    motion: _MotionBuild
+    start: float = -1
+    end: float = 0
+    reveals: dict[tuple[str, str], TextReveal] = field(default_factory=dict)
+
+    def effects(
+        self, target: dict[str, VisualState], timing: Animation
+    ) -> list[EffectInstance]:
+        effects = []
+        for identity in dict.fromkeys((*self.current, *target)):
+            before, after = self.current.get(identity), target.get(identity)
+            transition = None
+            if before is None or after is None:
+                kind = EffectKind.INSERT if before is None else EffectKind.REMOVE
+                if not timing.is_discrete:
+                    transition = Transition(
+                        TransitionEffect.FADE, TransitionEffect.FADE, timing
+                    )
+            elif type(before.drawable) is not type(
+                after.drawable
+            ) or _visual_properties(before.drawable) != _visual_properties(
+                after.drawable
+            ):
+                kind = EffectKind.CHANGE
+            elif before.bounds != after.bounds:
+                kind = EffectKind.MOVE
+            else:
+                continue
+            space = (
+                self.motion.space_for(identity)
+                if identity in self.initial or identity in self.final
+                else self.space
+            )
+            effects.append(
+                EffectInstance(
+                    identity,
+                    kind,
+                    before,
+                    after,
+                    timing,
+                    transition,
+                    self.endpoint.node.identity,
+                    space.identity if space else None,
+                )
+            )
+        self.current = target
+        self.start = timing.delay
+        self.end = timing.delay + timing.duration
+        return effects
+
+
+def _slot_target(
+    content: View | Endpoint | _TextPrefix,
+    slot: _SlotPlayback,
+    engine: LayoutEngine,
+    resolve: Callable[[ExpandedView], ExpandedView],
+    version: str,
+) -> dict[str, VisualState]:
+    if content is Endpoint.BEFORE:
+        return slot.initial
+    if content is Endpoint.AFTER:
+        return slot.final
+    if content is Endpoint.HIDDEN:
+        return {}
+    if isinstance(content, _TextPrefix):
+        key = content.source, content.flow
+        if key not in slot.reveals:
+            nodes = [state.drawable for state in slot.final.values()]
+            if len(nodes) != 1 or not isinstance(
+                nodes[0], (DrawableText, DrawableRichText)
+            ):
+                raise ValueError(
+                    f"{slot.endpoint.node.identity}: typing requires one destination text block"
+                )
+            slot.reveals[key] = TextReveal(nodes[0], content.source, content.flow)
+        prefix = slot.reveals[key].prefix(
+            content.end,
+            f"{slot.endpoint.node.identity}/animation:{version}",
+            engine.context.measurer,
+        )
+        return (
+            {prefix.identity: _visual_state(prefix, slot.space, slot.step)}
+            if prefix
+            else {}
+        )
+    if not isinstance(content, View):
+        raise TypeError("Slot content must be a View or Endpoint")
+    endpoint = slot.endpoint
+    bounds = endpoint.node.bounds
+    expanded = expand_view(
+        content,
+        endpoint.context,
+        root=ViewIdentity.root(f"{endpoint.node.identity}/animation:{version}"),
+    )
+    artwork = engine.measure(
+        resolve(expanded),
+        ProposedSize(bounds.width, bounds.height),
+        x=bounds.x,
+        y=bounds.y,
+        opacity=endpoint.node.metadata.opacity,
+    )
+    return {
+        identity: _visual_state(item.drawable, slot.space, slot.step)
+        for identity, item in _animation_index(artwork, Animation.discrete()).items()
+    }
+
+
+def _begin_slot_playback(
+    owner: str,
+    name: str,
+    left: _BuildSlotEndpoint | None,
+    right: _BuildSlotEndpoint | None,
+    claimed: set[str],
+    motion: _MotionBuild,
+    delegated: set[str],
+) -> _SlotPlayback:
+    endpoint = right or left
+    if endpoint is None:
+        raise ValueError(f"{owner}: unknown build slot {name!r}")
+    space = motion.spaces.get(endpoint.node.identity) or motion.space_for(
+        endpoint.node.identity
+    )
+    initial = left.artwork(motion, motion.index - 1) if left else {}
+    final = right.artwork(motion, motion.index) if right else {}
+    for identity in delegated:
+        final.pop(identity, None)
+    owned = initial.keys() | final.keys()
+    if owned & claimed:
+        raise ValueError(f"{owner}: overlapping animation slots for {name!r}")
+    if initial and final and left and right:
+        before = _visual_state(left.node, space, motion.index - 1).bounds
+        after = _visual_state(right.node, space, motion.index).bounds
+        if (before.x, before.y) != (after.x, after.y):
+            raise ValueError(
+                f"{owner}: build slot {name!r} moves relative to its container during its content animation"
+            )
+    claimed.update(owned)
+    return _SlotPlayback(
+        endpoint,
+        initial,
+        final,
+        initial,
+        space,
+        motion.index if right else motion.index - 1,
+        motion,
+    )
+
+
+def _local_effects(
+    plans: dict[str, LocalAnimation],
+    old_slots: dict[tuple[str, str], _BuildSlotEndpoint],
+    new_slots: dict[tuple[str, str], _BuildSlotEndpoint],
+    engine: LayoutEngine,
+    motion: _MotionBuild,
+    resolve: Callable[[ExpandedView], ExpandedView],
+) -> tuple[tuple[EffectInstance, ...], frozenset[str]]:
+    effects: list[EffectInstance] = []
+    claimed: set[str] = set()
+    played: set[str] = set()
+
+    def play(owner: str, origin: float) -> tuple[float, set[str]]:
+        played.add(owner)
+        owned: set[str] = set()
+        start = end = origin
+        plan = plans[owner]
+        slots: dict[str, _SlotPlayback] = {}
+        for version, step in enumerate(plan.steps):
+            start = (
+                end if isinstance(step.trigger, AfterPrevious) else start
+            ) + step.trigger.delay
+            end = start
+            for update in step.updates:
+                name = update.slot
+                when = start + update.animation.delay
+                if name not in slots:
+                    left = old_slots.get((owner, name))
+                    right = new_slots.get((owner, name))
+                    delegated: set[str] = set()
+                    if (
+                        update._play_descendants
+                        and update.content is Endpoint.AFTER
+                        and right is not None
+                    ):
+                        for node in right.node.walk():
+                            if node.identity in plans and node.identity not in played:
+                                child_end, child_slots = play(node.identity, when)
+                                end = max(end, child_end)
+                                delegated.update(child_slots)
+                    slots[name] = _begin_slot_playback(
+                        owner,
+                        name,
+                        left,
+                        right,
+                        claimed,
+                        motion,
+                        delegated,
+                    )
+                    owned.update(delegated)
+                    owned.update(slots[name].initial)
+                    owned.update(slots[name].final)
+                slot = slots[name]
+                if when <= slot.start or when < slot.end:
+                    raise ValueError(
+                        f"{owner}: overlapping changes to build slot {name!r}"
+                    )
+                target = _slot_target(
+                    update.content, slot, engine, resolve, f"{motion.index}:{version}"
+                )
+                effects.extend(
+                    slot.effects(target, replace(update.animation, delay=when))
+                )
+                end = max(end, slot.end)
+
+        for name, slot in slots.items():
+            if slot.current != slot.final:
+                raise ValueError(
+                    f"{owner}: animation for build slot {name!r} must finish at its authored endpoint"
+                )
+        return end, owned
+
+    for owner in plans:
+        if owner not in played:
+            play(owner, 0.0)
+    return tuple(effects), frozenset(claimed)
 
 
 class Compiler:
@@ -377,14 +823,52 @@ class Compiler:
                 layouts.append(self._layout_build(evaluation, build))
         with location.context():
             states = _preserve_text_placement(layouts)
+        participants = [_build_participants(state) for state in states]
+        local_plans = []
+        for index, ((old, _), (new, _)) in enumerate(
+            zip(participants, participants[1:]), start=1
+        ):
+            with location.context(index):
+                local_plans.append(_local_plans(old, new))
+        with location.context():
+            animated_slots = {
+                (owner, update.slot)
+                for plans in local_plans
+                for owner, plan in plans.items()
+                for step in plan.steps
+                for update in step.updates
+            }
+            spaces, members = _motion_spaces(
+                states,
+                {owner for plan in local_plans for owner in plan},
+                {
+                    slot.node.identity
+                    for _, slots in participants
+                    for key, slot in slots.items()
+                    if key in animated_slots
+                },
+            )
         programs = []
         for index, (before, after, step) in enumerate(
             zip(states, states[1:], timeline.subsequent), start=1
         ):
             with location.context(index):
-                programs.append(_compile_build(before, after, step))
+                motion = _MotionBuild(index, spaces, members[index - 1], members[index])
+                local, claimed = _local_effects(
+                    local_plans[index - 1],
+                    participants[index - 1][1],
+                    participants[index][1],
+                    self.layout_engine,
+                    motion,
+                    partial(evaluation.resolve, builds[index]),
+                )
+                programs.append(
+                    _compile_build(before, after, step, local, claimed, motion)
+                )
         return CompiledSlide(
-            states, AnimationProgram(tuple(programs)), label=location.label
+            states,
+            AnimationProgram(tuple(programs), tuple(spaces.values())),
+            label=location.label,
         )
 
     def compile_deck(self, deck: Deck, state: State | None = None) -> CompiledDeck:

@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
-from typing import TYPE_CHECKING, Union
+from math import isfinite
+from typing import TYPE_CHECKING, Generic, TypeVar, Union
 
 if TYPE_CHECKING:
     from .context import State
     from .drawables import Bounds, Drawable
+    from .geometry import Point
+    from .measurement import TextFlow
+    from .views.view import View
 
 
 class Easing(str, Enum):
@@ -72,6 +76,23 @@ class Animation:
 class TransitionEffect(str, Enum):
     APPEAR = "appear"
     FADE = "fade"
+
+
+@dataclass(frozen=True)
+class Typing:
+    """Cadence for revealing text in groups of user-perceived characters."""
+
+    interval: float = 0.055
+    characters_per_step: int = 1
+
+    def __post_init__(self) -> None:
+        if not isfinite(self.interval) or self.interval <= 0:
+            raise ValueError("Typing interval must be finite and positive")
+        if type(self.characters_per_step) is not int or self.characters_per_step < 1:
+            raise ValueError("Typing characters_per_step must be a positive integer")
+
+
+_DEFAULT_TYPING = Typing()
 
 
 @dataclass(frozen=True)
@@ -175,6 +196,71 @@ class SlideTimeline:
         return cls.advance_through(*(State(step=number) for number in range(count)))
 
 
+Model = TypeVar("Model")
+
+
+@dataclass(frozen=True)
+class BuildChange(Generic[Model]):
+    """The authored endpoint models of one animated view occurrence."""
+
+    before: Model | None
+    after: Model | None
+
+
+class Endpoint(Enum):
+    BEFORE = "before"
+    AFTER = "after"
+    HIDDEN = "hidden"
+
+
+@dataclass(frozen=True)
+class _TextPrefix:
+    source: str
+    end: int
+    flow: TextFlow
+
+
+@dataclass(frozen=True)
+class SetSlot:
+    """Replace a view-local slot's content, using a view or an authored endpoint."""
+
+    slot: str
+    content: View | Endpoint | _TextPrefix
+    animation: Animation = field(default_factory=Animation.discrete)
+    _play_descendants: bool = field(default=False, repr=False)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.slot, str) or not self.slot:
+            raise ValueError("An animation slot must have a nonempty name")
+        if not all(
+            isfinite(value) for value in (self.animation.duration, self.animation.delay)
+        ):
+            raise ValueError("Slot animation timing must be finite")
+
+
+@dataclass(frozen=True)
+class LocalStep:
+    updates: tuple[SetSlot, ...]
+    trigger: WithPrevious | AfterPrevious = field(default_factory=WithPrevious)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.trigger, (WithPrevious, AfterPrevious)):
+            raise TypeError("Local steps require WithPrevious or AfterPrevious")
+        if not isfinite(self.trigger.delay):
+            raise ValueError("Local step delay must be finite")
+        if not self.updates or len({update.slot for update in self.updates}) != len(
+            self.updates
+        ):
+            raise ValueError("A local step needs one or more updates to distinct slots")
+
+
+@dataclass(frozen=True)
+class LocalAnimation:
+    """Timed changes scoped to a view, starting with the enclosing build."""
+
+    steps: tuple[LocalStep, ...]
+
+
 class EffectKind(str, Enum):
     INSERT = "insert"
     REMOVE = "remove"
@@ -184,6 +270,8 @@ class EffectKind(str, Enum):
 
 @dataclass(frozen=True)
 class VisualState:
+    # Geometry is relative to the effect's motion space. Artwork retains its
+    # measured slide coordinates.
     bounds: Bounds
     drawable: Drawable
 
@@ -196,6 +284,28 @@ class EffectInstance:
     after: VisualState | None
     animation: Animation = field(default_factory=Animation.discrete)
     transition: Transition | None = None
+    # Intermediate artwork inherits the slot's export order and group.
+    local_slot: str | None = None
+    space: str | None = None
+
+
+@dataclass(frozen=True)
+class MotionSpace:
+    """A matched group's coordinate system, with one origin per slide state."""
+
+    identity: str
+    parent: str | None
+    origins: tuple[Point, ...]
+
+    def local_bounds(self, bounds: Bounds, step: int) -> Bounds:
+        from .units import pt
+
+        origin = self.origins[step]
+        return replace(
+            bounds,
+            x=pt(round((bounds.x - origin.x).points, 9)),
+            y=pt(round((bounds.y - origin.y).points, 9)),
+        )
 
 
 @dataclass(frozen=True)
@@ -209,3 +319,4 @@ class AnimationProgram:
     """Resolved builds independent of PPTX, HTML, or frame sampling."""
 
     builds: tuple[BuildProgram, ...]
+    motion_spaces: tuple[MotionSpace, ...] = ()

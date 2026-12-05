@@ -61,7 +61,9 @@ class VariableEvaluation:
                 self._current[variable] = value
         return VariableBuild(tree, self._current.copy())
 
-    def resolve(self, build: VariableBuild) -> ExpandedView:
+    def resolve(
+        self, build: VariableBuild, tree: ExpandedView | None = None
+    ) -> ExpandedView:
         values = _VariableValues(build.current, self._current, self._captured)
         assignment = _VARIABLE_VALUES.set(values)
 
@@ -79,4 +81,4 @@ class VariableEvaluation:
                     return replace(node, _children=children)
             return node
 
-        return resolve_node(build.tree)
+        return resolve_node(build.tree if tree is None else tree)

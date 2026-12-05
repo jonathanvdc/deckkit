@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+from copy import copy
 from dataclasses import dataclass
 
+from ..animation import _DEFAULT_TYPING, BuildChange, LocalAnimation, Typing
 from ..context import Context
 from ..expanded_views import ExpandedMetadata, ExpandedText
 from ..layouts import TextLayout
@@ -9,7 +11,11 @@ from ..measurement import StyledTextLine, StyledTextSpan, TextFlow
 from ..paint import LinearGradient
 from ..theme import Color, ColorStyle, ForegroundColor, TextStyle, Typography
 from ..tokens import DesignToken
+from ._typing import typing_steps
+from .build_animation import BuildAnimatedView, BuildSlot
+from .composite_view import CompositeView
 from .primitive_view import PrimitiveView
+from .view import View
 
 
 @dataclass(frozen=True)
@@ -89,6 +95,16 @@ class Text(PrimitiveView):
             "".join(span.text for span in line.spans) for line in self.lines
         )
 
+    def type_in(self, typing: Typing = _DEFAULT_TYPING) -> View:
+        """Type this text when it first becomes visible during a build."""
+        if not isinstance(typing, Typing):
+            raise TypeError("type_in requires a Typing value")
+        content = copy(self)
+        object.__setattr__(content, "_modifiers", ())
+        animated = _TypedText(content, typing)
+        object.__setattr__(animated, "_modifiers", self._modifiers)
+        return animated
+
     def _resolved_lines(self, context: Context) -> tuple[StyledTextLine, ...]:
         environment = context.environment
 
@@ -140,3 +156,25 @@ class Text(PrimitiveView):
             resolved_lines,
             self.fill.resolve(context.environment) if self.fill is not None else None,
         )
+
+
+@dataclass(frozen=True)
+class _TypedText(CompositeView, BuildAnimatedView[bool]):
+    content: Text
+    typing: Typing
+
+    def body(self, context: Context) -> View:
+        return BuildSlot("text", self.content)
+
+    def build_state(self, context: Context) -> bool:
+        return True
+
+    def animate_build(
+        self, change: BuildChange[bool], context: Context
+    ) -> LocalAnimation | None:
+        if not change.after or change.before:
+            return None
+        steps = typing_steps(
+            "text", self.content.text, self.typing, flow=self.content.flow
+        )
+        return LocalAnimation(steps) if steps else None

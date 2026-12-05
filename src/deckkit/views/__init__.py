@@ -7,6 +7,7 @@ from ..context import (
 )
 from ..layout import VerticalAlignment
 from ..layouts.grid import ColumnWidth
+from .build_animation import BuildAnimatedView, BuildSlot
 from .canvas import Canvas
 from .code import (
     Code,
@@ -42,6 +43,8 @@ from .vstack import VStack
 from .zstack import ZStack
 
 __all__ = [
+    "BuildAnimatedView",
+    "BuildSlot",
     "Canvas",
     "ColumnWidth",
     "Context",

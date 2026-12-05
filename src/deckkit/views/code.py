@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from copy import copy
 from dataclasses import dataclass, replace
 from hashlib import blake2b
 from itertools import groupby
 from typing import Protocol
 
+from typing_extensions import Self
+
+from ..animation import _DEFAULT_TYPING, BuildChange, LocalAnimation, Typing
 from ..canvas import Stroke
 from ..context import Context
 from ..identity import ViewIdentity
@@ -23,6 +27,8 @@ from ..measurement import MeasuredRichText, MeasuredTextLine
 from ..theme import AccentColor, CodeTextStyle, Color, ColorStyle, Typography
 from ..tokens import DesignToken
 from ..units import Length, pt, require_length
+from ._typing import typing_steps
+from .build_animation import BuildAnimatedView, BuildSlot
 from .composite_view import CompositeView
 from .layout_view import LayoutView
 from .rectangle import Rectangle
@@ -193,12 +199,13 @@ def _resolve_code_line(
 
 
 @dataclass(frozen=True, init=False)
-class Code(CompositeView):
+class Code(CompositeView, BuildAnimatedView[tuple[tuple[str, str], ...]]):
     """Syntax-aware code text without block-level decoration."""
 
     lines: tuple[CodeLine, ...]
     language: str | None
     animate_lines: bool
+    _typing: Typing | None
 
     def __init__(
         self,
@@ -221,6 +228,7 @@ class Code(CompositeView):
         object.__setattr__(self, "lines", structured)
         object.__setattr__(self, "language", language)
         object.__setattr__(self, "animate_lines", animate_lines)
+        object.__setattr__(self, "_typing", None)
         keys = [line.key for line in structured if line.key is not None]
         if animate_lines and len(keys) != len(set(keys)):
             raise ValueError(
@@ -255,15 +263,51 @@ class Code(CompositeView):
             )
         return cls(lines[0], *lines[1:], language=language, animate_lines=animate_lines)
 
-    def body(self, context: Context) -> View:
+    def type_in(self, typing: Typing = _DEFAULT_TYPING) -> Self:
+        """Type this listing when it first becomes visible during a build."""
+        if not isinstance(typing, Typing):
+            raise TypeError("type_in requires a Typing value")
+        result = copy(self)
+        object.__setattr__(result, "_typing", typing)
+        return result
+
+    @staticmethod
+    def _typing_slot(text: Text) -> str:
+        return str(dict(text._modifiers).get("key", "listing"))
+
+    def build_state(self, context: Context) -> tuple[tuple[str, str], ...]:
+        if self._typing is None:
+            return ()
+        texts, _ = self._text_views(context)
+        return tuple((self._typing_slot(text), text.text) for text in texts)
+
+    def animate_build(
+        self, change: BuildChange[tuple[tuple[str, str], ...]], context: Context
+    ) -> LocalAnimation | None:
+        if self._typing is None or not change.after or change.before is not None:
+            return None
+        steps = tuple(
+            step
+            for name, source in change.after
+            for step in typing_steps(name, source, self._typing, flow="verbatim")
+        )
+        return LocalAnimation(steps) if steps else None
+
+    def _text_views(self, context: Context) -> tuple[list[Text], dict[int, View]]:
         lines = [
             _resolve_code_line(line, self.language, context) for line in self.lines
         ]
         if self.animate_lines:
-            texts, indents = self._animated_text(lines)
-        else:
-            texts = [Text(lines[0], *lines[1:], flow="verbatim").font(CodeTextStyle)]
-            indents = {}
+            return self._animated_text(lines)
+        return [Text(lines[0], *lines[1:], flow="verbatim").font(CodeTextStyle)], {}
+
+    def body(self, context: Context) -> View:
+        texts, indents = self._text_views(context)
+        content: Sequence[View] = (
+            [BuildSlot(self._typing_slot(text), text) for text in texts]
+            if self._typing is not None
+            else texts
+        )
         runs, marks = self._marks(context)
         layout = _CodeLayout(
             self.animate_lines,
@@ -272,12 +316,12 @@ class Code(CompositeView):
             context.environment[CodeMarkRegionStyle],
         )
         # Keep text at the same child slots when the number of marks changes.
-        return _CodeListing(layout, *texts, *indents.values(), *marks)
+        return _CodeListing(layout, *content, *indents.values(), *marks)
 
     def _animated_text(
         self, lines: Sequence[TextLine]
-    ) -> tuple[list[View], dict[int, View]]:
-        texts: list[View] = []
+    ) -> tuple[list[Text], dict[int, View]]:
+        texts: list[Text] = []
         indents: dict[int, View] = {}
         counts: dict[str, int] = {}
         for index, (line, text) in enumerate(zip(self.lines, lines)):
@@ -393,9 +437,21 @@ class _CodeListing(LayoutView):
 
 
 def _measured_lines(plan: LayoutPlan) -> tuple[MeasuredTextLine, ...]:
+    if "measured_text" not in plan.properties:
+        (placement,) = plan.placements
+        return _measured_lines(placement.plan)
     text = plan.properties["measured_text"]
     assert isinstance(text, MeasuredRichText)
     return text.lines
+
+
+def _place_text_rows(plan: LayoutPlan) -> LayoutPlan:
+    if "measured_text" in plan.properties:
+        return replace(plan, properties={**plan.properties, "place_text_rows": True})
+    (placement,) = plan.placements
+    return replace(
+        plan, placements=(replace(placement, plan=_place_text_rows(placement.plan)),)
+    )
 
 
 @dataclass(frozen=True)
@@ -417,10 +473,7 @@ class _CodeLayout:
         mark_children = children[text_count + len(self.indented_lines) :]
         plans = [text.measure(proposal) for text in texts]
         if self.animated or self.runs:
-            plans = [
-                replace(plan, properties={**plan.properties, "place_text_rows": True})
-                for plan in plans
-            ]
+            plans = [_place_text_rows(plan) for plan in plans]
         if self.animated:
             indents = {
                 index: child.measure(proposal)

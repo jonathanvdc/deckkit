@@ -19,6 +19,16 @@ from .units import Length, pt, require_length
 
 TextFlow = Literal["wrapped", "verbatim"]
 _GRAPHEMES = compile_regex(r"\X")
+_TAB_STOP = 4
+
+
+def grapheme_ends(text: str) -> list[int]:
+    """Return source offsets after each user-perceived character."""
+    return [match.end() for match in _GRAPHEMES.finditer(text)]
+
+
+def tab_width(column: int) -> int:
+    return _TAB_STOP - column % _TAB_STOP
 
 
 @dataclass(frozen=True)
@@ -330,7 +340,7 @@ def layout_styled_text(
             value = ""
             for character in span.text:
                 if character == "\t":
-                    spaces = 4 - column % 4
+                    spaces = tab_width(column)
                     value += " " * spaces
                     column += spaces
                 else:

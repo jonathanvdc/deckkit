@@ -7,9 +7,14 @@ from deckkit import CompiledDeck
 from deckkit.animation import (
     AfterPrevious,
     Animation,
+    BuildChange,
     EffectKind,
+    Endpoint,
     FallbackPolicy,
+    LocalAnimation,
+    LocalStep,
     OnAdvance,
+    SetSlot,
     SlideTimeline,
     TimelineStep,
     Transition,
@@ -22,7 +27,15 @@ from deckkit.backends.pptx_animation import (
     plan_slide,
 )
 from deckkit.units import pt
-from deckkit.views import Rectangle, Slide, State, Text, VStack
+from deckkit.views import (
+    BuildAnimatedView,
+    BuildSlot,
+    Rectangle,
+    Slide,
+    State,
+    Text,
+    VStack,
+)
 
 
 @dataclass(frozen=True)
@@ -162,6 +175,139 @@ def test_timed_build_lowers_to_after_previous(compiler):
     build = plan_slide(sequence).builds[0]
     assert build.trigger is PptxTrigger.AFTER_PREVIOUS
     assert build.delay_ms == 1250
+
+
+@pytest.mark.parametrize("finish", [True, False])
+def test_view_local_sequence_reuses_endpoint_and_supports_temporary_slots(
+    compiler, tmp_path, finish
+):
+    from pptx import Presentation
+
+    from deckkit.backends import pptx
+
+    class LocalReveal(Slide, BuildAnimatedView[bool]):
+        def timeline(self):
+            return SlideTimeline.advance_through(State(show=False), State(show=True))
+
+        def build_state(self, context):
+            return context.state["show"]
+
+        def animate_build(self, change: BuildChange[bool], context):
+            if not change.after:
+                return None
+            steps = (
+                LocalStep(
+                    (
+                        SetSlot("message", Endpoint.AFTER),
+                        SetSlot("notice", Text("Preview")),
+                    )
+                ),
+                LocalStep(
+                    (
+                        SetSlot("message", Endpoint.HIDDEN),
+                        SetSlot("notice", Endpoint.AFTER),
+                    ),
+                    AfterPrevious(0.1),
+                ),
+            )
+            if finish:
+                steps += (
+                    LocalStep((SetSlot("message", Endpoint.AFTER),), WithPrevious(0.1)),
+                )
+            return LocalAnimation(steps)
+
+        def body(self, context):
+            return VStack(
+                BuildSlot("message", Text("Ready")).hidden(
+                    when=not context.state["show"]
+                ),
+                BuildSlot("notice", Text("Preview")).hidden(),
+            )
+
+    if not finish:
+        with pytest.raises(ValueError, match="must finish at its authored endpoint"):
+            compiler.compile_slide(LocalReveal())
+        return
+
+    compiled = compiler.compile_slide(LocalReveal())
+    output = tmp_path / "local-build.pptx"
+    pptx.render(CompiledDeck((compiled,)), output)
+    slide = Presentation(output).slides[0]
+    assert len([shape for shape in slide.shapes if shape.text == "Ready"]) == 2
+    notice = next(shape for shape in slide.shapes if shape.text == "Preview")
+    assert (
+        len(
+            slide.element.xpath(
+                f'.//p:set/p:cBhvr/p:tgtEl/p:spTgt[@spid="{notice.shape_id}"]'
+            )
+        )
+        == 2
+    )
+
+
+def test_visible_slot_replaces_its_content_in_a_moving_view(compiler, tmp_path):
+    from pptx import Presentation
+
+    from deckkit.backends import pptx
+    from deckkit.geometry import RelativePoint
+    from deckkit.views.composite_view import CompositeView
+
+    class MovingLabel(CompositeView, BuildAnimatedView[bool]):
+        def build_state(self, context):
+            return context.state["moved"]
+
+        def animate_build(self, change, context):
+            if not change.after:
+                return None
+            return LocalAnimation(
+                (
+                    LocalStep((SetSlot("label", Text("Working")),)),
+                    LocalStep((SetSlot("label", Endpoint.AFTER),), WithPrevious(0.3)),
+                )
+            )
+
+        def body(self, context):
+            return (
+                BuildSlot(
+                    "label",
+                    Text("Done" if context.state["moved"] else "Ready").frame(
+                        width=pt(160), height=pt(32), alignment=RelativePoint.top_left
+                    ),
+                )
+                .offset(x=pt(48 if context.state["moved"] else 0))
+                .animation(Animation.smooth(0.4))
+            )
+
+    class MovingSlide(Slide):
+        def timeline(self):
+            return SlideTimeline.advance_through(State(moved=False), State(moved=True))
+
+        def body(self, context):
+            return (
+                MovingLabel()
+                .offset(y=pt(108 if context.state["moved"] else 0))
+                .animation(Animation.smooth(0.6))
+            )
+
+    compiled = compiler.compile_slide(MovingSlide())
+    output = tmp_path / "moving-label.pptx"
+    pptx.render(CompiledDeck((compiled,)), output)
+    slide = Presentation(output).slides[0]
+    (outer,) = slide.shapes
+    (group,) = outer.shapes
+    assert {shape.text for shape in group.shapes} == {"Ready", "Working", "Done"}
+    assert len({(shape.left, shape.top) for shape in group.shapes}) == 1
+    for container, path, duration in (
+        (outer, "M 0 0 L 0 0.2 E", "600"),
+        (group, "M 0 0 L 0.05 0 E", "400"),
+    ):
+        motion = slide.element.xpath(
+            f'.//p:animMotion[.//p:spTgt[@spid="{container.shape_id}"]]'
+        )
+        assert [element.get("path") for element in motion] == [path]
+        assert slide.element.xpath(
+            f'.//p:animMotion[.//p:spTgt[@spid="{container.shape_id}"]]/p:cBhvr/p:cTn/@dur'
+        ) == [duration]
 
 
 def test_pptx_automatic_builds_share_click_rewind_boundary(compiler, tmp_path):

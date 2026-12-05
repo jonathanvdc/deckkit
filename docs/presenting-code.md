@@ -67,6 +67,26 @@ source = CodeBlock(
 )
 ```
 
+### Type in a listing
+
+Call `.type_in()` on `Code` to reveal it a few characters at a time when
+it first becomes visible during a build. The complete source determines
+syntax colors and layout, so the text keeps its formatting as it appears.
+Use the same modifier on `Text` to type prose with its final line breaks.
+
+```python
+from deckkit.animation import Typing
+from deckkit.views import Code
+
+source = Code.highlight("workers = 4", language="python").type_in(
+    Typing(interval=0.04, characters_per_step=2)
+)
+```
+
+The opening slide state and static build endpoints show the complete visible
+content. Once a listing is visible, later edits use its usual build
+animation settings.
+
 ## Show code changes across builds
 
 Use `CodeEvolution` when you have complete versions of a snippet to reveal
@@ -143,6 +163,48 @@ length for a fixed panel size, or pass `unbounded` on either axis to fill
 the space offered by the parent on that axis. The transcript stays at the
 top left and preserves line breaks and indentation, so allow enough room
 for the longest line.
+
+### Replay a terminal session
+
+Use `visible_entries` to say how many transcript entries are visible in
+each slide state. Call `.replay()` to type commands as they become
+visible. The terminal shows each prompt, types its command, and pauses
+before revealing any associated output that enters in the same build. The
+panel reserves space for the full transcript throughout the replay.
+
+```python
+from deckkit.animation import SlideTimeline, Typing
+from deckkit.views import Slide, State
+from deckkit.views.semantic import Terminal, TerminalCommand
+
+
+class Setup(Slide):
+    def timeline(self):
+        return SlideTimeline.advance_through(
+            State(entries_shown=0),
+            State(entries_shown=2),
+            State(entries_shown=4),
+        )
+
+    def body(self, context):
+        return Terminal(
+            TerminalCommand("cat config.py"),
+            "workers = 4",
+            TerminalCommand("ls"),
+            "config.py",
+            visible_entries=context.state["entries_shown"],
+        ).replay(typing=Typing(characters_per_step=2))
+```
+
+The example reveals a command and its output on each click. You can also
+reveal multiple commands in one build. The terminal plays those commands
+in transcript order while other animations on the same build run alongside
+them. You can also animate the terminal's offset on that build. The prompt
+and each new prefix move with the panel. Pass `typing=Typing(...)` to
+`.replay()` to adjust the character cadence, and set `output_delay` to
+control the pause before output in seconds. A `Code` output entry with
+`.type_in()` starts typing after that pause. The opening state and static
+exports show the entries visible at their respective slide endpoints.
 
 ## Compare source snippets
 

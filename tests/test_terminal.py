@@ -2,7 +2,15 @@ import pytest
 from pptx import Presentation
 
 from deckkit import CompiledDeck
-from deckkit.animation import Animation, EffectKind, FallbackPolicy, SlideTimeline
+from deckkit.animation import (
+    AfterPrevious,
+    Animation,
+    EffectKind,
+    FallbackPolicy,
+    SlideTimeline,
+    TimelineStep,
+    Typing,
+)
 from deckkit.backends import pptx
 from deckkit.drawables import (
     DrawableEllipse,
@@ -21,8 +29,10 @@ from deckkit.views import (
     Rectangle,
     Slide,
     State,
+    Text,
     TextLine,
     TextSpan,
+    ZStack,
     unbounded,
 )
 from deckkit.views.semantic import Terminal, TerminalCommand, TerminalOutput
@@ -138,6 +148,200 @@ def test_highlighted_terminal_output_exports_as_editable_build(compiler, tmp_pat
 def test_terminal_rejects_invalid_highlight_indices():
     with pytest.raises(ValueError, match="one-based"):
         TerminalOutput("one\ntwo", highlight_lines=(3,))
+
+
+def test_terminal_replay_runs_alongside_a_slide_animation(compiler, tmp_path):
+    class Replay(Slide):
+        def timeline(self):
+            return SlideTimeline(
+                State(shown=1, parallel=0, moved=False, finished=False),
+                (
+                    TimelineStep(
+                        State(shown=3, parallel=2, moved=True, finished=False),
+                        animation=Animation.smooth(0.6),
+                    ),
+                    TimelineStep(
+                        State(shown=3, parallel=2, moved=True, finished=True),
+                        AfterPrevious(0.05),
+                    ),
+                    TimelineStep(State(shown=5, parallel=2, moved=True, finished=True)),
+                ),
+            )
+
+        def body(self, context):
+            terminal = Terminal(
+                "Ready",
+                TerminalCommand("e\u0301x", key="first"),
+                TerminalOutput("first result", key="result"),
+                TerminalCommand("ls", key="second"),
+                Code("config.py"),
+                visible_entries=context.state["shown"],
+            ).replay()
+            parallel = Terminal(
+                TerminalCommand("abc", key="first"),
+                "other result",
+                visible_entries=context.state["parallel"],
+                prompt="# ",
+            ).replay(typing=Typing(interval=0.2))
+            marker = (
+                Rectangle()
+                .frame(width=pt(20), height=pt(20))
+                .key("marker")
+                .offset(x=pt(200 if context.state["moved"] else 160))
+            )
+            return ZStack(
+                terminal,
+                parallel.offset(y=pt(120)),
+                marker,
+                Text("Finished").hidden(when=not context.state["finished"]),
+            )
+
+    compiled = compiler.compile_slide(Replay())
+    states = [state.drawable for state in compiled.states]
+
+    def transcript(drawable):
+        if isinstance(drawable, DrawableRichText):
+            return [
+                "".join(
+                    run.text for line in drawable.metrics.lines for run in line.runs
+                )
+            ]
+        if isinstance(drawable, DrawableText):
+            return [drawable.text]
+        return [line for child in drawable.children for line in transcript(child)]
+
+    assert [transcript(state) for state in states] == [
+        ["Ready"],
+        ["Ready", "$ e\u0301x", "first result", "# abc", "other result"],
+        ["Ready", "$ e\u0301x", "first result", "# abc", "other result", "Finished"],
+        [
+            "Ready",
+            "$ e\u0301x",
+            "first result",
+            "$ ls",
+            "config.py",
+            "# abc",
+            "other result",
+            "Finished",
+        ],
+    ]
+    panels = [
+        [
+            node.bounds
+            for node in state.walk()
+            if isinstance(node, DrawableRectangle) and node.color == "#141922"
+        ]
+        for state in states
+    ]
+    assert all(bounds == panels[0] for bounds in panels)
+    builds = compiled.animation.builds
+    assert any(
+        effect.kind is EffectKind.MOVE and effect.animation.duration == 0.6
+        for effect in builds[0].effects
+    )
+    assert not any(
+        effect.kind is EffectKind.MOVE
+        for build in builds[1:]
+        for effect in build.effects
+    )
+
+    output = tmp_path / "replay.pptx"
+    pptx.render(CompiledDeck((compiled,)), output)
+    slide = Presentation(output).slides[0]
+    clicks = './/p:cTn[@nodeType="mainSeq"]/p:childTnLst/p:par'
+    assert len(slide.element.xpath(clicks)) == 2
+    motion = slide.element.xpath(clicks + "[1]//p:animMotion/p:cBhvr/p:cTn")
+    assert [node.get("dur") for node in motion] == ["600"]
+    first_prefix = next(shape for shape in slide.shapes if shape.text == "$ e\u0301")
+    assert slide.element.xpath(
+        clicks
+        + f'[1]//p:cTn[@nodeType="withEffect"][.//p:spTgt[@spid="{first_prefix.shape_id}"]]'
+        + "/p:stCondLst/p:cond/@delay"
+    ) == ["55", "110"]
+    other_prefix = next(shape for shape in slide.shapes if shape.text == "# a")
+    assert slide.element.xpath(
+        clicks
+        + f'[1]//p:cTn[@nodeType="withEffect"][.//p:spTgt[@spid="{other_prefix.shape_id}"]]'
+        + "/p:stCondLst/p:cond/@delay"
+    ) == ["200", "400"]
+    assert slide.element.xpath(
+        clicks + "[1]/p:cTn/p:childTnLst/p:par/p:cTn/p:stCondLst/p:cond/@delay"
+    ) == ["0", "851"]
+
+
+def test_moving_terminal_composes_typing_and_child_motion(compiler, tmp_path):
+    class StatusTerminal(Terminal):
+        def body(self, context):
+            indicator = (
+                Rectangle(fill=Color("#403CB0"))
+                .frame(width=pt(12), height=pt(12))
+                .key("indicator")
+                .offset(x=pt(48 if context.state["shown"] else 0))
+            )
+            return ZStack(super().body(context), indicator)
+
+    class MovingTerminal(Slide):
+        def timeline(self):
+            return SlideTimeline.advance_through(
+                State(shown=0, moved=False),
+                State(shown=2, moved=True),
+                State(shown=2, moved=False),
+            )
+
+        def body(self, context):
+            return (
+                StatusTerminal(
+                    TerminalCommand("ls"),
+                    "config.py",
+                    width=pt(360),
+                    visible_entries=context.state["shown"],
+                )
+                .replay(typing=Typing(interval=0.1))
+                .offset(x=pt(192 if context.state["moved"] else 0))
+                .animation(Animation.smooth(0.8))
+            )
+
+    compiled = compiler.compile_slide(MovingTerminal())
+    (space,) = compiled.animation.motion_spaces
+    assert space.origins[1].x - space.origins[0].x == pt(192)
+    first, second = compiled.animation.builds
+    group_motion, child_motion = [
+        effect for effect in first.effects if effect.kind is EffectKind.MOVE
+    ]
+    assert group_motion.identity == space.identity
+    assert child_motion.space == space.identity
+    assert child_motion.after.bounds.x - child_motion.before.bounds.x == pt(48)
+    assert [effect.identity for effect in second.effects] == [space.identity]
+
+    output = tmp_path / "moving-terminal.pptx"
+    pptx.render(CompiledDeck((compiled,)), output)
+    slide = Presentation(output).slides[0]
+    (group,) = slide.shapes
+    texts = {
+        shape.text: shape
+        for shape in group.shapes
+        if shape.has_text_frame and shape.text
+    }
+    assert texts["$ l"].left == texts["$ ls"].left
+    assert texts["$ ls"].left == texts["config.py"].left
+    assert set(texts) == {"$ ", "$ l", "$ ls", "config.py"}
+    prefix = next(
+        effect for effect in first.effects if effect.local_slot and effect.after
+    )
+    assert texts["$ "].left == round(
+        (space.origins[0].x + prefix.after.bounds.x).points * 12700
+    )
+    group_paths = slide.element.xpath(
+        f'.//p:animMotion[.//p:spTgt[@spid="{group.shape_id}"]]/@path'
+    )
+    assert group_paths == ["M 0 0 L 0.2 0 E", "M 0.2 0 L 0 0 E"]
+    assert slide.element.xpath(
+        f'.//p:animMotion[.//p:spTgt[@spid!="{group.shape_id}"]]/@path'
+    ) == ["M 0 0 L 0.05 0 E"]
+    assert slide.element.xpath(
+        f'.//p:cTn[@nodeType="withEffect"][.//p:spTgt[@spid="{texts["$ l"].shape_id}"]]'
+        "/p:stCondLst/p:cond/@delay"
+    ) == ["100", "200"]
 
 
 @pytest.mark.parametrize("mode", ["title", "command", "fixed", "offered"])

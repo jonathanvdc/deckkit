@@ -119,6 +119,33 @@ slide needs. A shared state passed to `Deck.compile()` or a deck export method
 supplies inputs to every slide, and the slide's snapshot takes precedence
 for keys it defines.
 
+### Animate a component within a build
+
+Some components use several visual changes to play one authored build.
+For example, a [terminal reveal](presenting-code.md#replay-a-terminal-session)
+types the newly visible command before showing its output. Other views on
+the same build can animate alongside it. A subsequent slide step triggered
+by `AfterPrevious` waits for the build's effects to finish.
+
+If you author a reusable composite, mix in `BuildAnimatedView[Model]`
+from `deckkit.views`. Implement `build_state(context)` to capture the model
+at each endpoint, and `animate_build(change, context)` to return a
+`LocalAnimation` when a change calls for custom timing. Use
+`BuildSlot(name, content)` to identify a part of the composite. Return
+`None` from the hook to use ordinary animation inference throughout.
+
+`LocalAnimation` contains `LocalStep` values. Each step can update one or
+more slots with `SetSlot`, using an intermediate view or an `Endpoint` value.
+Local `WithPrevious` and `AfterPrevious` refer to the preceding step in
+that sequence. Slots with custom updates must finish at their authored
+destination. The compiler reconciles the rest of the view as usual.
+Reserve space for intermediate content in the slot's layout. An animated
+component can translate during the same build. Its slots move with it, and
+ordinary child animations use positions relative to the component. A slot
+can also translate independently while its content changes. PowerPoint
+exports those shared translations as motion paths on groups, while the
+slot's editable content follows its own timing.
+
 ## Export PowerPoint
 
 Call `deck.write_pptx("results.pptx")` to compile and export in one step.

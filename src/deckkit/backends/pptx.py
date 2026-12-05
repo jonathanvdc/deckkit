@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 from io import BytesIO
+from itertools import chain
 from math import atan2, cos, degrees, hypot, radians, sin
 from os import PathLike
 from typing import Any
@@ -12,7 +13,6 @@ from uuid import uuid4
 
 from .._diagnostics import SlideLocation
 from ..animation import (
-    AnimationProgram,
     BuildProgram,
     EffectInstance,
     EffectKind,
@@ -649,13 +649,20 @@ def render(
             _render_slide(
                 prs, prepare_shadows(lowered, shadow_fallback, location), location
             )
-    scenes = (
+    endpoints = (
         (location, step, state.drawable)
         for location, slide in zip(locations, deck.slides)
         for step, state in enumerate(slide.states)
     )
+    intermediate = (
+        (location, step, effect.after.drawable)
+        for location, slide in zip(locations, deck.slides)
+        for step, build in enumerate(slide.animation.builds, start=1)
+        for effect in build.effects
+        if effect.local_slot is not None and effect.after is not None
+    )
     fonts, uses = collect_embedded_fonts(
-        scenes, embedded_fonts, include_custom=embed_fonts
+        chain(endpoints, intermediate), embedded_fonts, include_custom=embed_fonts
     )
     embed_font_parts(prs, fonts, uses)
     prs.save(str(path))
@@ -677,16 +684,22 @@ class _ExportItem:
         return (*self.parent, _GroupKey(self.node.identity, self.node.metadata.shadow))
 
 
-def _export_items(root: Drawable, shadow_groups: set[str]) -> dict[str, _ExportItem]:
+def _export_items(
+    root: Drawable,
+    native_groups: set[str],
+    slots: set[str],
+) -> dict[str, _ExportItem]:
     """Retain authored groups and groups needed to carry a native shadow."""
     items: dict[str, _ExportItem] = {}
 
     def visit(node: Drawable, parent: tuple[_GroupKey, ...]) -> None:
         if isinstance(node, DrawableGroup):
-            if node.metadata.grouped or node.identity in shadow_groups:
+            if node.metadata.grouped or node.identity in native_groups:
                 item = _ExportItem(node, parent)
                 items[node.identity] = item
                 parent = item.group_address
+            elif node.identity in slots:
+                items[node.identity] = _ExportItem(node, parent)
             for child in node.children:
                 visit(child, parent)
         else:
@@ -818,8 +831,8 @@ def _preset(kind: PptxBehaviorKind) -> tuple[int | None, str | None]:
 def _append_timing(
     slide: Any,
     compiled_slide: CompiledSlide,
-    shape_ids: dict[tuple[str, int], tuple[int, ...]],
-    shape_origins: dict[tuple[str, int], Bounds],
+    shape_ids: dict[tuple[str, tuple[int, int]], tuple[int, ...]],
+    shape_origins: dict[tuple[str, tuple[int, int]], Bounds],
     location: SlideLocation,
 ) -> None:
     plan = plan_slide(compiled_slide, location=location)
@@ -843,7 +856,12 @@ def _append_timing(
     sequence_time.append(sequence_children)
 
     node_id = 3
-    active_version = {identity: 0 for identity, version in shape_ids if version == 0}
+    initial_version = (0, 0)
+    active_version = {
+        identity: initial_version
+        for identity, version in shape_ids
+        if version == initial_version
+    }
     effect_counts: dict[int, int] = {}
     click_children: Any = None
     effects_element: Any = None
@@ -890,20 +908,23 @@ def _append_timing(
             synchronized_time.append(effects_element)
         effect_number = 0
 
-        for effect, behavior in zip(source.effects, lowered.behaviors):
-            targets: list[tuple[PptxBehaviorKind, int]] = []
-            current = active_version.get(effect.identity, 0)
+        for index, (effect, behavior) in enumerate(
+            zip(source.effects, lowered.behaviors)
+        ):
+            version = (build_index, index)
+            targets: list[tuple[PptxBehaviorKind, tuple[int, int]]] = []
+            current = active_version.get(effect.identity, initial_version)
             if behavior.kind is PptxBehaviorKind.CROSSFADE:
                 targets.append((PptxBehaviorKind.FADE_OUT, current))
-                targets.append((PptxBehaviorKind.FADE_IN, build_index))
-                active_version[effect.identity] = build_index
+                targets.append((PptxBehaviorKind.FADE_IN, version))
+                active_version[effect.identity] = version
             elif (
                 behavior.kind is PptxBehaviorKind.DISCRETE
                 and effect.kind is EffectKind.CHANGE
             ):
                 targets.append((PptxBehaviorKind.DISAPPEAR, current))
-                targets.append((PptxBehaviorKind.APPEAR, build_index))
-                active_version[effect.identity] = build_index
+                targets.append((PptxBehaviorKind.APPEAR, version))
+                active_version[effect.identity] = version
             elif (
                 behavior.kind is PptxBehaviorKind.DISCRETE
                 and effect.kind is EffectKind.MOVE
@@ -911,13 +932,13 @@ def _append_timing(
                 assert behavior.before is not None and behavior.after is not None
                 if not _same_size(behavior.before, behavior.after):
                     targets.append((PptxBehaviorKind.DISAPPEAR, current))
-                    targets.append((PptxBehaviorKind.APPEAR, build_index))
-                    active_version[effect.identity] = build_index
+                    targets.append((PptxBehaviorKind.APPEAR, version))
+                    active_version[effect.identity] = version
                 else:
                     targets.append((PptxBehaviorKind.MOTION, current))
             else:
                 if effect.kind is EffectKind.INSERT:
-                    current = build_index
+                    current = version
                     active_version[effect.identity] = current
                 targets.append((behavior.kind, current))
             with location.context(build_index):
@@ -1021,7 +1042,7 @@ def _add_group_visibility(
     builds: list[BuildProgram],
     states: list[dict[str, _ExportItem]],
     groups: dict[tuple[_GroupKey, ...], Any],
-    shape_ids: dict[tuple[str, int], tuple[int, ...]],
+    shape_ids: dict[tuple[str, tuple[int, int]], tuple[int, ...]],
 ) -> None:
     # Explicitly hide inactive versions so their shadows cannot show through
     # before their children enter or after their children leave.
@@ -1046,14 +1067,16 @@ def _add_group_visibility(
                 active_groups[shape_id] = state[key.identity].node
         active.append(active_groups)
     for shape_id in active[0]:
-        shape_ids[(f"pptx:group:{shape_id}", 0)] = (shape_id,)
+        shape_ids[(f"pptx:group:{shape_id}", (0, 0))] = (shape_id,)
     for i, (before, after) in enumerate(zip(active, active[1:]), start=1):
-        additional = []
+        additional: list[EffectInstance] = []
         for shape_id in sorted(before.keys() ^ after.keys()):
             identity = f"pptx:group:{shape_id}"
             if shape_id in after:
                 node = after[shape_id]
-                shape_ids[(identity, i)] = (shape_id,)
+                shape_ids[
+                    (identity, (i, len(builds[i - 1].effects) + len(additional)))
+                ] = (shape_id,)
                 additional.append(
                     EffectInstance(
                         identity,
@@ -1081,17 +1104,25 @@ def _render_slide(
     prs: Any, compiled_slide: CompiledSlide, location: SlideLocation
 ) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    shadow_groups = {
+    spaces = {space.identity: space for space in compiled_slide.animation.motion_spaces}
+    native_groups = spaces.keys() | {
         node.identity
         for state in compiled_slide.states
         for node in state.drawable.walk()
         if isinstance(node, DrawableGroup) and node.metadata.shadow is not None
     }
+    slots = {
+        effect.local_slot
+        for build in compiled_slide.animation.builds
+        for effect in build.effects
+        if effect.local_slot is not None
+    }
     states = [
-        _export_items(state.drawable, shadow_groups) for state in compiled_slide.states
+        _export_items(state.drawable, native_groups, slots)
+        for state in compiled_slide.states
     ]
-    shape_ids: dict[tuple[str, int], tuple[int, ...]] = {}
-    shape_origins: dict[tuple[str, int], Bounds] = {}
+    shape_ids: dict[tuple[str, tuple[int, int]], tuple[int, ...]] = {}
+    shape_origins: dict[tuple[str, tuple[int, int]], Bounds] = {}
     groups: dict[tuple[_GroupKey, ...], Any] = {}
 
     def position(
@@ -1145,59 +1176,144 @@ def _render_slide(
                     "a:extLst",
                 )
             groups[parent] = group
-            if build_index:
-                position(containers, (group,), item, state)
+            position(containers, (group,), item, state)
         return groups[parent].shapes
 
-    def add_shape(node: Drawable, build_index: int, *, name: str | None = None) -> None:
+    def add_shape(
+        node: Drawable,
+        version: tuple[int, int],
+        *,
+        name: str | None = None,
+        local_slot: str | None = None,
+        geometry: Bounds | None = None,
+    ) -> None:
+        build_index, _ = version
         with location.context(build_index):
-            state = states[build_index]
-            item = state[node.identity]
-            tree = shape_tree(item.parent, build_index)
+            reference = node.identity
+            intermediate = local_slot is not None and (
+                reference not in states[build_index]
+                and reference not in states[max(0, build_index - 1)]
+            )
+            if intermediate:
+                assert local_slot is not None
+                reference = local_slot
+            anchor_step = build_index
+            if reference not in states[anchor_step] and build_index:
+                anchor_step -= 1
+            state = states[anchor_step]
+            item = state[reference]
+            parent = item.parent
+            if intermediate and (
+                item.node.metadata.grouped or reference in native_groups
+            ):
+                parent = item.group_address
+            tree = shape_tree(parent, anchor_step)
             shapes = _add_shapes(tree, node, location.number, name=name)
-            shape_ids[(node.identity, build_index)] = tuple(
+            space = next(
+                (
+                    spaces[key.identity]
+                    for key in reversed(parent)
+                    if key.identity in spaces
+                ),
+                None,
+            )
+            bounds = node.bounds
+            if space is not None:
+                bounds = (
+                    geometry
+                    if geometry is not None
+                    else space.local_bounds(bounds, anchor_step)
+                )
+                origin = space.origins[0]
+                dx = _path_coordinate(origin.x + bounds.x - node.bounds.x)
+                dy = _path_coordinate(origin.y + bounds.y - node.bounds.y)
+                if dx or dy:
+                    for shape in shapes:
+                        shape.left += dx
+                        shape.top += dy
+                    tree._recalculate_extents()
+            shape_ids[(node.identity, version)] = tuple(
                 shape.shape_id for shape in shapes
             )
-            shape_origins[(node.identity, build_index)] = node.bounds
-            if build_index:
+            shape_origins[(node.identity, version)] = bounds
+            if build_index and parent == item.parent:
                 position(tree, shapes, item, state)
 
     for item in states[0].values():
         if not isinstance(item.node, DrawableGroup):
-            add_shape(item.node, 0)
+            add_shape(item.node, (0, 0))
     if not compiled_slide.is_animated:
         return
+
+    for identity, space in spaces.items():
+        endpoints = [
+            (i, state[identity]) for i, state in enumerate(states) if identity in state
+        ]
+        addresses = {item.group_address for _, item in endpoints}
+        if len(addresses) != 1:
+            raise ValueError(
+                f"{identity}: moving views must retain the same PowerPoint group"
+            )
+        (address,) = addresses
+        shape_tree(address, endpoints[0][0])
+        shape_ids[(identity, (0, 0))] = (groups[address].shape_id,)
+        origin = space.origins[0]
+        bounds = Bounds(origin.x, origin.y, pt(0), pt(0))
+        if space.parent is not None:
+            bounds = spaces[space.parent].local_bounds(bounds, 0)
+        shape_origins[(identity, (0, 0))] = bounds
 
     builds = []
     for index, build in enumerate(compiled_slide.animation.builds):
         before, after = states[index], states[index + 1]
-        effects = {effect.identity: effect for effect in build.effects}
+        effects = list(build.effects)
+        effect_indices = {effect.identity: i for i, effect in enumerate(effects)}
         for identity in sorted(before.keys() & after.keys()):
             old, new = before[identity], after[identity]
             if old.parent == new.parent or isinstance(new.node, DrawableGroup):
                 continue
+            if any(key.identity in spaces for key in (*old.parent, *new.parent)):
+                with location.context(index + 1):
+                    raise ValueError(
+                        f"{identity}: cannot change PowerPoint groups within a motion space"
+                    )
             # The old shape stays in its group. Materialize a version in the
             # new group even if the underlying drawable has not changed.
             left = VisualState(old.node.bounds, old.node)
             right = VisualState(new.node.bounds, new.node)
-            original = effects.get(identity)
+            original_index = effect_indices.get(identity)
+            original = effects[original_index] if original_index is not None else None
+            if original is not None and original.local_slot is not None:
+                with location.context(index + 1):
+                    raise ValueError(
+                        f"Build slot {original.local_slot} changes PowerPoint groups during its animation"
+                    )
             # Versions of a group with different shadow settings switch at the
             # build boundary. Descendants start at the new version's geometry.
             same_group_path = tuple(key.identity for key in old.parent) == tuple(
                 key.identity for key in new.parent
             )
-            effects[identity] = (
+            replacement = (
                 EffectInstance(identity, EffectKind.CHANGE, left, right)
                 if original is None or same_group_path
                 else replace(original, kind=EffectKind.CHANGE)
             )
-        builds.append(replace(build, effects=tuple(effects.values())))
-    compiled_slide = replace(compiled_slide, animation=AnimationProgram(tuple(builds)))
+            if original_index is None:
+                effects.append(replacement)
+            else:
+                effects[original_index] = replacement
+        builds.append(replace(build, effects=tuple(effects)))
+    compiled_slide = replace(
+        compiled_slide,
+        animation=replace(compiled_slide.animation, builds=tuple(builds)),
+    )
     lowered = plan_slide(compiled_slide, location=location)
     for build_index, (build, planned) in enumerate(
         zip(compiled_slide.animation.builds, lowered.builds), start=1
     ):
-        for effect, behavior in zip(build.effects, planned.behaviors):
+        for index, (effect, behavior) in enumerate(
+            zip(build.effects, planned.behaviors)
+        ):
             discrete_resize = (
                 effect.kind is EffectKind.MOVE
                 and behavior.kind is PptxBehaviorKind.DISCRETE
@@ -1216,10 +1332,15 @@ def _render_slide(
                 assert effect.after is not None
                 add_shape(
                     effect.after.drawable,
-                    build_index,
+                    (build_index, index),
                     name=f"{effect.identity}#build-{build_index}",
+                    local_slot=effect.local_slot,
+                    geometry=effect.after.bounds if effect.space is not None else None,
                 )
 
     _add_group_visibility(builds, states, groups, shape_ids)
-    compiled_slide = replace(compiled_slide, animation=AnimationProgram(tuple(builds)))
+    compiled_slide = replace(
+        compiled_slide,
+        animation=replace(compiled_slide.animation, builds=tuple(builds)),
+    )
     _append_timing(slide, compiled_slide, shape_ids, shape_origins, location)

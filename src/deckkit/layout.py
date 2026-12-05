@@ -368,7 +368,15 @@ class LayoutEngine:
     def __init__(self, context: LayoutContext) -> None:
         self.context = context
 
-    def measure(self, node: ExpandedView, proposal: ProposedSize) -> Drawable:
+    def measure(
+        self,
+        node: ExpandedView,
+        proposal: ProposedSize,
+        *,
+        x: Length = pt(0),
+        y: Length = pt(0),
+        opacity: float = 1.0,
+    ) -> Drawable:
         shared_widths: dict[_SharedWidthGroup, list[_Child]] = {}
 
         @cache
@@ -380,7 +388,7 @@ class LayoutEngine:
         context = replace(self.context, _shared_width=shared_width)
         child = _Child(node, context, shared_widths)
         try:
-            return child.place(child.measure(proposal))
+            return child.place(child.measure(proposal), x, y, opacity)
         finally:
             shared_widths.clear()
             shared_width.cache_clear()

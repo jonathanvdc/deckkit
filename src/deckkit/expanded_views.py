@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
-from .animation import Animation, Transition
+from .animation import Animation, BuildChange, LocalAnimation, Transition
 from .canvas import CanvasContext, CanvasElement, CanvasRenderer, CanvasScene, Stroke
 from .canvas.clipping import clip_drawable
 from .canvas.elements import Ellipse as CanvasEllipse
@@ -332,6 +332,11 @@ class ExpandedTable(ExpandedContainer):
 class ExpandedComponent(ExpandedContainer):
     component_type: str = tracked_field()
     semantic: tuple[tuple[str, Any], ...] = tracked_field()
+    build_state: Any = field(default=None, repr=False, compare=False)
+    animate_build: (
+        Callable[[BuildChange[Any], Context], LocalAnimation | None] | None
+    ) = field(default=None, repr=False, compare=False)
+    build_context: Context | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True)

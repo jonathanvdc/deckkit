@@ -24,6 +24,7 @@ from .views import (
     PrimitiveView,
     View,
 )
+from .views.build_animation import BuildAnimatedView, BuildSlot
 from .views.semantic.semantic_view import SemanticView
 
 if TYPE_CHECKING:
@@ -159,6 +160,7 @@ def expand_view(
                 body = value._resolve_body(local_context)
             if not isinstance(body, View):
                 raise TypeError(f"{typename}.body() must return a View")
+            animated = value if isinstance(value, BuildAnimatedView) else None
             expanded = ExpandedComponent(
                 metadata,
                 PassthroughLayout(),
@@ -174,6 +176,11 @@ def expand_view(
                 ),
                 typename,
                 semantic,
+                animated.build_state(local_context) if animated is not None else None,
+                animated.animate_build if animated is not None else None,
+                local_context
+                if animated is not None or isinstance(value, BuildSlot)
+                else None,
             )
         else:
             raise TypeError(

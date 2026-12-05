@@ -3,9 +3,23 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from copy import copy
 from dataclasses import dataclass, field
+from math import isfinite
 from typing import Literal
 
+from typing_extensions import Self
+
+from ...animation import (
+    _DEFAULT_TYPING,
+    AfterPrevious,
+    BuildChange,
+    Endpoint,
+    LocalAnimation,
+    LocalStep,
+    SetSlot,
+    Typing,
+)
 from ...canvas import Stroke
 from ...context import Context
 from ...geometry import RelativePoint
@@ -21,6 +35,8 @@ from ...layout import (
 from ...theme import CodeTextStyle, Color, ColorStyle, SpacingUnit, Typography
 from ...tokens import DesignToken, TokenResolver
 from ...units import Length, pt, require_length
+from .._typing import typing_steps
+from ..build_animation import BuildAnimatedView, BuildSlot
 from ..code import Code, CodeMarkRegion, CodeMarkRegionStyle
 from ..ellipse import Ellipse
 from ..hstack import HStack
@@ -101,7 +117,7 @@ class TerminalOutput:
 
 
 @dataclass(frozen=True, init=False)
-class Terminal(StyledSemanticView["Terminal.Style"]):
+class Terminal(StyledSemanticView["Terminal.Style"], BuildAnimatedView[frozenset[str]]):
     """Display a plain or structured transcript on a themed terminal surface."""
 
     @dataclass(frozen=True)
@@ -172,6 +188,9 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
     prompt: str
     width: FrameMaximum | None
     height: FrameMaximum | None
+    visible_entries: int
+    _typing: Typing | None
+    _output_delay: float
 
     def __init__(
         self,
@@ -180,6 +199,7 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
         prompt: str = "$ ",
         width: FrameMaximum | None = None,
         height: FrameMaximum | None = None,
+        visible_entries: int | None = None,
     ) -> None:
         _validate_prompt(prompt)
         if title is not None and (
@@ -209,6 +229,89 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
         object.__setattr__(self, "prompt", prompt)
         object.__setattr__(self, "width", width)
         object.__setattr__(self, "height", height)
+        if visible_entries is None:
+            visible_entries = len(normalized)
+        if type(visible_entries) is not int or not 0 <= visible_entries <= len(
+            normalized
+        ):
+            raise ValueError(
+                "Terminal visible_entries must count entries in the transcript"
+            )
+        object.__setattr__(self, "visible_entries", visible_entries)
+        object.__setattr__(self, "_typing", None)
+        object.__setattr__(self, "_output_delay", 0.2)
+
+    def replay(
+        self, *, typing: Typing = _DEFAULT_TYPING, output_delay: float = 0.2
+    ) -> Self:
+        """Type newly visible commands and pause before showing their output."""
+        if not isinstance(typing, Typing):
+            raise TypeError("replay requires a Typing value")
+        if not isfinite(output_delay) or output_delay < 0:
+            raise ValueError("Terminal output_delay must be finite and nonnegative")
+        result = copy(self)
+        object.__setattr__(result, "_typing", typing)
+        object.__setattr__(result, "_output_delay", output_delay)
+        return result
+
+    def _slot_name(self, index: int) -> str:
+        entry = self.entries[index]
+        key = (
+            dict(entry._modifiers).get("key") if isinstance(entry, Code) else entry.key
+        )
+        return f"entry:{key}" if key is not None else f"index:{index}"
+
+    def build_state(self, context: Context) -> frozenset[str]:
+        return frozenset(
+            self._slot_name(index) for index in range(self.visible_entries)
+        )
+
+    def animate_build(
+        self, change: BuildChange[frozenset[str]], context: Context
+    ) -> LocalAnimation | None:
+        typing = self._typing
+        if typing is None or not change.after:
+            return None
+        revealed = change.after - (change.before or frozenset())
+        steps: list[LocalStep] = []
+        commands = [
+            index
+            for index, entry in enumerate(self.entries[: self.visible_entries])
+            if isinstance(entry, TerminalCommand)
+        ]
+        for index, end in zip(commands, (*commands[1:], self.visible_entries)):
+            slot = self._slot_name(index)
+            if slot not in revealed:
+                continue
+            entry = self.entries[index]
+            assert isinstance(entry, TerminalCommand)
+            prompt = self.prompt if entry.prompt is None else entry.prompt
+            steps.extend(
+                typing_steps(
+                    slot,
+                    "\n".join(_lines(entry.text)),
+                    typing,
+                    flow="verbatim",
+                    leading=prompt,
+                )
+            )
+            output = tuple(
+                SetSlot(name, Endpoint.AFTER, _play_descendants=True)
+                for i in range(index + 1, end)
+                if (name := self._slot_name(i)) in revealed
+            )
+            if output:
+                steps.append(LocalStep(output, AfterPrevious(self._output_delay)))
+        return LocalAnimation(tuple(steps)) if steps else None
+
+    def _command_view(self, entry: TerminalCommand, style: Style) -> View:
+        prompt = self.prompt if entry.prompt is None else entry.prompt
+        first, *rest = _lines(entry.text)
+        return Text(
+            TextLine(TextSpan(prompt, foreground_style=style.prompt_color), first),
+            *(TextLine(line) for line in rest),
+            flow="verbatim",
+        ).foreground_style(style.command_color)
 
     def _entry_view(
         self, entry: TerminalCommand | TerminalOutput | Code, style: Style
@@ -216,13 +319,7 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
         if isinstance(entry, Code):
             return entry
         if isinstance(entry, TerminalCommand):
-            prompt = self.prompt if entry.prompt is None else entry.prompt
-            first, *rest = _lines(entry.text)
-            lines = (
-                TextLine(TextSpan(prompt, foreground_style=style.prompt_color), first),
-                *(TextLine(line) for line in rest),
-            )
-            foreground = style.command_color
+            view = self._command_view(entry, style)
         else:
             lines = tuple(
                 TextLine(*line.spans, background_style=style.highlight)
@@ -237,7 +334,9 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
                 "error": style.error_color,
                 "success": style.success_color,
             }[entry.role]
-        view = Text(lines[0], *lines[1:], flow="verbatim").foreground_style(foreground)
+            view = Text(lines[0], *lines[1:], flow="verbatim").foreground_style(
+                foreground
+            )
         return view.key(entry.key) if entry.key is not None else view
 
     def body(self, context: Context) -> View:
@@ -265,12 +364,14 @@ class Terminal(StyledSemanticView["Terminal.Style"]):
             fills_width=self.width is not None,
             code_entries=tuple(isinstance(entry, Code) for entry in self.entries),
         )
+        entries = []
+        for index, entry in enumerate(self.entries):
+            view = self._entry_view(entry, style)
+            if self._typing is not None:
+                view = BuildSlot(self._slot_name(index), view)
+            entries.append(view.hidden(when=index >= self.visible_entries))
         panel: View = (
-            _TerminalContent(
-                layout,
-                header,
-                *(self._entry_view(entry, style) for entry in self.entries),
-            )
+            _TerminalContent(layout, header, *entries)
             .font(style.typography)
             .foreground_style(style.foreground)
             .with_tokens(
