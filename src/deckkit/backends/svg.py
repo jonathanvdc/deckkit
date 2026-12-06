@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from base64 import b64encode
+from collections.abc import Mapping
 from io import BytesIO
 from math import cos, radians, sin
 from os import PathLike
@@ -32,8 +33,10 @@ from ..fonts import ResolvedFont
 from ..paint import ResolvedLinearGradient
 from ..units import Length, pt
 from ._font_embedding import open_embeddable_font
+from ._slide_states import select_slide, select_state, state_paths
 
 if TYPE_CHECKING:
+    from .._playback import Frame, Placement
     from ..compiler import CompiledDeck
 
 
@@ -75,6 +78,12 @@ def render(layout: Drawable, *, embed_fonts: bool = False) -> str:
     return _render(layout, viewport, embed_fonts=embed_fonts, background=True)
 
 
+def _render_frame(frame: Frame) -> str:
+    artwork = frame.drawable
+    viewport = Bounds(pt(0), pt(0), artwork.bounds.width, artwork.bounds.height)
+    return _render(artwork, viewport, background=True, placements=frame.placements)
+
+
 def write_svg(
     deck: CompiledDeck,
     path: str | PathLike[str],
@@ -84,20 +93,10 @@ def write_svg(
     embed_fonts: bool = False,
 ) -> Path:
     """Write one state from an already compiled deck."""
-    if isinstance(slide, bool) or not isinstance(slide, int):
-        raise TypeError("Slide number must be an integer")
-    if isinstance(step, bool) or not isinstance(step, int):
-        raise TypeError("Build step must be an integer")
-    if not 1 <= slide <= len(deck.slides):
-        raise IndexError(
-            f"Slide {slide} is out of range for a {len(deck.slides)}-slide deck"
-        )
-    compiled = deck.slides[slide - 1]
-    states = compiled.states
-    if not 0 <= step < len(states):
-        raise IndexError(f"Build step {step} is out of range for slide {slide}")
+    compiled = select_slide(deck, slide)
+    state = select_state(compiled, slide, step)
     with SlideLocation(slide, compiled.label).context(step):
-        return _write_scene(states[step].drawable, Path(path), embed_fonts=embed_fonts)
+        return _write_scene(state.drawable, Path(path), embed_fonts=embed_fonts)
 
 
 def write_svgs(
@@ -108,18 +107,12 @@ def write_svgs(
     embed_fonts: bool = False,
 ) -> tuple[Path, ...]:
     """Write numbered SVGs in slide and step order from a compiled deck."""
-    target = Path(directory)
-    target.mkdir(parents=True, exist_ok=True)
     paths = []
-    for number, slide in enumerate(deck.slides, start=1):
-        location = SlideLocation(number, slide.label)
-        states = slide.states if all_states else (slide.initial,)
-        for step, state in enumerate(states):
-            path = target / f"slide-{number:02d}-state-{step:02d}.svg"
-            with location.context(step):
-                paths.append(
-                    _write_scene(state.drawable, path, embed_fonts=embed_fonts)
-                )
+    for location, step, state, path in state_paths(
+        deck, Path(directory), "svg", all_states
+    ):
+        with location.context(step):
+            paths.append(_write_scene(state.drawable, path, embed_fonts=embed_fonts))
     return tuple(paths)
 
 
@@ -135,6 +128,7 @@ def _render(
     embed_fonts: bool = False,
     background: bool = False,
     shadow_only: bool = False,
+    placements: Mapping[str, Placement] | None = None,
 ) -> str:
     root = Element(
         "svg",
@@ -261,6 +255,14 @@ def _render(
 
     def visit(node: Drawable, parent: Element, text_fill: str | None = None) -> None:
         nonlocal marker_count
+        placement = placements.get(node.identity) if placements else None
+        if placement is not None:
+            wrapper = SubElement(parent, "g")
+            if placement.x or placement.y:
+                wrapper.set("transform", f"translate({placement.x:g} {placement.y:g})")
+            if placement.opacity != 1:
+                wrapper.set("opacity", str(placement.opacity))
+            parent = wrapper
         group = SubElement(parent, "g", id=node.identity)
         if node.metadata.grouped:
             group.set("data-deckkit-group", "true")

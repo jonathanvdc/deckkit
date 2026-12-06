@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from dataclasses import replace
 from io import BytesIO
-from shutil import which
-from subprocess import run
 
 from PIL import Image
 
@@ -28,6 +26,7 @@ from ..drawables import (
 )
 from ..effects import ShadowFallback
 from . import svg
+from ._raster import rsvg_convert
 
 
 def _visible(node: Drawable) -> bool:
@@ -56,21 +55,15 @@ def _shadow_image(
 ) -> DrawableImage | None:
     markup = svg._render(node, viewport, shadow_only=True)
     if markup not in cache:
-        converter = which("rsvg-convert")
-        if converter is None:
-            raise ValueError("Rasterized PPTX shadows require rsvg-convert (librsvg)")
-        result = run(
-            [converter, "--dpi-x", "144", "--dpi-y", "144"],
-            input=markup.encode(),
-            capture_output=True,
-            check=False,
+        raster = rsvg_convert(
+            markup,
+            "--dpi-x",
+            "144",
+            "--dpi-y",
+            "144",
+            operation=f"Rasterized PPTX shadow on {node.identity}",
         )
-        if result.returncode:
-            raise ValueError(
-                f"Could not rasterize shadow on {node.identity}: "
-                f"{result.stderr.decode(errors='replace').strip()}"
-            )
-        with Image.open(BytesIO(result.stdout)) as source:
+        with Image.open(BytesIO(raster)) as source:
             rgba = source.convert("RGBA")
         edges = rgba.getchannel("A").getbbox()
         cache[markup] = None

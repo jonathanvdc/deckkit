@@ -3,7 +3,8 @@
 A build changes the content of a slide while the presentation remains on
 that slide. In DeckKit, you describe what the slide looks like at each
 step, and the compiler works out what enters, leaves, moves, or changes.
-PowerPoint can play those builds. An SVG shows one state at a time.
+PowerPoint can play those builds. SVG and PNG show one state at a time.
+A GIF plays all the builds on one slide as a loop.
 
 ## Add a build to a slide
 
@@ -293,6 +294,40 @@ appears. See [font embedding](themes-and-fonts.md#make-fonts-available-to-reader
 for format details, and [the error guide](#find-the-slide-behind-an-error)
 if a preview reports a slide or build you need to locate.
 Use `svg.render(drawable)` when you need SVG markup as a string.
+
+## Export PNG previews and animated GIFs
+
+Use `write_png()` to render one state as an image. `write_pngs()` writes
+numbered files, with the same ordering and `all_states` option as
+`write_svgs()`. Pass `width` in pixels to set the image width while keeping
+the slide's aspect ratio. The default size follows the slide dimensions at
+96 DPI.
+
+```python
+deck.write_png("results-revealed.png", slide=1, step=1, width=1200)
+deck.write_pngs("output/png", all_states=True, width=1200)
+```
+
+`write_gif()` plays one slide from its opening state through its final
+build. `click_hold` sets the pause before each presenter advance, including
+the first. Automatic steps keep their authored timing. `end_hold` sets the
+pause before the loop restarts. Both pause durations are in seconds. A slide
+without builds produces a single-frame GIF.
+
+```python
+deck.write_gif("results.gif", slide=1, width=960, click_hold=1, end_hold=2)
+```
+
+DeckKit samples the compiled animation, including typing, fades, and
+positional motion. When an animated change needs to replace artwork,
+`FallbackPolicy.CROSSFADE` fades between its versions and
+`FallbackPolicy.DISCRETE` switches immediately at the effect's start.
+
+PNG and GIF exports use `rsvg-convert` from librsvg by default and supply
+the font files resolved during layout through Fontconfig. You can also pass
+`rasterizer="resvg"` on a Python environment with `resvg-py` installed.
+The `deckkit.backends.png` and `deckkit.backends.gif` functions accept a
+compiled deck when you want to reuse one compilation for several outputs.
 
 ## Find the slide behind an error
 

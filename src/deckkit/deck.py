@@ -15,6 +15,7 @@ from .views.slide import Slide
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from .backends._raster import Rasterizer
     from .compiler import CompiledDeck
     from .context import State
     from .fonts import EmbeddedFont, FontResolver
@@ -165,4 +166,76 @@ class Deck(Sequence[Slide]):
             directory,
             all_states=all_states,
             embed_fonts=embed_fonts,
+        )
+
+    def write_png(
+        self,
+        path: str | PathLike[str],
+        state: State | None = None,
+        *,
+        slide: int = 1,
+        step: int = 0,
+        width: int | None = None,
+        measurer: TextMeasurer | None = None,
+        font_resolver: FontResolver | None = None,
+        rasterizer: Rasterizer = "librsvg",
+    ) -> Path:
+        """Write one slide state as a PNG, optionally setting its pixel width."""
+        from .backends import png
+
+        return png.write_png(
+            self.compile(state, measurer=measurer, font_resolver=font_resolver),
+            path,
+            slide=slide,
+            step=step,
+            width=width,
+            rasterizer=rasterizer,
+        )
+
+    def write_pngs(
+        self,
+        directory: str | PathLike[str],
+        state: State | None = None,
+        *,
+        all_states: bool = False,
+        width: int | None = None,
+        measurer: TextMeasurer | None = None,
+        font_resolver: FontResolver | None = None,
+        rasterizer: Rasterizer = "librsvg",
+    ) -> tuple[Path, ...]:
+        """Compile once and write opening states or every build endpoint as PNG."""
+        from .backends import png
+
+        return png.write_pngs(
+            self.compile(state, measurer=measurer, font_resolver=font_resolver),
+            directory,
+            all_states=all_states,
+            width=width,
+            rasterizer=rasterizer,
+        )
+
+    def write_gif(
+        self,
+        path: str | PathLike[str],
+        state: State | None = None,
+        *,
+        slide: int = 1,
+        width: int | None = None,
+        click_hold: float = 1,
+        end_hold: float = 2,
+        measurer: TextMeasurer | None = None,
+        font_resolver: FontResolver | None = None,
+        rasterizer: Rasterizer = "librsvg",
+    ) -> Path:
+        """Replay one slide's builds in a loop, with pauses measured in seconds."""
+        from .backends import gif
+
+        return gif.write_gif(
+            self.compile(state, measurer=measurer, font_resolver=font_resolver),
+            path,
+            slide=slide,
+            width=width,
+            click_hold=click_hold,
+            end_hold=end_hold,
+            rasterizer=rasterizer,
         )
