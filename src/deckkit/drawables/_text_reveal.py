@@ -5,7 +5,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from dataclasses import replace
 
-from ..measurement import MeasuredTextRun, TextFlow, TextMeasurer, tab_width
+from ..measurement import MeasuredTextRun, TextMeasurer
 from ..units import pt
 from .rich_text import DrawableRichText, measured_text_drawable
 from .text import DrawableText
@@ -13,17 +13,12 @@ from .text import DrawableText
 
 class TextReveal:
     def __init__(
-        self, node: DrawableText | DrawableRichText, source: str, flow: TextFlow
+        self,
+        node: DrawableText | DrawableRichText,
+        offsets: tuple[tuple[int, ...], ...],
     ) -> None:
         self.node = node
-        rows = (
-            node.metrics.lines
-            if isinstance(node, DrawableText)
-            else tuple(
-                "".join(run.text for run in line.runs) for line in node.metrics.lines
-            )
-        )
-        self.offsets = _source_offsets(source, rows, flow)
+        self.offsets = offsets
 
     def prefix(
         self, end: int, identity: str, measurer: TextMeasurer
@@ -93,52 +88,3 @@ def _prefix_run(
         width=width,
         metrics=replace(run.metrics, lines=(text,), width=width),
     )
-
-
-def _source_offsets(
-    source: str, rows: tuple[str, ...], flow: TextFlow
-) -> tuple[tuple[int, ...], ...]:
-    """Map measured characters back to source, accounting for layout whitespace."""
-    cursor = 0
-    result = []
-    if flow == "verbatim":
-        authored = source.split("\n")
-        for line, row in zip(authored, rows):
-            offsets: list[int] = []
-            for char in line:
-                cursor += 1
-                offsets.extend(
-                    [cursor] * (tab_width(len(offsets)) if char == "\t" else 1)
-                )
-            if len(offsets) != len(row):
-                raise ValueError(
-                    "Typing source does not match the text slot's measured row"
-                )
-            result.append(tuple(offsets))
-            cursor += 1  # Explicit line break.
-        if len(authored) != len(rows):
-            raise ValueError(
-                "Typing source does not match the text slot's measured rows"
-            )
-        return tuple(result)
-
-    for row in rows:
-        offsets = []
-        for char in row:
-            if char.isspace():
-                if cursor >= len(source) or not source[cursor].isspace():
-                    raise ValueError(
-                        "Typing source does not match the text slot's measured text"
-                    )
-                offsets.append(cursor + 1)
-            else:
-                while cursor < len(source) and source[cursor].isspace():
-                    cursor += 1
-                if cursor >= len(source) or source[cursor] != char:
-                    raise ValueError(
-                        "Typing source does not match the text slot's measured text"
-                    )
-                cursor += 1
-                offsets.append(cursor)
-        result.append(tuple(offsets))
-    return tuple(result)

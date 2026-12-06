@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from math import isfinite
@@ -10,8 +11,8 @@ from typing import TYPE_CHECKING, Generic, TypeVar, Union
 if TYPE_CHECKING:
     from .context import State
     from .drawables import Bounds, Drawable
+    from .drawables.drawable import TextSource
     from .geometry import Point
-    from .measurement import TextFlow
     from .views.view import View
 
 
@@ -214,33 +215,136 @@ class Endpoint(Enum):
 
 
 @dataclass(frozen=True)
-class _TextPrefix:
-    source: str
-    end: int
-    flow: TextFlow
+class _SlotDestination:
+    text: TextSource | None = None
 
 
 @dataclass(frozen=True)
-class SetSlot:
-    """Replace a view-local slot's content, using a view or an authored endpoint."""
+class _TextPrefix:
+    end: int
+
+
+@dataclass(frozen=True)
+class _ReplaceAt:
+    offset: float
+    content: View | Endpoint | _TextPrefix
+    animation: Animation
+
+
+@dataclass(frozen=True)
+class _RevealAt:
+    offset: float = 0.0
+
+
+_SlotPlan = tuple[Union[_ReplaceAt, _RevealAt], ...]
+
+
+@dataclass(frozen=True)
+class SlotAction(ABC):
+    """An action targeting a named slot in the current component."""
 
     slot: str
-    content: View | Endpoint | _TextPrefix
-    animation: Animation = field(default_factory=Animation.discrete)
-    _play_descendants: bool = field(default=False, repr=False)
 
     def __post_init__(self) -> None:
         if not isinstance(self.slot, str) or not self.slot:
             raise ValueError("An animation slot must have a nonempty name")
+
+    @abstractmethod
+    def _plan(self, destination: _SlotDestination) -> _SlotPlan:
+        """Describe operations timed relative to the start of this action."""
+
+
+@dataclass(frozen=True)
+class SetSlot(SlotAction):
+    """Replace a view-local slot's content, using a view or an authored endpoint."""
+
+    content: View | Endpoint
+    animation: Animation = field(default_factory=Animation.discrete)
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
         if not all(
             isfinite(value) for value in (self.animation.duration, self.animation.delay)
         ):
             raise ValueError("Slot animation timing must be finite")
 
+    def _plan(self, destination: _SlotDestination) -> _SlotPlan:
+        return (
+            _ReplaceAt(
+                self.animation.delay, self.content, replace(self.animation, delay=0)
+            ),
+        )
+
+
+@dataclass(frozen=True)
+class TypeSlot(SlotAction):
+    """Type a slot's destination text, leaving any leading text visible."""
+
+    typing: Typing = _DEFAULT_TYPING
+    from_boundary: str | None = None
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if not isinstance(self.typing, Typing):
+            raise TypeError("TypeSlot requires a Typing value")
+        if self.from_boundary is not None and (
+            not isinstance(self.from_boundary, str) or not self.from_boundary
+        ):
+            raise ValueError("A text boundary must have a nonempty name")
+
+    def _plan(self, destination: _SlotDestination) -> _SlotPlan:
+        from .measurement import grapheme_ends
+
+        source = destination.text
+        if source is None:
+            raise ValueError(
+                f"{self.slot!r} must contain one destination text block for TypeSlot"
+            )
+
+        first = 0
+        if self.from_boundary is not None:
+            try:
+                first = dict(source.boundaries)[self.from_boundary]
+            except KeyError:
+                raise ValueError(
+                    f"{self.slot!r} has no text boundary {self.from_boundary!r}"
+                ) from None
+        boundaries = grapheme_ends(source.text)
+        if first and first not in boundaries:
+            raise ValueError(f"Text boundary {self.from_boundary!r} splits a grapheme")
+        ends = [end for end in boundaries if end > first]
+        discrete = Animation.discrete()
+        if not ends:
+            return (_ReplaceAt(0, Endpoint.AFTER, discrete),)
+
+        stride = self.typing.characters_per_step
+        stops = ends[stride - 1 :: stride]
+        if not stops or stops[-1] != ends[-1]:
+            stops.append(ends[-1])
+        return (
+            _ReplaceAt(0, _TextPrefix(first), discrete),
+            *(
+                _ReplaceAt(
+                    index * self.typing.interval,
+                    Endpoint.AFTER if end == ends[-1] else _TextPrefix(end),
+                    discrete,
+                )
+                for index, end in enumerate(stops, start=1)
+            ),
+        )
+
+
+@dataclass(frozen=True)
+class RevealSlot(SlotAction):
+    """Reveal the slot's destination and start its descendant animations."""
+
+    def _plan(self, destination: _SlotDestination) -> _SlotPlan:
+        return (_RevealAt(),)
+
 
 @dataclass(frozen=True)
 class LocalStep:
-    updates: tuple[SetSlot, ...]
+    updates: tuple[SlotAction, ...]
     trigger: WithPrevious | AfterPrevious = field(default_factory=WithPrevious)
 
     def __post_init__(self) -> None:
@@ -248,6 +352,8 @@ class LocalStep:
             raise TypeError("Local steps require WithPrevious or AfterPrevious")
         if not isfinite(self.trigger.delay):
             raise ValueError("Local step delay must be finite")
+        if any(not isinstance(update, SlotAction) for update in self.updates):
+            raise TypeError("Local step updates must be SlotAction values")
         if not self.updates or len({update.slot for update in self.updates}) != len(
             self.updates
         ):

@@ -14,10 +14,10 @@ from ...animation import (
     _DEFAULT_TYPING,
     AfterPrevious,
     BuildChange,
-    Endpoint,
     LocalAnimation,
     LocalStep,
-    SetSlot,
+    RevealSlot,
+    TypeSlot,
     Typing,
 )
 from ...canvas import Stroke
@@ -35,7 +35,6 @@ from ...layout import (
 from ...theme import CodeTextStyle, Color, ColorStyle, SpacingUnit, Typography
 from ...tokens import DesignToken, TokenResolver
 from ...units import Length, pt, require_length
-from .._typing import typing_steps
 from ..build_animation import BuildAnimatedView, BuildSlot
 from ..code import Code, CodeMarkRegion, CodeMarkRegionStyle
 from ..ellipse import Ellipse
@@ -43,7 +42,7 @@ from ..hstack import HStack
 from ..layout_view import LayoutView
 from ..modifier_views import EdgeInsets, FrameMaximum, unbounded
 from ..rectangle import Rectangle
-from ..text import Text, TextLine, TextSpan
+from ..text import Text, TextBoundary, TextLine, TextSpan
 from ..view import View
 from .semantic_view import StyledSemanticView
 
@@ -283,20 +282,13 @@ class Terminal(StyledSemanticView["Terminal.Style"], BuildAnimatedView[frozenset
             slot = self._slot_name(index)
             if slot not in revealed:
                 continue
-            entry = self.entries[index]
-            assert isinstance(entry, TerminalCommand)
-            prompt = self.prompt if entry.prompt is None else entry.prompt
-            steps.extend(
-                typing_steps(
-                    slot,
-                    "\n".join(_lines(entry.text)),
-                    typing,
-                    flow="verbatim",
-                    leading=prompt,
+            steps.append(
+                LocalStep(
+                    (TypeSlot(slot, typing, from_boundary="command"),), AfterPrevious()
                 )
             )
             output = tuple(
-                SetSlot(name, Endpoint.AFTER, _play_descendants=True)
+                RevealSlot(name)
                 for i in range(index + 1, end)
                 if (name := self._slot_name(i)) in revealed
             )
@@ -308,7 +300,11 @@ class Terminal(StyledSemanticView["Terminal.Style"], BuildAnimatedView[frozenset
         prompt = self.prompt if entry.prompt is None else entry.prompt
         first, *rest = _lines(entry.text)
         return Text(
-            TextLine(TextSpan(prompt, foreground_style=style.prompt_color), first),
+            TextLine(
+                TextSpan(prompt, foreground_style=style.prompt_color),
+                TextBoundary("command"),
+                first,
+            ),
             *(TextLine(line) for line in rest),
             flow="verbatim",
         ).foreground_style(style.command_color)

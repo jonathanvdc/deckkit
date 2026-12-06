@@ -24,6 +24,8 @@ from .animation import (
     Transition,
     TransitionEffect,
     VisualState,
+    _RevealAt,
+    _SlotDestination,
     _TextPrefix,
 )
 from .deck import Deck
@@ -493,7 +495,7 @@ class _SlotPlayback:
     motion: _MotionBuild
     start: float = -1
     end: float = 0
-    reveals: dict[tuple[str, str], TextReveal] = field(default_factory=dict)
+    text_reveal: TextReveal | None = None
 
     def effects(
         self, target: dict[str, VisualState], timing: Animation
@@ -541,6 +543,16 @@ class _SlotPlayback:
         return effects
 
 
+def _destination_text(
+    artwork: dict[str, VisualState],
+) -> DrawableText | DrawableRichText | None:
+    if len(artwork) == 1:
+        node = next(iter(artwork.values())).drawable
+        if isinstance(node, (DrawableText, DrawableRichText)):
+            return node
+    return None
+
+
 def _slot_target(
     content: View | Endpoint | _TextPrefix,
     slot: _SlotPlayback,
@@ -555,17 +567,11 @@ def _slot_target(
     if content is Endpoint.HIDDEN:
         return {}
     if isinstance(content, _TextPrefix):
-        key = content.source, content.flow
-        if key not in slot.reveals:
-            nodes = [state.drawable for state in slot.final.values()]
-            if len(nodes) != 1 or not isinstance(
-                nodes[0], (DrawableText, DrawableRichText)
-            ):
-                raise ValueError(
-                    f"{slot.endpoint.node.identity}: typing requires one destination text block"
-                )
-            slot.reveals[key] = TextReveal(nodes[0], content.source, content.flow)
-        prefix = slot.reveals[key].prefix(
+        if slot.text_reveal is None:
+            node = _destination_text(slot.final)
+            assert node is not None and node.metadata.text_source is not None
+            slot.text_reveal = TextReveal(node, node.metadata.text_source.offsets)
+        prefix = slot.text_reveal.prefix(
             content.end,
             f"{slot.endpoint.node.identity}/animation:{version}",
             engine.context.measurer,
@@ -605,6 +611,7 @@ def _begin_slot_playback(
     claimed: set[str],
     motion: _MotionBuild,
     delegated: set[str],
+    final: dict[str, VisualState],
 ) -> _SlotPlayback:
     endpoint = right or left
     if endpoint is None:
@@ -613,8 +620,8 @@ def _begin_slot_playback(
         endpoint.node.identity
     )
     initial = left.artwork(motion, motion.index - 1) if left else {}
-    final = right.artwork(motion, motion.index) if right else {}
     for identity in delegated:
+        initial.pop(identity, None)
         final.pop(identity, None)
     owned = initial.keys() | final.keys()
     if owned & claimed:
@@ -650,6 +657,41 @@ def _local_effects(
     claimed: set[str] = set()
     played: set[str] = set()
 
+    def reveal_descendants(
+        owner: str,
+        name: str,
+        slot: _SlotPlayback | None,
+        right: _BuildSlotEndpoint | None,
+        when: float,
+    ) -> tuple[float, set[str]]:
+        if right is None:
+            raise ValueError(f"{owner}: RevealSlot requires destination slot {name!r}")
+        descendants = [
+            node.identity
+            for node in right.node.walk()
+            if node.identity in plans and node.identity not in played
+        ]
+        # A temporary view may have reserved the destination. Release only
+        # the unpainted leaves before descendants acquire their own claims.
+        releasable = (
+            slot.final.keys() - slot.current.keys() - slot.initial.keys()
+            if slot is not None and descendants
+            else set()
+        )
+        claimed.difference_update(releasable)
+        delegated: set[str] = set()
+        end = when
+        for descendant in descendants:
+            if descendant not in played:
+                child_end, child_slots = play(descendant, when)
+                end = max(end, child_end)
+                delegated.update(child_slots)
+        if slot is not None:
+            for identity in delegated:
+                slot.final.pop(identity, None)
+            claimed.update(releasable - delegated)
+        return end, delegated
+
     def play(owner: str, origin: float) -> tuple[float, set[str]]:
         played.add(owner)
         owned: set[str] = set()
@@ -661,47 +703,67 @@ def _local_effects(
                 end if isinstance(step.trigger, AfterPrevious) else start
             ) + step.trigger.delay
             end = start
-            for update in step.updates:
-                name = update.slot
-                when = start + update.animation.delay
-                if name not in slots:
-                    left = old_slots.get((owner, name))
-                    right = new_slots.get((owner, name))
+            for action in step.updates:
+                name = action.slot
+                slot = slots.get(name)
+                left = old_slots.get((owner, name))
+                right = new_slots.get((owner, name))
+                final = (
+                    slot.final
+                    if slot is not None
+                    else right.artwork(motion, motion.index)
+                    if right is not None
+                    else {}
+                )
+                text = _destination_text(final)
+                destination = _SlotDestination(
+                    text.metadata.text_source if text is not None else None
+                )
+                for index, operation in enumerate(action._plan(destination)):
+                    when = start + operation.offset
+                    if slot is not None and (when <= slot.start or when < slot.end):
+                        raise ValueError(
+                            f"{owner}: overlapping changes to build slot {name!r}"
+                        )
+
                     delegated: set[str] = set()
-                    if (
-                        update._play_descendants
-                        and update.content is Endpoint.AFTER
-                        and right is not None
-                    ):
-                        for node in right.node.walk():
-                            if node.identity in plans and node.identity not in played:
-                                child_end, child_slots = play(node.identity, when)
-                                end = max(end, child_end)
-                                delegated.update(child_slots)
-                    slots[name] = _begin_slot_playback(
-                        owner,
-                        name,
-                        left,
-                        right,
-                        claimed,
-                        motion,
-                        delegated,
-                    )
+                    delegated_end = when
+                    content: View | Endpoint | _TextPrefix
+                    if isinstance(operation, _RevealAt):
+                        delegated_end, delegated = reveal_descendants(
+                            owner, name, slot, right, when
+                        )
+                        content = Endpoint.AFTER
+                        animation = Animation.discrete(delay=when)
+                    else:
+                        content = operation.content
+                        animation = replace(operation.animation, delay=when)
+
+                    if slot is None:
+                        slot = slots[name] = _begin_slot_playback(
+                            owner,
+                            name,
+                            left,
+                            right,
+                            claimed,
+                            motion,
+                            delegated,
+                            final,
+                        )
+                        owned.update(slot.initial)
+                        owned.update(slot.final)
                     owned.update(delegated)
-                    owned.update(slots[name].initial)
-                    owned.update(slots[name].final)
-                slot = slots[name]
-                if when <= slot.start or when < slot.end:
-                    raise ValueError(
-                        f"{owner}: overlapping changes to build slot {name!r}"
+
+                    target = _slot_target(
+                        content,
+                        slot,
+                        engine,
+                        resolve,
+                        f"{motion.index}:{version}:{index}",
                     )
-                target = _slot_target(
-                    update.content, slot, engine, resolve, f"{motion.index}:{version}"
-                )
-                effects.extend(
-                    slot.effects(target, replace(update.animation, delay=when))
-                )
-                end = max(end, slot.end)
+                    effects.extend(slot.effects(target, animation))
+                    slot.end = max(slot.end, delegated_end)
+                    end = max(end, slot.end)
 
         for name, slot in slots.items():
             if slot.current != slot.final:

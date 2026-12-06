@@ -37,7 +37,7 @@ from .slide import Slide
 from .slide_number import SlideNumber
 from .spacer import Spacer
 from .stack import Stack
-from .text import Text, TextLine, TextSpan
+from .text import Text, TextBoundary, TextLine, TextSpan
 from .view import Modifier, View
 from .vstack import VStack
 from .zstack import ZStack
@@ -72,6 +72,7 @@ __all__ = [
     "Stack",
     "State",
     "Text",
+    "TextBoundary",
     "TextLine",
     "TextSpan",
     "VStack",

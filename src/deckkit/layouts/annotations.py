@@ -100,7 +100,7 @@ class ResolvedLabel(ResolvedAnnotation):
         return Placement(child, plan, x, y)
 
 
-def _collect_bounds(
+def collect_bounds(
     child: LayoutChild,
     plan: LayoutPlan,
     x: Length,
@@ -116,7 +116,7 @@ def _collect_bounds(
             anchor.height,
         )
     for placement in plan.placements:
-        _collect_bounds(
+        collect_bounds(
             placement.child,
             placement.plan,
             x + placement.x,
@@ -153,7 +153,7 @@ class AnnotatedLayout:
             raise ValueError("Annotated child and annotation counts differ")
         main = content_child.measure(proposal)
         bounds: dict[AnchorTarget, Bounds] = {}
-        _collect_bounds(content_child, main, pt(0), pt(0), bounds)
+        collect_bounds(content_child, main, pt(0), pt(0), bounds)
         container = Bounds(pt(0), pt(0), main.width, main.height)
         pending = list(enumerate(zip(self.annotations, annotation_children)))
         annotation_placements: dict[int, Placement] = {}
@@ -166,7 +166,7 @@ class AnnotatedLayout:
                 placement = annotation.place(child, bounds, container)
                 plan, x, y = placement.plan, placement.x, placement.y
                 annotation_placements[index] = placement
-                _collect_bounds(child, plan, x, y, bounds)
+                collect_bounds(child, plan, x, y, bounds)
             if len(deferred) == len(pending):
                 unresolved = sorted(
                     {

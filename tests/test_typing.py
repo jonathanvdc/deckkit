@@ -3,15 +3,31 @@ from dataclasses import replace
 import pytest
 
 from deckkit import CompiledDeck
-from deckkit.animation import EffectKind, SlideTimeline, Typing
+from deckkit.animation import (
+    AfterPrevious,
+    Animation,
+    BuildChange,
+    EffectKind,
+    LocalAnimation,
+    LocalStep,
+    RevealSlot,
+    SetSlot,
+    SlideTimeline,
+    Typing,
+)
+from deckkit.annotations import Anchor, Annotated, Label
 from deckkit.backends import pptx
-from deckkit.drawables import DrawableRichText, DrawableText
+from deckkit.drawables import DrawableRectangle, DrawableRichText, DrawableText
+from deckkit.geometry import RelativePoint
 from deckkit.theme import Color, TextStyle
 from deckkit.units import pt
 from deckkit.views import (
+    BuildAnimatedView,
+    BuildSlot,
     Code,
     CodeLine,
     CodeSpan,
+    Rectangle,
     Slide,
     State,
     Text,
@@ -163,3 +179,61 @@ def test_terminal_starts_typed_code_output_after_its_output_pause(compiler):
     assert timeline["a"] == pytest.approx([0.5])
     assert timeline["ab"] == pytest.approx([0.6])
     assert timeline["$ "] == pytest.approx([0, 0.6])
+
+
+def test_text_line_anchor_resolves_after_wrapping_and_padding(compiler):
+    typography = replace(compiler.environment[TextStyle], size=pt(20))
+    content = (
+        Text("alpha elephant\nend")
+        .font(typography)
+        .line_anchor("last", first_line=2)
+        .key("copy")
+        .frame(width=pt(85), alignment=RelativePoint.top_left)
+        .padding(pt(10))
+    )
+    view = Annotated(
+        content,
+        Label(
+            Anchor.descendant("copy", "last", RelativePoint.top_left),
+            Rectangle().frame(width=pt(4), height=pt(4)),
+            alignment=RelativePoint.top_left,
+        ),
+    )
+    nodes = tuple(compiler.compile_view(view).drawable.walk())
+    text = next(node for node in nodes if isinstance(node, DrawableText))
+    marker = next(node for node in nodes if isinstance(node, DrawableRectangle))
+    assert text.metrics.lines == ("alpha", "elephant", "end")
+    assert marker.bounds.x == text.content_bounds.x
+    assert marker.bounds.y == text.content_bounds.y + 2 * text.metrics.line_height
+
+
+def test_reveal_slot_can_hand_off_a_slot_that_showed_temporary_content(compiler):
+    class Connection(Slide, BuildAnimatedView[bool]):
+        def timeline(self):
+            return SlideTimeline.advance_through(State(show=False), State(show=True))
+
+        def build_state(self, context):
+            return context.state["show"]
+
+        def body(self, context):
+            return BuildSlot("output", Text("OK").type_in(Typing(interval=0.1))).hidden(
+                when=not context.state["show"]
+            )
+
+        def animate_build(self, change: BuildChange[bool], context):
+            if not change.after:
+                return None
+            return LocalAnimation(
+                (
+                    LocalStep(
+                        (SetSlot("output", Text("."), Animation.discrete(delay=0.08)),)
+                    ),
+                    LocalStep((RevealSlot("output"),), AfterPrevious(0.2)),
+                )
+            )
+
+    slide = compiler.compile_slide(Connection())
+    timings = {
+        node.text: delay for delay, node in _insertions(slide.animation.builds[0])
+    }
+    assert timings == pytest.approx({".": 0.08, "O": 0.38, "OK": 0.48})

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
 from re import finditer
@@ -77,6 +77,10 @@ class MeasuredRichText:
     lines: tuple[MeasuredTextLine, ...]
     width: Length
     height: Length
+    source_offsets: tuple[tuple[int, ...], ...] = field(
+        default=(), repr=False, compare=False
+    )
+    logical_line_starts: tuple[int, ...] = field(default=(), repr=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -297,12 +301,18 @@ def layout_styled_text(
         font: ResolvedFont
         requested_font: Font
         metrics: MeasuredText
+        offsets: tuple[int, ...]
 
         @property
         def width(self) -> Length:
             return self.metrics.width
 
-    def measure_pieces(text: str, source: StyledTextSpan) -> Iterator[Piece]:
+    def measure_pieces(
+        text: str,
+        source: StyledTextSpan,
+        offsets: tuple[int, ...] = (),
+    ) -> Iterator[Piece]:
+        start = 0
         for value, request, font in _font_runs(text, source, resolver, font_sample):
             metrics = measurer.measure(
                 value, font, source.size, width, source.line_spacing, "verbatim"
@@ -313,9 +323,13 @@ def layout_styled_text(
                 font,
                 request,
                 metrics.with_line_height(source.line_height),
+                offsets[start : start + len(value)],
             )
+            start += len(value)
 
-    def words(line: StyledTextLine) -> list[tuple[Piece | None, list[Piece]]]:
+    def words(
+        line: StyledTextLine, offset: int
+    ) -> list[tuple[Piece | None, list[Piece]]]:
         result: list[tuple[Piece | None, list[Piece]]] = []
         pending_space: Piece | None = None
         current: list[Piece] = []
@@ -326,35 +340,55 @@ def layout_styled_text(
                     if current:
                         result.append((pending_space, current))
                         current = []
-                    pending_space = next(measure_pieces(" ", span))
+                    pending_space = next(
+                        measure_pieces(" ", span, (offset + match.start() + 1,))
+                    )
                 else:
-                    current.extend(measure_pieces(value, span))
+                    current.extend(
+                        measure_pieces(
+                            value,
+                            span,
+                            tuple(
+                                range(
+                                    offset + match.start() + 1, offset + match.end() + 1
+                                )
+                            ),
+                        )
+                    )
+            offset += len(span.text)
         if current:
             result.append((pending_space, current))
         return result
 
-    def preserved(line: StyledTextLine) -> list[Piece]:
+    def preserved(line: StyledTextLine, offset: int) -> list[Piece]:
         result: list[Piece] = []
         column = 0
         for span in line.spans:
             value = ""
+            offsets = []
             for character in span.text:
+                offset += 1
                 if character == "\t":
                     spaces = tab_width(column)
                     value += " " * spaces
                     column += spaces
+                    offsets.extend([offset] * spaces)
                 else:
                     value += character
                     column += 1
+                    offsets.append(offset)
             if value or not result:
-                result.extend(measure_pieces(value, span))
+                result.extend(measure_pieces(value, span, tuple(offsets)))
         return result
 
-    def visual(
+    visual_lines: list[MeasuredTextLine] = []
+    source_offsets: list[tuple[int, ...]] = []
+
+    def add_visual_line(
         pieces: list[Piece],
         background: str | None,
         fallback: StyledTextSpan,
-    ) -> MeasuredTextLine:
+    ) -> None:
         if not pieces:
             pieces = [next(measure_pieces("", fallback))]
         ascent = max((item.metrics.ascent for item in pieces), default=pt(0))
@@ -395,26 +429,33 @@ def layout_styled_text(
                 )
             )
             x += item.width
-        return MeasuredTextLine(tuple(runs), x, height, baseline, background)
+        visual_lines.append(
+            MeasuredTextLine(tuple(runs), x, height, baseline, background)
+        )
+        source_offsets.append(
+            tuple(offset for piece in pieces for offset in piece.offsets)
+        )
 
-    visual_lines: list[MeasuredTextLine] = []
+    logical_starts = []
+    offset = 0
     for logical in lines:
+        logical_starts.append(len(visual_lines))
+        line_start = offset
+        offset += sum(len(span.text) for span in logical.spans) + 1  # Logical newline.
         if flow == "verbatim":
-            visual_lines.append(
-                visual(preserved(logical), logical.background, logical.spans[0])
+            add_visual_line(
+                preserved(logical, line_start), logical.background, logical.spans[0]
             )
             continue
         current: list[Piece] = []
         current_width = pt(0)
-        for separator, word in words(logical):
+        for separator, word in words(logical, line_start):
             separator_width = (
                 separator.width if separator is not None and current else pt(0)
             )
             word_width = sum((item.width for item in word), pt(0))
             if current and current_width + separator_width + word_width > width:
-                visual_lines.append(
-                    visual(current, logical.background, logical.spans[0])
-                )
+                add_visual_line(current, logical.background, logical.spans[0])
                 current, current_width = [], pt(0)
                 separator_width = pt(0)
             if separator is not None and current:
@@ -422,9 +463,11 @@ def layout_styled_text(
                 current_width += separator_width
             current.extend(word)
             current_width += word_width
-        visual_lines.append(visual(current, logical.background, logical.spans[0]))
+        add_visual_line(current, logical.background, logical.spans[0])
     return MeasuredRichText(
         tuple(visual_lines),
         max((line.width for line in visual_lines), default=pt(0)),
         sum((line.height for line in visual_lines), pt(0)),
+        tuple(source_offsets),
+        (*logical_starts, len(visual_lines)),
     )

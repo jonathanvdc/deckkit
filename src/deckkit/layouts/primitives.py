@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import accumulate
 
 from ..canvas import CanvasContext, CanvasRenderer, CanvasSize, scene_from
 from ..context import Environment
+from ..drawables import Bounds
 from ..layout import (
     CAP_CENTER,
     FIRST_BASELINE,
@@ -25,6 +27,7 @@ class TextLayout:
     styled_lines: tuple[StyledTextLine, ...]
     flow: TextFlow = "wrapped"
     font_sample: str = ""
+    line_anchors: tuple[tuple[str, int, int], ...] = ()
 
     def measure(
         self,
@@ -58,12 +61,25 @@ class TextLayout:
                 if cap_height is not None
                 else first.height / 2,
             }
+        anchors = {}
+        if self.line_anchors:
+            edges = tuple(
+                accumulate((line.height for line in measured_text.lines), initial=pt(0))
+            )
+            starts = measured_text.logical_line_starts
+            for name, first_line, count in self.line_anchors:
+                start, end = starts[first_line - 1], starts[first_line - 1 + count]
+                width = max(line.width for line in measured_text.lines[start:end])
+                anchors[name] = Bounds(
+                    pt(0), edges[start], width, edges[end] - edges[start]
+                )
         return content(
             measured_text.width,
             measured_text.height,
             measured_text=measured_text,
             line_width=measured_text.width,
             vertical_guides=guides,
+            anchors=anchors,
         )
 
 

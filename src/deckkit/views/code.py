@@ -11,11 +11,22 @@ from typing import Protocol
 
 from typing_extensions import Self
 
-from ..animation import _DEFAULT_TYPING, BuildChange, LocalAnimation, Typing
+from ..animation import (
+    _DEFAULT_TYPING,
+    AfterPrevious,
+    BuildChange,
+    LocalAnimation,
+    LocalStep,
+    TypeSlot,
+    Typing,
+)
 from ..canvas import Stroke
 from ..context import Context
+from ..drawables import Bounds
 from ..identity import ViewIdentity
 from ..layout import (
+    FIRST_BASELINE,
+    ExportedAnchor,
     Layout,
     LayoutChild,
     LayoutContext,
@@ -23,11 +34,10 @@ from ..layout import (
     Placement,
     ProposedSize,
 )
-from ..measurement import MeasuredRichText, MeasuredTextLine
+from ..layouts.annotations import AnchorTarget, collect_bounds
 from ..theme import AccentColor, CodeTextStyle, Color, ColorStyle, Typography
 from ..tokens import DesignToken
 from ..units import Length, pt, require_length
-from ._typing import typing_steps
 from .build_animation import BuildAnimatedView, BuildSlot
 from .composite_view import CompositeView
 from .layout_view import LayoutView
@@ -199,7 +209,7 @@ def _resolve_code_line(
 
 
 @dataclass(frozen=True, init=False)
-class Code(CompositeView, BuildAnimatedView[tuple[tuple[str, str], ...]]):
+class Code(CompositeView, BuildAnimatedView[tuple[str, ...]]):
     """Syntax-aware code text without block-level decoration."""
 
     lines: tuple[CodeLine, ...]
@@ -271,44 +281,59 @@ class Code(CompositeView, BuildAnimatedView[tuple[tuple[str, str], ...]]):
         object.__setattr__(result, "_typing", typing)
         return result
 
-    @staticmethod
-    def _typing_slot(text: Text) -> str:
-        return str(dict(text._modifiers).get("key", "listing"))
+    def _text_names(self) -> tuple[str, ...]:
+        if not self.animate_lines:
+            return ("listing",)
+        counts: dict[str, int] = {}
+        names = []
+        for line in self.lines:
+            if line.key is None:
+                source = "".join(span.text for span in line.spans).lstrip(" \t")
+                digest = blake2b(source.encode("utf-8"), digest_size=16).hexdigest()
+                ordinal = counts.get(digest, 0)
+                counts[digest] = ordinal + 1
+                names.append(f"line:auto:{digest}:{ordinal}")
+            else:
+                names.append(f"line:explicit:{line.key}")
+        return tuple(names)
 
-    def build_state(self, context: Context) -> tuple[tuple[str, str], ...]:
-        if self._typing is None:
-            return ()
-        texts, _ = self._text_views(context)
-        return tuple((self._typing_slot(text), text.text) for text in texts)
+    def build_state(self, context: Context) -> tuple[str, ...]:
+        return self._text_names() if self._typing is not None else ()
 
     def animate_build(
-        self, change: BuildChange[tuple[tuple[str, str], ...]], context: Context
+        self, change: BuildChange[tuple[str, ...]], context: Context
     ) -> LocalAnimation | None:
         if self._typing is None or not change.after or change.before is not None:
             return None
-        steps = tuple(
-            step
-            for name, source in change.after
-            for step in typing_steps(name, source, self._typing, flow="verbatim")
+        return LocalAnimation(
+            tuple(
+                LocalStep((TypeSlot(name, self._typing),), AfterPrevious())
+                for name in change.after
+            )
         )
-        return LocalAnimation(steps) if steps else None
-
-    def _text_views(self, context: Context) -> tuple[list[Text], dict[int, View]]:
-        lines = [
-            _resolve_code_line(line, self.language, context) for line in self.lines
-        ]
-        if self.animate_lines:
-            return self._animated_text(lines)
-        return [Text(lines[0], *lines[1:], flow="verbatim").font(CodeTextStyle)], {}
 
     def body(self, context: Context) -> View:
-        texts, indents = self._text_views(context)
+        lines = tuple(
+            _resolve_code_line(line, self.language, context) for line in self.lines
+        )
+        runs, marks = self._marks(context)
+        names = self._text_names()
+        if self.animate_lines:
+            texts, indents = self._animated_text(lines, names)
+        else:
+            text = Text(lines[0], *lines[1:], flow="verbatim").font(CodeTextStyle)
+            for index, run in enumerate(runs):
+                text = text.line_anchor(
+                    f"mark:{index}",
+                    first_line=run.first_line + 1,
+                    line_count=run.line_count,
+                )
+            texts, indents = [text], {}
         content: Sequence[View] = (
-            [BuildSlot(self._typing_slot(text), text) for text in texts]
+            [BuildSlot(name, text) for name, text in zip(names, texts)]
             if self._typing is not None
             else texts
         )
-        runs, marks = self._marks(context)
         layout = _CodeLayout(
             self.animate_lines,
             tuple(indents),
@@ -319,26 +344,22 @@ class Code(CompositeView, BuildAnimatedView[tuple[tuple[str, str], ...]]):
         return _CodeListing(layout, *content, *indents.values(), *marks)
 
     def _animated_text(
-        self, lines: Sequence[TextLine]
+        self, lines: Sequence[TextLine], names: Sequence[str]
     ) -> tuple[list[Text], dict[int, View]]:
         texts: list[Text] = []
         indents: dict[int, View] = {}
-        counts: dict[str, int] = {}
-        for index, (line, text) in enumerate(zip(self.lines, lines)):
-            prefix, main = _split_indent(text)
+        for index, (line, name) in enumerate(zip(lines, names)):
+            prefix, main = _split_indent(line)
             if prefix:
                 indents[index] = Text(TextLine(*prefix), flow="verbatim").font(
                     CodeTextStyle
                 )
-            if line.key is None:
-                source = "".join(span.text for span in line.spans).lstrip(" \t")
-                digest = blake2b(source.encode("utf-8"), digest_size=16).hexdigest()
-                ordinal = counts.get(digest, 0)
-                counts[digest] = ordinal + 1
-                key = f"line:auto:{digest}:{ordinal}"
-            else:
-                key = f"line:explicit:{line.key}"
-            texts.append(Text(main, flow="verbatim").font(CodeTextStyle).key(key))
+            texts.append(
+                Text(main, flow="verbatim")
+                .font(CodeTextStyle)
+                .preserve_row_positions()
+                .key(name)
+            )
         return texts, indents
 
     def _marks(self, context: Context) -> tuple[tuple[CodeMarkRun, ...], list[View]]:
@@ -436,24 +457,6 @@ class _CodeListing(LayoutView):
         return self._layout
 
 
-def _measured_lines(plan: LayoutPlan) -> tuple[MeasuredTextLine, ...]:
-    if "measured_text" not in plan.properties:
-        (placement,) = plan.placements
-        return _measured_lines(placement.plan)
-    text = plan.properties["measured_text"]
-    assert isinstance(text, MeasuredRichText)
-    return text.lines
-
-
-def _place_text_rows(plan: LayoutPlan) -> LayoutPlan:
-    if "measured_text" in plan.properties:
-        return replace(plan, properties={**plan.properties, "place_text_rows": True})
-    (placement,) = plan.placements
-    return replace(
-        plan, placements=(replace(placement, plan=_place_text_rows(placement.plan)),)
-    )
-
-
 @dataclass(frozen=True)
 class _CodeLayout:
     animated: bool
@@ -472,8 +475,6 @@ class _CodeLayout:
         indent_children = children[text_count : text_count + len(self.indented_lines)]
         mark_children = children[text_count + len(self.indented_lines) :]
         plans = [text.measure(proposal) for text in texts]
-        if self.animated or self.runs:
-            plans = [_place_text_rows(plan) for plan in plans]
         if self.animated:
             indents = {
                 index: child.measure(proposal)
@@ -487,9 +488,9 @@ class _CodeLayout:
             edges = [pt(0)]
             for index, (child, plan) in enumerate(zip(texts, plans)):
                 indent = indents.get(index)
-                baseline = _measured_lines(plan)[0].baseline
+                baseline = plan.vertical_guide(FIRST_BASELINE)
                 offset = (
-                    max(pt(0), _measured_lines(indent)[0].baseline - baseline)
+                    max(pt(0), indent.vertical_guide(FIRST_BASELINE) - baseline)
                     if indent is not None
                     else pt(0)
                 )
@@ -509,9 +510,15 @@ class _CodeLayout:
             plan = plans[0]
             width = plan.width
             text_placements = [Placement(texts[0], plan)]
-            edges = [pt(0)]
-            for line in _measured_lines(plan):
-                edges.append(edges[-1] + line.height)
+        anchored: dict[str, Bounds] = {}
+        if not self.animated and self.runs:
+            bounds: dict[AnchorTarget, Bounds] = {}
+            collect_bounds(texts[0], plans[0], pt(0), pt(0), bounds)
+            anchored = {
+                anchor.name: frame
+                for anchor, frame in bounds.items()
+                if isinstance(anchor, ExportedAnchor)
+            }
 
         region_width = (
             (
@@ -523,12 +530,24 @@ class _CodeLayout:
             + self.region.trailing
         )
         mark_placements = []
-        for child, run in zip(mark_children, self.runs):
-            top, bottom = edges[run.first_line], edges[run.first_line + run.line_count]
-            plan = child.measure(ProposedSize(region_width, bottom - top))
+        for index, (child, run) in enumerate(zip(mark_children, self.runs)):
+            if self.animated:
+                top, bottom = (
+                    edges[run.first_line],
+                    edges[run.first_line + run.line_count],
+                )
+                height = bottom - top
+            else:
+                anchor = anchored[f"mark:{index}"]
+                top, height = anchor.y, anchor.height
+            plan = child.measure(ProposedSize(region_width, height))
             mark_placements.append(
                 Placement(
                     child, plan, -self.region.leading, top, propagates_guides=False
                 )
             )
-        return LayoutPlan(width, edges[-1], (*mark_placements, *text_placements))
+        return LayoutPlan(
+            width,
+            edges[-1] if self.animated else plans[0].height,
+            (*mark_placements, *text_placements),
+        )

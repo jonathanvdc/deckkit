@@ -1,11 +1,18 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ..animation import Animation, Transition
 from ..effects import ResolvedShadow
 from .bounds import Bounds
+
+
+@dataclass(frozen=True)
+class TextSource:
+    text: str
+    offsets: tuple[tuple[int, ...], ...]
+    boundaries: tuple[tuple[str, int], ...]
 
 
 @dataclass(frozen=True)
@@ -18,6 +25,7 @@ class DrawableMetadata:
     grouped: bool = False
     group_name: str | None = None
     shadow_clip: Bounds | None = None
+    text_source: TextSource | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)

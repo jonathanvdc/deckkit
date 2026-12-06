@@ -134,17 +134,53 @@ at each endpoint, and `animate_build(change, context)` to return a
 `BuildSlot(name, content)` to identify a part of the composite. Return
 `None` from the hook to use ordinary animation inference throughout.
 
-`LocalAnimation` contains `LocalStep` values. Each step can update one or
-more slots with `SetSlot`, using an intermediate view or an `Endpoint` value.
+`LocalAnimation` contains `LocalStep` values. Each step groups one or more
+`SlotAction` values, each targeting a different slot. Use `SetSlot` to
+supply an intermediate view or an `Endpoint` value. Use `TypeSlot` to type
+the single text block already laid out in a destination slot. A `TextBoundary` in a
+`TextLine` can mark where typing starts, with preceding text visible
+immediately. Use `RevealSlot` to show a slot's destination and start any
+descendant animations there.
+
+```python
+from deckkit.animation import (
+    AfterPrevious,
+    LocalAnimation,
+    LocalStep,
+    RevealSlot,
+    TypeSlot,
+)
+from deckkit.views import BuildSlot, Text, TextBoundary, TextLine
+
+command = BuildSlot(
+    "command",
+    Text(TextLine("$ ", TextBoundary("input"), "ls"), flow="verbatim"),
+)
+output = BuildSlot("output", Text("config.py"))
+animation = LocalAnimation(
+    (
+        LocalStep((TypeSlot("command", from_boundary="input"),)),
+        LocalStep((RevealSlot("output"),), AfterPrevious(0.2)),
+    )
+)
+```
+
 Local `WithPrevious` and `AfterPrevious` refer to the preceding step in
-that sequence. Slots with custom updates must finish at their authored
-destination. The compiler reconciles the rest of the view as usual.
+that sequence. With `TypeSlot`, the step ends after the final character
+batch. With `RevealSlot`, it waits for the descendant animations it starts.
+Slots with custom updates must finish at their authored destination. The
+compiler reconciles the rest of the view as usual.
 Reserve space for intermediate content in the slot's layout. An animated
 component can translate during the same build. Its slots move with it, and
 ordinary child animations use positions relative to the component. A slot
 can also translate independently while its content changes. PowerPoint
 exports those shared translations as motion paths on groups, while the
 slot's editable content follows its own timing.
+
+For decorations that follow measured text, use `Text.line_anchor()` to
+export bounds for a range of one-based authored lines. A wrapped line's
+anchor includes all of its visual rows. Use that named bound to position
+the decoration and the existing baseline guides for alignment.
 
 ## Export PowerPoint
 

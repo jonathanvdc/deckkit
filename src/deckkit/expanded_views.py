@@ -24,6 +24,7 @@ from .drawables import (
     DrawableMetadata,
     DrawableRectangle,
 )
+from .drawables.drawable import TextSource
 from .drawables.rich_text import measured_text_drawable
 from .drawables.table import DrawableTable, TableGeometry
 from .effects import ResolvedShadow, resolve_shadow
@@ -347,6 +348,8 @@ class ExpandedText(ExpandedPrimitive):
         default=None, metadata={"tracked": True}
     )
     is_slide_number: bool = field(default=False, metadata={"tracked": True})
+    boundaries: tuple[tuple[str, int], ...] = ()
+    preserve_rows: bool = False
 
     @property
     def text(self) -> str:
@@ -371,14 +374,19 @@ class ExpandedText(ExpandedPrimitive):
         return measured_text_drawable(
             self.identity,
             bounds,
-            metadata,
+            replace(
+                metadata,
+                text_source=TextSource(
+                    self.text, measured_text.source_offsets, self.boundaries
+                ),
+            ),
             content_bounds,
             self.text,
             measured_text,
             line_width,
             gradient=self.gradient,
             is_slide_number=self.is_slide_number,
-            place_rows=plan.properties.get("place_text_rows") is True,
+            place_rows=self.preserve_rows,
         )
 
 
