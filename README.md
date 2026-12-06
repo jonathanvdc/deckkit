@@ -65,36 +65,81 @@ directory with the bundled fonts embedded.
 
 ## Features
 
-The metric slide uses the same layout and styling tools as a full deck. You
-can reuse its benchmark as a component, add a breakdown from data, and decide
-when the audience sees it.
+These examples take the compile-time benchmark from reusable views and
+raw timings through a click-through slide and its exported files.
 
 ### Compose reusable layouts
 
-Use slide templates for standard layouts and nest stacks and grids to arrange
-your own. A `VStack` places its children in order, so a chart below a caption
-moves down when the caption wraps. Components such as `Metric`, `Table`, and
-`ItemList` fit into the same layouts. Put a layout in a Python function or
-define a custom view to reuse it with different content.
+Put a layout in a Python function to reuse it with different content.
+Here, each `VStack` places a label above its timing, and an `HStack` puts
+the two timings side by side. Pass `comparison` as the content of a slide.
+
+```python
+from deckkit.units import pt
+from deckkit.views import HStack, Text, VStack
+
+
+def timing(label, milliseconds):
+    return VStack(Text(label), Text(f"{milliseconds} ms"), spacing=pt(4))
+
+
+comparison = HStack(timing("Before", 282), timing("After", 210), spacing=pt(40))
+```
+
 [Authoring slides](https://github.com/jonathanvdc/deckkit/blob/main/docs/authoring.md)
-walks through composition, sizing, and alignment.
+walks through slide templates, stacks, grids, and tables.
 
 ### Turn data into charts and diagrams
 
-In the benchmark, `BarMark` maps each compiler pass to a category and its
-duration to a bar height. Combine marks on shared scales for richer charts,
-or use a `Canvas` to draw a diagram at the size layout gives it. Anchors let
-an annotation follow the view it points to as the layout changes.
+Each row below supplies a compiler pass and its duration. `BarMark` uses
+the pass name to place the bar, the duration to set its height, and the
+formatted duration to label it.
+
+```python
+from deckkit.charts import BarMark, Chart, value
+from deckkit.units import pt
+
+passes = [("Parse", 38), ("Lower", 72), ("Optimize", 118), ("Emit", 54)]
+chart = Chart(
+    BarMark(
+        passes,
+        x=value("Pass", lambda row: row[0]),
+        y=value("Milliseconds", lambda row: row[1]),
+        label=lambda row: f"{row[1]} ms",
+    ),
+    y_axis=None,
+).frame(width=pt(600), height=pt(260))
+```
+
 [Charts and diagrams](https://github.com/jonathanvdc/deckkit/blob/main/docs/charts-and-diagrams.md)
-shows how to map data, style axes, and draw custom geometry.
+shows how to combine marks, style axes, and draw custom diagrams with `Canvas`.
 
 ### Reveal and animate content on a slide
 
-Describe the opening and subsequent states with `SlideTimeline`. DeckKit
-compares them and writes the changes as PowerPoint animations. In the
-showcase, the hidden chart reserves its space in the opening state, then
-`Transition.fade()` brings it in on the next click while the metric stays
-put. For a walkthrough with still images of both states, see
+This slide uses `chart` from the previous example. `SlideTimeline.steps(2)`
+gives it an opening state and one click. The hidden chart reserves its
+space, then fades in while the summary above it stays put.
+
+```python
+from deckkit.animation import SlideTimeline, Transition
+from deckkit.units import pt
+from deckkit.views import Slide, Text, VStack
+
+
+class Breakdown(Slide):
+    def timeline(self):
+        return SlideTimeline.steps(2)
+
+    def body(self, context):
+        breakdown = chart.hidden(when=context.state["step"] == 0)
+        return VStack(
+            Text("Compile time fell by 26%."),
+            breakdown.transition(Transition.fade()),
+            spacing=pt(24),
+        ).padding(pt(48))
+```
+
+For a walkthrough with still images of both states, see
 [Builds and export](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md#add-a-build-to-a-slide).
 
 ### Walk through code and terminal output
@@ -120,22 +165,49 @@ covers theme tokens, component styling, and font embedding.
 
 ### Keep numbers and references in sync
 
-Add a source to a `Citations` catalog and cite it from a slide to get an
-inline marker such as `[1]`. Use the same catalog to put the full reference
-on its first-use slide or collect references in a bibliography. Figure
-captions and slide and section numbers can also follow presentation order
-as you rearrange the deck.
+A `Citations` catalog assigns numbers in citation order. Here, `cite()`
+places `[1]` beside the claim, and `bibliography()` supplies the matching
+reference for the slide footer.
+
+```python
+from deckkit.citations import Citations, Reference
+from deckkit.units import pt
+from deckkit.views import HStack, Text
+
+benchmark = Reference("Illustrative compiler timings", authors=("DeckKit showcase",))
+sources = Citations({"benchmark": benchmark})
+claim = HStack(
+    Text("Compile time fell from 282 ms to 210 ms."),
+    sources.cite("benchmark"),
+    alignment="first_baseline",
+    spacing=pt(4),
+)
+footer = sources.bibliography()
+```
+
 [Number and reference content](https://github.com/jonathanvdc/deckkit/blob/main/docs/variables.md)
-shows the citation footer and numbered figure patterns.
+shows how to place the footer and keep figures, slides, and sections numbered
+as you rearrange the deck.
 
 ### Export for editing or preview
 
-Use `deck.write_pptx()` to hand off slides with editable text and shapes.
-Chart marks and labels export as shapes and text you can edit individually.
-For a build preview, use `deck.write_svg()` or `deck.write_png()` to render
-one state, or `deck.write_gif()` to replay the slide's builds in a loop.
+The same `Breakdown` slide can become an editable PowerPoint, a still of the
+revealed chart, or a looping GIF. For the raster previews, install
+`rsvg-convert` and use the editable setup under
+[Run the showcase](#run-the-showcase).
+
+```python
+from deckkit import Deck
+from deckkit.themes import ClarityTheme
+
+deck = Deck([Breakdown()], theme=ClarityTheme())
+deck.write_pptx("benchmark.pptx")
+deck.write_png("benchmark-revealed.png", step=1, width=1200)
+deck.write_gif("benchmark.gif", width=960, click_hold=1)
+```
+
 [Builds and export](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md)
-covers editable tables, static previews, and animation export.
+covers SVG previews, editable tables, and raster export options.
 
 ## Run the showcase
 
