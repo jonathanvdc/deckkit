@@ -6,9 +6,9 @@ from dataclasses import dataclass
 from textwrap import dedent
 
 from deckkit import Deck
-from deckkit.animation import SlideTimeline, Transition
+from deckkit.animation import SlideTimeline, Transition, Typing
 from deckkit.annotations import Anchor, Annotated, Label
-from deckkit.canvas import Stroke
+from deckkit.canvas import CanvasContext, CanvasScene, CanvasSize, Line, Stroke
 from deckkit.charts import (
     Axis,
     BandScaleSpec,
@@ -18,12 +18,14 @@ from deckkit.charts import (
     LinearScaleSpec,
     value,
 )
+from deckkit.citations import Citations, Reference
 from deckkit.fonts import Font
-from deckkit.geometry import RelativePoint
+from deckkit.geometry import Point, RelativePoint
 from deckkit.paint import GradientStop, LinearGradient
 from deckkit.themes import (
     AccentColor,
     BaseFont,
+    CaptionTextStyle,
     ChartDataLabelTextStyle,
     ChartTickTextStyle,
     ClarityTheme,
@@ -37,26 +39,46 @@ from deckkit.themes import (
     Typography,
 )
 from deckkit.units import pt
+from deckkit.variables import Counter
 from deckkit.views import (
+    Canvas,
     Code,
+    CodeEvolution,
     CodeLine,
     CodeSpan,
     Context,
+    HStack,
     Rectangle,
     Slide,
     SlideNumber,
+    State,
     Text,
     View,
     VStack,
     ZStack,
 )
-from deckkit.views.semantic import Metric
+from deckkit.views.semantic import (
+    Diff,
+    Figure,
+    ItemList,
+    Metric,
+    Pipeline,
+    PipelineStage,
+    RowStyle,
+    Table,
+    TableColumn,
+    Terminal,
+    TerminalCommand,
+    TerminalOutput,
+)
+from deckkit.views.slides import TitleAndContentSlide
 
 from .themes import EDITORIAL_PAPER, EditorialTheme
 
 _WIDTH, _HEIGHT = 960, 540
 _PAPER = Color("#F7F6EF")
-_WHITE = Color("#FFFEF9")
+_WHITE = Color("#FFFEFA")
+_TINT = Color("#E7EFE8")
 _DARK = Color("#102C27")
 _COVER_GROUND = LinearGradient(
     (GradientStop(Color("#0B231E"), 0), GradientStop(Color("#1C4036"), 1)),
@@ -79,6 +101,11 @@ _TITLE_TYPE = DesignToken(
     lambda values: Typography(values[_DISPLAY_FACE], pt(44), line_height=pt(49)),
     value_type=Typography,
 )
+_LABEL_TYPE = DesignToken(
+    "showcase.label",
+    lambda values: Typography(values[_DISPLAY_FACE], pt(17), line_height=pt(22)),
+    value_type=Typography,
+)
 
 _PASSES = (("Parse", 38), ("Lower", 72), ("Optimize", 118), ("Emit", 54))
 _BASELINE_MS = sum(elapsed for _, elapsed in _PASSES)
@@ -87,6 +114,12 @@ _REDUCTION = (_BASELINE_MS - _IMPROVED_MS) / _BASELINE_MS
 _METRIC = f"−{_REDUCTION:.0%}"
 _LABEL = "Compile time"
 _TOTALS = f"{_BASELINE_MS} ms to {_IMPROVED_MS} ms"
+_RUN_BEFORE = "passes = load()\nsave(passes)"
+_RUN_AFTER = "passes = load()\nif passes:\n    save(passes)"
+_EVOLUTION = CodeEvolution.from_text(
+    ("initial", _RUN_BEFORE),
+    ("guarded", _RUN_AFTER),
+)
 
 _CODE_INK = Color("#DCEBE2")
 _BAR_NEUTRAL = DesignToken(
@@ -126,11 +159,15 @@ def _heading(title: str, subtitle: str) -> View:
         VStack(
             Text(title).font(_TITLE_TYPE),
             Text(subtitle).foreground_style(MutedColor),
-            spacing=pt(8),
+            spacing=pt(6),
         ).frame(width=pt(852), alignment=RelativePoint.top_left),
         54,
-        42,
+        38,
     )
+
+
+def _panel_label(text: str, x: int, y: int = 147) -> View:
+    return _at(Text(text).font(_LABEL_TYPE).foreground_style(MutedColor), x, y)
 
 
 def _folio(*, dark: bool = False) -> View:
@@ -208,8 +245,34 @@ def _benchmark_sheet(
     return (
         benchmark(width - 44, label, chart_height, chart_key)
         .padding(pt(22))
-        .background(Rectangle(fill=paper, stroke=Stroke(border, pt(1))))
+        .background(
+            Rectangle(fill=paper, stroke=Stroke(border, pt(1)), corner_radius=pt(5))
+        )
     )
+
+
+class Quickstart(TitleAndContentSlide):
+    """Match the self-contained first slide in the README."""
+
+    @property
+    def title(self) -> Text:
+        return Text("Illustrative compile times")
+
+    def content(self, context: Context) -> View:
+        return (
+            HStack(
+                Metric(Text(_METRIC), Text(_LABEL)).style(
+                    value_font=Typography(context.environment[_DISPLAY_FACE], pt(86))
+                ),
+                Text(
+                    f"{_BASELINE_MS} ms before\n{_IMPROVED_MS} ms after"
+                ).foreground_style(MutedColor),
+                alignment="center",
+                spacing=pt(110),
+            )
+            .frame(width=pt(864), height=pt(280))
+            .background(Rectangle(fill=SurfaceColor, corner_radius=pt(8)))
+        )
 
 
 class Cover(Slide):
@@ -218,24 +281,24 @@ class Cover(Slide):
         return _stage(
             _at(
                 Text("DeckKit")
-                .font(Typography(display, pt(88), line_height=pt(90)))
+                .font(Typography(display, pt(100), line_height=pt(106)))
                 .foreground_style(_LIGHT),
                 54,
-                137,
+                130,
             ),
             _at(
-                Text("Presentations\nfrom Python")
+                Text("Presentations from\nreusable Python views")
                 .font(
                     Typography(
-                        context.environment[BaseFont], pt(35), line_height=pt(42)
+                        context.environment[BaseFont], pt(31), line_height=pt(38)
                     )
                 )
-                .foreground_style(_LIGHT),
+                .foreground_style(_LIGHT_MUTED),
                 59,
-                250,
+                255,
             ),
-            _at(_box(410, 301, _DARK_PANEL, border=_DARK_RULE), 514, 111),
-            _at(_box(410, 301, _DARK_PANEL, border=_DARK_RULE), 500, 124),
+            _at(_box(410, 301, _DARK_PANEL, border=_DARK_RULE), 510, 107),
+            _at(_box(410, 301, _DARK_PANEL, border=_DARK_RULE), 498, 119),
             _at(
                 VStack(
                     _benchmark_sheet(410, border=_WHITE),
@@ -245,7 +308,7 @@ class Cover(Slide):
                     spacing=pt(12),
                 ),
                 486,
-                137,
+                131,
             ),
             background=_COVER_GROUND,
         )
@@ -285,15 +348,11 @@ class Composition(Slide):
         return _stage(
             _heading(
                 "A slide is a composition",
-                "A metric and a chart make up the benchmark slide.",
+                "Compose a metric and chart inside the same vertical stack",
             ),
-            _at(Text("Python").font(_FOLIO_TYPE).foreground_style(MutedColor), 54, 151),
-            _at(
-                Text("Rendered slide").font(_FOLIO_TYPE).foreground_style(MutedColor),
-                542,
-                151,
-            ),
-            _at(_box(454, 296, _DARK), 54, 178),
+            _panel_label("Python views", 54),
+            _panel_label("Rendered result", 542),
+            _at(_box(454, 312, _DARK), 54, 178),
             _at(code, 78, 208),
             _at(_benchmark_sheet(364, chart_height=125), 542, 178),
             _folio(),
@@ -316,7 +375,9 @@ class Walkthrough(Slide):
                 CodeSpan(
                     line,
                     foreground_style=(
-                        _MINT if line.lstrip().startswith(self.focus) else _CODE_INK
+                        AccentColor
+                        if line.lstrip().startswith(self.focus)
+                        else PrimaryColor
                     ),
                 )
             )
@@ -343,34 +404,67 @@ class Walkthrough(Slide):
             ),
             spacing=pt(26),
         ).frame(width=pt(254), alignment=RelativePoint.top_left)
+        panel_height = max(220, 44 + 21 * len(lines))
         return _stage(
             _heading(self.title, self.subtitle),
-            _at(_box(568, 332, _DARK), 54, 153),
-            _at(code, 75, 171),
-            _at(_box(28, 2, _MINT), 652, 158),
+            _at(_box(568, panel_height, _WHITE, border=_RULE), 54, 153),
+            _at(_box(4, panel_height, _RULE), 54, 153),
+            _at(code, 76, 174),
+            _at(_box(30, 2, Color("#00675B")), 652, 160),
             _at(notes, 652, 176),
             _folio(),
         )
 
 
+_QUICKSTART_CODE = Walkthrough(
+    "Build the benchmark summary",
+    "Put a metric and two timing lines inside a slide template",
+    r"""
+    metric = Metric(Text("−26%"), Text("Compile time"))
+    metric = metric.style(value_font=Typography(
+        Font("Source Sans 3", "bold"), pt(86)
+    ))
+    timings = Text("282 ms before\n210 ms after")
+    timings = timings.foreground_style(MutedColor)
+    row = HStack(metric, timings,
+                 alignment="center", spacing=pt(110))
+    panel = row.frame(width=pt(864), height=pt(280))
+    panel = panel.background(Rectangle(
+        fill=SurfaceColor, corner_radius=pt(8)
+    ))
+    slide = TitleAndContentSlide.of(
+        "Illustrative compile times", panel
+    )
+    """,
+    ("metric = Metric", "row = HStack", "slide = TitleAndContentSlide"),
+    (
+        ("Set the hierarchy", "Size the metric independently of the two timing lines."),
+        (
+            "Use the template",
+            "The frame centers the row on its panel. The slide template adds the title and margins.",
+        ),
+    ),
+)
+
 _CHART_CODE = Walkthrough(
     "Turn rows into bars",
-    "This chart uses a pair of values from each row.",
+    "Pass names set the order and durations set the bar heights",
     """
     rows = (
         ("Parse", 38), ("Lower", 72),
         ("Optimize", 118), ("Emit", 54),
     )
-    accents = {"Lower": AccentColor}
-    neutral = SurfaceColor
-    def timing_chart():
-        return Chart(BarMark(
-            rows,
-            x=value("Pass", lambda row: row[0]),
-            y=value("Time", lambda row: row[1]),
-            fill=lambda row: accents.get(row[0], neutral),
-            label=lambda row: f"{row[1]} ms",
-        ), x_axis=Axis(grid=False), y_axis=None)
+    chart = Chart(BarMark(
+        rows,
+        x=value("Pass", lambda row: row[0]),
+        y=value("Time", lambda row: row[1]),
+        fill=lambda row: (
+            AccentColor if row[0] == "Lower"
+            else SurfaceColor
+        ),
+        key=lambda row: row[0],
+        label=lambda row: f"{row[1]} ms",
+    ), x_axis=Axis(grid=False), y_axis=None)
     """,
     ("x=value", "y=value", "fill=", "label="),
     (
@@ -382,9 +476,70 @@ _CHART_CODE = Walkthrough(
     ),
 )
 
+_TABLE_CODE = Walkthrough(
+    "Use the same rows in a native table",
+    "Select the pass name and duration for each row",
+    """
+    timings = Table(
+        rows,
+        columns=(
+            TableColumn("Pass", lambda row: row[0],
+                        width=pt(190)),
+            TableColumn("Baseline (ms)",
+                        lambda row: row[1], width=pt(140)),
+        ),
+        pptx="native",
+    ).style(alternate_row=RowStyle(background=SurfaceColor))
+    """,
+    ("TableColumn", "pptx="),
+    (
+        (
+            "Keep the units in the header",
+            "The duration column takes numbers and aligns them on the right.",
+        ),
+        (
+            "Export a PowerPoint table",
+            'pptx="native" keeps the result editable as a grid.',
+        ),
+    ),
+)
+
+_PIPELINE_CODE = Walkthrough(
+    "Draw the route through the compiler",
+    "A Pipeline draws the main route and a Canvas draws the bypass",
+    """
+    gap = pt(26)
+    stages = [PipelineStage(Text(row[0])) for row in rows]
+    pipeline = Pipeline(*stages).style(spacing=gap)
+    def cached_route(context, size):
+        stage = (size.width - 3 * gap) / 4
+        start = stage / 2
+        end = start + 2 * (stage + gap)
+        h = size.height
+        d = Stroke(AccentColor, pt(2), dash=(pt(5), pt(4)))
+        return CanvasScene(
+            Line(Point(start, pt(0)), Point(start, h), d),
+            Line(Point(start, h), Point(end, h), d),
+            Line(Point(end, h), Point(end, pt(0)), d),
+        )
+    bypass = Canvas(cached_route)
+    """,
+    ("pipeline = Pipeline", "return CanvasScene", "bypass = Canvas"),
+    (
+        (
+            "Connect the stages",
+            "Pipeline joins each stage to the next. The slide gives all four boxes equal widths.",
+        ),
+        (
+            "Draw in the allocated space",
+            "The dashed line runs from the center of Parse to the center of Optimize below the boxes.",
+        ),
+    ),
+)
+
 _LAYOUT_CODE = Walkthrough(
     "Let the stack place the chart",
-    "Keep the width fixed and let the metric label take the height it needs.",
+    "Keep the width fixed and let the metric label take the height it needs",
     """
     metric = Metric(Text("−26%"), Text(label))
     metric = metric.frame(
@@ -416,7 +571,7 @@ _LAYOUT_CODE = Walkthrough(
 
 _BUILD_CODE = Walkthrough(
     "Reveal a chart on click",
-    "The chart keeps its place in the layout before it appears.",
+    "The chart keeps its place in the layout before it appears",
     """
     class Reveal(Slide):
         def timeline(self):
@@ -445,9 +600,99 @@ _BUILD_CODE = Walkthrough(
     ),
 )
 
+_EVOLUTION_CODE = Walkthrough(
+    "Select a code version on each click",
+    "The listing and terminal read the same authored slide states",
+    r"""
+    versions = CodeEvolution.from_text(
+        ("initial", "passes = load()\nsave(passes)"),
+        ("guarded", "passes = load()\nif passes:\n"
+                    "    save(passes)"),
+    )
+    timeline = SlideTimeline.advance_through(
+        State(version="initial", focus=1, entries=0),
+        State(version="guarded", focus=2, entries=2),
+        State(version="guarded", focus=3, entries=4),
+    )
+    state = context.state
+    listing = versions.at(state["version"],
+                          focus_line=state["focus"])
+    panel = Terminal(listing).style(chrome="none")
+    """,
+    ("State(", "listing = versions.at"),
+    (
+        (
+            "Insert and move lines",
+            "The first click adds the guard and moves the matching save call into its indented position.",
+        ),
+        (
+            "Advance the focus",
+            "The second click keeps the guarded version and moves the focus from line 2 to line 3.",
+        ),
+    ),
+)
+
+_REPLAY_CODE = Walkthrough(
+    "Type commands and reveal output",
+    "The same clicks expose two transcript entries at a time",
+    """
+    console = Terminal(
+        TerminalCommand("python benchmark.py"),
+        TerminalOutput("210 ms total", role="success"),
+        TerminalCommand("cat summary.txt"),
+        TerminalOutput("72 ms saved"),
+        width=pt(414), height=pt(228),
+        visible_entries=state["entries"],
+    ).replay(
+        typing=Typing(interval=0.065),
+        output_delay=0.32,
+    )
+    """,
+    ("visible_entries=", ").replay", "typing=", "output_delay="),
+    (
+        (
+            "Choose which entries are visible",
+            "The opening state shows none. Each click adds a command and its output.",
+        ),
+        (
+            "Set the local timing",
+            "Replay types the command at 65 ms per character and waits 320 ms before showing the output.",
+        ),
+    ),
+)
+
+_DIFF_CODE = Walkthrough(
+    "Compare two versions on one slide",
+    "Use the same source strings as the animated listing",
+    r"""
+    before = "passes = load()\nsave(passes)"
+    after = "passes = load()\nif passes:\n    save(passes)"
+    diff = Diff.from_text(before, after,
+                          layout="split", width=pt(852))
+    diff = diff.style(show_hunk_headers=False)
+
+    changes = ItemList(
+        "Check for pass timings.",
+        "Save only when there are results.",
+        ordered=True,
+    )
+    """,
+    ("diff = Diff.from_text", 'layout="split"', "ordered=True"),
+    (
+        (
+            "Align the two versions",
+            "Diff puts the original and updated lines in separate columns and colors the edits.",
+        ),
+        (
+            "Summarize the change",
+            "ItemList adds the numbered explanation below the listing.",
+        ),
+    ),
+)
+
 _THEME_CODE = Walkthrough(
     "Restyle one copy of a view",
-    "Scope the alternate theme to the comparison on the right.",
+    "Scope the alternate theme to the comparison on the right",
     """
     report = VStack(
         Metric(Text("−26%"), Text("Compile time")),
@@ -476,9 +721,48 @@ _THEME_CODE = Walkthrough(
     ),
 )
 
+_REFERENCES_CODE = Walkthrough(
+    "Generate the marker, caption, and footer",
+    "Use the same source key and figure occurrence wherever they appear",
+    """
+    sources = Citations({"benchmark": Reference(
+        "Illustrative compiler timings",
+        authors=("DeckKit showcase",),
+    )})
+    cite = sources.cite("benchmark")
+    claim = HStack(Text("from 282 ms to 210 ms."), cite,
+                   alignment="first_baseline")
+    footer = sources.bibliography()
+    folio = SlideNumber()
+    baseline = Counter().occurrence("baseline")
+    chart = Figure(timing_chart(), number=baseline,
+                   caption=Text("Baseline time by pass"))
+    link = baseline.label(
+        format=lambda n: f"See Figure {n} for the baseline."
+    )
+    """,
+    (
+        "cite = sources.cite",
+        "footer = sources.bibliography",
+        "folio = SlideNumber",
+        "baseline = Counter",
+        "link = baseline",
+    ),
+    (
+        (
+            "Cite on first use",
+            "The inline marker points to the formatted source in the footer.",
+        ),
+        (
+            "Refer to a figure",
+            "The caption and sentence share a figure occurrence. SlideNumber() supplies the page folio.",
+        ),
+    ),
+)
+
 _EXPORT_CODE = Walkthrough(
     "Choose a file and a build state",
-    "Export PowerPoint and preview individual SVG states.",
+    "Export PowerPoint and preview individual SVG states",
     """
     deck = Deck([Reveal()], theme=ClarityTheme())
     deck.write_pptx("benchmark.pptx")
@@ -508,20 +792,10 @@ class Layout(Slide):
             _stage(
                 _heading(
                     "Layout follows the content",
-                    "As the label wraps, the stack moves the chart down.",
+                    "As the label wraps, the stack moves the chart down",
                 ),
-                _at(
-                    Text("Short label").font(_FOLIO_TYPE).foreground_style(MutedColor),
-                    54,
-                    150,
-                ),
-                _at(
-                    Text("Wrapped label")
-                    .font(_FOLIO_TYPE)
-                    .foreground_style(MutedColor),
-                    500,
-                    150,
-                ),
+                _panel_label("Short label", 54),
+                _panel_label("Wrapped label", 500),
                 _at(
                     _benchmark_sheet(406, chart_height=112, chart_key="short-chart"),
                     54,
@@ -552,6 +826,69 @@ class Layout(Slide):
         )
 
 
+_PIPELINE_GAP = pt(26)
+
+
+def _cached_route(_context: CanvasContext, size: CanvasSize) -> CanvasScene:
+    stage_width = (size.width - 3 * _PIPELINE_GAP) / 4
+    start = stage_width / 2
+    end = start + 2 * (stage_width + _PIPELINE_GAP)
+    stroke = Stroke(AccentColor, pt(2), dash=(pt(5), pt(4)))
+    return CanvasScene(
+        Line(Point(start, pt(0)), Point(start, size.height), stroke),
+        Line(Point(start, size.height), Point(end, size.height), stroke),
+        Line(Point(end, size.height), Point(end, pt(0)), stroke),
+    )
+
+
+class TimingsAndPipeline(Slide):
+    def body(self, context: Context) -> View:
+        timings = Table(
+            _PASSES,
+            columns=(
+                TableColumn("Pass", lambda row: row[0], width=pt(190)),
+                TableColumn("Baseline (ms)", lambda row: row[1], width=pt(140)),
+            ),
+            pptx="native",
+        ).style(alternate_row=RowStyle(background=_TINT))
+        accent = context.environment[AccentColor]
+        pipeline = Pipeline(
+            *(
+                PipelineStage(
+                    Text(name).frame(width=pt(78), alignment=RelativePoint.center)
+                ).style(
+                    padding=pt(8),
+                    background=_TINT if name == "Lower" else _WHITE,
+                    stroke=Stroke(accent if name == "Lower" else _RULE, pt(1)),
+                )
+                for name, _ in _PASSES
+            )
+        ).style(spacing=_PIPELINE_GAP)
+        return _stage(
+            _heading(
+                "The cache skips one compiler pass",
+                "The table gives exact timings and the diagram shows the route",
+            ),
+            _panel_label("Baseline timings", 54),
+            _at(_box(330, 240, _WHITE, border=_RULE), 54, 181),
+            _at(timings, 54, 181),
+            _panel_label("Compiler pipeline", 430),
+            _at(_box(476, 240, _WHITE, border=_RULE), 430, 181),
+            _at(pipeline.frame(height=pt(46)), 441, 234),
+            _at(Canvas(_cached_route).frame(width=pt(454), height=pt(46)), 441, 280),
+            _at(
+                Text(
+                    f"Cached route bypasses Lower and saves {_BASELINE_MS - _IMPROVED_MS} ms"
+                )
+                .font(CaptionTextStyle)
+                .foreground_style(AccentColor),
+                451,
+                345,
+            ),
+            _folio(),
+        )
+
+
 class Build(Slide):
     def timeline(self) -> SlideTimeline:
         return SlideTimeline.steps(2)
@@ -575,18 +912,103 @@ class Build(Slide):
             spacing=pt(9),
         )
         return _stage(
-            _heading(
-                "One slide, two states", "Reveal the timing breakdown on advance."
-            ),
-            _at(metric, 54, 223),
-            _at(Text(_TOTALS).foreground_style(MutedColor), 56, 392),
-            _at(_box(1, 270, _RULE), 366, 184),
+            _heading("Reveal the breakdown on click", "The main result stays in place"),
+            _at(_box(852, 300, _WHITE, border=_RULE), 54, 154),
+            _at(metric, 78, 209),
+            _at(Text(_TOTALS).foreground_style(MutedColor), 80, 360),
+            _at(_box(1, 252, _RULE), 366, 178),
             _at(
                 Text("Baseline time by pass").font(Typography(display, pt(23))),
-                408,
-                184,
+                390,
+                181,
             ),
-            _at(breakdown, 408, 235),
+            _at(breakdown, 390, 215),
+            _folio(),
+        )
+
+
+class CodeAndTerminal(Slide):
+    """Show the code edit and terminal replay on the same presenter advances."""
+
+    def timeline(self) -> SlideTimeline:
+        return SlideTimeline.advance_through(
+            State(version="initial", focus=1, entries=0),
+            State(version="guarded", focus=2, entries=2),
+            State(version="guarded", focus=3, entries=4),
+        )
+
+    def body(self, context: Context) -> View:
+        state = context.state
+        mono = Typography(context.environment[CodeFont], pt(22), line_height=pt(32))
+        listing = Terminal(
+            _EVOLUTION.at(state["version"], focus_line=state["focus"]),
+            width=pt(414),
+            height=pt(228),
+        ).style(
+            chrome="none",
+            typography=mono,
+            padding=pt(19),
+            background=_TINT,
+            foreground=PrimaryColor,
+        )
+        console = (
+            Terminal(
+                TerminalCommand("python benchmark.py"),
+                TerminalOutput(f"{_IMPROVED_MS} ms total", role="success"),
+                TerminalCommand("cat summary.txt"),
+                TerminalOutput(f"{_BASELINE_MS - _IMPROVED_MS} ms saved"),
+                width=pt(414),
+                height=pt(228),
+                visible_entries=state["entries"],
+            )
+            .style(
+                typography=mono,
+                padding=pt(19),
+                background=_DARK,
+                entry_spacing=pt(3),
+            )
+            .replay(typing=Typing(interval=0.065), output_delay=0.32)
+        )
+        return _stage(
+            _heading(
+                "Walk through an edit and its output",
+                "Advance twice to follow the guard and replay both commands",
+            ),
+            _panel_label("Code evolution", 54, 157),
+            _panel_label("Terminal replay", 492, 157),
+            _at(listing, 54, 191),
+            _at(console, 492, 191),
+            _folio(),
+        )
+
+
+class CodeDiff(Slide):
+    def body(self, context: Context) -> View:
+        diff = Diff.from_text(
+            _RUN_BEFORE,
+            _RUN_AFTER,
+            layout="split",
+            width=pt(852),
+        ).style(
+            typography=Typography(context.environment[CodeFont], pt(22)),
+            padding=pt(20),
+            row_padding=pt(5),
+            background=_WHITE,
+            show_hunk_headers=False,
+        )
+        changes = ItemList(
+            "Check whether the benchmark produced any pass timings.",
+            "Save them only when there are results.",
+            ordered=True,
+        )
+        return _stage(
+            _heading(
+                "Review the same edit as a diff", "Compare two versions on one slide"
+            ),
+            _panel_label("Before", 74),
+            _panel_label("After", 514),
+            _at(diff, 54, 181),
+            _at(changes, 62, 374),
             _folio(),
         )
 
@@ -596,16 +1018,10 @@ class Themes(Slide):
         return _stage(
             _heading(
                 "Same views, different themes",
-                "Typography, color, and spacing come from the theme.",
+                "Typography, color, and spacing come from the theme",
             ),
-            _at(
-                Text("Clarity").font(_FOLIO_TYPE).foreground_style(MutedColor), 54, 150
-            ),
-            _at(
-                Text("Editorial").font(_FOLIO_TYPE).foreground_style(MutedColor),
-                500,
-                150,
-            ),
+            _panel_label("Clarity", 54),
+            _panel_label("Editorial", 500),
             _at(_benchmark_sheet(406, chart_height=115), 54, 178),
             _at(
                 _benchmark_sheet(
@@ -616,6 +1032,61 @@ class Themes(Slide):
                 ).with_tokens(EditorialTheme().token_overrides()),
                 500,
                 178,
+            ),
+            _folio(),
+        )
+
+
+class References(Slide):
+    def body(self, context: Context) -> View:
+        sources = Citations(
+            {
+                "benchmark": Reference(
+                    "Illustrative compiler timings", authors=("DeckKit showcase",)
+                )
+            }
+        )
+        baseline = Counter().occurrence("baseline")
+        claim = VStack(
+            Text("Compile time fell"),
+            HStack(
+                Text(f"from {_BASELINE_MS} ms to {_IMPROVED_MS} ms."),
+                sources.cite("benchmark").foreground_style(AccentColor),
+                alignment="first_baseline",
+                spacing=pt(5),
+            ),
+            spacing=pt(0),
+        )
+        chart = Figure(
+            timing_chart().frame(width=pt(530), height=pt(173)),
+            caption=Text("— Baseline time by compiler pass"),
+            number=baseline,
+        )
+        return _stage(
+            _heading(
+                "Cite the result and number the figure",
+                "References resolve in deck order",
+            ),
+            _at(_box(852, 262, _WHITE, border=_RULE), 54, 151),
+            _at(
+                VStack(
+                    claim,
+                    baseline.label(
+                        format=lambda number: f"See Figure {number} for the baseline."
+                    ),
+                    spacing=pt(12),
+                ).frame(width=pt(231), alignment=RelativePoint.top_left),
+                77,
+                180,
+            ),
+            _at(chart, 343, 187),
+            _at(_box(852, 1, _RULE), 54, 448),
+            _at(
+                sources.bibliography()
+                .font(CaptionTextStyle)
+                .foreground_style(MutedColor),
+                54,
+                465,
             ),
             _folio(),
         )
@@ -713,14 +1184,26 @@ def showcase_deck() -> Deck:
     return Deck(
         [
             Cover(),
+            Quickstart(),
+            _QUICKSTART_CODE,
             Composition(),
             _CHART_CODE,
+            TimingsAndPipeline(),
+            _TABLE_CODE,
+            _PIPELINE_CODE,
             Layout(),
             _LAYOUT_CODE,
             Build(),
             _BUILD_CODE,
+            CodeAndTerminal(),
+            _EVOLUTION_CODE,
+            _REPLAY_CODE,
+            CodeDiff(),
+            _DIFF_CODE,
             Themes(),
             _THEME_CODE,
+            References(),
+            _REFERENCES_CODE,
             _EXPORT_CODE,
             Export(),
         ],
