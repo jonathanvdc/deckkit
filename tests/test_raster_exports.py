@@ -15,7 +15,7 @@ from deckkit.animation import (
     Typing,
     WithPrevious,
 )
-from deckkit.backends import svg
+from deckkit.backends import gif, svg
 from deckkit.effects import Shadow
 from deckkit.themes import ClarityTheme, Color
 from deckkit.units import pt
@@ -87,6 +87,56 @@ def test_public_raster_exports_preserve_states_and_automatic_timing(tmp_path):
     assert green[1] == 255 and 0 < green[0] < 255
     assert blue == (255, 255, 255)
     assert samples[700] == ((255, 0, 0), (0, 255, 0), (0, 0, 255))
+
+
+@pytest.mark.skipif(which("rsvg-convert") is None, reason="librsvg is optional")
+def test_gif_preserves_one_pixel_lines_across_builds(tmp_path):
+    class FineLines(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            lines = [
+                Rectangle(fill=Color("#FF0000"))
+                .frame(width=pt(1), height=pt(540))
+                .position(x=pt(0.5), y=pt(270)),
+            ]
+            if context.state["step"]:
+                lines.append(
+                    Rectangle(fill=Color("#0000FF"))
+                    .frame(width=pt(1), height=pt(540))
+                    .position(x=pt(959.5), y=pt(270))
+                    .transition(Transition.appear())
+                )
+            return ZStack(
+                Rectangle(fill=Color("#FFFFFF")).frame(width=pt(960), height=pt(540)),
+                *lines,
+            )
+
+    deck = Deck([FineLines()], theme=ClarityTheme(), width=pt(960), height=pt(540))
+    path = deck.write_gif(tmp_path / "lines.gif", width=960)
+    with Image.open(path) as animation:
+        assert animation.size == (960, 540)
+        first = animation.convert("RGB")
+        animation.seek(animation.n_frames - 1)
+        final = animation.convert("RGB")
+    assert first.getpixel((0, 270)) == final.getpixel((0, 270)) == (255, 0, 0)
+    assert first.getpixel((959, 270)) == (255, 255, 255)
+    assert final.getpixel((959, 270)) == (0, 0, 255)
+
+
+def test_gif_palette_samples_bounded_frames_including_final_frame():
+    frames = [b"initial"] * 127 + [b"final"]
+    sampled = []
+
+    def decode(frame):
+        sampled.append(frame)
+        return Image.new("RGB", (1, 1), "white" if frame == b"initial" else "blue")
+
+    palette = gif._palette(frames, decode)
+    assert sampled == [b"initial"] * 64 + [b"final"]
+    blue = Image.new("RGB", (1, 1), "blue")
+    assert blue.quantize(palette=palette).convert("RGB").getpixel((0, 0)) == (0, 0, 255)
 
 
 def test_typed_prefix_follows_moving_shadowed_terminal():

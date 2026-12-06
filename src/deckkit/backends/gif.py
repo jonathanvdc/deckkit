@@ -41,13 +41,14 @@ def _palette(
     samples = frames[:: (len(frames) + 63) // 64]
     if samples[-1] is not frames[-1]:
         samples.append(frames[-1])
-    first = decode(samples[0])
-    size = (min(first.width, 240), min(first.height, 144))
-    sheet = Image.new("RGB", (size[0], size[1] * len(samples)))
-    for index, image in enumerate(samples):
-        sheet.paste(
-            decode(image).resize(size, Image.Resampling.NEAREST), (0, index * size[1])
-        )
+    # Summarize each full-resolution frame in color space so even isolated
+    # pixels contribute. Keep only the palette entries from each frame.
+    colors = bytearray()
+    for sample in samples:
+        entries = decode(sample).quantize(colors=256).getpalette()
+        assert entries is not None
+        colors.extend(entries)
+    sheet = Image.frombytes("RGB", (len(colors) // 3, 1), bytes(colors))
     return sheet.quantize(colors=256)
 
 
