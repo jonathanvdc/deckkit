@@ -81,6 +81,9 @@ class MeasuredRichText:
         default=(), repr=False, compare=False
     )
     logical_line_starts: tuple[int, ...] = field(default=(), repr=False, compare=False)
+    empty_row_offsets: tuple[tuple[int, int], ...] = field(
+        default=(), repr=False, compare=False
+    )
 
 
 @dataclass(frozen=True)
@@ -383,11 +386,13 @@ def layout_styled_text(
 
     visual_lines: list[MeasuredTextLine] = []
     source_offsets: list[tuple[int, ...]] = []
+    empty_row_offsets: list[tuple[int, int]] = []
 
     def add_visual_line(
         pieces: list[Piece],
         background: str | None,
         fallback: StyledTextSpan,
+        line_start: int,
     ) -> None:
         if not pieces:
             pieces = [next(measure_pieces("", fallback))]
@@ -432,9 +437,10 @@ def layout_styled_text(
         visual_lines.append(
             MeasuredTextLine(tuple(runs), x, height, baseline, background)
         )
-        source_offsets.append(
-            tuple(offset for piece in pieces for offset in piece.offsets)
-        )
+        offsets = tuple(offset for piece in pieces for offset in piece.offsets)
+        if not offsets:
+            empty_row_offsets.append((len(source_offsets), line_start))
+        source_offsets.append(offsets)
 
     logical_starts = []
     offset = 0
@@ -444,7 +450,10 @@ def layout_styled_text(
         offset += sum(len(span.text) for span in logical.spans) + 1  # Logical newline.
         if flow == "verbatim":
             add_visual_line(
-                preserved(logical, line_start), logical.background, logical.spans[0]
+                preserved(logical, line_start),
+                logical.background,
+                logical.spans[0],
+                line_start,
             )
             continue
         current: list[Piece] = []
@@ -455,7 +464,9 @@ def layout_styled_text(
             )
             word_width = sum((item.width for item in word), pt(0))
             if current and current_width + separator_width + word_width > width:
-                add_visual_line(current, logical.background, logical.spans[0])
+                add_visual_line(
+                    current, logical.background, logical.spans[0], line_start
+                )
                 current, current_width = [], pt(0)
                 separator_width = pt(0)
             if separator is not None and current:
@@ -463,11 +474,12 @@ def layout_styled_text(
                 current_width += separator_width
             current.extend(word)
             current_width += word_width
-        add_visual_line(current, logical.background, logical.spans[0])
+        add_visual_line(current, logical.background, logical.spans[0], line_start)
     return MeasuredRichText(
         tuple(visual_lines),
         max((line.width for line in visual_lines), default=pt(0)),
         sum((line.height for line in visual_lines), pt(0)),
         tuple(source_offsets),
         (*logical_starts, len(visual_lines)),
+        tuple(empty_row_offsets),
     )

@@ -570,7 +570,7 @@ def _slot_target(
         if slot.text_reveal is None:
             node = _destination_text(slot.final)
             assert node is not None and node.metadata.text_source is not None
-            slot.text_reveal = TextReveal(node, node.metadata.text_source.offsets)
+            slot.text_reveal = TextReveal(node, node.metadata.text_source)
         prefix = slot.text_reveal.prefix(
             content.end,
             f"{slot.endpoint.node.identity}/animation:{version}",

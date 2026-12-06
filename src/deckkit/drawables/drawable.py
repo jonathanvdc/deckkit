@@ -13,6 +13,8 @@ class TextSource:
     text: str
     offsets: tuple[tuple[int, ...], ...]
     boundaries: tuple[tuple[str, int], ...]
+    # Pairs of visual row index and source start for rows with no characters.
+    empty_row_offsets: tuple[tuple[int, int], ...] = ()
 
 
 @dataclass(frozen=True)

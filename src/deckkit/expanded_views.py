@@ -377,7 +377,10 @@ class ExpandedText(ExpandedPrimitive):
             replace(
                 metadata,
                 text_source=TextSource(
-                    self.text, measured_text.source_offsets, self.boundaries
+                    self.text,
+                    measured_text.source_offsets,
+                    self.boundaries,
+                    measured_text.empty_row_offsets,
                 ),
             ),
             content_bounds,

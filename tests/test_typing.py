@@ -13,6 +13,7 @@ from deckkit.animation import (
     RevealSlot,
     SetSlot,
     SlideTimeline,
+    TypeSlot,
     Typing,
 )
 from deckkit.annotations import Anchor, Annotated, Label
@@ -27,10 +28,12 @@ from deckkit.views import (
     Code,
     CodeLine,
     CodeSpan,
+    HStack,
     Rectangle,
     Slide,
     State,
     Text,
+    TextBoundary,
     TextLine,
     TextSpan,
 )
@@ -43,6 +46,184 @@ def _insertions(build):
         for effect in build.effects
         if effect.kind is EffectKind.INSERT and effect.after is not None
     ]
+
+
+def _compile_type_slot(compiler, content, *, boundary, typing=None):
+    action = TypeSlot("copy", typing or Typing(), from_boundary=boundary)
+
+    class TypedSlot(Slide, BuildAnimatedView[bool]):
+        def timeline(self):
+            return SlideTimeline.advance_through(State(show=False), State(show=True))
+
+        def build_state(self, context):
+            return context.state["show"]
+
+        def body(self, context):
+            return BuildSlot("copy", content).hidden(when=not context.state["show"])
+
+        def animate_build(self, change, context):
+            if change.after:
+                return LocalAnimation((LocalStep((action,)),))
+            return None
+
+    return compiler.compile_slide(TypedSlot())
+
+
+@pytest.mark.parametrize("name", ["", 123])
+def test_boundary_names_must_be_nonempty_strings(name):
+    with pytest.raises(ValueError, match="boundary must have a nonempty name"):
+        TextBoundary(name)
+    with pytest.raises(ValueError, match="boundary must have a nonempty name"):
+        TypeSlot("copy", from_boundary=name)
+
+
+@pytest.mark.parametrize("same_line", [True, False])
+def test_boundary_names_must_be_unique_within_a_text_block(same_line):
+    marker = TextBoundary("start")
+    lines = (
+        (TextLine(marker, "a", marker, "b"),)
+        if same_line
+        else (
+            TextLine(marker, "a"),
+            TextLine(marker, "b"),
+        )
+    )
+    with pytest.raises(ValueError, match="boundary names must be unique"):
+        Text(*lines)
+
+
+def test_type_slot_rejects_an_unknown_boundary(compiler):
+    content = Text(TextLine("$ ", TextBoundary("input"), "ls"))
+    with pytest.raises(ValueError, match="'copy' has no text boundary 'missing'"):
+        _compile_type_slot(compiler, content, boundary="missing")
+
+
+@pytest.mark.parametrize("content", [Rectangle(), HStack(Text("a"), Text("b"))])
+def test_type_slot_requires_one_destination_text_block(compiler, content):
+    with pytest.raises(
+        ValueError, match="'copy' must contain one destination text block"
+    ):
+        _compile_type_slot(compiler, content, boundary=None)
+
+
+def test_type_slot_rejects_a_boundary_inside_a_styled_grapheme(compiler):
+    content = Text(
+        TextLine(
+            TextSpan("e", foreground_style=Color("#005588")),
+            TextBoundary("input"),
+            "\u0301x",
+        )
+    )
+    with pytest.raises(ValueError, match="'input' splits a grapheme"):
+        _compile_type_slot(compiler, content, boundary="input")
+
+
+def test_type_slot_batches_styled_graphemes_after_a_boundary(compiler):
+    content = Text(
+        TextLine(
+            TextSpan("$ ", foreground_style=Color("#333333")),
+            TextBoundary("input"),
+            TextSpan("e", foreground_style=Color("#005588")),
+            TextSpan("\u0301xyz", foreground_style=Color("#25733D")),
+            "!",
+        ),
+        flow="verbatim",
+    )
+    slide = _compile_type_slot(
+        compiler, content, boundary="input", typing=Typing(0.2, characters_per_step=2)
+    )
+    insertions = _insertions(slide.animation.builds[0])
+    assert [delay for delay, _ in insertions] == pytest.approx([0, 0.2, 0.4, 0.6])
+    (_, leading), (_, first), (_, second), (_, final) = insertions
+    assert isinstance(leading, DrawableText)
+    assert leading.text == "$ "
+    assert leading.color == "#333333"
+    for node, suffix in ((first, "\u0301x"), (second, "\u0301xyz")):
+        assert isinstance(node, DrawableRichText)
+        assert [(run.text, run.color) for run in node.metrics.lines[0].runs] == [
+            ("$ ", "#333333"),
+            ("e", "#005588"),
+            (suffix, "#25733D"),
+        ]
+    assert final is next(
+        node
+        for node in slide.states[-1].drawable.walk()
+        if isinstance(node, DrawableRichText)
+    )
+
+
+def test_type_slot_maps_a_multiline_boundary_through_wrapping(compiler):
+    content = (
+        Text(TextLine("alpha elephant"), TextLine("go ", TextBoundary("input"), "now"))
+        .font(replace(compiler.environment[TextStyle], size=pt(20)))
+        .frame(width=pt(85))
+    )
+    slide = _compile_type_slot(compiler, content, boundary="input")
+    assert [
+        node.metrics.lines for _, node in _insertions(slide.animation.builds[0])
+    ] == [
+        ("alpha", "elephant", "go "),
+        ("alpha", "elephant", "go n"),
+        ("alpha", "elephant", "go no"),
+        ("alpha", "elephant", "go now"),
+    ]
+
+
+def test_type_slot_maps_a_multiline_boundary_through_tab_expansion(compiler):
+    content = Text(
+        TextLine("first"), TextLine("\t", TextBoundary("input"), "xy"), flow="verbatim"
+    )
+    slide = _compile_type_slot(compiler, content, boundary="input")
+    assert [
+        node.metrics.lines for _, node in _insertions(slide.animation.builds[0])
+    ] == [
+        ("first", "    "),
+        ("first", "    x"),
+        ("first", "    xy"),
+    ]
+
+
+@pytest.mark.parametrize(("before", "after", "delay"), [("", "xy", 0.2), ("xy", "", 0)])
+def test_type_slot_reaches_destination_with_at_most_one_batch(
+    compiler, before, after, delay
+):
+    content = Text(TextLine(before, TextBoundary("input"), after))
+    slide = _compile_type_slot(
+        compiler, content, boundary="input", typing=Typing(0.2, characters_per_step=3)
+    )
+    ((insertion_time, final),) = _insertions(slide.animation.builds[0])
+    assert insertion_time == pytest.approx(delay)
+    assert isinstance(final, DrawableText)
+    assert final.text == "xy"
+    assert final is next(
+        node
+        for node in slide.states[-1].drawable.walk()
+        if isinstance(node, DrawableText)
+    )
+
+
+@pytest.mark.parametrize("background", [None, Color("#EEEEEE")])
+def test_type_slot_keeps_a_preceding_empty_row(compiler, background):
+    content = Text(
+        TextLine("first"),
+        TextLine(background_style=background),
+        TextLine(TextBoundary("input"), "xy"),
+    )
+    slide = _compile_type_slot(compiler, content, boundary="input")
+    delay, leading = _insertions(slide.animation.builds[0])[0]
+    assert delay == 0
+    if background is None:
+        assert isinstance(leading, DrawableText)
+        assert leading.metrics.lines == ("first", "")
+        return
+    assert isinstance(leading, DrawableRichText)
+    assert [
+        "".join(run.text for run in line.runs) for line in leading.metrics.lines
+    ] == [
+        "first",
+        "",
+    ]
+    assert leading.metrics.lines[1].background == "#EEEEEE"
 
 
 def test_wrapped_text_typing_uses_final_line_breaks(compiler, tmp_path):

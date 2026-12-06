@@ -7,6 +7,7 @@ from dataclasses import replace
 
 from ..measurement import MeasuredTextRun, TextMeasurer
 from ..units import pt
+from .drawable import TextSource
 from .rich_text import DrawableRichText, measured_text_drawable
 from .text import DrawableText
 
@@ -15,16 +16,22 @@ class TextReveal:
     def __init__(
         self,
         node: DrawableText | DrawableRichText,
-        offsets: tuple[tuple[int, ...], ...],
+        source: TextSource,
     ) -> None:
         self.node = node
-        self.offsets = offsets
+        self.source = source
 
     def prefix(
         self, end: int, identity: str, measurer: TextMeasurer
     ) -> DrawableText | DrawableRichText | None:
-        counts = [bisect_right(row, end) for row in self.offsets]
-        while counts and not counts[-1]:
+        if end == 0:
+            return None
+        counts = [bisect_right(row, end) for row in self.source.offsets]
+        empty_rows_end = max(
+            (row + 1 for row, offset in self.source.empty_row_offsets if offset <= end),
+            default=0,
+        )
+        while len(counts) > empty_rows_end and not counts[-1]:
             counts.pop()
         if not counts:
             return None
