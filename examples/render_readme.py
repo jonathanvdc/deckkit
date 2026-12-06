@@ -13,15 +13,31 @@ from PIL import Image, ImageSequence
 from deckkit.backends import gif, png
 from deckkit.views import Slide
 
-from .showcase import CodeAndTerminal, Cover, Quickstart, Themes, showcase_deck
+from .showcase import (
+    Build,
+    CodeAndTerminal,
+    Cover,
+    Export,
+    Layout,
+    Quickstart,
+    References,
+    Themes,
+    TimingsAndPipeline,
+    showcase_deck,
+)
 
 _OUTPUT = Path(__file__).resolve().parents[1] / "docs" / "assets"
 _STILLS = (
-    (Cover, "showcase.png", 1200),
-    (Quickstart, "metrics.png", 1000),
-    (Themes, "theme-comparison.png", 1000),
+    (Cover, "showcase.png", 1200, None),
+    (Quickstart, "metrics.png", 1000, None),
+    (Layout, "layout-reflow.png", 960, (46, 143, 914, 507)),
+    (TimingsAndPipeline, "chart-and-diagram.png", 960, (46, 143, 914, 430)),
+    (Themes, "theme-comparison.png", 960, (46, 143, 914, 513)),
+    (References, "citations-and-figures.png", 960, (46, 142, 914, 497)),
+    (Export, "export-formats.png", 960, (46, 127, 914, 390)),
 )
 _GIF = "code-and-terminal.gif"
+_BUILD = "chart-build.gif"
 
 
 def _render(directory: Path) -> list[str]:
@@ -34,14 +50,31 @@ def _render(directory: Path) -> list[str]:
         ]
         return number
 
-    for slide_type, name, width in _STILLS:
+    for slide_type, name, width, crop in _STILLS:
+        path = directory / name
         png.write_png(
             compiled,
-            directory / name,
+            path,
             slide=slide_number(slide_type),
             width=width,
             rasterizer="resvg",
         )
+        if crop is not None:
+            with Image.open(path) as image:
+                panel = image.crop(crop)
+            panel.save(path)
+
+    gif.write_gif(
+        compiled,
+        directory / _BUILD,
+        slide=slide_number(Build),
+        width=960,
+        click_hold=0.95,
+        end_hold=2.0,
+        crop=(46, 145, 914, 464),
+        rasterizer="resvg",
+    )
+
     gif.write_gif(
         compiled,
         directory / _GIF,
@@ -52,7 +85,7 @@ def _render(directory: Path) -> list[str]:
         crop=(46, 147, 914, 429),
         rasterizer="resvg",
     )
-    return [name for _, name, _ in _STILLS] + [_GIF]
+    return [name for _, name, _, _ in _STILLS] + [_BUILD, _GIF]
 
 
 def _matches(rendered: Path, checked_in: Path) -> bool:
@@ -83,7 +116,10 @@ def main() -> int:
         "--check", action="store_true", help="check images without replacing them"
     )
     parser.add_argument(
-        "--output-dir", type=Path, default=_OUTPUT, help="directory for the four images"
+        "--output-dir",
+        type=Path,
+        default=_OUTPUT,
+        help="directory for the README images",
     )
     options = parser.parse_args()
 
@@ -106,7 +142,7 @@ def main() -> int:
                     "Regenerate with python -m examples.render_readme", file=sys.stderr
                 )
                 return 1
-            print("All four README assets are up to date.")
+            print("All README assets are up to date.")
         else:
             options.output_dir.mkdir(parents=True, exist_ok=True)
             for name in names:

@@ -36,10 +36,10 @@ own decks, see [Themes and fonts](../docs/themes-and-fonts.md#make-fonts-availab
 
 ## Regenerate the README images
 
-The cover, quickstart, theme comparison, and code-and-terminal GIF all
-come from the showcase. After changing one of those slides, run these
-commands from the checkout in a Python 3.12 environment to regenerate the
-four files in `docs/assets`.
+The README cover, quickstart, and feature visuals come from the showcase.
+After changing one of the slides pictured there, run these commands
+from the checkout in a Python 3.12 environment to regenerate the images
+in `docs/assets`.
 
 ```sh
 python -m pip install -e . -r examples/requirements-readme.txt
@@ -47,7 +47,7 @@ python -m examples.render_readme
 ```
 
 The generator uses DeckKit's PNG and GIF exporters with the pinned resvg
-rasterizer. The GIF includes code motion, typed commands, and the pause
-before output. CI runs
+rasterizer. The animations include the timed chart reveal, code edits,
+and terminal replay. CI runs
 `python -m examples.render_readme --check` to compare the rendered pixels
 and GIF timing against the checked-in files without replacing them.

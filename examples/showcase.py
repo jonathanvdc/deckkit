@@ -6,8 +6,15 @@ from dataclasses import dataclass
 from textwrap import dedent
 
 from deckkit import Deck
-from deckkit.animation import SlideTimeline, Transition, Typing
-from deckkit.annotations import Anchor, Annotated, Label
+from deckkit.animation import (
+    AfterPrevious,
+    SlideTimeline,
+    TimelineStep,
+    Transition,
+    Typing,
+    WithPrevious,
+)
+from deckkit.annotations import Anchor, Annotated, Connector
 from deckkit.canvas import CanvasContext, CanvasScene, CanvasSize, Line, Stroke
 from deckkit.charts import (
     Axis,
@@ -186,18 +193,22 @@ _FOLIO_TYPE = DesignToken(
 )
 
 
-def timing_chart() -> Chart:
+def timing_chart(rows: tuple[tuple[str, int], ...] = _PASSES) -> Chart:
     """The same baseline series powers every benchmark preview."""
     return Chart(
         BarMark(
-            _PASSES,
+            rows,
             x=value("Compiler pass", lambda row: row[0]),
             y=value("Milliseconds", lambda row: row[1]),
             fill=lambda row: AccentColor if row[0] == "Lower" else _BAR_NEUTRAL,
             key=lambda row: row[0],
             label=lambda row: f"{row[1]} ms",
         ),
-        x_scale=BandScaleSpec(padding_inner=0.37, padding_outer=0.08),
+        x_scale=BandScaleSpec(
+            domain=tuple(name for name, _ in _PASSES),
+            padding_inner=0.37,
+            padding_outer=0.08,
+        ),
         y_scale=LinearScaleSpec(domain=(0, 153)),
         x_axis=Axis(grid=False),
         y_axis=None,
@@ -541,61 +552,65 @@ _LAYOUT_CODE = Walkthrough(
     "Let the stack place the chart",
     "Keep the width fixed and let the metric label take the height it needs",
     """
-    metric = Metric(Text("−26%"), Text(label))
-    metric = metric.frame(
-        width=pt(320), alignment=RelativePoint.top_left
-    )
-    chart = timing_chart().key("chart").frame(
-        width=pt(320), height=pt(120)
-    )
-    body = VStack(metric, chart, spacing=pt(24))
+    def card(label, key):
+        metric = Metric(Text("−26%"), Text(label))
+        chart = timing_chart().key(key).frame(
+            width=pt(362), height=pt(112)
+        )
+        return VStack(metric.frame(width=pt(362)), chart,
+                      spacing=pt(24))
 
-    marker = Rectangle(fill=AccentColor)
-    marker = marker.frame(width=pt(12), height=pt(2))
-    view = Annotated(body, Label(
-        Anchor("chart", RelativePoint.top_right), marker
+    a = card("Compile time", "short-chart")
+    b = card("Compile time across all modules "
+             "in the sample", "wrapped-chart")
+    view = Annotated(HStack(a, b, spacing=pt(84)), Connector(
+        Anchor("short-chart", RelativePoint.top_right),
+        Anchor("wrapped-chart", RelativePoint.top_left),
+        style=AccentColor,
     ))
     """,
-    ("body = VStack", 'Anchor("chart"'),
+    ("return VStack", "Anchor("),
     (
         (
             "Change the label",
             "Try a short label and then a longer one. The stack moves the chart as needed.",
         ),
         (
-            "Attach a marker",
-            "The anchor follows the keyed chart when its position changes.",
+            "Connect the chart edges",
+            "The arrow follows the keyed charts. Its slope makes the change in height visible.",
         ),
     ),
 )
 
 _BUILD_CODE = Walkthrough(
-    "Reveal a chart on click",
-    "The chart keeps its place in the layout before it appears",
+    "Give one click a timed sequence",
+    "Add each bar against a fixed scale, then reveal the takeaway",
     """
-    class Reveal(Slide):
-        def timeline(self):
-            return SlideTimeline.steps(2)
+    stagger = WithPrevious(0.17)
+    timeline = SlideTimeline(State(shown=0), (
+        TimelineStep(State(shown=1)),
+        *(TimelineStep(State(shown=n), trigger=stagger)
+          for n in (2, 3, 4)),
+        TimelineStep(State(shown=5), trigger=AfterPrevious(0.14)),
+    ))
 
-        def body(self, context):
-            chart = (
-                timing_chart().key("breakdown")
-                .hidden(when=context.state["step"] == 0)
-                .transition(Transition.fade(0.35))
-                .frame(width=pt(320), height=pt(120))
-            )
-            metric = Metric(Text("−26%"), Text("Time"))
-            return VStack(metric, chart, spacing=pt(24))
+    shown = context.state["shown"]
+    chart = timing_chart(rows[:shown]).transition(
+        Transition.fade(0.34)
+    )
+    note = Text("72 ms saved by skipping Lower")
+    note = note.transition(Transition.fade(0.25))
+    takeaway = note if shown == 5 else None
     """,
-    ("return SlideTimeline", ".hidden(", ".transition("),
+    ("TimelineStep(", "trigger=", "chart = timing_chart", "takeaway ="),
     (
         (
-            "Declare two states",
-            "The slide opens at step 0. The first click advances it to step 1.",
+            "Stagger the bars",
+            "The first bar starts on click. Each WithPrevious step adds one more bar 170 ms later, while the earlier bars can still be fading in.",
         ),
         (
-            "Preserve the layout",
-            "The key identifies the chart in both states. Hidden content keeps its measured space.",
+            "Keep the chart steady",
+            "The chart keeps all four categories in its scale from the start. AfterPrevious waits for the last bar before showing the saving.",
         ),
     ),
 )
@@ -761,26 +776,27 @@ _REFERENCES_CODE = Walkthrough(
 )
 
 _EXPORT_CODE = Walkthrough(
-    "Choose a file and a build state",
-    "Export PowerPoint and preview individual SVG states",
+    "Export the same build in four formats",
+    "Choose a single state for a still or replay the whole slide",
     """
-    deck = Deck([Reveal()], theme=ClarityTheme())
+    deck = Deck([Build()], theme=ClarityTheme())
     deck.write_pptx("benchmark.pptx")
     deck.write_svg(
-        "benchmark.svg", slide=1, step=1,
+        "benchmark.svg", slide=1, step=5,
         embed_fonts=True,
     )
-    deck.write_svgs("preview", all_states=True)
+    deck.write_png("benchmark.png", slide=1, step=5)
+    deck.write_gif("benchmark.gif", slide=1, click_hold=1)
     """,
-    ("deck.write_pptx", "deck.write_svg(", "deck.write_svgs"),
+    ("deck.write_pptx", "deck.write_svg(", "deck.write_png", "deck.write_gif"),
     (
         (
-            "Play the build",
-            "The PowerPoint file contains both states and the click timing.",
+            "Hand off an editable deck",
+            "PowerPoint keeps the slide artwork and the presenter click.",
         ),
         (
-            "Preview the result",
-            "Step 1 shows the revealed chart. The directory contains both states.",
+            "Choose what to preview",
+            "Step 5 gives SVG and PNG the finished chart. The GIF plays the staggered reveal with a pause at the click.",
         ),
     ),
 )
@@ -813,15 +829,10 @@ class Layout(Slide):
                 ),
                 _folio(),
             ),
-            Label(
+            Connector(
                 Anchor("short-chart", RelativePoint.top_right, offset_x=pt(7)),
-                Rectangle(fill=AccentColor).frame(width=pt(21), height=pt(1.5)),
-                alignment=RelativePoint.left,
-            ),
-            Label(
                 Anchor("wrapped-chart", RelativePoint.top_left, offset_x=pt(-7)),
-                Rectangle(fill=AccentColor).frame(width=pt(21), height=pt(1.5)),
-                alignment=RelativePoint.right,
+                stroke=Stroke(AccentColor, pt(1.5)),
             ),
         )
 
@@ -843,14 +854,6 @@ def _cached_route(_context: CanvasContext, size: CanvasSize) -> CanvasScene:
 
 class TimingsAndPipeline(Slide):
     def body(self, context: Context) -> View:
-        timings = Table(
-            _PASSES,
-            columns=(
-                TableColumn("Pass", lambda row: row[0], width=pt(190)),
-                TableColumn("Baseline (ms)", lambda row: row[1], width=pt(140)),
-            ),
-            pptx="native",
-        ).style(alternate_row=RowStyle(background=_TINT))
         accent = context.environment[AccentColor]
         pipeline = Pipeline(
             *(
@@ -867,11 +870,26 @@ class TimingsAndPipeline(Slide):
         return _stage(
             _heading(
                 "The cache skips one compiler pass",
-                "The table gives exact timings and the diagram shows the route",
+                "The chart measures the cost and the diagram shows the route",
             ),
-            _panel_label("Baseline timings", 54),
+            _panel_label("Baseline time by pass", 54),
             _at(_box(330, 240, _WHITE, border=_RULE), 54, 181),
-            _at(timings, 54, 181),
+            _at(
+                timing_chart()
+                .with_tokens(
+                    {
+                        ChartTickTextStyle: ChartTickTextStyle.alias(
+                            _BENCHMARK_CHART_TYPE
+                        ),
+                        ChartDataLabelTextStyle: ChartDataLabelTextStyle.alias(
+                            _BENCHMARK_CHART_TYPE
+                        ),
+                    }
+                )
+                .frame(width=pt(294), height=pt(184)),
+                72,
+                207,
+            ),
             _panel_label("Compiler pipeline", 430),
             _at(_box(476, 240, _WHITE, border=_RULE), 430, 181),
             _at(pipeline.frame(height=pt(46)), 441, 234),
@@ -889,40 +907,102 @@ class TimingsAndPipeline(Slide):
         )
 
 
+class TimingsTable(Slide):
+    def body(self, context: Context) -> View:
+        timings = Table(
+            _PASSES,
+            columns=(
+                TableColumn("Pass", lambda row: row[0], width=pt(190)),
+                TableColumn("Baseline (ms)", lambda row: row[1], width=pt(140)),
+            ),
+            pptx="native",
+        ).style(alternate_row=RowStyle(background=_TINT))
+        return _stage(
+            _heading(
+                "Look up the exact pass timings",
+                "Export the source rows as an editable PowerPoint table",
+            ),
+            _panel_label("Baseline timings", 54),
+            _at(_box(330, 240, _WHITE, border=_RULE), 54, 181),
+            _at(timings, 54, 181),
+            _at(
+                Metric(
+                    Text(f"{_BASELINE_MS - _IMPROVED_MS} ms"),
+                    Text("Time spent in Lower"),
+                ),
+                469,
+                216,
+            ),
+            _at(
+                Text(
+                    "The cached route removes that pass\nfrom the compile time."
+                ).foreground_style(MutedColor),
+                469,
+                345,
+            ),
+            _folio(),
+        )
+
+
 class Build(Slide):
     def timeline(self) -> SlideTimeline:
-        return SlideTimeline.steps(2)
+        return SlideTimeline(
+            State(shown=0),
+            (
+                TimelineStep(State(shown=1)),
+                *(
+                    TimelineStep(State(shown=count), trigger=WithPrevious(0.17))
+                    for count in range(2, len(_PASSES) + 1)
+                ),
+                TimelineStep(State(shown=5), trigger=AfterPrevious(0.14)),
+            ),
+        )
 
     def body(self, context: Context) -> View:
-        revealed = context.state["step"] == 1
+        shown = context.state["shown"]
         display = context.environment[_DISPLAY_FACE]
         body_font = context.environment[BaseFont]
-        # The hidden chart still claims its layout space. One click fades in
-        # the chart without shifting any of the existing slide elements.
         breakdown = (
-            timing_chart()
+            timing_chart(_PASSES[:shown])
             .key("timing-breakdown")
-            .hidden(when=not revealed)
-            .transition(Transition.fade(duration=0.35))
-            .frame(width=pt(498), height=pt(218))
+            .transition(Transition.fade(duration=0.34))
+            .frame(width=pt(500), height=pt(181))
         )
-        metric = Metric(Text(_METRIC), Text("Total compile time")).style(
+        metric = Metric(
+            Text(_METRIC), Text("Total compile time").foreground_style(_LIGHT)
+        ).style(
             value_font=Typography(display, pt(92), line_height=pt(100)),
             label_font=Typography(body_font, pt(22)),
+            value_color=_MINT,
             spacing=pt(9),
         )
+        takeaway = (
+            Text(f"{_BASELINE_MS - _IMPROVED_MS} ms saved by skipping Lower")
+            .font(_LABEL_TYPE)
+            .foreground_style(AccentColor)
+            .padding(pt(6))
+            .frame(width=pt(500), alignment=RelativePoint.left)
+            .background(Rectangle(fill=_TINT, corner_radius=pt(4)))
+            .transition(Transition.fade(0.25))
+            .key("cache-saving")
+        )
         return _stage(
-            _heading("Reveal the breakdown on click", "The main result stays in place"),
-            _at(_box(852, 300, _WHITE, border=_RULE), 54, 154),
-            _at(metric, 78, 209),
-            _at(Text(_TOTALS).foreground_style(MutedColor), 80, 360),
-            _at(_box(1, 252, _RULE), 366, 178),
+            _heading(
+                "See where the time went",
+                "One click reveals each compiler pass in sequence",
+            ),
+            _at(_box(284, 300, _COVER_GROUND), 54, 154),
+            _at(metric, 80, 198),
+            _at(_box(232, 1, _DARK_RULE), 80, 357),
+            _at(Text(_TOTALS).foreground_style(_LIGHT_MUTED), 80, 377),
+            _at(_box(548, 300, _WHITE, border=_RULE), 358, 154),
             _at(
                 Text("Baseline time by pass").font(Typography(display, pt(23))),
-                390,
-                181,
+                382,
+                174,
             ),
-            _at(breakdown, 390, 215),
+            _at(breakdown, 382, 210),
+            *((_at(takeaway, 382, 405),) if shown == 5 else ()),
             _folio(),
         )
 
@@ -1080,13 +1160,14 @@ class References(Slide):
                 180,
             ),
             _at(chart, 343, 187),
-            _at(_box(852, 1, _RULE), 54, 448),
+            _at(_box(852, 42, _TINT), 54, 447),
+            _at(_box(3, 42, Color("#00675B")), 54, 447),
             _at(
                 sources.bibliography()
                 .font(CaptionTextStyle)
-                .foreground_style(MutedColor),
-                54,
-                465,
+                .foreground_style(AccentColor),
+                70,
+                455,
             ),
             _folio(),
         )
@@ -1143,7 +1224,10 @@ class Export(Slide):
                 51,
             ),
             _at(_selection(display), 54, 144),
-            _at(_vector_preview(), 500, 144),
+            _at(_vector_preview(), 352, 144),
+            _at(_box(166, 96, _DARK_PANEL, border=_DARK_RULE), 670, 144),
+            _at(_box(166, 96, _DARK_PANEL, border=_DARK_RULE), 660, 153),
+            _at(_vector_preview(), 650, 162),
             _at(Text("PowerPoint").font(heading).foreground_style(_LIGHT), 54, 260),
             _at(
                 Text("Editable text and shapes,\nwith native build timing.")
@@ -1152,12 +1236,20 @@ class Export(Slide):
                 54,
                 312,
             ),
-            _at(Text("SVG").font(heading).foreground_style(_LIGHT), 500, 260),
+            _at(Text("SVG / PNG").font(heading).foreground_style(_LIGHT), 352, 260),
             _at(
-                Text("A vector preview of\nany slide state.")
+                Text("A still of any\nslide state.")
                 .font(copy)
                 .foreground_style(_LIGHT_MUTED),
-                500,
+                352,
+                312,
+            ),
+            _at(Text("GIF").font(heading).foreground_style(_LIGHT), 650, 260),
+            _at(
+                Text("A slide's builds\nplayed in a loop.")
+                .font(copy)
+                .foreground_style(_LIGHT_MUTED),
+                650,
                 312,
             ),
             _at(_box(852, 1, _DARK_RULE), 54, 402),
@@ -1187,10 +1279,11 @@ def showcase_deck() -> Deck:
             Quickstart(),
             _QUICKSTART_CODE,
             Composition(),
-            _CHART_CODE,
             TimingsAndPipeline(),
-            _TABLE_CODE,
+            _CHART_CODE,
             _PIPELINE_CODE,
+            TimingsTable(),
+            _TABLE_CODE,
             Layout(),
             _LAYOUT_CODE,
             Build(),

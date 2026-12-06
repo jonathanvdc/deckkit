@@ -65,149 +65,67 @@ directory with the bundled fonts embedded.
 
 ## Features
 
-These examples take the compile-time benchmark from reusable views and
-raw timings through a click-through slide and its exported files.
+Follow one compile-time benchmark as DeckKit lays it out, reveals the data
+on a click, and exports the result. The previews come from the showcase.
 
 ### Compose reusable layouts
 
-Put a layout in a Python function to reuse it with different content.
-Here, each `VStack` places a label above its timing, and an `HStack` puts
-the two timings side by side. Pass `comparison` as the content of a slide.
+These two cards use the same vertical stack. The longer label wraps onto a
+second line, pushing the chart down. The arrow follows the two chart edges
+as they move. [Authoring slides](https://github.com/jonathanvdc/deckkit/blob/main/docs/authoring.md)
 
-```python
-from deckkit.units import pt
-from deckkit.views import HStack, Text, VStack
-
-
-def timing(label, milliseconds):
-    return VStack(Text(label), Text(f"{milliseconds} ms"), spacing=pt(4))
-
-
-comparison = HStack(timing("Before", 282), timing("After", 210), spacing=pt(40))
-```
-
-[Authoring slides](https://github.com/jonathanvdc/deckkit/blob/main/docs/authoring.md)
-walks through slide templates, stacks, grids, and tables.
+![Two benchmark cards use the same stack. An arrow runs from the chart under the short label down to the chart under the wrapped label.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/layout-reflow.png)
 
 ### Turn data into charts and diagrams
 
-Each row below supplies a compiler pass and its duration. `BarMark` uses
-the pass name to place the bar, the duration to set its height, and the
-formatted duration to label it.
+The bars show the baseline time for each compiler pass. The dashed route
+in the pipeline shows where a cache hit skips Lower, the teal bar worth
+72 ms. [Charts and diagrams](https://github.com/jonathanvdc/deckkit/blob/main/docs/charts-and-diagrams.md)
 
-```python
-from deckkit.charts import BarMark, Chart, value
-from deckkit.units import pt
-
-passes = [("Parse", 38), ("Lower", 72), ("Optimize", 118), ("Emit", 54)]
-chart = Chart(
-    BarMark(
-        passes,
-        x=value("Pass", lambda row: row[0]),
-        y=value("Milliseconds", lambda row: row[1]),
-        label=lambda row: f"{row[1]} ms",
-    ),
-    y_axis=None,
-).frame(width=pt(600), height=pt(260))
-```
-
-[Charts and diagrams](https://github.com/jonathanvdc/deckkit/blob/main/docs/charts-and-diagrams.md)
-shows how to combine marks, style axes, and draw custom diagrams with `Canvas`.
+![A four-bar timing chart highlights Lower at 72 ms. Beside it, a dashed line connects Parse to Optimize while bypassing Lower.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/chart-and-diagram.png)
 
 ### Reveal and animate content on a slide
 
-This slide uses `chart` from the previous example. `SlideTimeline.steps(2)`
-gives it an opening state and one click. The hidden chart reserves its
-space, then fades in while the summary above it stays put.
+One click brings in the timing bars in sequence, then highlights the 72 ms
+saved by skipping Lower. The −26% metric and chart scale stay fixed
+throughout the build.
+[Builds and export](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md#add-a-build-to-a-slide)
 
-```python
-from deckkit.animation import SlideTimeline, Transition
-from deckkit.units import pt
-from deckkit.views import Slide, Text, VStack
-
-
-class Breakdown(Slide):
-    def timeline(self):
-        return SlideTimeline.steps(2)
-
-    def body(self, context):
-        breakdown = chart.hidden(when=context.state["step"] == 0)
-        return VStack(
-            Text("Compile time fell by 26%."),
-            breakdown.transition(Transition.fade()),
-            spacing=pt(24),
-        ).padding(pt(48))
-```
-
-For a walkthrough with still images of both states, see
-[Builds and export](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md#add-a-build-to-a-slide).
+![The −26% metric stays in place as the Parse, Lower, Optimize, and Emit bars fade in, followed by a callout showing 72 ms saved.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/chart-build.gif)
 
 ### Walk through code and terminal output
 
-Use `Code` for syntax-highlighted listings, `Diff` to compare snippets, and
-`CodeEvolution` to step through edits. Below, the listing inserts an
-`if passes:` guard, slides `save(passes)` under it, and moves the focus
-highlight from line to line. Beside it, `Terminal.replay()` types each
-command and pauses before showing its output. Follow the examples in
-[Presenting code](https://github.com/jonathanvdc/deckkit/blob/main/docs/presenting-code.md).
+The listing inserts an `if passes:` guard, indents `save(passes)`, and moves
+the focus highlight to the next line. Beside it, the terminal types each
+command and pauses before showing the output.
+[Presenting code](https://github.com/jonathanvdc/deckkit/blob/main/docs/presenting-code.md)
 
 ![Side-by-side animation of a Python listing adding a guard and moving its focus highlight, and a terminal typing two commands before showing their output.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/code-and-terminal.gif)
 
 ### Style the same content for different decks
 
-Set typography, color, and spacing through a theme and override them for
-one view when needed. The showcase applies Clarity on the left and
-Editorial on the right to two instances of the same benchmark component.
-[Themes and fonts](https://github.com/jonathanvdc/deckkit/blob/main/docs/themes-and-fonts.md)
-covers theme tokens, component styling, and font embedding.
+Clarity on the left and Editorial on the right use the same benchmark
+component. The theme changes the type, colors, and spacing while the values
+stay the same. [Themes and fonts](https://github.com/jonathanvdc/deckkit/blob/main/docs/themes-and-fonts.md)
 
 ![The same chart and metric use teal accents under Clarity and copper accents under the Editorial theme.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/theme-comparison.png)
 
 ### Keep numbers and references in sync
 
-A `Citations` catalog assigns numbers in citation order. Here, `cite()`
-places `[1]` beside the claim, and `bibliography()` supplies the matching
-reference for the slide footer.
-
-```python
-from deckkit.citations import Citations, Reference
-from deckkit.units import pt
-from deckkit.views import HStack, Text
-
-benchmark = Reference("Illustrative compiler timings", authors=("DeckKit showcase",))
-sources = Citations({"benchmark": benchmark})
-claim = HStack(
-    Text("Compile time fell from 282 ms to 210 ms."),
-    sources.cite("benchmark"),
-    alignment="first_baseline",
-    spacing=pt(4),
-)
-footer = sources.bibliography()
-```
-
+The claim's `[1]` marker matches the full source in the footer. The text
+also points to Figure 1, whose caption uses the same number. DeckKit keeps
+these references in sync as you rearrange slides.
 [Number and reference content](https://github.com/jonathanvdc/deckkit/blob/main/docs/variables.md)
-shows how to place the footer and keep figures, slides, and sections numbered
-as you rearrange the deck.
+
+![The benchmark claim has a numbered citation that matches the footer, and the sentence pointing to Figure 1 matches the chart caption.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/citations-and-figures.png)
 
 ### Export for editing or preview
 
-The same `Breakdown` slide can become an editable PowerPoint, a still of the
-revealed chart, or a looping GIF. For the raster previews, install
-`rsvg-convert` and use the editable setup under
-[Run the showcase](#run-the-showcase).
-
-```python
-from deckkit import Deck
-from deckkit.themes import ClarityTheme
-
-deck = Deck([Breakdown()], theme=ClarityTheme())
-deck.write_pptx("benchmark.pptx")
-deck.write_png("benchmark-revealed.png", step=1, width=1200)
-deck.write_gif("benchmark.gif", width=960, click_hold=1)
-```
-
+Edit the metric and chart as PowerPoint objects, export a single build
+state as SVG or PNG, or replay the slide's builds in a looping GIF.
 [Builds and export](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md)
-covers SVG previews, editable tables, and raster export options.
+
+![Three export treatments show selection handles for an editable PowerPoint object, a still chart for SVG or PNG, and stacked frames for looping GIF playback.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/export-formats.png)
 
 ## Run the showcase
 

@@ -8,3 +8,6 @@ include docs/assets/metrics-opening.png docs/assets/metrics-revealed.png
 include docs/assets/metrics-citation.png
 include docs/assets/figure-reference.png docs/assets/figure-caption.png
 include docs/assets/code-and-terminal.gif docs/assets/theme-comparison.png
+include docs/assets/layout-reflow.png docs/assets/chart-and-diagram.png
+include docs/assets/chart-build.gif docs/assets/citations-and-figures.png
+include docs/assets/export-formats.png
