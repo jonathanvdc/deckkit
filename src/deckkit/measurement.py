@@ -286,6 +286,20 @@ class PillowMeasurer:
         )
 
 
+@dataclass(frozen=True)
+class _TextPiece:
+    text: str
+    source: StyledTextSpan
+    font: ResolvedFont
+    requested_font: Font
+    metrics: MeasuredText
+    offsets: tuple[int, ...]
+
+    @property
+    def width(self) -> Length:
+        return self.metrics.width
+
+
 def layout_styled_text(
     measurer: TextMeasurer,
     resolver: FontResolver,
@@ -297,30 +311,17 @@ def layout_styled_text(
 ) -> MeasuredRichText:
     """Shape and wrap styled logical lines into positioned visual runs."""
 
-    @dataclass(frozen=True)
-    class Piece:
-        text: str
-        source: StyledTextSpan
-        font: ResolvedFont
-        requested_font: Font
-        metrics: MeasuredText
-        offsets: tuple[int, ...]
-
-        @property
-        def width(self) -> Length:
-            return self.metrics.width
-
     def measure_pieces(
         text: str,
         source: StyledTextSpan,
         offsets: tuple[int, ...] = (),
-    ) -> Iterator[Piece]:
+    ) -> Iterator[_TextPiece]:
         start = 0
         for value, request, font in _font_runs(text, source, resolver, font_sample):
             metrics = measurer.measure(
                 value, font, source.size, width, source.line_spacing, "verbatim"
             )
-            yield Piece(
+            yield _TextPiece(
                 value,
                 source,
                 font,
@@ -332,10 +333,10 @@ def layout_styled_text(
 
     def words(
         line: StyledTextLine, offset: int
-    ) -> list[tuple[Piece | None, list[Piece]]]:
-        result: list[tuple[Piece | None, list[Piece]]] = []
-        pending_space: Piece | None = None
-        current: list[Piece] = []
+    ) -> list[tuple[_TextPiece | None, list[_TextPiece]]]:
+        result: list[tuple[_TextPiece | None, list[_TextPiece]]] = []
+        pending_space: _TextPiece | None = None
+        current: list[_TextPiece] = []
         for span in line.spans:
             for match in finditer(r"\s+|\S+", span.text):
                 value = match.group()
@@ -363,8 +364,8 @@ def layout_styled_text(
             result.append((pending_space, current))
         return result
 
-    def preserved(line: StyledTextLine, offset: int) -> list[Piece]:
-        result: list[Piece] = []
+    def preserved(line: StyledTextLine, offset: int) -> list[_TextPiece]:
+        result: list[_TextPiece] = []
         column = 0
         for span in line.spans:
             value = ""
@@ -389,7 +390,7 @@ def layout_styled_text(
     empty_row_offsets: list[tuple[int, int]] = []
 
     def add_visual_line(
-        pieces: list[Piece],
+        pieces: list[_TextPiece],
         background: str | None,
         fallback: StyledTextSpan,
         line_start: int,
@@ -456,7 +457,7 @@ def layout_styled_text(
                 line_start,
             )
             continue
-        current: list[Piece] = []
+        current: list[_TextPiece] = []
         current_width = pt(0)
         for separator, word in words(logical, line_start):
             separator_width = (
