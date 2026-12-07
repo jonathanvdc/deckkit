@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import os
 import sys
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from os import PathLike
@@ -264,6 +266,42 @@ def _font_key(request: Font) -> tuple[str, int, bool]:
     return request.family, request.numeric_weight, request.italic
 
 
+_FILE_FONT_PATHS: ContextVar[dict[str, str] | None] = ContextVar(
+    "_FILE_FONT_PATHS", default=None
+)
+
+
+@contextmanager
+def _cache_file_font_paths() -> Iterator[None]:
+    # Resolve symlinks again on the next compilation, even when a resolver
+    # instance is shared by several compilations.
+    token = _FILE_FONT_PATHS.set({})
+    try:
+        yield
+    finally:
+        _FILE_FONT_PATHS.reset(token)
+
+
+def _file_font_path(path: str) -> str:
+    paths = _FILE_FONT_PATHS.get()
+    if paths is None:
+        return str(Path(path).expanduser().resolve())
+    path = os.fspath(path)
+    if "~" in path:
+        path = str(Path(path).expanduser())
+    # Include the current working directory in the key for relative paths.
+    # Keep any '..' components until after symlinks have been resolved.
+    absolute = (
+        path
+        if os.name != "nt" and os.path.isabs(path)
+        else os.path.join(os.getcwd(), path)
+    )
+    resolved = paths.get(absolute)
+    if resolved is None:
+        resolved = paths[absolute] = str(Path(absolute).resolve())
+    return resolved
+
+
 class FileFontResolver:
     """Resolve named requests using pinned files, without searching system fonts.
 
@@ -292,9 +330,7 @@ class FileFontResolver:
                 f"No file mapping for {source!r}; add it to FileFontResolver"
             ) from None
         try:
-            face = _face(
-                str(Path(location.path).expanduser().resolve()), location.index
-            )
+            face = _face(_file_font_path(location.path), location.index)
         except (OSError, ValueError) as error:
             raise FontNotFoundError(
                 f"Cannot load {location.path!r}, face {location.index}"

@@ -47,6 +47,40 @@ def test_missing_font_does_not_substitute(tmp_path):
         )
 
 
+def test_compile_reuses_font_paths_and_resolves_symlinks_again(
+    make_font, tmp_path, monkeypatch
+):
+    first = make_font("First Face")
+    second = make_font("Second Face")
+    link = tmp_path / "face.ttf"
+    link.symlink_to(first)
+    monkeypatch.chdir(tmp_path)
+    request = Font("Pinned")
+    compiler = Compiler(
+        ClarityTheme(font=request),
+        font_resolver=FileFontResolver({request: link.name}),
+    )
+    resolve = Path.resolve
+    resolutions = []
+
+    def count_resolution(path, *args, **kwargs):
+        if path == link:
+            resolutions.append(path)
+        return resolve(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "resolve", count_resolution)
+    view = Text("A A A")
+    before = compiler.compile_view(view)
+    assert before.drawable.children[0].font.family == "First Face"
+    assert resolutions == [link]
+
+    link.unlink()
+    link.symlink_to(second)
+    after = compiler.compile_view(view)
+    assert after.drawable.children[0].font.family == "Second Face"
+    assert resolutions == [link, link]
+
+
 @pytest.mark.parametrize("flow", ["wrapped", "verbatim"])
 def test_measurement_warns_when_shaping_a_missing_glyph(make_font, flow):
     request = Font("Coverage Fixture")

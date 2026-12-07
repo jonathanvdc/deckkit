@@ -40,7 +40,7 @@ from .drawables import (
 )
 from .drawables._text_reveal import TextReveal
 from .expanded_views import ExpandedComponent, ExpandedView
-from .fonts import FontResolver
+from .fonts import FontResolver, _cache_file_font_paths
 from .geometry import Point
 from .identity import ViewIdentity
 from .layout import LayoutContext, LayoutEngine, ProposedSize
@@ -805,6 +805,7 @@ class Compiler:
             LayoutContext(self.measurer, self.font_resolver)
         )
 
+    @_cache_file_font_paths()
     def compile_view(
         self, view: View, state: State | None = None, *, slide_number: int = 1
     ) -> CompiledView:
@@ -841,6 +842,7 @@ class Compiler:
             self.layout_engine.layout_view(expanded_tree, self.width, self.height),
         )
 
+    @_cache_file_font_paths()
     def compile_slide(
         self, slide: Slide, state: State | None = None, *, slide_number: int = 1
     ) -> CompiledSlide:
@@ -941,6 +943,7 @@ class Compiler:
                 notes=slide.speaker_notes,
             )
 
+    @_cache_file_font_paths()
     def compile_deck(self, deck: Deck, state: State | None = None) -> CompiledDeck:
         """Compile every slide timeline, overlaying it on optional shared state."""
         evaluation = self._variable_evaluation(1, deck.variables)
