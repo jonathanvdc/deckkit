@@ -3,10 +3,11 @@ from dataclasses import FrozenInstanceError
 import pytest
 
 from deckkit import Deck
-from deckkit.animation import OnAdvance, SlideTimeline
+from deckkit.animation import OnAdvance, SlideTimeline, Transition
 from deckkit.backends import pptx, svg
 from deckkit.units import inch, pt
 from deckkit.views import Slide, SlideNumber, State, Text, VStack
+from deckkit.views.slides import SectionSlide, TitleAndContentSlide
 
 
 class NamedSlide(Slide):
@@ -100,6 +101,67 @@ def test_compile_deck_and_export_order(compiler, tmp_path):
         "One: 2",
         "Two: 2",
     ]
+
+
+def test_compile_slide_keeps_speaker_notes(compiler):
+    for slide in (
+        Slide.from_view(Text("Results"), notes="Mention the sample size."),
+        TitleAndContentSlide.of(
+            "Results", Text("26% faster"), notes="Mention the sample size."
+        ),
+        SectionSlide("Results", notes="Mention the sample size.").style(
+            show_number=False
+        ),
+    ):
+        assert compiler.compile_slide(slide).notes == "Mention the sample size."
+
+
+def test_slide_notes_must_be_text(compiler):
+    with pytest.raises(TypeError, match="Slide notes must be a string or None"):
+        compiler.compile_slide(Slide.from_view(Text("Results"), notes=42))
+
+
+def test_pptx_writes_speaker_notes_for_logical_and_expanded_slides(compiler, tmp_path):
+    from pptx import Presentation
+
+    notes = "Ask for guesses.\n\nAfter the reveal, explain 282 → 210 ms."
+
+    class Results(Slide):
+        @property
+        def notes(self):
+            return notes.replace("\n", "\r\n")
+
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            return (
+                Text("26% faster")
+                .hidden(when=context.state["step"] == 0)
+                .transition(Transition.fade())
+            )
+
+    deck = Deck(
+        [Results(), Slide.from_view(Text("Summary"), notes=""), NamedSlide("End")],
+        theme=compiler.environment.theme,
+    )
+    path = tmp_path / "animated.pptx"
+    deck.write_pptx(path)
+    animated, blank, unannotated = Presentation(path).slides
+    assert animated.notes_slide.notes_text_frame.text == notes
+    assert animated.element.xpath("p:timing")
+    assert all("Ask for guesses" not in shape.text for shape in animated.shapes)
+    assert not blank.has_notes_slide
+    assert not unannotated.has_notes_slide
+
+    path = tmp_path / "expanded.pptx"
+    pptx.render(deck.compile().expanding_steps(), path)
+    opening, reveal, blank, unannotated = Presentation(path).slides
+    for slide in (opening, reveal):
+        assert slide.notes_slide.notes_text_frame.text == notes
+        assert not slide.element.xpath("p:timing")
+    assert not blank.has_notes_slide
+    assert not unannotated.has_notes_slide
 
 
 def test_empty_deck(compiler):

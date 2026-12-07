@@ -96,6 +96,25 @@ from `deckkit.views` to show the active section on subsequent slides. It
 displays nothing before the first opener. See [Number and reference content](variables.md)
 for figures, build-by-build counters, and citations.
 
+## Add speaker notes
+
+Pass `notes=` to `TitleAndContentSlide.of(...)`, `Slide.from_view(...)`, or
+`SectionSlide(...)` to attach presenter cues to a slide. Notes are plain text.
+Use `\n` to start a new paragraph.
+
+```python
+results = TitleAndContentSlide.of(
+    "Build time",
+    Text("210 ms after optimization"),
+    notes="Ask for guesses.\n\nExplain how the benchmark was measured.",
+)
+```
+
+On a custom `Slide` subclass, override the `notes` property to return a
+string. PowerPoint displays it in the Notes pane and Presenter View. See
+[PowerPoint export](builds-and-export.md#export-powerpoint) for how builds
+share notes.
+
 ## Size and arrange content
 
 Use `HStack` for rows, `VStack` for columns, and `ZStack` for layered views.

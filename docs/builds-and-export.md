@@ -212,6 +212,11 @@ compiled = deck.compile()
 pptx.render(compiled.expanding_steps(), "results-static.pptx")
 ```
 
+[Speaker notes](authoring.md#add-speaker-notes) are shared by all builds on a
+logical slide. When you expand the builds for a static PowerPoint export,
+each resulting slide gets a copy of the original notes. SVG, PNG, and GIF
+exports contain only the slide visuals.
+
 ### Export tables to PowerPoint
 
 `Table` exports editable text and shapes by default. That keeps custom cell

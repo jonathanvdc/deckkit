@@ -54,9 +54,14 @@ class SectionSlide(Slide, StyledSemanticView["SectionSlide.Style"]):
 
     title: View
     subtitle: View | None
+    notes: str | None = None
 
     def __init__(
-        self, title: str | View, *, subtitle: str | View | None = None
+        self,
+        title: str | View,
+        *,
+        subtitle: str | View | None = None,
+        notes: str | None = None,
     ) -> None:
         title_view = Text(title) if isinstance(title, str) else title
         subtitle_view = Text(subtitle) if isinstance(subtitle, str) else subtitle
@@ -66,6 +71,7 @@ class SectionSlide(Slide, StyledSemanticView["SectionSlide.Style"]):
             raise TypeError("SectionSlide.subtitle must be a string or a View")
         object.__setattr__(self, "title", title_view)
         object.__setattr__(self, "subtitle", subtitle_view)
+        object.__setattr__(self, "notes", notes)
 
     def _diagnostic_label(self) -> str | None:
         if isinstance(self.title, Text):

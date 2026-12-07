@@ -16,10 +16,12 @@ class TitleAndContentSlide(SlideWithMargins, ABC):
     """A slide with a title and content."""
 
     @staticmethod
-    def of(title: str | View, content: View) -> TitleAndContentSlide:
+    def of(
+        title: str | View, content: View, *, notes: str | None = None
+    ) -> TitleAndContentSlide:
         """Create a static slide from a title and a content view."""
         title_view = Text(title) if isinstance(title, str) else title
-        return _StaticTitleAndContentSlide(TitleAndContent(title_view, content))
+        return _StaticTitleAndContentSlide(TitleAndContent(title_view, content), notes)
 
     @property
     @abstractmethod
@@ -39,6 +41,11 @@ class TitleAndContentSlide(SlideWithMargins, ABC):
 @dataclass(frozen=True)
 class _StaticTitleAndContentSlide(TitleAndContentSlide):
     _composition: TitleAndContent
+    _notes: str | None
+
+    @property
+    def notes(self) -> str | None:
+        return self._notes
 
     @property
     def title(self) -> View:

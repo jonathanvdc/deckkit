@@ -97,12 +97,15 @@ class CompiledSlide:
     states: tuple[CompiledView, ...]
     animation: AnimationProgram
     label: str | None = field(default=None, compare=False, repr=False)
+    notes: str | None = None
 
     def __post_init__(self) -> None:
         if not self.states:
             raise ValueError("A compiled slide requires an initial state")
         if len(self.states) != len(self.animation.builds) + 1:
             raise ValueError("Compiled slide states must match its animation steps")
+        if self.notes is not None and not isinstance(self.notes, str):
+            raise TypeError("Slide notes must be a string or None")
 
     @property
     def initial(self) -> CompiledView:
@@ -115,7 +118,9 @@ class CompiledSlide:
     def expanding_steps(self) -> tuple[CompiledSlide, ...]:
         """Represent every endpoint as an independent static logical slide."""
         return tuple(
-            CompiledSlide((state,), AnimationProgram(()), label=self.label)
+            CompiledSlide(
+                (state,), AnimationProgram(()), label=self.label, notes=self.notes
+            )
             for state in self.states
         )
 
@@ -845,7 +850,7 @@ class Compiler:
             raise TypeError("compile_slide() requires a Slide")
         location = SlideLocation(slide_number, slide._diagnostic_label())
         timeline, builds = self._expand_slide(evaluation, slide, state, location)
-        return self._layout_slide(evaluation, timeline, builds, location)
+        return self._layout_slide(evaluation, slide, timeline, builds, location)
 
     def _expand_slide(
         self,
@@ -875,6 +880,7 @@ class Compiler:
     def _layout_slide(
         self,
         evaluation: VariableEvaluation,
+        slide: Slide,
         timeline: SlideTimeline,
         builds: tuple[VariableBuild, ...],
         location: SlideLocation,
@@ -927,11 +933,13 @@ class Compiler:
                 programs.append(
                     _compile_build(before, after, step, local, claimed, motion)
                 )
-        return CompiledSlide(
-            states,
-            AnimationProgram(tuple(programs), tuple(spaces.values())),
-            label=location.label,
-        )
+        with location.context():
+            return CompiledSlide(
+                states,
+                AnimationProgram(tuple(programs), tuple(spaces.values())),
+                label=location.label,
+                notes=slide.notes,
+            )
 
     def compile_deck(self, deck: Deck, state: State | None = None) -> CompiledDeck:
         """Compile every slide timeline, overlaying it on optional shared state."""
@@ -940,11 +948,11 @@ class Compiler:
         for number, slide in enumerate(deck, start=1):
             location = SlideLocation(number, slide._diagnostic_label())
             timeline, builds = self._expand_slide(evaluation, slide, state, location)
-            slides.append((location, timeline, builds))
+            slides.append((location, slide, timeline, builds))
         return CompiledDeck(
             tuple(
-                self._layout_slide(evaluation, timeline, builds, location)
-                for location, timeline, builds in slides
+                self._layout_slide(evaluation, slide, timeline, builds, location)
+                for location, slide, timeline, builds in slides
             )
         )
 

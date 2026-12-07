@@ -1104,6 +1104,9 @@ def _render_slide(
     prs: Any, compiled_slide: CompiledSlide, location: SlideLocation
 ) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
+    if compiled_slide.notes:
+        notes = compiled_slide.notes.replace("\r\n", "\n").replace("\r", "\n")
+        slide.notes_slide.notes_text_frame.text = notes
     spaces = {space.identity: space for space in compiled_slide.animation.motion_spaces}
     native_groups = spaces.keys() | {
         node.identity

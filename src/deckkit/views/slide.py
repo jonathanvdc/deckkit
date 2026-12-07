@@ -12,11 +12,16 @@ class Slide(SemanticView):
     """A theme-overridable top-level presentation view."""
 
     @staticmethod
-    def from_view(view: View) -> Slide:
+    def from_view(view: View, *, notes: str | None = None) -> Slide:
         """Create a static slide with the given view as its body."""
         if not isinstance(view, View):
             raise TypeError("Slide.from_view() requires a View")
-        return _ViewSlide(view)
+        return _ViewSlide(view, notes)
+
+    @property
+    def notes(self) -> str | None:
+        """Plain-text speaker notes shared by every build of this slide."""
+        return None
 
     def timeline(self) -> SlideTimeline:
         """Describe this slide's authored presentation states and triggers."""
@@ -29,6 +34,11 @@ class Slide(SemanticView):
 @dataclass(frozen=True)
 class _ViewSlide(Slide):
     _view: View
+    _notes: str | None
+
+    @property
+    def notes(self) -> str | None:
+        return self._notes
 
     def body(self, context: Context) -> View:
         return self._view
