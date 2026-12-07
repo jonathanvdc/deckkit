@@ -183,7 +183,7 @@ def test_empty_deck(compiler):
     )
 
 
-def test_deck_writes_svg_states_in_presentation_order(compiler, tmp_path):
+def test_deck_writes_svg_states_in_presentation_order(compiler, tmp_path, monkeypatch):
     class AnimatedSlide(NamedSlide):
         def timeline(self):
             return SlideTimeline.steps(2)
@@ -204,6 +204,14 @@ def test_deck_writes_svg_states_in_presentation_order(compiler, tmp_path):
     assert ">Opening: 0</text>" in openings[0].read_text(encoding="utf-8")
     assert ">Result: 0</text>" in openings[1].read_text(encoding="utf-8")
 
+    open_font = svg.open_embeddable_font
+    encoded_faces = []
+
+    def count_font(path, index):
+        encoded_faces.append((path, index))
+        return open_font(path, index)
+
+    monkeypatch.setattr(svg, "open_embeddable_font", count_font)
     compiled = deck.compile()
     all_paths = svg.write_svgs(compiled, directory, all_states=True, embed_fonts=True)
     assert [path.name for path in all_paths] == [
@@ -211,8 +219,10 @@ def test_deck_writes_svg_states_in_presentation_order(compiler, tmp_path):
         "slide-02-state-00.svg",
         "slide-02-state-01.svg",
     ]
+    assert len(encoded_faces) == 1
 
     single = deck.write_svg(tmp_path / "result.svg", slide=2, step=1, embed_fonts=True)
+    assert len(encoded_faces) == 2
     markup = single.read_text(encoding="utf-8")
     assert markup == all_paths[-1].read_text(encoding="utf-8")
     assert ">Result: 1</text>" in markup

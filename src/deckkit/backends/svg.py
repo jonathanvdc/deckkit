@@ -45,7 +45,9 @@ def _font_weight(face: ResolvedFont) -> str:
     return {400: "normal", 700: "bold"}.get(weight, str(weight))
 
 
-def _embed_fonts(root: Element, layout: Drawable) -> dict[tuple[str, int], str]:
+def _embed_fonts(
+    root: Element, layout: Drawable, payloads: dict[tuple[str, int], str]
+) -> dict[tuple[str, int], str]:
     aliases: dict[tuple[str, int], str] = {}
     rules = []
     for node in layout.walk():
@@ -57,11 +59,13 @@ def _embed_fonts(root: Element, layout: Drawable) -> dict[tuple[str, int], str]:
             continue
         alias = f"deckkit-font-{len(aliases) + 1}"
         aliases[key] = alias
-        buffer = BytesIO()
-        with open_embeddable_font(face.path, face.index) as font:
-            font.flavor = "woff"
-            font.save(buffer)
-        data = b64encode(buffer.getvalue()).decode("ascii")
+        data = payloads.get(key)
+        if data is None:
+            buffer = BytesIO()
+            with open_embeddable_font(face.path, face.index) as font:
+                font.flavor = "woff"
+                font.save(buffer)
+            data = payloads[key] = b64encode(buffer.getvalue()).decode("ascii")
         style = "italic" if face.italic else "normal"
         rules.append(
             f"@font-face {{ font-family: {alias}; font-weight: {_font_weight(face)}; "
@@ -74,8 +78,14 @@ def _embed_fonts(root: Element, layout: Drawable) -> dict[tuple[str, int], str]:
 
 def render(layout: Drawable, *, embed_fonts: bool = False) -> str:
     """Render a scene, optionally including the faces used to measure its text."""
+    return _render_scene(layout, {} if embed_fonts else None)
+
+
+def _render_scene(
+    layout: Drawable, font_payloads: dict[tuple[str, int], str] | None
+) -> str:
     viewport = Bounds(pt(0), pt(0), layout.bounds.width, layout.bounds.height)
-    return _render(layout, viewport, embed_fonts=embed_fonts, background=True)
+    return _render(layout, viewport, font_payloads=font_payloads, background=True)
 
 
 def _render_frame(frame: Frame) -> str:
@@ -96,7 +106,7 @@ def write_svg(
     compiled = select_slide(deck, slide)
     state = select_state(compiled, slide, step)
     with SlideLocation(slide, compiled.label).context(step):
-        return _write_scene(state.drawable, Path(path), embed_fonts=embed_fonts)
+        return _write_scene(state.drawable, Path(path), {} if embed_fonts else None)
 
 
 def write_svgs(
@@ -108,16 +118,19 @@ def write_svgs(
 ) -> tuple[Path, ...]:
     """Write numbered SVGs in slide and step order from a compiled deck."""
     paths = []
+    font_payloads: dict[tuple[str, int], str] | None = {} if embed_fonts else None
     for location, step, state, path in state_paths(
         deck, Path(directory), "svg", all_states
     ):
         with location.context(step):
-            paths.append(_write_scene(state.drawable, path, embed_fonts=embed_fonts))
+            paths.append(_write_scene(state.drawable, path, font_payloads))
     return tuple(paths)
 
 
-def _write_scene(layout: Drawable, path: Path, *, embed_fonts: bool) -> Path:
-    path.write_text(render(layout, embed_fonts=embed_fonts), encoding="utf-8")
+def _write_scene(
+    layout: Drawable, path: Path, font_payloads: dict[tuple[str, int], str] | None
+) -> Path:
+    path.write_text(_render_scene(layout, font_payloads), encoding="utf-8")
     return path
 
 
@@ -125,7 +138,7 @@ def _render(
     layout: Drawable,
     viewport: Bounds,
     *,
-    embed_fonts: bool = False,
+    font_payloads: dict[tuple[str, int], str] | None = None,
     background: bool = False,
     shadow_only: bool = False,
     placements: Mapping[str, Placement] | None = None,
@@ -140,7 +153,9 @@ def _render(
             f"{viewport.width.points:g} {viewport.height.points:g}"
         ),
     )
-    font_aliases = _embed_fonts(root, layout) if embed_fonts else {}
+    font_aliases = (
+        _embed_fonts(root, layout, font_payloads) if font_payloads is not None else {}
+    )
     if background:
         SubElement(root, "rect", width="100%", height="100%", fill="white")
 
