@@ -73,6 +73,10 @@ class SectionSlide(Slide, StyledSemanticView["SectionSlide.Style"]):
         object.__setattr__(self, "subtitle", subtitle_view)
         object.__setattr__(self, "notes", notes)
 
+    @property
+    def speaker_notes(self) -> str | None:
+        return self.notes
+
     def _diagnostic_label(self) -> str | None:
         if isinstance(self.title, Text):
             return " ".join(self.title.text.split())

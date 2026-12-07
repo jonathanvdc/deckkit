@@ -1,4 +1,4 @@
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, dataclass
 
 import pytest
 
@@ -121,6 +121,19 @@ def test_slide_notes_must_be_text(compiler):
         compiler.compile_slide(Slide.from_view(Text("Results"), notes=42))
 
 
+def test_slide_subclass_can_keep_its_own_notes_field(compiler):
+    @dataclass(frozen=True)
+    class Walkthrough(Slide):
+        notes: tuple[str, ...]
+
+        def body(self, context):
+            return Text(self.notes[0])
+
+    slide = compiler.compile_slide(Walkthrough(("Visible takeaway",)))
+    assert slide.notes is None
+    assert "Visible takeaway" in svg.render(slide.initial.drawable)
+
+
 def test_pptx_writes_speaker_notes_for_logical_and_expanded_slides(compiler, tmp_path):
     from pptx import Presentation
 
@@ -128,7 +141,7 @@ def test_pptx_writes_speaker_notes_for_logical_and_expanded_slides(compiler, tmp
 
     class Results(Slide):
         @property
-        def notes(self):
+        def speaker_notes(self):
             return notes.replace("\n", "\r\n")
 
         def timeline(self):

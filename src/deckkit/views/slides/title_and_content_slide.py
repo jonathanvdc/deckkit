@@ -44,7 +44,7 @@ class _StaticTitleAndContentSlide(TitleAndContentSlide):
     _notes: str | None
 
     @property
-    def notes(self) -> str | None:
+    def speaker_notes(self) -> str | None:
         return self._notes
 
     @property

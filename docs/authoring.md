@@ -110,8 +110,8 @@ results = TitleAndContentSlide.of(
 )
 ```
 
-On a custom `Slide` subclass, override the `notes` property to return a
-string. PowerPoint displays it in the Notes pane and Presenter View. See
+On a custom `Slide` subclass, override the `speaker_notes` property to
+return a string. PowerPoint displays it in the Notes pane and Presenter View. See
 [PowerPoint export](builds-and-export.md#export-powerpoint) for how builds
 share notes.
 

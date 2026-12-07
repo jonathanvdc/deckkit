@@ -938,7 +938,7 @@ class Compiler:
                 states,
                 AnimationProgram(tuple(programs), tuple(spaces.values())),
                 label=location.label,
-                notes=slide.notes,
+                notes=slide.speaker_notes,
             )
 
     def compile_deck(self, deck: Deck, state: State | None = None) -> CompiledDeck:

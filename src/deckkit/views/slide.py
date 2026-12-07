@@ -19,7 +19,7 @@ class Slide(SemanticView):
         return _ViewSlide(view, notes)
 
     @property
-    def notes(self) -> str | None:
+    def speaker_notes(self) -> str | None:
         """Plain-text speaker notes shared by every build of this slide."""
         return None
 
@@ -37,7 +37,7 @@ class _ViewSlide(Slide):
     _notes: str | None
 
     @property
-    def notes(self) -> str | None:
+    def speaker_notes(self) -> str | None:
         return self._notes
 
     def body(self, context: Context) -> View:
