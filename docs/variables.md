@@ -7,10 +7,11 @@ in a running header.
 
 ## Cite a source on its first-use slide
 
-Keep your sources in a single `Citations` catalog. The first slide below
-cites an illustrative benchmark in the claim and places its full reference
-in a footer. The next slide cites the same work again, and the last slide
-lists the cited works. Save the example as `cited-results.py`.
+Use one `Citations` catalog to generate both inline markers and references.
+The example uses a fictional benchmark report to show three ways to display
+the same entry. The first slide pairs an inline marker with a footer. The
+second reuses the marker, and the last lists all cited works. Save the
+example as `cited-results.py`.
 
 ```python
 from deckkit import Deck
@@ -38,7 +39,7 @@ footer = references.bibliography().font(CaptionTextStyle).foreground_style(Muted
 first_use = Slide.from_view(
     SlideMargins(
         VStack(
-            Text("Illustrative compile times").font(TitleTextStyle),
+            Text("Cite a source on first use").font(TitleTextStyle),
             claim,
             Spacer(min_length=pt(24)),
             footer,
@@ -47,7 +48,7 @@ first_use = Slide.from_view(
     )
 )
 recap = TitleAndContentSlide.of(
-    "Takeaway",
+    "Reuse a citation",
     HStack(
         Text("The optimization saved 72 ms."),
         references.cite("benchmark"),
@@ -91,9 +92,10 @@ bibliography renderer receives the entry views.
 
 ## Number figures and refer to them from other slides
 
-Create a `Counter` and give each figure its own occurrence key. In this
-example, the first slide points to Figure 1 before the figure appears.
-The second slide displays the same number at the start of its caption.
+Create a `Counter` and give each figure its own occurrence key. The example
+uses that occurrence twice. A forward reference on the first slide reads it
+to say “See Figure 1,” and the caption on the second slide uses it to number
+the metric.
 
 ```python
 from deckkit import Deck
@@ -107,11 +109,11 @@ figures = Counter()
 compile_time = figures.occurrence("compile-time")
 
 overview = TitleAndContentSlide.of(
-    "Benchmark overview",
+    "Refer to a figure by number",
     compile_time.label(format=lambda number: f"See Figure {number} for the result."),
 )
 results = TitleAndContentSlide.of(
-    "Benchmark result",
+    "Number a figure automatically",
     Figure(
         Metric(Text("−26%"), Text("Compile time")),
         caption=Text("Compile time fell from 282 ms to 210 ms."),

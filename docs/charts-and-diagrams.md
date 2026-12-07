@@ -50,10 +50,11 @@ and hide the rail with `rail_width=pt(0)`. Give each event a distinct
 
 ## Map data to marks
 
-A `Chart` combines one or more marks with shared scales. Use `value()` to
-name a data channel and supply an accessor for each row. This example
-maps compiler passes to horizontal positions and their durations to bar
-heights.
+A `Chart` combines one or more marks with shared scales. Give `BarMark`
+your rows and use `value()` to define how each row maps to a data channel.
+In the example, the row `("Lower", 72)` produces a bar in the Lower category.
+It reaches 72 on the y scale and displays “72 ms” above the bar. The same
+rows can also supply the columns of a [table](authoring.md#present-exact-values-in-a-table).
 
 ```python
 from deckkit.charts import Axis, BarMark, Chart, value

@@ -8,10 +8,10 @@ A GIF plays all the builds on one slide as a loop.
 
 ## Add a build to a slide
 
-The [first slide](../README.md#make-a-slide) shows a compile-time comparison
-as soon as it opens. To introduce the benchmark first and reveal the result
-on the presenter's next click, put the same metric in a slide whose content
-can read the active build state. Save this example as `results.py`.
+To reveal a view on a click, use the active build state to control its
+visibility. This example fades in the metric from the
+[README quickstart](../README.md#make-a-slide). The opening layout reserves
+space for it below the prompt. Save the example as `results.py`.
 
 ```python
 from deckkit import Deck
@@ -26,7 +26,7 @@ from deckkit.views.slides import TitleAndContentSlide
 class ResultsSlide(TitleAndContentSlide):
     @property
     def title(self):
-        return Text("Illustrative compile times")
+        return Text("Reveal a metric on click")
 
     def timeline(self):
         return SlideTimeline.steps(2)
@@ -70,7 +70,7 @@ deck.write_pptx("results.pptx")
 
 | Opening state (`step=0`) | After one click (`step=1`) |
 | --- | --- |
-| ![The slide asks how much time the optimization saved.](assets/metrics-opening.png) | ![The question stays in place and the slide adds a 26% reduction, from 282 ms to 210 ms.](assets/metrics-revealed.png) |
+| ![The prompt is visible and the metric row reserves space below it.](assets/metrics-opening.png) | ![The metric and timing text appear in that space while the prompt stays in place.](assets/metrics-revealed.png) |
 
 A hidden view also retains its annotation anchors. If the reveal should
 move nearby content, conditionally include the view and pass `None` to
@@ -84,8 +84,9 @@ for a change to a view that persists. Applying an animation to a container
 lets descendants inherit it. Use `.animation_boundary()` to stop an ancestor's
 animation and transition settings from propagating into a subtree.
 
-The [showcase build](../examples/showcase.py) uses a timeline to reveal
-a chart alongside an existing benchmark result. See
+The [showcase build](../examples/showcase.py) uses timed steps to stagger
+bars on one click, then fade in a callout. Fixed chart domains give each
+bar its final position and height as soon as it appears. See
 [Run the showcase](../README.md#run-the-showcase) to try it in PowerPoint.
 
 ## Use named states and timed steps

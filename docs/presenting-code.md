@@ -112,8 +112,9 @@ listing = CodeBlock(
 ```
 
 The guarded version shades the new line and slides `save(data)` into its
-indented position. Each version shows changes from the preceding declared
-version. To clear the edit fills, keep the current version and set
+indented position, showing how DeckKit matches a line even when it changes
+indentation. Each version shows changes from the preceding declared version.
+To clear the edit fills, keep the current version and set
 `show_changes=False` on a later build. The focus and edit bands can overlap
 because each has its own identity.
 
@@ -196,9 +197,10 @@ class Setup(Slide):
         ).replay(typing=Typing(characters_per_step=2))
 ```
 
-The example reveals a command and its output on each click. You can also
-reveal multiple commands in one build. The terminal plays those commands
-in transcript order while other animations on the same build run alongside
+Each click increases `entries_shown` by two, exposing a command and its
+output. DeckKit types the new command and then reveals the supplied output.
+You can also reveal multiple commands in one build. The terminal plays
+those commands in transcript order while other animations run alongside
 them. You can also animate the terminal's offset on that build. The prompt
 and each new prefix move with the panel. Pass `typing=Typing(...)` to
 `.replay()` to adjust the character cadence, and set `output_delay` to

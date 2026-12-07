@@ -1,4 +1,4 @@
-"""DeckKit's presentation about writing a presentation."""
+"""An illustrated walkthrough of DeckKit's Python API."""
 
 from __future__ import annotations
 
@@ -267,7 +267,7 @@ class Quickstart(TitleAndContentSlide):
 
     @property
     def title(self) -> Text:
-        return Text("Illustrative compile times")
+        return Text("Compose a metric and text")
 
     def content(self, context: Context) -> View:
         return (
@@ -313,7 +313,7 @@ class Cover(Slide):
             _at(
                 VStack(
                     _benchmark_sheet(410, border=_WHITE),
-                    Text("Illustrative benchmark")
+                    Text("Sample timings used in the demos")
                     .font(_FOLIO_TYPE)
                     .foreground_style(_LIGHT_MUTED),
                     spacing=pt(12),
@@ -358,8 +358,8 @@ class Composition(Slide):
         )
         return _stage(
             _heading(
-                "A slide is a composition",
-                "Compose a metric and chart inside the same vertical stack",
+                "Compose views into a reusable panel",
+                "VStack places the metric above the chart and sets the gap between them",
             ),
             _panel_label("Python views", 54),
             _panel_label("Rendered result", 542),
@@ -428,8 +428,8 @@ class Walkthrough(Slide):
 
 
 _QUICKSTART_CODE = Walkthrough(
-    "Build the benchmark summary",
-    "Put a metric and two timing lines inside a slide template",
+    "Build the quickstart slide",
+    "HStack arranges the content inside a title-and-content template",
     r"""
     metric = Metric(Text("−26%"), Text("Compile time"))
     metric = metric.style(value_font=Typography(
@@ -444,7 +444,7 @@ _QUICKSTART_CODE = Walkthrough(
         fill=SurfaceColor, corner_radius=pt(8)
     ))
     slide = TitleAndContentSlide.of(
-        "Illustrative compile times", panel
+        "Compose a metric and text", panel
     )
     """,
     ("metric = Metric", "row = HStack", "slide = TitleAndContentSlide"),
@@ -516,8 +516,8 @@ _TABLE_CODE = Walkthrough(
 )
 
 _PIPELINE_CODE = Walkthrough(
-    "Draw the route through the compiler",
-    "A Pipeline draws the main route and a Canvas draws the bypass",
+    "Add a custom path to a pipeline",
+    "Pipeline connects the stages and Canvas draws the dashed branch",
     """
     gap = pt(26)
     stages = [PipelineStage(Text(row[0])) for row in rows]
@@ -543,7 +543,7 @@ _PIPELINE_CODE = Walkthrough(
         ),
         (
             "Draw in the allocated space",
-            "The dashed line runs from the center of Parse to the center of Optimize below the boxes.",
+            "Canvas supplies its measured size. The drawing uses that width to align the path with Parse and Optimize.",
         ),
     ),
 )
@@ -563,7 +563,7 @@ _LAYOUT_CODE = Walkthrough(
     a = card("Compile time", "short-chart")
     b = card("Compile time across all modules "
              "in the sample", "wrapped-chart")
-    view = Annotated(HStack(a, b, spacing=pt(84)), Connector(
+    view = Annotated(HStack(a, b), Connector(
         Anchor("short-chart", RelativePoint.top_right),
         Anchor("wrapped-chart", RelativePoint.top_left),
         style=AccentColor,
@@ -591,9 +591,9 @@ _BUILD_CODE = Walkthrough(
         TimelineStep(State(shown=1)),
         *(TimelineStep(State(shown=n), trigger=stagger)
           for n in (2, 3, 4)),
-        TimelineStep(State(shown=5), trigger=AfterPrevious(0.14)),
+        TimelineStep(State(shown=5),
+                     trigger=AfterPrevious(0.14)),
     ))
-
     shown = context.state["shown"]
     chart = timing_chart(rows[:shown]).transition(
         Transition.fade(0.34)
@@ -677,8 +677,8 @@ _REPLAY_CODE = Walkthrough(
 )
 
 _DIFF_CODE = Walkthrough(
-    "Compare two versions on one slide",
-    "Use the same source strings as the animated listing",
+    "Build a diff from two strings",
+    "Set the layout to split and compose the listing with an ItemList",
     r"""
     before = "passes = load()\nsave(passes)"
     after = "passes = load()\nif passes:\n    save(passes)"
@@ -687,8 +687,8 @@ _DIFF_CODE = Walkthrough(
     diff = diff.style(show_hunk_headers=False)
 
     changes = ItemList(
-        "Check for pass timings.",
-        "Save only when there are results.",
+        "The minus sign marks the original call.",
+        "Plus signs mark the two new lines.",
         ordered=True,
     )
     """,
@@ -699,8 +699,8 @@ _DIFF_CODE = Walkthrough(
             "Diff puts the original and updated lines in separate columns and colors the edits.",
         ),
         (
-            "Summarize the change",
-            "ItemList adds the numbered explanation below the listing.",
+            "Compose with other views",
+            "An ordered ItemList explains the diff markers below the listing.",
         ),
     ),
 )
@@ -777,7 +777,7 @@ _REFERENCES_CODE = Walkthrough(
 
 _EXPORT_CODE = Walkthrough(
     "Export the same build in four formats",
-    "Choose a single state for a still or replay the whole slide",
+    "Export the chart reveal as a still or replay the full sequence",
     """
     deck = Deck([Build()], theme=ClarityTheme())
     deck.write_pptx("benchmark.pptx")
@@ -869,8 +869,8 @@ class TimingsAndPipeline(Slide):
         ).style(spacing=_PIPELINE_GAP)
         return _stage(
             _heading(
-                "The cache skips one compiler pass",
-                "The chart measures the cost and the diagram shows the route",
+                "Pair a bar chart with a pipeline",
+                "Map the sample timings to bars and draw a custom branch between stages",
             ),
             _panel_label("Baseline time by pass", 54),
             _at(_box(330, 240, _WHITE, border=_RULE), 54, 181),
@@ -895,9 +895,7 @@ class TimingsAndPipeline(Slide):
             _at(pipeline.frame(height=pt(46)), 441, 234),
             _at(Canvas(_cached_route).frame(width=pt(454), height=pt(46)), 441, 280),
             _at(
-                Text(
-                    f"Cached route bypasses Lower and saves {_BASELINE_MS - _IMPROVED_MS} ms"
-                )
+                Text("Dashed Canvas path from Parse to Optimize")
                 .font(CaptionTextStyle)
                 .foreground_style(AccentColor),
                 451,
@@ -919,26 +917,23 @@ class TimingsTable(Slide):
         ).style(alternate_row=RowStyle(background=_TINT))
         return _stage(
             _heading(
-                "Look up the exact pass timings",
-                "Export the source rows as an editable PowerPoint table",
+                "Reuse chart data in a table",
+                "Export the same rows as a native PowerPoint table",
             ),
             _panel_label("Baseline timings", 54),
             _at(_box(330, 240, _WHITE, border=_RULE), 54, 181),
             _at(timings, 54, 181),
+            _panel_label("Column accessors", 430),
             _at(
-                Metric(
-                    Text(f"{_BASELINE_MS - _IMPROVED_MS} ms"),
-                    Text("Time spent in Lower"),
-                ),
-                469,
-                216,
-            ),
-            _at(
-                Text(
-                    "The cached route removes that pass\nfrom the compile time."
-                ).foreground_style(MutedColor),
-                469,
-                345,
+                VStack(
+                    Text("Select a name and a duration from each row."),
+                    Text(
+                        "DeckKit aligns the numeric cells to the right."
+                    ).foreground_style(MutedColor),
+                    spacing=pt(12),
+                ).frame(width=pt(440), alignment=RelativePoint.top_left),
+                430,
+                181,
             ),
             _folio(),
         )
@@ -988,8 +983,8 @@ class Build(Slide):
         )
         return _stage(
             _heading(
-                "See where the time went",
-                "One click reveals each compiler pass in sequence",
+                "Stagger a chart reveal on one click",
+                "Advance once to fade in four bars in sequence, followed by the callout",
             ),
             _at(_box(284, 300, _COVER_GROUND), 54, 154),
             _at(metric, 80, 198),
@@ -1051,8 +1046,8 @@ class CodeAndTerminal(Slide):
         )
         return _stage(
             _heading(
-                "Walk through an edit and its output",
-                "Advance twice to follow the guard and replay both commands",
+                "Animate code and terminal output together",
+                "Advance twice to step through the listing and replay both commands",
             ),
             _panel_label("Code evolution", 54, 157),
             _panel_label("Terminal replay", 492, 157),
@@ -1077,13 +1072,14 @@ class CodeDiff(Slide):
             show_hunk_headers=False,
         )
         changes = ItemList(
-            "Check whether the benchmark produced any pass timings.",
-            "Save them only when there are results.",
+            "The minus sign marks the original call.",
+            "Plus signs mark the two new lines.",
             ordered=True,
         )
         return _stage(
             _heading(
-                "Review the same edit as a diff", "Compare two versions on one slide"
+                "Show both code versions in a split diff",
+                "Reuse the source strings from the animated listing",
             ),
             _panel_label("Before", 74),
             _panel_label("After", 514),
@@ -1144,8 +1140,8 @@ class References(Slide):
         )
         return _stage(
             _heading(
-                "Cite the result and number the figure",
-                "References resolve in deck order",
+                "Number citations and figures automatically",
+                "The inline citation matches the footer, and the caption matches the figure reference",
             ),
             _at(_box(852, 262, _WHITE, border=_RULE), 54, 151),
             _at(
@@ -1279,13 +1275,17 @@ def showcase_deck() -> Deck:
             Quickstart(),
             _QUICKSTART_CODE,
             Composition(),
+            Layout(),
+            _LAYOUT_CODE,
+            Themes(),
+            _THEME_CODE,
             TimingsAndPipeline(),
             _CHART_CODE,
             _PIPELINE_CODE,
             TimingsTable(),
             _TABLE_CODE,
-            Layout(),
-            _LAYOUT_CODE,
+            References(),
+            _REFERENCES_CODE,
             Build(),
             _BUILD_CODE,
             CodeAndTerminal(),
@@ -1293,10 +1293,6 @@ def showcase_deck() -> Deck:
             _REPLAY_CODE,
             CodeDiff(),
             _DIFF_CODE,
-            Themes(),
-            _THEME_CODE,
-            References(),
-            _REFERENCES_CODE,
             _EXPORT_CODE,
             Export(),
         ],

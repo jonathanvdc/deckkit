@@ -277,9 +277,11 @@ For a different arrangement, register a
 ## Present exact values in a table
 
 Use `Table` when readers need to compare or look up values. A `TableColumn`
-gives a header and selects a value from each row. Numeric columns align to
-the trailing edge, including when a formatter adds a unit or percent sign.
-Headers follow their column's alignment by default.
+gives a header and selects or computes a value for each row. The example
+uses sample timings to show both cases. The first three columns read
+fields on the row, and the last computes a change and formats it as a
+percentage. DeckKit still aligns that formatted number to the trailing
+edge. Headers follow their column's alignment by default.
 
 ```python
 from dataclasses import dataclass

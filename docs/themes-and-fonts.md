@@ -59,9 +59,10 @@ If you need to change the component's structure, register a method
 with `@semantic_renderer(ComponentType)` on a theme subclass and compose the
 views supplied in the component's slots. The
 [editorial theme](../examples/themes.py) shows how to replace a recipe.
-The [showcase](../examples/showcase.py) applies Editorial's token
-overrides to one of two copies of the same benchmark, so you can compare
-the typography, color, and spacing side by side.
+The [showcase](../examples/showcase.py) demonstrates token scope by rendering
+the same metric and chart twice. Both copies start with Clarity. The right
+copy uses `.with_tokens(EditorialTheme().token_overrides())`, so its views
+resolve typography, color, and spacing in the Editorial scope.
 
 ## Style text and code
 

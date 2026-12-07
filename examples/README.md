@@ -1,9 +1,9 @@
 # Run the DeckKit examples
 
-Run these commands from the checkout. The showcase takes the README's
-benchmark from its first slide through a chart, table, pipeline diagram,
-live code and terminal demo, split diff, theme comparison, and citations.
-Each demo has an excerpt showing the DeckKit calls that produce it.
+Run these commands from the checkout to build the showcase. It starts with
+the README quickstart and reuses its sample compiler timings to demonstrate
+DeckKit's layout, data views, builds, and export. The rendered demos and
+their Python excerpts show how the same inputs can produce different slides.
 
 ```sh
 python -m pip install -e '.[pptx]'
