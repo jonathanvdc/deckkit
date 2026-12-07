@@ -1127,6 +1127,7 @@ def _render_slide(
     shape_ids: dict[tuple[str, tuple[int, int]], tuple[int, ...]] = {}
     shape_origins: dict[tuple[str, tuple[int, int]], Bounds] = {}
     groups: dict[tuple[_GroupKey, ...], Any] = {}
+    shape_elements: dict[int, Any] = {}
 
     def position(
         shapes: Any,
@@ -1156,10 +1157,15 @@ def _render_slide(
             for address, group in groups.items()
             if address[:-1] == item.parent and address[-1].identity in following
         )
-        for candidate in shapes:
-            if candidate.shape_id in later_ids:
+        if not later_ids:
+            return
+        # Several versions of a later sibling can coexist. Use the first
+        # matching element in this container's actual drawing order.
+        later_elements = {shape_elements[shape_id] for shape_id in later_ids}
+        for candidate in shapes._spTree.iter_shape_elms():
+            if candidate in later_elements:
                 for shape in added:
-                    candidate._element.addprevious(shape._element)
+                    candidate.addprevious(shape._element)
                 break
 
     def shape_tree(parent: tuple[_GroupKey, ...], build_index: int) -> Any:
@@ -1179,6 +1185,7 @@ def _render_slide(
                     "a:extLst",
                 )
             groups[parent] = group
+            shape_elements[group.shape_id] = group._element
             position(containers, (group,), item, state)
         return groups[parent].shapes
 
@@ -1235,9 +1242,10 @@ def _render_slide(
                         shape.left += dx
                         shape.top += dy
                     tree._recalculate_extents()
-            shape_ids[(node.identity, version)] = tuple(
-                shape.shape_id for shape in shapes
-            )
+            ids = tuple(shape.shape_id for shape in shapes)
+            for shape_id, shape in zip(ids, shapes):
+                shape_elements[shape_id] = shape._element
+            shape_ids[(node.identity, version)] = ids
             shape_origins[(node.identity, version)] = bounds
             if build_index and parent == item.parent:
                 position(tree, shapes, item, state)

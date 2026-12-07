@@ -189,6 +189,32 @@ def test_export_group_can_move_between_editable_parents(compiler, tmp_path):
     assert (new.shape_id, "visible") in visibility
 
 
+def test_late_shapes_keep_drawing_order_in_editable_group(compiler, tmp_path):
+    class LayeredSlide(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(3)
+
+        def body(self, context):
+            step = context.state["step"]
+            return ZStack(
+                Text("Back").key("back"),
+                Text("Late").key("late") if step == 2 else None,
+                Text("Before" if step == 0 else "After").key("changing"),
+                Text("Front").key("front"),
+            ).grouped()
+
+    path = tmp_path / "layers.pptx"
+    pptx.render(CompiledDeck((compiler.compile_slide(LayeredSlide()),)), path)
+    (group,) = Presentation(path).slides[0].shapes
+    assert [shape.text for shape in group.shapes] == [
+        "Back",
+        "Late",
+        "Before",
+        "After",
+        "Front",
+    ]
+
+
 def test_composite_shadow_keeps_native_group_and_independent_child_fades(
     compiler, tmp_path
 ):
