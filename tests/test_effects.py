@@ -215,6 +215,63 @@ def test_late_shapes_keep_drawing_order_in_editable_group(compiler, tmp_path):
     ]
 
 
+def test_incoming_foreground_stays_above_outgoing_background(compiler, tmp_path):
+    class OverlaySlide(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(4)
+
+        def body(self, context):
+            step = context.state["step"]
+            background = Text("Background").key("back").transition(Transition.fade())
+            foreground = Text("Foreground").key("front").transition(Transition.fade())
+            return ZStack(
+                background if step in (1, 3) else None,
+                foreground if step >= 2 else None,
+                Text("Anchor").key("anchor") if step != 1 else None,
+            ).grouped()
+
+    path = tmp_path / "overlay.pptx"
+    pptx.render(CompiledDeck((compiler.compile_slide(OverlaySlide()),)), path)
+    slide = Presentation(path).slides[0]
+    (group,) = slide.shapes
+    assert [shape.text for shape in group.shapes] == [
+        "Background",
+        "Background",
+        "Foreground",
+        "Anchor",
+        "Anchor",
+    ]
+    assert [
+        (effect.get("transition"), int(effect.find(".//{*}spTgt").attrib["spid"]))
+        for effect in slide.element.xpath(".//p:animEffect")
+    ] == [
+        ("in", group.shapes[0].shape_id),
+        ("out", group.shapes[0].shape_id),
+        ("in", group.shapes[2].shape_id),
+        ("in", group.shapes[1].shape_id),
+    ]
+
+
+def test_conflicting_layer_orders_keep_per_build_placement(compiler, tmp_path):
+    class LayerSwap(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            first, second = Text("A").key("a"), Text("B").key("b")
+            if context.state["step"]:
+                return ZStack(second, Text("New").key("new"), first)
+            return ZStack(first, second)
+
+    path = tmp_path / "layer-swap.pptx"
+    pptx.render(CompiledDeck((compiler.compile_slide(LayerSwap()),)), path)
+    assert [shape.text for shape in Presentation(path).slides[0].shapes] == [
+        "New",
+        "A",
+        "B",
+    ]
+
+
 def test_composite_shadow_keeps_native_group_and_independent_child_fades(
     compiler, tmp_path
 ):

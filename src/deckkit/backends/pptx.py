@@ -674,13 +674,16 @@ class _GroupKey:
     shadow: ResolvedShadow | None
 
 
+_GroupAddress = tuple[_GroupKey, ...]
+
+
 @dataclass(frozen=True)
 class _ExportItem:
     node: Drawable
-    parent: tuple[_GroupKey, ...]
+    parent: _GroupAddress
 
     @property
-    def group_address(self) -> tuple[_GroupKey, ...]:
+    def group_address(self) -> _GroupAddress:
         return (*self.parent, _GroupKey(self.node.identity, self.node.metadata.shadow))
 
 
@@ -707,6 +710,66 @@ def _export_items(
 
     visit(root, ())
     return items
+
+
+def _drawing_orders(
+    states: Sequence[dict[str, _ExportItem]],
+) -> dict[_GroupAddress, tuple[str, ...] | None]:
+    predecessors: dict[_GroupAddress, dict[str, dict[str, None]]] = {}
+    for state in states:
+        previous: dict[_GroupAddress, str] = {}
+        for identity, item in state.items():
+            parent = item.parent
+            siblings = predecessors.setdefault(parent, {})
+            earlier = siblings.setdefault(identity, {})
+            if parent in previous:
+                earlier[previous[parent]] = None
+            previous[parent] = identity
+
+    return {
+        parent: _order_siblings(siblings) for parent, siblings in predecessors.items()
+    }
+
+
+def _order_siblings(predecessors: dict[str, dict[str, None]]) -> tuple[str, ...] | None:
+    # Visit siblings in the order they first appear, moving their predecessors
+    # forward only when needed. Use a stack so long shape chains can be sorted.
+    remaining = set(predecessors)
+    active: set[str] = set()
+    ordered: list[str] = []
+    for identity, dependencies in predecessors.items():
+        if identity not in remaining:
+            continue
+        active.add(identity)
+        pending = [(identity, iter(dependencies))]
+        while pending:
+            current, earlier = pending[-1]
+            dependency = next(earlier, None)
+            if dependency is None:
+                pending.pop()
+                active.remove(current)
+                remaining.remove(current)
+                ordered.append(current)
+            elif dependency in active:
+                # An authored layer swap needs multiple stacking orders.
+                return None
+            elif dependency in remaining:
+                active.add(dependency)
+                pending.append((dependency, iter(predecessors[dependency])))
+    return tuple(ordered)
+
+
+def _order_shape_elements(
+    tree: Any, order: tuple[str, ...], elements: dict[str, list[Any]]
+) -> None:
+    previous = tree.grpSpPr
+    # Build-local elements without an authored position stay in emission
+    # order after the siblings with authored positions.
+    for identity in order:
+        for element in elements.get(identity, ()):
+            if previous.getnext() is not element:
+                previous.addnext(element)
+            previous = element
 
 
 def _walk_shapes(shapes: Any) -> Iterator[Any]:
@@ -1124,12 +1187,16 @@ def _render_slide(
         _export_items(state.drawable, native_groups, slots)
         for state in compiled_slide.states
     ]
+    drawing_orders = _drawing_orders(states) if compiled_slide.is_animated else {}
+    # Preserve the existing per-build placement for containers with layer swaps.
+    legacy_order = {parent for parent, order in drawing_orders.items() if order is None}
+    emitted: dict[_GroupAddress, dict[str, list[Any]]] = {}
     shape_ids: dict[tuple[str, tuple[int, int]], tuple[int, ...]] = {}
     shape_origins: dict[tuple[str, tuple[int, int]], Bounds] = {}
-    groups: dict[tuple[_GroupKey, ...], Any] = {}
+    groups: dict[_GroupAddress, Any] = {}
     shape_elements: dict[int, Any] = {}
 
-    def position(
+    def position_in_build(
         shapes: Any,
         added: tuple[Any, ...],
         item: _ExportItem,
@@ -1168,7 +1235,13 @@ def _render_slide(
                     candidate.addprevious(shape._element)
                 break
 
-    def shape_tree(parent: tuple[_GroupKey, ...], build_index: int) -> Any:
+    def record_elements(
+        parent: _GroupAddress, identity: str, shapes: tuple[Any, ...]
+    ) -> None:
+        siblings = emitted.setdefault(parent, {})
+        siblings.setdefault(identity, []).extend(shape._element for shape in shapes)
+
+    def shape_tree(parent: _GroupAddress, build_index: int) -> Any:
         if not parent:
             return slide.shapes
         if parent not in groups:
@@ -1185,8 +1258,12 @@ def _render_slide(
                     "a:extLst",
                 )
             groups[parent] = group
-            shape_elements[group.shape_id] = group._element
-            position(containers, (group,), item, state)
+            if legacy_order:
+                shape_elements[group.shape_id] = group._element
+            if item.parent in legacy_order:
+                position_in_build(containers, (group,), item, state)
+            elif compiled_slide.is_animated:
+                record_elements(item.parent, item.node.identity, (group,))
         return groups[parent].shapes
 
     def add_shape(
@@ -1243,12 +1320,17 @@ def _render_slide(
                         shape.top += dy
                     tree._recalculate_extents()
             ids = tuple(shape.shape_id for shape in shapes)
-            for shape_id, shape in zip(ids, shapes):
-                shape_elements[shape_id] = shape._element
+            if legacy_order:
+                for shape_id, shape in zip(ids, shapes):
+                    shape_elements[shape_id] = shape._element
             shape_ids[(node.identity, version)] = ids
             shape_origins[(node.identity, version)] = bounds
-            if build_index and parent == item.parent:
-                position(tree, shapes, item, state)
+            if parent in legacy_order:
+                if build_index and parent == item.parent:
+                    position_in_build(tree, shapes, item, state)
+            elif compiled_slide.is_animated:
+                identity = reference if parent == item.parent else node.identity
+                record_elements(parent, identity, shapes)
 
     for item in states[0].values():
         if not isinstance(item.node, DrawableGroup):
@@ -1348,6 +1430,12 @@ def _render_slide(
                     local_slot=effect.local_slot,
                     geometry=effect.after.bounds if effect.space is not None else None,
                 )
+
+    for parent, elements in emitted.items():
+        order = drawing_orders.get(parent)
+        if order is not None:
+            tree = groups[parent].shapes if parent else slide.shapes
+            _order_shape_elements(tree._spTree, order, elements)
 
     _add_group_visibility(builds, states, groups, shape_ids)
     compiled_slide = replace(
