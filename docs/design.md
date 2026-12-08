@@ -60,9 +60,11 @@ how much of the presentation you need:
 
 The expanded tree preserves logical identity across the layout stage.
 Unkeyed identity uses the parent, child slot, and view type. A composite
-body creates a scope for its internal keys. An explicitly keyed view can
-move between layout parents in the same scope and keep its identity.
-Changing a keyed view's type replaces it. These identities serve
+body creates a scope for its internal keys. Unkeyed overlays and backgrounds
+preserve the content's structural slot, so adding a decoration leaves the
+content and its internal keys identifiable across builds. An explicitly
+keyed view can move between layout parents in the same scope and keep its
+identity. Changing a keyed view's type replaces it. These identities serve
 compilation and reconciliation within a deck.
 
 `Compiler.changes(before, after)` reconciles two expanded trees and adds

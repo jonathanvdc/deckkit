@@ -25,10 +25,21 @@ from .views import (
     View,
 )
 from .views.build_animation import BuildAnimatedView, BuildSlot
+from .views.modifier_views import Layered
 from .views.semantic.semantic_view import SemanticView
 
 if TYPE_CHECKING:
     from .variables import Occurrence
+
+
+def _layer_count(value: View | None) -> int:
+    count = 0
+    while isinstance(value, Layered) and not any(
+        modifier[0] == "key" for modifier in value._modifiers
+    ):
+        count += 1
+        value = value.children[0]
+    return count
 
 
 def expand_view(
@@ -68,6 +79,8 @@ def expand_view(
         context: Context,
         key_scope: KeyScope,
         depth: int = 0,
+        *,
+        decoration_slot: tuple[ViewIdentity, str | int, int] | None = None,
     ) -> ExpandedView:
         if depth > 100:
             raise ValueError("Composite body recursion exceeds 100 levels")
@@ -81,6 +94,7 @@ def expand_view(
         view_type = type(value)
         typename = view_type.__module__ + "." + view_type.__qualname__
         key: str | None = None
+        content_slot = None
         if "key" in mods:
             key = mods["key"]
             reference = ScopedKey(key_scope, key)
@@ -89,7 +103,19 @@ def expand_view(
             identity = key_scope.owner.keyed(key, view_type)
             keys[reference] = identity
         else:
-            identity = parent.child(slot, view_type)
+            structural_parent, structural_slot, layers = decoration_slot or (
+                parent,
+                slot,
+                0,
+            )
+            identity = structural_parent.child(structural_slot, view_type)
+            if isinstance(value, Layered):
+                # Number layers from the content outward so adding an outer
+                # decoration preserves the content and existing inner layers.
+                inner_layers = layers - 1 if layers else _layer_count(value.children[0])
+                if inner_layers:
+                    identity = identity.child(f"layer:{inner_layers}", view_type)
+                content_slot = (structural_parent, structural_slot, inner_layers)
         environment = context.environment
         for modifier in modifiers:
             if modifier[0] == "tokens":
@@ -119,7 +145,15 @@ def expand_view(
             expanded = value.expand(local_context, metadata)
         elif isinstance(value, LayoutView):
             children = tuple(
-                visit(c, identity, i, local_context, key_scope, depth + 1)
+                visit(
+                    c,
+                    identity,
+                    i,
+                    local_context,
+                    key_scope,
+                    depth + 1,
+                    decoration_slot=content_slot if i == 0 else None,
+                )
                 for i, c in enumerate(value.children)
                 if c is not None
             )

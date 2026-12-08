@@ -322,6 +322,103 @@ def test_animated_lines_and_mark_retain_identity_across_builds(compiler, tmp_pat
     assert first[4:6] == second[1:3]
 
 
+def test_conditional_overlay_animates_only_decoration(compiler, tmp_path):
+    from pptx import Presentation
+    from pptx.oxml.ns import qn
+
+    from deckkit import CompiledDeck
+    from deckkit.animation import Animation, EffectKind, FallbackPolicy, SlideTimeline
+    from deckkit.backends import pptx
+    from deckkit.views import Slide, Text
+
+    class Listing(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(3)
+
+        def body(self, context):
+            listing = Code(
+                *(CodeLine(f"x{n} = {n}", key=f"line-{n}") for n in range(3)),
+                language="python",
+                animate_lines=True,
+            ).animation(Animation.smooth(fallback=FallbackPolicy.CROSSFADE))
+            return listing.overlay(Text("!")) if context.state["step"] == 1 else listing
+
+    compiled = compiler.compile_slide(Listing())
+    assert [
+        [effect.kind for effect in build.effects] for build in compiled.animation.builds
+    ] == [
+        [EffectKind.INSERT],
+        [EffectKind.REMOVE],
+    ]
+
+    path = tmp_path / "conditional-overlay.pptx"
+    pptx.render(CompiledDeck((compiled,)), path)
+    slide = Presentation(path).slides[0]
+    textboxes = {
+        str(shape.shape_id): shape.text
+        for shape in slide.shapes
+        if shape.has_text_frame
+    }
+    assert list(textboxes.values()) == ["x0 = 0", "x1 = 1", "x2 = 2", "!"]
+    assert [
+        (
+            preset.get("presetClass"),
+            textboxes[preset.find(".//" + qn("p:spTgt")).get("spid")],
+        )
+        for preset in slide.element.xpath(".//p:cTn[@presetClass]")
+    ] == [("entr", "!"), ("exit", "!")]
+
+
+def test_nested_decorations_preserve_scoped_lines_and_their_motion(compiler):
+    from deckkit.animation import Animation, EffectKind, FallbackPolicy, SlideTimeline
+    from deckkit.drawables import DrawableText
+    from deckkit.views import HStack, Slide, Text
+
+    class Listings(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            def listing(label):
+                return Code(CodeLine(label, key="line"), animate_lines=True)
+
+            first = listing("first").background(Text("background"))
+            if context.state["step"]:
+                first = first.overlay(Text("overlay"))
+                second = Code(
+                    CodeLine("inserted", key="inserted"),
+                    CodeLine("second", key="line"),
+                    animate_lines=True,
+                ).background(Text("new background"))
+            else:
+                second = listing("second")
+            return HStack(first, second, alignment="top").animation(
+                Animation.smooth(fallback=FallbackPolicy.CROSSFADE)
+            )
+
+    compiled = compiler.compile_slide(Listings())
+    before, after = (
+        {
+            node.text: node.identity
+            for node in state.drawable.walk()
+            if isinstance(node, DrawableText)
+        }
+        for state in compiled.states
+    )
+    assert before["first"] != before["second"]
+    for text in ("first", "second", "background"):
+        assert before[text] == after[text]
+    assert {
+        (effect.kind, effect.after.drawable.text)
+        for effect in compiled.animation.builds[0].effects
+    } == {
+        (EffectKind.INSERT, "overlay"),
+        (EffectKind.INSERT, "inserted"),
+        (EffectKind.INSERT, "new background"),
+        (EffectKind.MOVE, "second"),
+    }
+
+
 def test_pygments_highlighting_produces_manual_code_model():
     source = 'def greet(name):\n\treturn f"Hi, {name}"\n'
     code = Code.highlight(source, language="python")
