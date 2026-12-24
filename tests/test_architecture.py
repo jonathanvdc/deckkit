@@ -145,24 +145,27 @@ def test_frame_aligns_oversized_content_without_clipping(compiler, alignment, fa
     )
 
 
-def test_state_and_insertion(compiler):
-    a = compiler.compile_view(PipelineSlide(), State(step=0))
-    b = compiler.compile_view(PipelineSlide(), State(step=2))
-    parse = keyed(a.expanded_tree, "parse")
-    assert parse.identity == keyed(b.expanded_tree, "parse").identity
-    changes = compiler.changes(a, b)
-    assert any(c.identity == parse.identity and c.kind == "properties" for c in changes)
+def test_state_and_insertion(gallery_compiler):
+    a = gallery_compiler.compile_view(PipelineSlide(), State(step=0))
+    b = gallery_compiler.compile_view(PipelineSlide(), State(step=2))
+    source = keyed(a.expanded_tree, "Source")
+    assert source.identity == keyed(b.expanded_tree, "Source").identity
+    changes = gallery_compiler.changes(a, b)
+    assert any(
+        c.identity == source.identity and c.kind == "properties" for c in changes
+    )
     assert not any(
-        c.identity == parse.identity and c.kind in ("insert", "remove") for c in changes
+        c.identity == source.identity and c.kind in ("insert", "remove")
+        for c in changes
     )
     assert any(
-        "key:annotation:" in c.identity
+        "key:detail-2:" in c.identity
         and c.kind == "insert"
         and c.transition == Transition.fade()
         for c in changes
     )
-    reverse = compiler.changes(b, a)
-    assert any("key:annotation:" in c.identity and c.kind == "remove" for c in reverse)
+    reverse = gallery_compiler.changes(b, a)
+    assert any("key:detail-2:" in c.identity and c.kind == "remove" for c in reverse)
 
 
 def test_geometry_and_boundary(gallery_compiler):
@@ -277,7 +280,7 @@ def test_core_has_no_backend_imports():
         assert "from pptx" not in source and "import pptx" not in source
 
 
-def test_state_sources_are_independent(compiler):
-    a = compiler.compile_view(PipelineSlide(), State(step=0, media_time=1.2))
-    b = compiler.compile_view(PipelineSlide(), State(step=0, media_time=1.3))
-    assert compiler.changes(a, b) == ()
+def test_state_sources_are_independent(gallery_compiler):
+    a = gallery_compiler.compile_view(PipelineSlide(), State(step=0, media_time=1.2))
+    b = gallery_compiler.compile_view(PipelineSlide(), State(step=0, media_time=1.3))
+    assert gallery_compiler.changes(a, b) == ()

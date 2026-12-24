@@ -27,6 +27,8 @@ and [labeled bar chart](../docs/charts-and-diagrams.md#map-data-to-marks)
 use the same illustrative measurements as the examples in the guides.
 The first slide arranges four metrics in a two-column grid. The comparison
 uses fractional `Grid` widths to show how skipping Lower saves 72 ms.
+Advance twice on the pipeline slide to follow `return 2 + 3` through
+parsing and constant folding.
 
 On the throughput slide, advance once to reveal two metrics in one column.
 The chart keeps its width because the hidden group reserves space. To

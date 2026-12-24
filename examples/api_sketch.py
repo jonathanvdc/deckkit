@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from typing import TypedDict
 
 from deckkit.animation import Animation, FallbackPolicy, SlideTimeline, Transition
-from deckkit.annotations import Anchor, Annotated, Connector, Label
+from deckkit.annotations import Anchor, Annotated, Label
 from deckkit.canvas import (
     CanvasContext,
     CanvasElement,
@@ -36,6 +36,7 @@ from deckkit.themes import (
     CaptionTextStyle,
     ChartGridColor,
     ChartSecondaryColor,
+    CodeFont,
     Color,
     MutedColor,
     OnAccentColor,
@@ -189,62 +190,70 @@ class CodeSlide(TitleAndContentSlide):
 
 
 class PipelineSlide(TitleAndContentSlide):
+    stages = (
+        (
+            "Source",
+            "Start with a constant expression",
+            "return 2 + 3",
+            "Both numbers are known before the program runs.",
+        ),
+        (
+            "Parsed tree",
+            "Identify the addition",
+            "Return(Add(2, 3))",
+            "The parser groups both numbers under one addition.",
+        ),
+        (
+            "Optimized IR",
+            "Fold the constants",
+            "return 5",
+            "The compiler replaces the addition with its result.",
+        ),
+    )
+
     @property
     def title(self) -> Text:
         return Text("Following a compiler pipeline")
 
     def timeline(self) -> SlideTimeline:
-        return SlideTimeline.steps(3)
+        return SlideTimeline.steps(len(self.stages))
 
     def content(self, context: Context) -> View:
         step = context.state.get("step", 0)
-        surface = context.environment[SurfaceColor]
-        emphasis = context.environment[AccentColor].mix(surface, 0.75)
+        env = context.environment
+
+        def stage(label: str, active: bool) -> PipelineStage:
+            return (
+                PipelineStage(
+                    Text(label).font(_bold(context, 24)).frame(max_width=unbounded)
+                )
+                .style(
+                    padding=pt(19),
+                    background=env[AccentColor if active else SurfaceColor],
+                    foreground=env[OnAccentColor if active else MutedColor],
+                )
+                .key(label)
+                .flex()
+            )
+
+        _, action, example, explanation = self.stages[step]
         return VStack(
             Pipeline(
-                PipelineStage(Text("Parse").frame(max_width=unbounded))
-                .style(
-                    padding=pt(28),
-                    background=emphasis if step == 0 else surface,
-                    foreground=context.environment[
-                        PrimaryColor if step == 0 else MutedColor
-                    ],
-                )
-                .key("parse")
-                .flex(),
-                PipelineStage(Text("Optimize").frame(max_width=unbounded))
-                .style(
-                    padding=pt(28),
-                    background=emphasis if step == 1 else surface,
-                    foreground=context.environment[
-                        PrimaryColor if step == 1 else MutedColor
-                    ],
-                )
-                .key("opt")
-                .flex(),
-                annotations=(
-                    Connector(
-                        Anchor("opt", RelativePoint.bottom),
-                        Anchor("result-label", RelativePoint.top),
-                        end_cap="none",
-                        style=AccentColor,
-                    ),
-                    Label(
-                        Anchor("opt", RelativePoint.bottom, offset_y=pt(24)),
-                        Text("Final IR")
-                        .key("result-label")
-                        .foreground_style(AccentColor),
-                        alignment=RelativePoint.center,
-                    ),
-                ),
-            ).style(spacing=pt(64)),
-            Text("Optimized IR is ready")
-            .font(CaptionTextStyle)
-            .key("annotation")
-            .transition(Transition.fade())
-            if step >= 2
-            else None,
-            spacing=pt(28),
+                *(stage(item[0], i == step) for i, item in enumerate(self.stages))
+            ).style(spacing=pt(44)),
+            VStack(
+                Text(action).font(_bold(context, 28)),
+                Text(example)
+                .font(Typography(env[CodeFont], pt(32)))
+                .foreground_style(AccentColor),
+                Text(explanation)
+                .font(Typography(env[BaseFont], pt(21)))
+                .foreground_style(MutedColor),
+                spacing=pt(17),
+            )
+            .key(f"detail-{step}")
+            .transition(Transition.fade()),
+            spacing=pt(54),
         )
 
 

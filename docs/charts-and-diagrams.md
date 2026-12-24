@@ -260,5 +260,6 @@ A `Connector` takes two anchors, such as the right edge of one box and the
 left edge of the next. For a horizontal sequence, `Pipeline` connects
 adjacent `PipelineStage` views automatically and accepts extra annotations
 through its `annotations` argument. The
-[component gallery's `PipelineSlide`](../examples/api_sketch.py) adds a
-label and connector to one stage.
+[component gallery's `PipelineSlide`](../examples/api_sketch.py) highlights
+one stage at a time. Each click updates the expression and explanation
+below the pipeline while the stages and arrows stay in place.
