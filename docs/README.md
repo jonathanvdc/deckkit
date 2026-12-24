@@ -32,7 +32,7 @@ Open `preview.svg` in your browser. If the example already defines a
 | Goal | Start here |
 | --- | --- |
 | Lay out a slide | [Choose a template](authoring.md#compose-views) · [Size and align views](authoring.md#size-and-arrange-content) · [Share column widths](authoring.md#align-views-in-a-grid) |
-| Present a result | [Lists](authoring.md#present-a-list-of-items) · [Tables](authoring.md#present-exact-values-in-a-table) · [Bar charts](charts-and-diagrams.md#map-data-to-marks) · [Trends and sparklines](charts-and-diagrams.md#show-a-trend-over-time) |
+| Present a result | [Metrics](authoring.md#compare-metrics-in-a-group) · [Lists](authoring.md#present-a-list-of-items) · [Tables](authoring.md#present-exact-values-in-a-table) · [Bar charts](charts-and-diagrams.md#map-data-to-marks) · [Trends and sparklines](charts-and-diagrams.md#show-a-trend-over-time) |
 | Explain a process | [Milestones](charts-and-diagrams.md#show-a-sequence-of-milestones) · [Canvas and annotations](charts-and-diagrams.md#draw-at-the-allocated-size) |
 | Reveal content | [First click](builds-and-export.md#add-a-build-to-a-slide) · [Timed steps](builds-and-export.md#use-named-states-and-timed-steps) · [Speaker notes](authoring.md#add-speaker-notes) |
 | Walk through code | [Highlight a listing](presenting-code.md#format-a-code-listing) · [Animate edits](presenting-code.md#show-code-changes-across-builds) · [Replay a terminal](presenting-code.md#replay-a-terminal-session) · [Compare snippets](presenting-code.md#compare-source-snippets) |

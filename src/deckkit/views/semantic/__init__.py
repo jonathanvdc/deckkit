@@ -9,7 +9,7 @@ from .diff import Diff, DiffHunk, DiffLine
 from .estimate_interval import EstimateInterval
 from .figure import Figure
 from .item_list import ItemList, ListItem
-from .metric import Metric
+from .metric import Metric, MetricGroup
 from .pill import Pill
 from .pipeline import Pipeline
 from .pipeline_stage import PipelineStage
@@ -35,6 +35,7 @@ __all__ = [
     "ItemList",
     "ListItem",
     "Metric",
+    "MetricGroup",
     "Pill",
     "Pipeline",
     "PipelineStage",

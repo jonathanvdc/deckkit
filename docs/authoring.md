@@ -196,6 +196,68 @@ more than one color. Use `.opacity(0.5)` to make a view translucent without
 changing its layout. Nested opacity values multiply and apply to individual
 paint operations, so overlapping shapes remain visible through one another.
 
+## Compare metrics in a group
+
+Use `MetricGroup` to present related values in equal-width columns. By
+default the group puts all metrics in one row. Set `columns=2` to fill
+two columns from left to right, or `columns=1` to stack metrics vertically.
+Here a single `Card` gives four metrics and their heading a shared surface.
+
+```python
+from deckkit.themes import MutedColor
+from deckkit.units import pt
+from deckkit.views import Text, VStack
+from deckkit.views.semantic import Card, Metric, MetricGroup
+
+metrics = MetricGroup(
+    Metric(Text("2.7×"), Text("Throughput")),
+    Metric(Text("−38%"), Text("Compile time")),
+    Metric(Text("−22%"), Text("Memory")),
+    Metric(Text("−14%"), Text("Binary size")),
+    columns=2,
+    highlight=0,
+)
+summary = Card(
+    VStack(
+        Text("Illustrative benchmarks").foreground_style(MutedColor),
+        metrics,
+        spacing=pt(24),
+    )
+).style(padding=pt(24))
+```
+
+The zero-based `highlight` index follows the order of the arguments across
+the whole group. For example, `highlight=2` would emphasize memory. Omit
+`highlight` to use the primary color for every value.
+
+The group gives each [Grid](#align-views-in-a-grid) column one equal share
+of the width with `fr(1)`. Wrapped labels increase the
+height of their row. A short final row starts at the left and keeps the
+same column widths. If a value is too wide, choose fewer columns or a
+smaller `value_font`. The group keeps your column count as the slide resizes.
+
+For a narrow space beside a chart, use a single column.
+
+```python
+results = MetricGroup(
+    Metric(Text("2.7×"), Text("Throughput")),
+    Metric(Text("+170"), Text("Modules per minute")),
+    columns=1,
+    highlight=0,
+)
+```
+
+Inside an `HStack`, the group sizes its columns to the widest metric.
+Apply `.flex()` to the group to give it a share of the available width.
+For a single value, use `Metric` on its own.
+
+The group uses large bold values and body-sized labels. If you
+[pin your own fonts](themes-and-fonts.md#resolve-fonts-on-the-build-machine),
+include the bold face. Use `metrics.style(spacing=pt(16))` to adjust the
+row and column gaps, or set `value_font` and `label_font` on the group. A style set
+directly on a child `Metric` takes precedence. Use `MetricGroup.style_token`
+to change group defaults throughout a deck.
+
 ## Align views in a grid
 
 Use `Grid` when views in different rows need to share column widths. Each

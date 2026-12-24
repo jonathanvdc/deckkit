@@ -12,13 +12,21 @@ from deckkit.fonts import (
     FileFontResolver,
     Font,
 )
-from deckkit.themes import ClarityTheme, semantic_renderer
+from deckkit.layout import LayoutOverflow
+from deckkit.themes import (
+    AccentColor,
+    ClarityTheme,
+    Color,
+    PrimaryColor,
+    semantic_renderer,
+)
 from deckkit.units import pt
 from deckkit.views import Context, HStack, Rectangle, Slide, Text, View, VStack
 from deckkit.views.semantic import (
     BeforeAfter,
     Card,
     Metric,
+    MetricGroup,
     Pill,
     Pipeline,
     PipelineStage,
@@ -97,6 +105,95 @@ class RecipeTheme(ClarityTheme):
             component.title,
             component.content,
         )
+
+
+@pytest.mark.parametrize("width", [544, 784])
+def test_metric_group_shares_width_and_preserves_child_styles(width):
+    compiler = Compiler(ClarityTheme(accent="#C026D3"))
+    custom = Color("#804000")
+    row = MetricGroup(
+        Metric(Text("2.7×"), Text("Throughput")),
+        Metric(Text("−38%"), Text("Compile time")),
+        Metric(Text("−22%"), Text("Memory")).style(value_color=custom),
+        highlight=1,
+    ).style(spacing=pt(24))
+    compiled = compiler.compile_view(row.frame(width=pt(width)))
+    labels = {
+        n.text: n for n in compiled.drawable.walk() if isinstance(n, DrawableText)
+    }
+    columns = [labels[key] for key in ("2.7×", "−38%", "−22%")]
+    stride = (width + 24) / 3
+    assert all(n.bounds.width.points <= stride - 24 for n in columns)
+    assert [n.bounds.x.points for n in columns] == pytest.approx(
+        [0, stride, 2 * stride]
+    )
+    assert [n.color for n in columns] == [
+        compiler.environment[PrimaryColor].hex,
+        compiler.environment[AccentColor].hex,
+        custom.hex,
+    ]
+    assert columns[0].font.bold
+    assert columns[0].font_size > labels["Throughput"].font_size
+    assert labels["Memory"].bounds.x == columns[2].bounds.x
+
+
+def test_metric_group_aligns_ragged_rows_after_wrapping():
+    compiler = Compiler(ClarityTheme())
+    group = MetricGroup(
+        Metric(Text("2.7×"), Text("Throughput")),
+        Metric(Text("−38%"), Text("Average incremental compile time")),
+        Metric(Text("21"), Text("Runs")),
+        Metric(Text("3"), Text("Days")),
+        Metric(Text("4"), Text("Tests")),
+        columns=2,
+        highlight=3,
+    ).style(spacing=pt(16))
+    compiled = compiler.compile_view(group.frame(width=pt(544)))
+    values = [n for n in compiled.drawable.walk() if isinstance(n, DrawableText)]
+    first, _, second, long_label, third, _, fourth, _, last, _ = values
+    assert first.bounds.x == third.bounds.x == last.bounds.x == pt(0)
+    assert second.bounds.x == fourth.bounds.x == pt(280)
+    assert len(long_label.metrics.lines) > 1
+    assert third.bounds.y == fourth.bounds.y
+    assert third.bounds.y == long_label.bounds.y + long_label.bounds.height + pt(16)
+    assert last.bounds.y > third.bounds.y
+    assert fourth.color == compiler.environment[AccentColor].hex
+    assert first.color == second.color == compiler.environment[PrimaryColor].hex
+
+
+def test_metric_group_uses_an_explicit_column_for_narrow_spaces():
+    compiler = Compiler(ClarityTheme())
+    items = (
+        Metric(Text("2.7×"), Text("Throughput")),
+        Metric(Text("−38%"), Text("Compile time")),
+    )
+    with pytest.raises(LayoutOverflow):
+        compiler.compile_view(MetricGroup(*items).frame(width=pt(280)))
+    group = MetricGroup(*items, columns=1).frame(width=pt(280))
+    scene = compiler.compile_view(group).drawable
+    first, label, second, _ = [n for n in scene.walk() if isinstance(n, DrawableText)]
+    assert first.bounds.x == second.bounds.x
+    assert second.bounds.y > label.bounds.y + label.bounds.height
+    assert first.color == second.color == compiler.environment[PrimaryColor].hex
+
+
+def test_metric_group_validates_children_columns_and_highlight():
+    item = Metric(Text("1"), Text("First"))
+    with pytest.raises(ValueError, match="at least one"):
+        MetricGroup()
+    with pytest.raises(TypeError, match="Metric instances"):
+        MetricGroup(Text("First"))
+    for columns in (True, 1.5):
+        with pytest.raises(TypeError, match="columns"):
+            MetricGroup(item, columns=columns)
+    for columns in (0, -1):
+        with pytest.raises(ValueError, match="columns"):
+            MetricGroup(item, columns=columns)
+    with pytest.raises(TypeError, match="integer"):
+        MetricGroup(item, highlight=True)
+    for index in (-1, 1):
+        with pytest.raises(ValueError, match="highlight"):
+            MetricGroup(item, highlight=index)
 
 
 def test_rich_content_in_every_before_after_slot(font, tmp_path):

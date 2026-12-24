@@ -64,6 +64,7 @@ from deckkit.views.semantic import (
     ItemList,
     ListItem,
     Metric,
+    MetricGroup,
     Pill,
     Pipeline,
     PipelineStage,
@@ -151,6 +152,12 @@ def check_api(compiler: Compiler) -> None:
         Metric(Text("2.7×"), Text("Throughput")).animation(Animation.smooth()),
         Metric,
     )
+    metrics = MetricGroup(
+        Metric(Text("2.7×"), Text("Throughput")), columns=1, highlight=0
+    )
+    assert_type(metrics.columns, Optional[int])
+    assert_type(metrics.style(spacing=pt(12)), MetricGroup)
+    assert_type(compiler.environment[MetricGroup.style_token], MetricGroup.Style)
     assert_type(Pill(HStack(Text("New"), Text("label"))), Pill)
     assert_type(Card(HStack(Text("Heading"), Text("content"))), Card)
     card = Card(Text("Content"))
