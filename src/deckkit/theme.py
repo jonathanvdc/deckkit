@@ -9,7 +9,13 @@ from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, Union, cast
 from typing_extensions import TypeAlias
 
 from .fonts import Font
-from .tokens import DesignToken, TokenAssignment, TokenResolver
+from .tokens import (
+    DesignToken,
+    TokenAssignment,
+    TokenOverrides,
+    TokenResolver,
+    _assignments,
+)
 from .units import Length, pt, require_length
 
 if TYPE_CHECKING:
@@ -324,9 +330,9 @@ class Theme:
 
     def __init__(
         self,
-        overrides: Mapping[DesignToken[Any], TokenAssignment[Any]] | None = None,
+        overrides: TokenOverrides | None = None,
     ) -> None:
-        self._token_overrides = MappingProxyType(dict(overrides or {}))
+        self._token_overrides = MappingProxyType(_assignments(overrides or {}))
 
     def token_overrides(self) -> dict[DesignToken[Any], TokenAssignment[Any]]:
         """Return root values for the open-ended design-token graph."""

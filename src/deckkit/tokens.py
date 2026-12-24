@@ -119,26 +119,31 @@ class Transform(TokenAssignment[T]):
         return self.compute(values)
 
 
+TokenOverrides = Mapping[DesignToken[Any], object]
+
+
+def _assignments(
+    overrides: TokenOverrides,
+) -> dict[DesignToken[Any], TokenAssignment[Any]]:
+    """Snapshot a scope, wrapping literal values and preserving lazy assignments."""
+    result: dict[DesignToken[Any], TokenAssignment[Any]] = {}
+    for token, value in overrides.items():
+        if not isinstance(token, DesignToken):
+            raise TypeError("Token assignment keys must be DesignToken instances")
+        result[token] = value if isinstance(value, TokenAssignment) else Value(value)
+    return result
+
+
 class TokenResolver:
     """Resolve tokens within one immutable, inherited override scope."""
 
     def __init__(
         self,
-        overrides: Mapping[DesignToken[Any], TokenAssignment[Any]] | None = None,
+        overrides: TokenOverrides | None = None,
         *,
         parent: TokenResolver | None = None,
     ) -> None:
-        if overrides is not None:
-            if not all(isinstance(token, DesignToken) for token in overrides):
-                raise TypeError("Token assignment keys must be DesignToken instances")
-            if not all(
-                isinstance(assignment, TokenAssignment)
-                for assignment in overrides.values()
-            ):
-                raise TypeError(
-                    "Token assignment values must be Value, Alias, or Transform"
-                )
-        self._overrides = dict(overrides or {})
+        self._overrides = _assignments(overrides or {})
         self._parent = parent
         self._cache: dict[DesignToken[Any], Any] = {}
         self._resolving: list[DesignToken[Any]] = []
@@ -178,14 +183,12 @@ class TokenResolver:
     def __getitem__(self, token: DesignToken[T]) -> T:
         return self.get(token)
 
-    def with_tokens(
-        self, overrides: Mapping[DesignToken[Any], TokenAssignment[Any]]
-    ) -> TokenResolver:
+    def with_tokens(self, overrides: TokenOverrides) -> TokenResolver:
         """Return a child scope with a group of token overrides."""
         return TokenResolver(overrides, parent=self)
 
     def with_token(
-        self, token: DesignToken[T], assignment: TokenAssignment[T]
+        self, token: DesignToken[T], assignment: T | TokenAssignment[T]
     ) -> TokenResolver:
         """Return a child scope with one token override."""
         return self.with_tokens({token: assignment})

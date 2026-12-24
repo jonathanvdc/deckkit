@@ -4,10 +4,11 @@ from dataclasses import replace
 
 import pytest
 
-from deckkit.drawables import DrawableRectangle
+from deckkit.drawables import DrawableRectangle, DrawableText
 from deckkit.fonts import Font
 from deckkit.themes import (
     AccentColor,
+    BaseFontSize,
     BodyTextStyle,
     ClarityTheme,
     Color,
@@ -35,11 +36,71 @@ def test_computed_tokens_recompute_in_child_scopes():
     assert root[doubled] == 4
 
 
-def test_override_maps_require_explicit_assignments():
-    token = DesignToken[int]("example.explicit", lambda values: 1)
+def test_literal_overrides_mix_with_assignments_and_keep_dependencies_live(compiler):
+    scale = DesignToken[int]("scale", value_type=int)
+    alias = DesignToken[int]("alias")
+    doubled = DesignToken[int]("doubled", lambda v: 2 * v[alias])
+    inputs = {
+        scale: 3,
+        alias: alias.alias(scale),
+        doubled: doubled.derive(lambda n: n + 1),
+    }
+    resolver = TokenResolver(inputs)
+    inputs[scale] = 99
+    assert resolver[doubled] == 7
+    assert resolver.with_token(scale, 4)[doubled] == 9
+    assert resolver.with_tokens({scale: scale.set(5)})[doubled] == 11
+    assert compiler.environment.with_tokens(inputs)[doubled] == 199
+    assert compiler.environment.with_token(scale, 0)[scale] == 0
+    theme = ClarityTheme({BaseFontSize: pt(27)})
+    assert theme.token_resolver()[BodyTextStyle].size == pt(27)
 
-    with pytest.raises(TypeError, match="Value, Alias, or Transform"):
-        TokenResolver({token: 2})  # type: ignore[dict-item]
+
+def test_literal_overrides_validate_keys_and_resolved_types():
+    with pytest.raises(TypeError, match="DesignToken"):
+        Text("Hello").with_defaults({"accent": Color("#000000")})
+    with pytest.raises(TypeError, match="DesignToken"):
+        TokenResolver({"base": 1})
+    with pytest.raises(TypeError, match="requires Color"):
+        TokenResolver({AccentColor: "blue"})[AccentColor]
+
+
+def test_defaults_surround_local_modifiers_without_changing_the_source(compiler):
+    color = Color("#125733")
+    supplied = {PrimaryColor: color, AccentColor: AccentColor.alias(PrimaryColor)}
+    original = Text("Result").key("result").foreground_style(AccentColor)
+    styled = original.with_defaults(supplied)
+    supplied[PrimaryColor] = Color("#ABCDEF")
+    local = Color("#004488")
+    views = (
+        styled,
+        original.with_token(PrimaryColor, local).with_defaults(supplied),
+        original.with_defaults(supplied).with_token(PrimaryColor, local),
+        original,
+    )
+    for view, expected in zip(
+        views, (color, local, local, compiler.environment[AccentColor])
+    ):
+        node = compiler.compile_view(view).drawable.children[0]
+        assert node.color == expected.hex
+        assert "key:result:" in node.identity
+
+
+def test_defaults_preserve_nested_derivations(compiler):
+    size = DesignToken[int]("size", lambda values: 4)
+
+    class Report(CompositeView):
+        def body(self, context):
+            return Text(str(context.environment[size]))
+
+    report = (
+        Report()
+        .with_token(size, size.derive(lambda n: n * 2))
+        .with_defaults({size: size.derive(lambda n: n + 1)})
+        .with_defaults({size: 5})
+    )
+    nodes = compiler.compile_view(report).drawable.walk()
+    assert [node.text for node in nodes if isinstance(node, DrawableText)] == ["12"]
 
 
 def test_inherited_transform_keeps_computed_dependencies_live():

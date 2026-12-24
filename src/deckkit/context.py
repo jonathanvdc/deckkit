@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, TypeVar
 
-from .tokens import DesignToken, TokenAssignment, TokenResolver
+from .tokens import DesignToken, TokenAssignment, TokenOverrides, TokenResolver
 
 if TYPE_CHECKING:
     from .theme import Theme
@@ -52,15 +52,13 @@ class Environment:
         return self[token]
 
     def with_token(
-        self, token: DesignToken[T], assignment: TokenAssignment[T]
+        self, token: DesignToken[T], assignment: T | TokenAssignment[T]
     ) -> Environment:
         """Return a child scope with one token override."""
         assert self._tokens is not None
         return Environment(self.theme, self._tokens.with_token(token, assignment))
 
-    def with_tokens(
-        self, overrides: Mapping[DesignToken[Any], TokenAssignment[Any]]
-    ) -> Environment:
+    def with_tokens(self, overrides: TokenOverrides) -> Environment:
         """Return a child scope with a group of token overrides."""
         assert self._tokens is not None
         return Environment(self.theme, self._tokens.with_tokens(overrides))

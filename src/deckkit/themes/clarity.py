@@ -29,7 +29,7 @@ from ..theme import (
     Theme,
     TypeScale,
 )
-from ..tokens import DesignToken, TokenAssignment
+from ..tokens import DesignToken, TokenOverrides
 from ..units import pt
 from ..views.semantic import BeforeAfter, Pipeline
 from ..views.slides.slide_margins import SlideMargin
@@ -49,26 +49,26 @@ class ClarityTheme(Theme):
 
     def __init__(
         self,
-        overrides: Mapping[DesignToken[Any], TokenAssignment[Any]] | None = None,
+        overrides: TokenOverrides | None = None,
         *,
         font: Font | None = None,
         code_font: Font | None = None,
         accent: Color | str | None = None,
     ) -> None:
-        values: dict[DesignToken[Any], TokenAssignment[Any]] = {
-            BaseFont: BaseFont.set(SOURCE_SANS),
-            CodeFont: CodeFont.set(SOURCE_CODE),
-            BaseFontSize: BaseFontSize.set(pt(22)),
-            TypeScale: TypeScale.set(1.1),
-            LineSpacing: LineSpacing.set(1.1),
-            SpacingUnit: SpacingUnit.set(pt(4)),
-            RadiusScale: RadiusScale.set(0.55),
+        values: dict[DesignToken[Any], object] = {
+            BaseFont: SOURCE_SANS,
+            CodeFont: SOURCE_CODE,
+            BaseFontSize: pt(22),
+            TypeScale: 1.1,
+            LineSpacing: 1.1,
+            SpacingUnit: pt(4),
+            RadiusScale: 0.55,
             SlideMargin: SlideMargin.transform(lambda tokens: tokens[SpacingUnit] * 12),
-            PrimaryColor: PrimaryColor.set(Color("#132722")),
-            MutedColor: MutedColor.set(Color("#4D6059")),
-            SurfaceColor: SurfaceColor.set(Color("#E8EEEA")),
-            AccentColor: AccentColor.set(Color("#00675B")),
-            OnAccentColor: OnAccentColor.set(Color("#FFFFFF")),
+            PrimaryColor: Color("#132722"),
+            MutedColor: Color("#4D6059"),
+            SurfaceColor: Color("#E8EEEA"),
+            AccentColor: Color("#00675B"),
+            OnAccentColor: Color("#FFFFFF"),
             ChartTickTextStyle: ChartTickTextStyle.alias(CaptionTextStyle),
             ChartDataLabelTextStyle: ChartDataLabelTextStyle.alias(BodyTextStyle),
             ChartGridColor: ChartGridColor.transform(
@@ -95,10 +95,10 @@ class ClarityTheme(Theme):
         }
         values.update(overrides or {})
         if font is not None:
-            values[BaseFont] = BaseFont.set(font)
+            values[BaseFont] = font
         if code_font is not None:
-            values[CodeFont] = CodeFont.set(code_font)
+            values[CodeFont] = code_font
         if accent is not None:
             color = accent if isinstance(accent, Color) else Color(accent)
-            values[AccentColor] = AccentColor.set(color)
+            values[AccentColor] = color
         super().__init__(values)

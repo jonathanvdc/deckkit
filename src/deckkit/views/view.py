@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from copy import copy
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, Union
 
@@ -17,10 +18,17 @@ from ..theme import (
     TextStyle,
     Typography,
 )
-from ..tokens import DesignToken, TokenAssignment
+from ..tokens import (
+    DesignToken,
+    TokenAssignment,
+    TokenOverrides,
+    TokenResolver,
+    _assignments,
+)
 from ..units import Length, pt
 
 if TYPE_CHECKING:
+    from ..fonts import Font
     from ..geometry import RelativePoint
     from ..layout import LayoutPlan, VerticalAlignment, VerticalAlignmentName
     from ..variables import Occurrence
@@ -59,44 +67,129 @@ def _as_view(value: str | View, slot: str) -> View:
     raise TypeError(f"{slot} must be a string or a View, got {type(value).__name__}")
 
 
+def _or_default(value: T | None, default: T) -> T:
+    return default if value is None else value
+
+
+@dataclass(frozen=True)
+class _FontChanges(TokenAssignment[Typography]):
+    """Comparable across builds, even when a component recreates its body."""
+
+    family: str | None = None
+    weight: Literal["regular", "bold"] | int | None = None
+    italic: bool | None = None
+    size: Length | None = None
+    line_spacing: float | None = None
+    line_height: Length | None = None
+    fallback_fonts: tuple[Font, ...] | None = None
+
+    def resolve(self, values: TokenResolver) -> Typography:
+        base = values.inherited(TextStyle)
+        font = replace(
+            base.font,
+            family=_or_default(self.family, base.font.family),
+            weight=_or_default(self.weight, base.font.weight),
+            italic=_or_default(self.italic, base.font.italic),
+        )
+        return replace(
+            base,
+            font=font,
+            size=_or_default(self.size, base.size),
+            line_spacing=_or_default(self.line_spacing, base.line_spacing),
+            line_height=_or_default(self.line_height, base.line_height),
+            fallback_fonts=_or_default(self.fallback_fonts, base.fallback_fonts),
+        )
+
+
+_NO_FONT_CHANGES = _FontChanges()
+
+
 class View:
     _modifiers: tuple[Modifier, ...] = ()
 
-    def _with(self, modifier: Modifier) -> Self:
+    def _with(self, modifier: Modifier, *, prepend: bool = False) -> Self:
         result = copy(self)
-        object.__setattr__(result, "_modifiers", self._modifiers + (modifier,))
+        modifiers = (
+            (modifier, *self._modifiers) if prepend else (*self._modifiers, modifier)
+        )
+        object.__setattr__(result, "_modifiers", modifiers)
         return result
 
     def key(self, value: str | int) -> Self:
         return self._with(("key", str(value)))
 
-    def with_token(self, token: DesignToken[T], assignment: TokenAssignment[T]) -> Self:
-        """Override one design token for this view subtree."""
+    def with_token(
+        self, token: DesignToken[T], assignment: T | TokenAssignment[T]
+    ) -> Self:
+        """Override one token with a value or a computed assignment."""
         return self.with_tokens({token: assignment})
 
-    def with_tokens(
-        self, overrides: Mapping[DesignToken[Any], TokenAssignment[Any]]
-    ) -> Self:
-        """Create a scoped group of design-token overrides."""
-        if not all(isinstance(token, DesignToken) for token in overrides):
-            raise TypeError("Token override keys must be DesignToken instances")
-        return self._with(("tokens", MappingProxyType(dict(overrides))))
+    def with_tokens(self, overrides: TokenOverrides) -> Self:
+        """Override a group of design tokens for this subtree."""
+        return self._with(("tokens", MappingProxyType(_assignments(overrides))))
 
-    def font(self, style: DesignToken[Typography] | Typography) -> Self:
-        override = (
-            TextStyle.alias(style)
-            if isinstance(style, DesignToken)
-            else TextStyle.set(style)
+    def with_defaults(self, defaults: TokenOverrides) -> Self:
+        """Supply an outer token scope, preserving the view's own overrides."""
+        return self._with(
+            ("tokens", MappingProxyType(_assignments(defaults))), prepend=True
         )
-        return self.with_token(TextStyle, override)
+
+    def defaults(
+        self,
+        *,
+        font: DesignToken[Typography] | Typography | None = None,
+        foreground: ColorStyle | None = None,
+    ) -> Self:
+        """Provide inherited text styles for content supplied to a component."""
+        values: dict[DesignToken[Any], object] = {}
+        if font is not None:
+            values[TextStyle] = (
+                TextStyle.alias(font) if isinstance(font, DesignToken) else font
+            )
+        if foreground is not None:
+            values[ForegroundColor] = (
+                ForegroundColor.alias(foreground)
+                if isinstance(foreground, DesignToken)
+                else foreground
+            )
+        return self.with_defaults(values) if values else self
+
+    def font(
+        self,
+        style: DesignToken[Typography] | Typography | None = None,
+        *,
+        family: str | None = None,
+        weight: Literal["regular", "bold"] | int | None = None,
+        italic: bool | None = None,
+        size: Length | None = None,
+        line_spacing: float | None = None,
+        line_height: Length | None = None,
+        fallback_fonts: tuple[Font, ...] | None = None,
+    ) -> Self:
+        """Choose a typography role or value, then adjust only the named fields.
+
+        Without a base style, derive from the typography in the active scope.
+        """
+        view = self
+        if style is not None:
+            view = self.with_token(
+                TextStyle,
+                TextStyle.alias(style) if isinstance(style, DesignToken) else style,
+            )
+        changes = _FontChanges(
+            family, weight, italic, size, line_spacing, line_height, fallback_fonts
+        )
+        if changes != _NO_FONT_CHANGES:
+            return view.with_token(TextStyle, changes)
+        if style is None:
+            raise TypeError("font() requires a style or at least one typography field")
+        return view
 
     def foreground_style(self, style: ColorStyle) -> Self:
-        override = (
-            ForegroundColor.alias(style)
-            if isinstance(style, DesignToken)
-            else ForegroundColor.set(style)
+        return self.with_token(
+            ForegroundColor,
+            ForegroundColor.alias(style) if isinstance(style, DesignToken) else style,
         )
-        return self.with_token(ForegroundColor, override)
 
     def alignment_guide(
         self,

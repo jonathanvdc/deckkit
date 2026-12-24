@@ -32,6 +32,7 @@ from deckkit.themes import (
     DesignToken,
     Theme,
     TitleTextStyle,
+    TokenOverrides,
     Typography,
 )
 from deckkit.units import FractionalWidth, Length, cm, fr, inch, pt
@@ -146,6 +147,25 @@ def check_api(compiler: Compiler) -> None:
     assert_type(
         Text("Themed").with_token(custom_spacing, custom_spacing.set(pt(8))), Text
     )
+    overrides: TokenOverrides = {
+        AccentColor: Color("#123456"),
+        CustomEnvironmentValue: 3,
+    }
+    assert_type(Text("Default").with_defaults(overrides), Text)
+    assert_type(
+        Text("Default").defaults(font=TitleTextStyle, foreground=AccentColor), Text
+    )
+    assert_type(Text("Custom").with_token(CustomEnvironmentValue, 42), Text)
+    assert_type(
+        compiler.environment.with_token(CustomEnvironmentValue, 2)[
+            CustomEnvironmentValue
+        ],
+        int,
+    )
+    assert_type(Text("Part").font(size=pt(32), weight="bold", italic=True), Text)
+    assert_type(Text("Role").font(TitleTextStyle, family="Inter", weight=600), Text)
+    Text("Size").font(size=32)  # type: ignore[arg-type]
+    Text("Invalid").with_token(CustomEnvironmentValue, "wrong")  # type: ignore[misc]
     Text("Invalid").with_token(
         CustomEnvironmentValue,
         CustomEnvironmentValue.set("wrong"),  # type: ignore[arg-type]
