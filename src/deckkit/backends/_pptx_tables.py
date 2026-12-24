@@ -14,6 +14,7 @@ from ..drawables import (
     DrawableText,
 )
 from ..drawables.table import DrawableTable
+from ._pptx_drawing import apply_font, apply_stroke, rgb_color
 
 if TYPE_CHECKING:
     from ..compiler import CompiledSlide
@@ -103,8 +104,6 @@ def _border(properties: Any, edge: str, rule: DrawableLine | None) -> None:
     from pptx.oxml.ns import qn
     from pptx.oxml.xmlchemy import OxmlElement
 
-    from .pptx import _apply_stroke
-
     # python-pptx exposes LineFormat for shapes, so build a line through it
     # before inserting the same properties under the table cell's edge tag.
     line = OxmlElement("a:ln")
@@ -116,7 +115,7 @@ def _border(properties: Any, edge: str, rule: DrawableLine | None) -> None:
     if rule is None:
         line.append(OxmlElement("a:noFill"))
     else:
-        _apply_stroke(
+        apply_stroke(
             LineFormat(LineParent()),  # type: ignore[no-untyped-call]
             rule.color,
             rule.width,
@@ -135,8 +134,6 @@ def _write_cell_text(
     from pptx.enum.text import MSO_AUTO_SIZE
     from pptx.util import Pt
 
-    from .pptx import _apply_font
-
     frame = cell.text_frame
     frame.clear()
     frame.auto_size = MSO_AUTO_SIZE.NONE
@@ -149,7 +146,7 @@ def _write_cell_text(
             paragraph.space_before = paragraph.space_after = Pt(0)
             paragraph.line_spacing = Pt(node.metrics.line_height.points)
             paragraph.text = content
-            _apply_font(
+            apply_font(
                 paragraph.font,
                 node.font,
                 node.font_size,
@@ -168,7 +165,7 @@ def _write_cell_text(
             for measured in line.runs:
                 run = paragraph.add_run()
                 run.text = measured.text
-                _apply_font(
+                apply_font(
                     run.font,
                     measured.font,
                     measured.font_size,
@@ -182,8 +179,6 @@ def _write_cell_text(
 def add_native_table(shapes: Any, node: NativeTable, name: str | None) -> Any:
     from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
     from pptx.util import Pt
-
-    from .pptx import _color
 
     if not hasattr(shapes, "add_table"):
         raise _incompatible(node.table, "is inside a PowerPoint shape group")
@@ -233,7 +228,7 @@ def add_native_table(shapes: Any, node: NativeTable, name: str | None) -> Any:
                 cell.fill.background()
             else:
                 cell.fill.solid()
-                cell.fill.fore_color.rgb = _color(fill)
+                cell.fill.fore_color.rgb = rgb_color(fill)
             cell.vertical_anchor = vertical[spec.alignment.y]
             cell.margin_left = Pt(spec.padding.leading.points)
             cell.margin_right = Pt(spec.padding.trailing.points)

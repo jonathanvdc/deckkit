@@ -1,0 +1,316 @@
+"""Assemble one physical PowerPoint slide and bind its shapes to the build plan."""
+
+from __future__ import annotations
+
+from collections.abc import Set as AbstractSet
+from dataclasses import replace
+from typing import Any
+
+from .._diagnostics import SlideLocation
+from ..animation import BuildProgram, EffectInstance, EffectKind, VisualState
+from ..compiler import CompiledSlide
+from ..drawables import Bounds, Drawable, DrawableGroup
+from ..effects import ResolvedShadow
+from ..units import pt
+from ._pptx_drawing import apply_shadow, emu
+from ._pptx_order import DrawingOrder, ExportItem, GroupAddress, export_items
+from ._pptx_shapes import add_shapes
+from ._pptx_timing import OPENING, ShapeTarget, ShapeTargets, Version, append_timing
+from .pptx_animation import PptxBehavior, PptxBehaviorKind, PptxBuild, _same_size, plan
+
+
+def render_slide(
+    prs: Any, compiled_slide: CompiledSlide, location: SlideLocation
+) -> None:
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    if compiled_slide.notes:
+        notes = compiled_slide.notes.replace("\r\n", "\n").replace("\r", "\n")
+        slide.notes_slide.notes_text_frame.text = notes
+    writer = _SlideWriter(slide, compiled_slide, location)
+    writer.write()
+
+
+class _SlideWriter:
+    """Keep groups, drawing order and animation targets local to one slide."""
+
+    def __init__(
+        self, slide: Any, compiled_slide: CompiledSlide, location: SlideLocation
+    ) -> None:
+        self.slide = slide
+        self.compiled = compiled_slide
+        self.location = location
+        self.spaces = {
+            space.identity: space for space in compiled_slide.animation.motion_spaces
+        }
+        self.native_groups = self.spaces.keys() | {
+            node.identity
+            for state in compiled_slide.states
+            for node in state.drawable.walk()
+            if isinstance(node, DrawableGroup) and node.metadata.shadow is not None
+        }
+        slots = {
+            effect.local_slot
+            for build in compiled_slide.animation.builds
+            for effect in build.effects
+            if effect.local_slot is not None
+        }
+        self.states = [
+            export_items(state.drawable, self.native_groups, slots)
+            for state in compiled_slide.states
+        ]
+        self.order = DrawingOrder(self.states)
+        self.groups: dict[GroupAddress, Any] = {}
+        self.targets: ShapeTargets = {}
+
+    def write(self) -> None:
+        for item in self.states[0].values():
+            if not isinstance(item.node, DrawableGroup):
+                self.add_shape(item.node, OPENING)
+        if not self.compiled.is_animated:
+            return
+
+        self._register_motion_spaces()
+        program = self.compiled.animation
+        builds = []
+        for step, build in enumerate(program.builds, start=1):
+            with self.location.context(step):
+                builds.append(
+                    _regroup(
+                        build,
+                        self.states[step - 1],
+                        self.states[step],
+                        self.spaces.keys(),
+                    )
+                )
+        animation = plan(replace(program, builds=tuple(builds)), location=self.location)
+        for step, (source, lowered) in enumerate(
+            zip(builds, animation.builds), start=1
+        ):
+            for index, (effect, behavior) in enumerate(
+                zip(source.effects, lowered.behaviors)
+            ):
+                if not _needs_shape(effect, behavior):
+                    continue
+                assert effect.after is not None
+                self.add_shape(
+                    effect.after.drawable,
+                    (step, index),
+                    name=f"{effect.identity}#build-{step}",
+                    local_slot=effect.local_slot,
+                    geometry=effect.after.bounds if effect.space is not None else None,
+                )
+
+        self.order.finish()
+        append_timing(
+            self.slide,
+            self.compiled.initial.drawable.bounds,
+            self._group_visibility(animation.builds),
+            self.targets,
+            self.location,
+        )
+
+    def shape_tree(self, parent: GroupAddress, build_index: int) -> Any:
+        if not parent:
+            return self.slide.shapes
+        if parent not in self.groups:
+            state = self.states[build_index]
+            item = state[parent[-1].identity]
+            containers = self.shape_tree(item.parent, build_index)
+            group = containers.add_group_shape()
+            group.name = item.node.metadata.group_name or item.node.identity
+            if item.node.metadata.shadow is not None:
+                apply_shadow(
+                    group.element.grpSpPr,
+                    item.node.metadata.shadow,
+                    "a:scene3d",
+                    "a:extLst",
+                )
+            self.groups[parent] = group
+            self.order.record(
+                containers, item.parent, item.node.identity, (group,), state
+            )
+        return self.groups[parent].shapes
+
+    def add_shape(
+        self,
+        node: Drawable,
+        version: Version,
+        *,
+        name: str | None = None,
+        local_slot: str | None = None,
+        geometry: Bounds | None = None,
+    ) -> None:
+        build_index, _ = version
+        with self.location.context(build_index):
+            reference = node.identity
+            intermediate = local_slot is not None and (
+                reference not in self.states[build_index]
+                and reference not in self.states[max(0, build_index - 1)]
+            )
+            if intermediate:
+                assert local_slot is not None
+                reference = local_slot
+            anchor_step = build_index
+            if reference not in self.states[anchor_step] and build_index:
+                anchor_step -= 1
+            state = self.states[anchor_step]
+            item = state[reference]
+            parent = item.parent
+            if intermediate and (
+                item.node.metadata.grouped or reference in self.native_groups
+            ):
+                parent = item.group_address
+            tree = self.shape_tree(parent, anchor_step)
+            shapes = add_shapes(tree, node, self.location.number, name=name)
+            space = next(
+                (
+                    self.spaces[key.identity]
+                    for key in reversed(parent)
+                    if key.identity in self.spaces
+                ),
+                None,
+            )
+            bounds = node.bounds
+            if space is not None:
+                bounds = (
+                    geometry
+                    if geometry is not None
+                    else space.local_bounds(bounds, anchor_step)
+                )
+                origin = space.origins[0]
+                dx = emu(origin.x + bounds.x - node.bounds.x)
+                dy = emu(origin.y + bounds.y - node.bounds.y)
+                if dx or dy:
+                    for shape in shapes:
+                        shape.left += dx
+                        shape.top += dy
+                    tree._recalculate_extents()
+            ids = tuple(shape.shape_id for shape in shapes)
+            self.targets[(node.identity, version)] = ShapeTarget(ids, bounds)
+            self.order.record(
+                tree,
+                parent,
+                node.identity,
+                shapes,
+                state if build_index and parent == item.parent else None,
+                slot=reference if intermediate and parent == item.parent else None,
+            )
+
+    def _register_motion_spaces(self) -> None:
+        for identity, space in self.spaces.items():
+            endpoints = [
+                (i, state[identity])
+                for i, state in enumerate(self.states)
+                if identity in state
+            ]
+            addresses = {item.group_address for _, item in endpoints}
+            if len(addresses) != 1:
+                raise ValueError(
+                    f"{identity}: moving views must retain the same PowerPoint group"
+                )
+            (address,) = addresses
+            self.shape_tree(address, endpoints[0][0])
+            origin = space.origins[0]
+            bounds = Bounds(origin.x, origin.y, pt(0), pt(0))
+            if space.parent is not None:
+                bounds = self.spaces[space.parent].local_bounds(bounds, 0)
+            self.targets[(identity, OPENING)] = ShapeTarget(
+                (self.groups[address].shape_id,), bounds
+            )
+
+    def _group_visibility(self, builds: tuple[PptxBuild, ...]) -> tuple[PptxBuild, ...]:
+        # Explicitly hide inactive versions so their shadows cannot show through
+        # before their children enter or after their children leave.
+        styles: dict[str, set[ResolvedShadow | None]] = {}
+        for address in self.groups:
+            key = address[-1]
+            styles.setdefault(key.identity, set()).add(key.shadow)
+        changing = {identity for identity, values in styles.items() if len(values) > 1}
+        if not changing:
+            return builds
+
+        active: list[set[int]] = []
+        for state in self.states:
+            active_groups: set[int] = set()
+            for item in state.values():
+                if isinstance(item.node, DrawableGroup):
+                    continue
+                for depth, key in enumerate(item.parent, start=1):
+                    if key.identity not in changing:
+                        continue
+                    shape_id = self.groups[item.parent[:depth]].shape_id
+                    active_groups.add(shape_id)
+            active.append(active_groups)
+        for shape_id in active[0]:
+            self.targets[(f"pptx:group:{shape_id}", OPENING)] = ShapeTarget((shape_id,))
+        result = []
+        for step, build in enumerate(builds, start=1):
+            before, after = active[step - 1], active[step]
+            behaviors = list(build.behaviors)
+            for shape_id in sorted(before ^ after):
+                identity = f"pptx:group:{shape_id}"
+                if shape_id in after:
+                    version = (step, len(behaviors))
+                    self.targets[(identity, version)] = ShapeTarget((shape_id,))
+                    kind = PptxBehaviorKind.APPEAR
+                else:
+                    kind = PptxBehaviorKind.DISAPPEAR
+                behaviors.append(PptxBehavior(identity, kind, 0, 0))
+            result.append(replace(build, behaviors=tuple(behaviors)))
+        return tuple(result)
+
+
+def _needs_shape(effect: EffectInstance, behavior: PptxBehavior) -> bool:
+    """An insertion or replacement gets its own editable shape version."""
+    if effect.kind in (EffectKind.CHANGE, EffectKind.INSERT):
+        return True
+    if behavior.kind is PptxBehaviorKind.DISCRETE:
+        return (
+            behavior.before is not None
+            and behavior.after is not None
+            and not _same_size(behavior.before, behavior.after)
+        )
+    return behavior.kind is PptxBehaviorKind.CROSSFADE
+
+
+def _regroup(
+    build: BuildProgram,
+    before: dict[str, ExportItem],
+    after: dict[str, ExportItem],
+    spaces: AbstractSet[str],
+) -> BuildProgram:
+    effects = list(build.effects)
+    effect_indices = {effect.identity: i for i, effect in enumerate(effects)}
+    for identity in sorted(before.keys() & after.keys()):
+        old, new = before[identity], after[identity]
+        if old.parent == new.parent or isinstance(new.node, DrawableGroup):
+            continue
+        if any(key.identity in spaces for key in (*old.parent, *new.parent)):
+            raise ValueError(
+                f"{identity}: cannot change PowerPoint groups within a motion space"
+            )
+        # The old shape stays in its group. Materialize a version in the
+        # new group even if the underlying drawable has not changed.
+        left = VisualState(old.node.bounds, old.node)
+        right = VisualState(new.node.bounds, new.node)
+        original_index = effect_indices.get(identity)
+        original = effects[original_index] if original_index is not None else None
+        if original is not None and original.local_slot is not None:
+            raise ValueError(
+                f"Build slot {original.local_slot} changes PowerPoint groups during its animation"
+            )
+        # Versions of a group with different shadow settings switch at the
+        # build boundary. Descendants start at the new version's geometry.
+        same_group_path = tuple(key.identity for key in old.parent) == tuple(
+            key.identity for key in new.parent
+        )
+        replacement = (
+            EffectInstance(identity, EffectKind.CHANGE, left, right)
+            if original is None or same_group_path
+            else replace(original, kind=EffectKind.CHANGE)
+        )
+        if original_index is None:
+            effects.append(replacement)
+        else:
+            effects[original_index] = replacement
+    return replace(build, effects=tuple(effects))

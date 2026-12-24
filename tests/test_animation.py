@@ -687,6 +687,53 @@ def test_pptx_discrete_resize_replaces_shape(compiler, tmp_path):
     assert 'filter="fade"' not in slide
 
 
+def test_pptx_motion_and_exit_target_the_resized_shape(compiler, tmp_path):
+    from pptx import Presentation
+    from pptx.oxml.ns import qn
+
+    from deckkit.backends import pptx
+
+    class MovingBox(Slide):
+        def timeline(self):
+            return SlideTimeline.advance_through(
+                State(x=0, width=40),
+                State(x=96, width=80),
+                State(x=192, width=80),
+                State(),
+            )
+
+        def body(self, context):
+            if context.state.get("x") is None:
+                return VStack()
+            return (
+                Rectangle()
+                .frame(width=pt(context.state["width"]), height=pt(20))
+                .offset(x=pt(context.state["x"]))
+                .key("box")
+                .animation(Animation.discrete())
+            )
+
+    output = tmp_path / "resize-move-exit.pptx"
+    pptx.render(CompiledDeck((compiler.compile_slide(MovingBox()),)), output)
+    slide = Presentation(output).slides[0]
+    original, resized = (str(shape.shape_id) for shape in slide.shapes)
+    (motion,) = slide.element.xpath(".//p:animMotion")
+    assert motion.find(".//" + qn("p:spTgt")).get("spid") == resized
+    assert motion.get("path") == "M 0 0 L 0.1 0 E"
+    visibility = [
+        (
+            effect.find(".//" + qn("p:spTgt")).get("spid"),
+            effect.find(".//" + qn("p:strVal")).get("val"),
+        )
+        for effect in slide.element.xpath(".//p:set")
+    ]
+    assert visibility == [
+        (original, "hidden"),
+        (resized, "visible"),
+        (resized, "hidden"),
+    ]
+
+
 def test_results_slide_resizes_chart_discretely(compiler):
     from deckkit.drawables import DrawableRectangle, DrawableText
     from examples.api_sketch import ResultsSlide

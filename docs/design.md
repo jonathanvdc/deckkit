@@ -74,6 +74,26 @@ endpoints. The PowerPoint backend translates that program into native
 timing. See [Builds and export](builds-and-export.md) for the author-facing
 timing and fallback options.
 
+## Export to PowerPoint
+
+[`pptx.render`](../src/deckkit/backends/pptx.py) creates the presentation,
+prepares native tables and shadows, and embeds fonts before saving.
+The [slide writer](../src/deckkit/backends/_pptx_slide.py) owns the groups,
+drawing order, and animation targets for one physical slide.
+
+- [Shape creation](../src/deckkit/backends/_pptx_shapes.py) translates a
+  drawable into one or more editable shapes. Shapes and native table cells
+  share [DrawingML styles](../src/deckkit/backends/_pptx_drawing.py).
+- [Drawing order](../src/deckkit/backends/_pptx_order.py) combines sibling
+  order across builds separately for each group. When layers swap, it places
+  incoming shapes using the order in that build.
+- The [animation planner](../src/deckkit/backends/pptx_animation.py)
+  selects PowerPoint behaviors. When a build needs a replacement, the slide
+  writer records its shape IDs and starting position. The
+  [timing writer](../src/deckkit/backends/_pptx_timing.py) uses that record
+  to switch targets. Subsequent motion paths are relative to the replacement's
+  starting position.
+
 ## Extend layout
 
 Subclass `LayoutView` and return a policy from `resolve_layout(lookup)`.
