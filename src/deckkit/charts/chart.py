@@ -80,7 +80,7 @@ class Chart(CompositeView):
 
     def _render(self, canvas: CanvasContext, size: CanvasSize) -> CanvasScene:
         contributions = tuple(self.content.domain_contributions())
-        overflow = self.content.overflow()
+        overflow = self.content.measured_overflow(canvas)
         resolved_color = _resolve_color_scale(contributions, self.color_scale)
         color_title = next(
             (

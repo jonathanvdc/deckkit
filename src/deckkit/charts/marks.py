@@ -6,6 +6,7 @@ from itertools import groupby
 from typing import Generic, Literal, TypeVar, Union, cast
 
 from ..canvas import (
+    CanvasContext,
     CanvasElement,
     CanvasText,
     Ellipse,
@@ -27,6 +28,7 @@ PositionValue = Union[float, Hashable]
 StyleValue = Union[ColorStyle, Callable[[Datum], ColorStyle]]
 RadiusValue = Union[Length, Callable[[Datum], Length]]
 _DEFAULT_LINE_STROKE = Stroke(AccentColor, pt(1.5), line_cap="round", line_join="round")
+_BAR_LABEL_GAP = pt(4)
 
 
 @dataclass(frozen=True)
@@ -343,11 +345,15 @@ class BarMark(ChartContent, Generic[Datum]):
             )
             if self.label is not None:
                 if self.orientation == "vertical":
-                    position = Point(x + width / 2, min(value, baseline) - pt(4))
+                    position = Point(
+                        x + width / 2, min(value, baseline) - _BAR_LABEL_GAP
+                    )
                     horizontal_alignment: Literal["left", "center", "right"] = "center"
                     vertical_alignment: Literal["top", "center", "bottom"] = "bottom"
                 else:
-                    position = Point(max(value, baseline) + pt(4), y + height / 2)
+                    position = Point(
+                        max(value, baseline) + _BAR_LABEL_GAP, y + height / 2
+                    )
                     horizontal_alignment = "left"
                     vertical_alignment = "center"
                 result.append(
@@ -370,6 +376,23 @@ class BarMark(ChartContent, Generic[Datum]):
             if self.orientation == "vertical"
             else ChartOverflow(right=pt(48))
         )
+
+    def measured_overflow(self, canvas: CanvasContext) -> ChartOverflow:
+        minimum = self.overflow()
+        if self.label is None:
+            return minimum
+        labels = (self.label(datum) for datum in self.data)
+        sizes = (
+            CanvasText(
+                label, Point(pt(0), pt(0)), typography=ChartDataLabelTextStyle
+            ).measured_anchor_bounds(canvas)
+            for label in labels
+        )
+        if self.orientation == "vertical":
+            height = max((b.height for b in sizes), default=pt(0))
+            return ChartOverflow(top=max(minimum.top, height + _BAR_LABEL_GAP))
+        width = max((b.width for b in sizes), default=pt(0))
+        return ChartOverflow(right=max(minimum.right, width + _BAR_LABEL_GAP))
 
 
 def _contribution(

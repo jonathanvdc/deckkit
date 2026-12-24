@@ -16,8 +16,14 @@ from deckkit.charts import (
     nice_ticks,
     value,
 )
-from deckkit.drawables import Bounds, DrawableEllipse, DrawableRectangle, DrawableText
-from deckkit.theme import ChartTickTextStyle, Color
+from deckkit.drawables import (
+    Bounds,
+    DrawableEllipse,
+    DrawableLine,
+    DrawableRectangle,
+    DrawableText,
+)
+from deckkit.theme import ChartDataLabelTextStyle, ChartTickTextStyle, Color, Typography
 from deckkit.units import pt
 
 
@@ -166,6 +172,37 @@ def test_chart_axes_measure_labels_and_lower_outside_plot_clip(compiler):
     )
 
 
+@pytest.mark.parametrize("angle", [-45, 45, 90])
+def test_rotated_ticks_fit_between_plot_and_axis_titles(compiler, angle):
+    labels = ("Parse sources", "Emit")
+    chart = Chart(
+        PointMark(labels, x=value("X", str), y=value("Y", str)),
+        x_axis=Axis(
+            title="Horizontal", label_rotation=angle, label_policy="all", grid=False
+        ),
+        y_axis=Axis(
+            title="Vertical", label_rotation=angle, label_policy="all", grid=False
+        ),
+    ).frame(width=pt(640), height=pt(520))
+    nodes = list(compiler.compile_view(chart).drawable.walk())
+    lines = [n.bounds for n in nodes if isinstance(n, DrawableLine)]
+    bottom = max(lines, key=lambda b: b.width).y
+    left = max(lines, key=lambda b: b.height).x
+    text = [n for n in nodes if isinstance(n, DrawableText)]
+    x_title = next(n.bounds for n in text if n.text == "Horizontal")
+    y_title = next(n.bounds for n in text if n.text == "Vertical")
+    for label in labels:
+        y_tick, x_tick = sorted(
+            (n.bounds for n in text if n.text == label), key=lambda b: b.x
+        )
+        assert x_tick.y.points == pytest.approx(bottom.points + 6)
+        assert x_tick.y + x_tick.height < x_title.y
+        assert (y_tick.x + y_tick.width).points == pytest.approx(left.points - 6)
+        assert y_title.x + y_title.width < y_tick.x
+    assert (x_title.y + x_title.height).points == pytest.approx(520 - 12)
+    assert y_title.x.points == pytest.approx(12)
+
+
 def test_point_mark_lowers_styled_points_with_stable_keys(compiler):
     data = (
         {"id": "a", "x": 1, "y": 4},
@@ -301,6 +338,41 @@ def test_bar_mark_lowers_optional_data_labels(compiler):
         isinstance(node, DrawableText) and node.text == "40 ms"
         for node in compiled.drawable.walk()
     )
+
+
+@pytest.mark.parametrize("orientation", ["horizontal", "vertical"])
+def test_bar_labels_reserve_measured_space_in_composite_chart(compiler, orientation):
+    amount = value("Time", lambda row: row)
+    category = value("Pass", lambda row: str(row))
+    horizontal = orientation == "horizontal"
+    mark = BarMark(
+        [38, 120000, 54],
+        x=amount if horizontal else category,
+        y=category if horizontal else amount,
+        orientation=orientation,
+        label=lambda row: f"{row:,} ms",
+    )
+    style = Typography(compiler.environment[ChartDataLabelTextStyle].font, pt(26))
+    chart = (
+        Chart(CompositeChartContent(mark), x_axis=None, y_axis=None)
+        .with_token(ChartDataLabelTextStyle, ChartDataLabelTextStyle.set(style))
+        .frame(width=pt(480), height=pt(200))
+    )
+    nodes = list(compiler.compile_view(chart).drawable.walk())
+    label = next(
+        n.bounds
+        for n in nodes
+        if isinstance(n, DrawableText) and n.text == "120,000 ms"
+    )
+    bars = [n.bounds for n in nodes if isinstance(n, DrawableRectangle)]
+    if horizontal:
+        bar = max(bars, key=lambda b: b.width)
+        assert label.x.points == pytest.approx((bar.x + bar.width + pt(4)).points)
+        assert (label.x + label.width).points == pytest.approx(480 - 12)
+    else:
+        bar = max(bars, key=lambda b: b.height)
+        assert (label.y + label.height + pt(4)).points == pytest.approx(bar.y.points)
+        assert label.y.points == pytest.approx(12)
 
 
 def test_band_axis_automatically_skips_overlapping_labels(compiler):

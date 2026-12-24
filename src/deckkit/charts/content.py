@@ -5,7 +5,7 @@ from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Generic, Literal, TypeVar
 
-from ..canvas import CanvasElement
+from ..canvas import CanvasContext, CanvasElement
 from ..units import Length, pt, require_length
 from .context import ChartContext
 
@@ -98,6 +98,10 @@ class ChartContent(ABC):
     def overflow(self) -> ChartOverflow:
         return ChartOverflow()
 
+    def measured_overflow(self, canvas: CanvasContext) -> ChartOverflow:
+        """Reserve space around the scales, accounting for themed text if needed."""
+        return self.overflow()
+
     @abstractmethod
     def lower(self, context: ChartContext) -> Iterable[CanvasElement]:
         raise NotImplementedError
@@ -124,6 +128,11 @@ class CompositeChartContent(ChartContent):
 
     def overflow(self) -> ChartOverflow:
         return ChartOverflow.maximum(child.overflow() for child in self.children)
+
+    def measured_overflow(self, canvas: CanvasContext) -> ChartOverflow:
+        return ChartOverflow.maximum(
+            child.measured_overflow(canvas) for child in self.children
+        )
 
 
 def chart_content(children: Sequence[ChartContent]) -> ChartContent:

@@ -70,17 +70,9 @@ def rasterizer(
             ) from error
 
         def convert(markup: str) -> bytes:
-            tree = ET.fromstring(markup)
-            # Font families are literal names in the SVG exporter. Quote them
-            # for CSS parsing, including the final numeral in Source Sans 3.
-            for node in tree.iter():
-                family = node.get("font-family")
-                if family:
-                    quoted = family.replace("\\", "\\\\").replace("'", "\\'")
-                    node.set("font-family", f"'{quoted}'")
             return bytes(
                 resvg.svg_to_bytes(
-                    svg_string=ET.tostring(tree, encoding="unicode"),
+                    svg_string=markup,
                     width=width,
                     dpi=96.0,
                     font_files=fonts,

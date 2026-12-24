@@ -108,7 +108,34 @@ def test_collection_face_index(font):
     )
 
 
+def test_svg_quotes_bundled_font_family_with_numeric_suffix():
+    from xml.etree import ElementTree as ET
+
+    layout = Compiler(ClarityTheme()).compile_view(Text("Hello")).drawable
+    text = ET.fromstring(svg.render(layout)).find(".//{*}text")
+    assert text.get("font-family") == "'Source Sans 3'"
+
+
+def test_standalone_svg_renders_bundled_text_in_resvg():
+    from io import BytesIO
+
+    from PIL import Image
+
+    resvg = pytest.importorskip("resvg_py")
+    layout = Compiler(ClarityTheme()).compile_view(Text("Hello")).drawable
+    pixels = resvg.svg_to_bytes(
+        svg_string=svg.render(layout),
+        dpi=96.0,
+        font_files=[layout.children[0].font.path],
+        skip_system_fonts=True,
+    )
+    with Image.open(BytesIO(pixels)) as image:
+        assert image.convert("L").getextrema()[0] < 128
+
+
 def test_exports_use_resolved_family_not_file_alias(font, tmp_path):
+    from xml.etree import ElementTree as ET
+
     from pptx import Presentation
 
     request = Font("Build font")
@@ -121,7 +148,8 @@ def test_exports_use_resolved_family_not_file_alias(font, tmp_path):
     face = resolver.resolve(request)
     assert layout.children[0].requested_font == request
     assert layout.children[0].font == face
-    assert f'font-family="{face.family}"' in svg.render(layout)
+    text = ET.fromstring(svg.render(layout)).find(".//{*}text")
+    assert text.get("font-family") == f"'{face.family}'"
     output = tmp_path / "fonts.pptx"
     from deckkit import CompiledDeck
 
@@ -136,6 +164,8 @@ def test_exports_use_resolved_family_not_file_alias(font, tmp_path):
 def test_stand_in_preserves_powerpoint_typeface_without_changing_measurement(
     font, tmp_path, explicit
 ):
+    from xml.etree import ElementTree as ET
+
     from pptx import Presentation
 
     from deckkit import CompiledDeck
@@ -154,7 +184,8 @@ def test_stand_in_preserves_powerpoint_typeface_without_changing_measurement(
     node = compiled.drawable.children[0]
     measured_face = fallback.resolve(fallback_font)
     assert node.metrics.family == measured_face.family
-    assert f'font-family="{measured_face.family}"' in svg.render(compiled.drawable)
+    text = ET.fromstring(svg.render(compiled.drawable)).find(".//{*}text")
+    assert text.get("font-family") == f"'{measured_face.family}'"
 
     output = tmp_path / "stand-in.pptx"
     pptx.render(CompiledDeck.from_views(compiled), output)
@@ -199,7 +230,7 @@ def test_static_weights_resolve_by_typographic_family_and_export_native_styles(
         ClarityTheme(font=light_request), font_resolver=resolver
     ).compile_view(Text(TextLine("A", TextSpan("A", font_style=alternate))))
     svg_text = ET.fromstring(svg.render(compiled.drawable)).findall(".//{*}text")
-    assert [node.get("font-family") for node in svg_text] == ["DeckKit Test"] * 2
+    assert [node.get("font-family") for node in svg_text] == ["'DeckKit Test'"] * 2
     assert [node.get("font-weight") for node in svg_text] == ["300", "600"]
     output = tmp_path / "weights.pptx"
     pptx.render(CompiledDeck.from_views(compiled), output)
@@ -347,7 +378,9 @@ def test_ordered_glyph_fallback_uses_the_selected_face_in_both_exports(
 
     svg_text = ET.fromstring(svg.render(compiled.drawable)).findall(".//{*}text")
     expected = [("A", "Primary Face"), ("→→", "First Face"), ("A", "Primary Face")]
-    assert [(item.text, item.get("font-family")) for item in svg_text] == expected
+    assert [(item.text, item.get("font-family")) for item in svg_text] == [
+        (text, f"'{family}'") for text, family in expected
+    ]
     assert len({item.get("y") for item in svg_text}) == 1
     assert svg.render(compiled.drawable, embed_fonts=True).count("data:font/woff") == 2
 
@@ -430,8 +463,8 @@ def test_canvas_fallback_preserves_rotation_and_one_editable_label(
     (text_group,) = rotated
     assert text_group.get("transform").startswith("rotate(30 ")
     assert [text.get("font-family") for text in text_group.findall(".//{*}text")] == [
-        "Primary Face",
-        "First Face",
+        "'Primary Face'",
+        "'First Face'",
     ]
 
     output = tmp_path / "canvas-fallback.pptx"

@@ -45,6 +45,14 @@ def _font_weight(face: ResolvedFont) -> str:
     return {400: "normal", 700: "bold"}.get(weight, str(weight))
 
 
+def _font_family(face: ResolvedFont) -> str:
+    # SVG presentation attributes use CSS syntax. A literal family such as
+    # Source Sans 3 cannot be parsed as a sequence of CSS identifiers.
+    family = face.typographic_family or face.family
+    escaped = family.replace("\\", "\\\\").replace("'", "\\'")
+    return f"'{escaped}'"
+
+
 def _embed_fonts(
     root: Element, layout: Drawable, payloads: dict[tuple[str, int], str]
 ) -> dict[tuple[str, int], str]:
@@ -425,9 +433,8 @@ def _render(
             face = node.font
             text_attributes = {
                 "{http://www.w3.org/XML/1998/namespace}space": "preserve",
-                "font-family": font_aliases.get(
-                    (face.path, face.index), face.typographic_family or face.family
-                ),
+                "font-family": font_aliases.get((face.path, face.index))
+                or _font_family(face),
                 "font-size": str(node.font_size.points),
                 "font-weight": _font_weight(face),
                 "font-style": "italic" if face.italic else "normal",
