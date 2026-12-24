@@ -5,6 +5,7 @@ import pytest
 from deckkit import Deck
 from deckkit.animation import OnAdvance, SlideTimeline, Transition
 from deckkit.backends import pptx, svg
+from deckkit.themes import ClarityTheme
 from deckkit.units import inch, pt
 from deckkit.views import Slide, SlideNumber, State, Text, VStack
 from deckkit.views.slides import SectionSlide, TitleAndContentSlide
@@ -32,6 +33,20 @@ def test_deck_is_an_immutable_sequence(compiler):
         Deck([Text("Not a slide")], theme=compiler.environment.theme)
 
 
+def test_default_theme_matches_explicit_clarity_and_is_local_to_each_deck():
+    slide = TitleAndContentSlide.of("Results", "210 ms")
+    deck = Deck([slide])
+    assert isinstance(deck.theme, ClarityTheme)
+    assert deck.theme is not Deck([slide]).theme
+    assert isinstance(Deck([slide], theme=None).theme, ClarityTheme)
+    assert deck[:].theme is deck.theme
+
+    explicit = Deck([slide], theme=ClarityTheme())
+    assert svg.render(deck.compile().slides[0].initial.drawable) == svg.render(
+        explicit.compile().slides[0].initial.drawable
+    )
+
+
 def test_deck_slice_preserves_presentation_configuration(compiler):
     deck = Deck(
         [NamedSlide("One"), NamedSlide("Two")],
@@ -49,8 +64,6 @@ def test_deck_slice_preserves_presentation_configuration(compiler):
 def test_deck_validates_presentation_configuration(compiler):
     with pytest.raises(TypeError, match="theme"):
         Deck([], theme="not a theme")
-    with pytest.raises(TypeError, match="theme"):
-        Deck([], theme=None)
     with pytest.raises(TypeError, match="Expected Length"):
         Deck([], theme=compiler.environment.theme, width=960)
     with pytest.raises(ValueError, match="positive"):

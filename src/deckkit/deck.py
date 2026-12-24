@@ -25,6 +25,8 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, init=False)
 class Deck(Sequence[Slide]):
+    """An ordered presentation. Each deck defaults to its own Clarity theme."""
+
     slides: tuple[Slide, ...]
     theme: Theme
     width: Length
@@ -35,7 +37,7 @@ class Deck(Sequence[Slide]):
         self,
         slides: Iterable[Slide],
         *,
-        theme: Theme,
+        theme: Theme | None = None,
         width: Length = pt(960),
         height: Length = pt(540),
         variables: Iterable[Variable[Any]] = (),
@@ -45,6 +47,10 @@ class Deck(Sequence[Slide]):
         items = tuple(slides)
         if any(not isinstance(slide, Slide) for slide in items):
             raise TypeError("Deck entries must be Slide instances")
+        if theme is None:
+            from .themes import ClarityTheme
+
+            theme = ClarityTheme()
         if not isinstance(theme, Theme):
             raise TypeError("Deck theme must be a Theme")
         registered_variables = tuple(variables)

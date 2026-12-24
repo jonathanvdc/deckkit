@@ -44,6 +44,7 @@ from deckkit.views import (
     Context,
     EdgeInsets,
     Grid,
+    GridCell,
     GridRow,
     HStack,
     LayoutView,
@@ -72,6 +73,7 @@ from deckkit.views.semantic import (
     Table,
     TableColumn,
 )
+from deckkit.views.slides import TitleAndContentSlide
 
 
 class CustomLayout:
@@ -149,18 +151,21 @@ def check_api(compiler: Compiler) -> None:
         CustomEnvironmentValue.set("wrong"),  # type: ignore[arg-type]
     )
     assert_type(
-        Metric(Text("2.7×"), Text("Throughput")).animation(Animation.smooth()),
+        Metric("2.7×", "Throughput").animation(Animation.smooth()),
         Metric,
     )
-    metrics = MetricGroup(
-        Metric(Text("2.7×"), Text("Throughput")), columns=1, highlight=0
-    )
+    metrics = MetricGroup(Metric("2.7×", "Throughput"), columns=1, highlight=0)
     assert_type(metrics.columns, Optional[int])
     assert_type(metrics.style(spacing=pt(12)), MetricGroup)
     assert_type(compiler.environment[MetricGroup.style_token], MetricGroup.Style)
     assert_type(Pill(HStack(Text("New"), Text("label"))), Pill)
     assert_type(Card(HStack(Text("Heading"), Text("content"))), Card)
-    card = Card(Text("Content"))
+    card = Card("Content")
+    assert_type(card.content, View)
+    assert_type(Metric("42", text).value, View)
+    assert_type(HStack("Heading", None, Pill("Ready")), HStack)
+    Metric(42, "Count")  # type: ignore[arg-type]
+    MetricGroup("Count")  # type: ignore[arg-type]
     style = compiler.environment[Card.style_token]
     assert_type(style, Card.Style)
     assert_type(style.background, Color)
@@ -217,7 +222,9 @@ def check_api(compiler: Compiler) -> None:
         return inherited
 
     assert_type(fr(2), FractionalWidth)
-    assert_type(Grid(GridRow(Text("A"), Text("B")), columns=(pt(80), fr(1))), Grid)
+    assert_type(
+        Grid("Heading", GridRow("A", GridCell("B")), columns=(pt(80), fr(1))), Grid
+    )
     number_column: TableColumn[Timing, int] = TableColumn(
         "Time",
         lambda row: row.ms,
@@ -322,7 +329,9 @@ def check_api(compiler: Compiler) -> None:
     deck = Deck([CustomSlide()], theme=compiler.environment.theme)
     assert_type(deck.compile(), CompiledDeck)
     deck.write_pptx("typed.pptx")
-    Deck([CustomSlide()])  # type: ignore[call-arg]
+    assert_type(Deck([TitleAndContentSlide.of("Title", "Body")]).theme, Theme)
+    assert_type(Deck([Slide.from_view("Ready")]), Deck)
+    Deck(["Invalid"])  # type: ignore[list-item]
 
 
 def check_lengths() -> None:

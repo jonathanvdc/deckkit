@@ -53,12 +53,10 @@ jobs:
           from pathlib import Path
 
           from deckkit import Deck
-          from deckkit.themes import ClarityTheme
-          from deckkit.views import Text
           from deckkit.views.slides import TitleAndContentSlide
 
-          slide = TitleAndContentSlide.of("DeckKit", Text("Installed wheel"))
-          deck = Deck([slide], theme=ClarityTheme())
+          slide = TitleAndContentSlide.of("DeckKit", "Installed wheel")
+          deck = Deck([slide])
           deck.write_pptx("deckkit-smoke.pptx")
           assert Path("deckkit-smoke.pptx").is_file()
           PY
