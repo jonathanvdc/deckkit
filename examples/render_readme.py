@@ -41,7 +41,7 @@ _OUTPUT = _DOCS / "assets"
 _STILLS = (
     (Cover, "showcase.png", 1200, None),
     (Quickstart, "metrics.png", 1000, None),
-    (Layout, "layout-reflow.png", 960, (46, 143, 914, 507)),
+    (Layout, "layout-reflow.png", 960, (46, 143, 914, 485)),
     (TimingsAndPipeline, "chart-and-diagram.png", 960, (46, 143, 914, 430)),
     (Themes, "theme-comparison.png", 960, (46, 143, 914, 507)),
     (References, "citations-and-figures.png", 960, (46, 142, 914, 497)),

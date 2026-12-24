@@ -15,6 +15,9 @@ walkthroughs pair Python excerpts with their rendered results. Short
 examples put the notes below the code, while longer listings keep them
 alongside it.
 
+On slide 5, follow the dashed arrow between the chart edges to see how
+the stack responds to a wrapped label.
+
 The chart reveal advances once.
 The code and terminal slide advances twice, typing a command and showing
 its output on each advance.

@@ -76,11 +76,12 @@ rendered result with a guide to building it.
 
 ### Compose reusable layouts
 
-Both cards use the same `VStack`. When the longer label wraps, the stack
-places its chart lower. A `Connector` anchors the arrow to the edges of the
-two charts. [Authoring slides](https://github.com/jonathanvdc/deckkit/blob/main/docs/authoring.md)
+Both cards use the same `VStack`. The extra line in the second label moves
+its chart down. An overlay marks each chart's top edge, and a `Connector`
+draws the dashed arrow between them.
+[Authoring slides](https://github.com/jonathanvdc/deckkit/blob/main/docs/authoring.md)
 
-![Two benchmark cards use the same stack. An arrow runs from the chart under the short label down to the chart under the wrapped label.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/layout-reflow.png)
+![A dashed arrow connects the two chart edges, showing a drop of one line under the wrapped label.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/layout-reflow.png)
 
 ### Turn data into charts and diagrams
 

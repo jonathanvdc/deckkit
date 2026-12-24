@@ -7,6 +7,7 @@ import pytest
 from deckkit import Compiler
 from deckkit.backends.pptx_animation import PptxBehaviorKind, plan_slide
 from deckkit.drawables import (
+    DrawableConnector,
     DrawableEllipse,
     DrawableLine,
     DrawableRectangle,
@@ -21,7 +22,12 @@ from examples.api_sketch import (
     ScatterChartSlide,
 )
 from examples.render import gallery_deck
-from examples.showcase import CodeWithResult, Walkthrough, showcase_deck
+from examples.showcase import (
+    CodeWithResult,
+    Layout,
+    Walkthrough,
+    showcase_deck,
+)
 
 
 @pytest.mark.parametrize("width", [720, 960])
@@ -130,6 +136,27 @@ def test_scatter_labels_each_series_at_its_rightmost_point(width):
     lines = [d for d in nodes if isinstance(d, DrawableLine) and d.color == grid]
     assert len(lines) == 4
     assert all(line.start.y == line.end.y for line in lines)
+
+
+def test_reflow_connector_follows_the_chart_rules():
+    view = Compiler(showcase_deck().theme).compile_slide(Layout()).initial
+    nodes = list(view.drawable.walk())
+    (arrow,) = [d for d in nodes if isinstance(d, DrawableConnector)]
+    left, right = [
+        d.bounds
+        for d in nodes
+        if isinstance(d, DrawableRectangle) and d.bounds.height == pt(2)
+    ]
+    short, wrapped = [
+        d.bounds
+        for d in nodes
+        if isinstance(d, DrawableText) and d.text.startswith("Compile time")
+    ]
+    assert wrapped.height == short.height * 2
+    assert right.y - left.y == wrapped.height - short.height
+    assert arrow.dash and arrow.end_cap == "arrow"
+    assert (arrow.start.x, arrow.start.y) == (left.x + left.width, left.y)
+    assert (arrow.end.x, arrow.end.y) == (right.x, right.y)
 
 
 def test_walkthrough_listings_fit_their_panels():

@@ -229,9 +229,8 @@ _BENCHMARK_CHART_TYPE = DesignToken(
 )
 
 
-def benchmark(width: int, label: str, chart_height: int, chart_key: str | None) -> View:
-    """Compose a metric and its timing chart under the inherited theme."""
-    chart = timing_chart().with_tokens(
+def _small_timing_chart() -> Chart:
+    return timing_chart().with_tokens(
         {
             ChartTickTextStyle: ChartTickTextStyle.alias(_BENCHMARK_CHART_TYPE),
             ChartDataLabelTextStyle: ChartDataLabelTextStyle.alias(
@@ -239,28 +238,24 @@ def benchmark(width: int, label: str, chart_height: int, chart_key: str | None) 
             ),
         }
     )
-    if chart_key is not None:
-        chart = chart.key(chart_key)
-    return VStack(
-        Metric(Text(_METRIC), Text(label)).frame(
-            width=pt(width), alignment=RelativePoint.top_left
-        ),
-        chart.frame(width=pt(width), height=pt(chart_height)),
-        spacing=pt(24),
-    )
 
 
 def _benchmark_sheet(
     width: int,
     *,
-    label: str = _LABEL,
     paper: Color = _WHITE,
     border: Color = _RULE,
     chart_height: int = 135,
-    chart_key: str | None = None,
 ) -> View:
+    content_width = pt(width - 44)
     return (
-        benchmark(width - 44, label, chart_height, chart_key)
+        VStack(
+            Metric(Text(_METRIC), Text(_LABEL)).frame(
+                width=content_width, alignment=RelativePoint.top_left
+            ),
+            _small_timing_chart().frame(width=content_width, height=pt(chart_height)),
+            spacing=pt(24),
+        )
         .padding(pt(22))
         .background(
             Rectangle(fill=paper, stroke=Stroke(border, pt(1)), corner_radius=pt(5))
@@ -638,34 +633,34 @@ _PIPELINE_CODE = Walkthrough(
 
 _LAYOUT_CODE = Walkthrough(
     "Let the stack place the chart",
-    "Keep the width fixed and let the metric label take the height it needs",
+    "Add a rule at the top of each chart and connect the two edges",
     """
     def card(label, key):
         metric = Metric(Text("−26%"), Text(label))
-        chart = timing_chart().key(key).frame(
-            width=pt(362), height=pt(112)
-        )
-        return VStack(metric.frame(width=pt(362)), chart,
-                      spacing=pt(24))
-
+        rule = Rectangle(fill=AccentColor)
+        chart = timing_chart().frame(
+            width=pt(350), height=pt(113)
+        ).overlay(rule.frame(height=pt(2)),
+                  alignment=RelativePoint.top).key(key)
+        return VStack(metric.frame(width=pt(350)), chart,
+                      spacing=pt(21))
     a = card("Compile time", "short-chart")
-    b = card("Compile time across all modules "
-             "in the sample", "wrapped-chart")
+    b = card(long_label, "wrapped-chart")
+    dash = Stroke(AccentColor, pt(2.3), dash=(pt(5), pt(3)))
     view = Annotated(HStack(a, b), Connector(
         Anchor("short-chart", RelativePoint.top_right),
         Anchor("wrapped-chart", RelativePoint.top_left),
-        style=AccentColor,
-    ))
+        stroke=dash))
     """,
-    ("return VStack", "Anchor("),
+    (").overlay", "return VStack", "Anchor("),
     (
         (
             "Change the label",
-            "Try a short label and then a longer one. The stack moves the chart as needed.",
+            "The extra line makes the metric taller. The stack keeps the gap above the chart at 21 pt.",
         ),
         (
             "Connect the chart edges",
-            "The arrow follows the keyed charts. Its slope makes the change in height visible.",
+            "The rules mark the tops of the charts. The dashed arrow follows those edges as the label wraps.",
         ),
     ),
 )
@@ -870,35 +865,52 @@ _EXPORT_CODE = Excerpt(
 
 class Layout(Slide):
     def body(self, context: Context) -> View:
+        def card(label: str, key: str) -> View:
+            width = pt(350)
+            metric = Metric(Text(_METRIC), Text(label)).style(
+                value_font=Typography(
+                    context.environment[_DISPLAY_FACE], pt(50), line_height=pt(64)
+                ),
+                label_font=Typography(
+                    context.environment[BaseFont], pt(21), line_height=pt(27)
+                ),
+            )
+            chart = (
+                _small_timing_chart()
+                .frame(width=width, height=pt(113))
+                .overlay(
+                    Rectangle(fill=AccentColor).frame(height=pt(2)),
+                    alignment=RelativePoint.top,
+                )
+                .key(key)
+            )
+            return (
+                VStack(
+                    metric.frame(width=width, alignment=RelativePoint.top_left),
+                    chart,
+                    spacing=pt(21),
+                )
+                .padding(pt(18))
+                .background(Rectangle(fill=_WHITE, stroke=Stroke(_RULE, pt(1))))
+            )
+
+        long_label = "Compile time across every module in the benchmark"
         return Annotated(
             _stage(
                 _heading(
-                    "Layout follows the content",
-                    "As the label wraps, the stack moves the chart down",
+                    "A longer label moves the chart down",
+                    "Both stacks use the same width and spacing. The second label takes one extra line.",
                 ),
-                _panel_label("Short label", 54),
-                _panel_label("Wrapped label", 500),
-                _at(
-                    _benchmark_sheet(406, chart_height=112, chart_key="short-chart"),
-                    54,
-                    178,
-                ),
-                _at(
-                    _benchmark_sheet(
-                        406,
-                        label="Compile time across all modules in the sample",
-                        chart_height=112,
-                        chart_key="wrapped-chart",
-                    ),
-                    500,
-                    178,
-                ),
+                _panel_label("One line", 54),
+                _panel_label("Two lines", 520),
+                _at(card(_LABEL, "short-chart"), 54, 180),
+                _at(card(long_label, "wrapped-chart"), 520, 180),
                 _folio(),
             ),
             Connector(
-                Anchor("short-chart", RelativePoint.top_right, offset_x=pt(7)),
-                Anchor("wrapped-chart", RelativePoint.top_left, offset_x=pt(-7)),
-                stroke=Stroke(AccentColor, pt(1.5)),
+                Anchor("short-chart", RelativePoint.top_right),
+                Anchor("wrapped-chart", RelativePoint.top_left),
+                stroke=Stroke(AccentColor, pt(2.3), dash=(pt(5), pt(3))),
             ),
         )
 
@@ -941,18 +953,7 @@ class TimingsAndPipeline(Slide):
             _panel_label("Baseline time by pass", 54),
             _at(_box(330, 240, _WHITE, border=_RULE), 54, 181),
             _at(
-                timing_chart()
-                .with_tokens(
-                    {
-                        ChartTickTextStyle: ChartTickTextStyle.alias(
-                            _BENCHMARK_CHART_TYPE
-                        ),
-                        ChartDataLabelTextStyle: ChartDataLabelTextStyle.alias(
-                            _BENCHMARK_CHART_TYPE
-                        ),
-                    }
-                )
-                .frame(width=pt(294), height=pt(184)),
+                _small_timing_chart().frame(width=pt(294), height=pt(184)),
                 72,
                 207,
             ),
