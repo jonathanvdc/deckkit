@@ -22,7 +22,16 @@ python -m pip install -e '.[pptx,highlight]'
 python -m examples.render --gallery
 ```
 
-The gallery writes `output/gallery.pptx`. Either command accepts
+The gallery writes `output/gallery.pptx`. Its [metric groups](../docs/authoring.md#compare-metrics-in-a-group)
+and [labeled bar chart](../docs/charts-and-diagrams.md#map-data-to-marks)
+use the same illustrative measurements as the examples in the guides.
+The first slide arranges four metrics in a two-column grid. On the
+throughput slide, advance once to reveal two metrics in one column.
+The chart keeps its width because the hidden group reserves space. To
+compare that with a layout that shrinks the chart, use
+`ResultsSlide(reflow=True)` in [the gallery deck](render.py).
+
+Either command accepts
 `--output slides.pptx` to choose a different file. Add `--svg-dir output/svg`
 to render every slide state as SVG in that directory, with filenames such
 as `slide-01-state-00.svg`.

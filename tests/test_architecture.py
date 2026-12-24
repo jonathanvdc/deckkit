@@ -165,14 +165,14 @@ def test_state_and_insertion(compiler):
     assert any("key:annotation:" in c.identity and c.kind == "remove" for c in reverse)
 
 
-def test_geometry_and_boundary(compiler):
-    a = compiler.compile_view(ResultsSlide(), State(step=0))
-    b = compiler.compile_view(ResultsSlide(), State(step=1))
+def test_geometry_and_boundary(gallery_compiler):
+    a = gallery_compiler.compile_view(ResultsSlide(reflow=True), State(step=0))
+    b = gallery_compiler.compile_view(ResultsSlide(reflow=True), State(step=1))
     chart = keyed(a.drawable.children[0], "results")
     assert chart.metadata.animation_boundary
     change = next(
         c
-        for c in compiler.changes(a, b)
+        for c in gallery_compiler.changes(a, b)
         if c.identity == chart.identity and c.kind == "bounds"
     )
     assert change.before.width > change.after.width
@@ -205,10 +205,10 @@ def test_modifiers_copy_and_preserve_order(compiler):
     assert b.bounds.width == pt(120)
 
 
-def test_both_backends_same_scene(compiler, tmp_path):
+def test_both_backends_same_scene(gallery_compiler, tmp_path):
     from pptx import Presentation
 
-    result = compiler.compile_view(MetricsSlide())
+    result = gallery_compiler.compile_view(MetricsSlide())
     layout = result.drawable
     ET.fromstring(svg.render(layout))
     output = tmp_path / "metrics.pptx"
@@ -218,6 +218,7 @@ def test_both_backends_same_scene(compiler, tmp_path):
     texts = [s.text for s in deck.slides[0].shapes if s.has_text_frame]
     assert "Compiler performance" in texts
     assert "2.7×" in texts
+    assert "−14%" in texts
     title = next(
         s
         for s in deck.slides[0].shapes

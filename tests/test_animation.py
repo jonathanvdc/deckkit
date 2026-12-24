@@ -734,11 +734,28 @@ def test_pptx_motion_and_exit_target_the_resized_shape(compiler, tmp_path):
     ]
 
 
-def test_results_slide_resizes_chart_discretely(compiler):
+def test_results_slide_only_fades_in_the_metrics(gallery_compiler):
+    from examples.api_sketch import ResultsSlide
+
+    compiled = gallery_compiler.compile_slide(ResultsSlide())
+    (build,) = compiled.animation.builds
+    assert [effect.after.drawable.text for effect in build.effects] == [
+        "2.7×",
+        "Throughput",
+        "+170",
+        "Modules per minute",
+    ]
+    assert all(
+        behavior.kind is PptxBehaviorKind.FADE_IN
+        for behavior in plan_slide(compiled).builds[0].behaviors
+    )
+
+
+def test_results_slide_resizes_chart_discretely(gallery_compiler):
     from deckkit.drawables import DrawableRectangle, DrawableText
     from examples.api_sketch import ResultsSlide
 
-    compiled = compiler.compile_slide(ResultsSlide())
+    compiled = gallery_compiler.compile_slide(ResultsSlide(reflow=True))
     planned = plan_slide(compiled)
     pairs = tuple(
         zip(compiled.animation.builds[0].effects, planned.builds[0].behaviors)
@@ -761,13 +778,15 @@ def test_results_slide_resizes_chart_discretely(compiler):
     assert not planned.diagnostics
 
 
-def test_pptx_replacement_background_stays_below_unchanged_label(compiler, tmp_path):
+def test_pptx_replacement_background_stays_below_unchanged_label(
+    gallery_compiler, tmp_path
+):
     from lxml import etree
 
     from deckkit.backends import pptx
     from examples.api_sketch import ResultsSlide
 
-    compiled = compiler.compile_slide(ResultsSlide())
+    compiled = gallery_compiler.compile_slide(ResultsSlide(reflow=True))
     output = tmp_path / "results.pptx"
     pptx.render(CompiledDeck((compiled,)), output)
 

@@ -56,8 +56,10 @@ from deckkit.views import (
 )
 from deckkit.views.semantic import (
     BeforeAfter,
+    Card,
     CodeBlock,
     Metric,
+    MetricGroup,
     Pipeline,
     PipelineStage,
 )
@@ -70,19 +72,20 @@ class MetricsSlide(TitleAndContentSlide):
         return Text("Compiler performance")
 
     def content(self, context: Context) -> View:
-        ink = context.environment[PrimaryColor]
-        return VStack(
-            Text("Illustrative benchmarks")
-            .font(CaptionTextStyle)
-            .foreground_style(MutedColor),
-            HStack(
-                Metric(Text("2.7×"), Text("Throughput")),
-                Metric(Text("−38%"), Text("Compile time")).style(value_color=ink),
-                Metric(Text("−22%"), Text("Memory")).style(value_color=ink),
-                spacing=pt(64),
-            ),
-            spacing=pt(24),
-        )
+        return Card(
+            VStack(
+                Text("Illustrative benchmarks").foreground_style(MutedColor),
+                MetricGroup(
+                    Metric(Text("2.7×"), Text("Throughput")),
+                    Metric(Text("−38%"), Text("Compile time")),
+                    Metric(Text("−22%"), Text("Memory")),
+                    Metric(Text("−14%"), Text("Binary size")),
+                    columns=2,
+                    highlight=0,
+                ),
+                spacing=pt(24),
+            )
+        ).style(padding=pt(24))
 
 
 class ComparisonSlide(TitleAndContentSlide):
@@ -219,7 +222,12 @@ class _ThroughputChart(CompositeView):
 ChartPlaceholder = _ThroughputChart
 
 
+@dataclass(frozen=True)
 class ResultsSlide(TitleAndContentSlide):
+    """Reserve the metrics' space by default, or demonstrate chart reflow."""
+
+    reflow: bool = False
+
     @property
     def title(self) -> Text:
         return Text("Revealing a result")
@@ -228,20 +236,26 @@ class ResultsSlide(TitleAndContentSlide):
         return SlideTimeline.steps(2)
 
     def content(self, context: Context) -> View:
-        return HStack(
-            _ThroughputChart()
-            .key("results")
-            .flex()
-            .animation(Animation.smooth(fallback=FallbackPolicy.DISCRETE))
-            .animation_boundary(),
-            Metric(Text("2.7×"), Text("Throughput"))
+        chart = _ThroughputChart().key("results").flex()
+        metrics = (
+            MetricGroup(
+                Metric(Text("2.7×"), Text("Throughput")),
+                Metric(Text("+170"), Text("Modules per minute")),
+                columns=1,
+                highlight=0,
+            )
             .key("throughput")
             .transition(Transition.fade())
-            if context.state.get("step", 0)
-            else None,
-            alignment="center",
-            spacing=pt(28),
         )
+        opening = context.state.get("step", 0) == 0
+        if self.reflow:
+            chart = chart.animation(
+                Animation.smooth(fallback=FallbackPolicy.DISCRETE)
+            ).animation_boundary()
+            result = None if opening else metrics
+        else:
+            result = metrics.hidden(when=opening)
+        return HStack(chart, result, alignment="center", spacing=pt(40))
 
 
 def _canvas_demo(context: CanvasContext, size: CanvasSize) -> CanvasScene:

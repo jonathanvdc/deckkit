@@ -33,6 +33,13 @@ def compiler(font):
 
 
 @pytest.fixture
+def gallery_compiler():
+    from examples.render import gallery_deck
+
+    return Compiler(gallery_deck().theme)
+
+
+@pytest.fixture
 def make_font(tmp_path):
     """Write a small TrueType face with controlled names and embedding flags."""
     from fontTools.fontBuilder import FontBuilder
