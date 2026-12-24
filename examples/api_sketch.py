@@ -5,19 +5,21 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import TypedDict
 
-from deckkit.animation import Animation, FallbackPolicy, SlideTimeline, Transition
+from deckkit.animation import (
+    Animation,
+    FallbackPolicy,
+    SlideTimeline,
+    Transition,
+    TransitionEffect,
+)
 from deckkit.annotations import Anchor, Annotated, Label
 from deckkit.canvas import (
-    CanvasContext,
     CanvasElement,
     CanvasScene,
     CanvasSize,
+    CanvasText,
     Ellipse,
     Line,
-    LineTo,
-    MoveTo,
-    Path,
-    Rect,
     Stroke,
 )
 from deckkit.charts import (
@@ -38,6 +40,8 @@ from deckkit.themes import (
     BaseFont,
     BodyTextStyle,
     CaptionTextStyle,
+    ChartAxisColor,
+    ChartDataLabelTextStyle,
     ChartGridColor,
     ChartSecondaryColor,
     CodeFont,
@@ -58,6 +62,7 @@ from deckkit.views import (
     GridRow,
     HStack,
     Rectangle,
+    State,
     Text,
     View,
     VStack,
@@ -335,105 +340,139 @@ class ResultsSlide(TitleAndContentSlide):
         return HStack(chart, result, alignment="center", spacing=pt(40))
 
 
-def _canvas_demo(context: CanvasContext, size: CanvasSize) -> CanvasScene:
-    """Draw a responsive miniature chart using Canvas-local coordinates."""
-    left, top, right, bottom = pt(36), pt(20), pt(20), pt(30)
-    plot_width = size.width - left - right
-    plot_height = size.height - top - bottom
-    baseline = top + plot_height
-    values = (0.42, 0.68, 0.91, 0.74)
-    slot = plot_width / len(values)
-    bar_width = slot * 0.55
+_THROUGHPUT = (42, 68, 91, 74)
 
+
+def _throughput_plot(
+    size: CanvasSize, samples: tuple[int, ...], peak: int
+) -> CanvasScene:
+    """Keep all run positions fixed as new measurements arrive."""
+    baseline = size.height - pt(58)
+    plot_height = baseline - pt(52)
+    slot = size.width / len(_THROUGHPUT)
     elements: list[CanvasElement] = [
-        Rect(Bounds(pt(0), pt(0), size.width, size.height), fill=SurfaceColor),
+        Line(
+            Point(pt(0), baseline),
+            Point(size.width, baseline),
+            Stroke(ChartAxisColor, pt(1.2)),
+            key="axis",
+        )
     ]
-    for index in range(1, 5):
-        y = top + plot_height * (index / 5)
-        elements.append(
-            Line(
-                Point(left, y),
-                Point(left + plot_width, y),
-                Stroke(ChartGridColor, pt(1)),
-            )
-        )
-    elements.extend(
-        (
-            Line(
-                Point(left, top),
-                Point(left, baseline),
-                Stroke(PrimaryColor, pt(2)),
-            ),
-            Line(
-                Point(left, baseline),
-                Point(left + plot_width, baseline),
-                Stroke(PrimaryColor, pt(2)),
-            ),
-        )
-    )
-
     points = []
-    for index, amount in enumerate(values):
-        x = left + slot * index + (slot - bar_width) / 2
-        height = plot_height * amount
-        y = baseline - height
-        center = Point(x + bar_width / 2, y)
-        points.append(center)
+    for i in range(len(_THROUGHPUT)):
+        x = slot * (i + 0.5)
         elements.append(
-            Rect(
-                Bounds(x, y, bar_width, height),
-                fill=AccentColor if index == 2 else MutedColor,
-                key=f"bar:{index}",
+            CanvasText(
+                f"Run {i + 1}",
+                Point(x, baseline + pt(10)),
+                typography=BodyTextStyle,
+                color=MutedColor,
+                horizontal_alignment="center",
+                key=f"run:{i}",
             )
         )
+        if i >= len(samples):
+            elements.append(
+                CanvasText(
+                    "Pending",
+                    Point(x, baseline - pt(24)),
+                    typography=CaptionTextStyle,
+                    color=MutedColor,
+                    horizontal_alignment="center",
+                    vertical_alignment="bottom",
+                    key=f"pending:{i}",
+                )
+            )
+            continue
 
-    elements.append(
-        Path(
-            (MoveTo(points[0]), *(LineTo(point) for point in points[1:])),
-            stroke=Stroke(PrimaryColor, pt(3)),
-            key="trend",
+        point = Point(x, baseline - plot_height * (samples[i] / 100))
+        elements.append(
+            Line(
+                point,
+                Point(x, baseline),
+                Stroke(
+                    AccentColor if i == peak else ChartGridColor,
+                    pt(1.8),
+                    dash=(pt(5), pt(5)),
+                ),
+                key=f"guide:{i}",
+            )
         )
-    )
-    elements.extend(
-        Ellipse(
-            Bounds(point.x - pt(4), point.y - pt(4), pt(8), pt(8)),
-            fill=PrimaryColor,
-            stroke=Stroke(SurfaceColor, pt(2)),
-            key=f"point:{index}",
+        if points:
+            elements.append(
+                Line(points[-1], point, Stroke(PrimaryColor, pt(3)), key=f"segment:{i}")
+            )
+        points.append(point)
+
+    for i, point in enumerate(points):
+        if i == peak:
+            elements.append(
+                Ellipse(
+                    Bounds(point.x - pt(18), point.y - pt(18), pt(36), pt(36)),
+                    fill=SurfaceColor,
+                    key=f"halo:{i}",
+                )
+            )
+        else:
+            elements.append(
+                CanvasText(
+                    f"{samples[i]}%",
+                    Point(point.x, point.y - pt(15)),
+                    typography=ChartDataLabelTextStyle,
+                    color=PrimaryColor,
+                    horizontal_alignment="center",
+                    vertical_alignment="bottom",
+                    key=f"value:{i}",
+                )
+            )
+        radius = pt(10 if i == peak else 7)
+        elements.append(
+            Ellipse(
+                Bounds(point.x - radius, point.y - radius, radius * 2, radius * 2),
+                fill=AccentColor if i == peak else PrimaryColor,
+                stroke=Stroke(OnAccentColor, pt(2)),
+                key=f"point:{i}",
+            )
         )
-        for index, point in enumerate(points)
-    )
     return CanvasScene(*elements)
 
 
 class CanvasSlide(TitleAndContentSlide):
     @property
     def title(self) -> Text:
-        return Text("A label follows the drawing")
+        return Text("Track the peak as runs arrive")
+
+    def timeline(self) -> SlideTimeline:
+        return SlideTimeline.advance_through(
+            State(shown=2), State(shown=len(_THROUGHPUT))
+        )
 
     def content(self, context: Context) -> View:
+        samples = _THROUGHPUT[: context.state.get("shown", 2)]
+        peak = samples.index(max(samples))
+
         return VStack(
+            Text("Throughput as a share of capacity").foreground_style(MutedColor),
             Annotated(
-                Canvas(_canvas_demo)
+                Canvas(lambda _, size: _throughput_plot(size, samples, peak))
                 .key("throughput-plot")
-                .frame(max_width=unbounded, height=pt(270)),
+                .frame(max_width=unbounded, height=pt(300)),
                 Label(
                     Anchor.descendant(
                         "throughput-plot",
-                        "bar:2",
+                        f"point:{peak}",
                         RelativePoint.top,
-                        offset_y=pt(-8),
+                        offset_y=pt(-13),
                     ),
-                    Text("Peak throughput")
-                    .font(CaptionTextStyle)
+                    Text(f"Peak {samples[peak]}%")
+                    .key(f"peak:{peak}")
+                    .font(_bold(context, 25))
                     .foreground_style(AccentColor),
                     alignment=RelativePoint.bottom,
                 ),
-            ),
-            Text("The label tracks the third bar when the canvas changes size.")
-            .font(CaptionTextStyle)
-            .foreground_style(MutedColor),
-            spacing=pt(18),
+                # Clear the old peak before its ordinary value fades in.
+            ).transition(Transition(TransitionEffect.FADE, TransitionEffect.APPEAR)),
+            spacing=pt(12),
         )
 
 

@@ -15,7 +15,13 @@ from deckkit.backends import gif, png
 from deckkit.views import Slide
 
 from ._docs import run_examples
-from .api_sketch import BarChartSlide, MetricsSlide, ResultsSlide, ScatterChartSlide
+from .api_sketch import (
+    BarChartSlide,
+    CanvasSlide,
+    MetricsSlide,
+    ResultsSlide,
+    ScatterChartSlide,
+)
 from .render import gallery_deck
 from .showcase import (
     Build,
@@ -131,6 +137,15 @@ def _render(directory: Path) -> list[str]:
     # Compile just the illustrated gallery slides so the code highlighter
     # remains optional for the documentation image generator.
     gallery = gallery_deck()
+    canvas = next(slide for slide in gallery if isinstance(slide, CanvasSlide))
+    Deck([canvas], theme=gallery.theme).write_gif(
+        directory / "gallery-canvas.gif",
+        width=960,
+        click_hold=1.5,
+        end_hold=2.5,
+        rasterizer="resvg",
+    )
+    names.append("gallery-canvas.gif")
     for slide_type, name, step in (
         (MetricsSlide, "gallery-metrics.png", 0),
         (ResultsSlide, "gallery-results.png", 1),

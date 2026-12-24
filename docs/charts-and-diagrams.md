@@ -284,12 +284,19 @@ A `Canvas` calls its renderer with a drawing context and the resolved size.
 Return a `CanvasScene` of elements such as `Rect`, `Ellipse`, `Line`, and
 `Path` from `deckkit.canvas`. Work in physical lengths from the canvas's top
 left. DeckKit translates your geometry into slide coordinates, so calculate
-any size-dependent proportions in the renderer. The
-[component gallery's `CanvasSlide`](../examples/api_sketch.py) draws a
-size-dependent chart and attaches a label to its highest bar.
+any size-dependent proportions in the renderer.
 
-A keyed element on a keyed canvas can expose its bounds to an annotation.
-Here the label follows the top edge of the bar when the canvas changes size.
+The [component gallery's `CanvasSlide`](../examples/api_sketch.py)
+reserves four positions across the canvas and draws the first two
+measurements. On one click, two more runs appear. Each point has a key,
+so the slide can attach a `Label` to the highest visible point with
+`Anchor.descendant`. The first two points stay in place as the peak
+changes.
+
+![The peak label moves from 68% of capacity on run 2 to 91% on run 3 when the last two runs appear.](assets/gallery-canvas.gif)
+
+The same anchor works with other shapes. In this example, the label
+follows the top edge of a bar when the canvas changes size.
 
 ```python
 from deckkit.annotations import Anchor, Annotated, Label

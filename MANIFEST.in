@@ -13,3 +13,4 @@ include docs/assets/chart-build.gif docs/assets/citations-and-figures.png
 include docs/assets/export-formats.png
 include docs/assets/gallery-metrics.png docs/assets/gallery-results.png docs/assets/gallery-bars.png
 include docs/assets/gallery-scatter.png
+include docs/assets/gallery-canvas.gif

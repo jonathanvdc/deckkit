@@ -5,6 +5,7 @@ from textwrap import dedent
 import pytest
 
 from deckkit import Compiler
+from deckkit.backends.pptx_animation import PptxBehaviorKind, plan_slide
 from deckkit.drawables import (
     DrawableEllipse,
     DrawableLine,
@@ -13,7 +14,12 @@ from deckkit.drawables import (
 )
 from deckkit.themes import AccentColor, ChartGridColor
 from deckkit.units import pt
-from examples.api_sketch import ComparisonSlide, PipelineSlide, ScatterChartSlide
+from examples.api_sketch import (
+    CanvasSlide,
+    ComparisonSlide,
+    PipelineSlide,
+    ScatterChartSlide,
+)
 from examples.render import gallery_deck
 from examples.showcase import CodeWithResult, Walkthrough, showcase_deck
 
@@ -51,6 +57,54 @@ def test_pipeline_moves_highlight_without_moving_stages(width):
         text = [d.text for d in state.drawable.walk() if isinstance(d, DrawableText)]
         assert [line for line in text if line in examples] == [examples[step]]
     assert positions[0] == positions[1] == positions[2]
+
+
+@pytest.mark.parametrize("width", [720, 960])
+def test_canvas_peak_follows_the_highest_visible_run(width):
+    theme = gallery_deck().theme
+    slide = Compiler(theme, width=pt(width)).compile_slide(CanvasSlide())
+    opening, revealed = slide.states
+    positions = []
+    for state, count, expected in ((opening, 2, "Peak 68%"), (revealed, 4, "Peak 91%")):
+        nodes = list(state.drawable.walk())
+        points = [
+            d
+            for d in nodes
+            if isinstance(d, DrawableEllipse) and "key:point:" in d.identity
+        ]
+        assert len(points) == count
+        positions.append(
+            [
+                (p.bounds.x + p.bounds.width / 2, p.bounds.y + p.bounds.height / 2)
+                for p in points
+            ]
+        )
+        labels = [d for d in nodes if isinstance(d, DrawableText)]
+        assert sum(d.text == "Pending" for d in labels) == 4 - count
+        (peak,) = [d for d in labels if d.text.startswith("Peak ")]
+        assert peak.text == expected
+        highest = min(points, key=lambda p: p.bounds.y)
+        assert (
+            peak.color == highest.fill == theme.token_resolver()[AccentColor].to_hex()
+        )
+        assert peak.bounds.y + peak.bounds.height < highest.bounds.y
+        assert (peak.bounds.x + peak.bounds.width / 2).points == pytest.approx(
+            (highest.bounds.x + highest.bounds.width / 2).points
+        )
+    assert positions[0] == positions[1][:2]
+
+
+def test_canvas_replaces_the_previous_peak_without_overlapping_labels(gallery_compiler):
+    slide = gallery_compiler.compile_slide(CanvasSlide())
+    (build,) = slide.animation.builds
+    (planned,) = plan_slide(slide).builds
+    changes = {}
+    for effect, behavior in zip(build.effects, planned.behaviors):
+        for endpoint in (effect.before, effect.after):
+            if endpoint and isinstance(endpoint.drawable, DrawableText):
+                changes[endpoint.drawable.text] = behavior.kind
+    assert changes["Peak 68%"] == PptxBehaviorKind.DISAPPEAR
+    assert changes["68%"] == changes["Peak 91%"] == PptxBehaviorKind.FADE_IN
 
 
 @pytest.mark.parametrize("width", [720, 960])

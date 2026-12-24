@@ -40,6 +40,10 @@ The chart keeps its width because the hidden group reserves space. To
 compare that with a layout that shrinks the chart, use
 `ResultsSlide(reflow=True)` in [the gallery deck](render.py).
 
+On the [Canvas slide](../docs/charts-and-diagrams.md#draw-at-the-allocated-size),
+advance once to reveal the last two runs. The peak label moves from run 2
+to run 3. The first two points keep their positions.
+
 The [scatter chart](../docs/charts-and-diagrams.md#label-selected-points)
 labels the rightmost Debug and Release points in their series colors.
 
@@ -58,7 +62,8 @@ own decks, see [Themes and fonts](../docs/themes-and-fonts.md#make-fonts-availab
 ## Regenerate the README and guide images
 
 The README cover, quickstart, and feature visuals come from the showcase.
-The metric groups, scatter chart, and labeled bar chart come from the component gallery.
+The metric groups, animated Canvas, scatter chart, and labeled bar chart
+come from the component gallery.
 The build, citation, and figure previews come from the first Python block
 in each illustrated guide section. Keep deck construction in that block
 and export calls in the next one. After editing an example, regenerate
