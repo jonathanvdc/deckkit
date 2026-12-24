@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import TypedDict
 
 from deckkit.animation import (
@@ -37,20 +37,18 @@ from deckkit.drawables import Bounds
 from deckkit.geometry import Point, RelativePoint
 from deckkit.themes import (
     AccentColor,
-    BaseFont,
     BodyTextStyle,
     CaptionTextStyle,
     ChartAxisColor,
     ChartDataLabelTextStyle,
     ChartGridColor,
     ChartSecondaryColor,
-    CodeFont,
+    CodeTextStyle,
     Color,
     MutedColor,
     OnAccentColor,
     PrimaryColor,
     SurfaceColor,
-    Typography,
 )
 from deckkit.units import fr, pt
 from deckkit.views import (
@@ -120,10 +118,6 @@ _BASELINE_MS = sum(row["milliseconds"] for row in _PASS_TIMES)
 _SAVED_MS = _BASELINE_MS - sum(row["milliseconds"] for row in _WITHOUT_LOWER)
 
 
-def _bold(context: Context, size: int) -> Typography:
-    return Typography(replace(context.environment[BaseFont], weight="bold"), pt(size))
-
-
 class ComparisonSlide(TitleAndContentSlide):
     @property
     def title(self) -> str:
@@ -134,7 +128,7 @@ class ComparisonSlide(TitleAndContentSlide):
             highlight = row["name"] == "Lower"
             return (
                 VStack(
-                    Text(row["name"]).font(_bold(context, 21)),
+                    Text(row["name"]).font(size=pt(21), weight="bold"),
                     Text(f"{row['milliseconds']} ms").font(CaptionTextStyle),
                     alignment="center",
                     spacing=pt(4),
@@ -152,9 +146,11 @@ class ComparisonSlide(TitleAndContentSlide):
                 columns.append(fr(_BASELINE_MS - total))
             return VStack(
                 HStack(
-                    Text(label).font(_bold(context, 23)).foreground_style(MutedColor),
+                    Text(label)
+                    .font(size=pt(23), weight="bold")
+                    .foreground_style(MutedColor),
                     Text(f"{total} ms")
-                    .font(_bold(context, 33))
+                    .font(size=pt(33), weight="bold")
                     .foreground_style(
                         AccentColor if total < _BASELINE_MS else PrimaryColor
                     ),
@@ -234,7 +230,9 @@ class PipelineSlide(TitleAndContentSlide):
         def stage(label: str, active: bool) -> PipelineStage:
             return (
                 PipelineStage(
-                    Text(label).font(_bold(context, 24)).frame(max_width=unbounded)
+                    Text(label)
+                    .font(size=pt(24), weight="bold")
+                    .frame(max_width=unbounded)
                 )
                 .style(
                     padding=pt(19),
@@ -251,13 +249,11 @@ class PipelineSlide(TitleAndContentSlide):
                 *(stage(item[0], i == step) for i, item in enumerate(self.stages))
             ).style(spacing=pt(44)),
             VStack(
-                Text(action).font(_bold(context, 28)),
+                Text(action).font(size=pt(28), weight="bold"),
                 Text(example)
-                .font(Typography(env[CodeFont], pt(32)))
+                .font(CodeTextStyle, size=pt(32))
                 .foreground_style(AccentColor),
-                Text(explanation)
-                .font(Typography(env[BaseFont], pt(21)))
-                .foreground_style(MutedColor),
+                Text(explanation).font(size=pt(21)).foreground_style(MutedColor),
                 spacing=pt(17),
             )
             .key(f"detail-{step}")
@@ -466,7 +462,7 @@ class CanvasSlide(TitleAndContentSlide):
                     ),
                     Text(f"Peak {samples[peak]}%")
                     .key(f"peak:{peak}")
-                    .font(_bold(context, 25))
+                    .font(size=pt(25), weight="bold")
                     .foreground_style(AccentColor),
                     alignment=RelativePoint.bottom,
                 ),

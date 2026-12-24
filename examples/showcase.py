@@ -273,9 +273,7 @@ class Quickstart(TitleAndContentSlide):
     def content(self, context: Context) -> View:
         return (
             HStack(
-                Metric(_METRIC, _LABEL).style(
-                    value_font=Typography(context.environment[_DISPLAY_FACE], pt(86))
-                ),
+                Metric(Text(_METRIC).font(size=pt(86), weight="bold"), _LABEL),
                 Text(
                     f"{_BASELINE_MS} ms before\n{_IMPROVED_MS} ms after"
                 ).foreground_style(MutedColor),
@@ -289,22 +287,17 @@ class Quickstart(TitleAndContentSlide):
 
 class Cover(Slide):
     def body(self, context: Context) -> View:
-        display = context.environment[_DISPLAY_FACE]
         return _stage(
             _at(
                 Text("DeckKit")
-                .font(Typography(display, pt(100), line_height=pt(106)))
+                .font(size=pt(100), weight="bold", line_height=pt(106))
                 .foreground_style(_LIGHT),
                 54,
                 130,
             ),
             _at(
                 Text("Presentations from\nreusable Python views")
-                .font(
-                    Typography(
-                        context.environment[BaseFont], pt(31), line_height=pt(38)
-                    )
-                )
+                .font(size=pt(31), line_height=pt(38))
                 .foreground_style(_LIGHT_MUTED),
                 59,
                 255,
@@ -350,11 +343,7 @@ class Composition(Slide):
             .foreground_style(_CODE_INK)
             .with_token(
                 CodeTextStyle,
-                CodeTextStyle.set(
-                    Typography(
-                        context.environment[CodeFont], pt(18), line_height=pt(29)
-                    )
-                ),
+                Typography(context.environment[CodeFont], pt(18), line_height=pt(29)),
             )
         )
         return _stage(
@@ -398,10 +387,8 @@ class _CodeSlide(Slide):
         ]
         code = Code(lines[0], *lines[1:]).with_token(
             CodeTextStyle,
-            CodeTextStyle.set(
-                Typography(
-                    context.environment[CodeFont], pt(size), line_height=pt(leading)
-                )
+            Typography(
+                context.environment[CodeFont], pt(size), line_height=pt(leading)
             ),
         )
         height = max(min_height, 44 + leading * len(lines))
@@ -424,13 +411,11 @@ class Walkthrough(_CodeSlide):
     notes: tuple[tuple[str, str], ...]
 
     def annotations(self, context: Context, width: int) -> tuple[View, ...]:
-        display = context.environment[_DISPLAY_FACE]
-        body_font = context.environment[BaseFont]
         return tuple(
             VStack(
-                Text(heading).font(Typography(display, pt(20))),
+                Text(heading).font(size=pt(20), weight="bold"),
                 Text(description)
-                .font(Typography(body_font, pt(18), line_height=pt(24)))
+                .font(size=pt(18), line_height=pt(24))
                 .foreground_style(MutedColor),
                 spacing=pt(6),
             ).frame(width=pt(width), alignment=RelativePoint.top_left)
@@ -484,9 +469,7 @@ class CodeWithResult(_CodeSlide):
             ),
             _at(self.result, 528, 183),
             _at(
-                Text(self.caption)
-                .font(Typography(context.environment[BaseFont], pt(20)))
-                .foreground_style(MutedColor),
+                Text(self.caption).font(size=pt(20)).foreground_style(MutedColor),
                 54,
                 450,
             ),
@@ -522,10 +505,8 @@ _QUICKSTART_CODE = Walkthrough(
     "Build the quickstart slide",
     "HStack arranges the content inside a title-and-content template",
     r"""
-    metric = Metric("−26%", "Compile time")
-    metric = metric.style(value_font=Typography(
-        Font("Source Sans 3", "bold"), pt(86)
-    ))
+    value = Text("−26%").font(size=pt(86), weight="bold")
+    metric = Metric(value, "Compile time")
     timings = Text("282 ms before\n210 ms after")
     timings = timings.foreground_style(MutedColor)
     row = HStack(metric, timings,
@@ -538,9 +519,12 @@ _QUICKSTART_CODE = Walkthrough(
         "Compose a metric and text", panel
     )
     """,
-    ("metric = Metric", "row = HStack", "slide = TitleAndContentSlide"),
+    ("value = Text", "row = HStack", "slide = TitleAndContentSlide"),
     (
-        ("Set the hierarchy", "Size the metric independently of the two timing lines."),
+        (
+            "Set the hierarchy",
+            "Choose a size and weight for the value. The metric supplies its accent color.",
+        ),
         (
             "Use the template",
             "The frame centers the row on its panel. The slide template adds the title and margins.",
@@ -1207,21 +1191,19 @@ class References(Slide):
             }
         )
         baseline = Counter().occurrence("baseline")
-        bold = context.environment[_DISPLAY_FACE]
-        body = context.environment[BaseFont]
         claim = VStack(
-            Text("Compile time fell").font(Typography(bold, pt(23))),
+            Text("Compile time fell").font(size=pt(23), weight="bold"),
             Text(f"{_REDUCTION:.0%}")
-            .font(Typography(bold, pt(66), line_height=pt(84)))
+            .font(size=pt(66), weight="bold", line_height=pt(84))
             .foreground_style(AccentColor),
             HStack(
-                Text(f"from {_TOTALS}.").font(Typography(body, pt(21))),
+                Text(f"from {_TOTALS}.").font(size=pt(21)),
                 sources.cite("benchmark").foreground_style(AccentColor),
                 alignment="first_baseline",
                 spacing=pt(6),
             ),
             baseline.label(format=lambda n: f"See Figure {n} for details.")
-            .font(Typography(body, pt(20)))
+            .font(size=pt(20))
             .foreground_style(MutedColor),
             spacing=pt(6),
         )
