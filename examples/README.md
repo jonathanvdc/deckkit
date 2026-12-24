@@ -40,6 +40,9 @@ The chart keeps its width because the hidden group reserves space. To
 compare that with a layout that shrinks the chart, use
 `ResultsSlide(reflow=True)` in [the gallery deck](render.py).
 
+The [scatter chart](../docs/charts-and-diagrams.md#label-selected-points)
+labels the rightmost Debug and Release points in their series colors.
+
 Either command accepts
 `--output slides.pptx` to choose a different file. Add `--svg-dir output/svg`
 to render every slide state as SVG in that directory, with filenames such
@@ -55,7 +58,7 @@ own decks, see [Themes and fonts](../docs/themes-and-fonts.md#make-fonts-availab
 ## Regenerate the README and guide images
 
 The README cover, quickstart, and feature visuals come from the showcase.
-The metric groups and labeled bar chart come from the component gallery.
+The metric groups, scatter chart, and labeled bar chart come from the component gallery.
 The build, citation, and figure previews come from the first Python block
 in each illustrated guide section. Keep deck construction in that block
 and export calls in the next one. After editing an example, regenerate

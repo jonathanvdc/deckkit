@@ -105,10 +105,6 @@ height or shorten the labels. For horizontal bars, set
 `orientation="horizontal"` on `BarMark` and map the numbers to `x` and
 categories to `y`.
 
-Use `PointMark` for a scatter chart. Map its `color` channel to a category to
-distinguish series and get a legend. The [component gallery](../examples/api_sketch.py)
-includes a complete scatter plot in `ScatterChartSlide`.
-
 The chart infers domains from its marks. Specify `LinearScaleSpec(domain=...)`
 to compare several charts on the same range, or `BandScaleSpec(domain=...)`
 to enforce a category order. Pass `None` as `x_axis`, `y_axis`, or `legend` to
@@ -117,6 +113,76 @@ room for their labels. For a chart that changes across build states, give
 the marks stable per-row keys, and give separate mark sets distinct series
 names when they share a chart. DeckKit exports marks as drawing elements
 and labels, so in PowerPoint you can edit the individual shapes and text.
+
+## Label selected points
+
+Use `PointMark` for a scatter chart. Map its `color` channel to a category
+to distinguish series and get a legend. When the series are easy to
+separate, you can put their names next to the points and pass `legend=None`
+to `Chart`.
+
+![Debug and Release builds take longer as module count increases. Each series is labeled beside its rightmost point.](assets/gallery-scatter.png)
+
+The [gallery's `ScatterChartSlide`](../examples/api_sketch.py) finds the
+largest module count in each configuration. Its `PointMark` label function
+returns the configuration name for that point and `None` for the others.
+The chart keeps horizontal gridlines to help readers compare build times.
+
+```python
+from deckkit.charts import (
+    Axis,
+    Chart,
+    LinearScaleSpec,
+    OrdinalScaleSpec,
+    PointMark,
+    value,
+)
+from deckkit.themes import AccentColor, Color
+from deckkit.units import pt
+from deckkit.views import unbounded
+
+runs = [
+    ("Debug", 18, 8.4),
+    ("Debug", 31, 12.1),
+    ("Debug", 45, 16.8),
+    ("Release", 22, 6.2),
+    ("Release", 39, 9.7),
+    ("Release", 54, 12.9),
+]
+configurations = ("Debug", "Release")
+rightmost = {
+    name: max(modules for config, modules, _ in runs if config == name)
+    for name in configurations
+}
+
+
+def label(run):
+    name, modules, _ = run
+    return name if modules == rightmost[name] else None
+
+
+scatter = Chart(
+    PointMark(
+        runs,
+        x=value("Modules", lambda run: run[1]),
+        y=value("Seconds", lambda run: run[2]),
+        color=value("Configuration", lambda run: run[0]),
+        label=label,
+        radius=pt(9),
+    ),
+    color_scale=OrdinalScaleSpec(
+        (Color("#626D84"), AccentColor), domain=configurations
+    ),
+    legend=None,
+    x_axis=Axis(title="Modules", grid=False),
+    y_axis=Axis(title="Seconds", tick_count=4),
+    y_scale=LinearScaleSpec(domain=(5, 20)),
+).frame(max_width=unbounded, height=pt(355))
+```
+
+Labels use the point's fill color and `ChartDataLabelTextStyle`. DeckKit
+measures the text to reserve room at the plot edges. Choose a few points
+with clear space to their right so labels don't cover nearby observations.
 
 ## Show a trend over time
 
