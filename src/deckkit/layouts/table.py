@@ -14,8 +14,14 @@ from ..layout import (
     Placement,
     ProposedSize,
 )
-from ..units import Length, pt
-from .grid import ColumnWidth, _CellArea, _measure_grid_row, _resolve_column_widths
+from ..units import FractionalWidth, Length, pt
+from .grid import (
+    ColumnSpec,
+    _cell_widths,
+    _CellArea,
+    _measure_grid_row,
+    _resolve_column_widths,
+)
 
 
 @dataclass(frozen=True)
@@ -26,7 +32,7 @@ class _RowProposal(ProposedSize):
 @dataclass(frozen=True)
 class TableRowLayout:
     row: TableRowGeometry
-    columns: tuple[Length | ColumnWidth, ...]
+    columns: tuple[ColumnSpec, ...]
 
     def measure(
         self,
@@ -42,11 +48,10 @@ class TableRowLayout:
                 if isinstance(column, Length):
                     natural.append(column)
                     minimums.append(horizontal)
-                elif cell.plain_text:
-                    natural.append(horizontal + child.measure(ProposedSize()).width)
-                    minimums.append(
-                        horizontal + child.measure(ProposedSize(width=pt(0))).width
-                    )
+                elif cell.plain_text or isinstance(column, FractionalWidth):
+                    ideal, minimum = _cell_widths(child)
+                    natural.append(horizontal + ideal)
+                    minimums.append(horizontal + minimum)
                 elif column.ideal is not None:
                     # An explicit ideal also supports views with no intrinsic width.
                     natural.append(column.ideal)
@@ -82,7 +87,7 @@ class TableRowLayout:
 
 @dataclass(frozen=True)
 class TableLayout:
-    columns: tuple[Length | ColumnWidth, ...]
+    columns: tuple[ColumnSpec, ...]
     numeric: tuple[bool, ...]
     rows: tuple[TableRowGeometry, ...]
     horizontal_rules: tuple[Stroke | None, ...]
@@ -126,7 +131,7 @@ class TableLayout:
         preferred = [max(row[i] for row in natural) for i in range(len(self.columns))]
         minimums = [max(row[i] for row in required) for i in range(len(self.columns))]
         for i, column in enumerate(self.columns):
-            if self.numeric[i] and isinstance(column, ColumnWidth):
+            if self.numeric[i] and not isinstance(column, Length):
                 # Keep numbers intact while allowing their headers to wrap.
                 minimums[i] = max(
                     [minimums[i]]
@@ -136,4 +141,10 @@ class TableLayout:
                         if row.cells[i].plain_text
                     ]
                 )
-        return _resolve_column_widths(self.columns, preferred, minimums, proposal)
+        return _resolve_column_widths(
+            self.columns,
+            preferred,
+            minimums,
+            proposal,
+            minimum_only=proposal.width == pt(0),
+        )

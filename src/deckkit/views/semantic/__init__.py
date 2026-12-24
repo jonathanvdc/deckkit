@@ -1,5 +1,6 @@
 """Semantic presentation components with overridable theme recipes."""
 
+from ...units import fr
 from .before_after import BeforeAfter
 from .bullet_graph import BulletBand, BulletGraph
 from .card import Card
@@ -48,4 +49,5 @@ __all__ = [
     "TerminalOutput",
     "Timeline",
     "TimelineEvent",
+    "fr",
 ]

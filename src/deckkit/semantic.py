@@ -21,6 +21,7 @@ from .views.semantic import (
     TableColumn,
     Timeline,
     TimelineEvent,
+    fr,
 )
 
 __all__ = [
@@ -44,4 +45,5 @@ __all__ = [
     "TableColumn",
     "Timeline",
     "TimelineEvent",
+    "fr",
 ]

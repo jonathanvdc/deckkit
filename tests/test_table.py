@@ -15,8 +15,15 @@ from deckkit.geometry import RelativePoint
 from deckkit.layout import LayoutOverflow
 from deckkit.themes import Color
 from deckkit.units import pt
-from deckkit.views import Canvas, Rectangle, Slide, State, Text, VStack
-from deckkit.views.semantic import CellStyle, ColumnWidth, RowStyle, Table, TableColumn
+from deckkit.views import Canvas, Grid, GridRow, Rectangle, Slide, State, Text, VStack
+from deckkit.views.semantic import (
+    CellStyle,
+    ColumnWidth,
+    RowStyle,
+    Table,
+    TableColumn,
+    fr,
+)
 
 
 @dataclass(frozen=True)
@@ -151,6 +158,69 @@ def test_table_redistributes_width_after_a_column_reaches_its_maximum(compiler):
     with pytest.raises(LayoutOverflow) as failure:
         compiler.compile_view(table.frame(width=pt(159)))
     assert failure.value.required[0] == pt(160)
+
+
+def test_fractional_table_widths_include_padding_and_export_to_powerpoint(
+    compiler, tmp_path
+):
+    table = Table(
+        ROWS,
+        pptx="native",
+        columns=(
+            TableColumn("Key", lambda row: row.key, width=pt(100)),
+            TableColumn("Pass", lambda row: row.label, width=fr(2)),
+            TableColumn(
+                "After each compiler pass (ms)", lambda row: row.value, width=fr(1)
+            ),
+        ),
+    ).frame(width=pt(520))
+    compiled = compiler.compile_view(table)
+    labels = {
+        n.text: n for n in compiled.drawable.walk() if isinstance(n, DrawableText)
+    }
+    assert len(labels["After each compiler pass (ms)"].metrics.lines) > 1
+    assert labels["Pass"].bounds.x == pt(112)
+    assert labels["111"].bounds.x + labels["111"].bounds.width == pt(508)
+    output = tmp_path / "fractions.pptx"
+    pptx.render(CompiledDeck.from_views(compiled), output)
+    native = Presentation(output).slides[0].shapes[0].table
+    assert [column.width.pt for column in native.columns] == [100, 280, 140]
+
+
+def test_fractional_table_columns_keep_formatted_numbers_together(compiler):
+    table = Table(
+        [1234],
+        columns=(
+            TableColumn("A", str, width=fr(2)),
+            TableColumn("B", lambda n: n, format=lambda n: f"{n} ms", width=fr(1)),
+        ),
+    )
+    with pytest.raises(LayoutOverflow):
+        compiler.compile_view(table.frame(width=pt(240)))
+    compiled = compiler.compile_view(table.frame(width=pt(480)))
+    number = next(
+        n
+        for n in compiled.drawable.walk()
+        if isinstance(n, DrawableText) and n.text == "1234 ms"
+    )
+    assert len(number.metrics.lines) == 1
+
+
+def test_fractional_table_in_grid_wraps_custom_cell_views(compiler):
+    table = Table(
+        ["A long label that wraps across lines"],
+        columns=(
+            TableColumn("Label", str, cell=Text, width=fr(1)),
+            TableColumn("Key", lambda _: "A", width=fr(1)),
+        ),
+    )
+    grid = Grid(GridRow(table), columns=(pt(300),))
+    compiled = compiler.compile_view(grid)
+    first, second, label, _ = [
+        n for n in compiled.drawable.walk() if isinstance(n, DrawableText)
+    ]
+    assert second.bounds.x - first.bounds.x == pt(150)
+    assert len(label.metrics.lines) > 1
 
 
 def test_table_reports_a_cell_that_cannot_fit_a_fixed_column(compiler):

@@ -212,7 +212,11 @@ def check_api(compiler: Compiler) -> None:
     assert_type(fr(2), FractionalWidth)
     assert_type(Grid(GridRow(Text("A"), Text("B")), columns=(pt(80), fr(1))), Grid)
     number_column: TableColumn[Timing, int] = TableColumn(
-        "Time", lambda row: row.ms, cell=numeric_cell, style_cell=numeric_style
+        "Time",
+        lambda row: row.ms,
+        cell=numeric_cell,
+        style_cell=numeric_style,
+        width=fr(1),
     )
     timings = Table(
         [Timing("Parse", 38)],

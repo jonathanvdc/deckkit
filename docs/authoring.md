@@ -200,12 +200,12 @@ paint operations, so overlapping shapes remain visible through one another.
 
 Use `Grid` when views in different rows need to share column widths. Each
 `GridRow` places its views in successive columns, and each row is as tall
-as its tallest cell after text wraps. The example gives two panels flexible
-columns, with a divider above a note that spans both.
+as its tallest cell after text wraps. The example gives the rollout twice
+the width of the pilot, with a divider above a note that spans both.
 
 ```python
-from deckkit.units import pt
-from deckkit.views import ColumnWidth, Divider, Grid, GridCell, GridRow, Text
+from deckkit.units import fr, pt
+from deckkit.views import Divider, Grid, GridCell, GridRow, Text
 
 overview = Grid(
     GridRow(Text("Pilot"), Text("Full rollout")),
@@ -214,16 +214,35 @@ overview = Grid(
     GridRow(
         GridCell(Text("Both plans use the same training material."), column_span=2)
     ),
-    columns=(ColumnWidth(weight=1), ColumnWidth(weight=1)),
+    columns=(fr(1), fr(2)),
     horizontal_spacing=pt(24),
     vertical_spacing=pt(8),
-).frame(width=pt(460))
+).frame(width=pt(504))
 ```
 
-Pass a length to fix a column's width, or use `ColumnWidth` for width limits
-and a share of any extra space. Other columns size to their content. Use
-`None` inside a row to leave a column empty before the next cell. A view
-placed directly in the grid, like the divider, spans the whole grid.
+After the 24 pt gap, the grid divides 480 pt into three shares. The pilot
+gets 160 pt and the rollout gets 320 pt. Use `columns=(fr(1),) * 3` for
+three equal columns, or `columns=(pt(120), fr(1), fr(1))` for a fixed label
+column and two equal data columns.
+
+Grids and [tables](#present-exact-values-in-a-table) use the same sizing rules.
+
+| Width | Behavior |
+| --- | --- |
+| `pt(120)` | Reserve exactly 120 pt. |
+| `ColumnWidth()` | Fit the content. This is the default for unspecified columns. |
+| `ColumnWidth(weight=1)` | Start at the preferred width and share extra space by weight when there are no fractional columns. |
+| `fr(2)` | Take two shares of the space left after gaps, fixed widths, and content-sized columns. |
+
+Import `ColumnWidth` from `deckkit.views` to set a `minimum`, `ideal`, or
+`maximum`. Equal weights can yield different widths when the content
+differs. Equal fractions always give equal widths. Use positive, finite
+shares. With no width proposal, DeckKit sizes each share to fit the
+widest requirement per share. If a narrower frame cannot fit the content
+at the requested proportions, DeckKit reports a layout overflow.
+
+Use `None` inside a row to leave a column empty before the next cell.
+A view placed directly in the grid, like the divider, spans the whole grid.
 
 The grid aligns content to the top left of each cell by default. Use a
 `RelativePoint` on the grid, a row, or a cell to change that alignment.
@@ -309,8 +328,8 @@ edge. Headers follow their column's alignment by default.
 from dataclasses import dataclass
 
 from deckkit.themes import SurfaceColor
-from deckkit.units import pt
-from deckkit.views.semantic import ColumnWidth, RowStyle, Table, TableColumn
+from deckkit.units import fr, pt
+from deckkit.views.semantic import RowStyle, Table, TableColumn
 
 
 @dataclass(frozen=True)
@@ -330,28 +349,27 @@ comparison = (
         timings,
         row_key=lambda row: row.name,
         columns=(
-            TableColumn(
-                "Compiler pass", lambda row: row.name, width=ColumnWidth(weight=1)
-            ),
-            TableColumn("Before (ms)", lambda row: row.before_ms),
-            TableColumn("After (ms)", lambda row: row.after_ms),
+            TableColumn("Compiler pass", lambda row: row.name, width=pt(170)),
+            TableColumn("Before (ms)", lambda row: row.before_ms, width=fr(1)),
+            TableColumn("After (ms)", lambda row: row.after_ms, width=fr(1)),
             TableColumn(
                 "Change",
                 lambda row: row.after_ms / row.before_ms - 1,
                 format=lambda change: f"{change:+.0%}",
+                width=fr(1),
             ),
         ),
     )
     .style(alternate_row=RowStyle(background=SurfaceColor))
-    .frame(width=pt(550))
+    .frame(width=pt(590))
 )
 ```
 
-A length sets a fixed column width. `ColumnWidth` can set a minimum, ideal,
-and maximum. With a finite width proposal, a positive `weight` lets the
-column share extra room. At narrower widths, labels wrap within their
-columns and the tallest cell determines the row height. If the content and
-width limits cannot fit the proposal, DeckKit reports a layout overflow.
+The first column reserves 170 pt. Each numeric column gets 140 pt,
+including cell padding. Headers and text labels can wrap, and the tallest
+cell determines the row height. Fractional columns reserve enough room to
+keep formatted numbers together. See [grid sizing](#align-views-in-a-grid)
+for the other width options.
 
 Use `cell=` to turn the selected value into a view. The
 [timings example](../examples/tables.py) returns a `Sparkline` on a shared
