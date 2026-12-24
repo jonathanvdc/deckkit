@@ -35,7 +35,6 @@ from deckkit.themes import (
     ChartDataLabelTextStyle,
     ChartSecondaryColor,
     ChartTickTextStyle,
-    ClarityTheme,
     CodeFont,
     CodeTextStyle,
     Color,
@@ -251,7 +250,7 @@ def _benchmark_sheet(
     content_width = pt(width - 44)
     return (
         VStack(
-            Metric(Text(_METRIC), Text(_LABEL)).frame(
+            Metric(_METRIC, _LABEL).frame(
                 width=content_width, alignment=RelativePoint.top_left
             ),
             _small_timing_chart().frame(width=content_width, height=pt(chart_height)),
@@ -268,13 +267,13 @@ class Quickstart(TitleAndContentSlide):
     """Match the self-contained first slide in the README."""
 
     @property
-    def title(self) -> Text:
-        return Text("Compose a metric and text")
+    def title(self) -> str:
+        return "Compose a metric and text"
 
     def content(self, context: Context) -> View:
         return (
             HStack(
-                Metric(Text(_METRIC), Text(_LABEL)).style(
+                Metric(_METRIC, _LABEL).style(
                     value_font=Typography(context.environment[_DISPLAY_FACE], pt(86))
                 ),
                 Text(
@@ -334,14 +333,14 @@ class Composition(Slide):
                 CodeLine("VStack("),
                 CodeLine("    Metric("),
                 CodeLine(
-                    "        Text(",
+                    "        ",
                     CodeSpan(f'"{_METRIC}"', foreground_style=_MINT),
-                    "),",
+                    ",",
                 ),
                 CodeLine(
-                    "        Text(",
+                    "        ",
                     CodeSpan(f'"{_LABEL}"', foreground_style=_MINT),
-                    "),",
+                    ",",
                 ),
                 CodeLine("    ),"),
                 CodeLine("    timing_chart(),"),
@@ -523,7 +522,7 @@ _QUICKSTART_CODE = Walkthrough(
     "Build the quickstart slide",
     "HStack arranges the content inside a title-and-content template",
     r"""
-    metric = Metric(Text("−26%"), Text("Compile time"))
+    metric = Metric("−26%", "Compile time")
     metric = metric.style(value_font=Typography(
         Font("Source Sans 3", "bold"), pt(86)
     ))
@@ -607,7 +606,7 @@ _PIPELINE_CODE = Walkthrough(
     "Pipeline connects the stages and Canvas draws the dashed branch",
     """
     gap = pt(26)
-    stages = [PipelineStage(Text(row[0])) for row in rows]
+    stages = [PipelineStage(row[0]) for row in rows]
     pipeline = Pipeline(*stages).style(spacing=gap)
     def cached_route(context, size):
         stage = (size.width - 3 * gap) / 4
@@ -640,7 +639,7 @@ _LAYOUT_CODE = Walkthrough(
     "Add a rule at the top of each chart and connect the two edges",
     """
     def card(label, key):
-        metric = Metric(Text("−26%"), Text(label))
+        metric = Metric("−26%", label)
         rule = Rectangle(fill=AccentColor)
         chart = timing_chart().frame(
             width=pt(350), height=pt(113)
@@ -812,13 +811,13 @@ _REFERENCES_CODE = Walkthrough(
         authors=("DeckKit showcase",),
     )})
     cite = sources.cite("benchmark")
-    claim = HStack(Text("from 282 ms to 210 ms."), cite,
+    claim = HStack("from 282 ms to 210 ms.", cite,
                    alignment="first_baseline")
     footer = sources.bibliography()
     folio = SlideNumber()
     baseline = Counter().occurrence("baseline")
     chart = Figure(timing_chart(), number=baseline,
-                   caption=Text("— Baseline time by pass"))
+                   caption="— Baseline time by pass")
     link = baseline.label(
         format=lambda n: f"See Figure {n} for details."
     )
@@ -846,7 +845,7 @@ _EXPORT_CODE = Excerpt(
     "Export the same build in four formats",
     "Save the finished chart or replay the full sequence",
     """
-    deck = Deck([Build()], theme=ClarityTheme())
+    deck = Deck([Build()])
     deck.write_pptx("benchmark.pptx")
     deck.write_svg("benchmark.svg", slide=1, step=5,
                    embed_fonts=True)
@@ -871,7 +870,7 @@ class Layout(Slide):
     def body(self, context: Context) -> View:
         def card(label: str, key: str) -> View:
             width = pt(350)
-            metric = Metric(Text(_METRIC), Text(label)).style(
+            metric = Metric(_METRIC, label).style(
                 value_font=Typography(
                     context.environment[_DISPLAY_FACE], pt(50), line_height=pt(64)
                 ),
@@ -1052,7 +1051,7 @@ class Build(Slide):
             .frame(width=pt(500), height=pt(181))
         )
         metric = Metric(
-            Text(_METRIC), Text("Total compile time").foreground_style(_LIGHT)
+            _METRIC, Text("Total compile time").foreground_style(_LIGHT)
         ).style(
             value_font=Typography(display, pt(92), line_height=pt(100)),
             label_font=Typography(body_font, pt(22)),
@@ -1228,7 +1227,7 @@ class References(Slide):
         )
         chart = Figure(
             timing_chart().frame(width=pt(480), height=pt(187)),
-            caption=Text("— Baseline time by pass"),
+            caption="— Baseline time by pass",
             number=baseline,
         )
         return _stage(
@@ -1379,7 +1378,6 @@ def showcase_deck() -> Deck:
             _EXPORT_CODE,
             Export(),
         ],
-        theme=ClarityTheme(),
         width=pt(_WIDTH),
         height=pt(_HEIGHT),
     )

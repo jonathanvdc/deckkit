@@ -82,18 +82,18 @@ from deckkit.views.slides import TitleAndContentSlide
 
 class MetricsSlide(TitleAndContentSlide):
     @property
-    def title(self) -> Text:
-        return Text("Compiler performance")
+    def title(self) -> str:
+        return "Compiler performance"
 
     def content(self, context: Context) -> View:
         return Card(
             VStack(
                 Text("Illustrative benchmarks").foreground_style(MutedColor),
                 MetricGroup(
-                    Metric(Text("2.7×"), Text("Throughput")),
-                    Metric(Text("−38%"), Text("Compile time")),
-                    Metric(Text("−22%"), Text("Memory")),
-                    Metric(Text("−14%"), Text("Binary size")),
+                    Metric("2.7×", "Throughput"),
+                    Metric("−38%", "Compile time"),
+                    Metric("−22%", "Memory"),
+                    Metric("−14%", "Binary size"),
                     columns=2,
                     highlight=0,
                 ),
@@ -126,8 +126,8 @@ def _bold(context: Context, size: int) -> Typography:
 
 class ComparisonSlide(TitleAndContentSlide):
     @property
-    def title(self) -> Text:
-        return Text(f"Skipping Lower saves {_SAVED_MS} ms")
+    def title(self) -> str:
+        return f"Skipping Lower saves {_SAVED_MS} ms"
 
     def content(self, context: Context) -> View:
         def segment(row: _PassTiming) -> View:
@@ -178,8 +178,8 @@ class ComparisonSlide(TitleAndContentSlide):
 
 class CodeSlide(TitleAndContentSlide):
     @property
-    def title(self) -> Text:
-        return Text("The theme styles the code")
+    def title(self) -> str:
+        return "The theme styles the code"
 
     def content(self, context: Context) -> View:
         return VStack(
@@ -221,8 +221,8 @@ class PipelineSlide(TitleAndContentSlide):
     )
 
     @property
-    def title(self) -> Text:
-        return Text("Following a compiler pipeline")
+    def title(self) -> str:
+        return "Following a compiler pipeline"
 
     def timeline(self) -> SlideTimeline:
         return SlideTimeline.steps(len(self.stages))
@@ -311,8 +311,8 @@ class ResultsSlide(TitleAndContentSlide):
     reflow: bool = False
 
     @property
-    def title(self) -> Text:
-        return Text("Revealing a result")
+    def title(self) -> str:
+        return "Revealing a result"
 
     def timeline(self) -> SlideTimeline:
         return SlideTimeline.steps(2)
@@ -321,8 +321,8 @@ class ResultsSlide(TitleAndContentSlide):
         chart = _ThroughputChart().key("results").flex()
         metrics = (
             MetricGroup(
-                Metric(Text("2.7×"), Text("Throughput")),
-                Metric(Text("+170"), Text("Modules per minute")),
+                Metric("2.7×", "Throughput"),
+                Metric("+170", "Modules per minute"),
                 columns=1,
                 highlight=0,
             )
@@ -439,8 +439,8 @@ def _throughput_plot(
 
 class CanvasSlide(TitleAndContentSlide):
     @property
-    def title(self) -> Text:
-        return Text("Track the peak as runs arrive")
+    def title(self) -> str:
+        return "Track the peak as runs arrive"
 
     def timeline(self) -> SlideTimeline:
         return SlideTimeline.advance_through(
@@ -494,8 +494,8 @@ _COMPILER_RUNS: tuple[_CompilerRun, ...] = (
 
 class ScatterChartSlide(TitleAndContentSlide):
     @property
-    def title(self) -> Text:
-        return Text("More modules, longer builds")
+    def title(self) -> str:
+        return "More modules, longer builds"
 
     def content(self, context: Context) -> View:
         configurations = ("Debug", "Release")
@@ -537,10 +537,8 @@ _SLOWEST = max(_PASS_TIMES, key=lambda row: row["milliseconds"])
 
 class BarChartSlide(TitleAndContentSlide):
     @property
-    def title(self) -> Text:
-        return Text(
-            f"{_SLOWEST['name']} uses {_SLOWEST['milliseconds'] / _BASELINE_MS:.0%} of compile time"
-        )
+    def title(self) -> str:
+        return f"{_SLOWEST['name']} uses {_SLOWEST['milliseconds'] / _BASELINE_MS:.0%} of compile time"
 
     def content(self, context: Context) -> View:
         return Chart(
