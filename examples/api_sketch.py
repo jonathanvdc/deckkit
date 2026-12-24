@@ -1,5 +1,7 @@
 """A component gallery for the optional DeckKit example deck."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass, replace
 from typing import TypedDict
 
@@ -23,6 +25,8 @@ from deckkit.charts import (
     BandScaleSpec,
     BarMark,
     Chart,
+    ChartInsets,
+    LinearScaleSpec,
     OrdinalScaleSpec,
     PointMark,
     value,
@@ -452,25 +456,41 @@ _COMPILER_RUNS: tuple[_CompilerRun, ...] = (
 class ScatterChartSlide(TitleAndContentSlide):
     @property
     def title(self) -> Text:
-        return Text("Compile time by module count")
+        return Text("More modules, longer builds")
 
     def content(self, context: Context) -> View:
+        configurations = ("Debug", "Release")
+        rightmost = {
+            name: max(
+                run["modules"] for run in _COMPILER_RUNS if run["configuration"] == name
+            )
+            for name in configurations
+        }
+
+        def label(run: _CompilerRun) -> str | None:
+            name = run["configuration"]
+            return name if run["modules"] == rightmost[name] else None
+
         return Chart(
             PointMark(
                 _COMPILER_RUNS,
                 x=value("Modules", lambda run: run["modules"]),
                 y=value("Compile time", lambda run: run["seconds"]),
                 color=value("Configuration", lambda run: run["configuration"]),
-                radius=pt(8),
+                radius=pt(9),
+                label=label,
                 key=lambda run: f"{run['configuration']}:{run['modules']}",
                 series="compiler-runs",
             ),
             color_scale=OrdinalScaleSpec(
-                (Color("#789083"), AccentColor), domain=("Debug", "Release")
+                (Color("#626D84"), AccentColor), domain=configurations
             ),
-            x_axis=Axis(title="Modules"),
-            y_axis=Axis(title="Seconds"),
-        ).frame(max_width=unbounded, height=pt(330))
+            legend=None,
+            x_axis=Axis(title="Modules", grid=False),
+            y_axis=Axis(title="Seconds", tick_count=4),
+            y_scale=LinearScaleSpec(domain=(5, 20)),
+            plot_insets=ChartInsets(top=pt(6), right=pt(7), bottom=pt(4), left=pt(4)),
+        ).frame(max_width=unbounded, height=pt(355))
 
 
 _SLOWEST = max(_PASS_TIMES, key=lambda row: row["milliseconds"])

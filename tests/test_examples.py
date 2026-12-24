@@ -5,10 +5,15 @@ from textwrap import dedent
 import pytest
 
 from deckkit import Compiler
-from deckkit.drawables import DrawableRectangle, DrawableText
-from deckkit.themes import AccentColor
+from deckkit.drawables import (
+    DrawableEllipse,
+    DrawableLine,
+    DrawableRectangle,
+    DrawableText,
+)
+from deckkit.themes import AccentColor, ChartGridColor
 from deckkit.units import pt
-from examples.api_sketch import ComparisonSlide, PipelineSlide
+from examples.api_sketch import ComparisonSlide, PipelineSlide, ScatterChartSlide
 from examples.render import gallery_deck
 from examples.showcase import CodeWithResult, Walkthrough, showcase_deck
 
@@ -46,6 +51,31 @@ def test_pipeline_moves_highlight_without_moving_stages(width):
         text = [d.text for d in state.drawable.walk() if isinstance(d, DrawableText)]
         assert [line for line in text if line in examples] == [examples[step]]
     assert positions[0] == positions[1] == positions[2]
+
+
+@pytest.mark.parametrize("width", [720, 960])
+def test_scatter_labels_each_series_at_its_rightmost_point(width):
+    theme = gallery_deck().theme
+    view = Compiler(theme, width=pt(width)).compile_view(ScatterChartSlide())
+    nodes = list(view.drawable.walk())
+    points = [d for d in nodes if isinstance(d, DrawableEllipse)]
+    labels = [d for d in nodes if isinstance(d, DrawableText)]
+    assert len(points) == 6
+    assert not any(d.text == "Configuration" for d in labels)
+    for name in ("Debug", "Release"):
+        (label,) = [d for d in labels if d.text == name]
+        series = [p for p in points if f"datum:{name}:" in p.identity]
+        last = max(series, key=lambda p: p.bounds.x)
+        assert label.color == last.fill
+        assert last.bounds.x + last.bounds.width < label.bounds.x
+        assert label.bounds.x + label.bounds.width <= pt(width)
+        assert (label.bounds.y + label.bounds.height / 2).points == pytest.approx(
+            (last.bounds.y + last.bounds.height / 2).points
+        )
+    grid = theme.token_resolver()[ChartGridColor].to_hex()
+    lines = [d for d in nodes if isinstance(d, DrawableLine) and d.color == grid]
+    assert len(lines) == 4
+    assert all(line.start.y == line.end.y for line in lines)
 
 
 def test_walkthrough_listings_fit_their_panels():
