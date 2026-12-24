@@ -199,7 +199,7 @@ def test_view_local_sequence_reuses_endpoint_and_supports_temporary_slots(
                 LocalStep(
                     (
                         SetSlot("message", Endpoint.AFTER),
-                        SetSlot("notice", Text("Preview")),
+                        SetSlot("notice", "Preview"),
                     )
                 ),
                 LocalStep(
@@ -218,9 +218,7 @@ def test_view_local_sequence_reuses_endpoint_and_supports_temporary_slots(
 
         def body(self, context):
             return VStack(
-                BuildSlot("message", Text("Ready")).hidden(
-                    when=not context.state["show"]
-                ),
+                BuildSlot("message", "Ready").hidden(when=not context.state["show"]),
                 BuildSlot("notice", Text("Preview")).hidden(),
             )
 

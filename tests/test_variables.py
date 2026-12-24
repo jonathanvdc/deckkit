@@ -200,7 +200,7 @@ def test_theme_reordering_or_omitting_authored_slots_preserves_numbers(compiler)
                 SectionSlide(Text("Section")),
                 Content(
                     TitleAndContent(
-                        first.anchor(Text("Omitted")), second.anchor(second.view())
+                        first.anchor("Omitted"), second.anchor(second.view())
                     )
                 ),
                 Content(first.view(), second.view()),

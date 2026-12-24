@@ -5,7 +5,7 @@ from __future__ import annotations
 from builtins import format as format_value
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
-from typing import Any, Generic, Optional, TypeVar, Union, cast
+from typing import Any, Generic, Optional, TypeVar, Union, cast, overload
 
 from .context import Context
 from .expanded_views import (
@@ -23,7 +23,7 @@ from .units import pt
 from .views.primitive_view import PrimitiveView
 from .views.slide import Slide
 from .views.text import Text
-from .views.view import View
+from .views.view import View, _as_view
 
 T = TypeVar("T")
 ViewT = TypeVar("ViewT", bound=View)
@@ -84,9 +84,17 @@ class Occurrence(Generic[T]):
         if not callable(self._transform):
             raise TypeError("An occurrence update must be callable")
 
-    def anchor(self, view: ViewT) -> ViewT:
+    @overload
+    def anchor(self, view: str) -> Text: ...
+
+    @overload
+    def anchor(self, view: ViewT) -> ViewT: ...
+
+    def anchor(self, view: str | View) -> View:
         """Attach the update to authored content, preserving its view type."""
-        return view._with(("variable_occurrence", self))
+        return _as_view(view, "Occurrence.anchor() content")._with(
+            ("variable_occurrence", self)
+        )
 
     def view(self, *, format: Formatter[T] = "") -> View:
         """Display the result at this occurrence, including from earlier slides."""

@@ -8,7 +8,7 @@ from typing import Generic
 from ..animation import BuildChange, LocalAnimation, Model
 from ..context import Context
 from .composite_view import CompositeView
-from .view import View
+from .view import View, _as_view
 
 
 class BuildAnimatedView(Generic[Model]):
@@ -29,10 +29,10 @@ class BuildSlot(CompositeView):
 
     content: View
 
-    def __init__(self, name: str, content: View) -> None:
+    def __init__(self, name: str, content: str | View) -> None:
         if not isinstance(name, str) or not name:
             raise ValueError("A build slot must have a nonempty name")
-        object.__setattr__(self, "content", content)
+        object.__setattr__(self, "content", _as_view(content, "BuildSlot.content"))
         object.__setattr__(self, "_modifiers", (("key", name),))
 
     def body(self, context: Context) -> View:

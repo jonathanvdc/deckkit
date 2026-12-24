@@ -20,6 +20,11 @@ from deckkit.units import pt
 from deckkit.views import CompositeView, Context, HStack, Rectangle, Text, View, VStack
 
 
+def test_annotation_content_accepts_plain_text():
+    assert Annotated("Start").children == (Text("Start"),)
+    assert Label(Anchor("point"), "Peak").view == Text("Peak")
+
+
 def test_connector_resolves_nested_keyed_bounds(compiler):
     result = compiler.compile_view(
         Annotated(

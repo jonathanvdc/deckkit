@@ -94,6 +94,7 @@ class Typing:
 
 
 _DEFAULT_TYPING = Typing()
+_DEFAULT_SLOT_ANIMATION = Animation.discrete()
 
 
 @dataclass(frozen=True)
@@ -254,15 +255,26 @@ class SlotAction(ABC):
         """Describe operations timed relative to the start of this action."""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class SetSlot(SlotAction):
-    """Replace a view-local slot's content, using a view or an authored endpoint."""
+    """Replace a view-local slot's content, using text, a view, or an endpoint."""
 
     content: View | Endpoint
-    animation: Animation = field(default_factory=Animation.discrete)
+    animation: Animation
 
-    def __post_init__(self) -> None:
-        super().__post_init__()
+    def __init__(
+        self,
+        slot: str,
+        content: str | View | Endpoint,
+        animation: Animation = _DEFAULT_SLOT_ANIMATION,
+    ) -> None:
+        from .views.view import _as_view
+
+        super().__init__(slot)
+        if not isinstance(content, Endpoint):
+            content = _as_view(content, "SetSlot.content")
+        object.__setattr__(self, "content", content)
+        object.__setattr__(self, "animation", animation)
         if not all(
             isfinite(value) for value in (self.animation.duration, self.animation.delay)
         ):

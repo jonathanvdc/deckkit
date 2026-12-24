@@ -24,7 +24,7 @@ from .theme import Color, ColorStyle, PrimaryColor
 from .units import Length, pt, require_length
 from .views.layout_view import LayoutView
 from .views.primitive_view import PrimitiveView
-from .views.view import View
+from .views.view import View, _as_view
 
 
 @dataclass(frozen=True)
@@ -124,15 +124,21 @@ class Connector(Annotation):
         return ResolvedConnector(self.start.resolve(lookup), self.end.resolve(lookup))
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class Label(Annotation):
     anchor: Anchor
     content: View
     alignment: RelativePoint = RelativePoint.center
 
-    def __post_init__(self) -> None:
-        if not isinstance(self.content, View):
-            raise TypeError("Label.content must be a View")
+    def __init__(
+        self,
+        anchor: Anchor,
+        content: str | View,
+        alignment: RelativePoint = RelativePoint.center,
+    ) -> None:
+        object.__setattr__(self, "anchor", anchor)
+        object.__setattr__(self, "content", _as_view(content, "Label.content"))
+        object.__setattr__(self, "alignment", alignment)
 
     @property
     def view(self) -> View:
@@ -146,14 +152,12 @@ class Label(Annotation):
 class Annotated(LayoutView):
     annotations: tuple[Annotation, ...]
 
-    def __init__(self, content: View, *annotations: Annotation) -> None:
-        if not isinstance(content, View):
-            raise TypeError("Annotated.content must be a View")
+    def __init__(self, content: str | View, *annotations: Annotation) -> None:
         if not all(isinstance(annotation, Annotation) for annotation in annotations):
             raise TypeError("Annotated annotations must inherit Annotation")
         object.__setattr__(self, "annotations", tuple(annotations))
         super().__init__(
-            content,
+            _as_view(content, "Annotated.content"),
             *(annotation.view for annotation in annotations),
         )
 
