@@ -189,15 +189,27 @@ _FOLIO_TYPE = DesignToken(
 )
 
 
+def pass_name(row: tuple[str, int]) -> str:
+    return row[0]
+
+
+def duration(row: tuple[str, int]) -> int:
+    return row[1]
+
+
+def pass_color(row: tuple[str, int]) -> DesignToken[Color]:
+    return AccentColor if row[0] == "Lower" else ChartSecondaryColor
+
+
 def timing_chart(rows: tuple[tuple[str, int], ...] = _PASSES) -> Chart:
     """The same baseline series powers every benchmark preview."""
     return Chart(
         BarMark(
             rows,
-            x=value("Compiler pass", lambda row: row[0]),
-            y=value("Milliseconds", lambda row: row[1]),
-            fill=lambda row: AccentColor if row[0] == "Lower" else ChartSecondaryColor,
-            key=lambda row: row[0],
+            x=value("Compiler pass", pass_name),
+            y=value("Milliseconds", duration),
+            fill=pass_color,
+            key=pass_name,
             label=lambda row: f"{row[1]} ms",
         ),
         x_scale=BandScaleSpec(
@@ -459,6 +471,59 @@ class Excerpt(Walkthrough):
         )
 
 
+@dataclass(frozen=True)
+class CodeWithResult(_CodeSlide):
+    """Pair a short excerpt with a live view from the corresponding demo."""
+
+    result_label: str
+    result: View
+    caption: str
+
+    def body(self, context: Context) -> View:
+        return _stage(
+            _heading(self.title, self.subtitle),
+            _panel_label("Python", 54),
+            _panel_label(self.result_label, 528),
+            _at(
+                self.listing(context, 458, size=19, leading=28, min_height=248), 54, 183
+            ),
+            _at(self.result, 528, 183),
+            _at(
+                Text(self.caption)
+                .font(Typography(context.environment[BaseFont], pt(20)))
+                .foreground_style(MutedColor),
+                54,
+                450,
+            ),
+            _folio(),
+        )
+
+
+def _result_panel(view: View) -> View:
+    return view.frame(width=pt(378), height=pt(248)).background(
+        _box(378, 248, _WHITE, border=_RULE)
+    )
+
+
+def timing_table() -> Table[tuple[str, int]]:
+    return Table(
+        _PASSES,
+        columns=(
+            TableColumn("Pass", pass_name, width=pt(190)),
+            TableColumn("Baseline (ms)", duration, width=pt(140)),
+        ),
+        pptx="native",
+    ).style(alternate_row=RowStyle(background=_TINT))
+
+
+_TRANSCRIPT = (
+    TerminalCommand("python benchmark.py"),
+    TerminalOutput(f"{_IMPROVED_MS} ms total", role="success"),
+    TerminalCommand("cat summary.txt"),
+    TerminalOutput(f"{_BASELINE_MS - _IMPROVED_MS} ms saved"),
+)
+
+
 _QUICKSTART_CODE = Walkthrough(
     "Build the quickstart slide",
     "HStack arranges the content inside a title-and-content template",
@@ -489,62 +554,53 @@ _QUICKSTART_CODE = Walkthrough(
     ),
 )
 
-_CHART_CODE = Walkthrough(
+_CHART_CODE = CodeWithResult(
     "Turn rows into bars",
-    "Pass names set the order and durations set the bar heights",
+    "Each row pairs a compiler pass with its duration in milliseconds",
     """
-    rows = (
-        ("Parse", 38), ("Lower", 72),
-        ("Optimize", 118), ("Emit", 54),
-    )
     chart = Chart(BarMark(
         rows,
-        x=value("Pass", lambda row: row[0]),
-        y=value("Time", lambda row: row[1]),
-        fill=lambda row: (
-            AccentColor if row[0] == "Lower"
-            else ChartSecondaryColor
-        ),
-        key=lambda row: row[0],
-        label=lambda row: f"{row[1]} ms",
+        x=value("Pass", lambda r: r[0]),
+        y=value("Time", lambda r: r[1]),
+        fill=pass_color,
+        label=lambda r: f"{r[1]} ms",
     ))
     """,
-    ("x=value", "y=value", "fill=", "label="),
-    (
-        ("Map the data", "Strings place bars by category. Numbers set their heights."),
-        (
-            "Highlight the focus",
-            "The Lower bar uses the accent. Value labels replace the vertical axis.",
-        ),
+    ("fill=", "label="),
+    "Baseline time by pass",
+    _result_panel(
+        timing_chart()
+        .with_tokens(
+            {
+                ChartTickTextStyle: ChartTickTextStyle.transform(
+                    lambda values: Typography(values[BaseFont], pt(17))
+                ),
+                ChartDataLabelTextStyle: ChartDataLabelTextStyle.transform(
+                    lambda values: Typography(values[_DISPLAY_FACE], pt(18))
+                ),
+            }
+        )
+        .frame(width=pt(366), height=pt(214))
     ),
+    "The pass_color function highlights Lower. Each label includes the unit.",
 )
 
-_TABLE_CODE = Walkthrough(
+_TABLE_CODE = CodeWithResult(
     "Use the same rows in a native table",
-    "Select the pass name and duration for each row",
+    "The pass_name and duration functions read the two fields of each row",
     """
-    timings = Table(
-        rows,
-        columns=(
-            TableColumn("Pass", lambda row: row[0],
-                        width=pt(190)),
-            TableColumn("Baseline (ms)",
-                        lambda row: row[1], width=pt(140)),
-        ),
-        pptx="native",
-    ).style(alternate_row=RowStyle(background=SurfaceColor))
+    cols = (
+        TableColumn("Pass", pass_name),
+        TableColumn("Baseline (ms)",
+                    duration),
+    )
+    timings = Table(rows, columns=cols,
+                    pptx="native")
     """,
-    ("TableColumn", "pptx="),
-    (
-        (
-            "Keep the units in the header",
-            "The duration column takes numbers and aligns them on the right.",
-        ),
-        (
-            "Export a PowerPoint table",
-            'pptx="native" keeps the result editable as a grid.',
-        ),
-    ),
+    ("TableColumn", "duration", "pptx="),
+    "Baseline timings",
+    _result_panel(timing_table()),
+    "DeckKit aligns numbers on the right. You can edit each cell in PowerPoint.",
 )
 
 _PIPELINE_CODE = Walkthrough(
@@ -679,33 +735,26 @@ _EVOLUTION_CODE = Walkthrough(
     ),
 )
 
-_REPLAY_CODE = Walkthrough(
+_REPLAY_CODE = CodeWithResult(
     "Type commands and reveal output",
-    "The same clicks expose two transcript entries at a time",
+    "Each click adds a command and its output to the transcript",
     """
     console = Terminal(
-        TerminalCommand("python benchmark.py"),
-        TerminalOutput("210 ms total", role="success"),
-        TerminalCommand("cat summary.txt"),
-        TerminalOutput("72 ms saved"),
-        width=pt(414), height=pt(228),
+        *entries,
         visible_entries=state["entries"],
     ).replay(
         typing=Typing(interval=0.065),
         output_delay=0.32,
     )
     """,
-    ("visible_entries=", ").replay", "typing=", "output_delay="),
-    (
-        (
-            "Choose which entries are visible",
-            "The opening state shows none. Each click adds a command and its output.",
-        ),
-        (
-            "Set the local timing",
-            "Replay types the command at 65 ms per character and waits 320 ms before showing the output.",
-        ),
+    ("visible_entries=", "typing=", "output_delay="),
+    "After two clicks",
+    Terminal(*_TRANSCRIPT, width=pt(378), height=pt(248)).style(
+        padding=pt(19),
+        background=_DARK,
+        entry_spacing=pt(3),
     ),
+    "Replay types one character every 65 ms and waits 320 ms before showing the output.",
 )
 
 _DIFF_CODE = Excerpt(
@@ -924,14 +973,6 @@ class TimingsAndPipeline(Slide):
 
 class TimingsTable(Slide):
     def body(self, context: Context) -> View:
-        timings = Table(
-            _PASSES,
-            columns=(
-                TableColumn("Pass", lambda row: row[0], width=pt(190)),
-                TableColumn("Baseline (ms)", lambda row: row[1], width=pt(140)),
-            ),
-            pptx="native",
-        ).style(alternate_row=RowStyle(background=_TINT))
         return _stage(
             _heading(
                 "Reuse chart data in a table",
@@ -939,7 +980,7 @@ class TimingsTable(Slide):
             ),
             _panel_label("Baseline timings", 54),
             _at(_box(330, 240, _WHITE, border=_RULE), 54, 181),
-            _at(timings, 54, 181),
+            _at(timing_table(), 54, 181),
             _panel_label("Column accessors", 430),
             _at(
                 VStack(
@@ -1045,10 +1086,7 @@ class CodeAndTerminal(Slide):
         )
         console = (
             Terminal(
-                TerminalCommand("python benchmark.py"),
-                TerminalOutput(f"{_IMPROVED_MS} ms total", role="success"),
-                TerminalCommand("cat summary.txt"),
-                TerminalOutput(f"{_BASELINE_MS - _IMPROVED_MS} ms saved"),
+                *_TRANSCRIPT,
                 width=pt(414),
                 height=pt(228),
                 visible_entries=state["entries"],

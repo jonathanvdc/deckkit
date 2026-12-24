@@ -10,7 +10,7 @@ from deckkit.themes import AccentColor
 from deckkit.units import pt
 from examples.api_sketch import ComparisonSlide, PipelineSlide
 from examples.render import gallery_deck
-from examples.showcase import Walkthrough, showcase_deck
+from examples.showcase import CodeWithResult, Walkthrough, showcase_deck
 
 
 @pytest.mark.parametrize("width", [720, 960])
@@ -52,7 +52,7 @@ def test_walkthrough_listings_fit_their_panels():
     deck = showcase_deck()
     compiler = Compiler(deck.theme)
     for slide in deck:
-        if not isinstance(slide, Walkthrough):
+        if not isinstance(slide, (Walkthrough, CodeWithResult)):
             continue
         view = compiler.compile_view(slide)
         listing = next(d for d in view.drawable.walk() if "key:listing:" in d.identity)
@@ -64,3 +64,10 @@ def test_walkthrough_listings_fit_their_panels():
             bounds = line.bounds
             assert bounds.x + bounds.width <= panel.x + panel.width - pt(8), line.text
             assert bounds.y + bounds.height <= panel.y + panel.height - pt(8), line.text
+        if isinstance(slide, CodeWithResult):
+            caption = next(
+                d
+                for d in view.drawable.walk()
+                if isinstance(d, DrawableText) and d.text == slide.caption
+            )
+            assert panel.y + panel.height + pt(12) <= caption.bounds.y
