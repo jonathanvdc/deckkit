@@ -19,10 +19,13 @@ from .axes import DEFAULT_AXIS, Axis, lower_axes, required_axis_space
 from .content import ChartContent, ChartOverflow, DomainContribution, chart_content
 from .context import ChartContext, ResolvedPositionScale
 from .legends import DEFAULT_LEGEND, Legend, lower_legend, required_legend_width
+from .marks import BarMark
 from .scales import BandScaleSpec, LinearScaleSpec, OrdinalScale, OrdinalScaleSpec
 
 PositionScaleSpec = Union[LinearScaleSpec, BandScaleSpec[Hashable]]
 ColorScaleSpec = OrdinalScaleSpec[Hashable, ColorStyle]
+
+_LABELED_BANDS = BandScaleSpec[Hashable](padding_inner=0.32, padding_outer=0.1)
 
 
 @dataclass(frozen=True)
@@ -66,7 +69,20 @@ class Chart(CompositeView):
         resolved_insets = ChartInsets() if plot_insets is None else plot_insets
         if not isinstance(resolved_insets, ChartInsets):
             raise TypeError("Chart.plot_insets must be ChartInsets")
-        object.__setattr__(self, "content", chart_content(content))
+        marks = chart_content(content)
+        # Direct values replace the numeric axis for a single labeled series.
+        # Explicit axes (including Axis() and None) always win.
+        if isinstance(marks, BarMark) and marks.label is not None:
+            vertical = marks.orientation == "vertical"
+            if x_axis is DEFAULT_AXIS:
+                x_axis = Axis(grid=False) if vertical else None
+            if y_axis is DEFAULT_AXIS:
+                y_axis = None if vertical else Axis(grid=False)
+            if vertical and x_scale is None:
+                x_scale = _LABELED_BANDS
+            if not vertical and y_scale is None:
+                y_scale = _LABELED_BANDS
+        object.__setattr__(self, "content", marks)
         object.__setattr__(self, "x_scale", x_scale)
         object.__setattr__(self, "y_scale", y_scale)
         object.__setattr__(self, "color_scale", color_scale)

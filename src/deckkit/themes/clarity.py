@@ -11,7 +11,11 @@ from ..theme import (
     AccentColor,
     BaseFont,
     BaseFontSize,
+    BodyTextStyle,
+    CaptionTextStyle,
+    ChartDataLabelTextStyle,
     ChartGridColor,
+    ChartTickTextStyle,
     CodeFont,
     CodeTokenStyle,
     Color,
@@ -65,6 +69,8 @@ class ClarityTheme(Theme):
             SurfaceColor: SurfaceColor.set(Color("#E8EEEA")),
             AccentColor: AccentColor.set(Color("#00675B")),
             OnAccentColor: OnAccentColor.set(Color("#FFFFFF")),
+            ChartTickTextStyle: ChartTickTextStyle.alias(CaptionTextStyle),
+            ChartDataLabelTextStyle: ChartDataLabelTextStyle.alias(BodyTextStyle),
             ChartGridColor: ChartGridColor.transform(
                 lambda tokens: tokens[MutedColor].mix(tokens[SurfaceColor], 0.82)
             ),

@@ -23,7 +23,14 @@ from deckkit.drawables import (
     DrawableRectangle,
     DrawableText,
 )
-from deckkit.theme import ChartDataLabelTextStyle, ChartTickTextStyle, Color, Typography
+from deckkit.theme import (
+    AccentColor,
+    ChartDataLabelTextStyle,
+    ChartSecondaryColor,
+    ChartTickTextStyle,
+    Color,
+    Typography,
+)
 from deckkit.units import pt
 
 
@@ -321,6 +328,50 @@ def test_bar_mark_lowers_vertical_and_horizontal_bars(
     assert len(bars) == expected_count
     assert all(bar.bounds.width > pt(0) and bar.bounds.height > pt(0) for bar in bars)
     assert bars[0].identity.endswith("key:series:Amount/datum:A")
+
+
+@pytest.mark.parametrize("horizontal", [False, True])
+def test_direct_bar_labels_replace_only_implicit_value_axes(compiler, horizontal):
+    amount = value("Time", lambda row: row[1])
+    category = value("Pass", lambda row: row[0])
+    mark = BarMark(
+        [("Parse", 10), ("Emit", 20)],
+        x=amount if horizontal else category,
+        y=category if horizontal else amount,
+        orientation="horizontal" if horizontal else "vertical",
+        label=lambda row: f"{row[1]} ms",
+        fill=lambda row: AccentColor if row[0] == "Emit" else ChartSecondaryColor,
+    )
+    chart = Chart(mark)
+    assert (chart.x_axis, chart.y_axis) == (
+        (None, Axis(grid=False)) if horizontal else (Axis(grid=False), None)
+    )
+    compiled = compiler.compile_view(chart.frame(width=pt(480), height=pt(240)))
+    nodes = list(compiled.drawable.walk())
+    assert {n.text for n in nodes if isinstance(n, DrawableText)} == {
+        "Parse",
+        "Emit",
+        "10 ms",
+        "20 ms",
+    }
+    assert [n.color for n in nodes if isinstance(n, DrawableRectangle)] == [
+        compiler.environment[ChartSecondaryColor].hex,
+        compiler.environment[AccentColor].hex,
+    ]
+
+    scale = BandScaleSpec(padding_inner=0.05)
+    options = {"y_scale": scale} if horizontal else {"x_scale": scale}
+    explicit = Chart(mark, x_axis=Axis(), y_axis=Axis(), **options)
+    assert explicit.x_axis == explicit.y_axis == Axis()
+    assert (explicit.y_scale if horizontal else explicit.x_scale) is scale
+
+
+def test_unlabeled_and_multi_mark_charts_keep_both_axes():
+    x, y = value("Category", str), value("Value", float)
+    plain = BarMark([1, 2], x=x, y=y)
+    labeled = BarMark([1, 2], x=x, y=y, label=str)
+    for chart in (Chart(plain), Chart(labeled, plain)):
+        assert chart.x_axis == chart.y_axis == Axis()
 
 
 def test_bar_mark_lowers_optional_data_labels(compiler):

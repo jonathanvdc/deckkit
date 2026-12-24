@@ -291,6 +291,11 @@ ForegroundColor = DesignToken[Color](
 ChartAxisColor = DesignToken[Color](
     "chart.color.axis", lambda values: values[MutedColor], value_type=Color
 )
+ChartSecondaryColor = DesignToken[Color](
+    "chart.color.secondary",
+    lambda values: values[SurfaceColor].mix(values[PrimaryColor], 0.18),
+    value_type=Color,
+)
 ChartGridColor = DesignToken[Color](
     "chart.color.grid",
     lambda values: values[MutedColor].mix(values[SurfaceColor], 0.65),

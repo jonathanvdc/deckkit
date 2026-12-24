@@ -17,7 +17,6 @@ from deckkit.animation import (
 from deckkit.annotations import Anchor, Annotated, Connector
 from deckkit.canvas import CanvasContext, CanvasScene, CanvasSize, Line, Stroke
 from deckkit.charts import (
-    Axis,
     BandScaleSpec,
     BarMark,
     Chart,
@@ -34,6 +33,7 @@ from deckkit.themes import (
     BaseFont,
     CaptionTextStyle,
     ChartDataLabelTextStyle,
+    ChartSecondaryColor,
     ChartTickTextStyle,
     ClarityTheme,
     CodeFont,
@@ -130,11 +130,6 @@ _EVOLUTION = CodeEvolution.from_text(
 )
 
 _CODE_INK = Color("#DCEBE2")
-_BAR_NEUTRAL = DesignToken(
-    "showcase.bar-neutral",
-    lambda values: values[SurfaceColor].mix(values[PrimaryColor], 0.18),
-    value_type=Color,
-)
 
 
 def _at(view: View, x: int, y: int) -> View:
@@ -201,7 +196,7 @@ def timing_chart(rows: tuple[tuple[str, int], ...] = _PASSES) -> Chart:
             rows,
             x=value("Compiler pass", lambda row: row[0]),
             y=value("Milliseconds", lambda row: row[1]),
-            fill=lambda row: AccentColor if row[0] == "Lower" else _BAR_NEUTRAL,
+            fill=lambda row: AccentColor if row[0] == "Lower" else ChartSecondaryColor,
             key=lambda row: row[0],
             label=lambda row: f"{row[1]} ms",
         ),
@@ -211,8 +206,6 @@ def timing_chart(rows: tuple[tuple[str, int], ...] = _PASSES) -> Chart:
             padding_outer=0.08,
         ),
         y_scale=LinearScaleSpec(domain=(0, 153)),
-        x_axis=Axis(grid=False),
-        y_axis=None,
         plot_insets=ChartInsets(top=pt(5), right=pt(2), bottom=pt(0), left=pt(2)),
     )
 
@@ -472,18 +465,18 @@ _CHART_CODE = Walkthrough(
         y=value("Time", lambda row: row[1]),
         fill=lambda row: (
             AccentColor if row[0] == "Lower"
-            else SurfaceColor
+            else ChartSecondaryColor
         ),
         key=lambda row: row[0],
         label=lambda row: f"{row[1]} ms",
-    ), x_axis=Axis(grid=False), y_axis=None)
+    ))
     """,
     ("x=value", "y=value", "fill=", "label="),
     (
         ("Map the data", "Strings place bars by category. Numbers set their heights."),
         (
             "Highlight the focus",
-            "The Lower bar uses the accent. Value labels make a vertical axis optional.",
+            "The Lower bar uses the accent. Value labels replace the vertical axis.",
         ),
     ),
 )
