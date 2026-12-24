@@ -15,9 +15,9 @@ from deckkit.measurement import PillowMeasurer
 from deckkit.themes import ClarityTheme
 from deckkit.units import pt
 from deckkit.views import HStack, Image, Rectangle, State, Text, VStack
+from deckkit.views.semantic import BeforeAfter
 from examples.api_sketch import (
     CodeSlide,
-    ComparisonSlide,
     MetricsSlide,
     PipelineSlide,
     ResultsSlide,
@@ -50,7 +50,7 @@ def keyed(root, key):
 
 
 def test_theme_changes_structure(font):
-    source = ComparisonSlide()
+    source = BeforeAfter(Text("First"), Text("Second"))
     a = Compiler(
         ClarityTheme(),
         font_resolver=FileFontResolver(

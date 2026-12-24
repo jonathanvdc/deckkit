@@ -1,6 +1,6 @@
 """A component gallery for the optional DeckKit example deck."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TypedDict
 
 from deckkit.animation import Animation, FallbackPolicy, SlideTimeline, Transition
@@ -31,21 +31,26 @@ from deckkit.drawables import Bounds
 from deckkit.geometry import Point, RelativePoint
 from deckkit.themes import (
     AccentColor,
+    BaseFont,
     BodyTextStyle,
     CaptionTextStyle,
     ChartGridColor,
     ChartSecondaryColor,
     Color,
     MutedColor,
+    OnAccentColor,
     PrimaryColor,
     SurfaceColor,
+    Typography,
 )
-from deckkit.units import pt
+from deckkit.units import fr, pt
 from deckkit.views import (
     Canvas,
     Code,
     CompositeView,
     Context,
+    Grid,
+    GridRow,
     HStack,
     Rectangle,
     Text,
@@ -55,7 +60,6 @@ from deckkit.views import (
     unbounded,
 )
 from deckkit.views.semantic import (
-    BeforeAfter,
     Card,
     CodeBlock,
     Metric,
@@ -88,17 +92,77 @@ class MetricsSlide(TitleAndContentSlide):
         ).style(padding=pt(24))
 
 
+class _PassTiming(TypedDict):
+    name: str
+    milliseconds: int
+
+
+_PASS_TIMES: tuple[_PassTiming, ...] = (
+    {"name": "Parse", "milliseconds": 38},
+    {"name": "Lower", "milliseconds": 72},
+    {"name": "Optimize", "milliseconds": 118},
+    {"name": "Emit", "milliseconds": 54},
+)
+
+
+_WITHOUT_LOWER = tuple(row for row in _PASS_TIMES if row["name"] != "Lower")
+_BASELINE_MS = sum(row["milliseconds"] for row in _PASS_TIMES)
+_SAVED_MS = _BASELINE_MS - sum(row["milliseconds"] for row in _WITHOUT_LOWER)
+
+
+def _bold(context: Context, size: int) -> Typography:
+    return Typography(replace(context.environment[BaseFont], weight="bold"), pt(size))
+
+
 class ComparisonSlide(TitleAndContentSlide):
     @property
     def title(self) -> Text:
-        return Text("Skipping Lower saves 72 ms")
+        return Text(f"Skipping Lower saves {_SAVED_MS} ms")
 
     def content(self, context: Context) -> View:
-        return BeforeAfter(
-            VStack(
-                Text("Parse → Lower → Optimize"), Text("282 ms").font(CaptionTextStyle)
-            ),
-            VStack(Text("Parse → Optimize"), Text("210 ms").font(CaptionTextStyle)),
+        def segment(row: _PassTiming) -> View:
+            highlight = row["name"] == "Lower"
+            return (
+                VStack(
+                    Text(row["name"]).font(_bold(context, 21)),
+                    Text(f"{row['milliseconds']} ms").font(CaptionTextStyle),
+                    alignment="center",
+                    spacing=pt(4),
+                )
+                .foreground_style(OnAccentColor if highlight else PrimaryColor)
+                .frame(max_width=unbounded, height=pt(86))
+                .background(Rectangle(fill=AccentColor if highlight else SurfaceColor))
+            )
+
+        def strip(label: str, rows: tuple[_PassTiming, ...]) -> View:
+            total = sum(row["milliseconds"] for row in rows)
+            columns = [fr(row["milliseconds"]) for row in rows]
+            # Reserve the saved time so both strips use the same scale.
+            if total < _BASELINE_MS:
+                columns.append(fr(_BASELINE_MS - total))
+            return VStack(
+                HStack(
+                    Text(label).font(_bold(context, 23)).foreground_style(MutedColor),
+                    Text(f"{total} ms")
+                    .font(_bold(context, 33))
+                    .foreground_style(
+                        AccentColor if total < _BASELINE_MS else PrimaryColor
+                    ),
+                    alignment="first_baseline",
+                    spacing=pt(16),
+                ),
+                Grid(
+                    GridRow(*(segment(row) for row in rows)),
+                    columns=columns,
+                    horizontal_spacing=pt(2),
+                ),
+                spacing=pt(11),
+            )
+
+        return VStack(
+            strip("Before", _PASS_TIMES),
+            strip("After", _WITHOUT_LOWER),
+            spacing=pt(31),
         )
 
 
@@ -400,28 +464,14 @@ class ScatterChartSlide(TitleAndContentSlide):
         ).frame(max_width=unbounded, height=pt(330))
 
 
-class _PassTiming(TypedDict):
-    name: str
-    milliseconds: int
-
-
-_PASS_TIMES: tuple[_PassTiming, ...] = (
-    {"name": "Parse", "milliseconds": 38},
-    {"name": "Lower", "milliseconds": 72},
-    {"name": "Optimize", "milliseconds": 118},
-    {"name": "Emit", "milliseconds": 54},
-)
-
-
 _SLOWEST = max(_PASS_TIMES, key=lambda row: row["milliseconds"])
 
 
 class BarChartSlide(TitleAndContentSlide):
     @property
     def title(self) -> Text:
-        total = sum(row["milliseconds"] for row in _PASS_TIMES)
         return Text(
-            f"{_SLOWEST['name']} uses {_SLOWEST['milliseconds'] / total:.0%} of compile time"
+            f"{_SLOWEST['name']} uses {_SLOWEST['milliseconds'] / _BASELINE_MS:.0%} of compile time"
         )
 
     def content(self, context: Context) -> View:
