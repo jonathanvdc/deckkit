@@ -14,7 +14,9 @@ class ZStack(Stack):
     alignment: RelativePoint
 
     def __init__(
-        self, *children: View | None, alignment: RelativePoint = RelativePoint.center
+        self,
+        *children: str | View | None,
+        alignment: RelativePoint = RelativePoint.center,
     ) -> None:
         if not isinstance(alignment, RelativePoint):
             raise TypeError("ZStack alignment must be a RelativePoint")

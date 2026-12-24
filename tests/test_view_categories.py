@@ -145,6 +145,28 @@ def test_component_instances_scope_their_internal_keys(compiler):
     assert keyed[0].view_identity != keyed[1].view_identity
 
 
+@pytest.mark.parametrize("stack", [HStack, VStack, ZStack])
+def test_stack_strings_preserve_optional_slots_and_view_identity(stack, compiler):
+    end = Text("End").key("end")
+    view = stack("Start", None, end)
+    assert view.children == (Text("Start"), None, end)
+    assert view.children[2] is end
+    assert (
+        compiler.compile_view(view).drawable
+        == compiler.compile_view(stack(Text("Start"), None, end)).drawable
+    )
+    with pytest.raises(TypeError, match="string or a View"):
+        stack(42)
+
+
+def test_text_in_decoration_slots():
+    label = Text("Ready")
+    assert label.overlay("A") == label.overlay(Text("A"))
+    assert label.background("B") == label.background(Text("B"))
+    with pytest.raises(TypeError, match="string or a View"):
+        label.overlay(None)
+
+
 def test_plain_view_body_is_not_implicitly_called(compiler):
     class Unsupported(View):
         def body(self, context):

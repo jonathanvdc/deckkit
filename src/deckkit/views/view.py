@@ -48,6 +48,17 @@ Modifier = Union[
 ]
 
 
+def _as_view(value: str | View, slot: str) -> View:
+    """Normalize display strings at the authoring boundary, before expansion."""
+    if isinstance(value, View):
+        return value
+    if isinstance(value, str):
+        from .text import Text
+
+        return Text(value)
+    raise TypeError(f"{slot} must be a string or a View, got {type(value).__name__}")
+
+
 class View:
     _modifiers: tuple[Modifier, ...] = ()
 
@@ -179,7 +190,7 @@ class View:
         return self._with(("grouped", True))
 
     def background(
-        self, decoration: View, *, alignment: RelativePoint | None = None
+        self, decoration: str | View, *, alignment: RelativePoint | None = None
     ) -> View:
         """Draw a view behind this view, using this view's measured size."""
         from .modifier_views import Layered
@@ -187,7 +198,7 @@ class View:
         return Layered(self, decoration, alignment=alignment, in_front=False)
 
     def overlay(
-        self, decoration: View, *, alignment: RelativePoint | None = None
+        self, decoration: str | View, *, alignment: RelativePoint | None = None
     ) -> View:
         """Draw a view in front of this view, using this view's measured size."""
         from .modifier_views import Layered

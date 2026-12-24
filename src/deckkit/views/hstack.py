@@ -19,7 +19,7 @@ class HStack(Stack):
 
     def __init__(
         self,
-        *children: View | None,
+        *children: str | View | None,
         spacing: Length = pt(16),
         alignment: VerticalAlignmentName | VerticalAlignment = "top",
     ) -> None:

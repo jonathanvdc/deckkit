@@ -18,6 +18,23 @@ from deckkit.views import (
 from deckkit.views.semantic import ColumnWidth as TableColumnWidth
 
 
+def test_grid_normalizes_rows_cells_and_spanning_text(compiler):
+    grid = Grid(
+        "Heading", GridRow("Left", None), GridRow(GridCell("Note", column_span=2))
+    )
+    assert grid.children == (Text("Heading"), Text("Left"), None, Text("Note"))
+    explicit = Grid(
+        Text("Heading"),
+        GridRow(Text("Left"), None),
+        GridRow(GridCell(Text("Note"), column_span=2)),
+    )
+    assert (
+        compiler.compile_view(grid).drawable == compiler.compile_view(explicit).drawable
+    )
+    with pytest.raises(TypeError, match="string or a View"):
+        GridRow(42)
+
+
 def rectangles(compiler, view):
     return [
         node.bounds

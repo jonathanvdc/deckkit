@@ -10,7 +10,7 @@ from ..geometry import RelativePoint
 from ..layout import Layout
 from ..units import Length, pt, require_length
 from .layout_view import LayoutView
-from .view import View
+from .view import View, _as_view
 
 
 class _Unbounded:
@@ -47,20 +47,18 @@ class Layered(_ContentModifier):
     def __init__(
         self,
         content: View,
-        decoration: View,
+        decoration: str | View,
         *,
         alignment: RelativePoint | None,
         in_front: bool,
     ) -> None:
-        if not isinstance(decoration, View):
-            raise TypeError("A background or overlay must be a View")
         if alignment is not None and not isinstance(alignment, RelativePoint):
             raise TypeError("Layer alignment must be a RelativePoint")
         object.__setattr__(
             self, "alignment", RelativePoint.center if alignment is None else alignment
         )
         object.__setattr__(self, "in_front", in_front)
-        super().__init__(content, decoration)
+        super().__init__(content, _as_view(decoration, "Background or overlay"))
 
     def resolve_layout(self, lookup: object) -> Layout:
         from ..layouts.modifiers import LayeredLayout

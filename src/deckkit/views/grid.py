@@ -11,10 +11,10 @@ from ..layout import Layout
 from ..layouts.grid import ColumnSpec, ColumnWidth, GridLayout, _GridSlot
 from ..units import FractionalWidth, Length, pt, require_length
 from .layout_view import LayoutView
-from .view import View
+from .view import View, _as_view
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class GridCell:
     """Set how a view spans, aligns within, or contributes to its columns."""
 
@@ -23,15 +23,23 @@ class GridCell:
     alignment: RelativePoint | None = None
     contributes_width: bool = True
 
-    def __post_init__(self) -> None:
-        if not isinstance(self.content, View):
-            raise TypeError("GridCell.content must be a View")
-        if type(self.column_span) is not int or self.column_span < 1:
+    def __init__(
+        self,
+        content: str | View,
+        column_span: int = 1,
+        alignment: RelativePoint | None = None,
+        contributes_width: bool = True,
+    ) -> None:
+        if type(column_span) is not int or column_span < 1:
             raise ValueError("GridCell.column_span must be a positive integer")
-        if self.alignment is not None and not isinstance(self.alignment, RelativePoint):
+        if alignment is not None and not isinstance(alignment, RelativePoint):
             raise TypeError("GridCell.alignment must be a RelativePoint")
-        if not isinstance(self.contributes_width, bool):
+        if not isinstance(contributes_width, bool):
             raise TypeError("GridCell.contributes_width must be a bool")
+        object.__setattr__(self, "content", _as_view(content, "GridCell.content"))
+        object.__setattr__(self, "column_span", column_span)
+        object.__setattr__(self, "alignment", alignment)
+        object.__setattr__(self, "contributes_width", contributes_width)
 
 
 @dataclass(frozen=True, init=False)
@@ -43,16 +51,21 @@ class GridRow:
 
     def __init__(
         self,
-        *cells: View | GridCell | None,
+        *cells: str | View | GridCell | None,
         alignment: RelativePoint | None = None,
     ) -> None:
-        if not all(
-            cell is None or isinstance(cell, (View, GridCell)) for cell in cells
-        ):
-            raise TypeError("GridRow cells must be views, GridCell, or None")
         if alignment is not None and not isinstance(alignment, RelativePoint):
             raise TypeError("GridRow.alignment must be a RelativePoint")
-        object.__setattr__(self, "cells", cells)
+        object.__setattr__(
+            self,
+            "cells",
+            tuple(
+                cell
+                if cell is None or isinstance(cell, GridCell)
+                else _as_view(cell, "GridRow cell")
+                for cell in cells
+            ),
+        )
         object.__setattr__(self, "alignment", alignment)
 
 
@@ -68,7 +81,7 @@ class Grid(LayoutView):
 
     def __init__(
         self,
-        *rows: GridRow | View | GridCell | None,
+        *rows: GridRow | str | View | GridCell | None,
         columns: Sequence[ColumnSpec] = (),
         alignment: RelativePoint = RelativePoint.top_left,
         horizontal_spacing: Length = pt(16),

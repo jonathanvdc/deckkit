@@ -8,7 +8,7 @@ from ..identity import ViewIdentity
 from ..layout import Layout
 from ..units import Length, pt, require_length
 from .layout_view import LayoutView
-from .view import View
+from .view import View, _as_view
 
 
 @dataclass(frozen=True, init=False)
@@ -20,13 +20,18 @@ class Stack(LayoutView, ABC):
     def _make_layout(self) -> Layout:
         raise NotImplementedError(type(self).__name__)
 
-    def __init__(self, *children: View | None, spacing: Length = pt(16)) -> None:
+    def __init__(self, *children: str | View | None, spacing: Length = pt(16)) -> None:
         require_length(spacing)
         if spacing < pt(0):
             raise ValueError("Spacing must be nonnegative")
         # Preserve absent slots for structural identity.
         object.__setattr__(self, "spacing", spacing)
-        super().__init__(*children)
+        super().__init__(
+            *(
+                None if child is None else _as_view(child, "Stack child")
+                for child in children
+            )
+        )
 
     def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> Layout:
         return self._make_layout()

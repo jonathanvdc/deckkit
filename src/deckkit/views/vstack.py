@@ -15,7 +15,7 @@ class VStack(Stack):
 
     def __init__(
         self,
-        *children: View | None,
+        *children: str | View | None,
         spacing: Length = pt(16),
         alignment: Literal["leading", "center", "trailing"] = "leading",
     ) -> None:
