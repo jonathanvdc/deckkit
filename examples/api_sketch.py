@@ -34,6 +34,7 @@ from deckkit.themes import (
     BodyTextStyle,
     CaptionTextStyle,
     ChartGridColor,
+    ChartSecondaryColor,
     Color,
     MutedColor,
     PrimaryColor,
@@ -87,19 +88,21 @@ class MetricsSlide(TitleAndContentSlide):
 class ComparisonSlide(TitleAndContentSlide):
     @property
     def title(self) -> Text:
-        return Text("A simpler lowering pipeline")
+        return Text("Skipping Lower saves 72 ms")
 
     def content(self, context: Context) -> View:
         return BeforeAfter(
-            Text("Parse → Lower → Optimize"),
-            Text("Parse → Optimize"),
+            VStack(
+                Text("Parse → Lower → Optimize"), Text("282 ms").font(CaptionTextStyle)
+            ),
+            VStack(Text("Parse → Optimize"), Text("210 ms").font(CaptionTextStyle)),
         )
 
 
 class CodeSlide(TitleAndContentSlide):
     @property
     def title(self) -> Text:
-        return Text("Syntax highlighting follows the theme")
+        return Text("The theme styles the code")
 
     def content(self, context: Context) -> View:
         return VStack(
@@ -110,7 +113,7 @@ class CodeSlide(TitleAndContentSlide):
                     "    return run(module, passes)",
                     language="python",
                 )
-            ).frame(width=pt(760)),
+            ).frame(max_width=unbounded),
             Text("DeckKit styles the token scopes that Pygments supplies.")
             .font(CaptionTextStyle)
             .foreground_style(MutedColor),
@@ -132,7 +135,7 @@ class PipelineSlide(TitleAndContentSlide):
         emphasis = context.environment[AccentColor].mix(surface, 0.75)
         return VStack(
             Pipeline(
-                PipelineStage(Text("Parse"))
+                PipelineStage(Text("Parse").frame(max_width=unbounded))
                 .style(
                     padding=pt(28),
                     background=emphasis if step == 0 else surface,
@@ -140,8 +143,9 @@ class PipelineSlide(TitleAndContentSlide):
                         PrimaryColor if step == 0 else MutedColor
                     ],
                 )
-                .key("parse"),
-                PipelineStage(Text("Optimize"))
+                .key("parse")
+                .flex(),
+                PipelineStage(Text("Optimize").frame(max_width=unbounded))
                 .style(
                     padding=pt(28),
                     background=emphasis if step == 1 else surface,
@@ -149,7 +153,8 @@ class PipelineSlide(TitleAndContentSlide):
                         PrimaryColor if step == 1 else MutedColor
                     ],
                 )
-                .key("opt"),
+                .key("opt")
+                .flex(),
                 annotations=(
                     Connector(
                         Anchor("opt", RelativePoint.bottom),
@@ -188,13 +193,13 @@ class _ThroughputChart(CompositeView):
                 x=value("Modules per minute", lambda row: row[1]),
                 y=value("Pipeline", lambda row: row[0]),
                 orientation="horizontal",
-                fill=lambda row: AccentColor if row[0] == "After" else MutedColor,
+                fill=lambda row: (
+                    AccentColor if row[0] == "After" else ChartSecondaryColor
+                ),
                 key=lambda row: row[0],
                 label=lambda row: str(row[1]),
             ),
             y_scale=BandScaleSpec(padding_inner=0.42),
-            x_axis=None,
-            y_axis=Axis(grid=False),
         )
         return ZStack(
             Rectangle(fill=SurfaceColor),
@@ -320,7 +325,7 @@ class CanvasSlide(TitleAndContentSlide):
             Annotated(
                 Canvas(_canvas_demo)
                 .key("throughput-plot")
-                .frame(width=pt(760), height=pt(270)),
+                .frame(max_width=unbounded, height=pt(270)),
                 Label(
                     Anchor.descendant(
                         "throughput-plot",
@@ -369,7 +374,7 @@ class ScatterChartSlide(TitleAndContentSlide):
                 x=value("Modules", lambda run: run["modules"]),
                 y=value("Compile time", lambda run: run["seconds"]),
                 color=value("Configuration", lambda run: run["configuration"]),
-                radius=pt(6),
+                radius=pt(8),
                 key=lambda run: f"{run['configuration']}:{run['modules']}",
                 series="compiler-runs",
             ),
@@ -378,7 +383,7 @@ class ScatterChartSlide(TitleAndContentSlide):
             ),
             x_axis=Axis(title="Modules"),
             y_axis=Axis(title="Seconds"),
-        ).frame(width=pt(760), height=pt(330))
+        ).frame(max_width=unbounded, height=pt(330))
 
 
 class _PassTiming(TypedDict):
@@ -394,10 +399,16 @@ _PASS_TIMES: tuple[_PassTiming, ...] = (
 )
 
 
+_SLOWEST = max(_PASS_TIMES, key=lambda row: row["milliseconds"])
+
+
 class BarChartSlide(TitleAndContentSlide):
     @property
     def title(self) -> Text:
-        return Text("Time spent in each compiler pass")
+        total = sum(row["milliseconds"] for row in _PASS_TIMES)
+        return Text(
+            f"{_SLOWEST['name']} uses {_SLOWEST['milliseconds'] / total:.0%} of compile time"
+        )
 
     def content(self, context: Context) -> View:
         return Chart(
@@ -406,12 +417,10 @@ class BarChartSlide(TitleAndContentSlide):
                 x=value("Pass", lambda item: item["name"]),
                 y=value("Duration", lambda item: item["milliseconds"]),
                 fill=lambda item: (
-                    AccentColor if item["name"] == "Optimize" else MutedColor
+                    AccentColor if item == _SLOWEST else ChartSecondaryColor
                 ),
                 key=lambda item: item["name"],
                 series="pass-duration",
                 label=lambda item: f"{item['milliseconds']} ms",
             ),
-            x_axis=Axis(grid=False),
-            y_axis=Axis(title="Milliseconds"),
-        ).frame(width=pt(760), height=pt(330))
+        ).frame(max_width=unbounded, height=pt(330))

@@ -14,9 +14,17 @@ from deckkit.fonts import (
     FontResolver,
     ResolvedFont,
 )
-from deckkit.themes import BaseFont, ClarityTheme, CodeFont
+from deckkit.themes import (
+    BaseFont,
+    BodyTextStyle,
+    ChartDataLabelTextStyle,
+    ChartTickTextStyle,
+    ClarityTheme,
+    CodeFont,
+    TitleTextStyle,
+    Typography,
+)
 from deckkit.units import pt
-from deckkit.views.semantic import Card, Pill
 
 from .api_sketch import (
     BarChartSlide,
@@ -45,14 +53,15 @@ def gallery_deck() -> Deck:
         ],
         theme=ClarityTheme(
             {
-                Card.style_token: Card.style_token.transform(
-                    lambda values: replace(
-                        values.inherited(Card.style_token), corner_radius=pt(0)
+                TitleTextStyle: TitleTextStyle.derive(
+                    lambda title: replace(
+                        title, font=replace(title.font, weight="bold")
                     )
                 ),
-                Pill.style_token: Pill.style_token.transform(
-                    lambda values: replace(
-                        values.inherited(Pill.style_token), corner_radius=pt(0)
+                ChartTickTextStyle: ChartTickTextStyle.alias(BodyTextStyle),
+                ChartDataLabelTextStyle: ChartDataLabelTextStyle.transform(
+                    lambda values: Typography(
+                        replace(values[BaseFont], weight="bold"), pt(24)
                     )
                 ),
             }
