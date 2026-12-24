@@ -818,9 +818,9 @@ _REFERENCES_CODE = Walkthrough(
     folio = SlideNumber()
     baseline = Counter().occurrence("baseline")
     chart = Figure(timing_chart(), number=baseline,
-                   caption=Text("Baseline time by pass"))
+                   caption=Text("— Baseline time by pass"))
     link = baseline.label(
-        format=lambda n: f"See Figure {n} for the baseline."
+        format=lambda n: f"See Figure {n} for details."
     )
     """,
     (
@@ -1208,39 +1208,37 @@ class References(Slide):
             }
         )
         baseline = Counter().occurrence("baseline")
+        bold = context.environment[_DISPLAY_FACE]
+        body = context.environment[BaseFont]
         claim = VStack(
-            Text("Compile time fell"),
+            Text("Compile time fell").font(Typography(bold, pt(23))),
+            Text(f"{_REDUCTION:.0%}")
+            .font(Typography(bold, pt(66), line_height=pt(84)))
+            .foreground_style(AccentColor),
             HStack(
-                Text(f"from {_BASELINE_MS} ms to {_IMPROVED_MS} ms."),
+                Text(f"from {_TOTALS}.").font(Typography(body, pt(21))),
                 sources.cite("benchmark").foreground_style(AccentColor),
                 alignment="first_baseline",
-                spacing=pt(5),
+                spacing=pt(6),
             ),
-            spacing=pt(0),
+            baseline.label(format=lambda n: f"See Figure {n} for details.")
+            .font(Typography(body, pt(20)))
+            .foreground_style(MutedColor),
+            spacing=pt(6),
         )
         chart = Figure(
-            timing_chart().frame(width=pt(530), height=pt(173)),
-            caption=Text("— Baseline time by compiler pass"),
+            timing_chart().frame(width=pt(480), height=pt(187)),
+            caption=Text("— Baseline time by pass"),
             number=baseline,
         )
         return _stage(
             _heading(
-                "Number citations and figures automatically",
-                "The inline citation matches the footer, and the caption matches the figure reference",
+                "Link a claim to its source",
+                "DeckKit numbers the citation and the figure as they appear.",
             ),
-            _at(_box(852, 262, _WHITE, border=_RULE), 54, 151),
-            _at(
-                VStack(
-                    claim,
-                    baseline.label(
-                        format=lambda number: f"See Figure {number} for the baseline."
-                    ),
-                    spacing=pt(12),
-                ).frame(width=pt(231), alignment=RelativePoint.top_left),
-                77,
-                180,
-            ),
-            _at(chart, 343, 187),
+            _at(_box(852, 275, _WHITE, border=_RULE), 54, 148),
+            _at(claim.frame(width=pt(276), alignment=RelativePoint.top_left), 80, 184),
+            _at(chart, 396, 177),
             _at(_box(852, 42, _TINT), 54, 447),
             _at(_box(3, 42, Color("#00675B")), 54, 447),
             _at(

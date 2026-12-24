@@ -27,6 +27,7 @@ from examples.render import gallery_deck
 from examples.showcase import (
     CodeWithResult,
     Layout,
+    References,
     TimingsTable,
     Walkthrough,
     showcase_deck,
@@ -186,6 +187,27 @@ def test_comparison_exports_as_one_editable_powerpoint_table(tmp_path):
             row.cells[i].text_frame.paragraphs[0].alignment == PP_ALIGN.RIGHT
             for i in (1, 2, 3)
         )
+
+
+def test_cited_claim_keeps_a_gutter_before_the_numbered_figure():
+    view = Compiler(showcase_deck().theme).compile_slide(References()).initial
+    labels = {n.text: n for n in view.drawable.walk() if isinstance(n, DrawableText)}
+    claim = [
+        labels[text]
+        for text in (
+            "Compile time fell",
+            "26%",
+            "from 282 ms to 210 ms.",
+            "[1]",
+            "See Figure 1 for details.",
+        )
+    ]
+    assert labels["26%"].font_size > labels["Compile time fell"].font_size
+    assert (
+        max(n.bounds.x + n.bounds.width for n in claim) + pt(40)
+        <= labels["Figure 1"].bounds.x
+    )
+    assert any(text.startswith("[1] DeckKit showcase.") for text in labels)
 
 
 def test_walkthrough_listings_fit_their_panels():

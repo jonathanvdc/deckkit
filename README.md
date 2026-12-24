@@ -121,12 +121,12 @@ with `.with_tokens()`. [Themes and fonts](https://github.com/jonathanvdc/deckkit
 
 ### Keep numbers and references in sync
 
-The claim's `[1]` marker matches the full source in the footer. The text
-also points to Figure 1, whose caption uses the same number. DeckKit keeps
-these references in sync as you rearrange slides.
+The 26% reduction comes from the same timings as the chart. The `[1]`
+marker points to the source in the footer. The reference to Figure 1
+shares its number with the caption, even if you rearrange the slides.
 [Number and reference content](https://github.com/jonathanvdc/deckkit/blob/main/docs/variables.md)
 
-![The benchmark claim has a numbered citation that matches the footer, and the sentence pointing to Figure 1 matches the chart caption.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/citations-and-figures.png)
+![Compile time fell 26%, from 282 ms to 210 ms. The citation matches the source below and Figure 1 shows the baseline timings.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/citations-and-figures.png)
 
 ### Export for editing or preview
 

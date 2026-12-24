@@ -18,6 +18,7 @@ alongside it.
 On slide 5, follow the dashed arrow between the chart edges to see how
 the stack responds to a wrapped label. Slide 12 compares the four passes
 in an [editable table](../docs/authoring.md#present-exact-values-in-a-table).
+Slide 14 pairs the percentage change with its source and a numbered figure.
 
 The chart reveal advances once.
 The code and terminal slide advances twice, typing a command and showing
