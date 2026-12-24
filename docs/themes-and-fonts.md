@@ -1,7 +1,8 @@
 # Themes and fonts
 
 A deck's theme supplies the colors, typography, spacing, and component styles
-used by its views. Start with `ClarityTheme` and override the values you need.
+used by its views. Each `Deck` creates a fresh `ClarityTheme` by default.
+Pass `Deck(slides, theme=theme)` to use your own theme.
 Then choose how fonts are resolved on the build machine and made available
 to readers.
 
@@ -34,11 +35,10 @@ default can read existing tokens to make the component follow the theme.
 ```python
 from deckkit.themes import AccentColor, Color
 from deckkit.units import pt
-from deckkit.views import Text
 from deckkit.views.semantic import Card, Pill
 
 notice = (
-    Card(Pill(Text("Ready")))
+    Card(Pill("Ready"))
     .style(padding=pt(12))
     .with_tokens({AccentColor: AccentColor.set(Color("#087F8C"))})
 )
@@ -160,10 +160,10 @@ To try this with a bundled face, run the following example with
 from deckkit import Deck
 from deckkit.fonts import Font
 from deckkit.themes import ClarityTheme
-from deckkit.views import Slide, Text
+from deckkit.views import Slide
 
 theme = ClarityTheme(font=Font("Source Sans 3"))
-deck = Deck([Slide.from_view(Text("Benchmark complete"))], theme=theme)
+deck = Deck([Slide.from_view("Benchmark complete")], theme=theme)
 deck.write_pptx("report.pptx", embed_fonts=True)
 ```
 
@@ -183,7 +183,7 @@ PowerPoint for differences in character widths.
 ```python
 from deckkit import Deck
 from deckkit.fonts import EmbeddedFont, Font, StandInFontResolver
-from deckkit.themes import ClarityTheme, Typography
+from deckkit.themes import Typography
 from deckkit.units import pt
 from deckkit.views import Slide, Text
 
@@ -192,7 +192,7 @@ def write_listing(measure_path, consolas_path):
     face = Font("Consolas")
     resolver = StandInFontResolver({face: measure_path})
     listing = Text("workers = 4").font(Typography(face, pt(18)))
-    deck = Deck([Slide.from_view(listing)], theme=ClarityTheme())
+    deck = Deck([Slide.from_view(listing)])
     deck.write_pptx(
         "listing.pptx",
         font_resolver=resolver,

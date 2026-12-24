@@ -16,7 +16,7 @@ example as `cited-results.py`.
 ```python
 from deckkit import Deck
 from deckkit.citations import Citations, Reference
-from deckkit.themes import CaptionTextStyle, ClarityTheme, MutedColor, TitleTextStyle
+from deckkit.themes import CaptionTextStyle, MutedColor, TitleTextStyle
 from deckkit.units import pt
 from deckkit.views import HStack, Slide, Spacer, Text, VStack
 from deckkit.views.slides import SlideMargins, TitleAndContentSlide
@@ -30,7 +30,7 @@ references = Citations(
 )
 
 claim = HStack(
-    Text("Compile time fell from 282 ms to 210 ms."),
+    "Compile time fell from 282 ms to 210 ms.",
     references.cite("benchmark"),
     alignment="first_baseline",
     spacing=pt(4),
@@ -50,7 +50,7 @@ first_use = Slide.from_view(
 recap = TitleAndContentSlide.of(
     "Reuse a citation",
     HStack(
-        Text("The optimization saved 72 ms."),
+        "The optimization saved 72 ms.",
         references.cite("benchmark"),
         alignment="first_baseline",
         spacing=pt(4),
@@ -59,7 +59,7 @@ recap = TitleAndContentSlide.of(
 works_cited = TitleAndContentSlide.of(
     "Works cited", references.bibliography(final=True)
 )
-deck = Deck([first_use, recap, works_cited], theme=ClarityTheme())
+deck = Deck([first_use, recap, works_cited])
 ```
 
 Append these calls to `cited-results.py` and run `python cited-results.py`
@@ -105,9 +105,7 @@ the metric.
 
 ```python
 from deckkit import Deck
-from deckkit.themes import ClarityTheme
 from deckkit.variables import Counter
-from deckkit.views import Text
 from deckkit.views.semantic import Figure, Metric
 from deckkit.views.slides import TitleAndContentSlide
 
@@ -121,12 +119,12 @@ overview = TitleAndContentSlide.of(
 results = TitleAndContentSlide.of(
     "Number a figure automatically",
     Figure(
-        Metric(Text("−26%"), Text("Compile time")),
-        caption=Text("Compile time fell from 282 ms to 210 ms."),
+        Metric("−26%", "Compile time"),
+        caption="Compile time fell from 282 ms to 210 ms.",
         number=compile_time,
     ),
 )
-deck = Deck([overview, results], theme=ClarityTheme())
+deck = Deck([overview, results])
 ```
 
 Add this line to write both slides to the `figure-previews` directory.
@@ -186,11 +184,10 @@ first appears.
 from typing import Optional
 
 from deckkit.variables import Variable
-from deckkit.views import Text
 
 topic = Variable[Optional[str]](initial=None)
 caching = topic.set("Caching", key="caching")
-details = caching.anchor(Text("Cache repeated queries to reduce latency."))
+details = caching.anchor("Cache repeated queries to reduce latency.")
 header = topic.view()
 recap = caching.view()
 ```
@@ -210,7 +207,6 @@ running section title on any slide that displays `section_title.view()`.
 
 ```python
 from deckkit import Deck
-from deckkit.themes import ClarityTheme
 from deckkit.variables import Variable
 from deckkit.views import Slide, Text
 from deckkit.views.slides import SectionSlide
@@ -225,7 +221,6 @@ def read_section_title(previous: str, slide: Slide) -> str:
 section_title = Variable(initial="", on_slide=read_section_title)
 deck = Deck(
     [SectionSlide("Performance")],
-    theme=ClarityTheme(),
     variables=(section_title,),
 )
 ```

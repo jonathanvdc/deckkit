@@ -9,8 +9,8 @@ command beside its output. Each view fits into the same slide layouts as
 ## Format a code listing
 
 Use `Code` for language tokens that should take their styling from the theme.
-Run `python -m pip install 'deckkit[pptx,highlight]'` for the PowerPoint
-examples with syntax highlighting. `Code.highlight()` uses Pygments to
+Run `python -m pip install -e '.[pptx,highlight]'` from the repository root
+for the PowerPoint examples with syntax highlighting. `Code.highlight()` uses Pygments to
 tokenize source. Wrap it in `CodeBlock` for a padded panel. For hand-authored
 highlighting, use `CodeLine` and `CodeSpan` with scopes such as
 `keyword.declaration`. See [Themes and fonts](themes-and-fonts.md#style-text-and-code)
@@ -102,9 +102,8 @@ slide show mode and advance twice.
 from deckkit import Deck
 from deckkit.animation import SlideTimeline
 from deckkit.context import State
-from deckkit.themes import ClarityTheme
 from deckkit.units import pt
-from deckkit.views import CodeEvolution, Text
+from deckkit.views import CodeEvolution
 from deckkit.views.semantic import CodeBlock
 from deckkit.views.slides import TitleAndContentSlide
 
@@ -118,7 +117,7 @@ evolution = CodeEvolution.from_text(
 class Guard(TitleAndContentSlide):
     @property
     def title(self):
-        return Text("Skip empty results")
+        return "Skip empty results"
 
     def timeline(self):
         return SlideTimeline.advance_through(
@@ -132,7 +131,7 @@ class Guard(TitleAndContentSlide):
         return CodeBlock(evolution.at(state["version"], focus_line=state["focus"]))
 
 
-deck = Deck([Guard()], theme=ClarityTheme(), width=pt(640), height=pt(360))
+deck = Deck([Guard()], width=pt(640), height=pt(360))
 deck.write_pptx("guard.pptx")
 ```
 
@@ -201,9 +200,8 @@ panel reserves space for the full transcript throughout the replay.
 ```python
 from deckkit import Deck
 from deckkit.animation import SlideTimeline, Typing
-from deckkit.themes import ClarityTheme
 from deckkit.units import pt
-from deckkit.views import State, Text, unbounded
+from deckkit.views import State, unbounded
 from deckkit.views.semantic import Terminal, TerminalCommand
 from deckkit.views.slides import TitleAndContentSlide
 
@@ -211,7 +209,7 @@ from deckkit.views.slides import TitleAndContentSlide
 class Setup(TitleAndContentSlide):
     @property
     def title(self):
-        return Text("Check the configuration")
+        return "Check the configuration"
 
     def timeline(self):
         return SlideTimeline.advance_through(
@@ -231,7 +229,7 @@ class Setup(TitleAndContentSlide):
         ).replay(typing=Typing(characters_per_step=2))
 
 
-deck = Deck([Setup()], theme=ClarityTheme(), width=pt(720), height=pt(405))
+deck = Deck([Setup()], width=pt(720), height=pt(405))
 deck.write_pptx("setup.pptx")
 ```
 

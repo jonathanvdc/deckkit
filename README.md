@@ -11,28 +11,31 @@ The exported PowerPoint keeps text and shapes editable.
 
 ## Make a slide
 
-With Python 3.9 or later, install DeckKit with PowerPoint support from
-[PyPI](https://pypi.org/project/deckkit/).
+Use Python 3.9 or later. The example below uses string content and the
+default theme introduced after [v0.4.0](https://github.com/jonathanvdc/deckkit/tree/v0.4.0#make-a-slide).
+To try it from a checkout, run these commands in the repository root.
 
 ```sh
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install 'deckkit[pptx]'
+python -m pip install -e '.[pptx]'
 ```
 
 In Windows PowerShell, use `.\.venv\Scripts\Activate.ps1` in place of the
-`source` command.
+`source` command. To use a [PyPI release](https://pypi.org/project/deckkit/),
+run `python -m pip install 'deckkit[pptx]'` for the last step and follow
+the README for that release.
 
 This example puts a metric and two lines of text side by side using sample
 compiler timings. Save it as `metrics.py` and run `python metrics.py`.
-Clarity uses fonts bundled with DeckKit, so the example works without
-installing fonts separately.
+The default Clarity theme uses bundled fonts, so the example works
+without installing fonts separately.
 
 ```python
 from deckkit import Deck
 from deckkit.fonts import Font
-from deckkit.themes import ClarityTheme, MutedColor, SurfaceColor, Typography
+from deckkit.themes import MutedColor, SurfaceColor, Typography
 from deckkit.units import pt
 from deckkit.views import HStack, Rectangle, Text, unbounded
 from deckkit.views.semantic import Metric
@@ -42,7 +45,7 @@ from deckkit.views.slides import TitleAndContentSlide
 slide = TitleAndContentSlide.of(
     "Compose a metric and text",
     HStack(
-        Metric(Text("−26%"), Text("Compile time")).style(
+        Metric("−26%", "Compile time").style(
             value_font=Typography(Font("Source Sans 3", "bold"), pt(86))
         ),
         Text("282 ms before\n210 ms after").foreground_style(MutedColor),
@@ -52,10 +55,12 @@ slide = TitleAndContentSlide.of(
     .frame(max_width=unbounded, height=pt(280))
     .background(Rectangle(fill=SurfaceColor, corner_radius=pt(8))),
 )
-deck = Deck([slide], theme=ClarityTheme())
+deck = Deck([slide])
 deck.write_pptx("metrics.pptx")
 ```
 
+`Metric` accepts the value and label as strings. Use `Text` when you want
+to style the text directly, as with the muted timings above.
 `TitleAndContentSlide.of()` provides the title layout and margins. `HStack`
 places the metric and the timings side by side. The frame takes the width
 inside the slide margins, so the panel adapts when you change the canvas

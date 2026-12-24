@@ -1,7 +1,8 @@
 # Authoring slides
 
-A `Deck` holds an ordered sequence of slides, a theme, and a canvas size. A
-slide describes its content as a tree of views. DeckKit measures and places
+A `Deck` holds an ordered sequence of slides, a theme, and a canvas size.
+`Deck(slides)` uses Clarity. Pass `theme=` to [customize the theme](themes-and-fonts.md#customize-clarity).
+A slide describes its content as a tree of views. DeckKit measures and places
 that tree before exporting it. The [first-slide example](../README.md#make-a-slide)
 shows the entire workflow.
 
@@ -9,8 +10,14 @@ shows the entire workflow.
 
 Choose a slide constructor based on how you want to supply the layout.
 Use `TitleAndContentSlide.of("Results", chart)` to place a view in a slide with
-a themed title and margins. The title can be a string or a view, so you can
-use a styled `Text` or a richer composition in the same slot.
+a themed title and margins. Both title and content accept strings or views.
+
+Use a string for plain text in a slide, stack, grid cell, or component.
+DeckKit turns it into a `Text` view when you construct the containing view.
+Use `Text` explicitly for modifiers, styled spans, or verbatim spacing.
+Format numbers yourself, for example `Metric(f"{elapsed} ms", "Compile time")`.
+Structured inputs keep their own types, so a `MetricGroup` takes `Metric`
+instances and a `Pipeline` takes `PipelineStage` instances.
 
 If you already have a complete layout, use `Slide.from_view(layout)` from
 `deckkit.views`. To inset the layout by the theme's slide margins, wrap it
@@ -24,12 +31,12 @@ keeps the themed title and reads a timing supplied at compile time.
 ```python
 from deckkit import Deck
 from deckkit.context import State
-from deckkit.themes import ClarityTheme, MutedColor, TitleTextStyle
+from deckkit.themes import MutedColor, TitleTextStyle
 from deckkit.units import pt
 from deckkit.views import Slide, Text, VStack
 from deckkit.views.slides import SlideMargins, TitleAndContentSlide
 
-summary = TitleAndContentSlide.of("Benchmark", Text("Run complete."))
+summary = TitleAndContentSlide.of("Benchmark", "Run complete.")
 cover = Slide.from_view(
     SlideMargins(
         VStack(
@@ -44,37 +51,36 @@ cover = Slide.from_view(
 class Results(TitleAndContentSlide):
     @property
     def title(self):
-        return Text("Build time")
+        return "Build time"
 
     def content(self, context):
-        return Text(f"{context.state['duration_ms']} ms after optimization")
+        return f"{context.state['duration_ms']} ms after optimization"
 
 
-deck = Deck([cover, summary, Results()], theme=ClarityTheme())
+deck = Deck([cover, summary, Results()])
 deck.write_svg("results.svg", slide=3, state=State(duration_ms=210))
 ```
 
 A `TitleAndContentSlide` subclass supplies a `title` property and a
-`content(context)` method that each return a view. For a custom slide
-layout that reads context, implement `Slide.body(context)`. Implement
-`CompositeView.body(context)` to package a reusable part of a slide.
+`content(context)` method that each return a string or view. For a custom
+layout, implement `Slide.body(context)`. Implement `CompositeView.body(context)`
+to package a reusable part of a slide. Both `body` methods must return a view.
 A [build timeline](builds-and-export.md#add-a-build-to-a-slide) can also
 supply state to your slide.
 
 Stacks and primitives live in `deckkit.views`. Components such as `Card`,
 `Pill`, `Metric`, `BeforeAfter`, and `Pipeline` live in
-`deckkit.views.semantic`. They accept views in their content slots, so you can
-use a stack as a card's content or a styled `Text` as a metric's value.
+`deckkit.views.semantic`. You can mix strings and views in a single stack.
 
 ```python
 from deckkit.units import pt
-from deckkit.views import HStack, Spacer, Text
+from deckkit.views import HStack, Spacer
 from deckkit.views.semantic import Pill
 
 status = HStack(
-    Text("Release build"),
+    "Release build",
     Spacer(min_length=pt(12)),
-    Pill(Text("Ready")),
+    Pill("Ready"),
     alignment="center",
 )
 ```
@@ -103,12 +109,11 @@ Pass `notes=` to `TitleAndContentSlide.of(...)`, `Slide.from_view(...)`, or
 Use `\n` to start a new paragraph.
 
 ```python
-from deckkit.views import Text
 from deckkit.views.slides import TitleAndContentSlide
 
 results = TitleAndContentSlide.of(
     "Build time",
-    Text("210 ms after optimization"),
+    "210 ms after optimization",
     notes="Ask for guesses.\n\nExplain how the benchmark was measured.",
 )
 ```
@@ -210,10 +215,10 @@ from deckkit.views import Text, VStack
 from deckkit.views.semantic import Card, Metric, MetricGroup
 
 metrics = MetricGroup(
-    Metric(Text("2.7×"), Text("Throughput")),
-    Metric(Text("−38%"), Text("Compile time")),
-    Metric(Text("−22%"), Text("Memory")),
-    Metric(Text("−14%"), Text("Binary size")),
+    Metric("2.7×", "Throughput"),
+    Metric("−38%", "Compile time"),
+    Metric("−22%", "Memory"),
+    Metric("−14%", "Binary size"),
     columns=2,
     highlight=0,
 )
@@ -242,8 +247,8 @@ For a narrow space beside a chart, use a single column.
 
 ```python
 results = MetricGroup(
-    Metric(Text("2.7×"), Text("Throughput")),
-    Metric(Text("+170"), Text("Modules per minute")),
+    Metric("2.7×", "Throughput"),
+    Metric("+170", "Modules per minute"),
     columns=1,
     highlight=0,
 )
@@ -271,15 +276,13 @@ the width of the pilot, with a divider above a note that spans both.
 
 ```python
 from deckkit.units import fr, pt
-from deckkit.views import Divider, Grid, GridCell, GridRow, Text
+from deckkit.views import Divider, Grid, GridCell, GridRow
 
 overview = Grid(
-    GridRow(Text("Pilot"), Text("Full rollout")),
-    GridRow(Text("One support team"), Text("All support teams")),
+    GridRow("Pilot", "Full rollout"),
+    GridRow("One support team", "All support teams"),
     Divider(),
-    GridRow(
-        GridCell(Text("Both plans use the same training material."), column_span=2)
-    ),
+    GridRow(GridCell("Both plans use the same training material.", column_span=2)),
     columns=(fr(1), fr(2)),
     horizontal_spacing=pt(24),
     vertical_spacing=pt(8),
@@ -484,7 +487,7 @@ from deckkit.views.semantic import Card
 lift = Shadow.drop(color=Color("#142033"), opacity=0.18, radius=pt(8), y=pt(3))
 surface = Rectangle(fill=SurfaceColor, corner_radius=pt(10))
 badge = Text("Ready").padding(pt(8)).background(surface.shadow(lift))
-card = Card(Text("Release complete")).style(shadow=lift)
+card = Card("Release complete").style(shadow=lift)
 ```
 
 `Card` applies its `shadow` style field to the default recipe's surface. Set

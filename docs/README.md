@@ -8,24 +8,22 @@ includes the fonts it needs.
 ## Preview a view
 
 Many examples build a single view, such as a chart or table. To see it in
-a browser, install DeckKit with `python -m pip install deckkit` and run
-this script. Replace `content` with the view from the example you want to try.
+a browser, run `python -m pip install -e .` from the repository root and
+run this script. Replace `content` with the view from the example you want to try.
 
 ```python
 from deckkit import Deck
-from deckkit.themes import ClarityTheme
-from deckkit.views import Text
 from deckkit.views.slides import TitleAndContentSlide
 
-content = Text("Compile time fell from 282 ms to 210 ms.")
+content = "Compile time fell from 282 ms to 210 ms."
 slide = TitleAndContentSlide.of("Results", content)
-deck = Deck([slide], theme=ClarityTheme())
+deck = Deck([slide])
 deck.write_svg("preview.svg", embed_fonts=True)
 ```
 
 Open `preview.svg` in your browser. If the example already defines a
 `Slide` subclass, pass an instance directly to `Deck`, as in
-`Deck([ResultsSlide()], theme=ClarityTheme())`.
+`Deck([ResultsSlide()])`.
 
 ## Find a recipe
 

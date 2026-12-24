@@ -305,7 +305,7 @@ from deckkit.drawables import Bounds
 from deckkit.geometry import RelativePoint
 from deckkit.themes import AccentColor
 from deckkit.units import pt
-from deckkit.views import Canvas, Text
+from deckkit.views import Canvas
 
 
 def draw_bar(context, size):
@@ -322,7 +322,7 @@ diagram = Annotated(
     Canvas(draw_bar).key("plot").frame(width=pt(320), height=pt(180)),
     Label(
         Anchor.descendant("plot", "bar", RelativePoint.top, offset_y=pt(-6)),
-        Text("Peak"),
+        "Peak",
         alignment=RelativePoint.bottom,
     ),
 )

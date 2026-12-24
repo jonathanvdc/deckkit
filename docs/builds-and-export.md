@@ -8,10 +8,10 @@ A GIF plays all the builds on one slide as a loop.
 
 ## Choose an export format
 
-| What you need | Method | What to install |
+| What you need | Method | Install from the repository root |
 | --- | --- | --- |
-| [Editable slides with notes and builds](#export-powerpoint) | `deck.write_pptx("talk.pptx")` | `python -m pip install 'deckkit[pptx]'` |
-| [A scalable browser preview](#preview-a-state-in-svg) | `deck.write_svg("slide.svg", embed_fonts=True)` | `python -m pip install deckkit` |
+| [Editable slides with notes and builds](#export-powerpoint) | `deck.write_pptx("talk.pptx")` | `python -m pip install -e '.[pptx]'` |
+| [A scalable browser preview](#preview-a-state-in-svg) | `deck.write_svg("slide.svg", embed_fonts=True)` | `python -m pip install -e .` |
 | [A still image](#export-png-previews-and-animated-gifs) | `deck.write_png("slide.png", width=1200)` | DeckKit and `rsvg-convert` from librsvg |
 | [A looping replay](#export-png-previews-and-animated-gifs) | `deck.write_gif("reveal.gif", slide=1)` | DeckKit and `rsvg-convert` from librsvg |
 
@@ -36,7 +36,7 @@ space for it below the prompt. Save the example as `results.py`.
 ```python
 from deckkit import Deck
 from deckkit.animation import SlideTimeline, Transition
-from deckkit.themes import ClarityTheme, MutedColor
+from deckkit.themes import MutedColor
 from deckkit.units import pt
 from deckkit.views import HStack, Text, VStack
 from deckkit.views.semantic import Metric
@@ -46,20 +46,20 @@ from deckkit.views.slides import TitleAndContentSlide
 class ResultsSlide(TitleAndContentSlide):
     @property
     def title(self):
-        return Text("Reveal a metric on click")
+        return "Reveal a metric on click"
 
     def timeline(self):
         return SlideTimeline.steps(2)
 
     def content(self, context):
         result = HStack(
-            Metric(Text("−26%"), Text("Compile time")),
+            Metric("−26%", "Compile time"),
             Text("282 ms before\n210 ms after").foreground_style(MutedColor),
             alignment="center",
             spacing=pt(56),
         )
         return VStack(
-            Text("How much time did the optimization save?"),
+            "How much time did the optimization save?",
             result.key("compile-time-result")
             .hidden(when=context.state["step"] == 0)
             .transition(Transition.fade()),
@@ -67,7 +67,7 @@ class ResultsSlide(TitleAndContentSlide):
         )
 
 
-deck = Deck([ResultsSlide()], theme=ClarityTheme())
+deck = Deck([ResultsSlide()])
 ```
 
 `timeline()` returns `SlideTimeline.steps(2)`, which gives the slide an
@@ -158,7 +158,7 @@ at each endpoint, and `animate_build(change, context)` to return a
 
 `LocalAnimation` contains `LocalStep` values. Each step groups one or more
 `SlotAction` values, each targeting a different slot. Use `SetSlot` to
-supply an intermediate view or an `Endpoint` value. Use `TypeSlot` to type
+supply intermediate text, a view, or an `Endpoint` value. Use `TypeSlot` to type
 the single text block already laid out in a destination slot. A `TextBoundary` in a
 `TextLine` can mark where typing starts, with preceding text visible
 immediately. Use `RevealSlot` to show a slot's destination and start any
@@ -178,7 +178,7 @@ command = BuildSlot(
     "command",
     Text(TextLine("$ ", TextBoundary("input"), "ls"), flow="verbatim"),
 )
-output = BuildSlot("output", Text("config.py"))
+output = BuildSlot("output", "config.py")
 animation = LocalAnimation(
     (
         LocalStep((TypeSlot("command", from_boundary="input"),)),
