@@ -29,10 +29,22 @@ StyleValue = Union[ColorStyle, Callable[[Datum], ColorStyle]]
 RadiusValue = Union[Length, Callable[[Datum], Length]]
 _DEFAULT_LINE_STROKE = Stroke(AccentColor, pt(1.5), line_cap="round", line_join="round")
 _BAR_LABEL_GAP = pt(4)
+_POINT_LABEL_GAP = pt(10)
+
+
+def _label_bounds(canvas: CanvasContext, text: str) -> Bounds:
+    return CanvasText(
+        text, Point(pt(0), pt(0)), typography=ChartDataLabelTextStyle
+    ).measured_anchor_bounds(canvas)
 
 
 @dataclass(frozen=True)
 class PointMark(ChartContent, Generic[Datum]):
+    """Plot observations, optionally labeling selected points in their fill color.
+
+    The label accessor returns one line of text or None to skip a point.
+    """
+
     data: tuple[Datum, ...]
     x: Value[Datum, PositionValue]
     y: Value[Datum, PositionValue]
@@ -43,6 +55,7 @@ class PointMark(ChartContent, Generic[Datum]):
     series: str | None = None
     x_kind: DomainKind | None = None
     y_kind: DomainKind | None = None
+    label: Callable[[Datum], str | None] | None = None
 
     def __init__(
         self,
@@ -57,6 +70,7 @@ class PointMark(ChartContent, Generic[Datum]):
         series: str | None = None,
         x_kind: DomainKind | None = None,
         y_kind: DomainKind | None = None,
+        label: Callable[[Datum], str | None] | None = None,
     ) -> None:
         object.__setattr__(self, "data", tuple(data))
         object.__setattr__(self, "x", x)
@@ -68,10 +82,13 @@ class PointMark(ChartContent, Generic[Datum]):
         object.__setattr__(self, "series", series or y.label)
         object.__setattr__(self, "x_kind", x_kind)
         object.__setattr__(self, "y_kind", y_kind)
+        object.__setattr__(self, "label", label)
         if not callable(x) or not callable(y):
             raise TypeError("PointMark x and y values must be callable")
         if key is not None and not callable(key):
             raise TypeError("PointMark key must be callable")
+        if label is not None and not callable(label):
+            raise TypeError("PointMark label must be callable")
         if not callable(radius):
             require_length(radius)
             if radius <= pt(0):
@@ -95,21 +112,38 @@ class PointMark(ChartContent, Generic[Datum]):
             ),
         )
 
+    def _radius(self, datum: Datum) -> Length:
+        radius = self.radius(datum) if callable(self.radius) else self.radius
+        require_length(radius)
+        if radius <= pt(0):
+            raise ValueError("PointMark radius must be positive")
+        return radius
+
     def overflow(self) -> ChartOverflow:
-        radii = tuple(
-            self.radius(datum) if callable(self.radius) else self.radius
-            for datum in self.data
-        )
-        radius = max(radii, default=pt(0))
+        radius = max(map(self._radius, self.data), default=pt(0))
         return ChartOverflow(radius, radius, radius, radius)
+
+    def measured_overflow(self, canvas: CanvasContext) -> ChartOverflow:
+        if self.label is None:
+            return self.overflow()
+        left = right = vertical = pt(0)
+        for datum in self.data:
+            radius = self._radius(datum)
+            left = max(left, radius)
+            right = max(right, radius)
+            vertical = max(vertical, radius)
+            label = self.label(datum)
+            if label is not None:
+                bounds = _label_bounds(canvas, label)
+                right = max(right, radius + _POINT_LABEL_GAP + bounds.width)
+                vertical = max(vertical, bounds.height / 2)
+        return ChartOverflow(vertical, right, vertical, left)
 
     def lower(self, context: ChartContext) -> Iterable[CanvasElement]:
         result: list[CanvasElement] = []
+        labels: list[CanvasText] = []
         for datum in self.data:
-            radius = self.radius(datum) if callable(self.radius) else self.radius
-            require_length(radius)
-            if radius <= pt(0):
-                raise ValueError("PointMark radius must be positive")
+            radius = self._radius(datum)
             fill = (
                 context.color(self.color(datum))
                 if self.color is not None
@@ -119,6 +153,11 @@ class PointMark(ChartContent, Generic[Datum]):
             )
             center_x = context.center("x", self.x(datum))
             center_y = context.center("y", self.y(datum))
+            key = (
+                _datum_key(self.series or self.y.label, self.key(datum))
+                if self.key
+                else None
+            )
             result.append(
                 Ellipse(
                     Bounds(
@@ -128,12 +167,22 @@ class PointMark(ChartContent, Generic[Datum]):
                         radius * 2,
                     ),
                     fill=fill,
-                    key=_datum_key(self.series or self.y.label, self.key(datum))
-                    if self.key
-                    else None,
+                    key=key,
                 )
             )
-        return tuple(result)
+            label = self.label(datum) if self.label is not None else None
+            if label is not None:
+                labels.append(
+                    CanvasText(
+                        label,
+                        Point(center_x + radius + _POINT_LABEL_GAP, center_y),
+                        typography=ChartDataLabelTextStyle,
+                        color=fill,
+                        vertical_alignment="center",
+                        key=f"label:{key}" if key else None,
+                    )
+                )
+        return (*result, *labels)
 
 
 @dataclass(frozen=True)
@@ -382,12 +431,7 @@ class BarMark(ChartContent, Generic[Datum]):
         if self.label is None:
             return minimum
         labels = (self.label(datum) for datum in self.data)
-        sizes = (
-            CanvasText(
-                label, Point(pt(0), pt(0)), typography=ChartDataLabelTextStyle
-            ).measured_anchor_bounds(canvas)
-            for label in labels
-        )
+        sizes = (_label_bounds(canvas, label) for label in labels)
         if self.orientation == "vertical":
             height = max((b.height for b in sizes), default=pt(0))
             return ChartOverflow(top=max(minimum.top, height + _BAR_LABEL_GAP))

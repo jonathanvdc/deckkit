@@ -11,7 +11,7 @@ from typing_extensions import assert_type
 from deckkit import CompiledDeck, CompiledSlide, CompiledView, Compiler, Deck
 from deckkit.animation import Animation, SlideTimeline
 from deckkit.annotations import Anchor, Annotated, Connector
-from deckkit.charts import IntervalMark, LineMark, Value, value
+from deckkit.charts import IntervalMark, LineMark, PointMark, Value, value
 from deckkit.drawables import Drawable
 from deckkit.fonts import Font
 from deckkit.geometry import RelativePoint
@@ -233,6 +233,15 @@ def check_api(compiler: Compiler) -> None:
     assert_type(timings.style(alternate_row=None), Table[Timing])
     duration: Value[Timing, int] = value("Duration", lambda row: row.ms)
     pass_name: Value[Timing, str] = value("Pass", lambda row: row.label)
+    assert_type(
+        PointMark(
+            [Timing("Parse", 38)],
+            x=pass_name,
+            y=duration,
+            label=lambda row: row.label if row.ms > 30 else None,
+        ),
+        PointMark[Timing],
+    )
     assert_type(
         LineMark([Timing("Parse", 38)], x=pass_name, y=duration),
         LineMark[Timing],

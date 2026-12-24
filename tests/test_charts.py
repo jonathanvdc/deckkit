@@ -267,6 +267,44 @@ def test_point_mark_insets_scale_range_for_rendered_radius(compiler):
     assert observed[-1].x_scale(0) == observed[-1].plot_bounds.x + pt(6)
 
 
+def test_point_labels_fit_at_the_plot_edges_and_follow_their_points(compiler):
+    mark = PointMark(
+        (0, 5, 10),
+        x=value("X", float),
+        y=value("Y", float),
+        radius=lambda n: pt(4 + n),
+        fill=lambda n: Color("#52647C") if n == 0 else AccentColor,
+        key=str,
+        label=lambda n: {0: "Start", 10: "Final measurement"}.get(n),
+    )
+    style = Typography(compiler.environment[ChartDataLabelTextStyle].font, pt(26))
+    chart = (
+        Chart(CompositeChartContent(mark), x_axis=None, y_axis=None)
+        .with_token(ChartDataLabelTextStyle, ChartDataLabelTextStyle.set(style))
+        .frame(width=pt(600), height=pt(220))
+    )
+    nodes = list(compiler.compile_view(chart).drawable.walk())
+    first, _, last = [n for n in nodes if isinstance(n, DrawableEllipse)]
+    start, end = [n for n in nodes if isinstance(n, DrawableText)]
+    assert (start.text, end.text) == ("Start", "Final measurement")
+    for label, point in ((start, first), (end, last)):
+        assert label.font_size == pt(26)
+        assert label.color == point.fill
+        assert label.bounds.x > point.bounds.x + point.bounds.width
+        assert (label.bounds.y + label.bounds.height / 2).points == pytest.approx(
+            (point.bounds.y + point.bounds.height / 2).points
+        )
+    assert end.identity.endswith("key:label:series:Y/datum:10")
+    assert (end.bounds.x + end.bounds.width).points == pytest.approx(600 - 12)
+    assert end.bounds.y.points == pytest.approx(12)
+    assert (start.bounds.y + start.bounds.height).points == pytest.approx(220 - 12)
+
+
+def test_point_mark_rejects_non_callable_label():
+    with pytest.raises(TypeError, match="PointMark label must be callable"):
+        PointMark([1], x=value("X", float), y=value("Y", float), label="name")
+
+
 def test_color_encoding_resolves_series_colors_and_measured_legend(compiler):
     data = (
         {"series": "Debug", "x": 1, "y": 2},
