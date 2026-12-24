@@ -118,9 +118,10 @@ def test_unordered_items_use_dots_and_preserve_the_supplied_order(compiler):
     design = ItemList("Zebra", Text("Aardvark"), ListItem("Moose")).foreground_style(
         ink
     )
-    assert [item.content for item in design.items if isinstance(item.content, str)] == [
-        "Zebra",
-        "Moose",
+    assert [item.content for item in design.items] == [
+        Text("Zebra"),
+        Text("Aardvark"),
+        Text("Moose"),
     ]
     nodes = tuple(compiler.compile_view(design).drawable.walk())
     labels = [node for node in nodes if isinstance(node, DrawableText)]

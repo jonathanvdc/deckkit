@@ -16,17 +16,17 @@ from ...theme import (
 from ...tokens import DesignToken, TokenResolver
 from ...units import Length
 from ..rectangle import Rectangle
-from ..view import View
+from ..view import View, _as_view
 from ..zstack import ZStack
 from .semantic_view import StyledSemanticView
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class Pill(StyledSemanticView["Pill.Style"]):
     """Display arbitrary content over a capsule-shaped background.
 
     Args:
-        content: View displayed inside the pill.
+        content: String or view displayed inside the pill.
     """
 
     @dataclass(frozen=True)
@@ -52,9 +52,8 @@ class Pill(StyledSemanticView["Pill.Style"]):
 
     content: View
 
-    def __post_init__(self) -> None:
-        if not isinstance(self.content, View):
-            raise TypeError("Pill.content must be a View; wrap text in Text(...)")
+    def __init__(self, content: str | View) -> None:
+        object.__setattr__(self, "content", _as_view(content, "Pill.content"))
 
     def body(self, context: Context) -> View:
         """Place padded content over a themed capsule."""

@@ -19,7 +19,7 @@ from ..section_number import SectionNumber
 from ..semantic.semantic_view import StyledSemanticView
 from ..slide import Slide
 from ..text import Text
-from ..view import View
+from ..view import View, _as_view
 from ..vstack import VStack
 from .slide_margins import SlideMargins
 
@@ -63,14 +63,12 @@ class SectionSlide(Slide, StyledSemanticView["SectionSlide.Style"]):
         subtitle: str | View | None = None,
         notes: str | None = None,
     ) -> None:
-        title_view = Text(title) if isinstance(title, str) else title
-        subtitle_view = Text(subtitle) if isinstance(subtitle, str) else subtitle
-        if not isinstance(title_view, View):
-            raise TypeError("SectionSlide.title must be a string or a View")
-        if subtitle_view is not None and not isinstance(subtitle_view, View):
-            raise TypeError("SectionSlide.subtitle must be a string or a View")
-        object.__setattr__(self, "title", title_view)
-        object.__setattr__(self, "subtitle", subtitle_view)
+        object.__setattr__(self, "title", _as_view(title, "SectionSlide.title"))
+        object.__setattr__(
+            self,
+            "subtitle",
+            None if subtitle is None else _as_view(subtitle, "SectionSlide.subtitle"),
+        )
         object.__setattr__(self, "notes", notes)
 
     @property

@@ -20,7 +20,7 @@ from ..hstack import HStack
 from ..layout_view import LayoutView
 from ..modifier_views import unbounded
 from ..text import Text
-from ..view import View
+from ..view import View, _as_view
 from ..vstack import VStack
 from .semantic_view import SemanticView, StyledSemanticView
 
@@ -54,21 +54,19 @@ class _MarkerColumn(LayoutView):
         return _SharedWidthLayout(self.column)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class ListItem(SemanticView):
     """An explicit list item, useful as a keyed boundary for arbitrary content."""
 
-    content: str | View
+    content: View
 
-    def __post_init__(self) -> None:
-        if not isinstance(self.content, (str, View)):
-            raise TypeError("ListItem.content must be a string or a View")
+    def __init__(self, content: str | View) -> None:
+        object.__setattr__(self, "content", _as_view(content, "ListItem.content"))
 
     def body(self, context: Context) -> View:
-        content = Text(self.content) if isinstance(self.content, str) else self.content
         position = context.environment[_POSITION]
         if position is None:
-            return content
+            return self.content
 
         style = context.environment[ItemList.style_token]
         marker = style.marker(position.ordinal)
@@ -76,7 +74,7 @@ class ListItem(SemanticView):
             raise TypeError("ItemList.Style.marker must return a View")
         row = HStack(
             _MarkerColumn(marker, position.column),
-            content.flex(),
+            self.content.flex(),
             alignment="cap_center",
             spacing=style.marker_gap,
         ).frame(max_width=unbounded, alignment=RelativePoint.left)

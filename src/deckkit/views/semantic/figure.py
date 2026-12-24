@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from ...context import Context
 from ...theme import CaptionTextStyle, SpacingUnit
 from ..hstack import HStack
-from ..view import View
+from ..view import View, _as_view
 from ..vstack import VStack
 from .semantic_view import SemanticView
 
@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from ...variables import Occurrence
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class Figure(SemanticView):
     """A figure whose number can be displayed here and referenced elsewhere."""
 
@@ -24,19 +24,25 @@ class Figure(SemanticView):
     caption: View | None = None
     number: Occurrence[int | None] | None = None
 
-    def __post_init__(self) -> None:
-        if not isinstance(self.content, View):
-            raise TypeError("Figure.content must be a View")
-        if self.caption is not None and not isinstance(self.caption, View):
-            raise TypeError("Figure.caption must be a View")
-        if self.number is not None:
+    def __init__(
+        self,
+        content: str | View,
+        caption: str | View | None = None,
+        number: Occurrence[int | None] | None = None,
+    ) -> None:
+        object.__setattr__(self, "content", _as_view(content, "Figure.content"))
+        object.__setattr__(
+            self,
+            "caption",
+            None if caption is None else _as_view(caption, "Figure.caption"),
+        )
+        object.__setattr__(self, "number", number)
+        if number is not None:
             from ...variables import Occurrence
 
-            if not isinstance(self.number, Occurrence):
+            if not isinstance(number, Occurrence):
                 raise TypeError("Figure.number must be an Occurrence")
-            object.__setattr__(
-                self, "_modifiers", (("variable_occurrence", self.number),)
-            )
+            object.__setattr__(self, "_modifiers", (("variable_occurrence", number),))
 
     def body(self, context: Context) -> View:
         spacing = context.environment[SpacingUnit]

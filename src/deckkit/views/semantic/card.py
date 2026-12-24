@@ -23,12 +23,12 @@ from ...tokens import DesignToken, TokenResolver
 from ...units import Length
 from ..modifier_views import EdgeInsets, unbounded
 from ..rectangle import Rectangle
-from ..view import View
+from ..view import View, _as_view
 from ..zstack import ZStack
 from .semantic_view import StyledSemanticView
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class Card(StyledSemanticView["Card.Style"]):
     """Place arbitrary content at the top-left edge of a padded surface."""
 
@@ -95,9 +95,8 @@ class Card(StyledSemanticView["Card.Style"]):
         """Replace the whole style or override specific card fields."""
         return super().style(*styles, **changes)
 
-    def __post_init__(self) -> None:
-        if not isinstance(self.content, View):
-            raise TypeError("Card.content must be a View")
+    def __init__(self, content: str | View) -> None:
+        object.__setattr__(self, "content", _as_view(content, "Card.content"))
 
     def body(self, context: Context) -> View:
         style = context.environment[self.style_token]

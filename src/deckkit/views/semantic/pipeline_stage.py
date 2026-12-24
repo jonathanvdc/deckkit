@@ -10,17 +10,17 @@ from ...theme import Color, PrimaryColor, SpacingUnit, SurfaceColor
 from ...tokens import DesignToken, TokenResolver
 from ...units import Length
 from ..rectangle import Rectangle
-from ..view import View
+from ..view import View, _as_view
 from ..zstack import ZStack
 from .semantic_view import StyledSemanticView
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class PipelineStage(StyledSemanticView["PipelineStage.Style"]):
     """Display a labeled stage suitable for use in a :class:`Pipeline`.
 
     Args:
-        label: Arbitrary view content shown inside the stage.
+        label: String or view shown inside the stage.
     """
 
     @dataclass(frozen=True)
@@ -44,11 +44,8 @@ class PipelineStage(StyledSemanticView["PipelineStage.Style"]):
 
     label: View
 
-    def __post_init__(self) -> None:
-        if not isinstance(self.label, View):
-            raise TypeError(
-                "PipelineStage.label must be a View; wrap text in Text(...)"
-            )
+    def __init__(self, label: str | View) -> None:
+        object.__setattr__(self, "label", _as_view(label, "PipelineStage.label"))
 
     def body(self, context: Context) -> View:
         """Place the padded label over a themed surface rectangle."""

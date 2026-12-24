@@ -18,18 +18,18 @@ from ...tokens import DesignToken, TokenResolver
 from ...units import Length
 from ..hstack import HStack
 from ..text import Text
-from ..view import View
+from ..view import View, _as_view
 from ..vstack import VStack
 from .card import Card
 from .pill import Pill
 from .semantic_view import StyledSemanticView
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class BeforeAfter(StyledSemanticView["BeforeAfter.Style"]):
     """Present two states side by side.
 
-    Both content slots accept arbitrary :class:`~deckkit.views.View` values,
+    Both slots accept strings or arbitrary :class:`~deckkit.views.View` values,
     so callers can use text, stacks, shapes, or other semantic components. The
     default recipe labels the states ``BEFORE`` and ``AFTER`` and highlights the
     latter with the theme's accent style.
@@ -70,12 +70,9 @@ class BeforeAfter(StyledSemanticView["BeforeAfter.Style"]):
     before: View
     after: View
 
-    def __post_init__(self) -> None:
-        for name in ("before", "after"):
-            if not isinstance(getattr(self, name), View):
-                raise TypeError(
-                    f"BeforeAfter.{name} must be a View; wrap text in Text(...)"
-                )
+    def __init__(self, before: str | View, after: str | View) -> None:
+        object.__setattr__(self, "before", _as_view(before, "BeforeAfter.before"))
+        object.__setattr__(self, "after", _as_view(after, "BeforeAfter.after"))
 
     def body(self, context: Context) -> View:
         """Arrange the comparison using the default horizontal recipe."""

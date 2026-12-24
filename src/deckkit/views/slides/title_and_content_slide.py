@@ -17,20 +17,19 @@ class TitleAndContentSlide(SlideWithMargins, ABC):
 
     @staticmethod
     def of(
-        title: str | View, content: View, *, notes: str | None = None
+        title: str | View, content: str | View, *, notes: str | None = None
     ) -> TitleAndContentSlide:
-        """Create a static slide from a title and a content view."""
-        title_view = Text(title) if isinstance(title, str) else title
-        return _StaticTitleAndContentSlide(TitleAndContent(title_view, content), notes)
+        """Create a static slide with a string or view in each slot."""
+        return _StaticTitleAndContentSlide(TitleAndContent(title, content), notes)
 
     @property
     @abstractmethod
-    def title(self) -> View:
+    def title(self) -> str | View:
         """The slide's title."""
         raise NotImplementedError
 
     @abstractmethod
-    def content(self, context: Context) -> View:
+    def content(self, context: Context) -> str | View:
         """Return the slide's content for the current presentation state."""
         raise NotImplementedError
 

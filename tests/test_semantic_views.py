@@ -25,6 +25,7 @@ from deckkit.views import Context, HStack, Rectangle, Slide, Text, View, VStack
 from deckkit.views.semantic import (
     BeforeAfter,
     Card,
+    Figure,
     Metric,
     MetricGroup,
     Pill,
@@ -66,11 +67,11 @@ class CustomSlide(Slide):
 
 class CustomTitleAndContentSlide(TitleAndContentSlide):
     @property
-    def title(self) -> View:
-        return Text("Title")
+    def title(self) -> str:
+        return "Title"
 
-    def content(self, context: Context) -> View:
-        return Text("Content")
+    def content(self, context: Context) -> str:
+        return "Content"
 
 
 class RecipeTheme(ClarityTheme):
@@ -352,7 +353,7 @@ def test_slide_from_view_uses_the_authored_layout(compiler):
     "slide",
     [
         CustomTitleAndContentSlide(),
-        TitleAndContentSlide.of("Title", Text("Content")),
+        TitleAndContentSlide.of("Title", "Content"),
         TitleAndContentSlide.of(Text("Title"), Text("Content")),
     ],
     ids=["subclass", "inline-string", "inline-view"],
@@ -419,22 +420,50 @@ def test_keyed_children_survive_recipe_changes(font):
 @pytest.mark.parametrize(
     "factory",
     [
-        lambda: BeforeAfter("old", Text("new")),
-        lambda: Metric("value", Text("label")),
-        lambda: Metric(Text("value"), "label"),
-        lambda: PipelineStage("label"),
-        lambda: Pill("label"),
-        lambda: Card("content"),
-        lambda: SlideMargins("content"),
-        lambda: Slide.from_view("content"),
-        lambda: SectionSlide(12),
-        lambda: SectionSlide("Title", subtitle=12),
-        lambda: TitleAndContent("title", Text("content")),
-        lambda: TitleAndContent(Text("title"), "content"),
-        lambda: TitleAndContentSlide.of(12, Text("content")),
-        lambda: TitleAndContentSlide.of("title", "content"),
+        lambda text: BeforeAfter(text, text),
+        lambda text: Metric(text, text),
+        PipelineStage,
+        Pill,
+        Card,
+        lambda text: Figure(text, caption=text),
+        SlideMargins,
+        Slide.from_view,
+        lambda text: SectionSlide(text, subtitle=text),
+        lambda text: TitleAndContent(text, text),
+        lambda text: TitleAndContentSlide.of(text, text),
     ],
 )
-def test_semantic_content_requires_views(factory):
-    with pytest.raises(TypeError, match="View"):
+def test_strings_are_normalized_at_construction(factory):
+    assert factory("First\nSecond") == factory(Text("First\nSecond"))
+    assert factory("") == factory(Text(""))
+
+
+def test_mixed_content_preserves_the_supplied_view_and_its_modifiers():
+    value = Text("42").key("answer").foreground_style(AccentColor)
+    metric = Metric(value, "Answers")
+    assert metric.value is value
+    assert metric.label == Text("Answers")
+    assert Card(metric).content is metric
+
+
+@pytest.mark.parametrize(
+    "factory",
+    [
+        lambda: BeforeAfter("old", 1),
+        lambda: Metric(42, "label"),
+        lambda: Metric("value", None),
+        lambda: PipelineStage(1),
+        lambda: Pill(False),
+        lambda: Card(None),
+        lambda: Figure("content", caption=42),
+        lambda: SlideMargins(1),
+        lambda: Slide.from_view(None),
+        lambda: SectionSlide(12),
+        lambda: SectionSlide("Title", subtitle=12),
+        lambda: TitleAndContent(1, "content"),
+        lambda: TitleAndContentSlide.of("title", 1),
+    ],
+)
+def test_content_requires_a_string_or_view(factory):
+    with pytest.raises(TypeError, match="string or a View"):
         factory()

@@ -18,18 +18,17 @@ from ...theme import (
 from ...tokens import DesignToken, TokenResolver
 from ...units import Length, fr
 from ..grid import Grid, GridRow
-from ..view import View
+from ..view import View, _as_view
 from ..vstack import VStack
 from .semantic_view import StyledSemanticView
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class Metric(StyledSemanticView["Metric.Style"]):
     """Emphasize a value together with a short descriptive label.
 
-    Both slots accept arbitrary :class:`~deckkit.views.View` values. The default
-    recipe stacks the value over the label, applies the metric font to the value,
-    and colors it with the theme's accent style.
+    Both slots accept strings or views. The default recipe stacks the value
+    above the label and uses the theme's metric font and accent color for it.
 
     Args:
         value: The primary value or visualization to emphasize.
@@ -61,11 +60,9 @@ class Metric(StyledSemanticView["Metric.Style"]):
     value: View
     label: View
 
-    def __post_init__(self) -> None:
-        if not isinstance(self.value, View) or not isinstance(self.label, View):
-            raise TypeError(
-                "Metric value and label must be Views; wrap text in Text(...)"
-            )
+    def __init__(self, value: str | View, label: str | View) -> None:
+        object.__setattr__(self, "value", _as_view(value, "Metric.value"))
+        object.__setattr__(self, "label", _as_view(label, "Metric.label"))
 
     def body(self, context: Context) -> View:
         """Stack and style the value and label using the default recipe."""

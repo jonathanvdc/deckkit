@@ -9,7 +9,7 @@ from ...theme import SpacingUnit
 from ...tokens import DesignToken
 from ...units import Length
 from ..semantic.semantic_view import SemanticView
-from ..view import View
+from ..view import View, _as_view
 
 SlideMargin = DesignToken[Length](
     "component.slide-margin",
@@ -18,15 +18,14 @@ SlideMargin = DesignToken[Length](
 )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class SlideMargins(SemanticView):
     """Content placed within slide margins."""
 
     content: View
 
-    def __post_init__(self) -> None:
-        if not isinstance(self.content, View):
-            raise TypeError("SlideMargins.content must be a View")
+    def __init__(self, content: str | View) -> None:
+        object.__setattr__(self, "content", _as_view(content, "SlideMargins.content"))
 
     def body(self, context: Context) -> View:
         return self.content.padding(context.environment[SlideMargin])
