@@ -46,6 +46,7 @@ own decks, see [Themes and fonts](../docs/themes-and-fonts.md#make-fonts-availab
 ## Regenerate the README and guide images
 
 The README cover, quickstart, and feature visuals come from the showcase.
+The metric groups and labeled bar chart come from the component gallery.
 The build, citation, and figure previews come from the first Python block
 in each illustrated guide section. Keep deck construction in that block
 and export calls in the next one. After editing an example, regenerate

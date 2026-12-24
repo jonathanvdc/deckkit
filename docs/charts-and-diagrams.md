@@ -81,6 +81,8 @@ chart = Chart(
 ).frame(max_width=unbounded, height=pt(330))
 ```
 
+![The gallery highlights Optimize. Its 118 ms account for 42% of the four passes combined.](assets/gallery-bars.png)
+
 With a single `BarMark` and a `label` function, DeckKit leaves more space
 between bars, draws the category axis without gridlines, and omits the
 numeric axis. Include units in the labels. To show the numeric axis too,
@@ -89,7 +91,7 @@ to this chart. Use `x_axis` for horizontal bars. Explicit axes and scales
 take precedence. Unlabeled bars and charts with multiple marks keep both
 axes by default.
 
-The example uses `AccentColor` for the longest pass and
+The gallery uses `AccentColor` for the longest pass and
 `ChartSecondaryColor` for the rest. The secondary color follows the theme's
 surface and primary colors. Clarity uses caption-sized ticks and body-sized
 data labels. Override `ChartTickTextStyle` and `ChartDataLabelTextStyle`

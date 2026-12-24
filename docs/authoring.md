@@ -226,6 +226,8 @@ summary = Card(
 ).style(padding=pt(24))
 ```
 
+![A two-by-two grid of compiler benchmarks highlights throughput in the upper left.](assets/gallery-metrics.png)
+
 The zero-based `highlight` index follows the order of the arguments across
 the whole group. For example, `highlight=2` would emphasize memory. Omit
 `highlight` to use the primary color for every value.
@@ -246,6 +248,8 @@ results = MetricGroup(
     highlight=0,
 )
 ```
+
+![The gallery places two metrics in one column beside a throughput chart.](assets/gallery-results.png)
 
 Inside an `HStack`, the group sizes its columns to the widest metric.
 Apply `.flex()` to the group to give it a share of the available width.
