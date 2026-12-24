@@ -289,7 +289,7 @@ of each role for one diff. A `Diff.LineStyle` can set a marker, a text color,
 a full-width background, and a leading rule independently of syntax colors.
 Set `Diff.style_token` in a theme to share those choices across slides.
 For a different composition, register a
-[semantic renderer](themes-and-fonts.md#customize-clarity) for `Diff` and
+[semantic renderer](themes-and-fonts.md#customize-a-component) for `Diff` and
 read the component's `hunks`.
 
 When the presentation calls for a curated excerpt, pass one or more

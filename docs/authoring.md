@@ -264,8 +264,12 @@ The group uses large bold values and body-sized labels. If you
 [pin your own fonts](themes-and-fonts.md#resolve-fonts-on-the-build-machine),
 include the bold face. Use `metrics.style(spacing=pt(16))` to adjust the
 row and column gaps, or set `value_font` and `label_font` on the group. A style set
-directly on a child `Metric` takes precedence. Use `MetricGroup.style_token`
-to change group defaults throughout a deck.
+directly on a child `Metric` takes precedence. To resize just one value
+while keeping the group's bold weight, use
+`Metric(Text("2.7×").font(size=pt(52)), "Throughput")`. See
+[which style wins](themes-and-fonts.md#choose-which-style-wins) for
+content overrides. Use `MetricGroup.style_token` to change group defaults
+throughout a deck.
 
 ## Align views in a grid
 
@@ -382,7 +386,7 @@ Use consistent leading padding across rows to keep their content aligned.
 Wrap content in `ListItem` and give it a distinct `.key(...)` when you want
 the whole row to keep its identity as it moves across builds.
 For a different arrangement, register a
-[semantic renderer](themes-and-fonts.md#customize-clarity) for `ItemList`.
+[semantic renderer](themes-and-fonts.md#customize-a-component) for `ItemList`.
 
 ## Present exact values in a table
 

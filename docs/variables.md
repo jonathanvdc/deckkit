@@ -90,7 +90,7 @@ Use `cite("benchmark", locator="p. 4")` to display `[1, p. 4]`. Use `Author`
 for personal names that a renderer may rearrange or abbreviate, and a
 string for an organization. The default renderers export the marker and
 full reference as editable PowerPoint text. For another citation style,
-register [semantic renderers](themes-and-fonts.md#customize-clarity) for
+register [semantic renderers](themes-and-fonts.md#customize-a-component) for
 `Citation`, `BibliographyEntry`, or `Bibliography`. A citation renderer can
 call `citation.number()` for a view containing just the assigned number.
 The entry renderer receives that number and the reference data, and the
@@ -170,7 +170,7 @@ replace reads of `context.slide_number` in slide bodies.
 
 To change a section opener's typography, spacing, or number format, use
 `SectionSlide.style(...)` or set `SectionSlide.style_token` in your theme.
-A [semantic renderer](themes-and-fonts.md#customize-clarity) for
+A [semantic renderer](themes-and-fonts.md#customize-a-component) for
 `SectionSlide` can replace its layout and place `SectionNumber()` anywhere
 on the slide.
 

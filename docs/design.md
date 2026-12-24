@@ -23,6 +23,14 @@ views in place of the component's body. For example, `TitleAndContentSlide`
 composes `SlideMargins` and `TitleAndContent` separately, so a theme can
 replace either recipe independently.
 
+During expansion, each token modifier creates a child scope. A component
+uses `.with_defaults(...)` or `.defaults(...)` to put its defaults before
+the supplied view's modifiers. This preserves the view's identity and
+layout. An ordinary `.with_tokens(...)` appends a scope. Partial font
+changes derive from the inherited `TextStyle` when the text is resolved,
+so one view can be reused in different roles. See
+[style precedence](themes-and-fonts.md#choose-which-style-wins).
+
 Expansion also records authored variable occurrences and leaves their text
 unresolved. The compiler evaluates the occurrences in slide and build order.
 Once it has current, captured, and final values, it supplies them through a

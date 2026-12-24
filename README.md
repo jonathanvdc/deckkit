@@ -34,8 +34,7 @@ without installing fonts separately.
 
 ```python
 from deckkit import Deck
-from deckkit.fonts import Font
-from deckkit.themes import MutedColor, SurfaceColor, Typography
+from deckkit.themes import MutedColor, SurfaceColor
 from deckkit.units import pt
 from deckkit.views import HStack, Rectangle, Text, unbounded
 from deckkit.views.semantic import Metric
@@ -45,9 +44,7 @@ from deckkit.views.slides import TitleAndContentSlide
 slide = TitleAndContentSlide.of(
     "Compose a metric and text",
     HStack(
-        Metric("−26%", "Compile time").style(
-            value_font=Typography(Font("Source Sans 3", "bold"), pt(86))
-        ),
+        Metric(Text("−26%").font(size=pt(86), weight="bold"), "Compile time"),
         Text("282 ms before\n210 ms after").foreground_style(MutedColor),
         alignment="center",
         spacing=pt(110),
@@ -59,8 +56,9 @@ deck = Deck([slide])
 deck.write_pptx("metrics.pptx")
 ```
 
-`Metric` accepts the value and label as strings. Use `Text` when you want
-to style the text directly, as with the muted timings above.
+`Metric` accepts strings or views. The value uses `Text` to set just its
+size and weight. It keeps the theme’s font family and the metric’s accent
+color. The label uses the default styling.
 `TitleAndContentSlide.of()` provides the title layout and margins. `HStack`
 places the metric and the timings side by side. The frame takes the width
 inside the slide margins, so the panel adapts when you change the canvas
