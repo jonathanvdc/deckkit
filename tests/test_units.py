@@ -11,7 +11,7 @@ from deckkit.fonts import (
     Font,
 )
 from deckkit.layout import LayoutPlan, ProposedSize
-from deckkit.units import cm, inch, pt
+from deckkit.units import cm, fr, inch, pt
 from deckkit.views import HStack, Image, Rectangle, Text
 
 
@@ -37,6 +37,7 @@ def test_conversion_and_dimensional_arithmetic():
         lambda: pt(1) < 2,
         lambda: Text("No implicit points").padding(16),
         lambda: Text("No implicit points").frame(width=100),
+        lambda: Text("Only for columns").frame(width=fr(1)),
         lambda: HStack(spacing=12),
         lambda: ProposedSize(100, pt(100)),
         lambda: LayoutPlan(100, pt(100)),
@@ -52,6 +53,18 @@ def test_rejects_dimensionally_invalid_values(operation):
 def test_nonfinite_lengths(value):
     with pytest.raises(ValueError, match="finite"):
         pt(value)
+
+
+@pytest.mark.parametrize("value", [0, -1, float("nan"), float("inf"), -float("inf")])
+def test_fractional_width_requires_positive_finite_shares(value):
+    with pytest.raises(ValueError, match="positive finite"):
+        fr(value)
+
+
+@pytest.mark.parametrize("value", [True, "2", pt(2)])
+def test_fractional_width_rejects_non_numbers(value):
+    with pytest.raises(TypeError, match="numeric"):
+        fr(value)
 
 
 def test_mixed_units_and_physical_exports(font, tmp_path):

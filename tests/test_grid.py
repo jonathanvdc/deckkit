@@ -4,7 +4,17 @@ from deckkit.drawables import DrawableLine, DrawableRectangle, DrawableText
 from deckkit.geometry import RelativePoint
 from deckkit.layout import LayoutOverflow
 from deckkit.units import pt
-from deckkit.views import ColumnWidth, Divider, Grid, GridCell, GridRow, Rectangle, Text
+from deckkit.views import (
+    ColumnWidth,
+    Divider,
+    Grid,
+    GridCell,
+    GridRow,
+    HStack,
+    Rectangle,
+    Text,
+    fr,
+)
 from deckkit.views.semantic import ColumnWidth as TableColumnWidth
 
 
@@ -75,6 +85,118 @@ def test_grid_uses_shared_weighted_width_allocation(compiler):
     ).frame(width=pt(120))
     left, right = rectangles(compiler, grid)
     assert (left.width, right.x, right.width) == (pt(35), pt(45), pt(75))
+
+
+def test_fractional_columns_share_spans_and_grow_from_the_same_width(compiler):
+    grid = Grid(
+        Rectangle().frame(width=pt(110), height=pt(10)),
+        GridRow(
+            Rectangle().frame(ideal_width=pt(20), height=pt(8)),
+            Rectangle().frame(height=pt(8)),
+        ),
+        horizontal_spacing=pt(10),
+        columns=(fr(1), fr(1)),
+    )
+    # A non-flexible child of an HStack receives no width proposal.
+    _, left, right = rectangles(compiler, HStack(grid))
+    assert left.width == right.width == pt(50)
+    _, left, right = rectangles(compiler, grid.frame(width=pt(150)))
+    assert left.width == right.width == pt(70)
+    with pytest.raises(LayoutOverflow):
+        compiler.compile_view(grid.frame(width=pt(100)))
+
+
+def test_grid_allocates_fractions_after_gaps_fixed_and_content_widths(compiler):
+    grid = Grid(
+        GridRow(*(Rectangle().frame(height=pt(8)) for _ in range(4))),
+        columns=(pt(30), fr(1), ColumnWidth(ideal=pt(60), weight=1), fr(2)),
+        horizontal_spacing=pt(10),
+    ).frame(width=pt(300))
+    assert [r.width for r in rectangles(compiler, grid)] == [
+        pt(30),
+        pt(60),
+        pt(60),
+        pt(120),
+    ]
+
+
+def test_grid_preserves_ratios_during_intrinsic_and_minimum_measurement(compiler):
+    grid = Grid(
+        GridRow(Rectangle().frame(width=pt(40), height=pt(8)), None),
+        GridRow(Rectangle().frame(height=pt(8)), Rectangle().frame(height=pt(8))),
+        columns=(fr(0.5), fr(1)),
+        horizontal_spacing=pt(10),
+    )
+    _, left, right = rectangles(compiler, HStack(grid))
+    assert (left.width, right.width) == (pt(40), pt(80))
+    with pytest.raises(LayoutOverflow) as error:
+        compiler.compile_view(grid.frame(width=pt(129)))
+    assert error.value.required[0] == pt(130)
+
+    outer = Grid(GridRow(grid), columns=(pt(160),))
+    _, left, right = rectangles(compiler, outer)
+    assert (left.width, right.width) == (pt(50), pt(100))
+
+
+def test_exact_fractional_fit_tolerates_rounding(compiler):
+    grid = Grid(
+        GridRow(
+            Rectangle().frame(width=pt(10.3), height=pt(8)),
+            Rectangle().frame(height=pt(8)),
+        ),
+        columns=(fr(1), fr(2)),
+        horizontal_spacing=pt(0),
+    )
+    left, right = rectangles(compiler, grid.frame(width=pt(30.9)))
+    assert [left.width.points, right.width.points] == pytest.approx([10.3, 20.6])
+
+
+def test_overlapping_fractional_spans_include_fixed_columns_and_gaps(compiler):
+    grid = Grid(
+        GridRow(GridCell(Rectangle().frame(width=pt(90), height=pt(8)), column_span=2)),
+        GridRow(
+            None,
+            GridCell(Rectangle().frame(width=pt(110), height=pt(8)), column_span=2),
+        ),
+        GridRow(*(Rectangle().frame(height=pt(8)) for _ in range(3))),
+        columns=(pt(20), fr(2), fr(1)),
+        horizontal_spacing=pt(10),
+    )
+    _, _, fixed, left, right = rectangles(compiler, HStack(grid))
+    assert fixed.width == pt(20)
+    assert left.width.points == pytest.approx(200 / 3)
+    assert right.width.points == pytest.approx(100 / 3)
+
+
+def test_mixed_span_can_grow_a_content_column_to_keep_fractions_equal(compiler):
+    grid = Grid(
+        GridRow(
+            GridCell(Rectangle().frame(width=pt(100), height=pt(8)), column_span=2)
+        ),
+        GridRow(*(Rectangle().frame(height=pt(8)) for _ in range(3))),
+        columns=(ColumnWidth(), fr(1), fr(1)),
+        horizontal_spacing=pt(0),
+    )
+    _, label, left, right = rectangles(compiler, grid.frame(width=pt(150)))
+    assert label.width == left.width == right.width == pt(50)
+
+
+def test_overlapping_mixed_spans_fit_at_an_interior_share_size(compiler):
+    grid = Grid(
+        GridRow(
+            GridCell(Rectangle().frame(width=pt(100), height=pt(8)), column_span=2)
+        ),
+        GridRow(
+            None, GridCell(Rectangle().frame(width=pt(60), height=pt(8)), column_span=2)
+        ),
+        GridRow(*(Rectangle().frame(height=pt(8)) for _ in range(4))),
+        columns=(ColumnWidth(), fr(2), ColumnWidth(), fr(1)),
+        horizontal_spacing=pt(0),
+    )
+    cells = rectangles(compiler, grid.frame(width=pt(130)))[2:]
+    assert [r.width.points for r in cells] == pytest.approx([40, 60, 0, 30], abs=1e-6)
+    with pytest.raises(LayoutOverflow):
+        compiler.compile_view(grid.frame(width=pt(129)))
 
 
 def test_grid_honors_overlapping_spans_with_a_shared_capped_column(compiler):

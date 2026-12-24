@@ -34,7 +34,7 @@ from deckkit.themes import (
     TitleTextStyle,
     Typography,
 )
-from deckkit.units import Length, cm, inch, pt
+from deckkit.units import FractionalWidth, Length, cm, fr, inch, pt
 from deckkit.views import (
     Code,
     CodeHighlighter,
@@ -43,6 +43,8 @@ from deckkit.views import (
     CompositeView,
     Context,
     EdgeInsets,
+    Grid,
+    GridRow,
     HStack,
     LayoutView,
     PygmentsHighlighter,
@@ -207,6 +209,8 @@ def check_api(compiler: Compiler) -> None:
     def numeric_style(value: int, inherited: CellStyle) -> CellStyle:
         return inherited
 
+    assert_type(fr(2), FractionalWidth)
+    assert_type(Grid(GridRow(Text("A"), Text("B")), columns=(pt(80), fr(1))), Grid)
     number_column: TableColumn[Timing, int] = TableColumn(
         "Time", lambda row: row.ms, cell=numeric_cell, style_cell=numeric_style
     )
@@ -311,3 +315,4 @@ def check_lengths() -> None:
     Text("Bare floats are invalid").padding(16)  # type: ignore[arg-type]
     pt(12) + 3  # type: ignore[operator]
     pt(12) * pt(2)  # type: ignore[operator]
+    Text("No fractional frames").frame(width=fr(1))  # type: ignore[arg-type]

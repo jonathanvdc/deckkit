@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from ..geometry import RelativePoint
 from ..identity import ViewIdentity
 from ..layout import Layout
-from ..layouts.grid import ColumnWidth, GridLayout, _GridSlot
-from ..units import Length, pt, require_length
+from ..layouts.grid import ColumnSpec, ColumnWidth, GridLayout, _GridSlot
+from ..units import FractionalWidth, Length, pt, require_length
 from .layout_view import LayoutView
 from .view import View
 
@@ -58,14 +58,18 @@ class GridRow:
 
 @dataclass(frozen=True, init=False)
 class Grid(LayoutView):
-    """Arrange rows with shared column widths and content-sized row heights."""
+    """Arrange rows with shared column widths and content-sized row heights.
+
+    Pass fixed lengths, content-based ColumnWidth specifications or
+    fractional shares such as (fr(2), fr(1)) in columns.
+    """
 
     _layout: GridLayout
 
     def __init__(
         self,
         *rows: GridRow | View | GridCell | None,
-        columns: Sequence[Length | ColumnWidth] = (),
+        columns: Sequence[ColumnSpec] = (),
         alignment: RelativePoint = RelativePoint.top_left,
         horizontal_spacing: Length = pt(16),
         vertical_spacing: Length = pt(16),
@@ -78,7 +82,7 @@ class Grid(LayoutView):
             raise TypeError("Grid.alignment must be a RelativePoint")
         widths = tuple(columns)
         for width in widths:
-            if not isinstance(width, ColumnWidth):
+            if not isinstance(width, (ColumnWidth, FractionalWidth)):
                 require_length(width)
                 if width < pt(0):
                     raise ValueError("Grid column widths must be nonnegative")

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from math import isfinite
+from typing import Union
 
 from ..geometry import RelativePoint
 from ..layout import (
@@ -15,7 +16,7 @@ from ..layout import (
     Placement,
     ProposedSize,
 )
-from ..units import Length, pt, require_length
+from ..units import FractionalWidth, Length, pt, require_length
 
 _EPSILON = pt(1e-6)
 
@@ -46,6 +47,9 @@ class ColumnWidth:
             raise ValueError("Column weight must be finite and nonnegative")
 
 
+ColumnSpec = Union[Length, ColumnWidth, FractionalWidth]
+
+
 @dataclass(frozen=True)
 class _SpanWidth:
     start: int
@@ -58,32 +62,102 @@ def _fit_spans(
     widths: list[Length],
     maximums: Sequence[Length | None],
     spans: Sequence[tuple[int, int, Length]],
-) -> list[Length]:
+    shares: Sequence[float],
+    unit: Length | None = None,
+) -> tuple[list[Length], float]:
+    """Return the tightest widths and the slope of total width per share."""
     if not spans:
-        return widths
+        return widths, 0.0
     # A span constrains the difference between two column boundaries.
     # Propagate lower bounds forward and upper bounds backward so overlapping
     # spans can share width. The least feasible boundaries minimize total width.
-    edges = [(i, i + 1, width) for i, width in enumerate(widths)]
-    edges.extend(spans)
-    edges.extend(
-        (i + 1, i, -limit) for i, limit in enumerate(maximums) if limit is not None
-    )
+    edges = []
+    for i, (width, limit, share) in enumerate(zip(widths, maximums, shares)):
+        # With a pinned share size both bounds move together. Track the
+        # slope of each active bound along with its position.
+        if unit is not None and share:
+            width = limit = unit * share
+        else:
+            share = 0.0
+        edges.append((i, i + 1, width, share))
+        if limit is not None:
+            edges.append((i + 1, i, -limit, -share))
+    edges.extend((start, end, size, 0.0) for start, end, size in spans)
     boundaries = [pt(0)] * (len(widths) + 1)
+    slopes = [0.0] * len(boundaries)
     for _ in boundaries:
         changed = False
-        for start, end, width in edges:
+        for start, end, width, slope in edges:
             bound = boundaries[start] + width
             if bound > boundaries[end] + _EPSILON:
                 boundaries[end] = bound
+                slopes[end] = slopes[start] + slope
                 changed = True
         if not changed:
-            return [end - start for start, end in zip(boundaries, boundaries[1:])]
+            return [
+                end - start for start, end in zip(boundaries, boundaries[1:])
+            ], slopes[-1]
     raise AssertionError("Infeasible column widths")
 
 
+def _fit_columns(
+    widths: list[Length],
+    maximums: Sequence[Length | None],
+    spans: Sequence[tuple[int, int, Length]],
+    shares: Sequence[float],
+    *,
+    minimum: bool = False,
+) -> list[Length]:
+    """Find the width of one share that fits each cell and spanning cell."""
+    if not any(shares):
+        return _fit_spans(widths, maximums, spans, shares)[0]
+
+    # Resolve spans containing only ordinary columns first. For other spans,
+    # subtract the ordinary columns before dividing by the shares they cover.
+    ordinary = [(a, b, size) for a, b, size in spans if not any(shares[a:b])]
+    base, _ = _fit_spans(widths, maximums, ordinary, shares)
+    unit = max(width / share for width, share in zip(widths, shares) if share)
+    lower = unit
+    for start, end, size in spans:
+        count = sum(shares[start:end])
+        if not count:
+            continue
+        others = [i for i in range(start, end) if not shares[i]]
+        reserved = sum((base[i] for i in others), pt(0))
+        unit = max(unit, (size - reserved) / count)
+        # An uncapped content column can absorb the entire span.
+        capacity = sum((maximums[i] or size for i in others), pt(0))
+        lower = max(lower, (size - capacity) / count)
+    result = [unit * share if share else width for width, share in zip(base, shares)]
+    if not minimum or lower >= unit:
+        return result
+
+    # In a tight mixed span, growing a content column can save space across
+    # all fractional columns. Total width is the maximum of linear bounds.
+    # Start at the smallest possible share. While the total is decreasing,
+    # intersect its active bound with the rising bound from the other end.
+    rising = sum(shares)
+    intercept = sum(result, pt(0)) - unit * rising
+    value = lower
+    while True:
+        sizes, slope = _fit_spans(widths, maximums, spans, shares, value)
+        total = sum(sizes, pt(0))
+        if slope == 0 or (value == lower and slope > 0):
+            return sizes
+        if slope < 0:
+            falling = slope
+            offset = total - slope * value
+        else:
+            rising = slope
+            intercept = total - slope * value
+        crossing = (offset - intercept) / (rising - falling)
+        if total <= intercept + rising * crossing + _EPSILON:
+            return sizes
+        value = crossing
+
+
 def _resolve_column_widths(
-    columns: Sequence[Length | ColumnWidth],
+    columns: Sequence[ColumnSpec],
     natural: Sequence[Length],
     required: Sequence[Length],
     proposal: ProposedSize,
@@ -95,10 +169,20 @@ def _resolve_column_widths(
     minimums = []
     ideals = []
     maximums: list[Length | None] = []
+    shares = [c.shares if isinstance(c, FractionalWidth) else 0.0 for c in columns]
+    # Only ratios matter. Keep the size of a share in the range of the layout.
+    scale = max(shares, default=0.0)
+    if scale:
+        shares = [share / scale for share in shares]
     for column, preferred, minimum in zip(columns, natural, required):
         if isinstance(column, Length):
             ideal = column
             maximum: Length | None = column
+        elif isinstance(column, FractionalWidth):
+            # Under a finite proposal, content-sized columns get their
+            # preferred width before fractional columns divide the rest.
+            ideal = max(preferred, minimum) if proposal.width is None else minimum
+            maximum = None
         else:
             minimum = max(column.minimum, minimum)
             ideal = max(minimum, column.ideal or preferred)
@@ -116,6 +200,8 @@ def _resolve_column_widths(
     for span in spans:
         limits = maximums[span.start : span.end]
         ideal = max(span.minimum, span.ideal)
+        if proposal.width is not None and any(shares[span.start : span.end]):
+            ideal = span.minimum
         if all(limit is not None for limit in limits):
             maximum = sum((limit for limit in limits if limit is not None), pt(0))
             if span.minimum > maximum + _EPSILON:
@@ -125,25 +211,31 @@ def _resolve_column_widths(
             ideal = min(ideal, maximum)
         required_spans.append((span.start, span.end, span.minimum))
         preferred_spans.append((span.start, span.end, ideal))
-    minimums = _fit_spans(minimums, maximums, required_spans)
     if minimum_only:
-        return minimums
+        return _fit_columns(minimums, maximums, required_spans, shares, minimum=True)
     # Use a feasible preferred arrangement as the other end of interpolation.
     # When spans move width among columns, both endpoints still honor the
     # required constraints.
-    widths = _fit_spans(ideals, maximums, preferred_spans)
+    widths = _fit_columns(ideals, maximums, preferred_spans, shares)
     if proposal.width is None:
         return widths
     gaps = spacing * max(0, len(columns) - 1)
+    preferred = sum(widths, gaps)
+    if any(shares) and preferred <= proposal.width:
+        extra = (proposal.width - preferred) / sum(shares)
+        return [width + extra * share for width, share in zip(widths, shares)]
+    minimums = _fit_columns(minimums, maximums, required_spans, shares, minimum=True)
     floor = sum(minimums, gaps)
     if floor > proposal.width + _EPSILON:
         raise LayoutOverflow(
             None, (proposal.width, proposal.height or pt(0)), (floor, None)
         )
-    preferred = sum(widths, gaps)
     if preferred > proposal.width:
         slack = preferred - floor
-        fraction = max(0.0, (proposal.width - floor) / slack) if slack else 0.0
+        # An exact fit can land just over the proposal after rounding.
+        if slack <= _EPSILON:
+            return minimums
+        fraction = max(0.0, (proposal.width - floor) / slack)
         return [lo + (hi - lo) * fraction for lo, hi in zip(minimums, widths)]
 
     # Redistribute shares when a growing column reaches its maximum.
@@ -178,6 +270,17 @@ class _CellArea:
     top: Length = pt(0)
     horizontal_padding: Length = pt(0)
     vertical_padding: Length = pt(0)
+
+
+def _cell_widths(child: LayoutChild) -> tuple[Length, Length]:
+    """Measure the preferred and minimum widths before adding cell padding."""
+    ideal = child.measure(ProposedSize()).width
+    try:
+        minimum = child.measure(ProposedSize(width=pt(0))).width
+    except LayoutOverflow:
+        # Some views cannot answer a zero-width probe.
+        minimum = ideal
+    return ideal, minimum
 
 
 def _measure_grid_row(
@@ -222,7 +325,7 @@ class _GridSlot:
 
 @dataclass(frozen=True)
 class GridLayout:
-    columns: tuple[Length | ColumnWidth, ...]
+    columns: tuple[ColumnSpec, ...]
     rows: tuple[tuple[_GridSlot, ...], ...]
     horizontal_spacing: Length
     vertical_spacing: Length
@@ -240,13 +343,7 @@ class GridLayout:
         for child, slot in zip(children, slots):
             if not slot.contributes_width:
                 continue
-            ideal = child.measure(ProposedSize()).width
-            try:
-                minimum = child.measure(ProposedSize(width=pt(0))).width
-            except LayoutOverflow:
-                # Some views require a usable proposal. Their ideal size is
-                # a conservative floor when they cannot answer a zero probe.
-                minimum = ideal
+            ideal, minimum = _cell_widths(child)
             index = slot.start
             count = slot.end - index
             if count == 1:

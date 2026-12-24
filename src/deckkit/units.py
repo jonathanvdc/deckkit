@@ -1,4 +1,4 @@
-"""Physical lengths, normalized to points (72 points per inch)."""
+"""Physical lengths in points (72 per inch) and fractional column widths."""
 
 from __future__ import annotations
 
@@ -65,6 +65,24 @@ def inch(value: float) -> Length:
 
 def cm(value: float) -> Length:
     return Length(value * 72 / 2.54)
+
+
+@dataclass(frozen=True)
+class FractionalWidth:
+    """A share of the width available to fractional grid or table columns."""
+
+    shares: float
+
+    def __post_init__(self) -> None:
+        if isinstance(self.shares, bool) or not isinstance(self.shares, (int, float)):
+            raise TypeError("fr() requires a numeric share")
+        if not isfinite(self.shares) or self.shares <= 0:
+            raise ValueError("fr() requires a positive finite share")
+
+
+def fr(shares: float) -> FractionalWidth:
+    """Divide remaining column space in proportion to the given shares."""
+    return FractionalWidth(shares)
 
 
 def require_length(value: Length) -> None:
