@@ -3,8 +3,10 @@
 from textwrap import dedent
 
 import pytest
+from pptx import Presentation
+from pptx.enum.text import PP_ALIGN
 
-from deckkit import Compiler
+from deckkit import Compiler, Deck
 from deckkit.backends.pptx_animation import PptxBehaviorKind, plan_slide
 from deckkit.drawables import (
     DrawableConnector,
@@ -25,6 +27,7 @@ from examples.render import gallery_deck
 from examples.showcase import (
     CodeWithResult,
     Layout,
+    TimingsTable,
     Walkthrough,
     showcase_deck,
 )
@@ -157,6 +160,32 @@ def test_reflow_connector_follows_the_chart_rules():
     assert arrow.dash and arrow.end_cap == "arrow"
     assert (arrow.start.x, arrow.start.y) == (left.x + left.width, left.y)
     assert (arrow.end.x, arrow.end.y) == (right.x, right.y)
+
+
+def test_comparison_exports_as_one_editable_powerpoint_table(tmp_path):
+    deck = Deck([TimingsTable()], theme=showcase_deck().theme)
+    path = tmp_path / "timings.pptx"
+    deck.write_pptx(path)
+    (table,) = [
+        shape.table for shape in Presentation(path).slides[0].shapes if shape.has_table
+    ]
+    assert [[cell.text for cell in row.cells] for row in table.rows] == [
+        ["Compiler pass", "Before (ms)", "After (ms)", "Saved (ms)"],
+        ["Parse", "38", "38", "—"],
+        ["Lower", "72", "0", "72"],
+        ["Optimize", "118", "118", "—"],
+        ["Emit", "54", "54", "—"],
+        ["Total", "282", "210", "72"],
+    ]
+    widths = [column.width.pt for column in table.columns]
+    assert sum(widths) == pytest.approx(852)
+    assert widths[1:] == pytest.approx([widths[0] / 1.5] * 3)
+    assert table.cell(2, 0).fill.type != table.cell(1, 0).fill.type
+    for row in table.rows:
+        assert all(
+            row.cells[i].text_frame.paragraphs[0].alignment == PP_ALIGN.RIGHT
+            for i in (1, 2, 3)
+        )
 
 
 def test_walkthrough_listings_fit_their_panels():

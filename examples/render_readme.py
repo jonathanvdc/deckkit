@@ -33,6 +33,7 @@ from .showcase import (
     References,
     Themes,
     TimingsAndPipeline,
+    TimingsTable,
     showcase_deck,
 )
 
@@ -43,6 +44,7 @@ _STILLS = (
     (Quickstart, "metrics.png", 1000, None),
     (Layout, "layout-reflow.png", 960, (46, 143, 914, 485)),
     (TimingsAndPipeline, "chart-and-diagram.png", 960, (46, 143, 914, 430)),
+    (TimingsTable, "timing-comparison.png", 960, (46, 148, 914, 477)),
     (Themes, "theme-comparison.png", 960, (46, 143, 914, 507)),
     (References, "citations-and-figures.png", 960, (46, 142, 914, 497)),
     (Export, "export-formats.png", 960, (46, 127, 914, 390)),

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from textwrap import dedent
 
 from deckkit import Deck
@@ -45,7 +45,7 @@ from deckkit.themes import (
     SurfaceColor,
     Typography,
 )
-from deckkit.units import pt
+from deckkit.units import fr, pt
 from deckkit.variables import Counter
 from deckkit.views import (
     Canvas,
@@ -116,8 +116,9 @@ _LABEL_TYPE = DesignToken(
 )
 
 _PASSES = (("Parse", 38), ("Lower", 72), ("Optimize", 118), ("Emit", 54))
-_BASELINE_MS = sum(elapsed for _, elapsed in _PASSES)
-_IMPROVED_MS = sum(elapsed for name, elapsed in _PASSES if name != "Lower")
+_TIMINGS = tuple((name, ms, 0 if name == "Lower" else ms) for name, ms in _PASSES)
+_BASELINE_MS = sum(before for _, before, _ in _TIMINGS)
+_IMPROVED_MS = sum(after for _, _, after in _TIMINGS)
 _REDUCTION = (_BASELINE_MS - _IMPROVED_MS) / _BASELINE_MS
 _METRIC = f"−{_REDUCTION:.0%}"
 _LABEL = "Compile time"
@@ -500,15 +501,14 @@ def _result_panel(view: View) -> View:
     )
 
 
-def timing_table() -> Table[tuple[str, int]]:
-    return Table(
-        _PASSES,
-        columns=(
-            TableColumn("Pass", pass_name, width=pt(190)),
-            TableColumn("Baseline (ms)", duration, width=pt(140)),
-        ),
-        pptx="native",
-    ).style(alternate_row=RowStyle(background=_TINT))
+def show_saving(ms: int) -> str:
+    return str(ms) if ms else "—"
+
+
+_PASS_COLUMN = TableColumn("Compiler pass", lambda row: row[0], width=fr(1.5))
+_SAVED_COLUMN = TableColumn(
+    "Saved (ms)", lambda row: row[1] - row[2], format=show_saving, width=fr(1)
+)
 
 
 _TRANSCRIPT = (
@@ -581,21 +581,25 @@ _CHART_CODE = CodeWithResult(
 )
 
 _TABLE_CODE = CodeWithResult(
-    "Use the same rows in a native table",
-    "The pass_name and duration functions read the two fields of each row",
+    "Calculate the savings in a column",
+    "Each row holds a pass name, its original time and its new time",
     """
-    cols = (
-        TableColumn("Pass", pass_name),
-        TableColumn("Baseline (ms)",
-                    duration),
+    saved = TableColumn(
+        "Saved (ms)",
+        lambda r: r[1] - r[2],
+        format=show_saving, width=fr(1),
     )
-    timings = Table(rows, columns=cols,
-                    pptx="native")
+    table = Table(rows, pptx="native",
+                  columns=(name, saved))
     """,
-    ("TableColumn", "duration", "pptx="),
-    "Baseline timings",
-    _result_panel(timing_table()),
-    "DeckKit aligns numbers on the right. You can edit each cell in PowerPoint.",
+    ("lambda r:", "format=", "table ="),
+    "Savings by pass",
+    _result_panel(
+        Table(_TIMINGS, columns=(_PASS_COLUMN, _SAVED_COLUMN), pptx="native")
+        .style(alternate_row=RowStyle(background=_TINT))
+        .frame(width=pt(330))
+    ),
+    "The formatter shows a dash for zero. PowerPoint keeps the table editable.",
 )
 
 _PIPELINE_CODE = Walkthrough(
@@ -974,26 +978,51 @@ class TimingsAndPipeline(Slide):
 
 class TimingsTable(Slide):
     def body(self, context: Context) -> View:
+        bold = context.environment[_DISPLAY_FACE]
+        rule = Stroke(AccentColor, pt(1.5))
+
+        def style_row(
+            row: tuple[str, int, int], index: int, base: RowStyle
+        ) -> RowStyle:
+            if row[0] == "Total":
+                return replace(base, rule_above=rule, font=Typography(bold, pt(24)))
+            if row[1] != row[2]:
+                return replace(
+                    base,
+                    background=_TINT,
+                    foreground=AccentColor,
+                    font=Typography(bold, pt(23)),
+                )
+            return base
+
+        table = Table(
+            (*_TIMINGS, ("Total", _BASELINE_MS, _IMPROVED_MS)),
+            columns=(
+                _PASS_COLUMN,
+                TableColumn("Before (ms)", lambda row: row[1], width=fr(1)),
+                TableColumn("After (ms)", lambda row: row[2], width=fr(1)),
+                _SAVED_COLUMN,
+            ),
+            pptx="native",
+            row_style=style_row,
+        ).style(
+            header=RowStyle(
+                font=Typography(bold, pt(19)),
+                foreground=MutedColor,
+                vertical_padding=pt(10),
+                rule_below=rule,
+            ),
+            body=RowStyle(
+                font=Typography(context.environment[BaseFont], pt(23)),
+                vertical_padding=pt(10),
+            ),
+        )
         return _stage(
             _heading(
-                "Reuse chart data in a table",
-                "Export the same rows as a native PowerPoint table",
+                "Compare timings in a native table",
+                f"Skipping Lower saves {_BASELINE_MS - _IMPROVED_MS} ms. The other three passes take the same time.",
             ),
-            _panel_label("Baseline timings", 54),
-            _at(_box(330, 240, _WHITE, border=_RULE), 54, 181),
-            _at(timing_table(), 54, 181),
-            _panel_label("Column accessors", 430),
-            _at(
-                VStack(
-                    Text("Select a name and a duration from each row."),
-                    Text(
-                        "DeckKit aligns the numeric cells to the right."
-                    ).foreground_style(MutedColor),
-                    spacing=pt(12),
-                ).frame(width=pt(440), alignment=RelativePoint.top_left),
-                430,
-                181,
-            ),
+            _at(table.frame(width=pt(852)), 54, 154),
             _folio(),
         )
 

@@ -453,6 +453,15 @@ fill, and the rules draw over both. Use `separator=` on a column for a rule
 at its trailing edge. At a shared row boundary, the following row's
 `rule_above` takes precedence over the preceding row's `rule_below`.
 
+The [showcase comparison](../examples/showcase.py) uses `fr(1.5)` for
+the compiler pass and `fr(1)` for each of three numeric columns. Its
+`row_style` highlights the changed pass and draws a rule above the total.
+The last column subtracts the new time from the original time and displays
+a dash for zero. With `pptx="native"`, the result is one editable PowerPoint
+table.
+
+![Skipping Lower saves 72 ms. The total falls from 282 ms to 210 ms while the other three passes stay unchanged.](assets/timing-comparison.png)
+
 Use distinct row and column keys if they can move across builds. The
 [PowerPoint export guide](builds-and-export.md#export-tables-to-powerpoint)
 covers native tables and the default shape export.

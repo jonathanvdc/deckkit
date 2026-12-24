@@ -16,7 +16,8 @@ examples put the notes below the code, while longer listings keep them
 alongside it.
 
 On slide 5, follow the dashed arrow between the chart edges to see how
-the stack responds to a wrapped label.
+the stack responds to a wrapped label. Slide 12 compares the four passes
+in an [editable table](../docs/authoring.md#present-exact-values-in-a-table).
 
 The chart reveal advances once.
 The code and terminal slide advances twice, typing a command and showing
