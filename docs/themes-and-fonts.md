@@ -91,7 +91,8 @@ resolver uses bundled files for the regular, bold, italic, and bold italic
 faces of Source Sans 3 and Source Code Pro. It looks up other family, weight,
 and style requests in standard font directories. An unresolved request raises
 `FontNotFoundError`. To pin custom faces for reproducible builds, map them
-directly to files using `FileFontResolver`.
+directly to files using `FileFontResolver`. Replace the example path with the
+location of your own font file.
 
 ```python
 from deckkit.fonts import FileFontResolver, Font, FontFile
@@ -151,8 +152,19 @@ custom and fallback faces used in the deck. This works with system fonts or
 with a resolver you supply. Each embedded face includes its full character
 set so readers can edit the text when the font permits it.
 
+To try this with a bundled face, run the following example with
+`deckkit[pptx]` installed. To embed a local family instead, change
+`Font("Source Sans 3")` to a family installed on your build machine.
+
 ```python
-deck.write_pptx("report.pptx", font_resolver=resolver, embed_fonts=True)
+from deckkit import Deck
+from deckkit.fonts import Font
+from deckkit.themes import ClarityTheme
+from deckkit.views import Slide, Text
+
+theme = ClarityTheme(font=Font("Source Sans 3"))
+deck = Deck([Slide.from_view(Text("Benchmark complete"))], theme=theme)
+deck.write_pptx("report.pptx", embed_fonts=True)
 ```
 
 Supply `embedded_fonts` when a PowerPoint typeface needs a different file
@@ -163,15 +175,29 @@ An explicit entry takes precedence for the entire typeface. Give each
 italic, or bold-italic files as needed. When PowerPoint treats a weight such
 as Poppins SemiBold as a separate family, use that entry's regular slot.
 
-```python
-from deckkit.fonts import EmbeddedFont
+This helper takes two local file paths. For example, call
+`write_listing("/fonts/DejaVuSansMono.ttf", "/fonts/consola.ttf")` with
+your own paths. The stand-in controls layout, so check the result in
+PowerPoint for differences in character widths.
 
-deck.write_pptx(
-    "report.pptx",
-    font_resolver=stand_in_resolver,
-    embed_fonts=True,
-    embedded_fonts=[EmbeddedFont("Consolas", regular="/fonts/consola.ttf")],
-)
+```python
+from deckkit import Deck
+from deckkit.fonts import EmbeddedFont, Font, StandInFontResolver
+from deckkit.themes import ClarityTheme, Typography
+from deckkit.units import pt
+from deckkit.views import Slide, Text
+
+
+def write_listing(measure_path, consolas_path):
+    face = Font("Consolas")
+    resolver = StandInFontResolver({face: measure_path})
+    listing = Text("workers = 4").font(Typography(face, pt(18)))
+    deck = Deck([Slide.from_view(listing)], theme=ClarityTheme())
+    deck.write_pptx(
+        "listing.pptx",
+        font_resolver=resolver,
+        embedded_fonts=[EmbeddedFont("Consolas", regular=consolas_path)],
+    )
 ```
 
 Use files whose license allows the intended distribution. DeckKit raises

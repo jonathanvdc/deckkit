@@ -60,6 +60,12 @@ works_cited = TitleAndContentSlide.of(
     "Works cited", references.bibliography(final=True)
 )
 deck = Deck([first_use, recap, works_cited], theme=ClarityTheme())
+```
+
+Append these calls to `cited-results.py` and run `python cited-results.py`
+to preview the first slide in a browser and export all three to PowerPoint.
+
+```python
 deck.write_svg("cited-results.svg", slide=1, embed_fonts=True)
 deck.write_pptx("cited-results.pptx")
 ```
@@ -121,6 +127,11 @@ results = TitleAndContentSlide.of(
     ),
 )
 deck = Deck([overview, results], theme=ClarityTheme())
+```
+
+Add this line to write both slides to the `figure-previews` directory.
+
+```python
 deck.write_svgs("figure-previews", embed_fonts=True)
 ```
 

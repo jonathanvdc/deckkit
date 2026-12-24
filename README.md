@@ -5,7 +5,7 @@ declarative, SwiftUI-inspired API. Compose slides from reusable views, let
 DeckKit calculate their layout, and describe how they change with each click.
 The exported PowerPoint keeps text and shapes editable.
 
-[Make a slide](#make-a-slide) · [Explore the features](#features) · [Run the showcase](#run-the-showcase)
+[Make a slide](#make-a-slide) · [Explore the features](#features) · [Run the showcase](#run-the-showcase) · [Browse the guides](https://github.com/jonathanvdc/deckkit/blob/main/docs/README.md)
 
 ![DeckKit showcase cover with an example that combines a metric and a bar chart.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/showcase.png)
 
@@ -34,7 +34,7 @@ from deckkit import Deck
 from deckkit.fonts import Font
 from deckkit.themes import ClarityTheme, MutedColor, SurfaceColor, Typography
 from deckkit.units import pt
-from deckkit.views import HStack, Rectangle, Text
+from deckkit.views import HStack, Rectangle, Text, unbounded
 from deckkit.views.semantic import Metric
 from deckkit.views.slides import TitleAndContentSlide
 
@@ -49,7 +49,7 @@ slide = TitleAndContentSlide.of(
         alignment="center",
         spacing=pt(110),
     )
-    .frame(width=pt(864), height=pt(280))
+    .frame(max_width=unbounded, height=pt(280))
     .background(Rectangle(fill=SurfaceColor, corner_radius=pt(8))),
 )
 deck = Deck([slide], theme=ClarityTheme())
@@ -57,12 +57,16 @@ deck.write_pptx("metrics.pptx")
 ```
 
 `TitleAndContentSlide.of()` provides the title layout and margins. `HStack`
-places the metric and the before-and-after timings side by side.
-The metric uses a larger display size, while the labels and panel color
-come from `ClarityTheme`. The script writes `metrics.pptx` in your current
-directory with the bundled fonts embedded.
+places the metric and the timings side by side. The frame takes the width
+inside the slide margins, so the panel adapts when you change the canvas
+width. The script writes `metrics.pptx` with the bundled fonts embedded.
 
 ![The HStack lays out a large −26% metric next to two lines of timing text inside the title-and-content template.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/metrics.png)
+
+To preview the same slide in a browser, replace the last line with
+`deck.write_svg("metrics.svg", embed_fonts=True)`. SVG export works with
+the base `deckkit` package. Next, [reveal the metric on a click](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md#add-a-build-to-a-slide)
+or [try a different layout](https://github.com/jonathanvdc/deckkit/blob/main/docs/authoring.md#compose-views).
 
 ## Features
 
@@ -153,9 +157,9 @@ README images from the showcase.
 
 ## Documentation
 
-The [authoring guides](https://github.com/jonathanvdc/deckkit/tree/main/docs)
-contain runnable examples for the features above. If you want to extend
-DeckKit, the [architecture guide](https://github.com/jonathanvdc/deckkit/blob/main/docs/design.md)
+[Browse recipes by task](https://github.com/jonathanvdc/deckkit/blob/main/docs/README.md)
+or [compare export formats and dependencies](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md#choose-an-export-format).
+The [architecture guide](https://github.com/jonathanvdc/deckkit/blob/main/docs/design.md)
 explains how views become drawables, how the compiler compares build states,
 and how to implement a custom layout.
 

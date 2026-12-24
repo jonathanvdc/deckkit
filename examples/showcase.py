@@ -63,6 +63,7 @@ from deckkit.views import (
     View,
     VStack,
     ZStack,
+    unbounded,
 )
 from deckkit.views.semantic import (
     Diff,
@@ -281,7 +282,7 @@ class Quickstart(TitleAndContentSlide):
                 alignment="center",
                 spacing=pt(110),
             )
-            .frame(width=pt(864), height=pt(280))
+            .frame(max_width=unbounded, height=pt(280))
             .background(Rectangle(fill=SurfaceColor, corner_radius=pt(8)))
         )
 
@@ -439,7 +440,7 @@ _QUICKSTART_CODE = Walkthrough(
     timings = timings.foreground_style(MutedColor)
     row = HStack(metric, timings,
                  alignment="center", spacing=pt(110))
-    panel = row.frame(width=pt(864), height=pt(280))
+    panel = row.frame(max_width=unbounded, height=pt(280))
     panel = panel.background(Rectangle(
         fill=SurfaceColor, corner_radius=pt(8)
     ))

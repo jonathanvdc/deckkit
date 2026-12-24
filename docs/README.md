@@ -1,0 +1,45 @@
+# DeckKit guides
+
+Start with [your first PowerPoint slide](../README.md#make-a-slide), or
+run the [showcase and component gallery](../examples/README.md) from a
+checkout. The examples use Python 3.9 or later. The default Clarity theme
+includes the fonts it needs.
+
+## Preview a view
+
+Many examples build a single view, such as a chart or table. To see it in
+a browser, install DeckKit with `python -m pip install deckkit` and run
+this script. Replace `content` with the view from the example you want to try.
+
+```python
+from deckkit import Deck
+from deckkit.themes import ClarityTheme
+from deckkit.views import Text
+from deckkit.views.slides import TitleAndContentSlide
+
+content = Text("Compile time fell from 282 ms to 210 ms.")
+slide = TitleAndContentSlide.of("Results", content)
+deck = Deck([slide], theme=ClarityTheme())
+deck.write_svg("preview.svg", embed_fonts=True)
+```
+
+Open `preview.svg` in your browser. If the example already defines a
+`Slide` subclass, pass an instance directly to `Deck`, as in
+`Deck([ResultsSlide()], theme=ClarityTheme())`.
+
+## Find a recipe
+
+| Goal | Start here |
+| --- | --- |
+| Lay out a slide | [Choose a template](authoring.md#compose-views) · [Size and align views](authoring.md#size-and-arrange-content) · [Share column widths](authoring.md#align-views-in-a-grid) |
+| Present a result | [Lists](authoring.md#present-a-list-of-items) · [Tables](authoring.md#present-exact-values-in-a-table) · [Bar charts](charts-and-diagrams.md#map-data-to-marks) · [Trends and sparklines](charts-and-diagrams.md#show-a-trend-over-time) |
+| Explain a process | [Milestones](charts-and-diagrams.md#show-a-sequence-of-milestones) · [Canvas and annotations](charts-and-diagrams.md#draw-at-the-allocated-size) |
+| Reveal content | [First click](builds-and-export.md#add-a-build-to-a-slide) · [Timed steps](builds-and-export.md#use-named-states-and-timed-steps) · [Speaker notes](authoring.md#add-speaker-notes) |
+| Walk through code | [Highlight a listing](presenting-code.md#format-a-code-listing) · [Animate edits](presenting-code.md#show-code-changes-across-builds) · [Replay a terminal](presenting-code.md#replay-a-terminal-session) · [Compare snippets](presenting-code.md#compare-source-snippets) |
+| Keep references current | [Citations](variables.md#cite-a-source-on-its-first-use-slide) · [Figures](variables.md#number-figures-and-refer-to-them-from-other-slides) · [Slide and section numbers](authoring.md#number-slides-and-sections) |
+| Style a deck | [Theme overrides](themes-and-fonts.md#customize-clarity) · [Typography](themes-and-fonts.md#style-text-and-code) · [Font embedding](themes-and-fonts.md#make-fonts-available-to-readers) |
+| Share the result | [Choose an export format](builds-and-export.md#choose-an-export-format) · [Editable groups](authoring.md#add-shadows-and-preserve-groups) · [Native tables](builds-and-export.md#export-tables-to-powerpoint) |
+
+For a failed render, [locate the slide and build](builds-and-export.md#find-the-slide-behind-an-error)
+and [troubleshoot common problems](builds-and-export.md#troubleshoot-common-export-problems).
+To contribute to DeckKit, see the [architecture and project checks](design.md).

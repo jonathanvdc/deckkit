@@ -34,12 +34,13 @@ individually. The example runner embeds the default fonts in its SVG previews
 when you run it without font overrides. For custom font embedding in your
 own decks, see [Themes and fonts](../docs/themes-and-fonts.md#make-fonts-available-to-readers).
 
-## Regenerate the README images
+## Regenerate the README and guide images
 
 The README cover, quickstart, and feature visuals come from the showcase.
-After changing one of the slides pictured there, run these commands
-from the checkout in a Python 3.12 environment to regenerate the images
-in `docs/assets`.
+The build, citation, and figure previews come from the first Python block
+in each illustrated guide section. Keep deck construction in that block
+and export calls in the next one. After editing an example, regenerate
+`docs/assets` from the checkout in a Python 3.12 environment.
 
 ```sh
 python -m pip install -e . -r examples/requirements-readme.txt
@@ -51,3 +52,11 @@ rasterizer. The animations include the timed chart reveal, code edits,
 and terminal replay. CI runs
 `python -m examples.render_readme --check` to compare the rendered pixels
 and GIF timing against the checked-in files without replacing them.
+
+## Check the documentation examples
+
+With the [development dependencies](../docs/design.md#run-the-project-checks)
+installed, run `python -m pytest tests/test_docs.py`. The tests run the
+Python blocks on each page in order in a temporary directory. They also
+compare the quickstart with its showcase slide at two different widths.
+Install `rsvg-convert` to include the PNG and GIF export examples.

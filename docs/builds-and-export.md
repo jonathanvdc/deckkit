@@ -6,6 +6,26 @@ step, and the compiler works out what enters, leaves, moves, or changes.
 PowerPoint can play those builds. SVG and PNG show one state at a time.
 A GIF plays all the builds on one slide as a loop.
 
+## Choose an export format
+
+| What you need | Method | What to install |
+| --- | --- | --- |
+| [Editable slides with notes and builds](#export-powerpoint) | `deck.write_pptx("talk.pptx")` | `python -m pip install 'deckkit[pptx]'` |
+| [A scalable browser preview](#preview-a-state-in-svg) | `deck.write_svg("slide.svg", embed_fonts=True)` | `python -m pip install deckkit` |
+| [A still image](#export-png-previews-and-animated-gifs) | `deck.write_png("slide.png", width=1200)` | DeckKit and `rsvg-convert` from librsvg |
+| [A looping replay](#export-png-previews-and-animated-gifs) | `deck.write_gif("reveal.gif", slide=1)` | DeckKit and `rsvg-convert` from librsvg |
+
+For PNG and GIF you can also install `resvg-py` and pass
+`rasterizer="resvg"` to the export method. The optional
+[rasterized PowerPoint shadow](#export-shadows-to-powerpoint) still
+requires `rsvg-convert`.
+
+Slides start at **1**. Steps start at **0**. For a slide with two clicks
+and no timed steps, `step=2` selects the result after both clicks. To
+review every endpoint, use `write_svgs(..., all_states=True)`,
+`write_pngs(..., all_states=True)`, or [expand the builds into separate
+PowerPoint slides](#export-powerpoint).
+
 ## Add a build to a slide
 
 To reveal a view on a click, use the active build state to control its
@@ -194,12 +214,31 @@ well. Use the same `font_resolver` for your previews when measuring with
 specific files. [Themes and fonts](themes-and-fonts.md#make-fonts-available-to-readers)
 covers embedding permissions and supplying a different face for PowerPoint.
 
-The PowerPoint backend supports native appear, disappear, fade, positional
-motion, and build timing. A change that the backend cannot animate raises
-an error by default. You can select `FallbackPolicy.CROSSFADE` to swap
-editable shapes with a fade, or `FallbackPolicy.DISCRETE` to swap them
-directly. For example, use
-`Animation.smooth(fallback=FallbackPolicy.DISCRETE)` with `.animation()`.
+PowerPoint supports native appear, disappear, fade, motion paths, and build
+timing. A chart exports as editable marks and labels. To keep those parts
+together, [group the chart](authoring.md#add-shadows-and-preserve-groups).
+
+When a view moves without changing size, PowerPoint can move the existing
+shape. A smooth resize or a change in content needs a replacement. By
+default, an unsupported smooth animation raises a `PptxLoweringError`.
+Use `FallbackPolicy.CROSSFADE` to fade between editable versions or
+`FallbackPolicy.DISCRETE` to switch immediately. For example, apply this
+setting to a bar that grows between steps.
+
+```python
+from deckkit.animation import Animation, FallbackPolicy
+from deckkit.units import pt
+from deckkit.views import Rectangle
+
+
+def bar(width):
+    return (
+        Rectangle()
+        .frame(width=pt(width), height=pt(24))
+        .key("duration")
+        .animation(Animation.smooth(fallback=FallbackPolicy.CROSSFADE))
+    )
+```
 
 To review all endpoints on separate pages or share a static version of a
 deck, expand its builds before export. The initial state and each build
@@ -303,6 +342,11 @@ Use `svg.render(drawable)` when you need SVG markup as a string.
 
 ## Export PNG previews and animated GIFs
 
+Check that `rsvg-convert --version` works in the environment running Python.
+On Ubuntu, install it with `sudo apt-get install librsvg2-bin`. To use the
+Python package instead, run `python -m pip install resvg-py` and add
+`rasterizer="resvg"` to each PNG and GIF call below.
+
 Use `write_png()` to render one state as an image. `write_pngs()` writes
 numbered files, with the same ordering and `all_states` option as
 `write_svgs()`. Pass `width` in pixels to set the image width while keeping
@@ -329,11 +373,9 @@ positional motion. When an animated change needs to replace artwork,
 `FallbackPolicy.CROSSFADE` fades between its versions and
 `FallbackPolicy.DISCRETE` switches immediately at the effect's start.
 
-PNG and GIF exports use `rsvg-convert` from librsvg by default and supply
-the font files resolved during layout through Fontconfig. You can also pass
-`rasterizer="resvg"` on a Python environment with `resvg-py` installed.
-The `deckkit.backends.png` and `deckkit.backends.gif` functions accept a
-compiled deck when you want to reuse one compilation for several outputs.
+The default librsvg renderer receives the font files resolved during layout
+through Fontconfig. Use `png.write_png()` and `gif.write_gif()` from
+`deckkit.backends` to reuse a compiled deck for several outputs.
 
 ## Find the slide behind an error
 
@@ -348,3 +390,13 @@ For example, a layout error that starts with
 points to the first build endpoint on the second slide. The view path below
 the message can help locate a nested grid. If an error applies to a whole
 slide, such as a canvas size mismatch, it identifies the slide alone.
+
+### Troubleshoot common export problems
+
+| Symptom | What to check |
+| --- | --- |
+| A preview is missing the reveal | The default is the opening state. Pick the step explicitly or [write all states](#preview-a-state-in-svg) to see how timed steps affect the numbering. |
+| A grid overflows | Add up the fixed column widths, minimum widths, and gaps. Reduce those sizes or [let columns share the available width](authoring.md#align-views-in-a-grid). |
+| A font is missing or looks different on another machine | For `FontNotFoundError`, [resolve the requested weight and style](themes-and-fonts.md#resolve-fonts-on-the-build-machine) on the build machine. If only the recipient sees a different font, [check embedding](themes-and-fonts.md#make-fonts-available-to-readers). |
+| A chart or label fails during a smooth animation | Check whether its size or contents change. [Choose a replacement effect](#export-powerpoint) or keep its geometry fixed and animate only its position. |
+| PNG or GIF export cannot find `rsvg-convert` | [Install librsvg or select resvg](#export-png-previews-and-animated-gifs) in the environment that runs the script. |

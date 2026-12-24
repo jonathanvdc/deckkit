@@ -81,7 +81,14 @@ chart = Chart(
 ```
 
 Bars use a band scale for categories and a linear scale for values. Use
-`PointMark` for a scatter chart. Map its `color` channel to a category to
+`Axis(title="Compiler pass", label_rotation=-45)` on the x axis for longer
+category names. DeckKit reserves space for the rotated labels and the
+title inside the frame. If the plot becomes too short, increase the frame
+height or shorten the labels. For horizontal bars, set
+`orientation="horizontal"` on `BarMark` and map the numbers to `x` and
+categories to `y`.
+
+Use `PointMark` for a scatter chart. Map its `color` channel to a category to
 distinguish series and get a legend. The [component gallery](../examples/api_sketch.py)
 includes a complete scatter plot in `ScatterChartSlide`.
 

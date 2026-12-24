@@ -9,8 +9,9 @@ command beside its output. Each view fits into the same slide layouts as
 ## Format a code listing
 
 Use `Code` for language tokens that should take their styling from the theme.
-With the `highlight` extra installed, `Code.highlight()` can tokenize source
-with Pygments. Wrap it in `CodeBlock` for a padded panel. For hand-authored
+Run `python -m pip install 'deckkit[pptx,highlight]'` for the PowerPoint
+examples with syntax highlighting. `Code.highlight()` uses Pygments to
+tokenize source. Wrap it in `CodeBlock` for a padded panel. For hand-authored
 highlighting, use `CodeLine` and `CodeSpan` with scopes such as
 `keyword.declaration`. See [Themes and fonts](themes-and-fonts.md#style-text-and-code)
 for typography and token styling.
@@ -93,11 +94,19 @@ Use `CodeEvolution` when you have complete versions of a snippet to reveal
 during a slide. Prepare the named versions once, then call `.at()` in the
 slide body to select the current version. Set the version and optional
 one-based `focus_line` in the [slide timeline](builds-and-export.md#use-named-states-and-timed-steps).
-Several builds can select the same version while the focus moves.
+Several builds can select the same version while the focus moves. Save
+this example as `guard.py` and run `python guard.py`. Open `guard.pptx` in
+slide show mode and advance twice.
 
 ```python
-from deckkit.views import CodeEvolution
+from deckkit import Deck
+from deckkit.animation import SlideTimeline
+from deckkit.context import State
+from deckkit.themes import ClarityTheme
+from deckkit.units import pt
+from deckkit.views import CodeEvolution, Text
 from deckkit.views.semantic import CodeBlock
+from deckkit.views.slides import TitleAndContentSlide
 
 evolution = CodeEvolution.from_text(
     ("initial", "data = load()\nsave(data)"),
@@ -105,15 +114,31 @@ evolution = CodeEvolution.from_text(
     language="python",
 )
 
-# In a slide's body:
-listing = CodeBlock(
-    evolution.at(context.state["version"], focus_line=context.state["focus"])
-)
+
+class Guard(TitleAndContentSlide):
+    @property
+    def title(self):
+        return Text("Skip empty results")
+
+    def timeline(self):
+        return SlideTimeline.advance_through(
+            State(version="initial", focus=1),
+            State(version="guarded", focus=2),
+            State(version="guarded", focus=3),
+        )
+
+    def content(self, context):
+        state = context.state
+        return CodeBlock(evolution.at(state["version"], focus_line=state["focus"]))
+
+
+deck = Deck([Guard()], theme=ClarityTheme(), width=pt(640), height=pt(360))
+deck.write_pptx("guard.pptx")
 ```
 
-The guarded version shades the new line and slides `save(data)` into its
-indented position, showing how DeckKit matches a line even when it changes
-indentation. Each version shows changes from the preceding declared version.
+The first click shades the new guard and slides `save(data)` into its
+indented position. The second moves focus to `save(data)`. Each version
+shows changes from the preceding declared version.
 To clear the edit fills, keep the current version and set
 `show_changes=False` on a later build. The focus and edit bands can overlap
 because each has its own identity.
@@ -174,12 +199,20 @@ before revealing any associated output that enters in the same build. The
 panel reserves space for the full transcript throughout the replay.
 
 ```python
+from deckkit import Deck
 from deckkit.animation import SlideTimeline, Typing
-from deckkit.views import Slide, State
+from deckkit.themes import ClarityTheme
+from deckkit.units import pt
+from deckkit.views import State, Text, unbounded
 from deckkit.views.semantic import Terminal, TerminalCommand
+from deckkit.views.slides import TitleAndContentSlide
 
 
-class Setup(Slide):
+class Setup(TitleAndContentSlide):
+    @property
+    def title(self):
+        return Text("Check the configuration")
+
     def timeline(self):
         return SlideTimeline.advance_through(
             State(entries_shown=0),
@@ -187,14 +220,19 @@ class Setup(Slide):
             State(entries_shown=4),
         )
 
-    def body(self, context):
+    def content(self, context):
         return Terminal(
             TerminalCommand("cat config.py"),
             "workers = 4",
             TerminalCommand("ls"),
             "config.py",
+            width=unbounded,
             visible_entries=context.state["entries_shown"],
         ).replay(typing=Typing(characters_per_step=2))
+
+
+deck = Deck([Setup()], theme=ClarityTheme(), width=pt(720), height=pt(405))
+deck.write_pptx("setup.pptx")
 ```
 
 Each click increases `entries_shown` by two, exposing a command and its

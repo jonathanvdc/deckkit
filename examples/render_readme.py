@@ -1,4 +1,4 @@
-"""Regenerate the showcase images embedded in the README."""
+"""Regenerate images for the README and authoring guides."""
 
 from __future__ import annotations
 
@@ -10,9 +10,11 @@ from tempfile import TemporaryDirectory
 
 from PIL import Image, ImageSequence
 
+from deckkit import Deck
 from deckkit.backends import gif, png
 from deckkit.views import Slide
 
+from ._docs import run_examples
 from .showcase import (
     Build,
     CodeAndTerminal,
@@ -26,7 +28,8 @@ from .showcase import (
     showcase_deck,
 )
 
-_OUTPUT = Path(__file__).resolve().parents[1] / "docs" / "assets"
+_DOCS = Path(__file__).resolve().parents[1] / "docs"
+_OUTPUT = _DOCS / "assets"
 _STILLS = (
     (Cover, "showcase.png", 1200, None),
     (Quickstart, "metrics.png", 1000, None),
@@ -38,6 +41,43 @@ _STILLS = (
 )
 _GIF = "code-and-terminal.gif"
 _BUILD = "chart-build.gif"
+
+
+def _render_guides(directory: Path) -> list[str]:
+    # The first Python block in each illustrated section builds the deck.
+    # The subsequent blocks write files in the reader's chosen formats.
+    illustrations = (
+        (
+            "builds-and-export.md",
+            "Add a build to a slide",
+            (("metrics-opening.png", 1, 0), ("metrics-revealed.png", 1, 1)),
+        ),
+        (
+            "variables.md",
+            "Cite a source on its first-use slide",
+            (("metrics-citation.png", 1, 0),),
+        ),
+        (
+            "variables.md",
+            "Number figures and refer to them from other slides",
+            (("figure-reference.png", 1, 0), ("figure-caption.png", 2, 0)),
+        ),
+    )
+    names = []
+    for guide, title, previews in illustrations:
+        deck: Deck = run_examples(_DOCS / guide, first_in=title)["deck"]
+        compiled = deck.compile()
+        for name, slide, step in previews:
+            png.write_png(
+                compiled,
+                directory / name,
+                slide=slide,
+                step=step,
+                width=960,
+                rasterizer="resvg",
+            )
+            names.append(name)
+    return names
 
 
 def _render(directory: Path) -> list[str]:
@@ -85,7 +125,8 @@ def _render(directory: Path) -> list[str]:
         crop=(46, 147, 914, 429),
         rasterizer="resvg",
     )
-    return [name for _, name, _, _ in _STILLS] + [_BUILD, _GIF]
+    names = [name for _, name, _, _ in _STILLS] + [_BUILD, _GIF]
+    return names + _render_guides(directory)
 
 
 def _matches(rendered: Path, checked_in: Path) -> bool:
@@ -119,7 +160,7 @@ def main() -> int:
         "--output-dir",
         type=Path,
         default=_OUTPUT,
-        help="directory for the README images",
+        help="directory for the README and guide images",
     )
     options = parser.parse_args()
 
@@ -135,14 +176,14 @@ def main() -> int:
             if stale:
                 for name in stale:
                     print(
-                        f"Stale README asset: {options.output_dir / name}",
+                        f"Stale documentation asset: {options.output_dir / name}",
                         file=sys.stderr,
                     )
                 print(
                     "Regenerate with python -m examples.render_readme", file=sys.stderr
                 )
                 return 1
-            print("All README assets are up to date.")
+            print("All README and guide assets are up to date.")
         else:
             options.output_dir.mkdir(parents=True, exist_ok=True)
             for name in names:

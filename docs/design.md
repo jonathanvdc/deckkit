@@ -129,6 +129,10 @@ mypy
 pytest
 ```
 
+The test suite also runs the Python examples in the README and guides.
+For the separate image comparison, follow the
+[documentation image instructions](../examples/README.md#regenerate-the-readme-and-guide-images).
+
 The package ships a `py.typed` marker. Strict mypy checks cover the library
 and the [public typing contracts](../tests/typing/). The tests look for
 local fonts and accept `DECKKIT_FONT` as an override. Set it to a TrueType

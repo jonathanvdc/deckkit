@@ -103,6 +103,9 @@ Pass `notes=` to `TitleAndContentSlide.of(...)`, `Slide.from_view(...)`, or
 Use `\n` to start a new paragraph.
 
 ```python
+from deckkit.views import Text
+from deckkit.views.slides import TitleAndContentSlide
+
 results = TitleAndContentSlide.of(
     "Build time",
     Text("210 ms after optimization"),
