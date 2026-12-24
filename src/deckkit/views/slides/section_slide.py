@@ -87,8 +87,8 @@ class SectionSlide(Slide, StyledSemanticView["SectionSlide.Style"]):
                 SectionNumber(format=style.number_format).font(style.number_font)
                 if style.show_number
                 else None,
-                self.title.font(style.title_font),
-                self.subtitle.font(style.subtitle_font)
+                self.title.defaults(font=style.title_font),
+                self.subtitle.defaults(font=style.subtitle_font)
                 if self.subtitle is not None
                 else None,
                 alignment="center",

@@ -372,9 +372,9 @@ class Terminal(StyledSemanticView["Terminal.Style"], BuildAnimatedView[frozenset
             .foreground_style(style.foreground)
             .with_tokens(
                 {
-                    CodeTextStyle: CodeTextStyle.set(style.typography),
-                    CodeMarkRegionStyle: CodeMarkRegionStyle.set(
-                        CodeMarkRegion(style.padding, style.padding, fill_width=True)
+                    CodeTextStyle: style.typography,
+                    CodeMarkRegionStyle: CodeMarkRegion(
+                        style.padding, style.padding, fill_width=True
                     ),
                 }
             )

@@ -15,7 +15,7 @@ from ...theme import (
     SpacingUnit,
     Typography,
 )
-from ...tokens import DesignToken, TokenResolver
+from ...tokens import DesignToken, TokenAssignment, TokenResolver
 from ...units import Length, fr
 from ..grid import Grid, GridRow
 from ..view import View, _as_view
@@ -68,8 +68,8 @@ class Metric(StyledSemanticView["Metric.Style"]):
         """Stack and style the value and label using the default recipe."""
         style = context.environment[self.style_token]
         return VStack(
-            self.value.font(style.value_font).foreground_style(style.value_color),
-            self.label.font(style.label_font),
+            self.value.defaults(font=style.value_font, foreground=style.value_color),
+            self.label.defaults(font=style.label_font),
             spacing=style.spacing,
         )
 
@@ -137,26 +137,32 @@ class MetricGroup(StyledSemanticView["MetricGroup.Style"]):
 
     def body(self, context: Context) -> View:
         style = context.environment[self.style_token]
-        cells = []
-        for index, metric in enumerate(self.metrics):
-            defaults = replace(
-                context.environment[Metric.style_token],
-                value_font=style.value_font,
-                label_font=style.label_font,
-                value_color=context.environment[
-                    AccentColor if index == self.highlight else PrimaryColor
-                ],
+        cells = [
+            metric.with_defaults(
+                {Metric.style_token: _GroupMetricStyle(index == self.highlight)}
             )
-            # Scope defaults outside the metric so its own style wins.
-            cells.append(
-                VStack(metric).with_token(
-                    Metric.style_token, Metric.style_token.set(defaults)
-                )
-            )
+            for index, metric in enumerate(self.metrics)
+        ]
         columns = min(self.columns or len(cells), len(cells))
         return Grid(
             *(GridRow(*cells[i : i + columns]) for i in range(0, len(cells), columns)),
             columns=(fr(1),) * columns,
             horizontal_spacing=style.spacing,
             vertical_spacing=style.spacing,
+        )
+
+
+@dataclass(frozen=True)
+class _GroupMetricStyle(TokenAssignment[Metric.Style]):
+    """Resolve group defaults in each metric's own token scope."""
+
+    highlighted: bool
+
+    def resolve(self, values: TokenResolver) -> Metric.Style:
+        group = values[MetricGroup.style_token]
+        return replace(
+            values.inherited(Metric.style_token),
+            value_font=group.value_font,
+            label_font=group.label_font,
+            value_color=values[AccentColor if self.highlighted else PrimaryColor],
         )

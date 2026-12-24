@@ -3,7 +3,7 @@ from xml.etree import ElementTree as ET
 
 import pytest
 
-from deckkit import Compiler
+from deckkit import CompiledDeck, Compiler
 from deckkit.backends import pptx, svg
 from deckkit.drawables import (
     DrawableRectangle,
@@ -17,6 +17,7 @@ from deckkit.fonts import (
 )
 from deckkit.themes import (
     AccentColor,
+    BaseFontSize,
     BodyTextStyle,
     ClarityTheme,
     Color,
@@ -28,6 +29,7 @@ from deckkit.themes import (
 )
 from deckkit.units import pt
 from deckkit.views import Text, TextLine, TextSpan, VStack
+from deckkit.views.semantic import Metric, MetricGroup
 from examples.themes import EditorialTheme
 
 
@@ -79,7 +81,6 @@ def test_role_fonts_reach_measurement_and_exports(font, tmp_path):
     )
     assert [float(e.attrib["font-size"]) for e in elements] == expected_sizes
     path = tmp_path / "fonts.pptx"
-    from deckkit import CompiledDeck
 
     pptx.render(CompiledDeck.from_views(compiled), path)
     shapes = Presentation(path).slides[0].shapes
@@ -123,7 +124,6 @@ def test_verbatim_flow_keeps_code_layout(compiler, tmp_path):
     )
 
     path = tmp_path / "preserved-whitespace.pptx"
-    from deckkit import CompiledDeck
 
     pptx.render(CompiledDeck.from_views(compiled), path)
     paragraphs = Presentation(path).slides[0].shapes[0].text_frame.paragraphs
@@ -185,7 +185,6 @@ def test_structured_text_materializes_styled_runs_and_backgrounds(compiler, tmp_
     assert ">def<" in rendered_svg
 
     path = tmp_path / "structured-text.pptx"
-    from deckkit import CompiledDeck
 
     pptx.render(CompiledDeck.from_views(compiled), path)
     shape_text = [
@@ -238,8 +237,6 @@ def test_structured_text_wraps_across_span_boundaries(compiler):
 def test_exact_line_height_keeps_highlights_on_exported_lines(compiler, tmp_path):
     from pptx import Presentation
     from pptx.enum.text import MSO_ANCHOR
-
-    from deckkit import CompiledDeck
 
     compiled = compiler.compile_view(
         Text(
@@ -348,3 +345,146 @@ def test_invalid_typography(size, spacing):
 def test_exact_line_height_must_be_positive():
     with pytest.raises(ValueError, match="Line height"):
         Typography(Font("Source Sans 3"), pt(11), line_height=pt(0))
+
+
+def test_partial_font_merges_fields_in_the_active_scope():
+    base = Typography(
+        Font("Source Sans 3", "bold", italic=True),
+        pt(18),
+        line_spacing=1.25,
+        line_height=pt(32),
+        fallback_fonts=(Font("Source Code Pro"),),
+    )
+    title = Text("Title").font(TitleTextStyle, size=pt(24)).font(italic=False)
+    other = Text("Other").font(family="Source Code Pro", weight=400, fallback_fonts=())
+    view = VStack(title, other).font(base).with_token(TitleTextStyle, base)
+    compiled = Compiler(ClarityTheme()).compile_view(view)
+    first, second = [
+        node.styled_lines[0].spans[0]
+        for node in compiled.expanded_tree.walk()
+        if isinstance(node, ExpandedText)
+    ]
+    assert first.font == Font("Source Sans 3", "bold")
+    assert first.size == pt(24)
+    assert first.line_height == pt(32)
+    assert first.line_spacing == 1.25
+    assert first.fallback_fonts == base.fallback_fonts
+    assert second.font == Font("Source Code Pro", 400, italic=True)
+    assert second.size == pt(18)
+    assert second.fallback_fonts == ()
+
+
+def test_partial_role_and_proportional_spacing_follow_local_overrides():
+    compiler = Compiler(ClarityTheme())
+    view = Text("Heading").font(TitleTextStyle, weight="bold", line_spacing=1.3)
+    large = view.with_token(BaseFontSize, pt(32))
+    fixed = large.font(line_height=pt(48))
+    original, scaled, exact = [
+        compiler.compile_view(v).drawable.children[0] for v in (view, large, fixed)
+    ]
+    assert original.font_size == compiler.environment[TitleTextStyle].size
+    assert scaled.font_size > original.font_size
+    assert scaled.metrics.line_height > original.metrics.line_height
+    metrics = scaled.metrics
+    assert metrics.line_height.points == pytest.approx(
+        (metrics.ascent + metrics.descent).points * 1.3, abs=0.5
+    )
+    assert exact.metrics.line_height == pt(48)
+    assert exact.font.bold
+
+
+def test_inline_spans_take_precedence_over_component_and_text_defaults():
+    accent = Color("#990011")
+    text = Text(
+        TextLine(
+            "plain",
+            TextSpan("inline", font_style=BodyTextStyle, foreground_style=accent),
+        )
+    )
+    value = text.font(size=pt(35)).foreground_style(Color("#112233"))
+    compiler = Compiler(ClarityTheme())
+    result = compiler.compile_view(Metric(value, "Label"))
+    expanded = next(
+        node for node in result.expanded_tree.walk() if isinstance(node, ExpandedText)
+    )
+    plain, inline = expanded.styled_lines[0].spans
+    assert (plain.size, plain.color) == (pt(35), "#112233")
+    assert (inline.size, inline.color) == (
+        compiler.environment[BodyTextStyle].size,
+        accent.hex,
+    )
+
+
+def test_grouped_metric_precedence_in_svg_and_powerpoint(tmp_path):
+    from pptx import Presentation
+
+    def group():
+        return MetricGroup(
+            Metric(
+                Text("42").font(size=pt(31)).foreground_style(Color("#DE1020")),
+                "Answers",
+            ).style(value_color=Color("#225566")),
+            Metric(Text("23").font(size=pt(28)), "Questions").style(
+                value_color=Color("#228855")
+            ),
+            Metric("7", "Pending").with_token(AccentColor, Color("#3366CC")),
+            highlight=2,
+        )
+
+    compiler = Compiler(ClarityTheme())
+    compiled = compiler.compile_view(group())
+    assert not compiler.changes(compiled, compiler.compile_view(group()))
+
+    svg_text = {
+        t.text: t
+        for t in ET.fromstring(svg.render(compiled.drawable)).findall(".//{*}text")
+    }
+    path = tmp_path / "hierarchy.pptx"
+    pptx.render(CompiledDeck.from_views(compiled), path)
+    ppt_text = {
+        s.text: s.text_frame.paragraphs[0].runs[0].font
+        for s in Presentation(path).slides[0].shapes
+        if s.has_text_frame
+    }
+    for text, size, color in [
+        ("42", 31, "DE1020"),
+        ("23", 28, "228855"),
+        (
+            "7",
+            compiler.environment[MetricGroup.style_token].value_font.size.points,
+            "3366CC",
+        ),
+    ]:
+        element = svg_text[text]
+        assert element.get("font-weight") == "bold"
+        assert float(element.get("font-size")) == pytest.approx(size)
+        assert element.get("fill") == "#" + color
+        assert ppt_text[text].bold
+        assert ppt_text[text].size.pt == pytest.approx(size, abs=0.01)
+        assert str(ppt_text[text].color.rgb) == color
+
+
+def test_text_defaults_follow_token_aliases_and_do_not_change_local_styles():
+    view = (
+        Text("Title")
+        .font(weight="bold")
+        .defaults(font=TitleTextStyle, foreground=AccentColor)
+        .with_tokens({BaseFontSize: pt(25), AccentColor: Color("#885522")})
+    )
+    compiler = Compiler(ClarityTheme())
+    node = compiler.compile_view(view).drawable.children[0]
+    assert node.color == "#885522"
+    assert node.font.bold
+    assert (
+        node.font_size
+        == compiler.environment.with_token(BaseFontSize, pt(25))[TitleTextStyle].size
+    )
+
+
+def test_partial_font_rejects_missing_or_invalid_arguments(compiler):
+    with pytest.raises(TypeError, match="style or at least one"):
+        Text("Invalid").font()
+    with pytest.raises(TypeError, match="Length"):
+        compiler.compile_view(Text("Invalid").font(size=32))
+    with pytest.raises(ValueError, match="weight"):
+        compiler.compile_view(Text("Invalid").font(weight="heavy"))

@@ -82,7 +82,7 @@ class ListItem(SemanticView):
             row = style.row(row)
             if not isinstance(row, View):
                 raise TypeError("ItemList.Style.row must return a View")
-        return row.with_token(_POSITION, _POSITION.set(None))
+        return row.with_token(_POSITION, None)
 
 
 @dataclass(frozen=True, init=False)
@@ -159,9 +159,7 @@ class ItemList(StyledSemanticView["ItemList.Style"]):
             *(
                 item.with_token(
                     _POSITION,
-                    _POSITION.set(
-                        _ItemPosition(ordinal if self.ordered else None, column)
-                    ),
+                    _ItemPosition(ordinal if self.ordered else None, column),
                 )
                 for ordinal, item in enumerate(self.items, start=1)
             ),

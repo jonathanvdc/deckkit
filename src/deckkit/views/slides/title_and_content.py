@@ -44,7 +44,7 @@ class TitleAndContent(StyledSemanticView["TitleAndContent.Style"]):
     def body(self, context: Context) -> View:
         style = context.environment[self.style_token]
         return VStack(
-            self.title.font(style.title_font),
+            self.title.defaults(font=style.title_font),
             self.content,
             spacing=style.spacing,
         )

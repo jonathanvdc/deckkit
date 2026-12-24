@@ -35,7 +35,5 @@ class CodeBlock(SemanticView):
         padding = _padding_insets(context.environment[Card.style_token].padding, None)
         return card.with_token(
             CodeMarkRegionStyle,
-            CodeMarkRegionStyle.set(
-                CodeMarkRegion(padding.leading, padding.trailing, fill_width=True)
-            ),
+            CodeMarkRegion(padding.leading, padding.trailing, fill_width=True),
         )

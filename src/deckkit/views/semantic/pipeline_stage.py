@@ -52,5 +52,5 @@ class PipelineStage(StyledSemanticView["PipelineStage.Style"]):
         style = context.environment[self.style_token]
         return ZStack(
             Rectangle(fill=style.background, stroke=style.stroke),
-            self.label.foreground_style(style.foreground).padding(style.padding),
+            self.label.defaults(foreground=style.foreground).padding(style.padding),
         )

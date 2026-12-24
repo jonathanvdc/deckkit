@@ -353,13 +353,10 @@ class Table(StyledSemanticView["Table.Style"], Generic[RowT]):
                         plain,
                     )
                 )
-                cell: View = _Cell(view, base).key(column_keys[j])
-                # Scope defaults to the cell so a custom view can override them.
-                if base.foreground is not None:
-                    cell = cell.foreground_style(base.foreground)
-                if base.font is not None:
-                    cell = cell.font(base.font)
-                cell_views.append(cell)
+                cell = _Cell(view, base).key(column_keys[j])
+                cell_views.append(
+                    cell.defaults(font=base.font, foreground=base.foreground)
+                )
             measured_row = TableRowGeometry(
                 tuple(cells), _color(row_style.background, context)
             )

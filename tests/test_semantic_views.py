@@ -467,3 +467,49 @@ def test_mixed_content_preserves_the_supplied_view_and_its_modifiers():
 def test_content_requires_a_string_or_view(factory):
     with pytest.raises(TypeError, match="string or a View"):
         factory()
+
+
+@pytest.mark.parametrize("theme", [ClarityTheme(), EditorialTheme()])
+def test_explicit_slot_styles_win_over_semantic_recipes(theme):
+    supplied = Text("Custom").font(size=pt(31)).foreground_style(Color("#903366"))
+    compiler = Compiler(theme)
+    for view in (
+        Card(supplied),
+        Pill(supplied),
+        PipelineStage(supplied),
+        BeforeAfter("Before", supplied),
+        Metric(supplied, "Label"),
+        Metric("42", supplied),
+        TitleAndContentSlide.of(supplied, "Details"),
+        SectionSlide(supplied, subtitle=supplied),
+    ):
+        result = compiler.compile_view(view)
+        labels = [
+            d
+            for d in result.drawable.walk()
+            if isinstance(d, DrawableText) and d.text == "Custom"
+        ]
+        assert labels
+        assert all(
+            (label.font_size, label.color) == (pt(31), "#903366") for label in labels
+        )
+
+
+def test_component_defaults_override_ancestor_but_allow_explicit_content():
+    compiler = Compiler(ClarityTheme())
+    value = Text("42").font(weight="bold")
+    view = (
+        VStack(
+            Metric(value, "Count").style(value_color=Color("#554411")),
+            value,
+        )
+        .font(size=pt(19))
+        .foreground_style(Color("#998822"))
+    )
+    nodes = compiler.compile_view(view).drawable.walk()
+    metric, outer = [d for d in nodes if isinstance(d, DrawableText) and d.text == "42"]
+    assert metric.color == "#554411"
+    assert metric.font_size == compiler.environment[Metric.style_token].value_font.size
+    assert outer.color == "#998822"
+    assert outer.font_size == pt(19)
+    assert metric.font.bold and outer.font.bold

@@ -101,7 +101,7 @@ class Card(StyledSemanticView["Card.Style"]):
     def body(self, context: Context) -> View:
         style = context.environment[self.style_token]
         content = (
-            self.content.foreground_style(style.foreground)
+            self.content.defaults(foreground=style.foreground)
             .frame(max_width=unbounded, alignment=style.alignment)
             .padding(style.padding)
         )

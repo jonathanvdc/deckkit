@@ -100,7 +100,7 @@ class BeforeAfter(StyledSemanticView["BeforeAfter.Style"]):
                     foreground=style.after_foreground,
                 )
                 .frame(width=style.label_width, height=style.label_height),
-                self.after.foreground_style(AccentColor),
+                self.after.defaults(foreground=AccentColor),
             )
         ).flex()
         return HStack(before, after, spacing=style.column_spacing)

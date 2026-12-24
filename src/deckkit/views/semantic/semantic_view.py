@@ -65,7 +65,7 @@ class StyledSemanticView(SemanticView, Generic[StyleT]):
                 raise TypeError(
                     "style accepts either a complete style or keyword fields"
                 )
-            return self.with_token(self.style_token, self.style_token.set(styles[0]))
+            return self.with_token(self.style_token, styles[0])
         return self.with_token(
             self.style_token,
             _StyleFields(self.style_token, tuple(sorted(changes.items()))),

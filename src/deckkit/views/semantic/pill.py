@@ -64,5 +64,5 @@ class Pill(StyledSemanticView["Pill.Style"]):
                 fill=style.background,
                 stroke=style.stroke,
             ),
-            self.content.foreground_style(style.foreground).padding(style.padding),
+            self.content.defaults(foreground=style.foreground).padding(style.padding),
         )
