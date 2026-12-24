@@ -1,5 +1,7 @@
 """Check the geometry and builds of the rendered examples."""
 
+from textwrap import dedent
+
 import pytest
 
 from deckkit import Compiler
@@ -8,6 +10,7 @@ from deckkit.themes import AccentColor
 from deckkit.units import pt
 from examples.api_sketch import ComparisonSlide, PipelineSlide
 from examples.render import gallery_deck
+from examples.showcase import Walkthrough, showcase_deck
 
 
 @pytest.mark.parametrize("width", [720, 960])
@@ -43,3 +46,21 @@ def test_pipeline_moves_highlight_without_moving_stages(width):
         text = [d.text for d in state.drawable.walk() if isinstance(d, DrawableText)]
         assert [line for line in text if line in examples] == [examples[step]]
     assert positions[0] == positions[1] == positions[2]
+
+
+def test_walkthrough_listings_fit_their_panels():
+    deck = showcase_deck()
+    compiler = Compiler(deck.theme)
+    for slide in deck:
+        if not isinstance(slide, Walkthrough):
+            continue
+        view = compiler.compile_view(slide)
+        listing = next(d for d in view.drawable.walk() if "key:listing:" in d.identity)
+        panel = listing.bounds
+        lines = [d for d in listing.walk() if isinstance(d, DrawableText)]
+        source = dedent(slide.source).strip().splitlines()
+        assert [d.text for d in lines] == source
+        for line in lines:
+            bounds = line.bounds
+            assert bounds.x + bounds.width <= panel.x + panel.width - pt(8), line.text
+            assert bounds.y + bounds.height <= panel.y + panel.height - pt(8), line.text

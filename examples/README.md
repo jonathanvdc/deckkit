@@ -10,7 +10,10 @@ python -m pip install -e '.[pptx]'
 python -m examples.render
 ```
 
-Open `output/deckkit.pptx` in PowerPoint. The chart reveal advances once.
+Open `output/deckkit.pptx` in PowerPoint. Short examples put the notes below
+the code, while longer listings keep them alongside it.
+
+The chart reveal advances once.
 The code and terminal slide advances twice, typing a command and showing
 its output on each advance.
 

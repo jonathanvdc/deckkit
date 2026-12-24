@@ -365,16 +365,17 @@ class Composition(Slide):
 
 
 @dataclass(frozen=True)
-class Walkthrough(Slide):
-    """A short code excerpt paired with the choices behind the effect."""
+class _CodeSlide(Slide):
+    """Shared typography and panel treatment for the Python walkthroughs."""
 
     title: str
     subtitle: str
     source: str
     focus: tuple[str, ...]
-    notes: tuple[tuple[str, str], ...]
 
-    def body(self, context: Context) -> View:
+    def listing(
+        self, context: Context, width: int, size: int, leading: int, min_height: int
+    ) -> View:
         lines = [
             CodeLine(
                 CodeSpan(
@@ -391,32 +392,69 @@ class Walkthrough(Slide):
         code = Code(lines[0], *lines[1:]).with_token(
             CodeTextStyle,
             CodeTextStyle.set(
-                Typography(context.environment[CodeFont], pt(16), line_height=pt(21))
+                Typography(
+                    context.environment[CodeFont], pt(size), line_height=pt(leading)
+                )
             ),
         )
+        height = max(min_height, 44 + leading * len(lines))
+        return (
+            ZStack(
+                _box(width, height, _WHITE, border=_RULE),
+                _box(4, height, _RULE),
+                _at(code, 22, 21),
+                alignment=RelativePoint.top_left,
+            )
+            .frame(width=pt(width), height=pt(height))
+            .key("listing")
+        )
+
+
+@dataclass(frozen=True)
+class Walkthrough(_CodeSlide):
+    """Keep the implementation and its supporting notes visible together."""
+
+    notes: tuple[tuple[str, str], ...]
+
+    def annotations(self, context: Context, width: int) -> tuple[View, ...]:
         display = context.environment[_DISPLAY_FACE]
         body_font = context.environment[BaseFont]
-        notes = VStack(
-            *(
-                VStack(
-                    Text(heading).font(Typography(display, pt(20))),
-                    Text(description)
-                    .font(Typography(body_font, pt(18), line_height=pt(24)))
-                    .foreground_style(MutedColor),
-                    spacing=pt(6),
-                )
-                for heading, description in self.notes
-            ),
-            spacing=pt(26),
-        ).frame(width=pt(254), alignment=RelativePoint.top_left)
-        panel_height = max(220, 44 + 21 * len(lines))
+        return tuple(
+            VStack(
+                Text(heading).font(Typography(display, pt(20))),
+                Text(description)
+                .font(Typography(body_font, pt(18), line_height=pt(24)))
+                .foreground_style(MutedColor),
+                spacing=pt(6),
+            ).frame(width=pt(width), alignment=RelativePoint.top_left)
+            for heading, description in self.notes
+        )
+
+    def body(self, context: Context) -> View:
+        notes = VStack(*self.annotations(context, 254), spacing=pt(26))
         return _stage(
             _heading(self.title, self.subtitle),
-            _at(_box(568, panel_height, _WHITE, border=_RULE), 54, 153),
-            _at(_box(4, panel_height, _RULE), 54, 153),
-            _at(code, 76, 174),
+            _at(
+                self.listing(context, 568, size=16, leading=21, min_height=220), 54, 153
+            ),
             _at(_box(30, 2, Color("#00675B")), 652, 160),
             _at(notes, 652, 176),
+            _folio(),
+        )
+
+
+@dataclass(frozen=True)
+class Excerpt(Walkthrough):
+    """Give a few lines the full width and explain two details below."""
+
+    def body(self, context: Context) -> View:
+        notes = HStack(*self.annotations(context, 406), spacing=pt(40))
+        return _stage(
+            _heading(self.title, self.subtitle),
+            _at(
+                self.listing(context, 852, size=21, leading=29, min_height=200), 54, 149
+            ),
+            _at(notes, 54, 395),
             _folio(),
         )
 
@@ -670,46 +708,33 @@ _REPLAY_CODE = Walkthrough(
     ),
 )
 
-_DIFF_CODE = Walkthrough(
+_DIFF_CODE = Excerpt(
     "Build a diff from two strings",
-    "Set the layout to split and compose the listing with an ItemList",
-    r"""
-    before = "passes = load()\nsave(passes)"
-    after = "passes = load()\nif passes:\n    save(passes)"
-    diff = Diff.from_text(before, after,
-                          layout="split", width=pt(852))
-    diff = diff.style(show_hunk_headers=False)
-
-    changes = ItemList(
-        "The minus sign marks the original call.",
-        "Plus signs mark the two new lines.",
-        ordered=True,
+    "Reuse the initial and guarded versions of the listing",
+    """
+    diff = Diff.from_text(
+        before, after,
+        layout="split", width=pt(852),
     )
+    diff = diff.style(show_hunk_headers=False)
     """,
-    ("diff = Diff.from_text", 'layout="split"', "ordered=True"),
+    ('layout="split"', "diff = diff.style"),
     (
         (
-            "Align the two versions",
-            "Diff puts the original and updated lines in separate columns and colors the edits.",
+            "Compare the versions",
+            "A split layout lines up the original and updated code in two columns.",
         ),
         (
-            "Compose with other views",
-            "An ordered ItemList explains the diff markers below the listing.",
+            "Hide the line ranges",
+            "Keep the plus and minus signs to show which lines changed.",
         ),
     ),
 )
 
-_THEME_CODE = Walkthrough(
+_THEME_CODE = Excerpt(
     "Restyle one copy of a view",
-    "Scope the alternate theme to the comparison on the right",
+    "Place two copies of the same benchmark side by side",
     """
-    report = VStack(
-        Metric(Text("−26%"), Text("Compile time")),
-        timing_chart().frame(
-            width=pt(320), height=pt(120)
-        ),
-        spacing=pt(24),
-    )
     editorial = EditorialTheme().token_overrides()
     comparison = HStack(
         report,
@@ -720,12 +745,12 @@ _THEME_CODE = Walkthrough(
     ("editorial =", "report.with_tokens"),
     (
         (
-            "Start with Clarity",
-            "Use ClarityTheme() as the deck theme. The left copy inherits it.",
+            "Inherit the deck theme",
+            "The left copy uses the deck’s Clarity colors and typography.",
         ),
         (
-            "Override a subtree",
-            "The right copy uses Editorial’s tokens. Both copies use the same views and data.",
+            "Override one subtree",
+            "The right copy applies Editorial to both the metric and the chart.",
         ),
     ),
 )
@@ -769,28 +794,26 @@ _REFERENCES_CODE = Walkthrough(
     ),
 )
 
-_EXPORT_CODE = Walkthrough(
+_EXPORT_CODE = Excerpt(
     "Export the same build in four formats",
-    "Export the chart reveal as a still or replay the full sequence",
+    "Save the finished chart or replay the full sequence",
     """
     deck = Deck([Build()], theme=ClarityTheme())
     deck.write_pptx("benchmark.pptx")
-    deck.write_svg(
-        "benchmark.svg", slide=1, step=5,
-        embed_fonts=True,
-    )
+    deck.write_svg("benchmark.svg", slide=1, step=5,
+                   embed_fonts=True)
     deck.write_png("benchmark.png", slide=1, step=5)
     deck.write_gif("benchmark.gif", slide=1, click_hold=1)
     """,
-    ("deck.write_pptx", "deck.write_svg(", "deck.write_png", "deck.write_gif"),
+    ("deck.write_svg", "embed_fonts=", "deck.write_png"),
     (
         (
-            "Hand off an editable deck",
-            "PowerPoint keeps the slide artwork and the presenter click.",
+            "Capture the last step",
+            "Step 5 gives SVG and PNG the finished chart, including the takeaway.",
         ),
         (
-            "Choose what to preview",
-            "Step 5 gives SVG and PNG the finished chart. The GIF plays the staggered reveal with a pause at the click.",
+            "Keep the timing",
+            "PowerPoint waits for a click. The GIF pauses for a second before the reveal.",
         ),
     ),
 )
