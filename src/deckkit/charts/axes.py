@@ -27,6 +27,7 @@ def _format_tick(value: object) -> str:
 class Axis:
     title: str | None = None
     tick_count: int = 5
+    ticks: tuple[Hashable, ...] | None = None
     formatter: Callable[[object], str] = _format_tick
     grid: bool = True
     label_policy: Literal["automatic", "all"] = "automatic"
@@ -179,6 +180,16 @@ def lower_axes(
 
 
 def _ticks(scale: ResolvedPositionScale, axis: Axis) -> tuple[float | Hashable, ...]:
+    if axis.ticks is not None:
+        if isinstance(scale, BandScale):
+            return tuple(v for v in axis.ticks if v in scale.domain)
+        if any(not isinstance(v, (int, float)) or not isfinite(v) for v in axis.ticks):
+            raise ValueError("Quantitative axis ticks must be finite numbers")
+        return tuple(
+            v
+            for v in axis.ticks
+            if isinstance(v, (int, float)) and scale.domain[0] <= v <= scale.domain[1]
+        )
     if isinstance(scale, BandScale):
         return scale.domain
     if isinstance(scale, LogScale):
@@ -209,7 +220,12 @@ def _tick_items(
     channel: Literal["x", "y"],
 ) -> tuple[tuple[float | Hashable, str, Bounds], ...]:
     items = _measure_ticks(canvas, scale, axis)
-    if not isinstance(scale, BandScale) or axis.label_policy == "all" or not items:
+    if (
+        axis.ticks is not None
+        or not isinstance(scale, BandScale)
+        or axis.label_policy == "all"
+        or not items
+    ):
         return items
     extent = max(b.width if channel == "x" else b.height for _, _, b in items)
     if scale.step <= pt(0):

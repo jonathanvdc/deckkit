@@ -4,6 +4,7 @@ import pytest
 
 from deckkit.canvas import CanvasText
 from deckkit.charts import (
+    Axis,
     BandScaleSpec,
     BarMark,
     Chart,
@@ -16,6 +17,7 @@ from deckkit.charts import (
     LegendEntry,
     LinearScaleSpec,
     LineMark,
+    LogScaleSpec,
     MarkLayout,
     MarkMeasurement,
     OrdinalScaleSpec,
@@ -238,6 +240,19 @@ def test_custom_content_can_measure_and_request_labels(compiler):
 
     (label,) = of_type(draw(compiler, Custom()), DrawableText)
     assert label.text == "Test"
+
+
+@pytest.mark.parametrize(
+    "scale", [LogScaleSpec(domain=(0.5, 2)), LinearScaleSpec(domain=(0.5, 2))]
+)
+def test_axis_ticks_use_original_units_and_filter_to_domain(compiler, scale):
+    nodes = draw(
+        compiler,
+        RuleMark(y=1),
+        y_scale=scale,
+        y_axis=Axis(ticks=(0.1, 0.75, 1, 1.25, 3)),
+    )
+    assert [n.text for n in of_type(nodes, DrawableText)] == ["0.75", "1", "1.25"]
 
 
 def test_explicit_palette_alone_creates_no_legend(compiler):

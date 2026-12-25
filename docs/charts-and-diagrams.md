@@ -346,6 +346,10 @@ including bar baselines. The default base is 10. DeckKit rounds inferred
 limits out to powers of the base unless you pass `nice=False`. An explicit
 `domain=(lower, upper)` sets the limits directly.
 
+Set `Axis(ticks=(0.5, 1, 1.5, 2))` to choose exact tick positions in
+original units, independently of the log base. Explicit ticks also work on
+linear and band scales. DeckKit skips ticks outside the displayed domain.
+
 A rule takes exactly one position. Use `y=` for a horizontal line or
 `x=` for a vertical line. It inherits the axis kind, so `RuleMark(x=2024)`
 can mark the center of a year band. Rules contribute to inferred domains
