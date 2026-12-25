@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Union
 
 from .._path_labels import (
@@ -43,6 +43,7 @@ class AnchorGeometry:
     bounds: Bounds
     path: PathGeometry | None = None
     obstacle: bool = True
+    transform: Transform = field(default_factory=Transform)
 
 
 @dataclass(frozen=True)
@@ -168,6 +169,7 @@ def collect_bounds(
     result[child.view_identity] = AnchorGeometry(
         transform.bounds(plan.bounds),
         transform.path(plan.path) if plan.path is not None else None,
+        transform=transform,
         obstacle=annotation
         or not plan.placements
         or isinstance(child.view_identity.segments[-1], KeySegment),
@@ -298,15 +300,13 @@ class AnnotatedLayout:
                 continue
             assert isinstance(label.anchor, ResolvedPathAnchor)
             key = label.anchor.target
-            frame = bounds[key].bounds
+            # Map the oriented label into the original route's local frame.
+            local = item.transform.then(bounds[key].transform.inverse())
+            center = local.point(item.plan.bounds.center)
             pad = label.placement.padding
-            box = Bounds(
-                item.x - frame.x - pad,
-                item.y - frame.y - pad,
-                item.plan.width + pad * 2,
-                item.plan.height + pad * 2,
-            )
-            cutouts.setdefault(key, []).append(Cutout(box, item.rotation))
+            width, height = item.plan.width + pad * 2, item.plan.height + pad * 2
+            box = Bounds(center.x - width / 2, center.y - height / 2, width, height)
+            cutouts.setdefault(key, []).append(Cutout(box, local.angle))
         if cutouts:
             placements = [_apply_cutouts(p, cutouts) for p in placements]
         frames = [p.bounds for p in placements]

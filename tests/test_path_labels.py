@@ -399,3 +399,29 @@ def test_rotation_modifier_preserves_child_path_coordinates(compiler):
     assert label_bounds(compiled, "T").center == point(15, 70)
     with pytest.raises(ValueError, match="finite"):
         diagram.rotation(float("nan"))
+
+
+def test_inline_cutout_in_rotated_composite_label_uses_local_coordinates(compiler):
+    inner = Annotated(
+        HStack(
+            Rectangle().frame(width=pt(5), height=pt(5)).key("c"),
+            Rectangle().frame(width=pt(5), height=pt(5)).key("d"),
+            spacing=pt(40),
+        ),
+        Connector("c", "d", key="inner"),
+    )
+    view = Annotated(
+        boxes(),
+        loop(),
+        Label(PathAnchor("loop", segment=0), inner, rotation="tangent"),
+        Label(
+            PathAnchor("inner", at=0.25),
+            Rectangle().frame(width=pt(4), height=pt(8)),
+            placement=InlinePath(padding=pt(1)),
+        ),
+    )
+    scene = compiler.compile_view(view)
+    _, edge = (d for d in scene.drawable.walk() if isinstance(d, DrawableConnector))
+    first, last = edge.fragments()
+    assert first.end.x - edge.start.x == pt(5)
+    assert last.start.x - edge.start.x == pt(15)
