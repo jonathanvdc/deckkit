@@ -157,11 +157,12 @@ from deckkit.charts import (
     Axis,
     BarMark,
     Chart,
+    DataLabel,
     LogScaleSpec,
     RuleMark,
     value,
 )
-from deckkit.themes import PrimaryColor
+from deckkit.themes import AccentColor, PrimaryColor
 from deckkit.units import pt
 
 ratios = [("A", 0.5), ("B", 2), ("C", 4)]
@@ -171,6 +172,7 @@ speedups = Chart(
         x=value("Kernel", lambda r: r[0]),
         y=value("Speedup", lambda r: r[1]),
         baseline=1,
+        label=DataLabel(text=lambda r: f"{r[1]:g}×", color=AccentColor),
     ),
     RuleMark(y=1, stroke=Stroke(PrimaryColor, pt(2)), key="parity"),
     x_axis=Axis(grid=False),
@@ -192,6 +194,14 @@ can mark the center of a year band. Rules contribute to inferred domains
 by default. Use `include_in_domain=False` to draw a reference only when
 it falls within the existing domain. Marks draw in argument order.
 
+Bars and points accept `label=True`, a function returning text or
+`None`, or a `DataLabel`. The default text is the magnitude for bars and
+the y value for points. Use
+`DataLabel(position="inside")` to put a bar label inside its free end.
+The default position is `"outside"` for bars.
+Pass a color, a function of the row or `color="series"` to use the mark’s
+paint.
+
 ## Extend chart layout
 
 A custom `ChartContent` supplies `domain_contributions()` and
@@ -209,8 +219,10 @@ Canvas elements and `LabelRequest(text, mark)` values, where `text` is a
 
 ## Label selected points
 
-Use `PointMark` for a scatter chart. Map its `color` channel to a category
-to distinguish series and get a legend. When the series are easy to
+Use `PointMark` for a scatter chart. A missing x or y skips the point.
+Hidden rows (`visible` returns false) still contribute to the scales.
+Map its `color` channel to a category to distinguish series and get a
+legend. When the series are easy to
 separate, you can put their names next to the points and pass `legend=None`
 to `Chart`.
 
@@ -274,8 +286,7 @@ scatter = Chart(
 ```
 
 Labels use the point's fill color and `ChartDataLabelTextStyle`. DeckKit
-measures the text to reserve room at the plot edges. Choose a few points
-with clear space to their right so labels don't cover nearby observations.
+measures the text to reserve room at the plot edges.
 
 ## Show a trend over time
 

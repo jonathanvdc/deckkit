@@ -15,11 +15,13 @@ from deckkit.charts import (
     MarkLayout,
     MarkMeasurement,
     OrdinalScaleSpec,
+    PointMark,
     RuleMark,
     value,
 )
 from deckkit.drawables import (
     Bounds,
+    DrawableEllipse,
     DrawableLine,
     DrawableRectangle,
     DrawableText,
@@ -65,6 +67,25 @@ def test_annotation_can_opt_out_of_expanding_domain(compiler):
     nodes = draw(compiler, bars, RuleMark(y=5, include_in_domain=False))
     assert not of_type(nodes, DrawableLine)
     assert of_type(nodes, DrawableRectangle)[0].bounds.height == pt(196)
+
+
+def test_hidden_and_missing_points_preserve_positions(compiler):
+    def render(reveal):
+        mark = PointMark(
+            [(1, 1), (2, None), (3, 4)],
+            x=value("x", lambda r: r[0]),
+            y=value("y", lambda r: r[1]),
+            label=True,
+            visible=lambda r: reveal or r[0] == 1,
+            key=lambda r: r[0],
+        )
+        return draw(compiler, mark)
+
+    before, after = render(False), render(True)
+    assert [n.text for n in of_type(after, DrawableText)] == ["1", "4"]
+    for kind in (DrawableText, DrawableEllipse):
+        (n,) = of_type(before, kind)
+        assert n.bounds == of_type(after, kind)[0].bounds
 
 
 def test_custom_content_can_measure_and_request_labels(compiler):

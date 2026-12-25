@@ -4,10 +4,7 @@ from collections.abc import Callable, Hashable, Iterable
 from dataclasses import dataclass
 from typing import Generic, Literal, cast
 
-from ..canvas import (
-    CanvasText,
-    Rect,
-)
+from ..canvas import CanvasText, Rect
 from ..drawables import Bounds
 from ..geometry import Point
 from ..theme import AccentColor, ChartDataLabelTextStyle, PrimaryColor
@@ -18,8 +15,9 @@ from ._marks import (
     PositionValue,
     StyleValue,
     _contribution,
-    _datum_key,
     _label_bounds,
+    _series_key,
+    _with_color,
 )
 from .content import (
     ChartContent,
@@ -30,11 +28,14 @@ from .content import (
     Value,
 )
 from .context import ChartContext
-from .labels import LabelRequest
+from .labels import DataLabel, LabelRequest, LabelSpec, resolve_label
+from .scales import BandScale
 
 
 @dataclass(frozen=True)
 class BarMark(ChartContent, Generic[Datum]):
+    """Anchor data labels at the free ends of vertical or horizontal bars."""
+
     data: tuple[Datum, ...]
     x: Value[Datum, PositionValue]
     y: Value[Datum, PositionValue]
@@ -44,7 +45,7 @@ class BarMark(ChartContent, Generic[Datum]):
     fill: StyleValue[Datum]
     key: Callable[[Datum], str | int] | None
     series: str
-    label: Callable[[Datum], str] | None
+    label: DataLabel[Datum] | None
 
     def __init__(
         self,
@@ -58,8 +59,10 @@ class BarMark(ChartContent, Generic[Datum]):
         fill: StyleValue[Datum] = AccentColor,
         key: Callable[[Datum], str | int] | None = None,
         series: str | None = None,
-        label: Callable[[Datum], str] | None = None,
+        label: LabelSpec[Datum] | None = None,
     ) -> None:
+        if not callable(x) or not callable(y):
+            raise TypeError("BarMark x and y values must be callable")
         if orientation not in ("vertical", "horizontal"):
             raise ValueError("BarMark orientation must be vertical or horizontal")
         object.__setattr__(self, "data", tuple(data))
@@ -70,7 +73,7 @@ class BarMark(ChartContent, Generic[Datum]):
         object.__setattr__(self, "baseline", float(baseline))
         object.__setattr__(self, "fill", fill)
         object.__setattr__(self, "key", key)
-        object.__setattr__(self, "label", label)
+        object.__setattr__(self, "label", resolve_label(label, bar=True))
         object.__setattr__(
             self,
             "series",
@@ -78,8 +81,6 @@ class BarMark(ChartContent, Generic[Datum]):
         )
         if key is not None and not callable(key):
             raise TypeError("BarMark key must be callable")
-        if label is not None and not callable(label):
-            raise TypeError("BarMark label must be callable")
 
     def domain_contributions(self) -> tuple[DomainContribution, ...]:
         x_values = tuple(self.x(datum) for datum in self.data)
@@ -94,20 +95,44 @@ class BarMark(ChartContent, Generic[Datum]):
                 _quantitative_with_baseline("x", x_values, self.baseline),
                 _contribution("y", y_values, "categorical"),
             )
-        if self.color is None:
-            return position
-        return (
-            *position,
-            DomainContribution.categorical(
-                "color",
-                (self.color(datum) for datum in self.data),
-                label=self.color.label,
-            ),
-        )
+        return _with_color(position, self.data, self.color)
+
+    def _magnitude(self, datum: Datum) -> float:
+        amount = self.y if self.orientation == "vertical" else self.x
+        # The quantitative contribution has already checked each nonmissing value.
+        return cast(float, amount(datum))
+
+    def _label(self, datum: Datum, raw: float) -> tuple[DataLabel[Datum], str] | None:
+        spec = self.label
+        if spec is None:
+            return None
+        text = spec.text(datum) if spec.text else str(raw).removesuffix(".0")
+        return (spec, text) if text is not None else None
 
     def layout(self, context: ChartContext) -> MarkLayout:
         result = MarkLayout()
+        vertical = self.orientation == "vertical"
+        band: Literal["x", "y"] = "x" if vertical else "y"
+        scale = context.y_scale if vertical else context.x_scale
+        assert not isinstance(scale, BandScale)
+        category = self.x if vertical else self.y
+        baseline = scale(self.baseline)
+        width = context.bandwidth(band)
         for datum in self.data:
+            if not context.contains(band, category(datum)):
+                continue
+            raw = self._magnitude(datum)
+            start = context.position(band, category(datum))
+            center = start + width / 2
+            prefix = _series_key(self.series, None, False)
+            key = f"{prefix}/datum:{self.key(datum)}" if self.key else None
+            value = scale(raw)
+            low, extent = min(value, baseline), _distance(value, baseline)
+            bounds = (
+                Bounds(start, low, width, extent)
+                if vertical
+                else Bounds(low, start, extent, width)
+            )
             fill = (
                 context.color(self.color(datum))
                 if self.color is not None
@@ -115,69 +140,61 @@ class BarMark(ChartContent, Generic[Datum]):
                 if callable(self.fill)
                 else self.fill
             )
-            if self.orientation == "vertical":
-                x = context.position("x", self.x(datum))
-                width = context.bandwidth("x")
-                value = context.position("y", self.y(datum))
-                baseline = context.position("y", self.baseline)
-                bounds = Bounds(
-                    x, min(value, baseline), width, _distance(value, baseline)
-                )
-            else:
-                y = context.position("y", self.y(datum))
-                height = context.bandwidth("y")
-                value = context.position("x", self.x(datum))
-                baseline = context.position("x", self.baseline)
-                bounds = Bounds(
-                    min(value, baseline), y, _distance(value, baseline), height
-                )
-            result.add(
-                Rect(
-                    bounds,
-                    fill=fill,
-                    key=_datum_key(self.series, self.key(datum)) if self.key else None,
-                )
-            )
-            if self.label is not None:
-                if self.orientation == "vertical":
-                    position = Point(
-                        x + width / 2, min(value, baseline) - _BAR_LABEL_GAP
-                    )
-                    horizontal_alignment: Literal["left", "center", "right"] = "center"
-                    vertical_alignment: Literal["top", "center", "bottom"] = "bottom"
+            result.add(Rect(bounds, fill=fill, key=key))
+            selected = self._label(datum, raw)
+            if selected is not None:
+                spec, label = selected
+                inside = spec.position == "inside"
+                # Screen y increases downwards. Anchor the label at the free end,
+                # including when the bar extends below or left of its baseline.
+                before = raw >= self.baseline if vertical else raw < self.baseline
+                if inside:
+                    before = not before
+                edge = value - _BAR_LABEL_GAP if before else value + _BAR_LABEL_GAP
+                horizontal_alignment: Literal["center", "left", "right"] = "center"
+                vertical_alignment: Literal["center", "top", "bottom"] = "center"
+                if vertical:
+                    vertical_alignment = "bottom" if before else "top"
                 else:
-                    position = Point(
-                        max(value, baseline) + _BAR_LABEL_GAP, y + height / 2
-                    )
-                    horizontal_alignment = "left"
-                    vertical_alignment = "center"
+                    horizontal_alignment = "right" if before else "left"
+                text = CanvasText(
+                    label,
+                    Point(center, edge) if vertical else Point(edge, center),
+                    typography=ChartDataLabelTextStyle,
+                    color=spec.paint(datum, fill, PrimaryColor),
+                    horizontal_alignment=horizontal_alignment,
+                    vertical_alignment=vertical_alignment,
+                    key=f"label:{key}" if key else None,
+                )
                 result.labels.append(
-                    LabelRequest(
-                        CanvasText(
-                            self.label(datum),
-                            position,
-                            typography=ChartDataLabelTextStyle,
-                            color=PrimaryColor,
-                            horizontal_alignment=horizontal_alignment,
-                            vertical_alignment=vertical_alignment,
-                        ),
-                        bounds,
-                        "outside",
-                    )
+                    LabelRequest(text, bounds, "inside" if inside else "outside")
                 )
         return result
 
     def measure(self, context: ChartContext) -> MarkMeasurement:
+        vertical = self.orientation == "vertical"
+        positive = negative = pt(0)
+        category = self.x if vertical else self.y
         if self.label is None:
             return MarkMeasurement()
-        sizes = (
-            _label_bounds(context.canvas, self.label(datum)) for datum in self.data
+        for datum in self.data:
+            raw = self._magnitude(datum)
+            if not context.contains("x" if vertical else "y", category(datum)):
+                continue
+            selected = self._label(datum, raw)
+            if selected is None or selected[0].position == "inside":
+                continue
+            bounds = _label_bounds(context.canvas, selected[1])
+            space = (bounds.height if vertical else bounds.width) + _BAR_LABEL_GAP
+            if raw < self.baseline:
+                negative = max(negative, space)
+            else:
+                positive = max(positive, space)
+        return MarkMeasurement(
+            labels=ChartOverflow(top=positive, bottom=negative)
+            if vertical
+            else ChartOverflow(left=negative, right=positive)
         )
-        if self.orientation == "vertical":
-            height = max((b.height for b in sizes), default=pt(0))
-            return MarkMeasurement(labels=ChartOverflow(top=height + _BAR_LABEL_GAP))
-        width = max((b.width for b in sizes), default=pt(0))
-        return MarkMeasurement(labels=ChartOverflow(right=width + _BAR_LABEL_GAP))
 
 
 def _quantitative_with_baseline(

@@ -10,6 +10,7 @@ from deckkit.charts import (
     ChartContent,
     ChartInsets,
     CompositeChartContent,
+    DataLabel,
     DomainContribution,
     Legend,
     LegendEntry,
@@ -308,7 +309,7 @@ def test_point_labels_fit_at_the_plot_edges_and_follow_their_points(compiler):
 
 
 def test_point_mark_rejects_non_callable_label():
-    with pytest.raises(TypeError, match="PointMark label must be callable"):
+    with pytest.raises(TypeError, match="callable"):
         PointMark([1], x=value("X", float), y=value("Y", float), label="name")
 
 
@@ -573,6 +574,51 @@ def test_log_chart_rejects_a_zero_baseline_or_a_categorical_axis(compiler):
         )
 
 
+@pytest.mark.parametrize("horizontal", [False, True])
+def test_rule_and_diverging_log_bars_share_a_baseline(compiler, horizontal):
+    amount, category = value("Speedup", float), value("Kernel", str)
+    mark = BarMark(
+        [0.1, 10],
+        x=amount if horizontal else category,
+        y=category if horizontal else amount,
+        orientation="horizontal" if horizontal else "vertical",
+        baseline=1,
+        label=DataLabel(
+            text=str, color=lambda v: Color("#aa0000") if v < 1 else AccentColor
+        ),
+    )
+    scale = LogScaleSpec(domain=(0.1, 10))
+    options = {"x_scale": scale} if horizontal else {"y_scale": scale}
+    rule = RuleMark(
+        x=1 if horizontal else None,
+        y=None if horizontal else 1,
+        stroke=Stroke(AccentColor, pt(2), dash=(pt(3), pt(2))),
+        key="parity",
+    )
+    chart = Chart(mark, rule, x_axis=None, y_axis=None, **options)
+    nodes = list(
+        compiler.compile_view(
+            chart.frame(width=pt(480), height=pt(320))
+        ).drawable.walk()
+    )
+    (line,) = [n for n in nodes if isinstance(n, DrawableLine)]
+    assert line.identity.endswith("key:parity")
+    assert line.width == pt(2) and line.dash == (pt(3), pt(2))
+    below, above = [n.bounds for n in nodes if isinstance(n, DrawableRectangle)]
+    low, high = [n for n in nodes if isinstance(n, DrawableText)]
+    assert low.color == "#AA0000"
+    if horizontal:
+        assert line.bounds.height == pt(296)
+        assert line.start.x == above.x == below.x + below.width
+        assert low.bounds.x + low.bounds.width < below.x
+        assert high.bounds.x > above.x + above.width
+    else:
+        assert line.bounds.width == pt(456)
+        assert line.start.y == below.y == above.y + above.height
+        assert low.bounds.y > below.y + below.height
+        assert high.bounds.y + high.bounds.height < above.y
+
+
 def test_rule_can_align_to_a_band_and_extend_a_numeric_domain(compiler):
     chart = Chart(
         BarMark([2], x=value("Category", str), y=value("Value", float)),
@@ -600,6 +646,24 @@ def test_log_domain_rounding_preserves_extreme_and_close_values(values):
     assert 0 < lo <= min(values) <= max(values) <= hi
     assert (scale(lo), scale(hi)) == (pt(0), pt(100))
     assert all(lo <= tick <= hi for tick in scale.ticks())
+
+
+def test_inside_labels_use_the_value_end_of_each_bar(compiler):
+    bars = BarMark(
+        [-1, 1],
+        x=value("Name", str),
+        y=value("Amount", float),
+        label=DataLabel(text=str, position="inside"),
+    )
+    chart = Chart(bars, x_axis=None, y_axis=None)
+    nodes = list(
+        compiler.compile_view(
+            chart.frame(width=pt(224), height=pt(224))
+        ).drawable.walk()
+    )
+    low, high = [n.bounds for n in nodes if isinstance(n, DrawableText)]
+    assert low.y + low.height == pt(208)
+    assert high.y == pt(16)
 
 
 def test_rules_outside_explicit_domain_stay_out_of_label_space(compiler):

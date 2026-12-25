@@ -4,24 +4,20 @@ from collections.abc import Callable, Hashable, Iterable
 from dataclasses import dataclass
 from typing import Generic
 
-from ..canvas import (
-    CanvasElement,
-    CanvasText,
-    Ellipse,
-)
+from ..canvas import Ellipse
 from ..drawables import Bounds
-from ..geometry import Point
-from ..theme import AccentColor, ChartDataLabelTextStyle
+from ..theme import AccentColor
 from ..units import Length, pt, require_length
 from ._marks import (
-    _POINT_LABEL_GAP,
     Datum,
     PositionValue,
     RadiusValue,
     StyleValue,
     _contribution,
-    _datum_key,
-    _label_bounds,
+    _point_label,
+    _point_label_overflow,
+    _series_key,
+    _with_color,
 )
 from .content import (
     ChartContent,
@@ -33,7 +29,7 @@ from .content import (
     Value,
 )
 from .context import ChartContext
-from .labels import LabelRequest
+from .labels import DataLabel, LabelSpec, resolve_label
 
 
 @dataclass(frozen=True)
@@ -53,7 +49,8 @@ class PointMark(ChartContent, Generic[Datum]):
     series: str | None = None
     x_kind: DomainKind | None = None
     y_kind: DomainKind | None = None
-    label: Callable[[Datum], str | None] | None = None
+    label: DataLabel[Datum] | None = None
+    visible: Callable[[Datum], bool] | None = None
 
     def __init__(
         self,
@@ -68,48 +65,40 @@ class PointMark(ChartContent, Generic[Datum]):
         series: str | None = None,
         x_kind: DomainKind | None = None,
         y_kind: DomainKind | None = None,
-        label: Callable[[Datum], str | None] | None = None,
+        label: LabelSpec[Datum] | None = None,
+        visible: Callable[[Datum], bool] | None = None,
     ) -> None:
         object.__setattr__(self, "data", tuple(data))
+        if visible is not None and not callable(visible):
+            raise TypeError("PointMark visible must be callable")
+        object.__setattr__(self, "visible", visible)
         object.__setattr__(self, "x", x)
         object.__setattr__(self, "y", y)
         object.__setattr__(self, "color", color)
         object.__setattr__(self, "fill", fill)
         object.__setattr__(self, "radius", radius)
         object.__setattr__(self, "key", key)
-        object.__setattr__(self, "series", series or y.label)
         object.__setattr__(self, "x_kind", x_kind)
         object.__setattr__(self, "y_kind", y_kind)
-        object.__setattr__(self, "label", label)
+        object.__setattr__(self, "label", resolve_label(label))
         if not callable(x) or not callable(y):
             raise TypeError("PointMark x and y values must be callable")
+        object.__setattr__(self, "series", series or y.label)
         if key is not None and not callable(key):
             raise TypeError("PointMark key must be callable")
-        if label is not None and not callable(label):
-            raise TypeError("PointMark label must be callable")
         if not callable(radius):
             require_length(radius)
             if radius <= pt(0):
                 raise ValueError("PointMark radius must be positive")
 
     def domain_contributions(self) -> tuple[DomainContribution, ...]:
-        x_values = tuple(self.x(datum) for datum in self.data)
-        y_values = tuple(self.y(datum) for datum in self.data)
+        x_values = tuple(v for datum in self.data if (v := self.x(datum)) is not None)
+        y_values = tuple(v for datum in self.data if (v := self.y(datum)) is not None)
         position = (
             _contribution("x", x_values, self.x_kind),
             _contribution("y", y_values, self.y_kind),
         )
-        if self.color is None:
-            return position
-        return (
-            *position,
-            DomainContribution.categorical(
-                "color",
-                (self.color(datum) for datum in self.data),
-                label=self.color.label,
-                symbol="point",
-            ),
-        )
+        return _with_color(position, self.data, self.color, "point")
 
     def _radius(self, datum: Datum) -> Length:
         radius = self.radius(datum) if callable(self.radius) else self.radius
@@ -118,36 +107,40 @@ class PointMark(ChartContent, Generic[Datum]):
             raise ValueError("PointMark radius must be positive")
         return radius
 
-    def measure(self, context: ChartContext) -> MarkMeasurement:
-        radius = max(map(self._radius, self.data), default=pt(0))
-        geometry = ChartOverflow(radius, radius, radius, radius)
+    def _in_domain(self, context: ChartContext) -> Iterable[Datum]:
+        for row in self.data:
+            x, y = self.x(row), self.y(row)
+            if (
+                x is not None
+                and y is not None
+                and context.contains("x", x)
+                and context.contains("y", y)
+            ):
+                yield row
+
+    def _text(self, row: Datum) -> str | None:
         if self.label is None:
-            return MarkMeasurement(geometry)
-        canvas = context.canvas
-        left = right = vertical = pt(0)
-        for datum in self.data:
-            radius = self._radius(datum)
-            left = max(left, radius)
-            right = max(right, radius)
-            vertical = max(vertical, radius)
-            label = self.label(datum)
-            if label is not None:
-                bounds = _label_bounds(canvas, label)
-                right = max(right, radius + _POINT_LABEL_GAP + bounds.width)
-                vertical = max(vertical, bounds.height / 2)
-        return MarkMeasurement(geometry, ChartOverflow(vertical, right, vertical, left))
+            return None
+        return self.label.text(row) if self.label.text else str(self.y(row))
+
+    def measure(self, context: ChartContext) -> MarkMeasurement:
+        items = [
+            (self._radius(row), self._text(row)) for row in self._in_domain(context)
+        ]
+        radius = max((r for r, _ in items), default=pt(0))
+        return MarkMeasurement(
+            ChartOverflow(radius, radius, radius, radius),
+            _point_label_overflow(context, items),
+        )
 
     def layout(self, context: ChartContext) -> MarkLayout:
-        result: list[CanvasElement] = []
-        labels: list[LabelRequest] = []
-        for datum in self.data:
-            if not context.contains("x", self.x(datum)) or not context.contains(
-                "y", self.y(datum)
-            ):
-                continue
+        result = MarkLayout()
+        for datum in self._in_domain(context):
+            visible = self.visible is None or self.visible(datum)
             radius = self._radius(datum)
+            category = self.color(datum) if self.color else None
             fill = (
-                context.color(self.color(datum))
+                context.color(category)
                 if self.color is not None
                 else self.fill(datum)
                 if callable(self.fill)
@@ -155,28 +148,19 @@ class PointMark(ChartContent, Generic[Datum]):
             )
             center_x = context.center("x", self.x(datum))
             center_y = context.center("y", self.y(datum))
-            key = (
-                _datum_key(self.series or self.y.label, self.key(datum))
-                if self.key
-                else None
+            prefix = _series_key(
+                self.series or self.y.label, category, self.color is not None
             )
+            key = f"{prefix}/datum:{self.key(datum)}" if self.key else None
             bounds = Bounds(
                 center_x - radius, center_y - radius, radius * 2, radius * 2
             )
-            result.append(Ellipse(bounds, fill=fill, key=key))
-            label = self.label(datum) if self.label is not None else None
-            if label is not None:
-                labels.append(
-                    LabelRequest(
-                        CanvasText(
-                            label,
-                            Point(center_x + radius + _POINT_LABEL_GAP, center_y),
-                            typography=ChartDataLabelTextStyle,
-                            color=fill,
-                            vertical_alignment="center",
-                            key=f"label:{key}" if key else None,
-                        ),
-                        bounds,
+            result.add(Ellipse(bounds, fill=fill, key=key), visible=visible)
+            text = self._text(datum)
+            if self.label is not None and text is not None:
+                result.labels.append(
+                    _point_label(
+                        bounds, text, self.label.paint(datum, fill, fill), key, visible
                     )
                 )
-        return MarkLayout(result, labels)
+        return result

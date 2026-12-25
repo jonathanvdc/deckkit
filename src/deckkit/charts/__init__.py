@@ -16,7 +16,7 @@ from .content import (
 )
 from .context import ChartContext, ResolvedPositionScale
 from .interval import IntervalMark
-from .labels import LabelRequest
+from .labels import DataLabel, LabelRequest
 from .legends import Legend, LegendEntry
 from .line import LineMark
 from .point import PointMark
@@ -47,6 +47,7 @@ __all__ = [
     "ChartOverflow",
     "ColorScaleSpec",
     "CompositeChartContent",
+    "DataLabel",
     "DomainContribution",
     "IntervalMark",
     "LabelRequest",

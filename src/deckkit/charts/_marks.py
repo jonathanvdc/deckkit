@@ -1,23 +1,22 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Iterable
 from typing import Literal, TypeVar, Union, cast
 
-from ..canvas import (
-    CanvasContext,
-    CanvasText,
-    Stroke,
-)
+from ..canvas import CanvasContext, CanvasText, Stroke
 from ..drawables import Bounds
 from ..geometry import Point
 from ..theme import AccentColor, ChartDataLabelTextStyle, ColorStyle
 from ..units import Length, pt
-from .content import DomainContribution, DomainKind
+from .content import ChartOverflow, DomainContribution, DomainKind, Value
+from .context import ChartContext
+from .labels import LabelRequest
 
 Datum = TypeVar("Datum")
 PositionValue = Union[float, Hashable]
 StyleValue = Union[ColorStyle, Callable[[Datum], ColorStyle]]
 RadiusValue = Union[Length, Callable[[Datum], Length]]
+StrokeValue = Union[Stroke, Callable[[Datum], Stroke]]
 _DEFAULT_LINE_STROKE = Stroke(AccentColor, pt(1.5), line_cap="round", line_join="round")
 _BAR_LABEL_GAP = pt(4)
 _POINT_LABEL_GAP = pt(10)
@@ -29,11 +28,67 @@ def _label_bounds(canvas: CanvasContext, text: str) -> Bounds:
     ).measured_anchor_bounds(canvas)
 
 
+def _point_label_overflow(
+    context: ChartContext, labels: Iterable[tuple[Length, str | None]]
+) -> ChartOverflow:
+    left = right = vertical = pt(0)
+    for radius, label in labels:
+        left = max(left, radius)
+        right = max(right, radius)
+        vertical = max(vertical, radius)
+        if label is not None:
+            bounds = _label_bounds(context.canvas, label)
+            if (
+                bounds.width > context.plot_bounds.width
+                or bounds.height > context.plot_bounds.height
+            ):
+                continue
+            right = max(right, radius + _POINT_LABEL_GAP + bounds.width)
+            vertical = max(vertical, bounds.height / 2)
+    return ChartOverflow(vertical, right, vertical, left)
+
+
+def _point_label(
+    bounds: Bounds,
+    label: str,
+    color: ColorStyle,
+    key: str | None,
+    visible: bool = True,
+) -> LabelRequest:
+    text = CanvasText(
+        label,
+        Point(bounds.x + bounds.width + _POINT_LABEL_GAP, bounds.y + bounds.height / 2),
+        typography=ChartDataLabelTextStyle,
+        color=color,
+        vertical_alignment="center",
+        key=f"label:{key}" if key else None,
+    )
+    return LabelRequest(text, bounds, "point", visible)
+
+
+def _with_color(
+    position: tuple[DomainContribution, ...],
+    data: Iterable[Datum],
+    color: Value[Datum, Hashable] | None,
+    symbol: Literal["square", "line", "point"] = "square",
+) -> tuple[DomainContribution, ...]:
+    if color is None:
+        return position
+    return (
+        *position,
+        DomainContribution.categorical(
+            "color", (color(datum) for datum in data), label=color.label, symbol=symbol
+        ),
+    )
+
+
 def _contribution(
     channel: Literal["x", "y"],
     values: tuple[PositionValue, ...],
     kind: DomainKind | None,
 ) -> DomainContribution:
+    if not values and kind is None:
+        return DomainContribution(channel, None, ())
     resolved_kind = kind or (
         "quantitative"
         if all(isinstance(item, (int, float)) for item in values)
@@ -48,5 +103,6 @@ def _contribution(
     return DomainContribution.categorical(channel, values)
 
 
-def _datum_key(series: str, key: str | int) -> str:
-    return f"series:{series}/datum:{key}"
+def _series_key(series: str, category: Hashable | None, grouped: bool) -> str:
+    prefix = f"series:{series}"
+    return f"{prefix}/group:{category!r}" if grouped else prefix
