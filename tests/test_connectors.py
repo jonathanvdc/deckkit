@@ -14,7 +14,7 @@ from deckkit.annotations import (
 )
 from deckkit.backends import pptx, svg
 from deckkit.canvas import Stroke
-from deckkit.drawables import DrawableConnector
+from deckkit.drawables import DrawableConnector, DrawableRectangle
 from deckkit.geometry import Point, RelativePoint
 from deckkit.units import pt
 from deckkit.views import HStack, Rectangle, Slide, State, Text, VStack
@@ -372,3 +372,22 @@ def test_invalid_annotation_layer():
         Connector("a", "b", layer="middle")
     with pytest.raises(ValueError, match="layer"):
         Label(Anchor("a"), "Tag", layer="middle")
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_same_side_ports_with_different_heights_avoid_both_nodes(compiler, reverse):
+    ports = (Anchor("a", RelativePoint.right), Anchor("b", RelativePoint(1, 0.75)))
+    link = Connector(*(ports[::-1] if reverse else ports), route="orthogonal")
+    compiled = compiler.compile_view(Annotated(boxes(), link))
+    path = connector(compiled).points
+    assert len(path) == 6
+    for node in compiled.drawable.walk():
+        if isinstance(node, DrawableRectangle):
+            b = node.bounds
+            for a, z in zip(path, path[1:]):
+                assert (
+                    max(a.x, z.x) <= b.x
+                    or min(a.x, z.x) >= b.x + b.width
+                    or max(a.y, z.y) <= b.y
+                    or min(a.y, z.y) >= b.y + b.height
+                )

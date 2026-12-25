@@ -135,7 +135,44 @@ def _orthogonal(
     b = _port(end, first if reverse else last)
     if a.point == b.point:
         return a, b, ()
-    return a, b, _bends(a, b, clearance)
+    candidates = _candidates(a, b, clearance)
+    valid = [route for route in candidates if _clear(a, b, route)]
+    # Overlapping boxes may make an exterior route impossible.
+    return (
+        a,
+        b,
+        min(valid, key=lambda route: _cost((a.point, *route, b.point)))
+        if valid
+        else candidates[0],
+    )
+
+
+def _cost(points: tuple[Point, ...]) -> tuple[float, int]:
+    return sum(
+        abs((q.x - p.x).points) + abs((q.y - p.y).points)
+        for p, q in zip(points, points[1:])
+    ), len(points)
+
+
+def _clear(a: Endpoint, b: Endpoint, bends: tuple[Point, ...]) -> bool:
+    points = (a.point, *bends, b.point)
+    for i, (p, q) in enumerate(zip(points, points[1:])):
+        for port in (a, b):
+            box = port.bounds
+            # Explicit interior anchors must traverse their own box once.
+            if (port is a and i == 0 or port is b and i == len(bends)) and (
+                box.x < port.point.x < box.x + box.width
+                and box.y < port.point.y < box.y + box.height
+            ):
+                continue
+            if (
+                max(p.x, q.x) > box.x
+                and min(p.x, q.x) < box.x + box.width
+                and max(p.y, q.y) > box.y
+                and min(p.y, q.y) < box.y + box.height
+            ):
+                return False
+    return True
 
 
 def _transpose(port: Endpoint) -> Endpoint:
@@ -157,43 +194,54 @@ def _outside(
     return origin + step * direction
 
 
-def _bends(a: Endpoint, b: Endpoint, clearance: Length) -> tuple[Point, ...]:
+def _candidates(a: Endpoint, b: Endpoint, clearance: Length) -> list[tuple[Point, ...]]:
     assert a.position is not None and b.position is not None
     # Handle vertical departures with the same rules as horizontal ones.
     if a.position.x == 0.5:
-        bends = _bends(_transpose(a), _transpose(b), clearance)
-        return tuple(Point(p.y, p.x) for p in bends)
+        routes = _candidates(_transpose(a), _transpose(b), clearance)
+        return [tuple(Point(p.y, p.x) for p in bends) for bends in routes]
     start, end = a.point, b.point
     sx = a.position.x * 2 - 1
     ex = b.position.x * 2 - 1
     ey = b.position.y * 2 - 1
 
+    candidates: list[tuple[Point, ...]] = []
+    x1 = _outside(start.x, sx, b.bounds.x, b.bounds.x + b.bounds.width, clearance)
+    low = min(a.bounds.y, b.bounds.y) - clearance
+    high = max(a.bounds.y + a.bounds.height, b.bounds.y + b.bounds.height) + clearance
     if ey:
-        # Perpendicular ports share a single corner when it is in front of both.
         if (end.x - start.x) * sx > pt(0) and (start.y - end.y) * ey > pt(0):
-            return (Point(end.x, start.y),)
-        x = _outside(start.x, sx, b.bounds.x, b.bounds.x + b.bounds.width, clearance)
-        y = _outside(end.y, ey, a.bounds.y, a.bounds.y + a.bounds.height, clearance)
-        return Point(x, start.y), Point(x, y), Point(end.x, y)
-
-    if sx == ex and start.y != end.y:
-        # Parallel ports on the same side make a feedback loop.
-        x = (max(start.x, end.x) if sx > 0 else min(start.x, end.x)) + clearance * sx
-    elif sx != ex and (end.x - start.x) * sx > pt(0):
-        if start.y == end.y:
-            return ()
-        x = (start.x + end.x) / 2
+            candidates.append((Point(end.x, start.y),))
+        y2 = _outside(end.y, ey, a.bounds.y, a.bounds.y + a.bounds.height, clearance)
+        candidates.append((Point(x1, start.y), Point(x1, y2), Point(end.x, y2)))
+        for x in (
+            min(a.bounds.x, b.bounds.x) - clearance,
+            max(a.bounds.x + a.bounds.width, b.bounds.x + b.bounds.width) + clearance,
+        ):
+            for y in (low, high):
+                candidates.append(
+                    (
+                        Point(x1, start.y),
+                        Point(x1, y),
+                        Point(x, y),
+                        Point(x, y2),
+                        Point(end.x, y2),
+                    )
+                )
     else:
-        # Pass around the nearer outside edge of both boxes.
-        low = min(a.bounds.y, b.bounds.y) - clearance
-        high = (
-            max(a.bounds.y + a.bounds.height, b.bounds.y + b.bounds.height) + clearance
-        )
-        y = min(
-            (low, high),
-            key=lambda v: abs((v - start.y).points) + abs((v - end.y).points),
-        )
-        x1 = _outside(start.x, sx, b.bounds.x, b.bounds.x + b.bounds.width, clearance)
+        if sx == ex and start.y != end.y:
+            x = (
+                max(start.x, end.x) if sx > 0 else min(start.x, end.x)
+            ) + clearance * sx
+            candidates.append((Point(x, start.y), Point(x, end.y)))
+        elif sx != ex and (end.x - start.x) * sx > pt(0):
+            if start.y == end.y:
+                return [()]
+            x = (start.x + end.x) / 2
+            candidates.append((Point(x, start.y), Point(x, end.y)))
         x2 = _outside(end.x, ex, a.bounds.x, a.bounds.x + a.bounds.width, clearance)
-        return Point(x1, start.y), Point(x1, y), Point(x2, y), Point(x2, end.y)
-    return Point(x, start.y), Point(x, end.y)
+        for y in (low, high):
+            candidates.append(
+                (Point(x1, start.y), Point(x1, y), Point(x2, y), Point(x2, end.y))
+            )
+    return candidates
