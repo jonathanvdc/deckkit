@@ -53,7 +53,19 @@ class AutoPathLabel:
         _validate_side(self.preferred_side, self.gap)
 
 
-PathPlacement = Union[BesidePath, AutoPathLabel]
+@dataclass(frozen=True)
+class InlinePath:
+    """Interrupt the connector around the measured content, without a fill."""
+
+    padding: Length = pt(4)
+
+    def __post_init__(self) -> None:
+        require_length(self.padding)
+        if self.padding < pt(0):
+            raise ValueError("InlinePath padding must be nonnegative")
+
+
+PathPlacement = Union[BesidePath, AutoPathLabel, InlinePath]
 
 
 def automatic(policy: PathPlacement | None) -> bool:
@@ -114,6 +126,8 @@ def label_center(
     obstacles: Iterable[Bounds],
     routes: Iterable[PathGeometry],
 ) -> Point:
+    if isinstance(policy, InlinePath):
+        return requested.point
     if isinstance(policy, BesidePath) and policy.side != "auto":
         return beside_center(requested, width, height, policy)
     samples = [requested]
@@ -166,3 +180,35 @@ def label_center(
                 )
 
     return min(candidates(), key=lambda pair: pair[0])[1]
+
+
+def visible_pieces(
+    path: PathGeometry, cutouts: tuple[Bounds, ...]
+) -> tuple[tuple[Point, ...], ...]:
+    """Subtract the union of label rectangles and join uninterrupted bends."""
+    runs: list[list[Point]] = []
+    for a, b in zip(path.points, path.points[1:]):
+        holes = sorted(
+            interval
+            for box in cutouts
+            if (interval := clip_interval(a, b, box)) is not None
+        )
+        cursor = 0.0
+        for start, end in [*holes, (1.0, 1.0)]:
+            if start > cursor:
+                first = _interpolate(a, b, cursor)
+                last = _interpolate(a, b, start)
+                if runs and runs[-1][-1] == first:
+                    runs[-1].append(last)
+                else:
+                    runs.append([first, last])
+            cursor = max(cursor, end)
+    return tuple(tuple(run) for run in runs)
+
+
+def _interpolate(a: Point, b: Point, t: float) -> Point:
+    if t == 0:
+        return a
+    if t == 1:
+        return b
+    return Point(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)

@@ -276,8 +276,64 @@ def _render(
             )
         return clips[bounds]
 
-    def visit(node: Drawable, parent: Element, text_fill: str | None = None) -> None:
+    def draw_connector(node: DrawableConnector, group: Element) -> None:
         nonlocal marker_count
+        opacity = node.metadata.opacity
+        attributes = {
+            "stroke-opacity": str(
+                node.opacity if opacity == 1 else node.opacity * opacity
+            ),
+        }
+        attributes.update(
+            _stroke_attributes(
+                node.color, node.width, node.dash, node.line_cap, node.line_join
+            )
+        )
+        for cap, attribute, orient in (
+            (node.start_cap, "marker-start", "auto-start-reverse"),
+            (node.end_cap, "marker-end", "auto"),
+        ):
+            if cap == "arrow":
+                marker_count += 1
+                marker_id = f"deckkit-arrow-{marker_count}"
+                marker = SubElement(
+                    group,
+                    "marker",
+                    id=marker_id,
+                    markerWidth="6",
+                    markerHeight="6",
+                    refX="6",
+                    refY="3",
+                    orient=orient,
+                    markerUnits="strokeWidth",
+                )
+                SubElement(
+                    marker,
+                    "path",
+                    d="M 0 0 L 6 3 L 0 6 z",
+                    fill=node.color,
+                    attrib={
+                        "fill-opacity": str(
+                            node.opacity if opacity == 1 else node.opacity * opacity
+                        )
+                    },
+                )
+                attributes[attribute] = f"url(#{marker_id})"
+        if len(node.points) == 2:
+            SubElement(
+                group,
+                "line",
+                attributes,
+                x1=str(node.start.x.points),
+                y1=str(node.start.y.points),
+                x2=str(node.end.x.points),
+                y2=str(node.end.y.points),
+            )
+        else:
+            points = " ".join(f"{p.x.points},{p.y.points}" for p in node.points)
+            SubElement(group, "polyline", attributes, points=points, fill="none")
+
+    def visit(node: Drawable, parent: Element, text_fill: str | None = None) -> None:
         placement = placements.get(node.identity) if placements else None
         if placement is not None:
             wrapper = SubElement(parent, "g")
@@ -471,59 +527,8 @@ def _render(
                 else "xMidYMid slice",
             )
         elif isinstance(node, DrawableConnector):
-            attributes = {
-                "stroke-opacity": str(
-                    node.opacity if opacity == 1 else node.opacity * opacity
-                ),
-            }
-            attributes.update(
-                _stroke_attributes(
-                    node.color, node.width, node.dash, node.line_cap, node.line_join
-                )
-            )
-            for cap, attribute, orient in (
-                (node.start_cap, "marker-start", "auto-start-reverse"),
-                (node.end_cap, "marker-end", "auto"),
-            ):
-                if cap == "arrow":
-                    marker_count += 1
-                    marker_id = f"deckkit-arrow-{marker_count}"
-                    marker = SubElement(
-                        group,
-                        "marker",
-                        id=marker_id,
-                        markerWidth="6",
-                        markerHeight="6",
-                        refX="6",
-                        refY="3",
-                        orient=orient,
-                        markerUnits="strokeWidth",
-                    )
-                    SubElement(
-                        marker,
-                        "path",
-                        d="M 0 0 L 6 3 L 0 6 z",
-                        fill=node.color,
-                        attrib={
-                            "fill-opacity": str(
-                                node.opacity if opacity == 1 else node.opacity * opacity
-                            )
-                        },
-                    )
-                    attributes[attribute] = f"url(#{marker_id})"
-            if len(node.points) == 2:
-                SubElement(
-                    group,
-                    "line",
-                    attributes,
-                    x1=str(node.start.x.points),
-                    y1=str(node.start.y.points),
-                    x2=str(node.end.x.points),
-                    y2=str(node.end.y.points),
-                )
-            else:
-                points = " ".join(f"{p.x.points},{p.y.points}" for p in node.points)
-                SubElement(group, "polyline", attributes, points=points, fill="none")
+            for fragment in node.fragments():
+                draw_connector(fragment, group)
         elif isinstance(node, DrawableRichText):
             if node.rotation:
                 bounds = node.content_bounds

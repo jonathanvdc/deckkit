@@ -1,15 +1,20 @@
+from xml.etree import ElementTree as ET
+
 import pytest
 
+from deckkit import CompiledDeck
 from deckkit.annotations import (
     Anchor,
     Annotated,
     AutoPathLabel,
     BesidePath,
     Connector,
+    InlinePath,
     Label,
     PathAnchor,
     Polyline,
 )
+from deckkit.backends import pptx, svg
 from deckkit.drawables import DrawableConnector, DrawableText
 from deckkit.geometry import Point, RelativePoint
 from deckkit.units import pt
@@ -209,3 +214,76 @@ def test_auto_label_moves_along_path_to_avoid_another_connector(compiler):
     label = label_bounds(compiled, "CI")
     assert label.x + label.width <= pt(100) or label.x >= pt(100)
     assert label.y == pt(54)
+
+
+def test_inline_labels_leave_real_gaps_and_only_outer_arrowheads(compiler, tmp_path):
+    from pptx import Presentation
+
+    edge = Connector("a", "b", key="edge", start_cap="arrow")
+
+    def tag(at):
+        return Label(
+            PathAnchor("edge", at=at),
+            Rectangle().frame(width=pt(20), height=pt(12)),
+            placement=InlinePath(padding=pt(5)),
+        )
+
+    compiled = compiler.compile_view(Annotated(boxes(), edge, tag(0.25), tag(0.75)))
+    markup = ET.fromstring(svg.render(compiled.drawable))
+    lines = markup.findall(".//{*}line")
+    assert [(float(line.attrib["x1"]), float(line.attrib["x2"])) for line in lines] == [
+        (40, 55),
+        (85, 115),
+        (145, 160),
+    ]
+    assert [bool(line.get("marker-start")) for line in lines] == [True, False, False]
+    assert [bool(line.get("marker-end")) for line in lines] == [False, False, True]
+    output = tmp_path / "inline.pptx"
+    pptx.render(CompiledDeck.from_views(compiled), output)
+    group = Presentation(output).slides[0].shapes[2]
+    assert len(group.shapes) == 3
+    assert (
+        len(group.element.xpath(".//a:headEnd"))
+        == len(group.element.xpath(".//a:tailEnd"))
+        == 1
+    )
+
+
+def test_overlapping_inline_labels_at_a_bend_keep_the_original_anchor_geometry(
+    compiler,
+):
+    def label(at):
+        return Label(
+            PathAnchor("loop", at=pt(at)),
+            Rectangle().frame(width=pt(12), height=pt(12)),
+            placement=InlinePath(),
+        )
+
+    compiled = compiler.compile_view(
+        Annotated(
+            Annotated(boxes(), loop()),
+            label(60),
+            label(65),
+            Label(PathAnchor("loop"), "Tag"),
+        )
+    )
+    edge = next(d for d in compiled.drawable.walk() if isinstance(d, DrawableConnector))
+    first, last = edge.fragments()
+    assert first.end == point(20, 80)
+    assert last.points == (point(35, 90), point(180, 90), point(180, 30))
+    bounds = label_bounds(compiled)
+    assert bounds.x + bounds.width / 2 == pt(100)
+
+
+def test_hidden_inline_label_does_not_cut_the_route(compiler):
+    compiled = compiler.compile_view(
+        Annotated(
+            boxes(),
+            loop(),
+            Label(PathAnchor("loop"), Rectangle().hidden(), placement=InlinePath()),
+        )
+    )
+    edge = next(d for d in compiled.drawable.walk() if isinstance(d, DrawableConnector))
+    assert edge.pieces is None
+    with pytest.raises(ValueError, match="padding"):
+        InlinePath(padding=pt(-1))

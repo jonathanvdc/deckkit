@@ -413,6 +413,13 @@ def _text_rows(
 def add_shapes(
     shapes: Any, node: Drawable, slide_number: int, *, name: str | None = None
 ) -> tuple[Any, ...]:
+    if isinstance(node, DrawableConnector) and node.pieces is not None:
+        group = shapes.add_group_shape()
+        group.name = name or node.identity
+        for i, piece in enumerate(node.fragments()):
+            _add_node(group.shapes, piece, slide_number, name=f"{group.name}/part:{i}")
+        group.shapes._recalculate_extents()
+        return (group,)
     if isinstance(node, NativeTable):
         return (add_native_table(shapes, node, name),)
     shadow = node.metadata.shadow

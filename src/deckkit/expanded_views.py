@@ -7,6 +7,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
+from ._path_labels import visible_pieces
 from .animation import Animation, BuildChange, LocalAnimation, Transition
 from .canvas import CanvasContext, CanvasElement, CanvasRenderer, CanvasScene, Stroke
 from .canvas.clipping import clip_drawable
@@ -559,6 +560,10 @@ class ExpandedConnector(ExpandedPrimitive):
         if plan.path is None:
             raise TypeError("Connector must be placed by an Annotated layout")
         collapsed = bounds.width == bounds.height == pt(0)
+        cutouts = plan.properties.get("path_cutouts")
+        pieces = visible_pieces(plan.path, cutouts) if cutouts else None
+        if pieces == ():
+            return DrawableGroup(self.identity, bounds, metadata)
         return DrawableConnector(
             self.identity,
             bounds,
@@ -572,4 +577,5 @@ class ExpandedConnector(ExpandedPrimitive):
             self.opacity,
             self.line_cap,
             self.line_join,
+            pieces,
         )

@@ -133,6 +133,7 @@ class LayoutChild(Protocol):
 
     identity: str
     view_identity: ViewIdentity
+    hidden: bool
     flex: float
     flex_minimum: tuple[Length, Length] | None
 
@@ -262,6 +263,7 @@ class _Child:
         self.context = context
         self.identity = node.identity
         self.view_identity = node.view_identity
+        self.hidden = node.metadata.hidden
         self.flex = node.metadata.flex
         self.flex_minimum = node.metadata.flex_minimum
         self.stretches_cross_axis = node.metadata.stretches_cross_axis

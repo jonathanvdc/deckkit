@@ -213,3 +213,14 @@ take priority, then automatic labels take turns in declaration order.
 This is a best-effort search. It keeps every label even if no candidate
 is clear. Hidden annotations reserve space, so use visibility to keep
 placements stable between builds.
+
+## Interrupt a line under a label
+
+`Label(PathAnchor("run"), "CI", placement=InlinePath(padding=pt(5)))`
+removes the part of the line under the measured view plus five points
+on each side. This leaves the real background visible. Overlapping
+cutouts merge, including around bends. PowerPoint groups the remaining
+editable pieces. Only the original endpoints can carry arrows.
+
+Other anchors sample the original continuous route. Hiding the label
+with `.hidden()` restores the line. Multiple labels can share one route.

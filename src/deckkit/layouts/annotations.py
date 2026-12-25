@@ -5,7 +5,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Union
 
-from .._path_labels import PathPlacement, automatic, label_center
+from .._path_labels import InlinePath, PathPlacement, automatic, label_center
 from .._routing import Endpoint, Route, route_points
 from ..drawables import Bounds
 from ..geometry import PathGeometry, PathSample, Point, RelativePoint, SegmentSelector
@@ -197,6 +197,24 @@ def _endpoint(
     return Endpoint(point, target, anchor.position)
 
 
+def _apply_cutouts(
+    placement: Placement, cutouts: Mapping[ViewIdentity, list[Bounds]]
+) -> Placement:
+    """Copy only affected plans. Paths and their cutouts both use local coordinates."""
+    plan = placement.plan
+    holes = cutouts.get(placement.child.view_identity)
+    if holes:
+        previous = plan.properties.get("path_cutouts", ())
+        plan = replace(
+            plan, properties=dict(plan.properties, path_cutouts=(*previous, *holes))
+        )
+    if plan.placements:
+        children = tuple(_apply_cutouts(p, cutouts) for p in plan.placements)
+        if any(a is not b for a, b in zip(children, plan.placements)):
+            plan = replace(plan, placements=children)
+    return placement if plan is placement.plan else replace(placement, plan=plan)
+
+
 @dataclass(frozen=True)
 class AnnotatedLayout:
     annotations: tuple[ResolvedAnnotation, ...]
@@ -259,6 +277,30 @@ class AnnotatedLayout:
             layer = background if index in self.background_indices else foreground
             layer.append(annotation_placements[index])
         placements = [*background, Placement(content_child, main), *foreground]
+        # Clip paint only after all dependents have sampled the complete route.
+        cutouts: dict[ViewIdentity, list[Bounds]] = {}
+        for index, label in enumerate(self.annotations):
+            if not isinstance(label, ResolvedLabel) or not isinstance(
+                label.placement, InlinePath
+            ):
+                continue
+            item = annotation_placements[index]
+            if item.child.hidden:
+                continue
+            assert isinstance(label.anchor, ResolvedPathAnchor)
+            key = label.anchor.target
+            frame = bounds[key].bounds
+            pad = label.placement.padding
+            cutouts.setdefault(key, []).append(
+                Bounds(
+                    item.x - frame.x - pad,
+                    item.y - frame.y - pad,
+                    item.plan.width + pad * 2,
+                    item.plan.height + pad * 2,
+                )
+            )
+        if cutouts:
+            placements = [_apply_cutouts(p, cutouts) for p in placements]
         min_x = min((placement.x for placement in placements), default=pt(0))
         min_y = min((placement.y for placement in placements), default=pt(0))
         max_x = max(
