@@ -149,9 +149,12 @@ def _preserve_text_placement(states: list[CompiledView]) -> tuple[CompiledView, 
             children = tuple(place_rows(child) for child in node.children)
             if any(new is not old for new, old in zip(children, node.children)):
                 return replace(node, children=children)
-        elif isinstance(node, (DrawableText, DrawableRichText)):
-            if node.identity in row_identities and node.text_placement == "block":
-                return replace(node, text_placement="rows")
+        elif (
+            isinstance(node, (DrawableText, DrawableRichText))
+            and node.identity in row_identities
+            and node.text_placement == "block"
+        ):
+            return replace(node, text_placement="rows")
         return node
 
     return tuple(replace(view, drawable=place_rows(view.drawable)) for view in states)

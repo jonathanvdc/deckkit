@@ -18,7 +18,7 @@ class SlideLocation:
             yield
         except Exception as error:
             # Export can call a helper that already knows the specific build.
-            if not getattr(error, "_deckkit_slide_context", False):
+            if not vars(error).get("_deckkit_slide_context"):
                 message = f"Slide {self.number}"
                 if self.label:
                     message += f" ({self.label})"
@@ -27,7 +27,7 @@ class SlideLocation:
                 elif step is not None:
                     message += f", build step {step}"
 
-                setattr(error, "_deckkit_slide_context", True)
+                vars(error)["_deckkit_slide_context"] = True
                 if (
                     type(error).__str__ is BaseException.__str__
                     and len(error.args) == 1
