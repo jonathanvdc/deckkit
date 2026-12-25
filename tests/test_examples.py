@@ -158,7 +158,7 @@ def test_reflow_connector_follows_the_chart_rules():
     ]
     assert wrapped.height == short.height * 2
     assert right.y - left.y == wrapped.height - short.height
-    assert arrow.dash and arrow.end_cap == "arrow"
+    assert arrow.dash and arrow.end_marker == "arrow"
     assert (arrow.start.x, arrow.start.y) == (left.x + left.width, left.y)
     assert (arrow.end.x, arrow.end.y) == (right.x, right.y)
 

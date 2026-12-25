@@ -287,9 +287,9 @@ def _add_line(shapes: Any, node: DrawableLine | DrawableConnector) -> Any:
         )
     if isinstance(node, DrawableConnector):
         line = shape.line._get_or_add_ln()
-        if node.start_cap == "arrow":
+        if node.start_marker == "arrow":
             line.append(xml_element("a:headEnd", type="triangle"))
-        if node.end_cap == "arrow":
+        if node.end_marker == "arrow":
             line.append(xml_element("a:tailEnd", type="triangle"))
     return shape
 

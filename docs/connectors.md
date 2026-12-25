@@ -32,7 +32,9 @@ diagram = Annotated(
 )
 ```
 
-Use `stroke` to style the whole path. Set either `start_cap` or `end_cap`
+Pass a color or color token as `stroke` for the default 2 pt line, or supply
+a complete `Stroke` for a custom width, dash, opacity, line cap and join.
+Set either `start_marker` or `end_marker`
 to `"arrow"` or `"none"`. SVG uses one polyline for a bent connector and
 PowerPoint uses one editable open freeform. Regenerate the deck to update
 attachments after moving a node.
@@ -147,7 +149,10 @@ DeckKit view, including a padded badge, a code snippet or a stack.
 
 Path anchors use the same key scope and dependency resolution as other
 anchors. A label can precede its connector. Hidden connectors still supply
-a path, so hide the label content separately to reveal both together.
+a path. Use the same `visible` condition on the label to reveal both together.
+Labels accept their own `key` and can serve as endpoints for other connectors.
+Keys can be strings or integers, including zero. The integer `1` and the
+string `"1"` identify the same view.
 
 ### Choose a segment or a distance
 
@@ -187,8 +192,8 @@ diagram = Annotated(
 
 The sides `"above"`, `"below"`, `"left"` and `"right"` measure the gap
 from the selected point to the label boundary along a slide axis.
-For a diagonal, use `"positive_normal"` or `"negative_normal"` for
-perpendicular clearance from the line. The positive normal points down
+For a diagonal, use `"right_of_path"` or `"left_of_path"` for
+perpendicular clearance from the line. The right side of the path points down
 on a rightward edge and flips when the edge reverses. The gap includes
 the effect of the measured label size and is measured from the path
 centerline. A placement policy determines alignment.
@@ -225,7 +230,7 @@ cutouts merge, including around bends. PowerPoint groups the remaining
 editable pieces. Only the original endpoints can carry arrows.
 
 Other anchors sample the original continuous route. Hiding the label
-with `.hidden()` restores the line. Multiple labels can share one route.
+with `visible=False` restores the line. Multiple labels can share one route.
 
 ## Follow the line’s angle
 

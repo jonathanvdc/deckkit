@@ -14,8 +14,8 @@ DEFAULT_CONNECTOR_WIDTH = pt(2)
 class DrawableConnector(Drawable):
     geometry: ConnectorGeometry
     color: str
-    start_cap: Literal["none", "arrow"]
-    end_cap: Literal["none", "arrow"]
+    start_marker: Literal["none", "arrow"]
+    end_marker: Literal["none", "arrow"]
     width: Length = DEFAULT_CONNECTOR_WIDTH
     dash: tuple[Length, ...] = ()
     opacity: float = 1.0
@@ -38,10 +38,10 @@ class DrawableConnector(Drawable):
             replace(
                 self,
                 geometry=ConnectorGeometry.from_route(run),
-                start_cap=self.start_cap
+                start_marker=self.start_marker
                 if i == 0 and run.points[0] == route.points[0]
                 else "none",
-                end_cap=self.end_cap
+                end_marker=self.end_marker
                 if i == len(paths) - 1 and run.points[-1] == route.points[-1]
                 else "none",
             )

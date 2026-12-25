@@ -38,6 +38,7 @@ from .layouts.annotations import (
     ResolvedPathAnchor,
 )
 from .theme import Color, ColorStyle, PrimaryColor
+from .tokens import DesignToken
 from .units import Length, pt, require_length
 from .views.layout_view import LayoutView
 from .views.primitive_view import PrimitiveView
@@ -63,24 +64,30 @@ __all__ = [
 ]
 
 
+def _validate_key(key: str | int) -> None:
+    if not isinstance(key, (str, int)):
+        raise TypeError("Annotation key must be a string or integer")
+    if key == "":
+        raise ValueError("Annotation key must not be empty")
+
+
 @dataclass(frozen=True)
 class Anchor:
-    target: str
+    target: str | int
     position: RelativePoint = RelativePoint.center
     offset_x: Length = pt(0)
     offset_y: Length = pt(0)
     exported: str | None = None
 
     def __post_init__(self) -> None:
-        if not self.target:
-            raise ValueError("Anchor target must not be empty")
+        _validate_key(self.target)
         if self.exported is not None and not self.exported:
             raise ValueError("Exported anchor name must not be empty")
         require_length(self.offset_x)
         require_length(self.offset_y)
 
     def resolve(self, lookup: Callable[[str], ViewIdentity]) -> ResolvedAnchor:
-        owner = lookup(self.target)
+        owner = lookup(str(self.target))
         return ResolvedAnchor(
             ExportedAnchor(owner, self.exported)
             if self.exported is not None
@@ -93,7 +100,7 @@ class Anchor:
     @classmethod
     def descendant(
         cls,
-        owner: str,
+        owner: str | int,
         name: str,
         position: RelativePoint = RelativePoint.center,
         *,
@@ -114,8 +121,7 @@ class PathAnchor:
     exported: str | None = None
 
     def __post_init__(self) -> None:
-        if not isinstance(self.target, (str, int)) or self.target == "":
-            raise ValueError("PathAnchor requires a nonempty key")
+        _validate_key(self.target)
         if self.exported == "":
             raise ValueError("Exported anchor name must not be empty")
         _validate_position(self.at, self.segment)
@@ -171,13 +177,26 @@ class Polyline:
 AnnotationLayer = Literal["background", "foreground"]
 
 
-def _validate_layer(layer: AnnotationLayer) -> None:
+def _validate_annotation(
+    layer: AnnotationLayer, key: str | int | None, visible: bool
+) -> None:
+    if key is not None:
+        _validate_key(key)
+    if not isinstance(visible, bool):
+        raise TypeError("Annotation visible must be a boolean")
     if layer not in ("background", "foreground"):
         raise ValueError("Annotation layer must be 'background' or 'foreground'")
 
 
 class Annotation(ABC):
     layer: AnnotationLayer = "foreground"
+    key: str | int | None = None
+    visible: bool = True
+
+    def _apply_modifiers(self, view: View) -> View:
+        if self.key is not None:
+            view = view.key(self.key)
+        return view.hidden(when=not self.visible)
 
     @property
     @abstractmethod
@@ -191,8 +210,8 @@ class Annotation(ABC):
 
 @dataclass(frozen=True)
 class _Connector(PrimitiveView):
-    start_cap: Literal["none", "arrow"]
-    end_cap: Literal["none", "arrow"]
+    start_marker: Literal["none", "arrow"]
+    end_marker: Literal["none", "arrow"]
     stroke: Stroke
 
     def expand(self, context: Context, metadata: ExpandedMetadata) -> ExpandedConnector:
@@ -202,8 +221,8 @@ class _Connector(PrimitiveView):
             metadata,
             ConnectorLayout(),
             color.hex,
-            self.start_cap,
-            self.end_cap,
+            self.start_marker,
+            self.end_marker,
             self.stroke.width,
             self.stroke.dash,
             self.stroke.opacity,
@@ -216,12 +235,11 @@ class _Connector(PrimitiveView):
 class Connector(Annotation):
     """An anchor-to-anchor line. An explicit stroke overrides the default 2 pt style."""
 
-    start: Anchor | PathAnchor | str
-    end: Anchor | PathAnchor | str
-    start_cap: Literal["none", "arrow"] = "none"
-    end_cap: Literal["none", "arrow"] = "arrow"
-    style: ColorStyle = PrimaryColor
-    stroke: Stroke | None = None
+    start: Anchor | PathAnchor | str | int
+    end: Anchor | PathAnchor | str | int
+    start_marker: Literal["none", "arrow"] = "none"
+    end_marker: Literal["none", "arrow"] = "arrow"
+    stroke: Stroke | ColorStyle = PrimaryColor
     route: Route = "straight"
     gap: Length = pt(0)
     key: str | int | None = None
@@ -229,20 +247,15 @@ class Connector(Annotation):
     layer: AnnotationLayer = "foreground"
 
     def __post_init__(self) -> None:
-        _validate_layer(self.layer)
-        if not isinstance(self.visible, bool):
-            raise TypeError("Connector visible must be a boolean")
-        if self.key is not None and not isinstance(self.key, (str, int)):
-            raise TypeError("Connector key must be a string or integer")
-        if self.key == "":
-            raise ValueError("Connector key must not be empty")
+        _validate_annotation(self.layer, self.key, self.visible)
+        if not isinstance(self.stroke, (Stroke, Color, DesignToken)):
+            raise TypeError("Connector stroke must be a Stroke, color or color token")
+        for marker in (self.start_marker, self.end_marker):
+            if marker not in ("none", "arrow"):
+                raise ValueError("Unknown connector marker")
         for endpoint in (self.start, self.end):
-            if not isinstance(endpoint, (str, Anchor, PathAnchor)):
-                raise TypeError(
-                    "Connector endpoints must be keys, Anchors or PathAnchors"
-                )
-            if endpoint == "":
-                raise ValueError("Connector key must not be empty")
+            if not isinstance(endpoint, (Anchor, PathAnchor)):
+                _validate_key(endpoint)
         require_length(self.gap)
         if self.gap < pt(0):
             raise ValueError("Connector gap must be nonnegative")
@@ -251,19 +264,18 @@ class Connector(Annotation):
     @property
     def view(self) -> View:
         stroke = self.stroke
-        if stroke is None:
-            stroke = Stroke(style=self.style, width=DEFAULT_CONNECTOR_WIDTH)
-        view = _Connector(self.start_cap, self.end_cap, stroke)
-        if self.key is not None:
-            view = view.key(self.key)
-        return view.hidden(when=not self.visible)
+        if not isinstance(stroke, Stroke):
+            stroke = Stroke(style=stroke, width=DEFAULT_CONNECTOR_WIDTH)
+        return self._apply_modifiers(
+            _Connector(self.start_marker, self.end_marker, stroke)
+        )
 
     def resolve(self, lookup: Callable[[str], ViewIdentity]) -> ResolvedConnector:
         def resolve_endpoint(
-            endpoint: Anchor | PathAnchor | str,
+            endpoint: Anchor | PathAnchor | str | int,
         ) -> ResolvedAnchor | ResolvedPathAnchor:
-            if isinstance(endpoint, str):
-                return ResolvedAnchor(lookup(endpoint), None, pt(0), pt(0))
+            if isinstance(endpoint, (str, int)):
+                return ResolvedAnchor(lookup(str(endpoint)), None, pt(0), pt(0))
             return endpoint.resolve(lookup)
 
         strategy = router(self.route)
@@ -285,6 +297,8 @@ class Label(Annotation):
     placement: PathPlacement | None = None
     rotation: Literal["tangent"] | None = None
     layer: AnnotationLayer = "foreground"
+    key: str | int | None = None
+    visible: bool = True
 
     def __init__(
         self,
@@ -293,10 +307,14 @@ class Label(Annotation):
         alignment: RelativePoint = RelativePoint.center,
         *,
         layer: AnnotationLayer = "foreground",
+        key: str | int | None = None,
+        visible: bool = True,
         placement: PathPlacement | None = None,
         rotation: Literal["tangent"] | None = None,
     ) -> None:
-        _validate_layer(layer)
+        _validate_annotation(layer, key, visible)
+        object.__setattr__(self, "key", key)
+        object.__setattr__(self, "visible", visible)
         if rotation is not None and (
             rotation != "tangent" or not isinstance(anchor, PathAnchor)
         ):
@@ -319,7 +337,7 @@ class Label(Annotation):
 
     @property
     def view(self) -> View:
-        return self.content
+        return self._apply_modifiers(self.content)
 
     def resolve(self, lookup: Callable[[str], ViewIdentity]) -> ResolvedLabel:
         return ResolvedLabel(

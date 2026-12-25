@@ -448,7 +448,7 @@ def test_annotations_target_keyed_canvas_elements(compiler):
             Connector(
                 Anchor.descendant("plot", "bar", RelativePoint.right),
                 Anchor.descendant("plot", "point", RelativePoint.left),
-                end_cap="none",
+                end_marker="none",
             ),
         )
     )

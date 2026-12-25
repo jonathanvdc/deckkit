@@ -578,8 +578,8 @@ class ExpandedImage(ExpandedPrimitive):
 @dataclass(frozen=True)
 class ExpandedConnector(ExpandedPrimitive):
     color: str = tracked_field()
-    start_cap: Literal["none", "arrow"] = tracked_field()
-    end_cap: Literal["none", "arrow"] = tracked_field()
+    start_marker: Literal["none", "arrow"] = tracked_field()
+    end_marker: Literal["none", "arrow"] = tracked_field()
     width: Length = tracked_field()
     dash: tuple[Length, ...] = tracked_field()
     opacity: float = tracked_field()
@@ -606,8 +606,8 @@ class ExpandedConnector(ExpandedPrimitive):
             metadata,
             geometry,
             self.color,
-            "none" if collapsed else self.start_cap,
-            "none" if collapsed else self.end_cap,
+            "none" if collapsed else self.start_marker,
+            "none" if collapsed else self.end_marker,
             self.width,
             self.dash,
             self.opacity,

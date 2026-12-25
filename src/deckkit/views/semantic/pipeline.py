@@ -87,7 +87,7 @@ class Pipeline(StyledSemanticView["Pipeline.Style"]):
             Connector(
                 Anchor(start, RelativePoint.right),
                 Anchor(end, RelativePoint.left),
-                style=style.connector,
+                stroke=style.connector,
             )
             for start, end in zip(keys, keys[1:])
         )

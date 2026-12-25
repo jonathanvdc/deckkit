@@ -195,7 +195,7 @@ def test_connector_renders_in_both_backends(compiler, tmp_path, custom_stroke):
             line_cap="round",
         )
         if custom_stroke
-        else None
+        else AccentColor
     )
     compiled = compiler.compile_view(
         Annotated(

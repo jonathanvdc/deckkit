@@ -19,9 +19,7 @@ from .geometry import (
 )
 from .units import Length, pt, require_length
 
-PathSide = Literal[
-    "above", "below", "left", "right", "positive_normal", "negative_normal"
-]
+PathSide = Literal["above", "below", "left", "right", "right_of_path", "left_of_path"]
 _DIRECTIONS = {
     "above": Vector(0, -1),
     "below": Vector(0, 1),
@@ -58,7 +56,7 @@ def _validate_side(side: str, gap: Length, *, allow_auto: bool = False) -> None:
     require_length(gap)
     if gap < pt(0):
         raise ValueError("Path label gap must be nonnegative")
-    if side not in (*_DIRECTIONS, "positive_normal", "negative_normal") and not (
+    if side not in (*_DIRECTIONS, "right_of_path", "left_of_path") and not (
         allow_auto and side == "auto"
     ):
         raise ValueError(f"Unknown path label side {side!r}")
@@ -91,9 +89,9 @@ def tangent_angle(sample: PathSample) -> float:
 def beside_center(
     sample: PathSample, width: Length, height: Length, policy: BesidePath, angle: float
 ) -> Point:
-    if policy.side == "positive_normal":
+    if policy.side == "right_of_path":
         direction = sample.normal
-    elif policy.side == "negative_normal":
+    elif policy.side == "left_of_path":
         direction = Vector(-sample.normal.x, -sample.normal.y)
     else:
         direction = _DIRECTIONS[policy.side]
@@ -192,14 +190,14 @@ def _candidates(
             "below",
             "left",
             "right",
-            "positive_normal",
-            "negative_normal",
+            "right_of_path",
+            "left_of_path",
         )
         normal = sample.normal
         extent = projected_extent(width, height, normal, angle)
         # Try a second lane on each normal for crowded fixed anchors.
         lanes = [(side, clearance) for side in dict.fromkeys(sides)]
-        normals: tuple[PathSide, ...] = ("negative_normal", "positive_normal")
+        normals: tuple[PathSide, ...] = ("left_of_path", "right_of_path")
         lanes.extend((side, clearance * 2 + extent * 2) for side in normals)
         for side, gap in lanes:
             center = beside_center(sample, width, height, BesidePath(side, gap), angle)

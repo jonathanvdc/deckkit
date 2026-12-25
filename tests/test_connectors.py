@@ -48,7 +48,7 @@ def test_polyline_expands_bounds_and_exports_one_open_path(compiler, tmp_path):
                 Anchor("b", RelativePoint.top),
                 Anchor("a", RelativePoint.top),
                 route=Polyline(point(100, -15), point(20, -10)),
-                start_cap="arrow",
+                start_marker="arrow",
                 stroke=Stroke(width=pt(3), line_join="round"),
             ),
         )
@@ -125,7 +125,7 @@ def test_exhausted_segments_do_not_reverse(compiler, start, end, spacing, gap):
     link = Connector(start, end, gap=pt(gap))
     path = connector(compiler.compile_view(Annotated(boxes(spacing), link)))
     assert path.start == path.end
-    assert path.end_cap == "none"
+    assert path.end_marker == "none"
 
 
 def test_invalid_gap():
@@ -478,3 +478,29 @@ def test_waypoints_depend_on_anchors_and_later_paths(compiler):
                 Connector("a", "b", key="edge", route=Polyline(PathAnchor("edge"))),
             )
         )
+
+
+def test_integer_endpoints_and_hidden_label_keys(compiler):
+    nodes = HStack(
+        Rectangle().frame(width=pt(10), height=pt(10)).key(0),
+        Rectangle().frame(width=pt(10), height=pt(10)).key(1),
+        spacing=pt(50),
+    )
+    diagram = Annotated(
+        nodes,
+        Connector(0, 1, key=2),
+        Label(Anchor(2), "Hidden", key=3, visible=False),
+        Connector(Anchor(3), Anchor(0)),
+    )
+    scene = compiler.compile_view(diagram)
+    first, second = (
+        n for n in scene.drawable.walk() if isinstance(n, DrawableConnector)
+    )
+    assert second.start == first.bounds.center
+    assert "Hidden" not in svg.render(scene.drawable)
+    with pytest.raises(TypeError, match="stroke"):
+        Connector(0, 1, stroke=None)
+    with pytest.raises(ValueError, match="marker"):
+        Connector(0, 1, end_marker="invalid")
+    with pytest.raises(TypeError, match="visible"):
+        Label(Anchor(0), "label", visible=1)

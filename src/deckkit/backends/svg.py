@@ -289,11 +289,11 @@ def _render(
                 node.color, node.width, node.dash, node.line_cap, node.line_join
             )
         )
-        for cap, attribute, orient in (
-            (node.start_cap, "marker-start", "auto-start-reverse"),
-            (node.end_cap, "marker-end", "auto"),
+        for kind, attribute, orient in (
+            (node.start_marker, "marker-start", "auto-start-reverse"),
+            (node.end_marker, "marker-end", "auto"),
         ):
-            if cap == "arrow":
+            if kind == "arrow":
                 marker_count += 1
                 marker_id = f"deckkit-arrow-{marker_count}"
                 marker = SubElement(

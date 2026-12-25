@@ -95,8 +95,8 @@ def test_two_labels_can_follow_different_legs(compiler):
         ("below", (90, 16)),
         ("left", (79, 11)),
         ("right", (101, 11)),
-        ("positive_normal", (90, 16)),
-        ("negative_normal", (90, 6)),
+        ("right_of_path", (90, 16)),
+        ("left_of_path", (90, 6)),
     ],
 )
 def test_beside_path_measures_the_composite_label(compiler, side, expected):
@@ -113,7 +113,7 @@ def test_normal_clearance_accounts_for_diagonal_and_reversal(compiler):
     label = Label(
         PathAnchor("edge", segment=0),
         Rectangle().frame(width=pt(20), height=pt(10)),
-        placement=BesidePath(side="positive_normal", gap=pt(5)),
+        placement=BesidePath(side="right_of_path", gap=pt(5)),
     )
     edge = Connector(
         Anchor("b"), Anchor("a"), route=Polyline(point(120, 95)), key="edge"
@@ -225,7 +225,7 @@ def test_auto_label_moves_along_path_to_avoid_another_connector(compiler):
 def test_inline_labels_leave_real_gaps_and_only_outer_arrowheads(compiler, tmp_path):
     from pptx import Presentation
 
-    edge = Connector("a", "b", key="edge", start_cap="arrow")
+    edge = Connector("a", "b", key="edge", start_marker="arrow")
 
     def tag(at):
         return Label(
@@ -336,7 +336,7 @@ def test_diagonal_tangent_stays_upright_and_projects_the_rotated_boundary(
     label = Label(
         PathAnchor("edge"),
         Rectangle().frame(width=pt(30), height=pt(10)),
-        placement=BesidePath(side="positive_normal", gap=pt(5)),
+        placement=BesidePath(side="right_of_path", gap=pt(5)),
         rotation="tangent",
     )
     compiled = compiler.compile_view(Annotated(boxes(), edge, label))

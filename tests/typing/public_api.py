@@ -437,12 +437,21 @@ def check_api(compiler: Compiler) -> None:
             Label(
                 PathAnchor("loop"),
                 "Again",
+                key=0,
+                visible=True,
                 placement=BesidePath(
                     side="auto",
                     allow_sliding=True,
                 ),
             ),
             Connector("box", PathAnchor("loop", segment=0)),
+            Connector(
+                0,
+                Anchor("box"),
+                route=Polyline(Anchor(0), PathAnchor("loop")),
+                stroke=AccentColor,
+                start_marker="arrow",
+            ),
         ),
         Annotated,
     )
