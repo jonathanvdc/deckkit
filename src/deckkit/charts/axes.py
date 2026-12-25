@@ -16,7 +16,7 @@ from ..theme import (
 )
 from ..units import Length, pt
 from .context import ResolvedPositionScale
-from .scales import BandScale, LinearScale, nice_ticks
+from .scales import BandScale, LogScale, nice_ticks
 
 
 def _format_tick(value: object) -> str:
@@ -181,6 +181,8 @@ def lower_axes(
 def _ticks(scale: ResolvedPositionScale, axis: Axis) -> tuple[float | Hashable, ...]:
     if isinstance(scale, BandScale):
         return scale.domain
+    if isinstance(scale, LogScale):
+        return scale.ticks(axis.tick_count)
     return nice_ticks(scale.domain, axis.tick_count)
 
 
@@ -217,7 +219,7 @@ def _tick_items(
 
 
 def _position(scale: ResolvedPositionScale, value: float | Hashable) -> Length:
-    if isinstance(scale, LinearScale):
+    if not isinstance(scale, BandScale):
         assert isinstance(value, (int, float))
         return scale(float(value))
     return scale.center(value)

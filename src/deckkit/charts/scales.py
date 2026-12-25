@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from collections.abc import Hashable, Iterable
 from dataclasses import dataclass
-from math import ceil, floor, isfinite, log10
+from math import ceil, floor, isfinite, log, log1p, log10
+from sys import float_info
 from typing import Generic, TypeVar
 
 from ..units import Length, pt, require_length
@@ -69,6 +70,111 @@ class LinearScale:
         lower, upper = self.domain
         amount = (_number(value) - lower) / (upper - lower)
         return self.output[0] + (self.output[1] - self.output[0]) * amount
+
+
+def _positive(value: float) -> float:
+    number = _number(value)
+    if number <= 0:
+        raise ValueError("Log scales require positive values, including bar baselines")
+    return number
+
+
+def _check_base(base: float) -> None:
+    if not isfinite(base) or base <= 1:
+        raise ValueError("Log scale base must be finite and greater than one")
+
+
+def _power(base: float, exponent: int) -> float:
+    # Rounding an extreme observation out to the next power can exceed the
+    # floating-point range. Keep the original limit at that end of the axis.
+    try:
+        return float(base) ** exponent
+    except OverflowError:
+        return float("inf")
+
+
+def _log_ratio(value: float, origin: float) -> float:
+    # Subtraction of nearly equal logarithms can erase a narrow domain.
+    if origin / 2 < value < origin * 2:
+        return log1p((value - origin) / origin)
+    return log(value) - log(origin)
+
+
+@dataclass(frozen=True)
+class LogScaleSpec:
+    """A positive quantitative scale. Domains and marks use original units."""
+
+    domain: tuple[float, float] | None = None
+    base: float = 10.0
+    nice: bool = True
+
+    def __post_init__(self) -> None:
+        _check_base(self.base)
+
+    def infer_domain(self, values: Iterable[float]) -> tuple[float, float]:
+        inferred = tuple(_positive(value) for value in values)
+        if self.domain is not None:
+            lower, upper = map(_positive, self.domain)
+            if lower >= upper:
+                raise ValueError("Log scale domain must be strictly increasing")
+            return lower, upper
+        if not inferred:
+            return 1.0, self.base
+        lower, upper = min(inferred), max(inferred)
+        if lower == upper:
+            lower = lower / self.base or lower
+            upper = min(upper * self.base, float_info.max)
+        if self.nice:
+            # Avoid adding an extra decade when a power rounds just past an integer.
+            low = _power(self.base, floor(log(lower, self.base) + 1e-12))
+            high = _power(self.base, ceil(log(upper, self.base) - 1e-12))
+            if 0 < low < lower:
+                lower = low
+            if upper < high < float("inf"):
+                upper = high
+        return lower, upper
+
+    def resolve(
+        self, values: Iterable[float], output: tuple[Length, Length]
+    ) -> LogScale:
+        return LogScale(self.infer_domain(values), output, self.base)
+
+
+@dataclass(frozen=True)
+class LogScale:
+    domain: tuple[float, float]
+    output: tuple[Length, Length]
+    base: float = 10.0
+
+    def __post_init__(self) -> None:
+        _check_base(self.base)
+        if _positive(self.domain[0]) >= _positive(self.domain[1]):
+            raise ValueError("Log scale domain must be strictly increasing")
+        require_length(self.output[0])
+        require_length(self.output[1])
+
+    def __call__(self, value: float) -> Length:
+        lower, upper = self.domain
+        amount = _log_ratio(_positive(value), lower) / _log_ratio(upper, lower)
+        return self.output[0] + (self.output[1] - self.output[0]) * amount
+
+    def ticks(self, tick_count: int = 5) -> tuple[float, ...]:
+        """Return major powers, spacing them farther apart for wide domains."""
+        lower, upper = self.domain
+        start, end = log(lower, self.base), log(upper, self.base)
+        span = _log_ratio(upper, lower) / log(self.base)
+        stride = max(1, round(nice_step(span, tick_count)))
+        first = ceil((start - 1e-12) / stride) * stride
+        last = floor(end + 1e-12)
+        powers = tuple(
+            power
+            for i in range(first, last + 1, stride)
+            if lower <= (power := _power(self.base, i)) <= upper
+        )
+        if len(powers) >= 2:
+            return powers
+        # A narrow domain can fit entirely between two consecutive powers.
+        return self.domain
 
 
 @dataclass(frozen=True)

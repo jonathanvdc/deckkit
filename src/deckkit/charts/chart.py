@@ -19,9 +19,15 @@ from .axes import DEFAULT_AXIS, Axis, lower_axes, required_axis_space
 from .content import ChartContent, ChartOverflow, DomainContribution, chart_content
 from .context import ChartContext, ResolvedPositionScale
 from .legends import DEFAULT_LEGEND, Legend, lower_legend, required_legend_width
-from .scales import BandScaleSpec, LinearScaleSpec, OrdinalScale, OrdinalScaleSpec
+from .scales import (
+    BandScaleSpec,
+    LinearScaleSpec,
+    LogScaleSpec,
+    OrdinalScale,
+    OrdinalScaleSpec,
+)
 
-PositionScaleSpec = Union[LinearScaleSpec, BandScaleSpec[Hashable]]
+PositionScaleSpec = Union[LinearScaleSpec, LogScaleSpec, BandScaleSpec[Hashable]]
 ColorScaleSpec = OrdinalScaleSpec[Hashable, ColorStyle]
 
 
@@ -196,7 +202,7 @@ def _resolve_scale(
     if specification is not None:
         expected = (
             "quantitative"
-            if isinstance(specification, LinearScaleSpec)
+            if isinstance(specification, (LinearScaleSpec, LogScaleSpec))
             else "categorical"
         )
         if selected and kind != expected:
@@ -219,7 +225,7 @@ def _resolve_scale(
         else plot.y + overflow.top
     )
     values = tuple(value for item in selected for value in item.values)
-    if isinstance(scale_spec, LinearScaleSpec):
+    if isinstance(scale_spec, (LinearScaleSpec, LogScaleSpec)):
         numeric = tuple(float(cast(float, value)) for value in values)
         return scale_spec.resolve(numeric, (start, end))
     return scale_spec.resolve(values, (start, end))

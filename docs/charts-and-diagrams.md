@@ -114,6 +114,43 @@ the marks stable per-row keys, and give separate mark sets distinct series
 names when they share a chart. DeckKit exports marks as drawing elements
 and labels, so in PowerPoint you can edit the individual shapes and text.
 
+## Compare ratios on a log scale
+
+A logarithmic axis gives equal space to equal ratios. For a speedup, set
+the bar baseline to 1. A speedup of 2× extends as far above the
+baseline as 0.5× extends below it.
+
+```python
+from deckkit.charts import (
+    Axis,
+    BarMark,
+    Chart,
+    LogScaleSpec,
+    value,
+)
+from deckkit.units import pt
+
+ratios = [("A", 0.5), ("B", 2), ("C", 4)]
+speedups = Chart(
+    BarMark(
+        ratios,
+        x=value("Kernel", lambda r: r[0]),
+        y=value("Speedup", lambda r: r[1]),
+        baseline=1,
+    ),
+    x_axis=Axis(grid=False),
+    y_axis=Axis(formatter=lambda t: f"{t:g}×"),
+    y_scale=LogScaleSpec(base=2),
+).frame(width=pt(500), height=pt(280))
+```
+
+Pass original values to the marks and the scale domain. The axis
+formatter also receives original values. Both `x_scale` and `y_scale`
+accept `LogScaleSpec`. All values on that axis must be finite and positive,
+including bar baselines. The default base is 10. DeckKit rounds inferred
+limits out to powers of the base unless you pass `nice=False`. An explicit
+`domain=(lower, upper)` sets the limits directly.
+
 ## Label selected points
 
 Use `PointMark` for a scatter chart. Map its `color` channel to a category

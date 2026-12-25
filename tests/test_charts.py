@@ -11,6 +11,7 @@ from deckkit.charts import (
     CompositeChartContent,
     DomainContribution,
     LinearScaleSpec,
+    LogScaleSpec,
     OrdinalScaleSpec,
     PointMark,
     nice_ticks,
@@ -485,3 +486,91 @@ def test_band_axis_automatically_skips_overlapping_labels(compiler):
     ]
 
     assert 0 < len(labels) < len(categories)
+
+
+def test_log_scale_infers_powers_and_spaces_ratios_evenly():
+    scale = LogScaleSpec().resolve((0.2, 54), (pt(300), pt(0)))
+    assert scale.domain == (0.1, 100)
+    assert scale.ticks() == (0.1, 1, 10, 100)
+    assert [scale(v).points for v in scale.ticks()] == pytest.approx([300, 200, 100, 0])
+    assert LogScaleSpec(nice=False).infer_domain((2, 7)) == (2, 7)
+    assert LogScaleSpec().infer_domain(()) == (1, 10)
+    assert LogScaleSpec(base=2).infer_domain((8,)) == (4, 16)
+    assert LogScaleSpec().infer_domain((1e-15, 1e5)) == (1e-15, 1e5)
+
+
+def test_log_ticks_respect_base_tick_count_and_explicit_domains():
+    wide = LogScaleSpec(domain=(1e-15, 1e5)).resolve((), (pt(0), pt(400)))
+    assert wide.ticks(6) == (1e-15, 1e-10, 1e-5, 1, 1e5)
+    narrow = LogScaleSpec(domain=(3, 4)).resolve((), (pt(0), pt(200)))
+    assert narrow.ticks() == (3, 4)
+    binary = LogScaleSpec(base=2).resolve([1, 31], (pt(0), pt(50)))
+    assert binary.ticks(6) == (1, 2, 4, 8, 16, 32)
+    assert binary(4).points == pytest.approx(20)
+
+
+@pytest.mark.parametrize("base", [-2, 0, 1, float("inf"), float("nan")])
+def test_invalid_log_base(base):
+    with pytest.raises(ValueError, match="base"):
+        LogScaleSpec(base=base)
+
+
+@pytest.mark.parametrize("invalid", [0, -1, float("inf"), float("nan")])
+def test_log_scales_validate_domains_and_data_even_with_explicit_limits(invalid):
+    with pytest.raises(ValueError, match="finite|positive"):
+        LogScaleSpec(domain=(invalid, 10)).infer_domain(())
+    spec = LogScaleSpec(domain=(1, 10))
+    with pytest.raises(ValueError, match="finite|positive"):
+        spec.infer_domain([invalid])
+    with pytest.raises(ValueError, match="finite|positive"):
+        spec.resolve((), (pt(0), pt(10)))(invalid)
+
+
+@pytest.mark.parametrize("domain", [(10, 1), (2, 2)])
+def test_log_domains_must_increase(domain):
+    with pytest.raises(ValueError, match="increasing"):
+        LogScaleSpec(domain=domain).infer_domain(())
+
+
+def test_log_axis_formatter_receives_untransformed_values(compiler):
+    chart = Chart(
+        PointMark([1, 10, 100], x=value("X", float), y=value("Y", float)),
+        x_scale=LogScaleSpec(),
+        y_scale=LogScaleSpec(),
+        x_axis=Axis(formatter=lambda v: f"{v:g}×"),
+        y_axis=None,
+    )
+    nodes = list(
+        compiler.compile_view(
+            chart.frame(width=pt(400), height=pt(300))
+        ).drawable.walk()
+    )
+    assert [n.text for n in nodes if isinstance(n, DrawableText)] == [
+        "1×",
+        "10×",
+        "100×",
+    ]
+    a, b, c = [n.bounds for n in nodes if isinstance(n, DrawableEllipse)]
+    assert (b.x - a.x).points == pytest.approx((c.x - b.x).points)
+    assert (a.y - b.y).points == pytest.approx((b.y - c.y).points)
+
+
+def test_log_chart_rejects_a_zero_baseline_or_a_categorical_axis(compiler):
+    bar = BarMark([1, 2], x=value("Group", str), y=value("Value", float))
+    with pytest.raises(ValueError, match="baseline"):
+        compiler.compile_view(
+            Chart(bar, y_scale=LogScaleSpec()).frame(width=pt(240), height=pt(200))
+        )
+    with pytest.raises(TypeError, match="does not match"):
+        compiler.compile_view(
+            Chart(bar, x_scale=LogScaleSpec()).frame(width=pt(240), height=pt(200))
+        )
+
+
+@pytest.mark.parametrize("values", [(1e308,), (1e-322,), (1.0, 1.0000000000002)])
+def test_log_domain_rounding_preserves_extreme_and_close_values(values):
+    scale = LogScaleSpec().resolve(values, (pt(0), pt(100)))
+    lo, hi = scale.domain
+    assert 0 < lo <= min(values) <= max(values) <= hi
+    assert (scale(lo), scale(hi)) == (pt(0), pt(100))
+    assert all(lo <= tick <= hi for tick in scale.ticks())

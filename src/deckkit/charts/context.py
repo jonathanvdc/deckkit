@@ -8,9 +8,9 @@ from ..canvas import CanvasContext
 from ..drawables import Bounds
 from ..theme import ColorStyle
 from ..units import Length, pt
-from .scales import BandScale, LinearScale, OrdinalScale
+from .scales import BandScale, LinearScale, LogScale, OrdinalScale
 
-ResolvedPositionScale = Union[LinearScale, BandScale[Hashable]]
+ResolvedPositionScale = Union[LinearScale, LogScale, BandScale[Hashable]]
 
 
 @dataclass(frozen=True)
@@ -23,7 +23,7 @@ class ChartContext:
 
     def position(self, channel: Literal["x", "y"], value: float | Hashable) -> Length:
         scale = self.x_scale if channel == "x" else self.y_scale
-        if isinstance(scale, LinearScale):
+        if not isinstance(scale, BandScale):
             if not isinstance(value, (int, float)):
                 raise TypeError("Quantitative chart scales require numeric values")
             return scale(float(value))
