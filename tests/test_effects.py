@@ -266,6 +266,7 @@ def test_conflicting_layer_orders_keep_per_build_placement(compiler, tmp_path):
     path = tmp_path / "layer-swap.pptx"
     pptx.render(CompiledDeck((compiler.compile_slide(LayerSwap()),)), path)
     assert [shape.text for shape in Presentation(path).slides[0].shapes] == [
+        "B",  # New foreground order requires a second version of B.
         "New",
         "A",
         "B",

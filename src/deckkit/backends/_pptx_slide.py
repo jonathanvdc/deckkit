@@ -13,7 +13,13 @@ from ..drawables import Bounds, Drawable, DrawableGroup
 from ..effects import ResolvedShadow
 from ..units import pt
 from ._pptx_drawing import apply_shadow, emu
-from ._pptx_order import DrawingOrder, ExportItem, GroupAddress, export_items
+from ._pptx_order import (
+    DrawingOrder,
+    ExportItem,
+    GroupAddress,
+    export_items,
+    reordered_shapes,
+)
 from ._pptx_shapes import add_shapes
 from ._pptx_timing import OPENING, ShapeTarget, ShapeTargets, Version, append_timing
 from .pptx_animation import PptxBehavior, PptxBehaviorKind, PptxBuild, _same_size, plan
@@ -87,6 +93,14 @@ class _SlideWriter:
         for step, (source, lowered) in enumerate(
             zip(builds, animation.builds), start=1
         ):
+            self.order.begin_build(
+                self.states[step],
+                {
+                    e.identity
+                    for e, b in zip(source.effects, lowered.behaviors)
+                    if _needs_shape(e, b)
+                },
+            )
             for index, (effect, behavior) in enumerate(
                 zip(source.effects, lowered.behaviors)
             ):
@@ -304,16 +318,22 @@ def _regroup(
 ) -> BuildProgram:
     effects = list(build.effects)
     effect_indices = {effect.identity: i for i, effect in enumerate(effects)}
-    for identity in sorted(before.keys() & after.keys()):
-        old, new = before[identity], after[identity]
-        if old.parent == new.parent or isinstance(new.node, DrawableGroup):
+    reordered = reordered_shapes(before, after)
+    for identity, new in after.items():
+        if identity not in before:
             continue
-        if any(key.identity in spaces for key in (*old.parent, *new.parent)):
+        old = before[identity]
+        if (old.parent == new.parent and identity not in reordered) or isinstance(
+            new.node, DrawableGroup
+        ):
+            continue
+        if old.parent != new.parent and any(
+            key.identity in spaces for key in (*old.parent, *new.parent)
+        ):
             raise ValueError(
                 f"{identity}: cannot change PowerPoint groups within a motion space"
             )
-        # The old shape stays in its group. Materialize a version in the
-        # new group even if the underlying drawable has not changed.
+        # PowerPoint cannot animate z-order. Switch versions at the build.
         left = VisualState(old.node.bounds, old.node)
         right = VisualState(new.node.bounds, new.node)
         original_index = effect_indices.get(identity)

@@ -391,3 +391,28 @@ def test_same_side_ports_with_different_heights_avoid_both_nodes(compiler, rever
                     or max(a.y, z.y) <= b.y
                     or min(a.y, z.y) >= b.y + b.height
                 )
+
+
+def test_layer_only_builds_switch_powerpoint_versions(compiler, tmp_path):
+    from pptx import Presentation
+
+    class Layers(Slide):
+        def timeline(self):
+            return SlideTimeline.advance_through(
+                State(layer="background"),
+                State(layer="foreground"),
+                State(layer="background"),
+            )
+
+        def body(self, context):
+            return Annotated(
+                boxes(), Connector("a", "b", key="edge", layer=context.state["layer"])
+            )
+
+    output = tmp_path / "layers.pptx"
+    pptx.render(CompiledDeck((compiler.compile_slide(Layers()),)), output)
+    slide = Presentation(output).slides[0]
+    first, last, _a, _b, middle = slide.shapes
+    assert "#build-2" in last.name and "#build-1" in middle.name
+    targets = set(slide.element.xpath(".//p:spTgt/@spid"))
+    assert targets == {str(s.shape_id) for s in (first, last, middle)}

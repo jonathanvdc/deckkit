@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from typing import Any
 
 from ..drawables import Drawable, DrawableGroup
@@ -61,6 +62,52 @@ def export_items(
 
     visit(root, ())
     return items
+
+
+def reordered_shapes(
+    before: dict[str, ExportItem], after: dict[str, ExportItem]
+) -> set[str]:
+    """Keep a common subsequence of persistent siblings in their existing slots."""
+    common = {
+        key
+        for key, item in before.items()
+        if key in after and item.parent == after[key].parent
+    }
+
+    def siblings(state: dict[str, ExportItem]) -> dict[GroupAddress, list[str]]:
+        result: dict[GroupAddress, list[str]] = {}
+        for key, item in state.items():
+            if key in common:
+                result.setdefault(item.parent, []).append(key)
+        return result
+
+    old = siblings(before)
+    displaced: set[str] = set()
+    for parent, keys in siblings(after).items():
+        if old[parent] == keys:
+            continue
+
+        # A native group is a fixed stacking boundary. Reissue leaves that
+        # cross it, even when they outnumber the group itself.
+        def slots(order: list[str]) -> list[tuple[str, int]]:
+            slot = 0
+            result = []
+            for key in order:
+                if isinstance(after[key].node, DrawableGroup):
+                    slot += 1
+                else:
+                    result.append((key, slot))
+            return result
+
+        new = slots(keys)
+        matches = SequenceMatcher(None, slots(old[parent]), new, autojunk=False)
+        kept = {
+            key
+            for _, j, n in matches.get_matching_blocks()
+            for key, _ in new[j : j + n]
+        }
+        displaced.update(key for key, _ in new if key not in kept)
+    return displaced
 
 
 def _drawing_orders(
@@ -131,6 +178,13 @@ class DrawingOrder:
         self._elements: dict[GroupAddress, dict[str, list[Any]]] = {}
         self._trees: dict[GroupAddress, Any] = {}
 
+    def begin_build(self, state: dict[str, ExportItem], replaced: set[str]) -> None:
+        # Obsolete versions must not anchor other insertions in this build.
+        for identity in replaced:
+            item = state.get(identity)
+            if item is not None and self._orders.get(item.parent) is None:
+                self._elements.get(item.parent, {}).pop(identity, None)
+
     def record(
         self,
         shapes: Any,
@@ -154,7 +208,7 @@ class DrawingOrder:
 
         # With a layer swap, use the slot to position an intermediate shape
         # but only index actual siblings as anchors for subsequent insertions.
-        siblings.setdefault(identity, []).extend(elements)
+        siblings[identity] = elements
         if state is None:
             return
         names = (key for key, item in state.items() if item.parent == parent)
@@ -164,7 +218,7 @@ class DrawingOrder:
         later = {el for key in names for el in siblings.get(key, ())}
         if not later:
             return
-        # Several versions can coexist. Use the first in actual drawing order.
+        # Only the latest version of each sibling can anchor this build.
         for candidate in tree.iter_shape_elms():
             if candidate in later:
                 for element in elements:
