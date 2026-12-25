@@ -408,6 +408,7 @@ def check_api(compiler: Compiler) -> None:
                 route=Orthogonal(clearance=pt(8)),
                 key="loop",
                 visible=False,
+                layer="background",
             ),
             Connector(
                 "box", Anchor("box"), route=Polyline(Point(pt(8), pt(20))), gap=pt(1)

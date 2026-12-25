@@ -147,6 +147,7 @@ def _endpoint(
 @dataclass(frozen=True)
 class AnnotatedLayout:
     annotations: tuple[ResolvedAnnotation, ...]
+    background_indices: frozenset[int] = frozenset()
 
     def measure(
         self,
@@ -187,10 +188,14 @@ class AnnotatedLayout:
                     "there may be a cycle involving: " + ", ".join(unresolved)
                 )
             pending = deferred
-        placements = [Placement(content_child, main)]
-        placements.extend(
-            annotation_placements[index] for index in range(len(self.annotations))
-        )
+        # Resolve dependencies in any order, then paint in declaration order
+        # within each layer. The content keeps its original view identity.
+        background: list[Placement] = []
+        foreground: list[Placement] = []
+        for index in range(len(self.annotations)):
+            layer = background if index in self.background_indices else foreground
+            layer.append(annotation_placements[index])
+        placements = [*background, Placement(content_child, main), *foreground]
         min_x = min((placement.x for placement in placements), default=pt(0))
         min_y = min((placement.y for placement in placements), default=pt(0))
         max_x = max(

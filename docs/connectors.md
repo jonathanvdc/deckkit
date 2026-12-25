@@ -105,3 +105,25 @@ A hidden edge still resolves both endpoints, reserves space for bends and
 provides bounds for other annotations. Keep its target views in the layout
 with `.hidden(when=...)` if they also appear on a later click. Omit the
 connector entirely when either target is absent.
+
+## Draw behind the content
+
+Both `Connector` and `Label` accept `layer="background"` to draw behind
+the content of their enclosing `Annotated`. The default layer is
+`"foreground"`. DeckKit preserves declaration order within each layer.
+Layers affect drawing only. A background edge can still attach to a
+foreground label, even one declared later.
+
+```python
+from deckkit.annotations import Anchor, Annotated, Connector, Label
+from deckkit.geometry import RelativePoint
+from deckkit.units import pt
+from deckkit.views import HStack, Text
+
+steps = HStack(Text("Build").key("build"), Text("Test").key("test"), spacing=pt(64))
+diagram = Annotated(
+    steps,
+    Connector("build", "test", key="run-tests", layer="background"),
+    Label(Anchor("run-tests", offset_y=pt(-6)), "CI", alignment=RelativePoint.bottom),
+)
+```

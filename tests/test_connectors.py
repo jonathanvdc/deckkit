@@ -17,7 +17,7 @@ from deckkit.canvas import Stroke
 from deckkit.drawables import DrawableConnector
 from deckkit.geometry import Point, RelativePoint
 from deckkit.units import pt
-from deckkit.views import HStack, Rectangle, Slide, State, VStack
+from deckkit.views import HStack, Rectangle, Slide, State, Text, VStack
 
 
 def point(x, y):
@@ -298,3 +298,77 @@ def test_hidden_connector_reserves_its_route_and_remains_an_anchor(compiler, tmp
 def test_connector_visibility_must_be_boolean():
     with pytest.raises(TypeError, match="visible"):
         Connector("a", "b", visible=1)
+
+
+def test_annotation_layers_preserve_declaration_order_and_dependencies(
+    compiler, tmp_path
+):
+    from pptx import Presentation
+
+    # The background connector needs the foreground label's bounds before it
+    # can be placed. The second background label depends on the connector.
+    compiled = compiler.compile_view(
+        Annotated(
+            Rectangle().frame(width=pt(80), height=pt(50)).key("box"),
+            Label(Anchor("box", RelativePoint.bottom), "Caption"),
+            Connector("box", Anchor("tag"), layer="background", key="link"),
+            Label(Anchor("link"), "Behind", layer="background"),
+            Label(
+                Anchor("box", RelativePoint.right, offset_x=pt(50)),
+                Text("Tag").key("tag"),
+            ),
+        )
+    )
+    expected = ["line", "Behind", "rect", "Caption", "Tag"]
+    svg_root = ET.fromstring(svg.render(compiled.drawable))
+    tags = []
+    for element in svg_root.findall("./{*}g//*"):
+        tag = element.tag.split("}")[-1]
+        if tag in ("line", "rect"):
+            tags.append(tag)
+        elif tag == "text":
+            tags.append("".join(element.itertext()))
+    assert tags == expected
+
+    output = tmp_path / "layers.pptx"
+    pptx.render(CompiledDeck.from_views(compiled), output)
+    shapes = Presentation(output).slides[0].shapes
+    assert [
+        (shape.text or "rect") if shape.has_text_frame else "line" for shape in shapes
+    ] == expected
+
+
+def test_background_connector_revealed_behind_existing_shapes(compiler, tmp_path):
+    from pptx import Presentation
+
+    class Reveal(Slide):
+        def timeline(self):
+            return SlideTimeline.advance_through(State(show=False), State(show=True))
+
+        def body(self, context):
+            return Annotated(
+                boxes(),
+                Connector("a", "b", key="above"),
+                Connector(
+                    "b",
+                    "a",
+                    key="below",
+                    visible=context.state["show"],
+                    layer="background",
+                ),
+            )
+
+    compiled = compiler.compile_slide(Reveal())
+    output = tmp_path / "build-layers.pptx"
+    pptx.render(CompiledDeck((compiled,)), output)
+    shapes = Presentation(output).slides[0].shapes
+    assert len(shapes) == 4
+    assert "key:below:" in shapes[0].name
+    assert "key:above:" in shapes[-1].name
+
+
+def test_invalid_annotation_layer():
+    with pytest.raises(ValueError, match="layer"):
+        Connector("a", "b", layer="middle")
+    with pytest.raises(ValueError, match="layer"):
+        Label(Anchor("a"), "Tag", layer="middle")

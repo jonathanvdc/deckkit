@@ -1,4 +1,4 @@
-"""Anchor-relative overlays resolved after their content has been measured."""
+"""Anchor-relative annotations resolved after their content has been measured."""
 
 from __future__ import annotations
 
@@ -31,6 +31,7 @@ __all__ = [
     "Anchor",
     "Annotated",
     "Annotation",
+    "AnnotationLayer",
     "Connector",
     "Label",
     "Orthogonal",
@@ -79,7 +80,17 @@ class Anchor:
         return cls(owner, position, offset_x, offset_y, name)
 
 
+AnnotationLayer = Literal["background", "foreground"]
+
+
+def _validate_layer(layer: AnnotationLayer) -> None:
+    if layer not in ("background", "foreground"):
+        raise ValueError("Annotation layer must be 'background' or 'foreground'")
+
+
 class Annotation(ABC):
+    layer: AnnotationLayer = "foreground"
+
     @property
     @abstractmethod
     def view(self) -> View:
@@ -127,8 +138,10 @@ class Connector(Annotation):
     gap: Length = pt(0)
     key: str | int | None = None
     visible: bool = True
+    layer: AnnotationLayer = "foreground"
 
     def __post_init__(self) -> None:
+        _validate_layer(self.layer)
         if not isinstance(self.visible, bool):
             raise TypeError("Connector visible must be a boolean")
         if self.key is not None and not isinstance(self.key, (str, int)):
@@ -179,13 +192,18 @@ class Label(Annotation):
     anchor: Anchor
     content: View
     alignment: RelativePoint = RelativePoint.center
+    layer: AnnotationLayer = "foreground"
 
     def __init__(
         self,
         anchor: Anchor,
         content: str | View,
         alignment: RelativePoint = RelativePoint.center,
+        *,
+        layer: AnnotationLayer = "foreground",
     ) -> None:
+        _validate_layer(layer)
+        object.__setattr__(self, "layer", layer)
         object.__setattr__(self, "anchor", anchor)
         object.__setattr__(self, "content", _as_view(content, "Label.content"))
         object.__setattr__(self, "alignment", alignment)
@@ -212,4 +230,11 @@ class Annotated(LayoutView):
         )
 
     def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> AnnotatedLayout:
-        return AnnotatedLayout(tuple(a.resolve(lookup) for a in self.annotations))
+        return AnnotatedLayout(
+            tuple(a.resolve(lookup) for a in self.annotations),
+            background_indices=frozenset(
+                i
+                for i, annotation in enumerate(self.annotations)
+                if annotation.layer == "background"
+            ),
+        )
