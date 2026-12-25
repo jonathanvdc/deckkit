@@ -11,7 +11,7 @@ from .canvas import Stroke
 from .context import Context
 from .drawables.connector import DEFAULT_CONNECTOR_WIDTH
 from .expanded_views import ExpandedConnector, ExpandedMetadata
-from .geometry import RelativePoint
+from .geometry import RelativePoint, _validate_fraction
 from .identity import ViewIdentity
 from .layout import ExportedAnchor
 from .layouts import AnnotatedLayout, ConnectorLayout
@@ -20,6 +20,7 @@ from .layouts.annotations import (
     ResolvedAnnotation,
     ResolvedConnector,
     ResolvedLabel,
+    ResolvedPathAnchor,
 )
 from .theme import Color, ColorStyle, PrimaryColor
 from .units import Length, pt, require_length
@@ -35,6 +36,7 @@ __all__ = [
     "Connector",
     "Label",
     "Orthogonal",
+    "PathAnchor",
     "Polyline",
 ]
 
@@ -78,6 +80,22 @@ class Anchor:
     ) -> Anchor:
         """Target named geometry exported by a keyed descendant layout."""
         return cls(owner, position, offset_x, offset_y, name)
+
+
+@dataclass(frozen=True)
+class PathAnchor:
+    """Select a point on the measured route of a keyed view."""
+
+    target: str | int
+    at: float = 0.5
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.target, (str, int)) or self.target == "":
+            raise ValueError("PathAnchor requires a nonempty key")
+        _validate_fraction(self.at)
+
+    def resolve(self, lookup: Callable[[str], ViewIdentity]) -> ResolvedPathAnchor:
+        return ResolvedPathAnchor(lookup(str(self.target)), self.at)
 
 
 AnnotationLayer = Literal["background", "foreground"]
@@ -189,14 +207,14 @@ class Connector(Annotation):
 
 @dataclass(frozen=True, init=False)
 class Label(Annotation):
-    anchor: Anchor
+    anchor: Anchor | PathAnchor
     content: View
     alignment: RelativePoint = RelativePoint.center
     layer: AnnotationLayer = "foreground"
 
     def __init__(
         self,
-        anchor: Anchor,
+        anchor: Anchor | PathAnchor,
         content: str | View,
         alignment: RelativePoint = RelativePoint.center,
         *,

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
 
 from .effects import ResolvedShadow
 from .fonts import FontResolver
+from .geometry import PathGeometry
 from .identity import ViewIdentity
 from .measurement import TextMeasurer
 from .units import Length, pt, require_length
@@ -171,6 +172,7 @@ class LayoutPlan:
     properties: Mapping[str, Any] = field(default_factory=dict)
     anchors: Mapping[str, Bounds] = field(default_factory=dict)
     vertical_guides: Mapping[VerticalAlignment, Length] = field(default_factory=dict)
+    path: PathGeometry | None = None
 
     def __post_init__(self) -> None:
         require_length(self.width)

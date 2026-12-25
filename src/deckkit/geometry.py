@@ -104,6 +104,9 @@ class PathGeometry:
     def length(self) -> Length:
         return sum(self.lengths, pt(0))
 
+    def translated(self, x: Length, y: Length) -> PathGeometry:
+        return PathGeometry(tuple(Point(p.x + x, p.y + y) for p in self.points))
+
     def sample(self, at: float = 0.5) -> PathSample:
         """Sample by length, taking the outgoing direction at an interior bend."""
         _validate_fraction(at)

@@ -34,7 +34,7 @@ from ..layout import (
     Placement,
     ProposedSize,
 )
-from ..layouts.annotations import AnchorTarget, collect_bounds
+from ..layouts.annotations import AnchorGeometry, AnchorTarget, collect_bounds
 from ..theme import AccentColor, CodeTextStyle, Color, ColorStyle, Typography
 from ..tokens import DesignToken
 from ..units import Length, pt, require_length
@@ -512,11 +512,11 @@ class _CodeLayout:
             text_placements = [Placement(texts[0], plan)]
         anchored: dict[str, Bounds] = {}
         if not self.animated and self.runs:
-            bounds: dict[AnchorTarget, Bounds] = {}
+            bounds: dict[AnchorTarget, AnchorGeometry] = {}
             collect_bounds(texts[0], plans[0], pt(0), pt(0), bounds)
             anchored = {
-                anchor.name: frame
-                for anchor, frame in bounds.items()
+                anchor.name: geometry.bounds
+                for anchor, geometry in bounds.items()
                 if isinstance(anchor, ExportedAnchor)
             }
 

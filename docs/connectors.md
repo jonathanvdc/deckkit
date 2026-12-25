@@ -136,3 +136,15 @@ halfway point, distance from the start, zero-based segment index, unit
 tangent and clockwise unit normal. At a bend the tangent follows the next
 segment. Consecutive duplicates are ignored. A collapsed path keeps its
 location and uses a rightward tangent.
+
+## Attach a label to the path
+
+Use `Label(PathAnchor("run-tests", at=0.5), "CI")` to follow the actual
+route. The fraction is measured along the line after boundary attachment
+and endpoint gaps. The default is halfway. `Anchor("run-tests")` still
+selects the center of the bounding box. A path label can contain any
+DeckKit view, including a padded badge, a code snippet or a stack.
+
+Path anchors use the same key scope and dependency resolution as other
+anchors. A label can precede its connector. Hidden connectors still supply
+a path, so hide the label content separately to reveal both together.

@@ -7,7 +7,7 @@ from typing import Union
 
 from .._routing import Endpoint, Route, route_points
 from ..drawables import Bounds
-from ..geometry import Point, RelativePoint
+from ..geometry import PathGeometry, PathSample, Point, RelativePoint
 from ..identity import ViewIdentity
 from ..layout import (
     ExportedAnchor,
@@ -21,6 +21,23 @@ from ..units import Length, pt
 from ._content import content
 
 AnchorTarget = Union[ViewIdentity, ExportedAnchor]
+
+
+@dataclass(frozen=True)
+class AnchorGeometry:
+    bounds: Bounds
+    path: PathGeometry | None = None
+
+
+@dataclass(frozen=True)
+class ResolvedPathAnchor:
+    target: ViewIdentity
+    at: float
+
+    def sample(self, geometry: AnchorGeometry) -> PathSample:
+        if geometry.path is None:
+            raise ValueError(f"PathAnchor requires path geometry from {self.target}")
+        return geometry.path.sample(self.at)
 
 
 @dataclass(frozen=True)
@@ -41,7 +58,7 @@ class ResolvedAnnotation(ABC):
     def place(
         self,
         child: LayoutChild,
-        bounds: Mapping[AnchorTarget, Bounds],
+        bounds: Mapping[AnchorTarget, AnchorGeometry],
         container: Bounds,
     ) -> Placement:
         raise NotImplementedError
@@ -61,7 +78,7 @@ class ResolvedConnector(ResolvedAnnotation):
     def place(
         self,
         child: LayoutChild,
-        bounds: Mapping[AnchorTarget, Bounds],
+        bounds: Mapping[AnchorTarget, AnchorGeometry],
         container: Bounds,
     ) -> Placement:
         points = route_points(
@@ -76,13 +93,13 @@ class ResolvedConnector(ResolvedAnnotation):
         height = max(p.y for p in points) - y
         plan = child.measure(ProposedSize(width, height))
         local = tuple(Point(p.x - x, p.y - y) for p in points)
-        plan = replace(plan, properties=dict(plan.properties, points=local))
+        plan = replace(plan, path=PathGeometry(local))
         return Placement(child, plan, x, y)
 
 
 @dataclass(frozen=True)
 class ResolvedLabel(ResolvedAnnotation):
-    anchor: ResolvedAnchor
+    anchor: ResolvedAnchor | ResolvedPathAnchor
     alignment: RelativePoint
 
     @property
@@ -92,10 +109,13 @@ class ResolvedLabel(ResolvedAnnotation):
     def place(
         self,
         child: LayoutChild,
-        bounds: Mapping[AnchorTarget, Bounds],
+        bounds: Mapping[AnchorTarget, AnchorGeometry],
         container: Bounds,
     ) -> Placement:
-        target = _endpoint(self.anchor, bounds).point
+        if isinstance(self.anchor, ResolvedPathAnchor):
+            target = self.anchor.sample(bounds[self.anchor.target]).point
+        else:
+            target = _endpoint(self.anchor, bounds).point
         plan = child.measure(ProposedSize(container.width, container.height))
         x = target.x - plan.width * self.alignment.x
         y = target.y - plan.height * self.alignment.y
@@ -107,15 +127,15 @@ def collect_bounds(
     plan: LayoutPlan,
     x: Length,
     y: Length,
-    result: dict[AnchorTarget, Bounds],
+    result: dict[AnchorTarget, AnchorGeometry],
 ) -> None:
-    result[child.view_identity] = Bounds(x, y, plan.width, plan.height)
+    result[child.view_identity] = AnchorGeometry(
+        Bounds(x, y, plan.width, plan.height),
+        plan.path.translated(x, y) if plan.path is not None else None,
+    )
     for name, anchor in plan.anchors.items():
-        result[ExportedAnchor(child.view_identity, name)] = Bounds(
-            x + anchor.x,
-            y + anchor.y,
-            anchor.width,
-            anchor.height,
+        result[ExportedAnchor(child.view_identity, name)] = AnchorGeometry(
+            Bounds(x + anchor.x, y + anchor.y, anchor.width, anchor.height)
         )
     for placement in plan.placements:
         collect_bounds(
@@ -128,10 +148,10 @@ def collect_bounds(
 
 
 def _endpoint(
-    anchor: ResolvedAnchor, bounds: Mapping[AnchorTarget, Bounds]
+    anchor: ResolvedAnchor, bounds: Mapping[AnchorTarget, AnchorGeometry]
 ) -> Endpoint:
     try:
-        target = bounds[anchor.target]
+        target = bounds[anchor.target].bounds
     except KeyError:
         raise ValueError(
             f"Anchor target is outside this Annotated: {anchor.target}"
@@ -159,7 +179,7 @@ class AnnotatedLayout:
         if len(annotation_children) != len(self.annotations):
             raise ValueError("Annotated child and annotation counts differ")
         main = content_child.measure(proposal)
-        bounds: dict[AnchorTarget, Bounds] = {}
+        bounds: dict[AnchorTarget, AnchorGeometry] = {}
         collect_bounds(content_child, main, pt(0), pt(0), bounds)
         container = Bounds(pt(0), pt(0), main.width, main.height)
         pending = list(enumerate(zip(self.annotations, annotation_children)))
