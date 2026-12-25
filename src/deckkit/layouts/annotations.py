@@ -5,6 +5,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Union
 
+from .._path_labels import BesidePath, beside_center
 from .._routing import Endpoint, Route, route_points
 from ..drawables import Bounds
 from ..geometry import PathGeometry, PathSample, Point, RelativePoint, SegmentSelector
@@ -102,6 +103,7 @@ class ResolvedConnector(ResolvedAnnotation):
 class ResolvedLabel(ResolvedAnnotation):
     anchor: ResolvedAnchor | ResolvedPathAnchor
     alignment: RelativePoint
+    placement: BesidePath | None
 
     @property
     def dependencies(self) -> tuple[AnchorTarget, ...]:
@@ -113,11 +115,14 @@ class ResolvedLabel(ResolvedAnnotation):
         bounds: Mapping[AnchorTarget, AnchorGeometry],
         container: Bounds,
     ) -> Placement:
+        plan = child.measure(ProposedSize(container.width, container.height))
         if isinstance(self.anchor, ResolvedPathAnchor):
-            target = self.anchor.sample(bounds[self.anchor.target]).point
+            sample = self.anchor.sample(bounds[self.anchor.target])
+            target = sample.point
+            if self.placement is not None:
+                target = beside_center(sample, plan.width, plan.height, self.placement)
         else:
             target = _endpoint(self.anchor, bounds).point
-        plan = child.measure(ProposedSize(container.width, container.height))
         x = target.x - plan.width * self.alignment.x
         y = target.y - plan.height * self.alignment.y
         return Placement(child, plan, x, y)

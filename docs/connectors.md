@@ -165,3 +165,30 @@ Indices start at zero. Negative indices count back from the last leg.
 A selected segment keeps its own direction even at its endpoint.
 Distances clamp to the selected span as a route shrinks. Fractions
 outside 0–1 and missing segment indices raise an error.
+
+## Place a label beside a path
+
+```python
+from deckkit.annotations import Annotated, BesidePath, Connector, Label, PathAnchor
+from deckkit.units import pt
+from deckkit.views import HStack, Text
+
+steps = HStack(Text("Build").key("build"), Text("Test").key("test"), spacing=pt(100))
+diagram = Annotated(
+    steps,
+    Connector("build", "test", key="run"),
+    Label(
+        PathAnchor("run", segment="longest"),
+        Text("Run CI").padding(pt(2)),
+        placement=BesidePath(side="above", gap=pt(6)),
+    ),
+)
+```
+
+The sides `"above"`, `"below"`, `"left"` and `"right"` measure the gap
+from the selected point to the label boundary along a slide axis.
+For a diagonal, use `"positive_normal"` or `"negative_normal"` for
+perpendicular clearance from the line. The positive normal points down
+on a rightward edge and flips when the edge reverses. The gap includes
+the effect of the measured label size and is measured from the path
+centerline. A placement policy determines alignment.

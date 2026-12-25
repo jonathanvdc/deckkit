@@ -3,6 +3,7 @@ import pytest
 from deckkit.annotations import (
     Anchor,
     Annotated,
+    BesidePath,
     Connector,
     Label,
     PathAnchor,
@@ -79,3 +80,61 @@ def test_two_labels_can_follow_different_legs(compiler):
         bounds = label_bounds(compiled, name)
         assert bounds.x + bounds.width / 2 == pt(x)
         assert bounds.y + bounds.height / 2 == pt(y)
+
+
+@pytest.mark.parametrize(
+    "side,expected",
+    [
+        ("above", (90, 6)),
+        ("below", (90, 16)),
+        ("left", (79, 11)),
+        ("right", (101, 11)),
+        ("positive_normal", (90, 16)),
+        ("negative_normal", (90, 6)),
+    ],
+)
+def test_beside_path_measures_the_composite_label(compiler, side, expected):
+    badge = Rectangle().frame(width=pt(16), height=pt(4)).padding(pt(2))
+    label = Label(PathAnchor("edge"), badge, placement=BesidePath(side=side, gap=pt(1)))
+    compiled = compiler.compile_view(
+        Annotated(boxes(), Connector("a", "b", key="edge"), label)
+    )
+    bounds = compiled.drawable.children[0].children[-1].bounds
+    assert (bounds.x, bounds.y) == tuple(map(pt, expected))
+
+
+def test_normal_clearance_accounts_for_diagonal_and_reversal(compiler):
+    label = Label(
+        PathAnchor("edge", segment=0),
+        Rectangle().frame(width=pt(20), height=pt(10)),
+        placement=BesidePath(side="positive_normal", gap=pt(5)),
+    )
+    edge = Connector(
+        Anchor("b"), Anchor("a"), route=Polyline(point(120, 95)), key="edge"
+    )
+    bounds = (
+        compiler.compile_view(Annotated(boxes(), edge, label))
+        .drawable.children[0]
+        .children[-1]
+        .bounds
+    )
+    # The nearest corner to the diagonal is exactly five points away.
+    assert (
+        (150 - bounds.x.points - 20) * 0.8 + (55 - bounds.y.points - 10) * 0.6
+    ) == pytest.approx(5)
+
+
+def test_beside_path_requires_a_path_and_supplies_its_own_alignment():
+    with pytest.raises(TypeError, match="PathAnchor"):
+        Label(Anchor("a"), "Tag", placement=BesidePath())
+    with pytest.raises(ValueError, match="alignment"):
+        Label(
+            PathAnchor("edge"),
+            "Tag",
+            alignment=RelativePoint.top,
+            placement=BesidePath(),
+        )
+    with pytest.raises(ValueError, match="side"):
+        BesidePath(side="middle")
+    with pytest.raises(ValueError, match="gap"):
+        BesidePath(gap=pt(-1))
