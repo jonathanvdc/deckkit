@@ -5,9 +5,10 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from ..geometry import Point
+from ..geometry import Bounds, Point
 from ..units import pt
 from ._layers import _Layers
+from ._ordering import LayerGraph, Vertex
 from .layout import GraphLayoutContext
 
 
@@ -39,12 +40,14 @@ class LayeredLayout(_Layers):
     """Arrange directed edges in successive layers, allowing shared children."""
 
     def positions(self, context: GraphLayoutContext) -> Mapping[str, Point]:
-        ranks = _ranks(context)
-        layers: list[list[str]] = [[] for _ in range(max(ranks.values()) + 1)]
-        for key, rank in ranks.items():
-            layers[rank].append(key)
-
-        breadth = {k: self._breadth(b) for k, b in context.nodes.items()}
+        graph = LayerGraph.build(_ranks(context), context.edges)
+        graph.reduce_crossings()
+        empty = Bounds(pt(0), pt(0), pt(0), pt(0))
+        boxes: dict[Vertex, Bounds] = {
+            k: context.nodes[k] if isinstance(k, str) else empty for k in graph.incoming
+        }
+        layers = graph.layers
+        breadth = {k: self._breadth(b) for k, b in boxes.items()}
         widths = [
             sum((breadth[k] for k in layer), pt(0))
             + self.node_spacing * (len(layer) - 1)
@@ -57,4 +60,5 @@ class LayeredLayout(_Layers):
             for key in layer:
                 cross[key] = cursor + breadth[key] / 2
                 cursor += breadth[key] + self.node_spacing
-        return self._project(layers, context.nodes, cross)
+        points = self._project(layers, boxes, cross)
+        return {k: points[k] for k in context.nodes}

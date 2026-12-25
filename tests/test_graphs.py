@@ -326,3 +326,53 @@ def test_layered_single_node_and_validation(compiler):
         LayeredLayout("clockwise")
     with pytest.raises(ValueError, match="spacing"):
         LayeredLayout(layer_spacing=pt(-1))
+
+
+def test_layered_reorders_crossed_children_without_changing_paint_order(compiler):
+    # Different sizes let us distinguish the siblings in the rendered output.
+    graph = Graph(
+        {"a": box(), "b": box(), "x": box(30), "y": box(50)},
+        [Edge("a", "y"), Edge("b", "x")],
+        layout=LayeredLayout(),
+    )
+    scene = compiler.compile_view(graph)
+    a, b, x, y = [n.bounds for n in nodes(scene, DrawableRectangle)]
+    assert x.width == pt(30) and y.width == pt(50)
+    assert a.x < b.x and y.x < x.x
+    assert y.x + y.width + pt(20) <= x.x
+
+
+def test_layered_order_uses_upper_and_lower_neighbors(compiler):
+    # A reverse sweep separates the parents of the shared child.
+    diagram = Graph(
+        {k: box() for k in "abcxy"},
+        [Edge("a", "x"), Edge("b", "y"), Edge("c", "x")],
+        layout=LayeredLayout(),
+    )
+    a, b, c, x, y = [
+        n.bounds.center
+        for n in nodes(compiler.compile_view(diagram), DrawableRectangle)
+    ]
+    assert a.x < c.x < b.x and x.x < y.x
+
+
+def test_layered_parallel_edges_and_hidden_nodes_do_not_reorder_diamond(compiler):
+    def build(show):
+        graph = Graph(
+            {"u": box(), "a": box(), "b": box().hidden(when=not show), "v": box()},
+            [
+                Edge("u", "b", visible=show),
+                Edge("u", "a"),
+                Edge("a", "v"),
+                Edge("b", "v", visible=show),
+                Edge("u", "b", visible=False),
+            ],
+            layout=LayeredLayout(),
+        )
+        return [
+            n.bounds for n in nodes(compiler.compile_view(graph), DrawableRectangle)
+        ]
+
+    u, a, b, v = build(True)
+    assert a.x < b.x
+    assert build(False) == [u, a, v]

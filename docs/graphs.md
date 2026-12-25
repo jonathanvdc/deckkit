@@ -74,6 +74,11 @@ diagram = Graph(
 ```
 
 The four directions and both spacing controls work as in `TreeLayout`.
+DeckKit starts with declaration order and tries alternate orders from
+both directions. It keeps a change only when it reduces edge crossings.
+The search uses intermediate positions for edges that skip layers.
+It preserves paint order and may leave crossings in dense diagrams.
+
 Disconnected components, isolated nodes and parallel edges are allowed.
 Hidden nodes and edges still participate in placement. To draw a feedback
 arrow without introducing a cycle, pass a `Connector` in `annotations`.
