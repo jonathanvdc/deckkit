@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Literal
 
 from ..geometry import Point
-from ..units import Length, pt, require_length
+from ..units import Length, pt
+from ._layers import _Layers
 from .layout import GraphLayoutContext
 
 
@@ -62,20 +62,8 @@ def _pack(
 
 
 @dataclass(frozen=True)
-class TreeLayout:
+class TreeLayout(_Layers):
     """Lay out a directed tree or forest, with edges pointing from parent to child."""
-
-    direction: Literal["down", "up", "right", "left"] = "down"
-    node_spacing: Length = pt(20)
-    layer_spacing: Length = pt(36)
-
-    def __post_init__(self) -> None:
-        if self.direction not in ("down", "up", "right", "left"):
-            raise ValueError("TreeLayout direction must be down, up, right or left")
-        for gap in (self.node_spacing, self.layer_spacing):
-            require_length(gap)
-            if gap < pt(0):
-                raise ValueError("TreeLayout spacing must be nonnegative")
 
     def positions(self, context: GraphLayoutContext) -> Mapping[str, Point]:
         children: dict[str, list[str]] = {key: [] for key in context.nodes}
@@ -97,38 +85,20 @@ class TreeLayout:
         if sum(map(len, layers)) != len(children):
             raise ValueError("TreeLayout requires an acyclic graph. Found a cycle")
 
-        vertical = self.direction in ("up", "down")
         contours: dict[str, _Contour] = {}
         cross: dict[str, Length] = {}
         for layer in reversed(layers):
             for key in layer:
                 outline = _pack(children[key], contours, cross, self.node_spacing)
                 box = context.nodes[key]
-                half = (box.width if vertical else box.height) / 2
+                half = self._breadth(box) / 2
                 outline.levels.append((-half - outline.offset, half - outline.offset))
                 contours[key] = outline
         forest = _pack(roots, contours, cross, self.node_spacing)
         start = -min(left for left, _ in forest.levels) - forest.offset
 
         # Convert parent-relative offsets to absolute centers in breadth-first order.
-        depths = [
-            max(
-                context.nodes[k].height if vertical else context.nodes[k].width
-                for k in row
-            )
-            for row in layers
-        ]
-        total = sum(depths, pt(0)) + self.layer_spacing * (len(layers) - 1)
-        cursor = pt(0)
-        result = {}
-        for layer, depth in zip(layers, depths):
-            along = cursor + depth / 2
-            if self.direction in ("up", "left"):
-                along = total - along
+        for layer in layers:
             for key in layer:
                 cross[key] += cross[parents[key]] if key in parents else start
-                result[key] = (
-                    Point(cross[key], along) if vertical else Point(along, cross[key])
-                )
-            cursor += depth + self.layer_spacing
-        return result
+        return self._project(layers, context.nodes, cross)
