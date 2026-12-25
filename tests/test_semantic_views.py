@@ -37,6 +37,7 @@ from deckkit.views.slides import (
     SectionSlide,
     SlideMargin,
     SlideMargins,
+    SlideWithMargins,
     TitleAndContent,
     TitleAndContentSlide,
 )
@@ -331,14 +332,23 @@ def test_theme_can_replace_a_slide_recipe(font):
 
 
 def test_slide_uses_the_authored_layout(compiler):
+    class Inset(SlideWithMargins):
+        def content(self, context):
+            return "Content"
+
     content = Text("Content")
     deck = Deck(
-        [Slide(content), Slide(SlideMargins(content))],
+        [
+            Slide(content),
+            Slide(SlideMargins(content)),
+            SlideWithMargins(content),
+            Inset(),
+        ],
         theme=compiler.environment.theme,
     )
     result = compiler.compile_deck(deck)
     margin = compiler.environment[SlideMargin]
-    for slide, inset in zip(result.slides, (pt(0), margin)):
+    for slide, inset in zip(result.slides, (pt(0), margin, margin, margin)):
         assert len(slide.states) == 1
         (text,) = (
             node
@@ -427,6 +437,7 @@ def test_keyed_children_survive_recipe_changes(font):
         Card,
         lambda text: Figure(text, caption=text),
         SlideMargins,
+        SlideWithMargins,
         Slide,
         lambda text: SectionSlide(text, subtitle=text),
         lambda text: TitleAndContent(text, text),
@@ -457,6 +468,7 @@ def test_mixed_content_preserves_the_supplied_view_and_its_modifiers():
         lambda: Card(None),
         lambda: Figure("content", caption=42),
         lambda: SlideMargins(1),
+        lambda: SlideWithMargins(1),
         lambda: Slide(None),
         lambda: SectionSlide(12),
         lambda: SectionSlide("Title", subtitle=12),

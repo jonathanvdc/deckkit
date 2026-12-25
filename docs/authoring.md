@@ -20,8 +20,7 @@ Structured inputs keep their own types, so a `MetricGroup` takes `Metric`
 instances and a `Pipeline` takes `PipelineStage` instances.
 
 If you already have a complete layout, use `Slide(layout)` from
-`deckkit.views`. To inset the layout by the theme's slide margins, wrap it
-with `Slide(SlideMargins(layout))` using `SlideMargins` from
+`deckkit.views`. To apply the theme's margins, use `SlideWithMargins(layout)` from
 `deckkit.views.slides`.
 
 The summary puts a status line under a themed title. The cover arranges its
@@ -33,17 +32,15 @@ from deckkit import Deck
 from deckkit.context import State
 from deckkit.themes import MutedColor, TitleTextStyle
 from deckkit.units import pt
-from deckkit.views import Slide, Text, VStack
-from deckkit.views.slides import SlideMargins, TitleAndContentSlide
+from deckkit.views import Text, VStack
+from deckkit.views.slides import SlideWithMargins, TitleAndContentSlide
 
 summary = TitleAndContentSlide.of("Benchmark", "Run complete.")
-cover = Slide(
-    SlideMargins(
-        VStack(
-            Text("Compiler benchmark").foreground_style(MutedColor),
-            Text("Performance review").font(TitleTextStyle),
-            spacing=pt(12),
-        )
+cover = SlideWithMargins(
+    VStack(
+        Text("Compiler benchmark").foreground_style(MutedColor),
+        Text("Performance review").font(TitleTextStyle),
+        spacing=pt(12),
     )
 )
 
@@ -104,8 +101,7 @@ for figures, build-by-build counters, and citations.
 
 ## Add speaker notes
 
-Pass `notes=` to `TitleAndContentSlide.of(...)`, `Slide(...)`, or
-`SectionSlide(...)` to attach presenter cues to a slide. Notes are plain text.
+Pass `notes=` to any slide constructor to attach presenter cues. Notes are plain text.
 Use `\n` to start a new paragraph.
 
 ```python

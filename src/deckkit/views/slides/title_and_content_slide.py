@@ -33,8 +33,8 @@ class TitleAndContentSlide(SlideWithMargins, ABC):
         """Return the slide's content for the current presentation state."""
         raise NotImplementedError
 
-    def body_without_margins(self, context: Context) -> View:
-        return TitleAndContent(self.title, self.content(context))
+    def _layout(self, content: View) -> View:
+        return super()._layout(TitleAndContent(self.title, content))
 
 
 @dataclass(frozen=True)
@@ -52,9 +52,6 @@ class _StaticTitleAndContentSlide(TitleAndContentSlide):
 
     def content(self, context: Context) -> View:
         return self._composition.content
-
-    def body_without_margins(self, context: Context) -> View:
-        return self._composition
 
     def _diagnostic_label(self) -> str | None:
         title = self._composition.title

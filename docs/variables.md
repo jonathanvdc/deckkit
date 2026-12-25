@@ -18,8 +18,8 @@ from deckkit import Deck
 from deckkit.citations import Citations, Reference
 from deckkit.themes import CaptionTextStyle, MutedColor, TitleTextStyle
 from deckkit.units import pt
-from deckkit.views import HStack, Slide, Spacer, Text, VStack
-from deckkit.views.slides import SlideMargins, TitleAndContentSlide
+from deckkit.views import HStack, Spacer, Text, VStack
+from deckkit.views.slides import SlideWithMargins, TitleAndContentSlide
 
 references = Citations(
     {
@@ -36,15 +36,13 @@ claim = HStack(
     spacing=pt(4),
 )
 footer = references.bibliography().font(CaptionTextStyle).foreground_style(MutedColor)
-first_use = Slide(
-    SlideMargins(
-        VStack(
-            Text("Cite a source on first use").font(TitleTextStyle),
-            claim,
-            Spacer(min_length=pt(24)),
-            footer,
-            spacing=pt(24),
-        )
+first_use = SlideWithMargins(
+    VStack(
+        Text("Cite a source on first use").font(TitleTextStyle),
+        claim,
+        Spacer(min_length=pt(24)),
+        footer,
+        spacing=pt(24),
     )
 )
 recap = TitleAndContentSlide.of(

@@ -33,7 +33,7 @@ from deckkit.views import (
     ZStack,
 )
 from deckkit.views.semantic import Metric, SemanticView
-from deckkit.views.slides import SlideWithMargins, TitleAndContentSlide
+from deckkit.views.slides import TitleAndContentSlide
 from deckkit.views.stack import Stack
 
 
@@ -65,7 +65,6 @@ def test_only_composites_have_body():
     [
         CompositeView,
         SemanticView,
-        SlideWithMargins,
         TitleAndContentSlide,
         LayoutView,
         Stack,

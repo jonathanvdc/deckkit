@@ -8,7 +8,7 @@ from deckkit.backends import pptx, svg
 from deckkit.themes import ClarityTheme
 from deckkit.units import inch, pt
 from deckkit.views import Slide, SlideNumber, State, Text, VStack
-from deckkit.views.slides import SectionSlide, TitleAndContentSlide
+from deckkit.views.slides import SectionSlide, SlideWithMargins, TitleAndContentSlide
 
 
 class NamedSlide(Slide):
@@ -119,6 +119,7 @@ def test_compile_deck_and_export_order(compiler, tmp_path):
 def test_compile_slide_keeps_speaker_notes(compiler):
     for slide in (
         Slide(Text("Results"), notes="Mention the sample size."),
+        SlideWithMargins("Results", notes="Mention the sample size."),
         TitleAndContentSlide.of(
             "Results", Text("26% faster"), notes="Mention the sample size."
         ),
