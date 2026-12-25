@@ -220,6 +220,7 @@ class Label(Annotation):
     content: View
     alignment: RelativePoint = RelativePoint.center
     placement: PathPlacement | None = None
+    rotation: Literal["tangent"] | None = None
     layer: AnnotationLayer = "foreground"
 
     def __init__(
@@ -230,8 +231,16 @@ class Label(Annotation):
         *,
         layer: AnnotationLayer = "foreground",
         placement: PathPlacement | None = None,
+        rotation: Literal["tangent"] | None = None,
     ) -> None:
         _validate_layer(layer)
+        if rotation is not None and (
+            rotation != "tangent" or not isinstance(anchor, PathAnchor)
+        ):
+            raise ValueError(
+                "Label rotation requires a PathAnchor and rotation='tangent'"
+            )
+        object.__setattr__(self, "rotation", rotation)
         if placement is not None:
             if not isinstance(placement, (BesidePath, AutoPathLabel, InlinePath)):
                 raise TypeError("Expected a path label placement")
@@ -251,7 +260,10 @@ class Label(Annotation):
 
     def resolve(self, lookup: Callable[[str], ViewIdentity]) -> ResolvedLabel:
         return ResolvedLabel(
-            self.anchor.resolve(lookup), self.alignment, self.placement
+            self.anchor.resolve(lookup),
+            self.alignment,
+            self.placement,
+            self.rotation == "tangent",
         )
 
 

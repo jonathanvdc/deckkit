@@ -345,6 +345,13 @@ def _render(
         group = SubElement(parent, "g", id=node.identity)
         if node.metadata.grouped:
             group.set("data-deckkit-group", "true")
+            if node.metadata.group_rotation:
+                cx = (node.bounds.x + node.bounds.width / 2).points
+                cy = (node.bounds.y + node.bounds.height / 2).points
+                group.set(
+                    "transform",
+                    f"rotate({node.metadata.group_rotation:g} {cx:g} {cy:g})",
+                )
         if node.metadata.shadow is not None:
             if node.metadata.shadow_clip is not None:
                 group.set("clip-path", clip_path(node.metadata.shadow_clip))

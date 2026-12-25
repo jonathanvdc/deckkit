@@ -8,12 +8,15 @@ from typing import Any
 
 from ..drawables import Drawable, DrawableGroup
 from ..effects import ResolvedShadow
+from ..geometry import Point
 
 
 @dataclass(frozen=True)
 class _GroupKey:
     identity: str
     shadow: ResolvedShadow | None
+    rotation: float
+    pivot: Point | None
 
 
 GroupAddress = tuple[_GroupKey, ...]
@@ -26,7 +29,13 @@ class ExportItem:
 
     @property
     def group_address(self) -> GroupAddress:
-        return (*self.parent, _GroupKey(self.node.identity, self.node.metadata.shadow))
+        angle = self.node.metadata.group_rotation
+        b = self.node.bounds
+        pivot = Point(b.x + b.width / 2, b.y + b.height / 2) if angle else None
+        return (
+            *self.parent,
+            _GroupKey(self.node.identity, self.node.metadata.shadow, angle, pivot),
+        )
 
 
 def export_items(

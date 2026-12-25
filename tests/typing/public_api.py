@@ -10,7 +10,18 @@ from typing_extensions import assert_type
 
 from deckkit import CompiledDeck, CompiledSlide, CompiledView, Compiler, Deck
 from deckkit.animation import Animation, SlideTimeline
-from deckkit.annotations import Anchor, Annotated, Connector, Orthogonal, Polyline
+from deckkit.annotations import (
+    Anchor,
+    Annotated,
+    AutoPathLabel,
+    BesidePath,
+    Connector,
+    InlinePath,
+    Label,
+    Orthogonal,
+    PathAnchor,
+    Polyline,
+)
 from deckkit.canvas import Stroke
 from deckkit.charts import (
     BarMark,
@@ -413,6 +424,19 @@ def check_api(compiler: Compiler) -> None:
             Connector(
                 "box", Anchor("box"), route=Polyline(Point(pt(8), pt(20))), gap=pt(1)
             ),
+            Label(
+                PathAnchor("loop", segment="longest"),
+                "Repeat",
+                placement=BesidePath(side="auto"),
+            ),
+            Label(
+                PathAnchor("loop", at=pt(-12)),
+                "End",
+                placement=InlinePath(),
+                rotation="tangent",
+            ),
+            Label(PathAnchor("loop"), "Again", placement=AutoPathLabel()),
+            Connector("box", PathAnchor("loop", segment=0)),
         ),
         Annotated,
     )

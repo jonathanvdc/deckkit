@@ -3,6 +3,7 @@ from xml.etree import ElementTree as ET
 import pytest
 
 from deckkit import CompiledDeck
+from deckkit.animation import SlideTimeline
 from deckkit.annotations import (
     Anchor,
     Annotated,
@@ -18,7 +19,7 @@ from deckkit.backends import pptx, svg
 from deckkit.drawables import DrawableConnector, DrawableText
 from deckkit.geometry import Point, RelativePoint
 from deckkit.units import pt
-from deckkit.views import HStack, Rectangle
+from deckkit.views import HStack, Rectangle, Slide, State, Text
 
 
 def point(x, y):
@@ -287,3 +288,86 @@ def test_hidden_inline_label_does_not_cut_the_route(compiler):
     assert edge.pieces is None
     with pytest.raises(ValueError, match="padding"):
         InlinePath(padding=pt(-1))
+
+
+def test_rotate_a_composite_label_and_preserve_editability(compiler, tmp_path):
+    from pptx import Presentation
+    from pptx.util import Pt
+
+    badge = HStack(
+        Text("Tag"), Rectangle().frame(width=pt(4), height=pt(6)), spacing=pt(2)
+    ).frame(width=pt(54), height=pt(20))
+    label = Label(
+        PathAnchor("loop", segment=0),
+        badge.key("badge"),
+        rotation="tangent",
+        placement=InlinePath(padding=pt(1)),
+    )
+    compiled = compiler.compile_view(Annotated(boxes(), loop(), label))
+    rotated = next(d for d in compiled.drawable.walk() if d.metadata.group_rotation)
+    assert rotated.metadata.group_rotation == -90
+    assert (rotated.bounds.width, rotated.bounds.height) == (pt(20), pt(54))
+    edge = next(d for d in compiled.drawable.walk() if isinstance(d, DrawableConnector))
+    first, last = edge.fragments()
+    assert first.end == point(20, 32)
+    assert last.start == point(20, 88)
+    assert 'transform="rotate(-90 20 60)"' in svg.render(compiled.drawable)
+    output = tmp_path / "rotation.pptx"
+    pptx.render(CompiledDeck.from_views(compiled), output)
+    group = Presentation(output).slides[0].shapes[-1]
+    assert group.rotation == 270
+    assert group.left + group.width / 2 == Pt(20)
+    assert group.top + group.height / 2 == Pt(60)
+    assert group.shapes[0].text == "Tag"
+    assert len(group.shapes) == 2
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+def test_diagonal_tangent_stays_upright_and_projects_the_rotated_boundary(
+    compiler, reverse
+):
+    p1, p2 = Anchor("a"), Anchor("b", offset_y=pt(80))
+    edge = Connector(p2 if reverse else p1, p1 if reverse else p2, key="edge")
+    label = Label(
+        PathAnchor("edge"),
+        Rectangle().frame(width=pt(30), height=pt(10)),
+        placement=BesidePath(side="positive_normal", gap=pt(5)),
+        rotation="tangent",
+    )
+    compiled = compiler.compile_view(Annotated(boxes(), edge, label))
+    rotated = next(d for d in compiled.drawable.walk() if d.metadata.group_rotation)
+    assert rotated.metadata.group_rotation == pytest.approx(26.565051, abs=1e-5)
+    x = rotated.bounds.x + rotated.bounds.width / 2
+    y = rotated.bounds.y + rotated.bounds.height / 2
+    assert ((x.points - 100) ** 2 + (y.points - 55) ** 2) ** 0.5 == pytest.approx(10)
+
+
+def test_tangent_change_exports_distinct_editable_builds(compiler, tmp_path):
+    from pptx import Presentation
+
+    class Angles(Slide):
+        def timeline(self):
+            return SlideTimeline.advance_through(State(offset=40), State(offset=80))
+
+        def body(self, context):
+            return Annotated(
+                boxes(),
+                Connector(
+                    Anchor("a"),
+                    Anchor("b", offset_y=pt(context.state["offset"])),
+                    key="edge",
+                ),
+                Label(PathAnchor("edge"), "Tag", rotation="tangent"),
+            )
+
+    output = tmp_path / "angles.pptx"
+    pptx.render(CompiledDeck((compiler.compile_slide(Angles()),)), output)
+    slide = Presentation(output).slides[0]
+    angles = [shape.rotation for shape in slide.shapes if shape.rotation]
+    assert angles == pytest.approx([14.03624, 26.56505], abs=1e-4)
+    assert slide.element.xpath(".//p:timing")
+
+
+def test_tangent_rotation_requires_a_path():
+    with pytest.raises(ValueError, match="rotation"):
+        Label(Anchor("box"), "Tag", rotation="tangent")

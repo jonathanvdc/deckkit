@@ -224,3 +224,11 @@ editable pieces. Only the original endpoints can carry arrows.
 
 Other anchors sample the original continuous route. Hiding the label
 with `.hidden()` restores the line. Multiple labels can share one route.
+
+## Follow the line’s angle
+
+`Label(PathAnchor("run"), "CI", rotation="tangent", placement=InlinePath())`
+rotates the entire label about its center, including composite views,
+backgrounds and padding. The angle stays upright when an edge reverses.
+Vertical labels read bottom to top. PowerPoint keeps the components in
+an editable group. Omit `rotation` for horizontal labels.

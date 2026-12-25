@@ -26,6 +26,7 @@ class DrawableMetadata:
     shadow: ResolvedShadow | None = None
     grouped: bool = False
     group_name: str | None = None
+    group_rotation: float = 0.0
     shadow_clip: Bounds | None = None
     text_source: TextSource | None = field(default=None, compare=False, repr=False)
 

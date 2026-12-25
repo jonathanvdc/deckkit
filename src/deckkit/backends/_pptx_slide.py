@@ -67,6 +67,7 @@ class _SlideWriter:
             if not isinstance(item.node, DrawableGroup):
                 self.add_shape(item.node, OPENING)
         if not self.compiled.is_animated:
+            self._rotate_groups()
             return
 
         self._register_motion_spaces()
@@ -101,6 +102,7 @@ class _SlideWriter:
                 )
 
         self.order.finish()
+        self._rotate_groups()
         append_timing(
             self.slide,
             self.compiled.initial.drawable.bounds,
@@ -108,6 +110,27 @@ class _SlideWriter:
             self.targets,
             self.location,
         )
+
+    def _rotate_groups(self) -> None:
+        # python-pptx recalculates group bounds as shapes arrive. Set the
+        # layout pivot last so asymmetric padding rotates about the label center.
+        for address, group in self.groups.items():
+            key = address[-1]
+            if key.pivot is None:
+                continue
+            transform = group.element.grpSpPr.xfrm
+            for axis, extent, pivot in (
+                ("x", "cx", emu(key.pivot.x)),
+                ("y", "cy", emu(key.pivot.y)),
+            ):
+                start = getattr(transform.off, axis)
+                end = start + getattr(transform.ext, extent)
+                radius = max(pivot - start, end - pivot, 1)
+                for origin in (transform.off, transform.chOff):
+                    setattr(origin, axis, pivot - radius)
+                for size in (transform.ext, transform.chExt):
+                    setattr(size, extent, 2 * radius)
+            group.rotation = key.rotation
 
     def shape_tree(self, parent: GroupAddress, build_index: int) -> Any:
         if not parent:

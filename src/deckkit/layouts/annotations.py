@@ -5,7 +5,15 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Union
 
-from .._path_labels import InlinePath, PathPlacement, automatic, label_center
+from .._path_labels import (
+    Cutout,
+    InlinePath,
+    PathPlacement,
+    automatic,
+    label_center,
+    rotate_point,
+    rotated_size,
+)
 from .._routing import Endpoint, Route, route_points
 from ..drawables import Bounds
 from ..geometry import PathGeometry, PathSample, Point, RelativePoint, SegmentSelector
@@ -105,6 +113,7 @@ class ResolvedLabel(ResolvedAnnotation):
     anchor: ResolvedAnchor | ResolvedPathAnchor
     alignment: RelativePoint
     placement: PathPlacement | None
+    rotate: bool
 
     @property
     def dependencies(self) -> tuple[AnchorTarget, ...]:
@@ -120,22 +129,26 @@ class ResolvedLabel(ResolvedAnnotation):
         if isinstance(self.anchor, ResolvedPathAnchor):
             geometry = bounds[self.anchor.target]
             sample = self.anchor.sample(geometry)
-            target = sample.point
-            if self.placement is not None:
-                assert geometry.path is not None
-                target = label_center(
-                    self.placement,
-                    sample,
-                    geometry.path,
-                    self.anchor.segment,
-                    plan.width,
-                    plan.height,
-                    (
-                        g.bounds
-                        for g in bounds.values()
-                        if g.obstacle and g.path is None and g.bounds != container
-                    ),
-                    (g.path for g in bounds.values() if g.path is not None),
+            assert geometry.path is not None
+            target, angle = label_center(
+                self.placement,
+                self.rotate,
+                sample,
+                geometry.path,
+                self.anchor.segment,
+                plan.width,
+                plan.height,
+                (
+                    g.bounds
+                    for g in bounds.values()
+                    if g.obstacle and g.path is None and g.bounds != container
+                ),
+                (g.path for g in bounds.values() if g.path is not None),
+            )
+            if angle:
+                plan = LayoutPlan(
+                    *rotated_size(plan.width, plan.height, angle),
+                    properties={"rotated_content": (plan, angle)},
                 )
         else:
             target = _endpoint(self.anchor, bounds).point
@@ -153,6 +166,36 @@ def collect_bounds(
     *,
     annotation: bool = False,
 ) -> None:
+    rotated = plan.properties.get("rotated_content")
+    if rotated is not None:
+        original, angle = rotated
+        center = Point(x + plan.width / 2, y + plan.height / 2)
+        local: dict[AnchorTarget, AnchorGeometry] = {}
+        collect_bounds(
+            child,
+            original,
+            center.x - original.width / 2,
+            center.y - original.height / 2,
+            local,
+            annotation=annotation,
+        )
+        for key, geometry in local.items():
+            box = geometry.bounds
+            midpoint = rotate_point(
+                Point(box.x + box.width / 2, box.y + box.height / 2), center, angle
+            )
+            w, h = rotated_size(box.width, box.height, angle)
+            path = geometry.path
+            if path is not None:
+                path = PathGeometry(
+                    tuple(rotate_point(p, center, angle) for p in path.points)
+                )
+            result[key] = AnchorGeometry(
+                Bounds(midpoint.x - w / 2, midpoint.y - h / 2, w, h),
+                path,
+                geometry.obstacle,
+            )
+        return
     result[child.view_identity] = AnchorGeometry(
         Bounds(x, y, plan.width, plan.height),
         plan.path.translated(x, y) if plan.path is not None else None,
@@ -198,7 +241,7 @@ def _endpoint(
 
 
 def _apply_cutouts(
-    placement: Placement, cutouts: Mapping[ViewIdentity, list[Bounds]]
+    placement: Placement, cutouts: Mapping[ViewIdentity, list[Cutout]]
 ) -> Placement:
     """Copy only affected plans. Paths and their cutouts both use local coordinates."""
     plan = placement.plan
@@ -278,7 +321,7 @@ class AnnotatedLayout:
             layer.append(annotation_placements[index])
         placements = [*background, Placement(content_child, main), *foreground]
         # Clip paint only after all dependents have sampled the complete route.
-        cutouts: dict[ViewIdentity, list[Bounds]] = {}
+        cutouts: dict[ViewIdentity, list[Cutout]] = {}
         for index, label in enumerate(self.annotations):
             if not isinstance(label, ResolvedLabel) or not isinstance(
                 label.placement, InlinePath
@@ -291,14 +334,16 @@ class AnnotatedLayout:
             key = label.anchor.target
             frame = bounds[key].bounds
             pad = label.placement.padding
-            cutouts.setdefault(key, []).append(
-                Bounds(
-                    item.x - frame.x - pad,
-                    item.y - frame.y - pad,
-                    item.plan.width + pad * 2,
-                    item.plan.height + pad * 2,
-                )
+            original, angle = item.plan.properties.get(
+                "rotated_content", (item.plan, 0.0)
             )
+            box = Bounds(
+                item.x - frame.x + (item.plan.width - original.width) / 2 - pad,
+                item.y - frame.y + (item.plan.height - original.height) / 2 - pad,
+                original.width + pad * 2,
+                original.height + pad * 2,
+            )
+            cutouts.setdefault(key, []).append(Cutout(box, angle))
         if cutouts:
             placements = [_apply_cutouts(p, cutouts) for p in placements]
         min_x = min((placement.x for placement in placements), default=pt(0))

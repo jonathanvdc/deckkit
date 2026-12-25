@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from math import atan2, cos, degrees, radians, sin
 from typing import Literal, Union
 
 from .drawables import Bounds
@@ -74,8 +75,26 @@ def automatic(policy: PathPlacement | None) -> bool:
     )
 
 
+def tangent_angle(sample: PathSample) -> float:
+    """Keep text upright when the connector reverses."""
+    return (degrees(atan2(sample.tangent.y, sample.tangent.x)) + 90) % 180 - 90
+
+
+def rotate_point(point: Point, center: Point, angle: float) -> Point:
+    c, s = cos(radians(angle)), sin(radians(angle))
+    dx, dy = point.x - center.x, point.y - center.y
+    return Point(center.x + dx * c - dy * s, center.y + dx * s + dy * c)
+
+
+def rotated_size(width: Length, height: Length, angle: float) -> tuple[Length, Length]:
+    if angle == -90:
+        return height, width
+    c, s = abs(cos(radians(angle))), abs(sin(radians(angle)))
+    return width * c + height * s, height * c + width * s
+
+
 def beside_center(
-    sample: PathSample, width: Length, height: Length, policy: BesidePath
+    sample: PathSample, width: Length, height: Length, policy: BesidePath, angle: float
 ) -> Point:
     if policy.side == "positive_normal":
         direction = sample.normal
@@ -84,7 +103,11 @@ def beside_center(
     else:
         direction = _DIRECTIONS[policy.side]
     # Project the entire rectangle on the separation direction.
-    extent = (width * abs(direction.x) + height * abs(direction.y)) / 2
+    c, s = cos(radians(angle)), sin(radians(angle))
+    extent = (
+        width * abs(direction.x * c + direction.y * s)
+        + height * abs(direction.y * c - direction.x * s)
+    ) / 2
     offset = extent + policy.gap
     return Point(
         sample.point.x + offset * direction.x, sample.point.y + offset * direction.y
@@ -117,7 +140,8 @@ def _overlap(a: Bounds, b: Bounds) -> float:
 
 
 def label_center(
-    policy: PathPlacement,
+    policy: PathPlacement | None,
+    rotate: bool,
     requested: PathSample,
     path: PathGeometry,
     segment: SegmentSelector | None,
@@ -125,11 +149,12 @@ def label_center(
     height: Length,
     obstacles: Iterable[Bounds],
     routes: Iterable[PathGeometry],
-) -> Point:
-    if isinstance(policy, InlinePath):
-        return requested.point
+) -> tuple[Point, float]:
+    angle = tangent_angle(requested) if rotate else 0.0
+    if policy is None or isinstance(policy, InlinePath):
+        return requested.point, angle
     if isinstance(policy, BesidePath) and policy.side != "auto":
-        return beside_center(requested, width, height, policy)
+        return beside_center(requested, width, height, policy, angle), angle
     samples = [requested]
     preferred: PathSide = "above"
     if isinstance(policy, AutoPathLabel):
@@ -154,8 +179,10 @@ def label_center(
 
     # Distance along the path breaks ties between collision-free alternatives.
     # Stable candidate order keeps unchanged diagrams identical across builds.
-    def candidates() -> Iterable[tuple[tuple[float, ...], Point]]:
+    def candidates() -> Iterable[tuple[tuple[float, ...], tuple[Point, float]]]:
         for sample in samples:
+            angle = tangent_angle(sample) if rotate else 0.0
+            w, h = rotated_size(width, height, angle)
             sides: tuple[PathSide, ...] = (
                 preferred,
                 "above",
@@ -167,31 +194,46 @@ def label_center(
             )
             for side in dict.fromkeys(sides):
                 center = beside_center(
-                    sample, width, height, BesidePath(side, policy.gap)
+                    sample, width, height, BesidePath(side, policy.gap), angle
                 )
-                box = Bounds(center.x - width / 2, center.y - height / 2, width, height)
+                box = Bounds(center.x - w / 2, center.y - h / 2, w, h)
                 overlap = sum(_overlap(box, b) for b in boxes)
                 crossings = sum(clip_interval(a, b, box) is not None for a, b in lines)
                 travel = abs((sample.distance - requested.distance).points)
                 proximity = sum(_overlap(box, v) for v in vertices)
                 yield (
                     (overlap, crossings, proximity, travel, float(side != preferred)),
-                    center,
+                    (center, angle),
                 )
 
     return min(candidates(), key=lambda pair: pair[0])[1]
 
 
+@dataclass(frozen=True)
+class Cutout:
+    box: Bounds
+    angle: float
+
+    def interval(self, a: Point, b: Point) -> tuple[float, float] | None:
+        if self.angle:
+            center = Point(
+                self.box.x + self.box.width / 2, self.box.y + self.box.height / 2
+            )
+            a, b = (
+                rotate_point(a, center, -self.angle),
+                rotate_point(b, center, -self.angle),
+            )
+        return clip_interval(a, b, self.box)
+
+
 def visible_pieces(
-    path: PathGeometry, cutouts: tuple[Bounds, ...]
+    path: PathGeometry, cutouts: tuple[Cutout, ...]
 ) -> tuple[tuple[Point, ...], ...]:
     """Subtract the union of label rectangles and join uninterrupted bends."""
     runs: list[list[Point]] = []
     for a, b in zip(path.points, path.points[1:]):
         holes = sorted(
-            interval
-            for box in cutouts
-            if (interval := clip_interval(a, b, box)) is not None
+            interval for box in cutouts if (interval := box.interval(a, b)) is not None
         )
         cursor = 0.0
         for start, end in [*holes, (1.0, 1.0)]:

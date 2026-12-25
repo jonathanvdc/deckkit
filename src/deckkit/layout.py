@@ -313,6 +313,22 @@ class _Child:
         shadow: ResolvedShadow | None = None,
     ) -> Drawable:
         bounds = Bounds(x, y, plan.width, plan.height)
+        rotated = plan.properties.get("rotated_content")
+        if rotated is not None:
+            original, angle = rotated
+            node = self.place(
+                original,
+                x + (plan.width - original.width) / 2,
+                y + (plan.height - original.height) / 2,
+                opacity,
+                shadow,
+            )
+            return DrawableGroup(
+                f"{self.identity}/rotation",
+                bounds,
+                DrawableMetadata(grouped=True, group_rotation=angle),
+                (node,),
+            )
         opacity *= self.node.metadata.opacity
         metadata = DrawableMetadata(
             self.node.animation,
