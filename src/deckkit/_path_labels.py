@@ -93,6 +93,14 @@ def rotated_size(width: Length, height: Length, angle: float) -> tuple[Length, L
     return width * c + height * s, height * c + width * s
 
 
+def _extent(width: Length, height: Length, direction: Vector, angle: float) -> Length:
+    c, s = cos(radians(angle)), sin(radians(angle))
+    return (
+        width * abs(direction.x * c + direction.y * s)
+        + height * abs(direction.y * c - direction.x * s)
+    ) / 2
+
+
 def beside_center(
     sample: PathSample, width: Length, height: Length, policy: BesidePath, angle: float
 ) -> Point:
@@ -102,13 +110,7 @@ def beside_center(
         direction = Vector(-sample.normal.x, -sample.normal.y)
     else:
         direction = _DIRECTIONS[policy.side]
-    # Project the entire rectangle on the separation direction.
-    c, s = cos(radians(angle)), sin(radians(angle))
-    extent = (
-        width * abs(direction.x * c + direction.y * s)
-        + height * abs(direction.y * c - direction.x * s)
-    ) / 2
-    offset = extent + policy.gap
+    offset = _extent(width, height, direction, angle) + policy.gap
     return Point(
         sample.point.x + offset * direction.x, sample.point.y + offset * direction.y
     )
@@ -192,14 +194,28 @@ def label_center(
                 "positive_normal",
                 "negative_normal",
             )
-            for side in dict.fromkeys(sides):
+            normal = sample.normal
+            extent = _extent(width, height, normal, angle)
+            # Try a second lane on each normal for crowded fixed anchors.
+            lanes = [(side, policy.gap) for side in dict.fromkeys(sides)]
+            normals: tuple[PathSide, ...] = ("negative_normal", "positive_normal")
+            lanes.extend((side, policy.gap * 2 + extent * 2) for side in normals)
+            for side, gap in lanes:
                 center = beside_center(
-                    sample, width, height, BesidePath(side, policy.gap), angle
+                    sample, width, height, BesidePath(side, gap), angle
                 )
+                separation = (center.x - sample.point.x) * normal.x + (
+                    center.y - sample.point.y
+                ) * normal.y
+                if abs(separation.points) + 1e-8 < (extent + policy.gap).points:
+                    continue
                 box = Bounds(center.x - w / 2, center.y - h / 2, w, h)
                 overlap = sum(_overlap(box, b) for b in boxes)
                 crossings = sum(clip_interval(a, b, box) is not None for a, b in lines)
-                travel = abs((sample.distance - requested.distance).points)
+                travel = (
+                    abs((sample.distance - requested.distance).points)
+                    + (gap - policy.gap).points
+                )
                 proximity = sum(_overlap(box, v) for v in vertices)
                 yield (
                     (overlap, crossings, proximity, travel, float(side != preferred)),

@@ -371,3 +371,22 @@ def test_tangent_change_exports_distinct_editable_builds(compiler, tmp_path):
 def test_tangent_rotation_requires_a_path():
     with pytest.raises(ValueError, match="rotation"):
         Label(Anchor("box"), "Tag", rotation="tangent")
+
+
+def test_automatic_side_keeps_clear_of_own_line_even_when_both_sides_are_busy(compiler):
+    labels = [
+        Label(
+            PathAnchor("edge"),
+            Rectangle().frame(width=pt(30), height=pt(10)),
+            placement=BesidePath(side=side),
+        )
+        for side in ("above", "below", "auto")
+    ]
+    scene = compiler.compile_view(
+        Annotated(boxes(), Connector("a", "b", key="edge"), *labels)
+    )
+    line = next(
+        node for node in scene.drawable.walk() if isinstance(node, DrawableConnector)
+    )
+    tag = scene.drawable.children[0].children[-1].bounds
+    assert tag.y >= line.start.y + pt(4) or tag.y + tag.height <= line.start.y - pt(4)
