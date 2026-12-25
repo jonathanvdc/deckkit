@@ -183,20 +183,23 @@ class LayoutPlan:
     height: Length
     placements: tuple[Placement, ...] = ()
     properties: Mapping[str, Any] = field(default_factory=dict)
-    anchors: Mapping[str, Bounds] = field(default_factory=dict)
+    anchors: Mapping[str, Bounds | PathGeometry] = field(default_factory=dict)
     vertical_guides: Mapping[VerticalAlignment, Length] = field(default_factory=dict)
     path: PathGeometry | None = None
-    cutouts: tuple[Cutout, ...] = ()
+    cutouts: Mapping[str | None, tuple[Cutout, ...]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         require_length(self.width)
         require_length(self.height)
         if any(not name for name in self.anchors):
             raise ValueError("Layout anchor names must not be empty")
-        if not all(isinstance(bounds, Bounds) for bounds in self.anchors.values()):
-            raise TypeError("Layout anchors must map names to Bounds")
+        if not all(
+            isinstance(value, (Bounds, PathGeometry)) for value in self.anchors.values()
+        ):
+            raise TypeError("Layout anchors must map names to Bounds or PathGeometry")
         object.__setattr__(self, "properties", MappingProxyType(dict(self.properties)))
         object.__setattr__(self, "anchors", MappingProxyType(dict(self.anchors)))
+        object.__setattr__(self, "cutouts", MappingProxyType(dict(self.cutouts)))
         inherited: dict[VerticalAlignment, list[Length]] = {}
         for placement in self.placements:
             if placement.propagates_guides and not placement.rotation:

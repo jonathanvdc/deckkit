@@ -7,22 +7,35 @@ from typing import Union
 
 from typing_extensions import TypeAlias
 
-from ..drawables import Bounds
+from ..geometry import Bounds, PathGeometry
 from ._geometry import validate_bounds
 from .context import CanvasContext, CanvasSize
-from .elements import CanvasElement, CanvasText
+from .elements import CanvasElement, CanvasText, Line
+from .path import LineTo, MoveTo, Path
+
+
+def _geometry(element: CanvasElement) -> Bounds | PathGeometry:
+    if isinstance(element, Line):
+        return PathGeometry((element.start, element.end))
+    if isinstance(element, Path) and all(
+        isinstance(c, (MoveTo, LineTo)) for c in element.commands
+    ):
+        return PathGeometry(
+            tuple(c.point for c in element.commands if isinstance(c, (MoveTo, LineTo)))
+        )
+    return element.anchor_bounds
 
 
 @dataclass(frozen=True)
 class CanvasScene:
     elements: tuple[CanvasElement, ...]
-    anchors: Mapping[str, Bounds]
+    anchors: Mapping[str, Bounds | PathGeometry]
     clip: Bounds | None
 
     def __init__(
         self,
         *elements: CanvasElement,
-        anchors: Mapping[str, Bounds] | None = None,
+        anchors: Mapping[str, Bounds | PathGeometry] | None = None,
         clip: Bounds | None = None,
     ) -> None:
         if not all(isinstance(element, CanvasElement) for element in elements):
@@ -44,7 +57,7 @@ class CanvasScene:
                 + ", ".join(sorted(duplicates))
             )
         exported.update(
-            (element.key, element.anchor_bounds)
+            (element.key, _geometry(element))
             for element in elements
             if element.key is not None
         )
@@ -52,7 +65,9 @@ class CanvasScene:
         object.__setattr__(self, "anchors", MappingProxyType(exported))
         object.__setattr__(self, "clip", clip)
 
-    def measured_anchors(self, context: CanvasContext) -> Mapping[str, Bounds]:
+    def measured_anchors(
+        self, context: CanvasContext
+    ) -> Mapping[str, Bounds | PathGeometry]:
         return MappingProxyType(
             {
                 **self.anchors,

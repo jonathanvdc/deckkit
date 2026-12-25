@@ -513,3 +513,42 @@ def test_canvas_exports_native_powerpoint_shapes(compiler, tmp_path):
         slide_xml = archive.read("ppt/slides/slide1.xml")
     assert b"custDash" in slide_xml
     assert slide_xml.count(b'<a:effectRef idx="0"') == 4
+
+
+def test_named_canvas_paths_support_samples_branches_and_inline_labels(compiler):
+    from deckkit.annotations import InlinePath, PathAnchor
+    from deckkit.geometry import PathGeometry
+    from deckkit.views import Rectangle
+
+    canvas = Canvas(
+        lambda context, size: CanvasScene(
+            Line(_point(10, 20), _point(90, 20), key="axis"),
+            Path(
+                (
+                    MoveTo(_point(20, 50)),
+                    LineTo(_point(60, 50)),
+                    LineTo(_point(60, 90)),
+                ),
+                key="trend",
+            ),
+            anchors={"guide": PathGeometry((_point(40, 40), _point(80, 40)))},
+        )
+    ).key("chart")
+    view = Annotated(
+        canvas.frame(width=pt(100), height=pt(100)).padding(pt(5)),
+        Label(
+            PathAnchor.descendant("chart", "axis"),
+            Rectangle().frame(width=pt(10), height=pt(8)),
+            placement=InlinePath(padding=pt(0)),
+        ),
+        Connector(
+            PathAnchor.descendant("chart", "trend", segment=1),
+            PathAnchor.descendant("chart", "guide"),
+        ),
+    )
+    nodes = tuple(compiler.compile_view(view).drawable.walk())
+    left, right = (n for n in nodes if isinstance(n, DrawableLine))
+    assert left.end == _point(50, 25)
+    assert right.start == _point(60, 25)
+    edge = next(n for n in nodes if isinstance(n, DrawableConnector))
+    assert edge.points == (_point(65, 75), _point(65, 45))

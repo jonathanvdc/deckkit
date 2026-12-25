@@ -12,6 +12,7 @@ from .canvas import CanvasContext, CanvasElement, CanvasRenderer, CanvasScene, S
 from .canvas.clipping import clip_drawable
 from .canvas.elements import Ellipse as CanvasEllipse
 from .canvas.elements import Line as CanvasLine
+from .canvas.path import LineTo, MoveTo
 from .canvas.path import Path as CanvasPath
 from .context import Context
 from .drawables import (
@@ -28,7 +29,7 @@ from .drawables.drawable import TextSource
 from .drawables.rich_text import measured_text_drawable
 from .drawables.table import DrawableTable, TableGeometry
 from .effects import ResolvedShadow, resolve_shadow
-from .geometry import ConnectorGeometry, Point
+from .geometry import ConnectorGeometry, PathGeometry, Point
 from .identity import KeyScope, ViewIdentity
 from .layout import Layout, LayoutPlan, StackAxis
 from .layouts.table import TableLayout
@@ -158,6 +159,41 @@ class ExpandedCanvas(ExpandedPrimitive):
             raise TypeError("Canvas layout must provide a context and resolved scene")
         origin = Point(content_bounds.x, content_bounds.y)
 
+        def parts(element: CanvasElement) -> tuple[CanvasElement, ...]:
+            key = element.key
+            if key is None or key not in plan.cutouts:
+                return (element,)
+            route = scene.anchors[key]
+            if not isinstance(route, PathGeometry):
+                raise TypeError("InlinePath requires a line or open polyline")
+            runs = route.excluding(plan.cutouts[key])
+            if isinstance(element, CanvasLine):
+                return tuple(
+                    replace(
+                        element,
+                        start=r.points[0],
+                        end=r.points[-1],
+                        key=f"{key}/part:{i}",
+                    )
+                    for i, r in enumerate(runs)
+                )
+            if isinstance(element, CanvasPath) and element.fill is None:
+                return tuple(
+                    replace(
+                        element,
+                        commands=(
+                            MoveTo(r.points[0]),
+                            *(LineTo(p) for p in r.points[1:]),
+                        ),
+                        key=f"{key}/part:{i}",
+                    )
+                    for i, r in enumerate(runs)
+                )
+            raise ValueError("InlinePath requires an unfilled line or polyline")
+
+        if plan.cutouts.keys() - {e.key for e in scene.elements}:
+            raise ValueError("InlinePath requires a painted Canvas element")
+
         def draw(index: int, element: CanvasElement) -> Drawable:
             drawable = element.make_drawable(
                 f"{self.identity}/key:{element.key}"
@@ -173,7 +209,9 @@ class ExpandedCanvas(ExpandedPrimitive):
             return replace(drawable, metadata=replace(drawable.metadata, shadow=shadow))
 
         drawables = tuple(
-            draw(index, element) for index, element in enumerate(scene.elements)
+            draw(index, part)
+            for index, element in enumerate(scene.elements)
+            for part in parts(element)
         )
         if scene.clip is not None:
             clip = Bounds(
@@ -559,7 +597,7 @@ class ExpandedConnector(ExpandedPrimitive):
         if plan.path is None:
             raise TypeError("Connector must be placed by an Annotated layout")
         collapsed = bounds.width == bounds.height == pt(0)
-        geometry = ConnectorGeometry.from_route(plan.path, plan.cutouts)
+        geometry = ConnectorGeometry.from_route(plan.path, plan.cutouts.get(None, ()))
         if not geometry.visible_paths:
             return DrawableGroup(self.identity, bounds, metadata)
         return DrawableConnector(

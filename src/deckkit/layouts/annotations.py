@@ -48,7 +48,7 @@ class AnchorGeometry:
 
 @dataclass(frozen=True)
 class ResolvedPathAnchor:
-    target: ViewIdentity
+    target: AnchorTarget
     at: float | Length
     segment: SegmentSelector | None
 
@@ -175,9 +175,12 @@ def collect_bounds(
         or isinstance(child.view_identity.segments[-1], KeySegment),
     )
     for name, anchor in plan.anchors.items():
-        result[ExportedAnchor(child.view_identity, name)] = AnchorGeometry(
-            transform.bounds(anchor)
-        )
+        if isinstance(anchor, PathGeometry):
+            path = transform.path(anchor)
+            geometry = AnchorGeometry(path.bounds, path, transform=transform)
+        else:
+            geometry = AnchorGeometry(transform.bounds(anchor), transform=transform)
+        result[ExportedAnchor(child.view_identity, name)] = geometry
     for placement in plan.placements:
         collect_bounds(
             placement.child, placement.plan, placement.transform.then(transform), result
@@ -208,13 +211,16 @@ def _endpoint(
 
 
 def _apply_cutouts(
-    placement: Placement, cutouts: Mapping[ViewIdentity, list[Cutout]]
+    placement: Placement, cutouts: Mapping[ViewIdentity, dict[str | None, list[Cutout]]]
 ) -> Placement:
     """Copy only affected plans. Paths and their cutouts both use local coordinates."""
     plan = placement.plan
     holes = cutouts.get(placement.child.view_identity)
     if holes:
-        plan = replace(plan, cutouts=(*plan.cutouts, *holes))
+        merged = dict(plan.cutouts)
+        for name, additions in holes.items():
+            merged[name] = (*merged.get(name, ()), *additions)
+        plan = replace(plan, cutouts=merged)
     if plan.placements:
         children = tuple(_apply_cutouts(p, cutouts) for p in plan.placements)
         if any(a is not b for a, b in zip(children, plan.placements)):
@@ -286,7 +292,7 @@ class AnnotatedLayout:
             layer.append(annotation_placements[index])
         placements = [*background, Placement(content_child, main), *foreground]
         # Clip paint only after all dependents have sampled the complete route.
-        cutouts: dict[ViewIdentity, list[Cutout]] = {}
+        cutouts: dict[ViewIdentity, dict[str | None, list[Cutout]]] = {}
         for index, label in enumerate(self.annotations):
             if not isinstance(label, ResolvedLabel) or not isinstance(
                 label.placement, InlinePath
@@ -303,7 +309,14 @@ class AnnotatedLayout:
             pad = label.placement.padding
             width, height = item.plan.width + pad * 2, item.plan.height + pad * 2
             box = Bounds(center.x - width / 2, center.y - height / 2, width, height)
-            cutouts.setdefault(key, []).append(Cutout(box, local.angle))
+            owner, name = (
+                (key.owner, key.name)
+                if isinstance(key, ExportedAnchor)
+                else (key, None)
+            )
+            cutouts.setdefault(owner, {}).setdefault(name, []).append(
+                Cutout(box, local.angle)
+            )
         if cutouts:
             placements = [_apply_cutouts(p, cutouts) for p in placements]
         frames = [p.bounds for p in placements]

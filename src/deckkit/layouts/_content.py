@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from ..drawables import Bounds
+from ..geometry import Bounds, PathGeometry
 from ..layout import LayoutPlan, Placement, VerticalAlignment
 from ..units import Length
 
@@ -13,7 +13,7 @@ def content(
     height: Length,
     placements: tuple[Placement, ...] = (),
     *,
-    anchors: Mapping[str, Bounds] | None = None,
+    anchors: Mapping[str, Bounds | PathGeometry] | None = None,
     vertical_guides: Mapping[VerticalAlignment, Length] | None = None,
     **properties: Any,
 ) -> LayoutPlan:

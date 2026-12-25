@@ -93,14 +93,36 @@ class PathAnchor:
     target: str | int
     at: float | Length = 0.5
     segment: SegmentSelector | None = None
+    exported: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.target, (str, int)) or self.target == "":
             raise ValueError("PathAnchor requires a nonempty key")
+        if self.exported == "":
+            raise ValueError("Exported anchor name must not be empty")
         _validate_position(self.at, self.segment)
 
+    @classmethod
+    def descendant(
+        cls,
+        owner: str | int,
+        name: str,
+        at: float | Length = 0.5,
+        *,
+        segment: SegmentSelector | None = None,
+    ) -> PathAnchor:
+        """Sample a named path exported by a descendant layout or Canvas."""
+        return cls(owner, at, segment, name)
+
     def resolve(self, lookup: Callable[[str], ViewIdentity]) -> ResolvedPathAnchor:
-        return ResolvedPathAnchor(lookup(str(self.target)), self.at, self.segment)
+        owner = lookup(str(self.target))
+        return ResolvedPathAnchor(
+            ExportedAnchor(owner, self.exported)
+            if self.exported is not None
+            else owner,
+            self.at,
+            self.segment,
+        )
 
 
 AnnotationLayer = Literal["background", "foreground"]

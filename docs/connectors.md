@@ -238,3 +238,12 @@ an editable group. Omit `rotation` for horizontal labels.
 Use `view.rotation(30)` to turn any view clockwise about its measured center.
 Layout reserves the rotated bounding box. Descendant anchors and route samples
 follow the rotation. The content remains editable as a group in PowerPoint.
+
+### Named paths
+
+`PathAnchor.descendant("plot", "trend", segment=-1)` samples the last leg of a
+keyed Canvas line or open polyline. Custom layouts and `CanvasScene.anchors`
+can also export a `PathGeometry` alongside ordinary bounds. Curved and closed
+Canvas paths export bounds only. Inline gaps require a painted, unfilled line
+or polyline. Custom layouts receive gaps in `LayoutPlan.cutouts` by export
+name, with `None` identifying the primary path.
