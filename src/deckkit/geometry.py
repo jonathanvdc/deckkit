@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from bisect import bisect_right
+from dataclasses import dataclass, field
+from itertools import accumulate
 from math import cos, hypot, isfinite, radians, sin
 from typing import ClassVar, Literal, Union
 
@@ -197,6 +199,10 @@ class PathGeometry:
     """A directed polyline parameterized by distance along its nonempty legs."""
 
     points: tuple[Point, ...]
+    lengths: tuple[Length, ...] = field(init=False, repr=False, compare=False)
+    distances: tuple[Length, ...] = field(init=False, repr=False, compare=False)
+    longest: int = field(init=False, repr=False, compare=False)
+    bounds: Bounds = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if len(self.points) < 2:
@@ -209,16 +215,18 @@ class PathGeometry:
         )
         object.__setattr__(self, "points", points if len(points) > 1 else points * 2)
 
-    @property
-    def lengths(self) -> tuple[Length, ...]:
-        return tuple(
+        lengths = tuple(
             pt(hypot((b.x - a.x).points, (b.y - a.y).points))
             for a, b in zip(self.points, self.points[1:])
         )
+        object.__setattr__(self, "lengths", lengths)
+        object.__setattr__(self, "distances", tuple(accumulate(lengths, initial=pt(0))))
+        object.__setattr__(self, "longest", lengths.index(max(lengths)))
+        object.__setattr__(self, "bounds", Bounds.enclosing(self.points))
 
     @property
     def length(self) -> Length:
-        return sum(self.lengths, pt(0))
+        return self.distances[-1]
 
     def translated(self, x: Length, y: Length) -> PathGeometry:
         return PathGeometry(tuple(Point(p.x + x, p.y + y) for p in self.points))
@@ -230,17 +238,17 @@ class PathGeometry:
         _validate_position(at, segment)
         lengths = self.lengths
         if segment is None:
-            span = sum(lengths, pt(0))
+            span = self.length
             start = pt(0)
         else:
-            i = lengths.index(max(lengths)) if segment == "longest" else segment
+            i = self.longest if segment == "longest" else segment
             if not -len(lengths) <= i < len(lengths):
                 raise ValueError(
                     f"Path segment {i} out of range for {len(lengths)} segments"
                 )
             i %= len(lengths)
             span = lengths[i]
-            start = sum(lengths[:i], pt(0))
+            start = self.distances[i]
         if isinstance(at, Length):
             offset = min(span, at) if at >= pt(0) else max(pt(0), span + at)
         else:
@@ -248,10 +256,8 @@ class PathGeometry:
         distance = start + offset
         if segment is None:
             # Select the outgoing tangent at an interior bend.
-            for i, length in enumerate(lengths):
-                if distance < start + length or i == len(lengths) - 1:
-                    break
-                start += length
+            i = min(bisect_right(self.distances, distance) - 1, len(lengths) - 1)
+            start = self.distances[i]
         length = lengths[i]
         a, b = self.points[i : i + 2]
         if length == pt(0):

@@ -104,14 +104,11 @@ class ResolvedConnector(ResolvedAnnotation):
             self.route,
             self.gap,
         )
-        x = min(p.x for p in points)
-        y = min(p.y for p in points)
-        width = max(p.x for p in points) - x
-        height = max(p.y for p in points) - y
-        plan = child.measure(ProposedSize(width, height))
-        local = tuple(Point(p.x - x, p.y - y) for p in points)
-        plan = replace(plan, path=PathGeometry(local))
-        return Placement(child, plan, x, y)
+        path = PathGeometry(points)
+        box = path.bounds
+        plan = child.measure(ProposedSize(box.width, box.height))
+        plan = replace(plan, path=path.translated(-box.x, -box.y))
+        return Placement(child, plan, box.x, box.y)
 
 
 @dataclass(frozen=True)

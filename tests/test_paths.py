@@ -61,3 +61,11 @@ def test_bounds_distinguish_intersections_from_point_contacts():
     assert box.clip_interval(a, b, include_touch=True) == (0.5, 0.5)
     assert box.clip_interval(point(3, 1), point(-1, 1)) == (0.25, 0.75)
     assert box.overlap_area(box.translated(pt(1), pt(1))) == 1
+
+
+def test_path_index_is_built_after_collapsing_duplicates():
+    path = PathGeometry((point(1, 1), point(1, 1), point(1, 4), point(4, 4)))
+    assert path.distances == (pt(0), pt(3), pt(6))
+    assert path.longest == 0
+    assert path.bounds.center == point(2.5, 2.5)
+    assert path.sample(pt(3)).segment == 1
