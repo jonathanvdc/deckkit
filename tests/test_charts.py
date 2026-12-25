@@ -28,6 +28,7 @@ from deckkit.drawables import (
     Bounds,
     DrawableEllipse,
     DrawableLine,
+    DrawablePath,
     DrawableRectangle,
     DrawableText,
 )
@@ -896,3 +897,139 @@ def test_explicit_entries_supply_legend_without_a_color_channel(compiler):
         "#0000FF",
         "#FF0000",
     ]
+
+
+def test_line_color_groups_interleaved_observations_in_input_order(compiler):
+    rows = [("B", 2, 10), ("A", 1, 70), ("B", 1, 30), ("A", 2, 40)]
+    mark = LineMark(
+        rows,
+        x=value("Run", lambda r: r[1]),
+        y=value("Time", lambda r: r[2]),
+        color=value("Engine", lambda r: r[0]),
+        key=lambda r: r[1],
+        stroke=Stroke(
+            width=pt(3),
+            dash=(pt(2), pt(4)),
+            opacity=0.6,
+            line_cap="round",
+            line_join="bevel",
+        ),
+    )
+    _, _, color = mark.domain_contributions()
+    assert color == DomainContribution.categorical(
+        "color", ("B", "A", "B", "A"), label="Engine", symbol="line"
+    )
+    chart = Chart(
+        mark,
+        x_axis=None,
+        y_axis=None,
+        legend=Legend(position="top"),
+        color_scale=OrdinalScaleSpec(
+            (Color("#FF0000"), Color("#0000FF")), domain=("A", "B")
+        ),
+    )
+    nodes = list(
+        compiler.compile_view(
+            chart.frame(width=pt(400), height=pt(200))
+        ).drawable.walk()
+    )
+    assert [n.text for n in nodes if isinstance(n, DrawableText)] == [
+        "Engine",
+        "A",
+        "B",
+    ]
+    paths = [n for n in nodes if isinstance(n, DrawablePath)]
+    assert len(paths) == 2
+    by_color = {path.stroke: path for path in paths}
+    a, b = by_color["#FF0000"], by_color["#0000FF"]
+    assert a.commands[0].point.x < a.commands[1].point.x
+    assert b.commands[0].point.x > b.commands[1].point.x
+    assert a.bounds.y + a.bounds.height < b.bounds.y
+    for path in paths:
+        assert len(path.commands) == 2
+        assert path.stroke_width == pt(3)
+        assert path.dash == (pt(2), pt(4))
+        assert path.stroke_opacity == 0.6
+        assert (path.line_cap, path.line_join) == ("round", "bevel")
+
+
+@pytest.mark.parametrize("hidden", [False, True])
+def test_line_gaps_are_local_to_each_category(compiler, hidden):
+    mark = LineMark(
+        [
+            ("A", 1, 2),
+            ("B", 1, 1),
+            ("A", 2, 5 if hidden else None),
+            ("B", 2, 2),
+            ("A", 3, 4),
+            ("B", 3, 3),
+            ("A", 4, 6),
+        ],
+        x=value("Run", lambda r: r[1]),
+        y=value("Time", lambda r: r[2]),
+        color=value("Engine", lambda r: r[0]),
+        visible=lambda r: not hidden or r[:2] != ("A", 2),
+        key=lambda r: r[1],
+        stroke=Stroke(opacity=0.7),
+    )
+    chart = Chart(mark, x_axis=None, y_axis=None)
+    nodes = list(
+        compiler.compile_view(
+            chart.frame(width=pt(400), height=pt(200))
+        ).drawable.walk()
+    )
+    a, b = [n for n in nodes if isinstance(n, DrawablePath)]
+    (dot,) = [n for n in nodes if isinstance(n, DrawableEllipse)]
+    assert len(a.commands) == 2 and len(b.commands) == 3
+    assert dot.fill == a.stroke != b.stroke
+    assert dot.fill_opacity == a.stroke_opacity == 0.7
+    assert dot.bounds.x < a.bounds.x
+    assert len({a.identity, b.identity, dot.identity}) == 3
+    assert dot.identity.endswith("/run:1") and b.identity.endswith("/run:1")
+    assert a.identity.endswith("/run:3")
+
+
+def test_color_grouped_lines_keep_scales_styles_and_keys_across_reveals(compiler):
+    def render(show_all):
+        mark = LineMark(
+            [("A", 1, 10), ("B", 1, 1), ("A", 2, 19), ("B", 2, 2)],
+            x=value("X", lambda r: r[1]),
+            y=value("Y", lambda r: r[2]),
+            color=value("Series", lambda r: r[0]),
+            stroke=lambda r: Stroke(width=pt(10 if r[0] == "A" else 2)),
+            visible=lambda r: show_all or r[0] == "B",
+            key=lambda r: r[1],
+        )
+        # A repeating palette must still yield distinct series.
+        chart = Chart(
+            mark,
+            x_axis=None,
+            y_axis=None,
+            color_scale=OrdinalScaleSpec((Color("#00AA00"),)),
+            y_scale=LogScaleSpec(),
+            legend=Legend(position="bottom", title=""),
+        ).frame(width=pt(300), height=pt(200))
+        nodes = list(compiler.compile_view(chart).drawable.walk())
+        return (
+            [n for n in nodes if isinstance(n, DrawablePath)],
+            [(n.text, n.bounds) for n in nodes if isinstance(n, DrawableText)],
+        )
+
+    (before,), labels = render(False)
+    (a, b), after = render(True)
+    assert labels == after and [name for name, _ in labels] == ["A", "B"]
+    assert a.identity != b.identity == before.identity
+    assert before.commands == b.commands
+    assert a.stroke == b.stroke == "#00AA00"
+    assert a.stroke_width == pt(10) and b.stroke_width == pt(2)
+    assert a.commands[0].point.x == pt(12 + 5)
+
+
+def test_line_mark_rejects_invalid_channel_and_style_inputs(compiler):
+    args = {"x": value("X", float), "y": value("Y", float)}
+    with pytest.raises(TypeError, match="color"):
+        LineMark([1], color=str, **args)
+    with pytest.raises(TypeError, match="visible"):
+        LineMark([1], visible=False, **args)
+    with pytest.raises(TypeError, match="Stroke"):
+        compiler.compile_view(Chart(LineMark([1], stroke=lambda r: pt(1), **args)))

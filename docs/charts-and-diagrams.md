@@ -212,6 +212,53 @@ key = Legend(
 )
 ```
 
+## Group lines by series
+
+Map `color` to the category that identifies each series. A single
+`LineMark` draws a separate line for each category and supplies the
+legend. These observations alternate between two engines.
+
+```python
+from deckkit.canvas import Stroke
+from deckkit.charts import Chart, Legend, LineMark, value
+from deckkit.units import pt
+
+samples = [
+    (1, "Isolated", 85),
+    (1, "Incremental", 10),
+    (2, "Isolated", 185),
+    (2, "Incremental", 20),
+    (3, "Isolated", 220),
+    (3, "Incremental", 30),
+]
+timings = Chart(
+    LineMark(
+        samples,
+        x=value("Batch", lambda r: r[0]),
+        y=value("Time (ms)", lambda r: r[2]),
+        color=value("Engine", lambda r: r[1]),
+        stroke=Stroke(width=pt(2)),
+        key=lambda r: r[0],
+    ),
+    legend=Legend(position="bottom"),
+).frame(width=pt(480), height=pt(270))
+```
+
+For multiple lines of the same color, pass a separate `group` channel
+such as `group=value("Experiment", lambda r: r.experiment)`. Each group
+must have a single color category. You can also omit `color` and set a
+custom stroke per group. `group_domain` controls group drawing order.
+
+Rows retain their input order within each series. A missing x or y value
+(`None`) or a row hidden by `visible` breaks just that line. Hidden rows
+still determine the axis limits and legend entries. Row keys can repeat
+across series, so the batch number works as a key here.
+
+The color scale sets the color of each line and its isolated points.
+The stroke controls width, dash pattern, opacity, caps and joins. To
+emphasize a series, pass a `stroke` function that takes its first row
+and returns a `Stroke`.
+
 ## Compare ratios on a log scale
 
 A logarithmic axis gives equal space to equal ratios. For a speedup, set
