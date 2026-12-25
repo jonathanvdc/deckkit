@@ -60,9 +60,11 @@ decide that a headline belongs above a chart and that the two should
 form a card. DeckKit takes care of measuring and positioning the
 individual elements, even as their content changes.
 
-Standard components align numeric columns and space related metrics
-evenly. Teams can build on those conventions with shared themes and
-reusable views.
+DeckKit’s standard components also encode design best practices, so
+agents can draw on established conventions when composing slides.
+Teams can capture their own design decisions in shared themes and
+reusable views, making it easier for agents to produce presentations
+consistent with the team’s visual identity.
 
 The agent can run the script, inspect a preview, and refine the slide.
 If a grid is too wide, for example, DeckKit’s [diagnostics](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md#find-the-slide-behind-an-error)
