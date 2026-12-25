@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from math import hypot, isfinite
-from typing import ClassVar
+from typing import ClassVar, Literal, Union
 
 from .units import Length, pt, require_length
 
@@ -69,9 +69,20 @@ class PathSample:
         return Vector(-self.tangent.y, self.tangent.x)
 
 
-def _validate_fraction(at: float) -> None:
+SegmentSelector = Union[int, Literal["longest"]]
+
+
+def _validate_position(at: float | Length, segment: SegmentSelector | None) -> None:
+    if (
+        segment is not None
+        and segment != "longest"
+        and (not isinstance(segment, int) or isinstance(segment, bool))
+    ):
+        raise ValueError("Path segment must be an index or 'longest'")
+    if isinstance(at, Length):
+        return
     if isinstance(at, bool) or not isinstance(at, (int, float)):
-        raise TypeError("Path position must be a fraction")
+        raise TypeError("Path position must be a fraction or Length")
     if not 0 <= at <= 1:
         raise ValueError("Path fraction must be between 0 and 1")
 
@@ -107,20 +118,40 @@ class PathGeometry:
     def translated(self, x: Length, y: Length) -> PathGeometry:
         return PathGeometry(tuple(Point(p.x + x, p.y + y) for p in self.points))
 
-    def sample(self, at: float = 0.5) -> PathSample:
-        """Sample by length, taking the outgoing direction at an interior bend."""
-        _validate_fraction(at)
+    def sample(
+        self, at: float | Length = 0.5, *, segment: SegmentSelector | None = None
+    ) -> PathSample:
+        """Sample the whole path or one leg. Negative lengths count from the end."""
+        _validate_position(at, segment)
         lengths = self.lengths
-        distance = sum(lengths, pt(0)) * at
-        start = pt(0)
-        for i, length in enumerate(lengths):
-            if distance < start + length or i == len(lengths) - 1:
-                break
-            start += length
+        if segment is None:
+            span = sum(lengths, pt(0))
+            start = pt(0)
+        else:
+            i = lengths.index(max(lengths)) if segment == "longest" else segment
+            if not -len(lengths) <= i < len(lengths):
+                raise ValueError(
+                    f"Path segment {i} out of range for {len(lengths)} segments"
+                )
+            i %= len(lengths)
+            span = lengths[i]
+            start = sum(lengths[:i], pt(0))
+        if isinstance(at, Length):
+            offset = min(span, at) if at >= pt(0) else max(pt(0), span + at)
+        else:
+            offset = span * at
+        distance = start + offset
+        if segment is None:
+            # Select the outgoing tangent at an interior bend.
+            for i, length in enumerate(lengths):
+                if distance < start + length or i == len(lengths) - 1:
+                    break
+                start += length
+        length = lengths[i]
         a, b = self.points[i : i + 2]
         if length == pt(0):
             return PathSample(a, Vector(1, 0), i, distance)
         dx, dy = b.x - a.x, b.y - a.y
         t = (distance - start) / length
-        point = Point(a.x + dx * t, a.y + dy * t)
+        point = b if distance == start + length else Point(a.x + dx * t, a.y + dy * t)
         return PathSample(point, Vector(dx / length, dy / length), i, distance)

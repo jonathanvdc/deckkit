@@ -11,7 +11,7 @@ from .canvas import Stroke
 from .context import Context
 from .drawables.connector import DEFAULT_CONNECTOR_WIDTH
 from .expanded_views import ExpandedConnector, ExpandedMetadata
-from .geometry import RelativePoint, _validate_fraction
+from .geometry import RelativePoint, SegmentSelector, _validate_position
 from .identity import ViewIdentity
 from .layout import ExportedAnchor
 from .layouts import AnnotatedLayout, ConnectorLayout
@@ -87,15 +87,16 @@ class PathAnchor:
     """Select a point on the measured route of a keyed view."""
 
     target: str | int
-    at: float = 0.5
+    at: float | Length = 0.5
+    segment: SegmentSelector | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.target, (str, int)) or self.target == "":
             raise ValueError("PathAnchor requires a nonempty key")
-        _validate_fraction(self.at)
+        _validate_position(self.at, self.segment)
 
     def resolve(self, lookup: Callable[[str], ViewIdentity]) -> ResolvedPathAnchor:
-        return ResolvedPathAnchor(lookup(str(self.target)), self.at)
+        return ResolvedPathAnchor(lookup(str(self.target)), self.at, self.segment)
 
 
 AnnotationLayer = Literal["background", "foreground"]

@@ -148,3 +148,20 @@ DeckKit view, including a padded badge, a code snippet or a stack.
 Path anchors use the same key scope and dependency resolution as other
 anchors. A label can precede its connector. Hidden connectors still supply
 a path, so hide the label content separately to reveal both together.
+
+### Choose a segment or a distance
+
+`PathAnchor` and `PathGeometry.sample` accept the same positions.
+
+| Position | Result |
+| --- | --- |
+| `at=0.25` | A quarter of the total length |
+| `at=pt(12)` | Twelve points from the start |
+| `at=pt(-12)` | Twelve points back from the end |
+| `segment="longest"` | Center of the longest leg, with ties going to the first |
+| `segment=-1, at=0.75` | Three quarters of the way along the last leg |
+
+Indices start at zero. Negative indices count back from the last leg.
+A selected segment keeps its own direction even at its endpoint.
+Distances clamp to the selected span as a route shrinks. Fractions
+outside 0–1 and missing segment indices raise an error.

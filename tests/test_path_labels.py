@@ -65,3 +65,17 @@ def test_invalid_path_anchor(compiler):
         compiler.compile_view(Annotated(boxes(), Label(PathAnchor("a"), "Tag")))
     with pytest.raises(ValueError, match="fraction"):
         PathAnchor("loop", at=1.1)
+
+
+def test_two_labels_can_follow_different_legs(compiler):
+    view = Annotated(
+        boxes(),
+        loop(),
+        Label(PathAnchor("loop", segment="longest", at=pt(40)), "First"),
+        Label(PathAnchor("loop", segment=-1, at=pt(-10)), "Last"),
+    )
+    compiled = compiler.compile_view(view)
+    for name, x, y in (("First", 60, 90), ("Last", 180, 40)):
+        bounds = label_bounds(compiled, name)
+        assert bounds.x + bounds.width / 2 == pt(x)
+        assert bounds.y + bounds.height / 2 == pt(y)

@@ -7,7 +7,7 @@ from typing import Union
 
 from .._routing import Endpoint, Route, route_points
 from ..drawables import Bounds
-from ..geometry import PathGeometry, PathSample, Point, RelativePoint
+from ..geometry import PathGeometry, PathSample, Point, RelativePoint, SegmentSelector
 from ..identity import ViewIdentity
 from ..layout import (
     ExportedAnchor,
@@ -32,12 +32,13 @@ class AnchorGeometry:
 @dataclass(frozen=True)
 class ResolvedPathAnchor:
     target: ViewIdentity
-    at: float
+    at: float | Length
+    segment: SegmentSelector | None
 
     def sample(self, geometry: AnchorGeometry) -> PathSample:
         if geometry.path is None:
             raise ValueError(f"PathAnchor requires path geometry from {self.target}")
-        return geometry.path.sample(self.at)
+        return geometry.path.sample(self.at, segment=self.segment)
 
 
 @dataclass(frozen=True)

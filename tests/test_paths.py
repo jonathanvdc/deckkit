@@ -36,3 +36,17 @@ def test_path_validates_vertices_and_positions():
     for at in (-0.1, 1.1, float("nan")):
         with pytest.raises(ValueError, match="fraction"):
             path.sample(at)
+
+
+def test_segment_samples_keep_global_distance_and_segment_direction():
+    path = PathGeometry((point(0, 0), point(10, 0), point(10, 20), point(30, 20)))
+    assert path.sample(segment="longest").point == point(10, 10)
+    assert path.sample(segment=-1, at=pt(-4)).point == point(26, 20)
+    assert path.sample(segment=1, at=0.75).distance == pt(25)
+    assert path.sample(segment=0, at=1).tangent == Vector(1, 0)
+    assert path.sample(at=pt(10)).tangent == Vector(0, 1)
+    assert path.sample(at=pt(-100)).point == point(0, 0)
+    assert path.sample(at=pt(100), segment=-2).point == point(10, 20)
+    for segment in (3, -4, True, "first"):
+        with pytest.raises(ValueError, match="segment"):
+            path.sample(segment=segment)
