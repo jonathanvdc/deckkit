@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "deckkit"
-version = "0.4.0"
-description = "Build PowerPoint presentations in Python with a declarative, SwiftUI-inspired API."
+version = "0.5.0"
+description = "Build editable PowerPoint presentations in Python with automatic layout and declarative animations."
 readme = "README.md"
 license = "MIT AND OFL-1.1"
 license-files = ["LICENSE", "src/deckkit/_font_assets/*-LICENSE.txt"]

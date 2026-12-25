@@ -53,9 +53,9 @@ jobs:
           from pathlib import Path
 
           from deckkit import Deck
-          from deckkit.views.slides import TitleAndContentSlide
+          from deckkit.views.slides import TitledSlide
 
-          slide = TitleAndContentSlide.of("DeckKit", "Installed wheel")
+          slide = TitledSlide("DeckKit", "Installed wheel")
           deck = Deck([slide])
           deck.write_pptx("deckkit-smoke.pptx")
           assert Path("deckkit-smoke.pptx").is_file()
