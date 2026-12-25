@@ -148,17 +148,20 @@ key = Legend(
 ## Compare ratios on a log scale
 
 A logarithmic axis gives equal space to equal ratios. For a speedup, set
-the bar baseline to 1. A speedup of 2× extends as far above the
-baseline as 0.5× extends below it.
+the bar baseline to 1 and draw a `RuleMark` at parity. A speedup of 2×
+extends as far above the line as 0.5× extends below it.
 
 ```python
+from deckkit.canvas import Stroke
 from deckkit.charts import (
     Axis,
     BarMark,
     Chart,
     LogScaleSpec,
+    RuleMark,
     value,
 )
+from deckkit.themes import PrimaryColor
 from deckkit.units import pt
 
 ratios = [("A", 0.5), ("B", 2), ("C", 4)]
@@ -169,18 +172,25 @@ speedups = Chart(
         y=value("Speedup", lambda r: r[1]),
         baseline=1,
     ),
+    RuleMark(y=1, stroke=Stroke(PrimaryColor, pt(2)), key="parity"),
     x_axis=Axis(grid=False),
     y_axis=Axis(formatter=lambda t: f"{t:g}×"),
     y_scale=LogScaleSpec(base=2),
 ).frame(width=pt(500), height=pt(280))
 ```
 
-Pass original values to the marks and the scale domain. The axis
+Pass original values to the marks, scale domain and rules. The axis
 formatter also receives original values. Both `x_scale` and `y_scale`
 accept `LogScaleSpec`. All values on that axis must be finite and positive,
 including bar baselines. The default base is 10. DeckKit rounds inferred
 limits out to powers of the base unless you pass `nice=False`. An explicit
 `domain=(lower, upper)` sets the limits directly.
+
+A rule takes exactly one position. Use `y=` for a horizontal line or
+`x=` for a vertical line. It inherits the axis kind, so `RuleMark(x=2024)`
+can mark the center of a year band. Rules contribute to inferred domains
+by default. Use `include_in_domain=False` to draw a reference only when
+it falls within the existing domain. Marks draw in argument order.
 
 ## Label selected points
 

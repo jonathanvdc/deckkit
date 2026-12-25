@@ -17,6 +17,7 @@ from .interval import IntervalMark
 from .legends import Legend, LegendEntry
 from .line import LineMark
 from .point import PointMark
+from .rule import RuleMark
 from .scales import (
     BandScale,
     BandScaleSpec,
@@ -57,6 +58,7 @@ __all__ = [
     "PointMark",
     "PositionScaleSpec",
     "ResolvedPositionScale",
+    "RuleMark",
     "Value",
     "chart_content",
     "nice_domain",

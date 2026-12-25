@@ -39,7 +39,7 @@ def value(
 @dataclass(frozen=True)
 class DomainContribution:
     channel: Channel
-    kind: DomainKind
+    kind: DomainKind | None
     values: tuple[float | Hashable, ...]
     include_zero: bool = False
     label: str | None = None

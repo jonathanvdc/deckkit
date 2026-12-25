@@ -21,6 +21,22 @@ class ChartContext:
     y_scale: ResolvedPositionScale
     color_scale: OrdinalScale[Hashable, ColorStyle] | None = None
 
+    @property
+    def data_bounds(self) -> Bounds:
+        """Scale ranges, excluding space reserved for labels and marker radii."""
+        left, right = self.x_scale.output
+        bottom, top = self.y_scale.output
+        return Bounds(left, top, right - left, bottom - top)
+
+    def contains(self, channel: Literal["x", "y"], value: Hashable) -> bool:
+        scale = self.x_scale if channel == "x" else self.y_scale
+        if isinstance(scale, BandScale):
+            return value in scale.domain
+        return (
+            isinstance(value, (int, float))
+            and scale.domain[0] <= value <= scale.domain[1]
+        )
+
     def position(self, channel: Literal["x", "y"], value: float | Hashable) -> Length:
         scale = self.x_scale if channel == "x" else self.y_scale
         if not isinstance(scale, BandScale):

@@ -18,6 +18,7 @@ from deckkit.charts import (
     LogScaleSpec,
     OrdinalScaleSpec,
     PointMark,
+    RuleMark,
     nice_ticks,
     value,
 )
@@ -571,6 +572,26 @@ def test_log_chart_rejects_a_zero_baseline_or_a_categorical_axis(compiler):
         )
 
 
+def test_rule_can_align_to_a_band_and_extend_a_numeric_domain(compiler):
+    chart = Chart(
+        BarMark([2], x=value("Category", str), y=value("Value", float)),
+        RuleMark(x="2"),
+        RuleMark(y=4),
+        x_axis=None,
+        y_axis=None,
+    )
+    nodes = list(
+        compiler.compile_view(
+            chart.frame(width=pt(224), height=pt(124))
+        ).drawable.walk()
+    )
+    vertical, horizontal = [n for n in nodes if isinstance(n, DrawableLine)]
+    (bar,) = [n.bounds for n in nodes if isinstance(n, DrawableRectangle)]
+    assert vertical.start.x == bar.x + bar.width / 2
+    assert horizontal.start.y == pt(12)
+    assert bar.height == pt(50)
+
+
 @pytest.mark.parametrize("values", [(1e308,), (1e-322,), (1.0, 1.0000000000002)])
 def test_log_domain_rounding_preserves_extreme_and_close_values(values):
     scale = LogScaleSpec().resolve(values, (pt(0), pt(100)))
@@ -578,6 +599,26 @@ def test_log_domain_rounding_preserves_extreme_and_close_values(values):
     assert 0 < lo <= min(values) <= max(values) <= hi
     assert (scale(lo), scale(hi)) == (pt(0), pt(100))
     assert all(lo <= tick <= hi for tick in scale.ticks())
+
+
+def test_rules_outside_explicit_domain_stay_out_of_label_space(compiler):
+    chart = Chart(
+        BarMark(
+            [10],
+            x=value("Kernel", str),
+            y=value("Speedup", float),
+            baseline=1,
+            label=str,
+        ),
+        RuleMark(y=11),
+        y_scale=LogScaleSpec(domain=(1, 10)),
+        x_axis=None,
+        y_axis=None,
+    )
+    nodes = compiler.compile_view(
+        chart.frame(width=pt(200), height=pt(200))
+    ).drawable.walk()
+    assert not any(isinstance(n, DrawableLine) for n in nodes)
 
 
 def test_legend_defaults_to_right_and_rejects_unknown_position():

@@ -9,45 +9,18 @@ from typing import overload
 
 from typing_extensions import Self
 
-from ...canvas import CanvasElement, Line, Stroke
+from ...canvas import Stroke
+from ...charts import LineMark, RuleMark
 from ...charts.chart import Chart, ChartInsets
-from ...charts.content import ChartContent, DomainContribution, value
-from ...charts.context import ChartContext
-from ...charts.line import LineMark
-from ...charts.scales import LinearScale, LinearScaleSpec
+from ...charts.content import ChartContent, value
+from ...charts.scales import LinearScaleSpec
 from ...context import Context
-from ...geometry import Point
 from ...theme import AccentColor, MutedColor, SpacingUnit
 from ...tokens import DesignToken, TokenResolver
 from ...units import Length, pt, require_length
 from ..modifier_views import unbounded
 from ..view import View
 from .semantic_view import StyledSemanticView
-
-
-@dataclass(frozen=True)
-class _Reference(ChartContent):
-    value: float
-    stroke: Stroke
-
-    def domain_contributions(self) -> tuple[DomainContribution, ...]:
-        return (DomainContribution.quantitative("y", (self.value,)),)
-
-    def lower(self, context: ChartContext) -> Iterable[CanvasElement]:
-        scale = context.y_scale
-        assert isinstance(scale, LinearScale)
-        if not scale.domain[0] <= self.value <= scale.domain[1]:
-            return
-        bounds = context.plot_bounds
-        if bounds.width > pt(0) and bounds.height > pt(0):
-            y = context.position("y", self.value)
-            if bounds.y <= y <= bounds.y + bounds.height:
-                yield Line(
-                    Point(bounds.x, y),
-                    Point(bounds.x + bounds.width, y),
-                    self.stroke,
-                    key="reference",
-                )
 
 
 @dataclass(frozen=True, init=False)
@@ -152,7 +125,12 @@ class Sparkline(StyledSemanticView["Sparkline.Style"]):
         )
         marks: tuple[ChartContent, ...] = (trend,)
         if self.reference is not None:
-            marks = (_Reference(self.reference, style.reference_stroke), trend)
+            marks = (
+                RuleMark(
+                    y=self.reference, stroke=style.reference_stroke, key="reference"
+                ),
+                trend,
+            )
         return Chart(
             *marks,
             x_scale=LinearScaleSpec(nice=False),

@@ -178,19 +178,26 @@ def _resolve_scale(
     overflow: ChartOverflow,
 ) -> ResolvedPositionScale:
     selected = tuple(item for item in contributions if item.channel == channel)
-    kinds = {item.kind for item in selected}
+    kinds = {item.kind for item in selected if item.kind is not None}
     if len(kinds) > 1:
         raise ValueError(
             f"Chart {channel}-axis mixes quantitative and categorical data"
         )
-    kind = next(iter(kinds), "quantitative")
+    values = tuple(value for item in selected for value in item.values)
+    # Rules defer to the data or the specified axis, even for integer bands.
+    inferred = (
+        "quantitative"
+        if all(isinstance(v, (int, float)) for v in values)
+        else "categorical"
+    )
+    kind = next(iter(kinds), inferred)
     if specification is not None:
         expected = (
             "quantitative"
             if isinstance(specification, (LinearScaleSpec, LogScaleSpec))
             else "categorical"
         )
-        if selected and kind != expected:
+        if kinds and kind != expected:
             raise TypeError(f"Chart {channel}-scale does not match its data")
         scale_spec = specification
     elif kind == "categorical":
@@ -209,8 +216,9 @@ def _resolve_scale(
         if channel == "x"
         else plot.y + overflow.top
     )
-    values = tuple(value for item in selected for value in item.values)
     if isinstance(scale_spec, (LinearScaleSpec, LogScaleSpec)):
+        if any(not isinstance(v, (int, float)) for v in values):
+            raise TypeError(f"Quantitative chart {channel} values must be numeric")
         numeric = tuple(float(cast(float, value)) for value in values)
         return scale_spec.resolve(numeric, (start, end))
     return scale_spec.resolve(values, (start, end))
