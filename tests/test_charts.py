@@ -1,16 +1,20 @@
 import pytest
 
 from deckkit.backends import svg
-from deckkit.canvas import Rect
+from deckkit.canvas import Rect, Stroke
 from deckkit.charts import (
     Axis,
     BandScaleSpec,
     BarMark,
     Chart,
     ChartContent,
+    ChartInsets,
     CompositeChartContent,
     DomainContribution,
+    Legend,
+    LegendEntry,
     LinearScaleSpec,
+    LineMark,
     LogScaleSpec,
     OrdinalScaleSpec,
     PointMark,
@@ -574,3 +578,82 @@ def test_log_domain_rounding_preserves_extreme_and_close_values(values):
     assert 0 < lo <= min(values) <= max(values) <= hi
     assert (scale(lo), scale(hi)) == (pt(0), pt(100))
     assert all(lo <= tick <= hi for tick in scale.ticks())
+
+
+def test_legend_defaults_to_right_and_rejects_unknown_position():
+    assert Legend("Pass").position == "right"
+    with pytest.raises(ValueError, match="Legend position"):
+        Legend(position="inside")
+
+
+@pytest.mark.parametrize("position", ["top", "bottom"])
+def test_horizontal_legend_preserves_plot_width_and_clears_axes(compiler, position):
+    mark = PointMark(
+        (0, 1),
+        x=value("X", float),
+        y=value("Y", float),
+        color=value("Build", lambda i: ("Debug", "Release")[i]),
+    )
+
+    def draw(legend):
+        chart = Chart(
+            mark,
+            x_axis=Axis(title="Duration"),
+            y_axis=None,
+            legend=legend,
+            plot_insets=ChartInsets(left=pt(30), right=pt(10)),
+        ).frame(width=pt(500), height=pt(230))
+        return list(compiler.compile_view(chart).drawable.walk())
+
+    nodes = draw(Legend(position=position))
+    labels = {n.text: n.bounds for n in nodes if isinstance(n, DrawableText)}
+    points = [
+        n
+        for n in nodes
+        if isinstance(n, DrawableEllipse) and "key:legend" not in n.identity
+    ]
+    swatches = [
+        n
+        for n in nodes
+        if isinstance(n, DrawableEllipse) and "key:legend" in n.identity
+    ]
+    assert [s.fill for s in swatches] == [p.fill for p in points]
+    assert [p.bounds.x for p in points] == [
+        p.bounds.x for p in draw(None) if isinstance(p, DrawableEllipse)
+    ]
+    title, debug, release = (labels[name] for name in ("Build", "Debug", "Release"))
+    assert title.y == debug.y == release.y
+    assert title.x + title.width < debug.x < debug.x + debug.width < release.x
+    assert ((title.x + release.x + release.width) / 2).points == pytest.approx(260)
+    if position == "top":
+        assert title.y.points == pytest.approx(12)
+        assert title.y + title.height < points[-1].bounds.y
+    else:
+        assert labels["Duration"].y + labels["Duration"].height < title.y
+        assert (title.y + title.height).points == pytest.approx(230 - 12)
+
+
+def test_explicit_entries_supply_legend_without_a_color_channel(compiler):
+    colors = (Color("#0000FF"), Color("#FF0000"))
+    chart = Chart(
+        LineMark(
+            [1, 2], x=value("X", float), y=value("Y", float), stroke=Stroke(colors[0])
+        ),
+        x_axis=None,
+        y_axis=None,
+        legend=Legend(
+            title="Phase",
+            position="bottom",
+            entries=(LegendEntry("First", colors[0]), LegendEntry("Next", colors[1])),
+        ),
+    ).frame(width=pt(380), height=pt(180))
+    nodes = list(compiler.compile_view(chart).drawable.walk())
+    assert [n.text for n in nodes if isinstance(n, DrawableText)] == [
+        "Phase",
+        "First",
+        "Next",
+    ]
+    assert [n.color for n in nodes if isinstance(n, DrawableRectangle)] == [
+        "#0000FF",
+        "#FF0000",
+    ]

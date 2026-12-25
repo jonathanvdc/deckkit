@@ -114,6 +114,37 @@ the marks stable per-row keys, and give separate mark sets distinct series
 names when they share a chart. DeckKit exports marks as drawing elements
 and labels, so in PowerPoint you can edit the individual shapes and text.
 
+## Place the legend
+
+The default legend is a vertical column on the right. Use
+`Legend(position="top")` for a horizontal legend above the chart or
+`Legend(position="bottom")` to place it below the x-axis labels and title.
+Both use the full width inside the chart insets. DeckKit measures each
+entry with `ChartLegendTextStyle`, wraps long labels, and centers horizontal
+rows. If the legend cannot fit vertically, increase the chart height or
+shorten the entries. DeckKit raises a layout error for an oversized legend.
+
+By default the legend title comes from the color channel. Set
+`title="Engines"` to rename it or `title=""` to show only the entries.
+Pass `legend=None` to hide the entire legend.
+
+A color channel produces square, point or line samples matching its mark.
+An explicit `OrdinalScaleSpec` domain sets the legend order. To describe
+custom styles without a color channel, pass entries directly.
+
+```python
+from deckkit.charts import Legend, LegendEntry
+from deckkit.themes import AccentColor, MutedColor
+
+key = Legend(
+    position="bottom",
+    entries=(
+        LegendEntry("Observation", AccentColor, "point"),
+        LegendEntry("Target", MutedColor, "line"),
+    ),
+)
+```
+
 ## Compare ratios on a log scale
 
 A logarithmic axis gives equal space to equal ratios. For a speedup, set

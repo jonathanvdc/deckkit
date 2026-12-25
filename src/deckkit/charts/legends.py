@@ -1,82 +1,244 @@
 from __future__ import annotations
 
 from collections.abc import Hashable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Literal
 
-from ..canvas import CanvasContext, CanvasElement, CanvasText, Rect
+from ..canvas import (
+    CanvasContext,
+    CanvasElement,
+    CanvasText,
+    Ellipse,
+    Line,
+    Rect,
+    Stroke,
+)
 from ..drawables import Bounds
 from ..geometry import Point
 from ..theme import ChartLegendTextStyle, ColorStyle
 from ..units import Length, pt
+from .content import DomainContribution
 from .scales import OrdinalScale
+
+Symbol = Literal["square", "point", "line"]
+
+
+@dataclass(frozen=True)
+class LegendEntry:
+    label: str
+    color: ColorStyle
+    symbol: Symbol = "square"
+
+    def __post_init__(self) -> None:
+        if self.symbol not in ("square", "point", "line"):
+            raise ValueError("Unknown legend symbol")
 
 
 @dataclass(frozen=True)
 class Legend:
+    """Place the color key beside the plot or in centered rows above or below it."""
+
     title: str | None = None
+    position: Literal["right", "top", "bottom"] = "right"
+    entries: tuple[LegendEntry, ...] | None = None
+
+    def __post_init__(self) -> None:
+        if self.position not in ("right", "top", "bottom"):
+            raise ValueError("Legend position must be right, top or bottom")
 
 
 DEFAULT_LEGEND = Legend()
+_SWATCH = pt(10)
+_LABEL_GAP = pt(8)
+_ITEM_GAP = pt(20)
+_ROW_GAP = pt(6)
+_PLOT_GAP = pt(16)
 
 
-def required_legend_width(
+@dataclass(frozen=True)
+class _Entry:
+    lines: tuple[str, ...]
+    color: ColorStyle | None
+    width: Length
+    height: Length
+    line_height: Length
+    symbol: Symbol
+
+    @property
+    def sample_width(self) -> Length:
+        return pt(18) if self.symbol == "line" else _SWATCH
+
+
+def _entry(
     canvas: CanvasContext,
-    scale: OrdinalScale[Hashable, ColorStyle] | None,
-    legend: Legend | None,
-    inferred_title: str | None,
-) -> Length:
-    if scale is None or legend is None:
-        return pt(0)
-    labels = tuple(str(value) for value in scale.domain)
-    title = legend.title if legend.title is not None else inferred_title
-    text_width = max(
-        (
-            _measure(canvas, text).width
-            for text in (*labels, *((title,) if title else ()))
-        ),
-        default=pt(0),
+    text: str,
+    color: ColorStyle | None,
+    available: Length,
+    symbol: Symbol = "square",
+) -> _Entry:
+    def size(s: str) -> Bounds:
+        return CanvasText(
+            s, Point(pt(0), pt(0)), typography=ChartLegendTextStyle
+        ).measured_anchor_bounds(canvas)
+
+    sample = (
+        pt(0)
+        if color is None
+        else (pt(18) if symbol == "line" else _SWATCH) + _LABEL_GAP
     )
-    return pt(12) + pt(8) + text_width + pt(16)
+    lines = []
+    remaining = text
+    while size(remaining).width + sample > available:
+        lo, hi = 0, len(remaining)
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            if size(remaining[:mid]).width + sample <= available:
+                lo = mid
+            else:
+                hi = mid
+        if lo == 0:
+            raise ValueError("Legend entry cannot fit the chart width")
+        space = remaining.rfind(" ", 0, lo + 1)
+        split = space if space > 0 else lo
+        lines.append(remaining[:split])
+        remaining = remaining[split:].lstrip()
+    lines.append(remaining)
+    metrics = [size(line) for line in lines]
+    height = max(b.height for b in metrics)
+    width = max(b.width for b in metrics) + sample
+    return _Entry(
+        tuple(lines), color, width, max(pt(12), height * len(lines)), height, symbol
+    )
 
 
-def lower_legend(
+@dataclass
+class _Row:
+    entries: list[_Entry] = field(default_factory=list)
+    width: Length = pt(0)
+    height: Length = pt(0)
+
+    def append(self, entry: _Entry) -> None:
+        if self.entries:
+            self.width += _ITEM_GAP
+        self.entries.append(entry)
+        self.width += entry.width
+        self.height = max(self.height, entry.height)
+
+
+def layout_legend(
     canvas: CanvasContext,
-    plot: Bounds,
+    area: Bounds,
     scale: OrdinalScale[Hashable, ColorStyle] | None,
     legend: Legend | None,
-    inferred_title: str | None,
-) -> tuple[CanvasElement, ...]:
-    if scale is None or legend is None:
-        return ()
+    contributions: tuple[DomainContribution, ...],
+) -> tuple[Bounds, tuple[CanvasElement, ...]]:
+    """Lay out the key inside the chart insets, leaving room for axes and marks."""
+    if legend is None:
+        return area, ()
+    samples = legend.entries
+    title = legend.title
+    if samples is None and scale is not None:
+        colors = [c for c in contributions if c.channel == "color"]
+        if title is None:
+            title = next((c.label for c in colors if c.label), None)
+        symbols = {v: c.symbol for c in reversed(colors) for v in c.values}
+        samples = tuple(
+            LegendEntry(str(v), scale(v), symbols.get(v, colors[0].symbol))
+            for v in scale.domain
+        )
+    if not samples:
+        return area, ()
+    horizontal = legend.position != "right"
+    available = (
+        area.width if horizontal else min(area.width * 0.75, area.width - _PLOT_GAP)
+    )
+    entries = [_entry(canvas, title, None, available)] if title else []
+    entries.extend(
+        _entry(canvas, s.label, s.color, available, s.symbol) for s in samples
+    )
+
+    # Pack whole swatch-label pairs. Use the same measured rows for reserving
+    # space and drawing so wrapped legends cannot run into the axis title.
+    rows: list[_Row] = []
+    for entry in entries:
+        if (
+            not rows
+            or not horizontal
+            or rows[-1].width + _ITEM_GAP + entry.width > area.width
+        ):
+            rows.append(_Row())
+        rows[-1].append(entry)
+
+    y = area.y
+    total = sum((row.height for row in rows), pt(0))
+    gap = (
+        _ROW_GAP
+        if horizontal
+        else min(_ROW_GAP, max(pt(0), area.height - total) / max(1, len(rows) - 1))
+    )
+    height = total + gap * (len(rows) - 1)
+    if height > area.height + pt(1e-7) or (
+        horizontal and height + _PLOT_GAP >= area.height
+    ):
+        raise ValueError("Legend is too tall for the chart frame")
+    if horizontal:
+        remaining = max(pt(0), area.height - height - _PLOT_GAP)
+        if legend.position == "top":
+            plot = Bounds(area.x, area.y + height + _PLOT_GAP, area.width, remaining)
+        else:
+            plot = Bounds(area.x, area.y, area.width, remaining)
+            y += area.height - height
+    else:
+        width = max(entry.width for entry in entries)
+        remaining = max(pt(0), area.width - width - _PLOT_GAP)
+        plot = Bounds(area.x, area.y, remaining, area.height)
+
     result: list[CanvasElement] = []
-    x = plot.x + plot.width + pt(16)
-    y = plot.y
-    title = legend.title if legend.title is not None else inferred_title
-    if title:
-        result.append(CanvasText(title, Point(x, y), typography=ChartLegendTextStyle))
-        y += _measure(canvas, title).height + pt(8)
-    for category in scale.domain:
-        label = str(category)
-        row_height = max(pt(12), _measure(canvas, label).height)
-        result.append(
-            Rect(
-                Bounds(x, y + (row_height - pt(10)) / 2, pt(10), pt(10)),
-                fill=scale(category),
-            )
+    # Mark counts can change between builds. Keep legend identities tied to
+    # color domain order instead of the number of preceding canvas elements.
+    index = 0
+    for row in rows:
+        x = area.x + (
+            (area.width - row.width) / 2 if horizontal else plot.width + _PLOT_GAP
         )
-        result.append(
-            CanvasText(
-                label,
-                Point(x + pt(18), y + row_height / 2),
-                typography=ChartLegendTextStyle,
-                vertical_alignment="center",
-            )
-        )
-        y += row_height + pt(6)
-    return tuple(result)
-
-
-def _measure(canvas: CanvasContext, text: str) -> Bounds:
-    return CanvasText(
-        text, Point(pt(0), pt(0)), typography=ChartLegendTextStyle
-    ).measured_anchor_bounds(canvas)
+        center = y + row.height / 2
+        for item in row.entries:
+            label_x = x
+            key = "legend:title"
+            if item.color is not None:
+                key = f"legend:entry:{index}"
+                index += 1
+                sample_key = f"{key}:swatch"
+                if item.symbol == "line":
+                    result.append(
+                        Line(
+                            Point(x, center),
+                            Point(x + item.sample_width, center),
+                            Stroke(item.color, pt(2)),
+                            key=sample_key,
+                        )
+                    )
+                else:
+                    shape = Ellipse if item.symbol == "point" else Rect
+                    result.append(
+                        shape(
+                            Bounds(x, center - _SWATCH / 2, _SWATCH, _SWATCH),
+                            fill=item.color,
+                            key=sample_key,
+                        )
+                    )
+                label_x += item.sample_width + _LABEL_GAP
+            for i, line in enumerate(item.lines):
+                line_y = center + item.line_height * (i - (len(item.lines) - 1) / 2)
+                result.append(
+                    CanvasText(
+                        line,
+                        Point(label_x, line_y),
+                        typography=ChartLegendTextStyle,
+                        vertical_alignment="center",
+                        key=key if not i else f"{key}:line:{i}",
+                    )
+                )
+            x += item.width + _ITEM_GAP
+        y += row.height + gap
+    return plot, tuple(result)

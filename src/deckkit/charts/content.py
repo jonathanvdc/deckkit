@@ -43,6 +43,7 @@ class DomainContribution:
     values: tuple[float | Hashable, ...]
     include_zero: bool = False
     label: str | None = None
+    symbol: Literal["square", "line", "point"] = "square"
 
     @classmethod
     def quantitative(
@@ -57,9 +58,14 @@ class DomainContribution:
 
     @classmethod
     def categorical(
-        cls, channel: Channel, values: Iterable[Hashable], *, label: str | None = None
+        cls,
+        channel: Channel,
+        values: Iterable[Hashable],
+        *,
+        label: str | None = None,
+        symbol: Literal["square", "line", "point"] = "square",
     ) -> DomainContribution:
-        return cls(channel, "categorical", tuple(values), label=label)
+        return cls(channel, "categorical", tuple(values), label=label, symbol=symbol)
 
 
 @dataclass(frozen=True)

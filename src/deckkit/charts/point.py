@@ -99,6 +99,7 @@ class PointMark(ChartContent, Generic[Datum]):
                 "color",
                 (self.color(datum) for datum in self.data),
                 label=self.color.label,
+                symbol="point",
             ),
         )
 

@@ -18,7 +18,7 @@ from ..views.view import View
 from .axes import DEFAULT_AXIS, Axis, lower_axes, required_axis_space
 from .content import ChartContent, ChartOverflow, DomainContribution, chart_content
 from .context import ChartContext, ResolvedPositionScale
-from .legends import DEFAULT_LEGEND, Legend, lower_legend, required_legend_width
+from .legends import DEFAULT_LEGEND, Legend, layout_legend
 from .scales import (
     BandScaleSpec,
     LinearScaleSpec,
@@ -89,24 +89,13 @@ class Chart(CompositeView):
         contributions = tuple(self.content.domain_contributions())
         overflow = self.content.measured_overflow(canvas)
         resolved_color = _resolve_color_scale(contributions, self.color_scale)
-        color_title = next(
-            (
-                contribution.label
-                for contribution in contributions
-                if contribution.channel == "color" and contribution.label
-            ),
-            None,
+        provisional_plot, legend_elements = layout_legend(
+            canvas,
+            _plot_bounds(size, self.plot_insets),
+            resolved_color,
+            self.legend,
+            contributions,
         )
-        legend_width = required_legend_width(
-            canvas, resolved_color, self.legend, color_title
-        )
-        insets_with_legend = ChartInsets(
-            self.plot_insets.top,
-            self.plot_insets.right + legend_width,
-            self.plot_insets.bottom,
-            self.plot_insets.left,
-        )
-        provisional_plot = _plot_bounds(size, insets_with_legend)
         provisional_x = _resolve_scale(
             "x", contributions, self.x_scale, provisional_plot, overflow
         )
@@ -116,15 +105,14 @@ class Chart(CompositeView):
         bottom, left = required_axis_space(
             canvas, provisional_x, provisional_y, self.x_axis, self.y_axis
         )
-        plot_bounds = _plot_bounds(
-            size,
-            ChartInsets(
-                insets_with_legend.top,
-                insets_with_legend.right,
-                insets_with_legend.bottom + bottom,
-                insets_with_legend.left + left,
-            ),
+        plot_bounds = Bounds(
+            provisional_plot.x + left,
+            provisional_plot.y,
+            max(pt(0), provisional_plot.width - left),
+            max(pt(0), provisional_plot.height - bottom),
         )
+        if min(plot_bounds.width, plot_bounds.height) <= pt(0):
+            return CanvasScene(*legend_elements)
         chart_context = ChartContext(
             canvas,
             plot_bounds,
@@ -145,9 +133,6 @@ class Chart(CompositeView):
             chart_context.y_scale,
             self.x_axis,
             self.y_axis,
-        )
-        legend_elements = lower_legend(
-            canvas, plot_bounds, resolved_color, self.legend, color_title
         )
         return CanvasScene(*axes, *clipped, *legend_elements)
 

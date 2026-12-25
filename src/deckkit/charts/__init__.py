@@ -14,7 +14,7 @@ from .content import (
 )
 from .context import ChartContext, ResolvedPositionScale
 from .interval import IntervalMark
-from .legends import Legend
+from .legends import Legend, LegendEntry
 from .line import LineMark
 from .point import PointMark
 from .scales import (
@@ -46,6 +46,7 @@ __all__ = [
     "DomainContribution",
     "IntervalMark",
     "Legend",
+    "LegendEntry",
     "LineMark",
     "LinearScale",
     "LinearScaleSpec",
