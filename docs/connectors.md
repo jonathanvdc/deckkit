@@ -82,3 +82,15 @@ diagram = Annotated(
 The default clearance for outside turns is 12 points. The return path
 above extends 24 points below the lower endpoint. The router considers
 only the two endpoints. Use a `Polyline` to steer around other views.
+
+## Keep an edge’s identity across builds
+
+Give an edge a stable key when you insert, remove or reorder other
+annotations. For example, `Connector("build", "test", key="run-tests")`
+keeps its identity even if another edge appears before it on the next
+click. Omit the key to use the connector’s position in the view tree.
+
+Connector keys share the surrounding view’s key scope. Choose a unique
+string or integer for each edge. An annotation such as
+`Label(Anchor("run-tests"), "CI")` targets the center of the connector’s
+bounding box, which can be off the path for a bent connector.

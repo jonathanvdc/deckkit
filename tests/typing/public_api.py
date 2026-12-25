@@ -406,6 +406,7 @@ def check_api(compiler: Compiler) -> None:
                 Anchor("box", RelativePoint.left),
                 Anchor("box", RelativePoint.right),
                 route=Orthogonal(clearance=pt(8)),
+                key="loop",
             ),
             Connector(
                 "box", Anchor("box"), route=Polyline(Point(pt(8), pt(20))), gap=pt(1)

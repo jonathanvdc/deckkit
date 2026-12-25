@@ -125,8 +125,13 @@ class Connector(Annotation):
     stroke: Stroke | None = None
     route: Route = "straight"
     gap: Length = pt(0)
+    key: str | int | None = None
 
     def __post_init__(self) -> None:
+        if self.key is not None and not isinstance(self.key, (str, int)):
+            raise TypeError("Connector key must be a string or integer")
+        if self.key == "":
+            raise ValueError("Connector key must not be empty")
         for endpoint in (self.start, self.end):
             if not isinstance(endpoint, (str, Anchor)):
                 raise TypeError("Connector endpoints must be keys or Anchors")
@@ -147,7 +152,8 @@ class Connector(Annotation):
         stroke = self.stroke
         if stroke is None:
             stroke = Stroke(style=self.style, width=DEFAULT_CONNECTOR_WIDTH)
-        return _Connector(self.start_cap, self.end_cap, stroke)
+        view = _Connector(self.start_cap, self.end_cap, stroke)
+        return view.key(self.key) if self.key is not None else view
 
     def resolve(self, lookup: Callable[[str], ViewIdentity]) -> ResolvedConnector:
         def resolve_endpoint(endpoint: Anchor | str) -> ResolvedAnchor:

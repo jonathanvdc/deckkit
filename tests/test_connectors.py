@@ -3,7 +3,14 @@ from xml.etree import ElementTree as ET
 import pytest
 
 from deckkit import CompiledDeck
-from deckkit.annotations import Anchor, Annotated, Connector, Orthogonal, Polyline
+from deckkit.annotations import (
+    Anchor,
+    Annotated,
+    Connector,
+    Label,
+    Orthogonal,
+    Polyline,
+)
 from deckkit.backends import pptx, svg
 from deckkit.canvas import Stroke
 from deckkit.drawables import DrawableConnector
@@ -207,3 +214,43 @@ def test_invalid_clearance():
         Orthogonal(clearance=pt(0))
     with pytest.raises(TypeError, match="Length"):
         Orthogonal(clearance=10)
+
+
+def test_keyed_connector_keeps_identity_when_another_edge_is_inserted(compiler):
+    link = Connector("a", "b", key="forward")
+    before = connector(compiler.compile_view(Annotated(boxes(), link)))
+    after = compiler.compile_view(
+        Annotated(boxes(), Connector("b", "a", key="back"), link)
+    )
+    back, forward = (
+        d for d in after.drawable.walk() if isinstance(d, DrawableConnector)
+    )
+    assert forward.identity == before.identity
+    assert back.identity != before.identity
+
+
+def test_connector_key_targets_its_measured_bounds(compiler):
+    label = Label(Anchor("0"), Rectangle().frame(width=pt(8), height=pt(4)).key("tag"))
+    compiled = compiler.compile_view(
+        Annotated(boxes(), label, Connector("a", "b", key=0))
+    )
+    tag = compiled.drawable.children[0].children[1]
+    assert tag.bounds.x == pt(56)
+    assert tag.bounds.y == pt(8)
+
+
+def test_connector_keys_share_the_view_scope(compiler):
+    with pytest.raises(ValueError, match="Duplicate key 'a'"):
+        compiler.compile_view(Annotated(boxes(), Connector("a", "b", key="a")))
+    with pytest.raises(ValueError, match="Duplicate key 'edge'"):
+        compiler.compile_view(
+            Annotated(
+                boxes(),
+                Connector("a", "b", key="edge"),
+                Connector("b", "a", key="edge"),
+            )
+        )
+    with pytest.raises(ValueError, match="key"):
+        Connector("a", "b", key="")
+    with pytest.raises(TypeError, match="key"):
+        Connector("a", "b", key=[])
