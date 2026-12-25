@@ -36,3 +36,18 @@ Use `stroke` to style the whole path. Set either `start_cap` or `end_cap`
 to `"arrow"` or `"none"`. SVG uses one polyline for a bent connector and
 PowerPoint uses one editable open freeform. Regenerate the deck to update
 attachments after moving a node.
+
+## Attach to the boundary
+
+Pass a view key to meet the edge of its measured rectangle. For example,
+`Connector("build", "test", gap=pt(3))` follows the line between the two
+centers and leaves three points of space at each end. A polyline uses
+the direction of the adjacent waypoint at each end. Keep those waypoints
+outside the boxes. The attachment uses layout bounds even for rounded
+or irregular shapes.
+
+Mix keys and explicit anchors freely. In `Connector(Anchor("build"), "test")`
+the line starts at the center of Build. An explicit position or offset
+also fixes the attachment point. A nonnegative `gap` shortens the line
+along the end segments after attachment. If no space remains between the
+endpoints, the straight line collapses to a point.

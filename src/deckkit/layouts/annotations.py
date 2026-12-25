@@ -5,7 +5,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Union
 
-from .._routing import Polyline, Route
+from .._routing import Endpoint, Route, route_points
 from ..drawables import Bounds
 from ..geometry import Point, RelativePoint
 from ..identity import ViewIdentity
@@ -26,7 +26,7 @@ AnchorTarget = Union[ViewIdentity, ExportedAnchor]
 @dataclass(frozen=True)
 class ResolvedAnchor:
     target: AnchorTarget
-    position: RelativePoint
+    position: RelativePoint | None
     offset_x: Length
     offset_y: Length
 
@@ -52,6 +52,7 @@ class ResolvedConnector(ResolvedAnnotation):
     start: ResolvedAnchor
     end: ResolvedAnchor
     route: Route
+    gap: Length
 
     @property
     def dependencies(self) -> tuple[AnchorTarget, ...]:
@@ -63,10 +64,12 @@ class ResolvedConnector(ResolvedAnnotation):
         bounds: Mapping[AnchorTarget, Bounds],
         container: Bounds,
     ) -> Placement:
-        start = _point(self.start, bounds)
-        end = _point(self.end, bounds)
-        via = self.route.waypoints if isinstance(self.route, Polyline) else ()
-        points = (start, *via, end)
+        points = route_points(
+            _endpoint(self.start, bounds),
+            _endpoint(self.end, bounds),
+            self.route,
+            self.gap,
+        )
         x = min(p.x for p in points)
         y = min(p.y for p in points)
         width = max(p.x for p in points) - x
@@ -92,7 +95,7 @@ class ResolvedLabel(ResolvedAnnotation):
         bounds: Mapping[AnchorTarget, Bounds],
         container: Bounds,
     ) -> Placement:
-        target = _point(self.anchor, bounds)
+        target = _endpoint(self.anchor, bounds).point
         plan = child.measure(ProposedSize(container.width, container.height))
         x = target.x - plan.width * self.alignment.x
         y = target.y - plan.height * self.alignment.y
@@ -124,17 +127,21 @@ def collect_bounds(
         )
 
 
-def _point(anchor: ResolvedAnchor, bounds: Mapping[AnchorTarget, Bounds]) -> Point:
+def _endpoint(
+    anchor: ResolvedAnchor, bounds: Mapping[AnchorTarget, Bounds]
+) -> Endpoint:
     try:
         target = bounds[anchor.target]
     except KeyError:
         raise ValueError(
             f"Anchor target is outside this Annotated: {anchor.target}"
         ) from None
-    return Point(
-        target.x + target.width * anchor.position.x + anchor.offset_x,
-        target.y + target.height * anchor.position.y + anchor.offset_y,
+    position = anchor.position or RelativePoint.center
+    point = Point(
+        target.x + target.width * position.x + anchor.offset_x,
+        target.y + target.height * position.y + anchor.offset_y,
     )
+    return Endpoint(point, target, anchor.position)
 
 
 @dataclass(frozen=True)

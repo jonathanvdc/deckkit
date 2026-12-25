@@ -79,3 +79,49 @@ def test_invalid_routes():
         Polyline((0, 0))
     with pytest.raises(ValueError, match="route"):
         Connector(Anchor("a"), Anchor("b"), route="curved")
+
+
+def test_keys_attach_to_facing_boundaries_and_explicit_centers_stay_fixed(compiler):
+    def points(start, end):
+        return connector(
+            compiler.compile_view(Annotated(boxes(), Connector(start, end, gap=pt(3))))
+        ).points
+
+    assert points("b", "a") == (point(77, 10), point(43, 10))
+    assert points(Anchor("a"), "b") == (point(23, 10), point(77, 10))
+    assert points("a", Anchor("b", RelativePoint.left, offset_x=pt(5))) == (
+        point(43, 10),
+        point(82, 10),
+    )
+
+
+def test_diagonal_boundary_and_gap_follow_the_adjacent_segments(compiler):
+    link = Connector("a", "b", route=Polyline(point(60, 40)), gap=pt(5))
+    path = connector(compiler.compile_view(Annotated(boxes(), link)))
+    # The diagonal exits through the bottom, not the nearest side's midpoint.
+    assert path.start.y == path.end.y == pt(23)
+    assert path.start.x.points == pytest.approx(20 + 40 / 3 + 4)
+    assert path.end.x.points == pytest.approx(100 - 40 / 3 - 4)
+
+
+@pytest.mark.parametrize(
+    "start,end,spacing,gap",
+    [
+        ("a", "a", 40, 0),
+        ("a", "b", 0, 0),
+        ("a", "b", 10, 20),
+        ("a", Anchor("a", RelativePoint(0.75, 0.5)), 40, 0),
+    ],
+)
+def test_exhausted_segments_do_not_reverse(compiler, start, end, spacing, gap):
+    link = Connector(start, end, gap=pt(gap))
+    path = connector(compiler.compile_view(Annotated(boxes(spacing), link)))
+    assert path.start == path.end
+    assert path.end_cap == "none"
+
+
+def test_invalid_gap():
+    with pytest.raises(ValueError, match="gap"):
+        Connector("a", "b", gap=pt(-1))
+    with pytest.raises(TypeError, match="Length"):
+        Connector("a", "b", gap=1)

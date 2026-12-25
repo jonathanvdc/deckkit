@@ -35,7 +35,7 @@ from .layouts.table import TableLayout
 from .measurement import MeasuredRichText, StyledTextLine, TextFlow
 from .paint import ResolvedLinearGradient
 from .theme import Color
-from .units import Length
+from .units import Length, pt
 from .views.view import Modifier
 
 
@@ -563,14 +563,15 @@ class ExpandedConnector(ExpandedPrimitive):
             or not all(isinstance(p, Point) for p in points)
         ):
             raise TypeError("Connector must be placed by an Annotated layout")
+        collapsed = bounds.width == bounds.height == pt(0)
         return DrawableConnector(
             self.identity,
             bounds,
             metadata,
             tuple(Point(bounds.x + p.x, bounds.y + p.y) for p in points),
             self.color,
-            self.start_cap,
-            self.end_cap,
+            "none" if collapsed else self.start_cap,
+            "none" if collapsed else self.end_cap,
             self.width,
             self.dash,
             self.opacity,

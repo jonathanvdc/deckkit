@@ -494,7 +494,7 @@ def _render(
                         id=marker_id,
                         markerWidth="6",
                         markerHeight="6",
-                        refX="5",
+                        refX="6",
                         refY="3",
                         orient=orient,
                         markerUnits="strokeWidth",
