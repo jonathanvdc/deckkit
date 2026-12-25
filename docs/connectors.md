@@ -94,3 +94,14 @@ Connector keys share the surrounding view’s key scope. Choose a unique
 string or integer for each edge. An annotation such as
 `Label(Anchor("run-tests"), "CI")` targets the center of the connector’s
 bounding box, which can be off the path for a bent connector.
+
+## Reveal an edge without moving its neighbors
+
+Set `visible` to a boolean for the current build. For example, use
+`Connector("build", "test", key="run-tests", visible=step >= 2)` to
+show the arrow from the second click onward. Connectors default to visible.
+
+A hidden edge still resolves both endpoints, reserves space for bends and
+provides bounds for other annotations. Keep its target views in the layout
+with `.hidden(when=...)` if they also appear on a later click. Omit the
+connector entirely when either target is absent.

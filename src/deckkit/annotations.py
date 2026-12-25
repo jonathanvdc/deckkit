@@ -126,8 +126,11 @@ class Connector(Annotation):
     route: Route = "straight"
     gap: Length = pt(0)
     key: str | int | None = None
+    visible: bool = True
 
     def __post_init__(self) -> None:
+        if not isinstance(self.visible, bool):
+            raise TypeError("Connector visible must be a boolean")
         if self.key is not None and not isinstance(self.key, (str, int)):
             raise TypeError("Connector key must be a string or integer")
         if self.key == "":
@@ -153,7 +156,9 @@ class Connector(Annotation):
         if stroke is None:
             stroke = Stroke(style=self.style, width=DEFAULT_CONNECTOR_WIDTH)
         view = _Connector(self.start_cap, self.end_cap, stroke)
-        return view.key(self.key) if self.key is not None else view
+        if self.key is not None:
+            view = view.key(self.key)
+        return view.hidden(when=not self.visible)
 
     def resolve(self, lookup: Callable[[str], ViewIdentity]) -> ResolvedConnector:
         def resolve_endpoint(endpoint: Anchor | str) -> ResolvedAnchor:

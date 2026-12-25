@@ -3,6 +3,7 @@ from xml.etree import ElementTree as ET
 import pytest
 
 from deckkit import CompiledDeck
+from deckkit.animation import EffectKind, SlideTimeline
 from deckkit.annotations import (
     Anchor,
     Annotated,
@@ -16,7 +17,7 @@ from deckkit.canvas import Stroke
 from deckkit.drawables import DrawableConnector
 from deckkit.geometry import Point, RelativePoint
 from deckkit.units import pt
-from deckkit.views import HStack, Rectangle, VStack
+from deckkit.views import HStack, Rectangle, Slide, State, VStack
 
 
 def point(x, y):
@@ -254,3 +255,46 @@ def test_connector_keys_share_the_view_scope(compiler):
         Connector("a", "b", key="")
     with pytest.raises(TypeError, match="key"):
         Connector("a", "b", key=[])
+
+
+def test_hidden_connector_reserves_its_route_and_remains_an_anchor(compiler, tmp_path):
+    from pptx import Presentation
+
+    class RevealLoop(Slide):
+        def timeline(self):
+            return SlideTimeline.advance_through(State(show=False), State(show=True))
+
+        def body(self, context):
+            return Annotated(
+                boxes(),
+                Connector(
+                    Anchor("b", RelativePoint.top),
+                    Anchor("a", RelativePoint.top),
+                    route="orthogonal",
+                    key="loop",
+                    visible=context.state["show"],
+                ),
+                Label(Anchor("loop"), "Repeat"),
+            )
+
+    compiled = compiler.compile_slide(RevealLoop())
+    before, after = compiled.states
+    assert "<polyline" not in svg.render(before.drawable)
+    assert "<polyline" in svg.render(after.drawable)
+    assert {d.identity: d.bounds for d in before.drawable.walk()} == {
+        d.identity: d.bounds for d in after.drawable.walk()
+    }
+    (effect,) = compiled.animation.builds[0].effects
+    assert effect.kind is EffectKind.INSERT
+    assert effect.identity == connector(after).identity
+
+    output = tmp_path / "reveal.pptx"
+    pptx.render(CompiledDeck((compiled,)), output)
+    slide = Presentation(output).slides[0]
+    (arrow,) = [shape for shape in slide.shapes if shape.element.xpath(".//a:tailEnd")]
+    assert slide.element.xpath(f'.//p:spTgt[@spid="{arrow.shape_id}"]')
+
+
+def test_connector_visibility_must_be_boolean():
+    with pytest.raises(TypeError, match="visible"):
+        Connector("a", "b", visible=1)
