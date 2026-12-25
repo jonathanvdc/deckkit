@@ -4,11 +4,20 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from math import atan2, cos, degrees, radians, sin
+from math import atan2, degrees
 from typing import Literal, Union
 
 from .drawables import Bounds
-from .geometry import PathGeometry, PathSample, Point, SegmentSelector, Vector
+from .geometry import (
+    PathGeometry,
+    PathSample,
+    Point,
+    SegmentSelector,
+    Vector,
+    projected_extent,
+    rotate_point,
+    rotated_size,
+)
 from .units import Length, pt, require_length
 
 PathSide = Literal[
@@ -80,27 +89,6 @@ def tangent_angle(sample: PathSample) -> float:
     return (degrees(atan2(sample.tangent.y, sample.tangent.x)) + 90) % 180 - 90
 
 
-def rotate_point(point: Point, center: Point, angle: float) -> Point:
-    c, s = cos(radians(angle)), sin(radians(angle))
-    dx, dy = point.x - center.x, point.y - center.y
-    return Point(center.x + dx * c - dy * s, center.y + dx * s + dy * c)
-
-
-def rotated_size(width: Length, height: Length, angle: float) -> tuple[Length, Length]:
-    if angle == -90:
-        return height, width
-    c, s = abs(cos(radians(angle))), abs(sin(radians(angle)))
-    return width * c + height * s, height * c + width * s
-
-
-def _extent(width: Length, height: Length, direction: Vector, angle: float) -> Length:
-    c, s = cos(radians(angle)), sin(radians(angle))
-    return (
-        width * abs(direction.x * c + direction.y * s)
-        + height * abs(direction.y * c - direction.x * s)
-    ) / 2
-
-
 def beside_center(
     sample: PathSample, width: Length, height: Length, policy: BesidePath, angle: float
 ) -> Point:
@@ -110,35 +98,10 @@ def beside_center(
         direction = Vector(-sample.normal.x, -sample.normal.y)
     else:
         direction = _DIRECTIONS[policy.side]
-    offset = _extent(width, height, direction, angle) + policy.gap
+    offset = projected_extent(width, height, direction, angle) + policy.gap
     return Point(
         sample.point.x + offset * direction.x, sample.point.y + offset * direction.y
     )
-
-
-def clip_interval(a: Point, b: Point, box: Bounds) -> tuple[float, float] | None:
-    """Fractions of segment AB inside the box, clipped on both axes."""
-    lo, hi = 0.0, 1.0
-    for start, end, near, size in (
-        (a.x, b.x, box.x, box.width),
-        (a.y, b.y, box.y, box.height),
-    ):
-        delta = end - start
-        if not delta.points:
-            if not near <= start <= near + size:
-                return None
-            continue
-        t0, t1 = (near - start) / delta, (near + size - start) / delta
-        lo, hi = max(lo, min(t0, t1)), min(hi, max(t0, t1))
-        if lo >= hi:
-            return None
-    return lo, hi
-
-
-def _overlap(a: Bounds, b: Bounds) -> float:
-    w = min(a.x + a.width, b.x + b.width) - max(a.x, b.x)
-    h = min(a.y + a.height, b.y + b.height) - max(a.y, b.y)
-    return max(0.0, w.points) * max(0.0, h.points)
 
 
 def label_center(
@@ -195,7 +158,7 @@ def label_center(
                 "negative_normal",
             )
             normal = sample.normal
-            extent = _extent(width, height, normal, angle)
+            extent = projected_extent(width, height, normal, angle)
             # Try a second lane on each normal for crowded fixed anchors.
             lanes = [(side, policy.gap) for side in dict.fromkeys(sides)]
             normals: tuple[PathSide, ...] = ("negative_normal", "positive_normal")
@@ -210,13 +173,13 @@ def label_center(
                 if abs(separation.points) + 1e-8 < (extent + policy.gap).points:
                     continue
                 box = Bounds(center.x - w / 2, center.y - h / 2, w, h)
-                overlap = sum(_overlap(box, b) for b in boxes)
-                crossings = sum(clip_interval(a, b, box) is not None for a, b in lines)
+                overlap = sum(box.overlap_area(b) for b in boxes)
+                crossings = sum(box.clip_interval(a, b) is not None for a, b in lines)
                 travel = (
                     abs((sample.distance - requested.distance).points)
                     + (gap - policy.gap).points
                 )
-                proximity = sum(_overlap(box, v) for v in vertices)
+                proximity = sum(box.overlap_area(v) for v in vertices)
                 yield (
                     (overlap, crossings, proximity, travel, float(side != preferred)),
                     (center, angle),
@@ -239,7 +202,7 @@ class Cutout:
                 rotate_point(a, center, -self.angle),
                 rotate_point(b, center, -self.angle),
             )
-        return clip_interval(a, b, self.box)
+        return self.box.clip_interval(a, b)
 
 
 def visible_pieces(
@@ -254,19 +217,11 @@ def visible_pieces(
         cursor = 0.0
         for start, end in [*holes, (1.0, 1.0)]:
             if start > cursor:
-                first = _interpolate(a, b, cursor)
-                last = _interpolate(a, b, start)
+                first = a.interpolate(b, cursor)
+                last = a.interpolate(b, start)
                 if runs and runs[-1][-1] == first:
                     runs[-1].append(last)
                 else:
                     runs.append([first, last])
             cursor = max(cursor, end)
     return tuple(tuple(run) for run in runs)
-
-
-def _interpolate(a: Point, b: Point, t: float) -> Point:
-    if t == 0:
-        return a
-    if t == 1:
-        return b
-    return Point(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)

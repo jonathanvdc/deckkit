@@ -11,12 +11,18 @@ from .._path_labels import (
     PathPlacement,
     automatic,
     label_center,
-    rotate_point,
-    rotated_size,
 )
 from .._routing import Endpoint, Route, route_points
 from ..drawables import Bounds
-from ..geometry import PathGeometry, PathSample, Point, RelativePoint, SegmentSelector
+from ..geometry import (
+    PathGeometry,
+    PathSample,
+    Point,
+    RelativePoint,
+    SegmentSelector,
+    rotate_point,
+    rotated_size,
+)
 from ..identity import KeySegment, ViewIdentity
 from ..layout import (
     ExportedAnchor,

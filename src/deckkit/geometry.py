@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import hypot, isfinite
+from math import cos, hypot, isfinite, radians, sin
 from typing import ClassVar, Literal, Union
 
 from .units import Length, pt, require_length
@@ -15,6 +15,111 @@ class Point:
     def __post_init__(self) -> None:
         require_length(self.x)
         require_length(self.y)
+
+    def interpolate(self, b: Point, t: float) -> Point:
+        if t == 0:
+            return self
+        if t == 1:
+            return b
+        return Point(self.x + (b.x - self.x) * t, self.y + (b.y - self.y) * t)
+
+
+@dataclass(frozen=True)
+class Bounds:
+    x: Length
+    y: Length
+    width: Length
+    height: Length
+
+    def __post_init__(self) -> None:
+        require_length(self.x)
+        require_length(self.y)
+        require_length(self.width)
+        require_length(self.height)
+
+    @property
+    def center(self) -> Point:
+        return Point(self.x + self.width / 2, self.y + self.height / 2)
+
+    def translated(self, x: Length, y: Length) -> Bounds:
+        return Bounds(self.x + x, self.y + y, self.width, self.height)
+
+    @classmethod
+    def enclosing(cls, points: tuple[Point, ...]) -> Bounds:
+        if not points:
+            return cls(pt(0), pt(0), pt(0), pt(0))
+        left = min(point.x for point in points)
+        top = min(point.y for point in points)
+        right = max(point.x for point in points)
+        bottom = max(point.y for point in points)
+        return cls(left, top, right - left, bottom - top)
+
+    def intersection(self, second: Bounds) -> Bounds | None:
+        left = max(self.x, second.x)
+        top = max(self.y, second.y)
+        right = min(self.x + self.width, second.x + second.width)
+        bottom = min(self.y + self.height, second.y + second.height)
+        if right <= left or bottom <= top:
+            return None
+        return Bounds(left, top, right - left, bottom - top)
+
+    def contains(self, inner: Bounds) -> bool:
+        return (
+            inner.x >= self.x
+            and inner.y >= self.y
+            and inner.x + inner.width <= self.x + self.width
+            and inner.y + inner.height <= self.y + self.height
+        )
+
+    def clip_interval(
+        self, a: Point, b: Point, *, include_touch: bool = False
+    ) -> tuple[float, float] | None:
+        """Fractions of segment AB inside the box, clipped on both axes."""
+        lo, hi = 0.0, 1.0
+        for start, end, near, size in (
+            (a.x, b.x, self.x, self.width),
+            (a.y, b.y, self.y, self.height),
+        ):
+            delta = end - start
+            if not delta.points:
+                if not near <= start <= near + size:
+                    return None
+                continue
+            t0, t1 = (near - start) / delta, (near + size - start) / delta
+            lo, hi = max(lo, min(t0, t1)), min(hi, max(t0, t1))
+            if lo > hi or (not include_touch and lo == hi):
+                return None
+        return lo, hi
+
+    def overlap_area(self, b: Bounds) -> float:
+        w = min(self.x + self.width, b.x + b.width) - max(self.x, b.x)
+        h = min(self.y + self.height, b.y + b.height) - max(self.y, b.y)
+        return max(0.0, w.points) * max(0.0, h.points)
+
+
+def rotate_point(point: Point, center: Point, angle: float) -> Point:
+    c, s = cos(radians(angle)), sin(radians(angle))
+    dx, dy = point.x - center.x, point.y - center.y
+    return Point(center.x + dx * c - dy * s, center.y + dx * s + dy * c)
+
+
+def rotated_size(width: Length, height: Length, angle: float) -> tuple[Length, Length]:
+    if angle % 180 == 0:
+        return width, height
+    if angle % 180 == 90:
+        return height, width
+    c, s = abs(cos(radians(angle))), abs(sin(radians(angle)))
+    return width * c + height * s, height * c + width * s
+
+
+def projected_extent(
+    width: Length, height: Length, direction: Vector, angle: float
+) -> Length:
+    c, s = cos(radians(angle)), sin(radians(angle))
+    return (
+        width * abs(direction.x * c + direction.y * s)
+        + height * abs(direction.y * c - direction.x * s)
+    ) / 2
 
 
 @dataclass(frozen=True)

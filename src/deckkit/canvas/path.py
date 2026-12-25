@@ -19,7 +19,7 @@ from ..effects import ShadowStyle
 from ..geometry import Point
 from ..theme import ColorStyle
 from ..units import Length, pt, require_length
-from ._geometry import points_bounds, translate_point, validate_key, validate_opacity
+from ._geometry import translate_point, validate_key, validate_opacity
 from .context import CanvasContext
 from .elements import CanvasElement
 from .style import Stroke
@@ -211,7 +211,7 @@ class Path(CanvasElement):
     @property
     def anchor_bounds(self) -> Bounds:
         commands = _resolve_path_commands(self.commands)
-        return points_bounds(
+        return Bounds.enclosing(
             tuple(point for command in commands for point in command.points)
         )
 
@@ -225,7 +225,7 @@ class Path(CanvasElement):
         commands = _resolve_path_commands(self.commands)
         points = tuple(point for command in commands for point in command.points)
         translated = tuple(command.make_drawable(origin) for command in commands)
-        bounds = points_bounds(
+        bounds = Bounds.enclosing(
             tuple(translate_point(point, origin) for point in points)
         )
         return DrawablePath(

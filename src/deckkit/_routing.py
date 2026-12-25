@@ -66,13 +66,6 @@ def _inset(endpoint: Endpoint, toward: Point, gap: Length) -> float:
     return inset
 
 
-def _toward(start: Point, end: Point, fraction: float) -> Point:
-    return Point(
-        start.x + (end.x - start.x) * fraction,
-        start.y + (end.y - start.y) * fraction,
-    )
-
-
 def route_points(
     start: Endpoint, end: Endpoint, route: Route, gap: Length
 ) -> tuple[Point, ...]:
@@ -88,9 +81,13 @@ def route_points(
     right = _inset(end, last, gap)
     if not via and left + right >= 1:
         # Overlapping bounds or an oversized gap must never reverse an arrow.
-        meeting = _toward(a, b, left / (left + right))
+        meeting = a.interpolate(b, left / (left + right))
         return meeting, meeting
-    points = (_toward(a, first, min(left, 1)), *via, _toward(b, last, min(right, 1)))
+    points = (
+        a.interpolate(first, min(left, 1)),
+        *via,
+        b.interpolate(last, min(right, 1)),
+    )
     # A gap can consume a whole leg. Keep arrowheads on nonempty segments.
     unique = tuple(p for p, _ in groupby(points))
     return unique if len(unique) > 1 else unique * 2

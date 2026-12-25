@@ -27,23 +27,8 @@ def translate_point(point: Point, origin: Point) -> Point:
 
 
 def translate_bounds(bounds: Bounds, origin: Point) -> Bounds:
-    return Bounds(origin.x + bounds.x, origin.y + bounds.y, bounds.width, bounds.height)
+    return bounds.translated(origin.x, origin.y)
 
 
 def point_bounds(start: Point, end: Point) -> Bounds:
-    return Bounds(
-        min(start.x, end.x),
-        min(start.y, end.y),
-        max(start.x, end.x) - min(start.x, end.x),
-        max(start.y, end.y) - min(start.y, end.y),
-    )
-
-
-def points_bounds(points: tuple[Point, ...]) -> Bounds:
-    if not points:
-        return Bounds(pt(0), pt(0), pt(0), pt(0))
-    left = min(point.x for point in points)
-    top = min(point.y for point in points)
-    right = max(point.x for point in points)
-    bottom = max(point.y for point in points)
-    return Bounds(left, top, right - left, bottom - top)
+    return Bounds.enclosing((start, end))

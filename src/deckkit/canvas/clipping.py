@@ -24,12 +24,12 @@ from ..drawables import (
     PathQuadratic,
 )
 from ..geometry import Point
-from ..units import Length, pt
+from ..units import Length
 
 
 def clip_drawable(node: Drawable, clip: Bounds) -> Drawable:
     if isinstance(node, DrawableRectangle):
-        bounds = _intersection(node.content_bounds, clip)
+        bounds = node.content_bounds.intersection(clip)
         if bounds is None:
             return _empty(node)
         return DrawableRectangle(
@@ -66,9 +66,9 @@ def clip_drawable(node: Drawable, clip: Bounds) -> Drawable:
             node.line_join,
         )
     if isinstance(node, DrawableEllipse):
-        if _contains(clip, node.content_bounds):
+        if clip.contains(node.content_bounds):
             return node
-        if _intersection(node.content_bounds, clip) is None:
+        if node.content_bounds.intersection(clip) is None:
             return _empty(node)
         center = Point(
             node.content_bounds.x + node.content_bounds.width / 2,
@@ -144,7 +144,7 @@ def clip_drawable(node: Drawable, clip: Bounds) -> Drawable:
             node.line_join,
         )
     if isinstance(node, (DrawableText, DrawableRichText)):
-        return node if _intersection(node.bounds, clip) is not None else _empty(node)
+        return node if node.bounds.intersection(clip) is not None else _empty(node)
     return node
 
 
@@ -152,50 +152,12 @@ def _empty(node: Drawable) -> DrawableGroup:
     return DrawableGroup(node.identity, node.bounds, node.metadata, ())
 
 
-def _intersection(first: Bounds, second: Bounds) -> Bounds | None:
-    left = max(first.x, second.x)
-    top = max(first.y, second.y)
-    right = min(first.x + first.width, second.x + second.width)
-    bottom = min(first.y + first.height, second.y + second.height)
-    if right <= left or bottom <= top:
-        return None
-    return Bounds(left, top, right - left, bottom - top)
-
-
-def _contains(outer: Bounds, inner: Bounds) -> bool:
-    return (
-        inner.x >= outer.x
-        and inner.y >= outer.y
-        and inner.x + inner.width <= outer.x + outer.width
-        and inner.y + inner.height <= outer.y + outer.height
-    )
-
-
 def clip_segment(start: Point, end: Point, clip: Bounds) -> tuple[Point, Point] | None:
-    x0, y0 = start.x.points, start.y.points
-    dx, dy = end.x.points - x0, end.y.points - y0
-    minimum, maximum = 0.0, 1.0
-    for p, q in (
-        (-dx, x0 - clip.x.points),
-        (dx, clip.x.points + clip.width.points - x0),
-        (-dy, y0 - clip.y.points),
-        (dy, clip.y.points + clip.height.points - y0),
-    ):
-        if p == 0:
-            if q < 0:
-                return None
-            continue
-        ratio = q / p
-        if p < 0:
-            minimum = max(minimum, ratio)
-        else:
-            maximum = min(maximum, ratio)
-        if minimum > maximum:
-            return None
-    return (
-        Point(pt(x0 + minimum * dx), pt(y0 + minimum * dy)),
-        Point(pt(x0 + maximum * dx), pt(y0 + maximum * dy)),
-    )
+    interval = clip.clip_interval(start, end, include_touch=True)
+    if interval is None:
+        return None
+    lo, hi = interval
+    return start.interpolate(end, lo), start.interpolate(end, hi)
 
 
 def _flatten(node: DrawablePath) -> tuple[tuple[Point, ...], bool]:
