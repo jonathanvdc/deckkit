@@ -19,9 +19,15 @@ contract for directly supported content.
 bodies, resolves scoped theme values, assigns logical identities, and
 attaches layout policies. Semantic dispatch takes place here. If a theme
 registers a renderer for a component, that renderer composes its supplied
-views in place of the component's body. For example, `TitledSlide`
-composes `SlideMargins` and `TitleAndContent` separately, so a theme can
-replace either recipe independently.
+views in place of the component's body.
+
+`Slide.body(context)` resolves `content(context)` and applies the slide
+layout. `SlideWithMargins` wraps that content in `SlideMargins`. Its two
+specializations share the margins. `TitledSlide` first pairs the heading
+and body using `TitleAndContent`, while `SectionSlide` builds its own
+numbered opener. A theme can replace the margins and title recipes
+independently. Constructor values live in private fields so they leave
+subclass properties and methods intact.
 
 During expansion, each token modifier creates a child scope. A component
 uses `.with_defaults(...)` or `.defaults(...)` to put its defaults before

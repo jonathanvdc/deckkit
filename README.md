@@ -64,7 +64,7 @@ places the metric and the timings side by side. The frame takes the width
 inside the slide margins, so the panel adapts when you change the canvas
 width. The script writes `metrics.pptx` with the bundled fonts embedded.
 
-![The HStack lays out a large −26% metric next to two lines of timing text inside the title-and-content template.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/metrics.png)
+![A titled slide shows a large −26% metric next to two lines of timing text.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/metrics.png)
 
 To preview the same slide in a browser, replace the last line with
 `deck.write_svg("metrics.svg", embed_fonts=True)`. SVG export works with

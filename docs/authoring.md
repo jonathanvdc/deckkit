@@ -8,9 +8,15 @@ shows the entire workflow.
 
 ## Compose views
 
-Choose a slide constructor based on how you want to supply the layout.
-Use `TitledSlide("Results", chart)` to place a view in a slide with
-a themed title and margins. Both title and content accept strings or views.
+Import the slide classes from `deckkit.views.slides`. Choose a layout based
+on how much work you want the theme to do.
+
+| Constructor | Layout |
+| --- | --- |
+| `Slide(layout)` | Use a complete layout across the canvas, without adding margins. |
+| `SlideWithMargins(layout)` | Inset the layout by the theme’s slide margins. |
+| `TitledSlide("Results", chart)` | Place a heading above the chart inside those margins. |
+| `SectionSlide("Results", subtitle="Benchmarks")` | Start a numbered section with a centered heading and optional subtitle. |
 
 Use a string for plain text in a slide, stack, grid cell, or component.
 DeckKit turns it into a `Text` view when you construct the containing view.
@@ -19,13 +25,9 @@ Format numbers yourself, for example `Metric(f"{elapsed} ms", "Compile time")`.
 Structured inputs keep their own types, so a `MetricGroup` takes `Metric`
 instances and a `Pipeline` takes `PipelineStage` instances.
 
-If you already have a complete layout, use `Slide(layout)` from
-`deckkit.views`. To apply the theme's margins, use `SlideWithMargins(layout)` from
-`deckkit.views.slides`.
-
-The summary puts a status line under a themed title. The cover arranges its
-own label and headline, then applies the slide margins. The results slide
-keeps the themed title and reads a timing supplied at compile time.
+The cover below supplies its own label and headline. The summary uses a
+themed title. The results slide keeps the same layout and reads a timing
+from the state at compile time.
 
 ```python
 from deckkit import Deck
@@ -46,9 +48,7 @@ cover = SlideWithMargins(
 
 
 class Results(TitledSlide):
-    @property
-    def title(self):
-        return "Build time"
+    title = "Build time"
 
     def content(self, context):
         return f"{context.state['duration_ms']} ms after optimization"
@@ -58,12 +58,42 @@ deck = Deck([cover, summary, Results()])
 deck.write_svg("results.svg", slide=3, state=State(duration_ms=210))
 ```
 
-A `TitledSlide` subclass supplies a `title` property and a
-`content(context)` method that each return a string or view. For a custom
-layout, implement `Slide.body(context)`. Implement `CompositeView.body(context)`
-to package a reusable part of a slide. Both `body` methods must return a view.
-A [build timeline](builds-and-export.md#add-a-build-to-a-slide) can also
-supply state to your slide.
+### Customize a slide
+
+Override `content(context)` to change the content while keeping the slide’s
+layout. The method can return a string or a view. DeckKit calls it for each
+[build state](builds-and-export.md#add-a-build-to-a-slide). To control the
+entire layout, subclass `Slide` and implement `body(context)`, which must
+return a view. For a reusable part of a slide, implement
+`CompositeView.body(context)` instead.
+
+Use a class attribute for a fixed title, as in `Results` above. A property
+can compute the title from instance data. Here the constructor supplies the
+content and the property supplies the title.
+
+```python
+from deckkit.views.slides import TitledSlide
+
+
+class Benchmark(TitledSlide):
+    def __init__(self, name, duration_ms):
+        super().__init__(content=f"{duration_ms} ms")
+        self.name = name
+
+    @property
+    def title(self):
+        return f"{self.name} time"
+
+
+benchmark = Benchmark("Build", 210)
+```
+
+Supply each value once. For example, if a subclass defines `title`, pass
+`content=...` to the constructor and leave out `title=`. Passing both a
+constructor value and an override for the same slot raises `TypeError`.
+A section opener can override `title` and `subtitle` in the same way.
+
+### Combine views
 
 Stacks and primitives live in `deckkit.views`. Components such as `Card`,
 `Pill`, `Metric`, `BeforeAfter`, and `Pipeline` live in
@@ -101,8 +131,8 @@ for figures, build-by-build counters, and citations.
 
 ## Add speaker notes
 
-Pass `notes=` to any slide constructor to attach presenter cues. Notes are plain text.
-Use `\n` to start a new paragraph.
+Pass `notes=` to any slide constructor to attach presenter cues. Notes are
+plain text. Use `\n` to start a new paragraph.
 
 ```python
 from deckkit.views.slides import TitledSlide
@@ -114,8 +144,8 @@ results = TitledSlide(
 )
 ```
 
-On a custom `Slide` subclass, override the `speaker_notes` property to
-return a string. PowerPoint displays it in the Notes pane and Presenter View. See
+To compute notes on a custom slide, override the `speaker_notes` property
+and return a string. PowerPoint displays it in the Notes pane and Presenter View. See
 [PowerPoint export](builds-and-export.md#export-powerpoint) for how builds
 share notes.
 
