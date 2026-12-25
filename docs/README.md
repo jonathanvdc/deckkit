@@ -1,15 +1,22 @@
 # DeckKit guides
 
-Start with [your first PowerPoint slide](../README.md#make-a-slide), or
-run the [showcase and component gallery](../examples/README.md) from a
-checkout. The examples use Python 3.9 or later. The default Clarity theme
-includes the fonts it needs.
+Start with [your first PowerPoint slide](../README.md#build-your-first-deck)
+or explore the [showcase and component gallery](../examples/README.md).
+The examples use Python 3.9 or later. The default Clarity theme includes
+the fonts it needs.
 
 ## Preview a view
 
-Many examples build a single view, such as a chart or table. To see it in
-a browser, run `python -m pip install -e .` from the repository root and
-run this script. Replace `content` with the view from the example you want to try.
+Many examples build a single view, such as a chart or table. To preview
+one in a browser, you only need the base package. If you’ve already
+[installed DeckKit with PowerPoint support](../README.md#install-deckkit),
+skip this step.
+
+```sh
+python -m pip install deckkit
+```
+
+Replace `content` with the view you want to try and run this script.
 
 ```python
 from deckkit import Deck

@@ -8,11 +8,16 @@ command beside its output. Each view fits into the same slide layouts as
 
 ## Format a code listing
 
-Use `Code` for language tokens that should take their styling from the theme.
-Run `python -m pip install -e '.[pptx,highlight]'` from the repository root
-for the PowerPoint examples with syntax highlighting. `Code.highlight()` uses Pygments to
-tokenize source. Wrap it in `CodeBlock` for a padded panel. For hand-authored
-highlighting, use `CodeLine` and `CodeSpan` with scopes such as
+The examples in this guide use the `pptx` extra for PowerPoint export
+and the `highlight` extra for syntax highlighting.
+
+```sh
+python -m pip install "deckkit[pptx,highlight]"
+```
+
+`Code.highlight()` uses Pygments to tokenize the source. The slide’s
+theme styles each token. Wrap the listing in `CodeBlock` for a padded
+panel. For hand-authored highlighting, use `CodeLine` and `CodeSpan` with scopes such as
 `keyword.declaration`. See [Themes and fonts](themes-and-fonts.md#style-text-and-code)
 for typography and token styling.
 

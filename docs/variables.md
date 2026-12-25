@@ -60,6 +60,7 @@ deck = Deck([first_use, recap, works_cited])
 
 Append these calls to `cited-results.py` and run `python cited-results.py`
 to preview the first slide in a browser and export all three to PowerPoint.
+The second call requires the [`pptx` extra](../README.md#install-deckkit).
 
 ```python
 deck.write_svg("cited-results.svg", slide=1, embed_fonts=True)

@@ -8,10 +8,10 @@ A GIF plays all the builds on one slide as a loop.
 
 ## Choose an export format
 
-| What you need | Method | Install from the repository root |
+| What you need | Method | Installation |
 | --- | --- | --- |
-| [Editable slides with notes and builds](#export-powerpoint) | `deck.write_pptx("talk.pptx")` | `python -m pip install -e '.[pptx]'` |
-| [A scalable browser preview](#preview-a-state-in-svg) | `deck.write_svg("slide.svg", embed_fonts=True)` | `python -m pip install -e .` |
+| [Editable slides with notes and builds](#export-powerpoint) | `deck.write_pptx("talk.pptx")` | `python -m pip install "deckkit[pptx]"` |
+| [A scalable browser preview](#preview-a-state-in-svg) | `deck.write_svg("slide.svg", embed_fonts=True)` | `python -m pip install deckkit` |
 | [A still image](#export-png-previews-and-animated-gifs) | `deck.write_png("slide.png", width=1200)` | DeckKit and `rsvg-convert` from librsvg |
 | [A looping replay](#export-png-previews-and-animated-gifs) | `deck.write_gif("reveal.gif", slide=1)` | DeckKit and `rsvg-convert` from librsvg |
 
@@ -30,7 +30,7 @@ PowerPoint slides](#export-powerpoint).
 
 To reveal a view on a click, use the active build state to control its
 visibility. This example fades in the metric from the
-[README quickstart](../README.md#make-a-slide). The opening layout reserves
+[README quickstart](../README.md#build-your-first-deck). The opening layout reserves
 space for it below the prompt. Save the example as `results.py`.
 
 ```python
@@ -105,7 +105,7 @@ animation and transition settings from propagating into a subtree.
 The [showcase build](../examples/showcase.py) uses timed steps to stagger
 bars on one click, then fade in a callout. Fixed chart domains give each
 bar its final position and height as soon as it appears. See
-[Run the showcase](../README.md#run-the-showcase) to try it in PowerPoint.
+[Explore the showcase](../README.md#explore-the-showcase) to try it in PowerPoint.
 
 ## Use named states and timed steps
 

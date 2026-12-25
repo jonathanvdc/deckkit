@@ -1,171 +1,257 @@
 # DeckKit
 
-DeckKit is a Python library for building PowerPoint presentations with a
-declarative, SwiftUI-inspired API. Compose slides from reusable views, let
-DeckKit calculate their layout, and describe how they change with each click.
-The exported PowerPoint keeps text and shapes editable.
+**Build editable PowerPoint presentations in Python.**
 
-[Make a slide](#make-a-slide) · [Explore the features](#features) · [Run the showcase](#run-the-showcase) · [Browse the guides](https://github.com/jonathanvdc/deckkit/blob/main/docs/README.md)
+![DeckKit banner with a compile-time metric and a bar chart.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/showcase.png)
 
-![DeckKit showcase cover with an example that combines a metric and a bar chart.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/showcase.png)
+[Quickstart](#build-your-first-deck) · [Agentic slide creation](#agentic-slide-creation) · [Features](#features) · [Where to go next](#where-to-go-next)
 
-## Make a slide
+DeckKit brings SwiftUI-style declarative programming to presentations.
+Compose slides from reusable views and describe what changes with each
+click. DeckKit lays out the views and turns those changes into PowerPoint
+animations.
 
-Use Python 3.9 or later. The example below uses string content and the
-default theme introduced after [v0.4.0](https://github.com/jonathanvdc/deckkit/tree/v0.4.0#make-a-slide).
-To try it from a checkout, run these commands in the repository root.
+Suppose you’re presenting a 26% drop in compile time. You want the
+headline number to sit just above the chart that explains it. A
+[vertical stack](https://github.com/jonathanvdc/deckkit/blob/main/docs/authoring.md#size-and-arrange-content)
+expresses that relationship directly in Python.
+
+```python
+from deckkit.views import VStack
+from deckkit.views.semantic import Card, Metric
+
+
+def result(chart, change):
+    label = "Compile time"
+    return Card(VStack(Metric(change, label), chart))
+```
+
+During review, a colleague asks whether the result covers every module
+in the benchmark. To make that clear on the slide, you change one line.
+
+```diff
+-    label = "Compile time"
++    label = "Compile time across every module in the benchmark"
+```
+
+![Two versions of the card side by side. A dashed arrow connects the top edges of the charts, showing that the longer label pushes the chart down one line.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/layout-reflow.png)
+
+The label now takes up two lines. DeckKit moves the chart down and
+makes the card taller, keeping the same gap between the label and the chart.
+
+## Agentic slide creation
+
+Once a coding agent has analyzed the data, it still has to decide how
+to present the findings. Which result deserves emphasis? Would a chart
+or a table make the comparison clearer? What should the audience see
+first?
+
+With a low-level presentation API, the agent also has to calculate
+coordinates, estimate text dimensions, and check for overlaps. As the
+label above illustrates, a few extra words can undo much of that work.
+
+**DeckKit lets agents reason about slides at a higher level of abstraction.**
+The agent chooses the composition. DeckKit handles placement. Standard
+components align numeric columns and space related metrics evenly. Teams
+can build on those conventions with shared themes and reusable views.
+
+The agent can run the script, inspect a preview, and refine the slide.
+If a grid is too wide, for example, DeckKit’s [diagnostics](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md#find-the-slide-behind-an-error)
+identify the slide and report the required and available widths.
+
+You can review the wording, calculations, and layout changes in Git
+alongside the rendered slides. Your collaborators can keep editing the
+finished deck in PowerPoint.
+
+## Features
+
+Whether you write the Python yourself or work with a coding agent, you
+can build a whole presentation around a single result. The examples below
+follow that result from a reusable card to a set of charts and tables,
+then show how to keep references in sync, pace a talk, and share the deck.
+
+### Reuse a design across presentations
+
+The `result` function above combines a metric and a chart into one
+[reusable view](https://github.com/jonathanvdc/deckkit/blob/main/docs/authoring.md#customize-a-slide).
+Give the card new data for the next report, or use it in another
+presentation and let it pick up that deck’s [theme](https://github.com/jonathanvdc/deckkit/blob/main/docs/themes-and-fonts.md).
+
+![The same metric and chart in two themes. Clarity uses teal on white and Editorial uses copper on cream.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/theme-comparison.png)
+
+### Build several slides from one dataset
+
+A single set of measurements can supply the headline figure, the chart
+that explains it, and the table a reader will want to check later.
+When the measurements change, rerun the script to update all three.
+
+For a talk, pair a [chart and a diagram](https://github.com/jonathanvdc/deckkit/blob/main/docs/charts-and-diagrams.md).
+The chart shows how much time each step took. The diagram shows which
+step the new compiler skips.
+
+![A bar chart highlights the 72 ms spent in Lower. A dashed path in the adjacent diagram bypasses that stage.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/chart-and-diagram.png)
+
+For the appendix, turn the measurements into an
+[editable PowerPoint table](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md#export-tables-to-powerpoint)
+that highlights any row where the timing changed.
+
+![A before-and-after table highlights the only row that changed. The total falls from 282 ms to 210 ms.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/timing-comparison.png)
+
+### Rearrange slides without losing track of references
+
+Insert a figure earlier in the deck and DeckKit updates both “Figure 1”
+in the caption and “See Figure 1” in the text. [Citations](https://github.com/jonathanvdc/deckkit/blob/main/docs/variables.md)
+follow the order in which you use the sources.
+
+![The text and caption share the number Figure 1. The citation beside the timings points to the source in the footer.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/citations-and-figures.png)
+
+### Decide what the audience sees on each click
+
+A reader can take in a chart at their own pace. In a talk, you might
+want to give the audience a moment with the headline before revealing
+the evidence.
+
+![The percentage stays visible as four bars appear in sequence, followed by a callout explaining the time saved.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/chart-build.gif)
+
+Describe the slide at each [step of the reveal](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md#add-a-build-to-a-slide).
+DeckKit compares successive steps to work out what appears, moves, or
+disappears. A single click can start a whole sequence, as it does above.
+
+The same idea works for a [code walkthrough](https://github.com/jonathanvdc/deckkit/blob/main/docs/presenting-code.md).
+Supply successive versions of the code and a terminal transcript. DeckKit
+can animate the edits and replay the commands in sync, all inside PowerPoint.
+
+![A Python listing gains a guard clause and shifts focus while a terminal types commands and displays their output.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/code-and-terminal.gif)
+
+### Share the same work in several formats
+
+The stills and animations on this page come from the same Python source
+as the [PowerPoint showcase](#explore-the-showcase). You can
+[export a single step](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md#choose-an-export-format)
+as SVG or PNG, replay a sequence as a looping GIF, or share the editable
+PowerPoint deck with animations and speaker notes.
+
+## Build your first deck
+
+Start with two measurements. You’ll calculate the percentage change,
+highlight it on a slide, and then turn the row into a two-column grid.
+
+![A slide titled Compile time compares 282 ms before with 210 ms after and highlights the 26% reduction.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/metrics.png)
+
+### Install DeckKit
+
+DeckKit requires Python 3.9 or later. Install it from
+[PyPI](https://pypi.org/project/deckkit/) with the `pptx` extra for PowerPoint export.
+
+```sh
+python -m pip install "deckkit[pptx]"
+```
+
+<details>
+<summary>Virtual environments and Windows setup</summary>
+
+To use a virtual environment, run these commands before installing DeckKit.
 
 ```sh
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install -e '.[pptx]'
 ```
 
-In Windows PowerShell, use `.\.venv\Scripts\Activate.ps1` in place of the
-`source` command. To use a [PyPI release](https://pypi.org/project/deckkit/),
-run `python -m pip install 'deckkit[pptx]'` for the last step and follow
-the README for that release.
+In Windows PowerShell, replace the `source` command with `.\.venv\Scripts\Activate.ps1`.
 
-This example puts a metric and two lines of text side by side using sample
-compiler timings. Save it as `metrics.py` and run `python metrics.py`.
-The default Clarity theme uses bundled fonts, so the example works
-without installing fonts separately.
+</details>
+
+### Compose the slide
+
+Each `Metric` pairs a value with a label. A `MetricGroup` arranges the
+three metrics in a row, and a `Card` gives them a shared background.
+The index starts at zero, so `highlight=2` picks out the percentage.
 
 ```python
 from deckkit import Deck
-from deckkit.themes import MutedColor, SurfaceColor
-from deckkit.units import pt
-from deckkit.views import HStack, Rectangle, Text, unbounded
-from deckkit.views.semantic import Metric
+from deckkit.views.semantic import Card, Metric, MetricGroup
 from deckkit.views.slides import TitledSlide
 
+before, after = 282, 210
+change = (after - before) / before
 
-slide = TitledSlide(
-    "Compose a metric and text",
-    HStack(
-        Metric(Text("−26%").font(size=pt(86), weight="bold"), "Compile time"),
-        Text("282 ms before\n210 ms after").foreground_style(MutedColor),
-        alignment="center",
-        spacing=pt(110),
-    )
-    .frame(max_width=unbounded, height=pt(280))
-    .background(Rectangle(fill=SurfaceColor, corner_radius=pt(8))),
+metrics = MetricGroup(
+    Metric(str(before), "Before (ms)"),
+    Metric(str(after), "After (ms)"),
+    Metric(f"{change:+.0%}", "Change"),
+    highlight=2,
 )
+
+slide = TitledSlide("Compile time", Card(metrics))
 deck = Deck([slide])
 deck.write_pptx("metrics.pptx")
 ```
 
-`Metric` accepts strings or views. The value uses `Text` to set just its
-size and weight. It keeps the theme’s font family and the metric’s accent
-color. The label uses the default styling.
-`TitledSlide` provides the title layout and margins. `HStack`
-places the metric and the timings side by side. The frame takes the width
-inside the slide margins, so the panel adapts when you change the canvas
-width. The script writes `metrics.pptx` with the bundled fonts embedded.
+Save this as `metrics.py` and run `python metrics.py`. Open `metrics.pptx`
+in PowerPoint to see the slide and edit the individual values.
 
-![A titled slide shows a large −26% metric next to two lines of timing text.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/metrics.png)
+### Try a two-column grid
 
-To preview the same slide in a browser, replace the last line with
-`deck.write_svg("metrics.svg", embed_fonts=True)`. SVG export works with
-the base `deckkit` package. Next, [reveal the metric on a click](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md#add-a-build-to-a-slide)
-or [try a different layout](https://github.com/jonathanvdc/deckkit/blob/main/docs/authoring.md#compose-views).
+How much time did the change save? Add the difference as a fourth
+metric and set `columns=2` in the same group.
 
-## Features
+```diff
+     Metric(f"{change:+.0%}", "Change"),
++    Metric(str(before - after), "Saved (ms)"),
++    columns=2,
+     highlight=2,
+```
 
-The showcase reuses the same sample timings so you can see what each
-DeckKit feature does with familiar content. Each preview below pairs the
-rendered result with a guide to building it.
+Run `python metrics.py` again. The two measurements now share the top
+row, with the percentage and time saved together below.
 
-### Compose reusable layouts
+![A two-column grid shows 282 and 210 ms across the top, with the highlighted −26% change and 72 ms saved below.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/metrics-grid.png)
 
-Both cards use the same `VStack`. The extra line in the second label moves
-its chart down. An overlay marks each chart's top edge, and a `Connector`
-draws the dashed arrow between them.
-[Authoring slides](https://github.com/jonathanvdc/deckkit/blob/main/docs/authoring.md)
+Try changing `after` to `188` and rerun the script. The slide now shows
+a 33% drop and 94 ms saved. To preview it in a browser, add
+`deck.write_svg("metrics.svg", embed_fonts=True)` to the script.
+SVG export works with the base `deckkit` package.
 
-![A dashed arrow connects the two chart edges, showing a drop of one line under the wrapped label.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/layout-reflow.png)
+## Where to go next
 
-### Turn data into charts and diagrams
+The banner at the top of this page is a wider version of the showcase
+cover. Open the deck to explore the examples from this README alongside
+excerpts from the Python that produced them.
 
-A `BarMark` maps pass names to positions and durations to heights. A
-`Pipeline` connects the stages, and a `Canvas` adds the dashed branch from
-Parse to Optimize. The teal accent ties that branch to the skipped stage.
-[Charts and diagrams](https://github.com/jonathanvdc/deckkit/blob/main/docs/charts-and-diagrams.md)
+### Explore the showcase
 
-![A four-bar timing chart highlights Lower at 72 ms. Beside it, a dashed line connects Parse to Optimize while bypassing Lower.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/chart-and-diagram.png)
-
-### Reveal and animate content on a slide
-
-A `SlideTimeline` starts the first bar on a click, staggers the remaining
-bars, and waits for the last one before fading in the callout. Fixed scale
-domains keep the bars in place as new ones appear.
-[Builds and export](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md#add-a-build-to-a-slide)
-
-![The −26% metric stays in place as the Parse, Lower, Optimize, and Emit bars fade in, followed by a callout showing 72 ms saved.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/chart-build.gif)
-
-### Walk through code and terminal output
-
-On the first click, `CodeEvolution` inserts the guard and moves the matching
-`save(passes)` line to its indented position. The next click moves the
-focus highlight. On both clicks, `Terminal.replay()` types a command and
-pauses before showing its output.
-[Presenting code](https://github.com/jonathanvdc/deckkit/blob/main/docs/presenting-code.md)
-
-![Side-by-side animation of a Python listing adding a guard and moving its focus highlight, and a terminal typing two commands before showing their output.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/code-and-terminal.gif)
-
-### Style the same content for different decks
-
-Both panels render the same metric and chart views. The left inherits
-Clarity from the deck. The right applies Editorial's tokens to that copy
-with `.with_tokens()`. [Themes and fonts](https://github.com/jonathanvdc/deckkit/blob/main/docs/themes-and-fonts.md)
-
-![The same chart and metric use teal accents under Clarity and copper accents under the Editorial theme.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/theme-comparison.png)
-
-### Keep numbers and references in sync
-
-The 26% reduction comes from the same timings as the chart. The `[1]`
-marker points to the source in the footer. The reference to Figure 1
-shares its number with the caption, even if you rearrange the slides.
-[Number and reference content](https://github.com/jonathanvdc/deckkit/blob/main/docs/variables.md)
-
-![Compile time fell 26%, from 282 ms to 210 ms. The citation matches the source below and Figure 1 shows the baseline timings.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/citations-and-figures.png)
-
-### Export for editing or preview
-
-Edit the metric and chart as PowerPoint objects, export a single build
-state as SVG or PNG, or replay the slide's builds in a looping GIF.
-[Builds and export](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md)
-
-![Three export treatments show selection handles for an editable PowerPoint object, a still chart for SVG or PNG, and stacked frames for looping GIF playback.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/export-formats.png)
-
-## Run the showcase
-
-The showcase starts with the quickstart slide, then walks through the
-features above. Each demo pairs the rendered slide with a Python excerpt
-that explains which DeckKit calls produced what you see.
-[Showcase source](https://github.com/jonathanvdc/deckkit/blob/main/examples/showcase.py)
-
-Run these commands from a checkout, then open `output/deckkit.pptx` in
-PowerPoint. Advance once on the chart reveal and twice on the code and
-terminal slide to play their builds.
+The showcase lives in the DeckKit repository. After
+[installing DeckKit](#install-deckkit), clone the repository and run the example.
 
 ```sh
-python -m pip install -e '.[pptx]'
+git clone https://github.com/jonathanvdc/deckkit.git
+cd deckkit
 python -m examples.render
 ```
 
-The [example instructions](https://github.com/jonathanvdc/deckkit/blob/main/examples/README.md) cover the component gallery,
-SVG previews of the full deck, using your own fonts, and regenerating the
-README images from the showcase.
+Open `output/deckkit.pptx` in PowerPoint. Try editing a chart label,
+then start the slide show to play the animations.
 
-## Documentation
+[Browse the showcase source](https://github.com/jonathanvdc/deckkit/blob/main/examples/showcase.py) · [Explore the component gallery](https://github.com/jonathanvdc/deckkit/blob/main/examples/README.md)
 
-[Browse recipes by task](https://github.com/jonathanvdc/deckkit/blob/main/docs/README.md)
-or [compare export formats and dependencies](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md#choose-an-export-format).
+### Build your own presentations
+
+The [authoring guides](https://github.com/jonathanvdc/deckkit/blob/main/docs/README.md)
+are organized by task. Start with the part of your deck you want to work on.
+
+- [Compose layouts and reusable views](https://github.com/jonathanvdc/deckkit/blob/main/docs/authoring.md)
+- [Visualize data with charts and diagrams](https://github.com/jonathanvdc/deckkit/blob/main/docs/charts-and-diagrams.md)
+- [Customize a theme](https://github.com/jonathanvdc/deckkit/blob/main/docs/themes-and-fonts.md#customize-clarity)
+- [Reveal content one click at a time](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md#add-a-build-to-a-slide)
+- [Present code and replay terminal sessions](https://github.com/jonathanvdc/deckkit/blob/main/docs/presenting-code.md)
+
+### Under the hood
+
 The [architecture guide](https://github.com/jonathanvdc/deckkit/blob/main/docs/design.md)
-explains how views become drawables, how the compiler compares build states,
-and how to implement a custom layout.
+follows a slide from a tree of Python views to editable PowerPoint objects.
+It explains how DeckKit lays out the views and infers animations from the
+changes between successive steps.
 
 ## License
 

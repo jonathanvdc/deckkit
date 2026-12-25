@@ -219,8 +219,8 @@ custom and fallback faces used in the deck. This works with system fonts or
 with a resolver you supply. Each embedded face includes its full character
 set so readers can edit the text when the font permits it.
 
-To try this with a bundled face, run the following example with
-`deckkit[pptx]` installed. To embed a local family instead, change
+To try this with a bundled face, [install DeckKit with PowerPoint support](../README.md#install-deckkit)
+and run the following example. To embed a local family instead, change
 `Font("Source Sans 3")` to a family installed on your build machine.
 
 ```python

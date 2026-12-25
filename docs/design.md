@@ -132,12 +132,13 @@ remeasuring. Policies can also export named anchor bounds for use by
 
 ## Run the project checks
 
-From a checkout, install the PowerPoint and development extras, then run
-the same formatting, typing, and test commands used in CI.
+From the repository root, install DeckKit in editable mode with the
+PowerPoint and development extras. This lets you run the same checks
+as CI against your local changes.
 
 ```sh
 python -m pip install --upgrade pip
-python -m pip install -e '.[pptx,dev]'
+python -m pip install -e ".[pptx,dev]"
 ruff format --check .
 mypy
 pytest

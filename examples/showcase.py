@@ -41,7 +41,6 @@ from deckkit.themes import (
     DesignToken,
     MutedColor,
     PrimaryColor,
-    SurfaceColor,
     Typography,
 )
 from deckkit.units import fr, pt
@@ -62,13 +61,14 @@ from deckkit.views import (
     View,
     VStack,
     ZStack,
-    unbounded,
 )
 from deckkit.views.semantic import (
+    Card,
     Diff,
     Figure,
     ItemList,
     Metric,
+    MetricGroup,
     Pipeline,
     PipelineStage,
     RowStyle,
@@ -118,7 +118,8 @@ _PASSES = (("Parse", 38), ("Lower", 72), ("Optimize", 118), ("Emit", 54))
 _TIMINGS = tuple((name, ms, 0 if name == "Lower" else ms) for name, ms in _PASSES)
 _BASELINE_MS = sum(before for _, before, _ in _TIMINGS)
 _IMPROVED_MS = sum(after for _, _, after in _TIMINGS)
-_REDUCTION = (_BASELINE_MS - _IMPROVED_MS) / _BASELINE_MS
+_SAVED_MS = _BASELINE_MS - _IMPROVED_MS
+_REDUCTION = _SAVED_MS / _BASELINE_MS
 _METRIC = f"−{_REDUCTION:.0%}"
 _LABEL = "Compile time"
 _TOTALS = f"{_BASELINE_MS} ms to {_IMPROVED_MS} ms"
@@ -264,56 +265,42 @@ def _benchmark_sheet(
 
 
 class Quickstart(TitledSlide):
-    """Match the self-contained first slide in the README."""
+    """Match the README quickstart and its two-column variation."""
 
-    title = "Compose a metric and text"
-
-    def content(self, context: Context) -> View:
-        return (
-            HStack(
-                Metric(Text(_METRIC).font(size=pt(86), weight="bold"), _LABEL),
-                Text(
-                    f"{_BASELINE_MS} ms before\n{_IMPROVED_MS} ms after"
-                ).foreground_style(MutedColor),
-                alignment="center",
-                spacing=pt(110),
-            )
-            .frame(max_width=unbounded, height=pt(280))
-            .background(Rectangle(fill=SurfaceColor, corner_radius=pt(8)))
-        )
+    def __init__(self, *, grid: bool = False) -> None:
+        metrics = [
+            Metric(str(_BASELINE_MS), "Before (ms)"),
+            Metric(str(_IMPROVED_MS), "After (ms)"),
+            Metric(f"{-_REDUCTION:+.0%}", "Change"),
+        ]
+        if grid:
+            metrics.append(Metric(str(_SAVED_MS), "Saved (ms)"))
+        group = MetricGroup(*metrics, columns=2 if grid else None, highlight=2)
+        super().__init__("Compile time", Card(group))
 
 
 class Cover(Slide):
+    """Center the same artwork on the README banner and the full slide."""
+
     def body(self, context: Context) -> View:
-        return _stage(
-            _at(
-                Text("DeckKit")
-                .font(size=pt(100), weight="bold", line_height=pt(106))
-                .foreground_style(_LIGHT),
-                54,
-                130,
-            ),
-            _at(
-                Text("Presentations from\nreusable Python views")
-                .font(size=pt(31), line_height=pt(38))
-                .foreground_style(_LIGHT_MUTED),
-                59,
-                255,
-            ),
-            _at(_box(410, 301, _DARK_PANEL, border=_DARK_RULE), 510, 107),
-            _at(_box(410, 301, _DARK_PANEL, border=_DARK_RULE), 498, 119),
-            _at(
-                VStack(
-                    _benchmark_sheet(410, border=_WHITE),
-                    Text("Sample timings used in the demos")
-                    .font(_FOLIO_TYPE)
-                    .foreground_style(_LIGHT_MUTED),
-                    spacing=pt(12),
-                ),
-                486,
-                131,
-            ),
-            background=_COVER_GROUND,
+        title = VStack(
+            Text("DeckKit")
+            .font(size=pt(100), weight="bold", line_height=pt(106))
+            .foreground_style(_LIGHT),
+            Text("Presentations from\nreusable Python views")
+            .font(size=pt(31), line_height=pt(38))
+            .foreground_style(_LIGHT_MUTED),
+            spacing=pt(10),
+        )
+        sheets = ZStack(
+            _at(_box(410, 296, _DARK_PANEL, border=_DARK_RULE), 24, 0),
+            _at(_box(410, 296, _DARK_PANEL, border=_DARK_RULE), 12, 12),
+            _at(_benchmark_sheet(410, border=_WHITE, chart_height=110), 0, 24),
+            alignment=RelativePoint.top_left,
+        ).frame(width=pt(434), height=pt(320))
+        return ZStack(
+            Rectangle(fill=_COVER_GROUND),
+            HStack(title, sheets, alignment="center", spacing=pt(84)),
         )
 
 
@@ -495,35 +482,35 @@ _TRANSCRIPT = (
     TerminalCommand("python benchmark.py"),
     TerminalOutput(f"{_IMPROVED_MS} ms total", role="success"),
     TerminalCommand("cat summary.txt"),
-    TerminalOutput(f"{_BASELINE_MS - _IMPROVED_MS} ms saved"),
+    TerminalOutput(f"{_SAVED_MS} ms saved"),
 )
 
 
 _QUICKSTART_CODE = Walkthrough(
     "Build the quickstart slide",
-    "HStack arranges the row. TitledSlide adds the heading and margins.",
-    r"""
-    value = Text("−26%").font(size=pt(86), weight="bold")
-    metric = Metric(value, "Compile time")
-    timings = Text("282 ms before\n210 ms after")
-    timings = timings.foreground_style(MutedColor)
-    row = HStack(metric, timings,
-                 alignment="center", spacing=pt(110))
-    panel = row.frame(max_width=unbounded, height=pt(280))
-    panel = panel.background(Rectangle(
-        fill=SurfaceColor, corner_radius=pt(8)
-    ))
-    slide = TitledSlide("Compose a metric and text", panel)
+    "Two measurements supply all three values on the slide.",
+    """
+    before, after = 282, 210
+    change = (after - before) / before
+    metrics = MetricGroup(
+        Metric(str(before), "Before (ms)"),
+        Metric(str(after), "After (ms)"),
+        Metric(f"{change:+.0%}", "Change"),
+        highlight=2,
+    )
+    slide = TitledSlide("Compile time", Card(metrics))
+    deck = Deck([slide])
+    deck.write_pptx("metrics.pptx")
     """,
-    ("value = Text", "row = HStack", "slide = TitledSlide"),
+    ("before, after", "change =", "highlight="),
     (
         (
-            "Set the hierarchy",
-            "Choose a size and weight for the value. The metric supplies its accent color.",
+            "Emphasize the change",
+            "The index starts at zero, so highlight=2 gives the third value the accent color.",
         ),
         (
-            "Place the panel",
-            "The frame centers the row. The panel fills the space between the slide margins.",
+            "Update the result",
+            "Change either measurement and run the script again. The percentage updates with it.",
         ),
     ),
 )
@@ -860,7 +847,15 @@ class Layout(Slide):
             )
             chart = (
                 _small_timing_chart()
+                .padding(pt(7))
                 .frame(width=width, height=pt(113))
+                .background(
+                    Rectangle(
+                        fill=AccentColor,
+                        fill_opacity=0.035,
+                        stroke=Stroke(AccentColor, pt(1), opacity=0.5),
+                    )
+                )
                 .overlay(
                     Rectangle(fill=AccentColor).frame(height=pt(2)),
                     alignment=RelativePoint.top,
@@ -884,8 +879,8 @@ class Layout(Slide):
                     "A longer label moves the chart down",
                     "Both stacks use the same width and spacing. The second label takes one extra line.",
                 ),
-                _panel_label("One line", 54),
-                _panel_label("Two lines", 520),
+                _panel_label("Before", 54),
+                _panel_label("After", 520),
                 _at(card(_LABEL, "short-chart"), 54, 180),
                 _at(card(long_label, "wrapped-chart"), 520, 180),
                 _folio(),
@@ -945,7 +940,7 @@ class TimingsAndPipeline(Slide):
             _at(pipeline.frame(height=pt(46)), 441, 234),
             _at(Canvas(_cached_route).frame(width=pt(454), height=pt(46)), 441, 280),
             _at(
-                Text("Dashed Canvas path from Parse to Optimize")
+                Text(f"Skipping Lower saves {_SAVED_MS} ms")
                 .font(CaptionTextStyle)
                 .foreground_style(AccentColor),
                 451,
@@ -999,7 +994,7 @@ class TimingsTable(Slide):
         return _stage(
             _heading(
                 "Compare timings in a native table",
-                f"Skipping Lower saves {_BASELINE_MS - _IMPROVED_MS} ms. The other three passes take the same time.",
+                f"Skipping Lower saves {_SAVED_MS} ms. The other three passes take the same time.",
             ),
             _at(table.frame(width=pt(852)), 54, 154),
             _folio(),
@@ -1039,7 +1034,7 @@ class Build(Slide):
             spacing=pt(9),
         )
         takeaway = (
-            Text(f"{_BASELINE_MS - _IMPROVED_MS} ms saved by skipping Lower")
+            Text(f"{_SAVED_MS} ms saved by skipping Lower")
             .font(_LABEL_TYPE)
             .foreground_style(AccentColor)
             .padding(pt(6))
@@ -1113,8 +1108,8 @@ class CodeAndTerminal(Slide):
                 "Animate code and terminal output together",
                 "Advance twice to step through the listing and replay both commands",
             ),
-            _panel_label("Code evolution", 54, 157),
-            _panel_label("Terminal replay", 492, 157),
+            _panel_label("Python", 54, 157),
+            _panel_label("Terminal", 492, 157),
             _at(listing, 54, 191),
             _at(console, 492, 191),
             _folio(),

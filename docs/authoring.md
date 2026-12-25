@@ -3,7 +3,7 @@
 A `Deck` holds an ordered sequence of slides, a theme, and a canvas size.
 `Deck(slides)` uses Clarity. Pass `theme=` to [customize the theme](themes-and-fonts.md#customize-clarity).
 A slide describes its content as a tree of views. DeckKit measures and places
-that tree before exporting it. The [first-slide example](../README.md#make-a-slide)
+that tree before exporting it. The [first-slide example](../README.md#build-your-first-deck)
 shows the entire workflow.
 
 ## Compose views

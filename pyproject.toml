@@ -19,7 +19,7 @@ dev = ["pytest>=8", "build>=1", "mypy>=1.19,<2", "ruff>=0.16,<1", "Pygments>=2.1
 
 [project.urls]
 Repository = "https://github.com/jonathanvdc/deckkit"
-Documentation = "https://github.com/jonathanvdc/deckkit#documentation"
+Documentation = "https://github.com/jonathanvdc/deckkit/blob/main/docs/README.md"
 Issues = "https://github.com/jonathanvdc/deckkit/issues"
 
 [tool.setuptools.packages.find]

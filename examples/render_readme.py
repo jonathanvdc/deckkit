@@ -40,7 +40,6 @@ from .showcase import (
 _DOCS = Path(__file__).resolve().parents[1] / "docs"
 _OUTPUT = _DOCS / "assets"
 _STILLS = (
-    (Cover, "showcase.png", 1200, None),
     (Quickstart, "metrics.png", 1000, None),
     (Layout, "layout-reflow.png", 960, (46, 143, 914, 485)),
     (TimingsAndPipeline, "chart-and-diagram.png", 960, (46, 143, 914, 430)),
@@ -100,6 +99,12 @@ def _render(directory: Path) -> list[str]:
         ]
         return number
 
+    # Reflow the cover on a 5:2 canvas so the banner keeps the full artwork.
+    banner = Deck(
+        [Cover()], theme=deck.theme, width=deck.width, height=deck.width * 0.4
+    )
+    banner.write_png(directory / "showcase.png", width=1200, rasterizer="resvg")
+
     for slide_type, name, width, crop in _STILLS:
         path = directory / name
         png.write_png(
@@ -135,7 +140,12 @@ def _render(directory: Path) -> list[str]:
         crop=(46, 147, 914, 429),
         rasterizer="resvg",
     )
-    names = [name for _, name, _, _ in _STILLS] + [_BUILD, _GIF]
+    names = ["showcase.png", *(name for _, name, _, _ in _STILLS), _BUILD, _GIF]
+    Deck([Quickstart(grid=True)]).write_png(
+        directory / "metrics-grid.png", width=1000, rasterizer="resvg"
+    )
+    names.append("metrics-grid.png")
+
     # Compile just the illustrated gallery slides so the code highlighter
     # remains optional for the documentation image generator.
     gallery = gallery_deck()
