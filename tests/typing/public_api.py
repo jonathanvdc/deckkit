@@ -74,7 +74,7 @@ from deckkit.views.semantic import (
     Table,
     TableColumn,
 )
-from deckkit.views.slides import SlideWithMargins, TitledSlide
+from deckkit.views.slides import SectionSlide, SlideWithMargins, TitledSlide
 
 
 class CustomLayout:
@@ -366,6 +366,9 @@ def check_api(compiler: Compiler) -> None:
     assert_type(Slide("Ready"), Slide)
     assert_type(SlideWithMargins(text, notes="Details"), SlideWithMargins)
     assert_type(TitledSlide("Title", text), TitledSlide)
+    assert_type(
+        SectionSlide("Results", subtitle=text).style(show_number=False), SectionSlide
+    )
     assert_type(Deck([Summary(), Heading(content=text)]), Deck)
     Slide(12)  # type: ignore[arg-type]
     TitledSlide("Title", 12)  # type: ignore[arg-type]

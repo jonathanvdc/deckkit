@@ -20,25 +20,40 @@ class Slide(SemanticView):
         self, content: str | View | None = None, *, notes: str | None = None
     ) -> None:
         cls = type(self)
-        custom = cls.content is not Slide.content or cls.body is not Slide.body
-        if content is None:
-            if not custom:
-                raise TypeError(
-                    f"{cls.__name__} requires a string or a View as content, "
-                    "or a subclass that overrides content(context) or body(context)"
-                )
-        elif custom:
-            raise TypeError(
-                f"{cls.__name__} overrides content(context) or body(context) "
-                "and cannot also take content"
-            )
-        else:
-            object.__setattr__(self, "_content", _as_view(content, "Slide.content"))
+        supplied = self._slot(
+            "content",
+            content,
+            overridden=cls.content is not Slide.content or cls.body is not Slide.body,
+        )
+        object.__setattr__(self, "_content", supplied)
         if notes is not None and cls.speaker_notes is not Slide.speaker_notes:
             raise TypeError(
                 f"{cls.__name__} overrides speaker_notes and cannot take notes"
             )
         object.__setattr__(self, "_speaker_notes", notes)
+
+    @classmethod
+    def _slot(
+        cls,
+        name: str,
+        value: str | View | None,
+        *,
+        overridden: bool,
+        required: bool = True,
+    ) -> View | None:
+        """Keep constructor values separate from subclass methods and properties."""
+        if value is None:
+            if required and not overridden:
+                raise TypeError(
+                    f"{cls.__name__} requires {name} (a string or a View) "
+                    f"or a subclass override"
+                )
+            return None
+        if overridden:
+            raise TypeError(
+                f"{cls.__name__} overrides {name} and cannot also take {name}"
+            )
+        return _as_view(value, f"{cls.__name__}.{name}")
 
     def content(self, context: Context) -> str | View:
         """Return the content for this build, before any slide layout."""

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from ..text import Text
-from ..view import View, _as_view
+from ..view import View
 from .slide_with_margins import SlideWithMargins
 from .title_and_content import TitleAndContent
 
@@ -23,13 +23,10 @@ class TitledSlide(SlideWithMargins):
         *,
         notes: str | None = None,
     ) -> None:
-        cls = type(self)
-        if cls.title is TitledSlide.title:
-            if title is None:
-                raise TypeError(f"{cls.__name__} requires a title or a title override")
-            object.__setattr__(self, "_title", _as_view(title, "TitledSlide.title"))
-        elif title is not None:
-            raise TypeError(f"{cls.__name__} overrides title and cannot take a title")
+        heading = self._slot(
+            "title", title, overridden=type(self).title is not TitledSlide.title
+        )
+        object.__setattr__(self, "_title", heading)
         super().__init__(content, notes=notes)
 
     @property

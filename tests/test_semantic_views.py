@@ -413,7 +413,7 @@ def test_titled_slide_requires_one_source_for_each_slot():
     class Summary(TitledSlide):
         title = "Summary"
 
-    with pytest.raises(TypeError, match="requires a title"):
+    with pytest.raises(TypeError, match="requires title"):
         TitledSlide(content="Ready")
     with pytest.raises(TypeError, match="requires.*content"):
         TitledSlide("Title")
@@ -421,6 +421,32 @@ def test_titled_slide_requires_one_source_for_each_slot():
         Summary("Ignored", "Ready")
     with pytest.raises(TypeError, match="overrides content"):
         CustomTitledSlide(content="Ignored")
+
+
+def test_section_slide_inherits_margins_and_accepts_custom_headings():
+    class Overview(SectionSlide):
+        title = "Performance"
+
+        @property
+        def subtitle(self):
+            return "Build times"
+
+    slide = Overview(notes="Introduce the benchmark").style(show_number=False)
+    assert isinstance(slide, SlideWithMargins)
+    themed = Deck([slide, SectionSlide("Details")], theme=RecipeTheme()).compile()
+    assert themed.slides[0].notes == "Introduce the benchmark"
+    assert texts(themed.slides[0].initial) == [
+        "ClarityTheme margins",
+        "Performance",
+        "Build times",
+    ]
+    assert texts(themed.slides[1].initial) == ["ClarityTheme margins", "02", "Details"]
+    with pytest.raises(TypeError, match="requires title"):
+        SectionSlide()
+    with pytest.raises(TypeError, match="overrides title"):
+        Overview("Ignored")
+    with pytest.raises(TypeError, match="overrides subtitle"):
+        Overview(subtitle="Ignored")
 
 
 def test_pipeline_connects_adjacent_stages(compiler):

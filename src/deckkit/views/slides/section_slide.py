@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ...context import Context
 from ...theme import (
@@ -17,15 +17,14 @@ from ...units import Length
 from ..modifier_views import unbounded
 from ..section_number import SectionNumber
 from ..semantic.semantic_view import StyledSemanticView
-from ..slide import Slide
 from ..text import Text
 from ..view import View, _as_view
 from ..vstack import VStack
-from .slide_margins import SlideMargins
+from .slide_with_margins import SlideWithMargins
 
 
 @dataclass(frozen=True, init=False)
-class SectionSlide(Slide, StyledSemanticView["SectionSlide.Style"]):
+class SectionSlide(SlideWithMargins, StyledSemanticView["SectionSlide.Style"]):
     """Start a deck section with a title and optional subtitle."""
 
     @dataclass(frozen=True)
@@ -52,46 +51,59 @@ class SectionSlide(Slide, StyledSemanticView["SectionSlide.Style"]):
         value_type=Style,
     )
 
-    title: View
-    subtitle: View | None
-    notes: str | None = None
+    _title: View | None = field(default=None, init=False)
+    _subtitle: View | None = field(default=None, init=False)
 
     def __init__(
         self,
-        title: str | View,
+        title: str | View | None = None,
         *,
         subtitle: str | View | None = None,
         notes: str | None = None,
     ) -> None:
-        object.__setattr__(self, "title", _as_view(title, "SectionSlide.title"))
-        object.__setattr__(
-            self,
-            "subtitle",
-            None if subtitle is None else _as_view(subtitle, "SectionSlide.subtitle"),
+        super().__init__(notes=notes)
+        heading = self._slot(
+            "title", title, overridden=type(self).title is not SectionSlide.title
         )
-        object.__setattr__(self, "notes", notes)
+        subheading = self._slot(
+            "subtitle",
+            subtitle,
+            overridden=type(self).subtitle is not SectionSlide.subtitle,
+            required=False,
+        )
+        object.__setattr__(self, "_title", heading)
+        object.__setattr__(self, "_subtitle", subheading)
 
     @property
-    def speaker_notes(self) -> str | None:
-        return self.notes
+    def title(self) -> str | View:
+        """The section heading."""
+        if self._title is None:
+            raise TypeError(f"{type(self).__name__} requires a title")
+        return self._title
+
+    @property
+    def subtitle(self) -> str | View | None:
+        """The optional supporting text below the heading."""
+        return self._subtitle
 
     def _diagnostic_label(self) -> str | None:
-        if isinstance(self.title, Text):
-            return " ".join(self.title.text.split())
+        if isinstance(self._title, Text):
+            return " ".join(self._title.text.split())
         return super()._diagnostic_label()
 
-    def body(self, context: Context) -> View:
+    def content(self, context: Context) -> View:
         style = context.environment[self.style_token]
-        return SlideMargins(
-            VStack(
-                SectionNumber(format=style.number_format).font(style.number_font)
-                if style.show_number
-                else None,
-                self.title.defaults(font=style.title_font),
-                self.subtitle.defaults(font=style.subtitle_font)
-                if self.subtitle is not None
-                else None,
-                alignment="center",
-                spacing=style.spacing,
-            ).frame(max_width=unbounded, max_height=unbounded)
-        )
+        subtitle = self.subtitle
+        return VStack(
+            SectionNumber(format=style.number_format).font(style.number_font)
+            if style.show_number
+            else None,
+            _as_view(self.title, "SectionSlide.title").defaults(font=style.title_font),
+            _as_view(subtitle, "SectionSlide.subtitle").defaults(
+                font=style.subtitle_font
+            )
+            if subtitle is not None
+            else None,
+            alignment="center",
+            spacing=style.spacing,
+        ).frame(max_width=unbounded, max_height=unbounded)
