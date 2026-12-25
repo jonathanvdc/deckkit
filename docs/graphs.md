@@ -82,7 +82,8 @@ The widest layer sets the overall span. Within that span, nodes move
 toward their neighbors while maintaining the requested spacing.
 
 By default an edge crosses each skipped layer through the space reserved
-for it. The resulting polyline is one connector, so `PathAnchor` follows
+for it. When all skipped layers have a common opening, the connector
+uses one straight run through it. The resulting polyline is one connector, so `PathAnchor` follows
 the complete route. Pass `route="straight"` to force a straight segment,
 or supply any [connector route](connectors.md) to take control. These
 gaps account for node boxes in the skipped layers. They do not reserve

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from itertools import groupby
 
 from ..geometry import Bounds, Point
 from ..units import Length, pt
@@ -94,6 +95,38 @@ def _align(
     return {k: pt(x) for k, x in cross.items()}
 
 
+def _straighten(
+    graph: LayerGraph,
+    cross: dict[Vertex, Length],
+    breadth: Mapping[Vertex, Length],
+    gap: Length,
+) -> None:
+    """Use a single track if it clears the neighbors in every skipped layer."""
+    slots = {
+        key: (row, i)
+        for row in graph.layers
+        for i, key in enumerate(row)
+        if isinstance(key, int)
+    }
+    span = max(cross[key] + breadth[key] / 2 for key in cross)
+    for indices in graph.guides.values():
+        if len(indices) < 2:
+            continue
+        left, right = pt(0), span
+        for key in indices:
+            row, i = slots[key]
+            if i:
+                previous = row[i - 1]
+                left = max(left, cross[previous] + breadth[previous] / 2 + gap)
+            if i + 1 < len(row):
+                following = row[i + 1]
+                right = min(right, cross[following] - breadth[following] / 2 - gap)
+        if left <= right:
+            target = sum((cross[k] for k in indices), pt(0)) / len(indices)
+            for key in indices:
+                cross[key] = min(right, max(left, target))
+
+
 @dataclass(frozen=True)
 class LayeredLayout(_Layers):
     """Arrange directed edges in successive layers, allowing shared children."""
@@ -107,6 +140,8 @@ class LayeredLayout(_Layers):
         }
         breadth = {k: self._breadth(b) for k, b in boxes.items()}
         cross = _align(graph, breadth, self.node_spacing)
+        if graph.guides:
+            _straighten(graph, cross, breadth, self.node_spacing)
         points = self._project(graph.layers, boxes, cross)
         centers = {k: points[k] for k in context.nodes}
         if not graph.guides:
@@ -140,7 +175,15 @@ class LayeredLayout(_Layers):
                             Point(p.x + half, p.y),
                         )
                     passes[key] = (departure, entry) if reverse else (entry, departure)
-        return {
-            edge: tuple(p for index in indices for p in passes[index])
-            for edge, indices in graph.guides.items()
-        }
+
+        def coordinate(index: int) -> Length:
+            return points[index].x if vertical else points[index].y
+
+        waypoints = {}
+        for edge, indices in graph.guides.items():
+            bends: list[Point] = []
+            for _, run in groupby(indices, coordinate):
+                aligned = list(run)
+                bends.extend((passes[aligned[0]][0], passes[aligned[-1]][1]))
+            waypoints[edge] = tuple(bends)
+        return waypoints

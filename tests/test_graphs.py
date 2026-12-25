@@ -421,7 +421,8 @@ def test_long_edges_cross_skipped_layers_outside_measured_boxes(compiler, direct
     _, first, second, _ = nodes(scene, DrawableRectangle)
     guided, straight = nodes(scene, DrawableConnector)[-2:]
     assert len(straight.points) == 2
-    assert len(guided.points) == 6
+    # The two intermediate layers have a common gap. One straight run suffices.
+    assert len(guided.points) == 4
     for a, b in zip(guided.points, guided.points[1:]):
         assert first.bounds.clip_interval(a, b) is None
         assert second.bounds.clip_interval(a, b) is None
@@ -451,3 +452,18 @@ def test_long_edge_remains_one_labelable_editable_route(compiler, tmp_path):
     ]
     assert len(arrow.element.xpath(".//a:path/a:lnTo")) == 3
     assert arrow.element.xpath(".//a:tailEnd/@type") == ["triangle"]
+
+
+def test_staggered_gaps_retain_separate_bends(compiler):
+    graph = Graph(
+        {n: box(50, 15) for n in range(6)},
+        [Edge(1, 4), Edge(1, 5), Edge(2, 3), Edge(3, 4), Edge(4, 5)],
+        layout=LayeredLayout(),
+    )
+    scene = compiler.compile_view(graph)
+    skip = nodes(scene, DrawableConnector)[1]
+    boxes = nodes(scene, DrawableRectangle)
+    assert len(skip.points) == 6
+    for a, b in zip(skip.points, skip.points[1:]):
+        for node in boxes[3:5]:
+            assert node.bounds.clip_interval(a, b) is None
