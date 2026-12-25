@@ -3,13 +3,41 @@
 from __future__ import annotations
 
 from bisect import bisect_right, insort
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Union
+from heapq import heapify, heappop, heappush
+from typing import TypeVar, Union
 
 # Authored keys have already been normalized to strings. Integers denote
 # zero-size waypoints used only when an edge skips one or more layers.
 Vertex = Union[str, int]
+_Key = TypeVar("_Key", bound=Vertex)
+
+
+def ordered(row: list[_Key], pairs: Sequence[tuple[_Key, _Key]]) -> list[_Key]:
+    """Topological sort using the proposed order to break ties."""
+    if not pairs:
+        return row
+    position = {key: i for i, key in enumerate(row)}
+    following: dict[_Key, list[_Key]] = {key: [] for key in row}
+    incoming = dict.fromkeys(row, 0)
+    for a, b in pairs:
+        following[a].append(b)
+        incoming[b] += 1
+    ready = [position[key] for key in row if not incoming[key]]
+    heapify(ready)
+    result = []
+    while ready:
+        key = row[heappop(ready)]
+        result.append(key)
+        for other in following[key]:
+            incoming[other] -= 1
+            if not incoming[other]:
+                heappush(ready, position[other])
+    if len(result) != len(row):
+        blocked = [key for key in row if incoming[key]]
+        raise ValueError(f"Conflicting order constraints block {blocked}")
+    return result
 
 
 @dataclass
@@ -59,8 +87,14 @@ class LayerGraph:
                     insort(seen, i)
         return count
 
-    def reduce_crossings(self) -> None:
+    def reduce_crossings(
+        self, orders: Sequence[Sequence[tuple[str, str]]] = ()
+    ) -> None:
         """Sweep both ways, keeping declaration order on tied crossing counts."""
+        if orders:
+            self.layers = [
+                ordered(row, pairs) for row, pairs in zip(self.layers, orders)
+            ]
         score = self.crossings()
         if not score:
             return
@@ -84,7 +118,10 @@ class LayerGraph:
                         else j
                         for j, key in enumerate(row)
                     }
-                    self.layers[i] = sorted(row, key=means.__getitem__)
+                    candidate = sorted(row, key=means.__getitem__)
+                    self.layers[i] = (
+                        ordered(candidate, orders[i]) if orders else candidate
+                    )
                 current = self.crossings()
                 if current < score:
                     best = self.layers.copy()

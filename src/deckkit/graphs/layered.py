@@ -5,16 +5,16 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from itertools import groupby
-from typing import Union
+from typing import Literal, Union
 
 from ..geometry import Bounds, Point
 from ..units import Length, pt
 from ._layers import _Layers
 from ._ordering import LayerGraph, Vertex
-from .constraints import LayerGap, SameLayer, _groups
+from .constraints import LayerGap, LayerOrder, SameLayer, _groups
 from .layout import GraphLayoutContext, _RoutedPositions
 
-_Constraint = Union[SameLayer, LayerGap]
+_Constraint = Union[SameLayer, LayerGap, LayerOrder]
 
 
 def _ranks(
@@ -155,24 +155,44 @@ class LayeredLayout(_Layers):
     """Arrange directed edges in successive layers, allowing shared children."""
 
     constraints: Sequence[_Constraint] = ()
+    ordering: Literal["automatic", "declared"] = "automatic"
 
     def __post_init__(self) -> None:
         super().__post_init__()
+        if self.ordering not in ("automatic", "declared"):
+            raise ValueError("LayeredLayout ordering must be automatic or declared")
         rules = tuple(self.constraints)
         for rule in rules:
-            if not isinstance(rule, (SameLayer, LayerGap)):
+            if not isinstance(rule, (SameLayer, LayerGap, LayerOrder)):
                 raise TypeError(f"Unsupported LayeredLayout constraint {rule!r}")
         object.__setattr__(self, "constraints", rules)
+
+    def _orders(self, rows: Mapping[str, int]) -> list[list[tuple[str, str]]]:
+        pairs: list[list[tuple[str, str]]] = [[] for _ in range(max(rows.values()) + 1)]
+        if self.ordering == "declared":
+            previous: dict[int, str] = {}
+            for key, row in rows.items():
+                if row in previous:
+                    pairs[row].append((previous[row], key))
+                previous[row] = key
+        for rule in self.constraints:
+            if isinstance(rule, LayerOrder):
+                for a, b in rule._pairs():
+                    if rows[a] != rows[b]:
+                        raise ValueError(
+                            f"LayerOrder requires {a!r} and {b!r} in the same layer. Use SameLayer to group them"
+                        )
+                    pairs[rows[a]].append((a, b))
+        return pairs
 
     def positions(self, context: GraphLayoutContext) -> Mapping[str, Point]:
         ranks = _ranks(context, self.constraints)
         # Empty layers add spacing but need neither rows nor routing guides.
         occupied = sorted(set(ranks.values()))
         indices = {rank: i for i, rank in enumerate(occupied)}
-        graph = LayerGraph.build(
-            {k: indices[v] for k, v in ranks.items()}, context.edges
-        )
-        graph.reduce_crossings()
+        rows = {k: indices[v] for k, v in ranks.items()}
+        graph = LayerGraph.build(rows, context.edges)
+        graph.reduce_crossings(self._orders(rows))
         empty = Bounds(pt(0), pt(0), pt(0), pt(0))
         boxes: dict[Vertex, Bounds] = {
             k: context.nodes[k] if isinstance(k, str) else empty for k in graph.incoming

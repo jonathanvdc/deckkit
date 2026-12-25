@@ -14,6 +14,7 @@ from deckkit.graphs import (
     Graph,
     LayeredLayout,
     LayerGap,
+    LayerOrder,
     SameLayer,
     TreeLayout,
 )
@@ -535,3 +536,58 @@ def test_layer_constraint_validation():
             LayerGap("a", "b", invalid)
     with pytest.raises(TypeError, match="constraint"):
         LayeredLayout(constraints=["b"])
+
+
+def test_layer_order_controls_partial_order_before_crossing_search(compiler):
+    diagram = Graph(
+        {k: box() for k in "abcd"},
+        layout=LayeredLayout(constraints=[LayerOrder("c", "b"), LayerOrder("b", "a")]),
+    )
+    a, b, c, d = nodes(compiler.compile_view(diagram), DrawableRectangle)
+    assert c.bounds.x < b.bounds.x < a.bounds.x < d.bounds.x
+
+
+@pytest.mark.parametrize("direction", ["up", "down", "right", "left"])
+def test_crossing_search_preserves_required_order_and_reorders_free_layer(
+    compiler, direction
+):
+    diagram = Graph(
+        {k: box() for k in "abcd"},
+        [Edge("a", "d"), Edge("b", "c")],
+        layout=LayeredLayout(direction=direction, constraints=[LayerOrder("c", "d")]),
+    )
+    a, b, c, d = nodes(compiler.compile_view(diagram), DrawableRectangle)
+    axis = "x" if direction in ("up", "down") else "y"
+    assert getattr(b.bounds, axis) < getattr(a.bounds, axis)
+    assert getattr(c.bounds, axis) < getattr(d.bounds, axis)
+
+
+def test_declared_order_can_force_crossings(compiler):
+    diagram = Graph(
+        {k: box() for k in "abcd"},
+        [Edge("a", "d"), Edge("b", "c")],
+        layout=LayeredLayout(ordering="declared"),
+    )
+    a, b, c, d = nodes(compiler.compile_view(diagram), DrawableRectangle)
+    assert a.bounds.x < b.bounds.x and c.bounds.x < d.bounds.x
+
+
+@pytest.mark.parametrize(
+    "rules, ordering, message",
+    [
+        ([LayerOrder(1, 2)], "automatic", "same layer"),
+        ([LayerOrder(1, 0)], "declared", "Conflicting order"),
+        ([LayerOrder(0, 1), LayerOrder(1, 0)], "automatic", "Conflicting order"),
+        ([LayerOrder(1, 9)], "automatic", "unknown node"),
+        ([], "unordered", "ordering"),
+    ],
+)
+def test_invalid_layer_order(compiler, rules, ordering, message):
+    with pytest.raises(ValueError, match=message):
+        compiler.compile_view(
+            Graph(
+                {i: box() for i in range(3)},
+                [Edge(0, 2)],
+                layout=LayeredLayout(constraints=rules, ordering=ordering),
+            )
+        )

@@ -118,6 +118,26 @@ adds one `layer_spacing` without a node or connector. Constraints never
 draw edges. Unknown keys and impossible constraints such as grouping a
 node with its ancestor raise `ValueError` during layout.
 
+### Control order within a layer
+
+`LayerOrder("a", "b", "c")` places the named nodes in that relative order,
+leaving room for other nodes in between. Order runs left to right for
+vertical layouts and top to bottom for horizontal ones. The keys must
+already share a layer. Combine the rule with `SameLayer` when necessary.
+
+```python
+from deckkit.graphs import LayeredLayout, LayerOrder, SameLayer
+
+layout = LayeredLayout(
+    constraints=[SameLayer("index", "cache"), LayerOrder("cache", "index")]
+)
+```
+
+The crossing search respects these constraints even if they force a
+crossing. To preserve node declaration order in every layer, pass
+`ordering="declared"`. Routing guides can still move. Contradictory
+orderings raise `ValueError`. Neither option changes paint order.
+
 ## Place nodes explicitly
 
 `ExplicitLayout` accepts one point per node. Coordinates start at the

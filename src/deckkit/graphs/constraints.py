@@ -59,3 +59,11 @@ def _groups(keys: Iterable[str], rules: Iterable[_Group]) -> dict[str, str]:
         for other in rule.keys[1:]:
             parent[root(other)] = first
     return {key: root(key) for key in parent}
+
+
+@dataclass(frozen=True, init=False)
+class LayerOrder(_Group):
+    """Order nodes within a layer, allowing other nodes between them."""
+
+    def _pairs(self) -> Iterable[tuple[str, str]]:
+        return zip(self.keys, self.keys[1:])

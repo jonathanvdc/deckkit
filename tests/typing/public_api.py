@@ -46,6 +46,7 @@ from deckkit.graphs import (
     GraphLayout,
     LayeredLayout,
     LayerGap,
+    LayerOrder,
     SameLayer,
     TreeLayout,
 )
@@ -504,7 +505,9 @@ def check_lengths() -> None:
 
 def check_graph(layout: GraphLayout) -> None:
     assert_type(
-        LayeredLayout(constraints=[SameLayer("a", 0), LayerGap(0, "b", 2)]),
+        LayeredLayout(
+            constraints=[SameLayer("a", 0), LayerGap(0, "b", 2), LayerOrder(0, "a")]
+        ),
         LayeredLayout,
     )
     nodes = {"a": Text("a"), "b": Text("b")}
