@@ -181,6 +181,50 @@ For [click builds](builds-and-export.md#add-a-build-to-a-slide), derive
 domains, legend entries and label measurements, so revealing a bar leaves
 the other bars in place.
 
+## Show missing values and clipped bars
+
+Return `None` from a bar's numeric channel to keep its category and series
+slot without drawing a bar. The missing row contributes to the legend and
+category order. DeckKit excludes it from the numeric domain and skips the
+value formatter. Set `missing_label="×"` to mark the gap at the baseline.
+Zero remains a measurement on a linear scale.
+
+Use an explicit quantitative domain to focus on a range of interest.
+Bars stop at its limits. Set `clipped_label=True` to show the original
+values beyond those limits. This example shows speedups from 0.5× to 2×,
+with one missing result and one clipped bar in each direction.
+
+```python
+from deckkit.charts import Axis, BarMark, Chart, LogScaleSpec, RuleMark, value
+from deckkit.units import pt
+
+results = [("A", 0.17), ("B", None), ("C", 1.25), ("D", 10.4)]
+limited = Chart(
+    RuleMark(y=1),
+    BarMark(
+        results,
+        x=value("Kernel", lambda r: r[0]),
+        y=value("Speedup", lambda r: r[1]),
+        baseline=1,
+        missing_label="×",
+        clipped_label=True,
+    ),
+    y_scale=LogScaleSpec(domain=(0.5, 2), base=2),
+    y_axis=Axis(formatter=lambda t: f"{t:g}×"),
+    x_axis=Axis(grid=False),
+).frame(width=pt(480), height=pt(240))
+```
+
+For custom text, use `clipped_label=lambda r: f"{r[1]:g}×"`. This function
+receives the original row only when its value is outside the domain.
+Values exactly at a limit use the ordinary `label` function. By default
+`label` also applies to clipped bars. Set `clipped_label=False` to suppress
+those labels, or return `None` from either formatter to skip one label.
+
+For horizontal bars, set the domain on `x_scale`. Both orientations support
+linear and logarithmic scales. Log scales still require positive values
+and a positive baseline.
+
 ## Place the legend
 
 The default legend is a vertical column on the right. Use
@@ -314,7 +358,7 @@ y value for points and the group name for lines. Use
 `DataLabel(position="inside")` to put a bar label inside its free end.
 The default position is `"outside"` for bars and `"end"` for line labels.
 Pass a color, a function of the row or `color="series"` to use the mark’s
-paint.
+paint. A clipped bar can have its own `clipped_label=DataLabel(...)`.
 
 ## Extend chart layout
 

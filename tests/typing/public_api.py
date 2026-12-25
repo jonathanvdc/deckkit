@@ -298,6 +298,19 @@ def check_api(compiler: Compiler) -> None:
         visible=lambda row: row.ms > 0,
         label=DataLabel(text=lambda row: str(row.ms), color="series"),
     )
+    maybe_time: Value[Timing, float | None] = value(
+        "Time", lambda row: row.ms if row.ms else None
+    )
+    assert_type(
+        BarMark(
+            [Timing("Parse", 38)],
+            x=pass_name,
+            y=maybe_time,
+            missing_label="×",
+            clipped_label=lambda row: str(row.ms),
+        ),
+        BarMark[Timing],
+    )
     assert_type(bars, BarMark[Timing])
     assert_type(
         Chart(bars, legend=Legend(position="top", title=""), label_policy="automatic"),

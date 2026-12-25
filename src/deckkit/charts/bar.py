@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Iterable, Sequence
-from dataclasses import dataclass, field
-from typing import Generic, Literal, cast
+from dataclasses import dataclass, field, replace
+from typing import Generic, Literal, Union, cast
 
 from ..canvas import CanvasText, Rect
 from ..drawables import Bounds
@@ -39,14 +39,17 @@ class BarMark(ChartContent, Generic[Datum]):
 
     A visibility predicate filters drawing only. Hidden rows still contribute
     to domains, legend entries and label measurements across builds.
+    A missing magnitude (None) leaves its slot empty or shows missing_label.
+    Bars stop at the scale limits. Set clipped_label=True to print the
+    original magnitude at a clipped end, or supply a formatter for the row.
     """
 
     data: tuple[Datum, ...]
     group: Value[Datum, Hashable] | None
     group_domain: tuple[Hashable, ...] | None
     _groups: SeriesGroups[Datum] = field(init=False, repr=False, compare=False)
-    x: Value[Datum, PositionValue]
-    y: Value[Datum, PositionValue]
+    x: Value[Datum, PositionValue | None]
+    y: Value[Datum, PositionValue | None]
     color: Value[Datum, Hashable] | None
     position: Literal["overlay", "grouped"]
     visible: Callable[[Datum], bool] | None
@@ -56,13 +59,15 @@ class BarMark(ChartContent, Generic[Datum]):
     key: Callable[[Datum], str | int] | None
     series: str
     label: DataLabel[Datum] | None
+    missing_label: str | None
+    clipped_label: DataLabel[Datum] | bool | None
 
     def __init__(
         self,
         data: Iterable[Datum],
         *,
-        x: Value[Datum, PositionValue],
-        y: Value[Datum, PositionValue],
+        x: Value[Datum, PositionValue | None],
+        y: Value[Datum, PositionValue | None],
         color: Value[Datum, Hashable] | None = None,
         group: Value[Datum, Hashable] | None = None,
         group_domain: Sequence[Hashable] | None = None,
@@ -74,6 +79,8 @@ class BarMark(ChartContent, Generic[Datum]):
         key: Callable[[Datum], str | int] | None = None,
         series: str | None = None,
         label: LabelSpec[Datum] | None = None,
+        missing_label: str | None = None,
+        clipped_label: LabelSpec[Datum] | None = None,
     ) -> None:
         if not callable(x) or not callable(y):
             raise TypeError("BarMark x and y values must be callable")
@@ -108,6 +115,14 @@ class BarMark(ChartContent, Generic[Datum]):
         object.__setattr__(self, "fill", fill)
         object.__setattr__(self, "key", key)
         object.__setattr__(self, "label", resolve_label(label, bar=True))
+        object.__setattr__(self, "missing_label", missing_label)
+        object.__setattr__(
+            self,
+            "clipped_label",
+            clipped_label
+            if isinstance(clipped_label, bool)
+            else resolve_label(clipped_label, bar=True),
+        )
         object.__setattr__(
             self,
             "series",
@@ -115,6 +130,8 @@ class BarMark(ChartContent, Generic[Datum]):
         )
         if key is not None and not callable(key):
             raise TypeError("BarMark key must be callable")
+        if missing_label is not None and not isinstance(missing_label, str):
+            raise TypeError("BarMark missing_label must be a string")
 
     def domain_contributions(self) -> tuple[DomainContribution, ...]:
         x_values = tuple(self.x(datum) for datum in self.data)
@@ -131,13 +148,28 @@ class BarMark(ChartContent, Generic[Datum]):
             )
         return _with_color(position, self.data, self.color)
 
-    def _magnitude(self, datum: Datum) -> float:
+    def _magnitude(self, datum: Datum) -> float | None:
         amount = self.y if self.orientation == "vertical" else self.x
         # The quantitative contribution has already checked each nonmissing value.
-        return cast(float, amount(datum))
+        return cast(Union[float, None], amount(datum))
 
-    def _label(self, datum: Datum, raw: float) -> tuple[DataLabel[Datum], str] | None:
+    def _outside(self, value: float, domain: tuple[float, float]) -> bool:
+        return (
+            max(value, self.baseline) < domain[0]
+            or min(value, self.baseline) > domain[1]
+        )
+
+    def _label(
+        self, datum: Datum, raw: float, domain: tuple[float, float]
+    ) -> tuple[DataLabel[Datum], str] | None:
         spec = self.label
+        if not domain[0] <= raw <= domain[1] and self.clipped_label is not None:
+            if self.clipped_label is False:
+                return None
+            if self.clipped_label is True:
+                spec = replace(spec, text=None) if spec else DataLabel()
+            else:
+                spec = self.clipped_label
         if spec is None:
             return None
         text = spec.text(datum) if spec.text else str(raw).removesuffix(".0")
@@ -149,8 +181,10 @@ class BarMark(ChartContent, Generic[Datum]):
         band: Literal["x", "y"] = "x" if vertical else "y"
         scale = context.y_scale if vertical else context.x_scale
         assert not isinstance(scale, BandScale)
+        lower, upper = scale.domain
         category = self.x if vertical else self.y
-        baseline = scale(self.baseline)
+        # Clip in data space so that the bar never enters the label margin.
+        baseline = scale(max(lower, min(upper, self.baseline)))
         width = context.bandwidth(band)
         # Each outer band contains the same inner scale, including empty slots.
         groups = None
@@ -165,13 +199,27 @@ class BarMark(ChartContent, Generic[Datum]):
                 continue
             visible = self.visible is None or self.visible(datum)
             raw = self._magnitude(datum)
+            if raw is None:
+                if self.missing_label is None or not lower <= self.baseline <= upper:
+                    continue
+            elif self._outside(raw, scale.domain):
+                continue
+
             start = context.position(band, category(datum))
             if groups is not None:
                 start += groups(group)
             center = start + width / 2
             prefix = _series_key(self.series, group, self._groups.grouped)
             key = f"{prefix}/datum:{self.key(datum)}" if self.key else None
-            value = scale(raw)
+            if raw is None:
+                assert self.missing_label is not None
+                marker = self._missing_marker(
+                    context, self.missing_label, center, baseline, key
+                )
+                result.add(marker, visible=visible)
+                continue
+
+            value = scale(max(lower, min(upper, raw)))
             low, extent = min(value, baseline), _distance(value, baseline)
             bounds = (
                 Bounds(start, low, width, extent)
@@ -186,7 +234,7 @@ class BarMark(ChartContent, Generic[Datum]):
                 else self.fill
             )
             result.add(Rect(bounds, fill=fill, key=key), visible=visible)
-            selected = self._label(datum, raw)
+            selected = self._label(datum, raw, scale.domain)
             if selected is not None:
                 spec, label = selected
                 inside = spec.position == "inside"
@@ -218,17 +266,50 @@ class BarMark(ChartContent, Generic[Datum]):
                 )
         return result
 
+    def _missing_marker(
+        self,
+        context: ChartContext,
+        label: str,
+        center: Length,
+        baseline: Length,
+        key: str | None,
+    ) -> CanvasText:
+        vertical = self.orientation == "vertical"
+        x, y = (center, baseline) if vertical else (baseline, center)
+        plot = context.plot_bounds
+        size = _label_bounds(context.canvas, label)
+        # Baselines often coincide with the edge of the plot.
+        x = max(plot.x + size.width / 2, min(x, plot.x + plot.width - size.width / 2))
+        y = max(
+            plot.y + size.height / 2, min(y, plot.y + plot.height - size.height / 2)
+        )
+        return CanvasText(
+            label,
+            Point(x, y),
+            typography=ChartDataLabelTextStyle,
+            color=PrimaryColor,
+            horizontal_alignment="center",
+            vertical_alignment="center",
+            key=f"missing:{key}" if key else None,
+        )
+
     def measure(self, context: ChartContext) -> MarkMeasurement:
         vertical = self.orientation == "vertical"
+        scale = context.y_scale if vertical else context.x_scale
+        assert not isinstance(scale, BandScale)
         positive = negative = pt(0)
         category = self.x if vertical else self.y
-        if self.label is None:
+        if self.label is None and not self.clipped_label:
             return MarkMeasurement()
         for datum in self.data:
             raw = self._magnitude(datum)
-            if not context.contains("x" if vertical else "y", category(datum)):
+            if (
+                raw is None
+                or self._outside(raw, scale.domain)
+                or not context.contains("x" if vertical else "y", category(datum))
+            ):
                 continue
-            selected = self._label(datum, raw)
+            selected = self._label(datum, raw, scale.domain)
             if selected is None or selected[0].position == "inside":
                 continue
             bounds = _label_bounds(context.canvas, selected[1])
@@ -247,7 +328,9 @@ class BarMark(ChartContent, Generic[Datum]):
 def _quantitative_with_baseline(
     channel: Literal["x", "y"], values: tuple[PositionValue, ...], baseline: float
 ) -> DomainContribution:
-    contribution = _contribution(channel, values, "quantitative")
+    contribution = _contribution(
+        channel, tuple(v for v in values if v is not None), "quantitative"
+    )
     return DomainContribution.quantitative(
         channel,
         (*(float(cast(float, value)) for value in contribution.values), baseline),

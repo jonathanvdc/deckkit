@@ -282,3 +282,18 @@ def test_explicit_group_domain_does_not_override_legend_order(compiler):
     a, b = [n for n in of_type(nodes, DrawableRectangle) if "legend" not in n.identity]
     assert b.bounds.x < a.bounds.x
     assert [n.text for n in of_type(nodes, DrawableText)] == ["A", "B"]
+
+
+def test_clipped_label_keeps_precision_near_limit(compiler):
+    nodes = draw(
+        compiler,
+        BarMark(
+            [1.00000001],
+            x=value("Row", str),
+            y=value("Value", float),
+            clipped_label=DataLabel(color=RED),
+        ),
+        y_scale=LinearScaleSpec(domain=(0, 1)),
+    )
+    (label,) = of_type(nodes, DrawableText)
+    assert (label.text, label.color) == ("1.00000001", "#DD0000")
