@@ -11,6 +11,7 @@ from typing_extensions import assert_type
 from deckkit import CompiledDeck, CompiledSlide, CompiledView, Compiler, Deck
 from deckkit.animation import Animation, SlideTimeline
 from deckkit.annotations import Anchor, Annotated, Connector
+from deckkit.canvas import Stroke
 from deckkit.charts import (
     BarMark,
     Chart,
@@ -315,7 +316,19 @@ def check_api(compiler: Compiler) -> None:
         PointMark[Timing],
     )
     assert_type(
-        LineMark([Timing("Parse", 38)], x=pass_name, y=duration),
+        LineMark(
+            [Timing("Parse", 38)],
+            x=pass_name,
+            y=duration,
+            color=pass_name,
+            label=lambda row: row.label if row.ms > 0 else None,
+            stroke=lambda row: Stroke(width=pt(2 if row.label == "Parse" else 1)),
+            visible=lambda row: row.ms > 0,
+        ),
+        LineMark[Timing],
+    )
+    assert_type(
+        LineMark([Timing("Emit", 15)], x=pass_name, y=duration, label=True),
         LineMark[Timing],
     )
     assert_type(Sparkline([1, None, 2]).style(height=pt(20)), Sparkline)

@@ -26,6 +26,7 @@ from deckkit.drawables import (
     Bounds,
     DrawableEllipse,
     DrawableLine,
+    DrawablePath,
     DrawableRectangle,
     DrawableText,
 )
@@ -133,6 +134,54 @@ def test_independent_grouping_reserves_absent_slots_and_uses_series_paint(compil
             group=value("Experiment", str),
             group_domain=("A",),
         )
+
+
+def test_lines_with_same_paint_have_distinct_runs_and_end_labels(compiler):
+    rows = [("A", 1, 1), ("B", 1, 3), ("A", 2, 2), ("B", 2, 4)]
+    lines = LineMark(
+        rows,
+        x=value("x", lambda r: r[1]),
+        y=value("y", lambda r: r[2]),
+        group=value("Experiment", lambda r: r[0]),
+        color=value("Machine", lambda _: "CPU"),
+        label=DataLabel(position="end", color=RED),
+        key=lambda r: r[1],
+    )
+    nodes = draw(compiler, lines, legend=Legend(position="top", title=""))
+    a, b = of_type(nodes, DrawablePath)
+    assert a.stroke == b.stroke and a.identity != b.identity
+    labels = of_type(nodes, DrawableText)
+    assert [(n.text, n.color) for n in labels[:2]] == [
+        ("A", "#DD0000"),
+        ("B", "#DD0000"),
+    ]
+    assert labels[2].text == "CPU"
+    assert any(
+        "legend" in l.identity and l.color == a.stroke
+        for l in of_type(nodes, DrawableLine)
+    )
+
+
+def test_label_margin_cannot_display_out_of_domain_data(compiler):
+    x = value("x", float)
+    y = value("y", lambda _: 0.5)
+    fixed = LinearScaleSpec(domain=(0, 1))
+    nodes = draw(
+        compiler,
+        PointMark([1.1], x=x, y=y, label=lambda _: "Outside"),
+        LineMark([0, 0.8, 1.1], x=x, y=y, label=lambda x: f"Last {x}"),
+        RuleMark(x=1),
+        x_scale=fixed,
+        y_scale=fixed,
+        label_policy="all",
+    )
+    (rule,) = of_type(nodes, DrawableLine)
+    (path,) = of_type(nodes, DrawablePath)
+    (dot,) = of_type(nodes, DrawableEllipse)
+    assert rule.start.x < pt(368)
+    assert path.commands[-1].point.x == rule.start.x
+    assert dot.bounds.x < rule.start.x
+    assert [n.text for n in of_type(nodes, DrawableText)] == ["Last 0.8"]
 
 
 @pytest.mark.parametrize(

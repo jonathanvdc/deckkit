@@ -10,12 +10,14 @@ from deckkit.charts import (
     CompositeChartContent,
     DataLabel,
     LinearScaleSpec,
+    LineMark,
     PointMark,
     value,
 )
 from deckkit.drawables import (
     DrawableEllipse,
     DrawableLine,
+    DrawablePath,
     DrawableRectangle,
     DrawableText,
 )
@@ -199,3 +201,150 @@ def test_no_room_omits_only_labels_and_preserves_point_positions(compiler):
     assert [n.bounds for n in nodes if isinstance(n, DrawableEllipse)] == [
         n.bounds for n in draw(None) if isinstance(n, DrawableEllipse)
     ]
+
+
+def test_direct_labels_follow_each_series_across_gaps_in_input_order(compiler):
+    rows = [
+        ("A", 1, 1),
+        ("B", 1, 2),
+        ("A", 3, 2),
+        ("B", 2, None),
+        ("A", 2, 3),
+        ("B", 3, 4),
+        ("A", 4, None),
+        ("C", 4, None),
+    ]
+    chart = Chart(
+        LineMark(
+            rows,
+            x=value("X", lambda r: r[1]),
+            y=value("Y", lambda r: r[2]),
+            color=value("Engine", lambda r: r[0]),
+            label=True,
+            key=lambda r: r[1],
+        ),
+        legend=None,
+        x_axis=None,
+        y_axis=None,
+    )
+    nodes = _nodes(compiler, chart)
+    a, b = [n for n in nodes if isinstance(n, DrawableText)]
+    assert (a.text, b.text) == ("A", "B")
+    (path,) = [n for n in nodes if isinstance(n, DrawablePath)]
+    assert a.color == path.stroke != b.color
+    # One dot at the connected endpoint and one per isolated B observation.
+    dots = [n for n in nodes if isinstance(n, DrawableEllipse)]
+    assert len(dots) == 3
+    assert sum(dot.fill == b.color for dot in dots) == 2
+    assert a.bounds.x < b.bounds.x
+    assert (a.bounds.y + a.bounds.height / 2).points == pytest.approx(
+        path.commands[-1].point.y.points
+    )
+    assert b.bounds.y < a.bounds.y
+    assert len({a.identity, b.identity}) == 2
+
+
+@pytest.mark.parametrize(("series", "expected"), [(None, "Time"), ("Build", "Build")])
+def test_direct_label_uses_series_or_axis_name_and_themed_measurement(
+    compiler, series, expected
+):
+    chart = Chart(
+        LineMark(
+            [1, 2],
+            x=value("X", float),
+            y=value("Time", float),
+            label=True,
+            series=series,
+        ),
+        x_axis=None,
+        y_axis=None,
+    )
+    style = Typography(compiler.environment[ChartDataLabelTextStyle].font, pt(22))
+    nodes = _nodes(
+        compiler,
+        chart.with_token(ChartDataLabelTextStyle, ChartDataLabelTextStyle.set(style)),
+    )
+    (label,) = [n for n in nodes if isinstance(n, DrawableText)]
+    assert label.text == expected and label.font_size == pt(22)
+    assert (label.bounds.x + label.bounds.width).points == pytest.approx(328)
+    assert label.bounds.y.points == pytest.approx(12)
+
+
+def test_custom_direct_label_selects_last_drawn_observation(compiler):
+    def render(limit):
+        return _nodes(
+            compiler,
+            Chart(
+                LineMark(
+                    [(1, 1), (2, 2), (3, 3), (4, None), (5, 5)],
+                    x=value("X", lambda r: r[0]),
+                    y=value("Time", lambda r: r[1]),
+                    label=lambda r: f"{r[1]} ms",
+                    visible=lambda r: r[0] <= limit,
+                    point_radius=pt(0),
+                    series="Build",
+                ),
+                x_axis=None,
+                y_axis=None,
+            ),
+        )
+
+    (before,) = [n for n in render(2) if isinstance(n, DrawableText)]
+    nodes = render(5)
+    (after,) = [n for n in nodes if isinstance(n, DrawableText)]
+    assert (before.text, after.text) == ("2 ms", "3 ms")
+    assert before.identity == after.identity
+    assert not any(isinstance(n, DrawableEllipse) for n in nodes)
+    assert not any(isinstance(n, DrawableText) for n in render(1))
+
+
+def test_direct_labels_reserve_hidden_series_during_reveals(compiler):
+    def render(reveal):
+        rows = [
+            (name, x, y)
+            for name, y in [("Long series name", 52), ("B", 50), ("C", 48)]
+            for x in (1, 2)
+        ]
+        chart = Chart(
+            LineMark(
+                rows,
+                x=value("X", lambda r: r[1]),
+                y=value("Y", lambda r: r[2]),
+                color=value("Name", lambda r: r[0]),
+                key=lambda r: r[1],
+                label=True,
+                visible=lambda r: reveal or r[0] == "C",
+            ),
+            y_scale=LinearScaleSpec(domain=(0, 100)),
+            legend=None,
+            x_axis=None,
+            y_axis=None,
+            label_policy="automatic",
+        )
+        return _nodes(compiler, chart, width=500)
+
+    initial = render(False)
+    final = render(True)
+    (first,) = [n for n in initial if isinstance(n, DrawableText)]
+    assert first.text == "C"
+    assert len([n for n in initial if isinstance(n, DrawableEllipse)]) == 1
+    labels = [n for n in final if isinstance(n, DrawableText)]
+    assert len(labels) == 3 and all(
+        _separate(a.bounds, b.bounds) for a, b in combinations(labels, 2)
+    )
+    assert first.bounds == labels[-1].bounds and first.identity == labels[-1].identity
+    assert len([n for n in final if isinstance(n, DrawableLine)]) == 2
+
+
+@pytest.mark.parametrize("label", [False, None, lambda row: None])
+def test_opt_out_keeps_unlabeled_line_geometry(compiler, label):
+    mark = LineMark([1, 2], x=value("X", float), y=value("Y", float), label=label)
+    nodes = _nodes(compiler, Chart(mark, x_axis=None, y_axis=None))
+    assert not any(isinstance(n, (DrawableText, DrawableEllipse)) for n in nodes)
+    (path,) = [n for n in nodes if isinstance(n, DrawablePath)]
+    assert path.commands[-1].point.x == pt(326)
+
+
+def test_line_rejects_invalid_label():
+    with pytest.raises(TypeError, match="label"):
+        LineMark([1], x=value("X", float), y=value("Y", float), label=123)

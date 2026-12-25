@@ -308,11 +308,11 @@ can mark the center of a year band. Rules contribute to inferred domains
 by default. Use `include_in_domain=False` to draw a reference only when
 it falls within the existing domain. Marks draw in argument order.
 
-Bars and points accept `label=True`, a function returning text or
-`None`, or a `DataLabel`. The default text is the magnitude for bars and
-the y value for points. Use
+Bars, points and lines accept `label=True`, a function returning text or
+`None`, or a `DataLabel`. The default text is the magnitude for bars, the
+y value for points and the group name for lines. Use
 `DataLabel(position="inside")` to put a bar label inside its free end.
-The default position is `"outside"` for bars.
+The default position is `"outside"` for bars and `"end"` for line labels.
 Pass a color, a function of the row or `color="series"` to use the mark’s
 paint.
 
@@ -412,7 +412,7 @@ chart's points, lines and bars. This is independent of `Axis.label_policy`,
 which controls tick labels. The default chart policy, `"all"`, keeps
 the original label positions even when labels overlap.
 
-- Point labels prefer the right side. DeckKit tries other sides when a label
+- Point and line labels prefer the right side. DeckKit tries other sides when a label
   would cover another label, a point, a bar, a rule or a line segment.
   Labels aligned in a column spread vertically in point order, with short
   leader lines to connect
@@ -423,6 +423,50 @@ the original label positions even when labels overlap.
 - If no candidate fits inside the plot without a collision, DeckKit omits
   that label. Earlier marks and rows have priority. Increase the frame size
   or select fewer labels if a particular label is essential.
+
+## Label lines directly
+
+Use `LineMark(label=True)` to place each series name beside its last
+visible observation in the domain. For grouped lines, the name comes
+from the group, which defaults to the color category. A single line uses
+`series` if supplied, otherwise the y channel
+label. Pass `legend=None` to hide the legend and `label_policy="automatic"`
+to separate nearby labels.
+
+```python
+from deckkit.charts import Chart, LineMark, value
+from deckkit.units import pt
+
+samples = [
+    ("Parse", 1, 10),
+    ("Parse", 2, 22),
+    ("Emit", 1, 16),
+    ("Emit", 2, 21),
+    ("Link", 1, 32),
+    ("Link", 2, 20),
+]
+direct_labels = Chart(
+    LineMark(
+        samples,
+        x=value("Batch", lambda r: r[1]),
+        y=value("Time (ms)", lambda r: r[2]),
+        color=value("Phase", lambda r: r[0]),
+        label=True,
+    ),
+    label_policy="automatic",
+    legend=None,
+).frame(width=pt(460), height=pt(240))
+```
+
+For custom text, use `label=lambda r: f"{r[0]} ({r[2]} ms)"`. The function
+receives the last drawable row in each series, in input order. Return
+`None` to skip a label. Gaps and trailing missing values never create
+extra labels. A fully hidden series reserves space for its eventual label
+during click builds.
+
+Labels match the line color and use `ChartDataLabelTextStyle`. The dot
+at each labeled endpoint uses `point_radius`. Set `point_radius=pt(0)`
+to remove the dots and suppress isolated observations.
 
 ## Show a trend over time
 
