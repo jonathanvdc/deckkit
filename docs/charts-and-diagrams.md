@@ -330,6 +330,8 @@ In `layout`, use `context.contains("x", x)` to check a coordinate.
 Lines and paths are clipped to the data bounds. Use `MarkLayout` to return
 Canvas elements and `LabelRequest(text, mark)` values, where `text` is a
 `CanvasText` at the preferred anchor and `mark` is the symbol’s bounds.
+Add hidden marks with `layout.add(element, visible=False)` to reserve
+space during automatic label placement.
 
 ## Label selected points
 
@@ -393,6 +395,7 @@ scatter = Chart(
         (Color("#626D84"), AccentColor), domain=configurations
     ),
     legend=None,
+    label_policy="automatic",
     x_axis=Axis(title="Modules", grid=False),
     y_axis=Axis(title="Seconds", tick_count=4),
     y_scale=LinearScaleSpec(domain=(5, 20)),
@@ -401,6 +404,25 @@ scatter = Chart(
 
 Labels use the point's fill color and `ChartDataLabelTextStyle`. DeckKit
 measures the text to reserve room at the plot edges.
+
+## Avoid overlapping data labels
+
+Set `Chart(label_policy="automatic")` to place labels together across the
+chart's points, lines and bars. This is independent of `Axis.label_policy`,
+which controls tick labels. The default chart policy, `"all"`, keeps
+the original label positions even when labels overlap.
+
+- Point labels prefer the right side. DeckKit tries other sides when a label
+  would cover another label, a point, a bar, a rule or a line segment.
+  Labels aligned in a column spread vertically in point order, with short
+  leader lines to connect
+  displaced names to their points.
+- Bar labels stagger along the length of the bars. Inside labels must fit
+  inside their own bar. Hidden bars and their labels reserve space across
+  click builds.
+- If no candidate fits inside the plot without a collision, DeckKit omits
+  that label. Earlier marks and rows have priority. Increase the frame size
+  or select fewer labels if a particular label is essential.
 
 ## Show a trend over time
 

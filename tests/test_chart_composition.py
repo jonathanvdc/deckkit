@@ -13,6 +13,8 @@ from deckkit.charts import (
     LabelRequest,
     Legend,
     LegendEntry,
+    LinearScaleSpec,
+    LineMark,
     MarkLayout,
     MarkMeasurement,
     OrdinalScaleSpec,
@@ -40,6 +42,7 @@ def draw(compiler, *marks, width=380, height=220, **opts):
         "x_axis": None,
         "y_axis": None,
         "legend": None,
+        "label_policy": "automatic",
     }
     options.update(opts)
     view = Chart(*marks, **options).frame(width=pt(width), height=pt(height))
@@ -48,6 +51,24 @@ def draw(compiler, *marks, width=380, height=220, **opts):
 
 def of_type(nodes, kind):
     return [node for node in nodes if isinstance(node, kind)]
+
+
+@pytest.mark.parametrize("policy", ["automatic", "all"])
+def test_long_labels_cannot_reverse_diverging_bars(compiler, policy):
+    mark = BarMark(
+        [-1, 1],
+        x=value("Amount", float),
+        y=value("Row", str),
+        orientation="horizontal",
+        label=lambda _: "This label cannot fit in this chart",
+    )
+    nodes = draw(compiler, mark, width=100, label_policy=policy)
+    negative, positive = of_type(nodes, DrawableRectangle)
+    assert negative.bounds.x == pt(12)
+    assert negative.bounds.x + negative.bounds.width == positive.bounds.x == pt(50)
+    assert positive.bounds.x + positive.bounds.width == pt(88)
+    if policy == "automatic":
+        assert not of_type(nodes, DrawableText)
 
 
 @pytest.mark.parametrize("scale", [None, BandScaleSpec(domain=(2024, 2025))])
@@ -112,6 +133,23 @@ def test_independent_grouping_reserves_absent_slots_and_uses_series_paint(compil
             group=value("Experiment", str),
             group_domain=("A",),
         )
+
+
+@pytest.mark.parametrize(
+    "obstacle",
+    [
+        RuleMark(y=0.5),
+        LineMark([0, 1], x=value("x", float), y=value("y", lambda _: 0.5)),
+    ],
+)
+def test_automatic_labels_avoid_strokes(compiler, obstacle):
+    fixed = LinearScaleSpec(domain=(0, 1))
+    point = PointMark(
+        [0.5], x=value("x", float), y=value("y", float), label=lambda _: "Here"
+    )
+    nodes = draw(compiler, point, obstacle, x_scale=fixed, y_scale=fixed)
+    (text,) = of_type(nodes, DrawableText)
+    assert text.bounds.y + text.bounds.height < pt(110) or text.bounds.y > pt(110)
 
 
 def test_hidden_and_missing_points_preserve_positions(compiler):

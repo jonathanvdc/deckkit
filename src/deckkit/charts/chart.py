@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Hashable
 from dataclasses import dataclass, field, replace
-from typing import Union, cast
+from typing import Literal, Union, cast
 
 from ..canvas import CanvasContext, CanvasElement, CanvasScene, CanvasSize, Line, Path
 from ..canvas._geometry import translate_bounds
@@ -18,6 +18,7 @@ from ..views.view import View
 from .axes import DEFAULT_AXIS, Axis, lower_axes, required_axis_space
 from .content import ChartContent, DomainContribution, chart_content
 from .context import ChartContext, ResolvedPositionScale
+from .labels import place_labels
 from .legends import DEFAULT_LEGEND, Legend, layout_legend
 from .scales import (
     BandScaleSpec,
@@ -47,6 +48,12 @@ class ChartInsets:
 
 @dataclass(frozen=True, init=False)
 class Chart(CompositeView):
+    """Draw marks on shared scales and optionally avoid data label collisions.
+
+    With label_policy="automatic", the chart moves point and bar labels and
+    omits those that cannot fit. The default "all" keeps their fixed anchors.
+    """
+
     content: ChartContent
     x_scale: PositionScaleSpec | None
     y_scale: PositionScaleSpec | None
@@ -55,6 +62,7 @@ class Chart(CompositeView):
     x_axis: Axis | None
     y_axis: Axis | None
     legend: Legend | None
+    label_policy: Literal["all", "automatic"]
 
     def __init__(
         self,
@@ -66,9 +74,12 @@ class Chart(CompositeView):
         x_axis: Axis | None = DEFAULT_AXIS,
         y_axis: Axis | None = DEFAULT_AXIS,
         legend: Legend | None = DEFAULT_LEGEND,
+        label_policy: Literal["all", "automatic"] = "all",
     ) -> None:
         if not content:
             raise ValueError("Chart requires at least one ChartContent value")
+        if label_policy not in ("all", "automatic"):
+            raise ValueError("Chart label policy must be all or automatic")
         resolved_insets = ChartInsets() if plot_insets is None else plot_insets
         if not isinstance(resolved_insets, ChartInsets):
             raise TypeError("Chart.plot_insets must be ChartInsets")
@@ -81,6 +92,7 @@ class Chart(CompositeView):
         object.__setattr__(self, "x_axis", x_axis)
         object.__setattr__(self, "y_axis", y_axis)
         object.__setattr__(self, "legend", legend)
+        object.__setattr__(self, "label_policy", label_policy)
 
     def body(self, context: Context) -> View:
         return Canvas(self._render)
@@ -148,7 +160,14 @@ class Chart(CompositeView):
             )
             for e in layout.elements
         )
-        labels = (r.text for r in layout.labels if r.visible)
+        labels = place_labels(
+            canvas,
+            plot_bounds,
+            data,
+            layout.labels,
+            [*layout.elements, *layout.obstacles],
+            automatic=self.label_policy == "automatic",
+        )
         clipped = (*marks, *(_ClippedChartElement(e, plot_bounds) for e in labels))
         axes = lower_axes(
             canvas,

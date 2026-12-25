@@ -299,7 +299,7 @@ def check_api(compiler: Compiler) -> None:
     )
     assert_type(bars, BarMark[Timing])
     assert_type(
-        Chart(bars, legend=Legend(position="top", title="")),
+        Chart(bars, legend=Legend(position="top", title=""), label_policy="automatic"),
         Chart,
     )
     log_scale = LogScaleSpec(base=2)

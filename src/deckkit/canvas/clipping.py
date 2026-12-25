@@ -48,7 +48,7 @@ def clip_drawable(node: Drawable, clip: Bounds) -> Drawable:
             node.line_join,
         )
     if isinstance(node, DrawableLine):
-        segment = _clip_segment(node.start, node.end, clip)
+        segment = clip_segment(node.start, node.end, clip)
         if segment is None:
             return _empty(node)
         start, end = segment
@@ -111,7 +111,7 @@ def clip_drawable(node: Drawable, clip: Bounds) -> Drawable:
         commands: list[DrawablePathCommand] = []
         previous_end = None
         for start, end in zip(points, points[1:]):
-            segment = _clip_segment(start, end, clip)
+            segment = clip_segment(start, end, clip)
             if segment is None:
                 previous_end = None
                 continue
@@ -171,7 +171,7 @@ def _contains(outer: Bounds, inner: Bounds) -> bool:
     )
 
 
-def _clip_segment(start: Point, end: Point, clip: Bounds) -> tuple[Point, Point] | None:
+def clip_segment(start: Point, end: Point, clip: Bounds) -> tuple[Point, Point] | None:
     x0, y0 = start.x.points, start.y.points
     dx, dy = end.x.points - x0, end.y.points - y0
     minimum, maximum = 0.0, 1.0
