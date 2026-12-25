@@ -8,7 +8,7 @@ from deckkit.annotations import Anchor, BesidePath, Label, PathAnchor
 from deckkit.backends import pptx, svg
 from deckkit.drawables import DrawableConnector, DrawableRectangle, DrawableText
 from deckkit.geometry import Point, RelativePoint
-from deckkit.graphs import Edge, ExplicitLayout, Graph, TreeLayout
+from deckkit.graphs import Edge, ExplicitLayout, Graph, LayeredLayout, TreeLayout
 from deckkit.units import pt
 from deckkit.views import HStack, Rectangle
 
@@ -253,3 +253,76 @@ def test_tree_validates_direction_and_distances():
         TreeLayout(node_spacing=pt(-1))
     with pytest.raises(TypeError, match="Length"):
         TreeLayout(layer_spacing=5)
+
+
+@pytest.mark.parametrize("direction", ["down", "up", "left", "right"])
+def test_layered_diamond_with_variable_node_sizes(compiler, direction):
+    graph = Graph(
+        {"end": box(30, 12), "a": box(60, 36), "b": box(20, 16), "root": box()},
+        [Edge("a", "end"), Edge("root", "b"), Edge("b", "end"), Edge("root", "a")],
+        layout=LayeredLayout(
+            direction=direction, node_spacing=pt(12), layer_spacing=pt(17)
+        ),
+    )
+    scene = compiler.compile_view(graph)
+    end, a, b, root = [n.bounds for n in nodes(scene, DrawableRectangle)]
+    assert len(nodes(scene, DrawableConnector)) == 4
+    if direction in ("down", "up"):
+        assert a.center.y == b.center.y
+        assert b.x - a.x - a.width == pt(12)
+        assert root.center.x == end.center.x
+        assert root.center.y == pt(10 if direction == "down" else 92)
+        assert end.center.y == pt(96 if direction == "down" else 6)
+    else:
+        assert a.center.x == b.center.x
+        assert b.y - a.y - a.height == pt(12)
+        assert root.center.y == end.center.y
+        assert root.center.x == pt(20 if direction == "right" else 144)
+        assert end.center.x == pt(149 if direction == "right" else 15)
+
+
+def test_layered_longest_path_with_multiple_sources_and_parallel_edges(compiler):
+    graph = Graph(
+        {i: box() for i in range(6)},
+        [
+            Edge(0, 1),
+            Edge(1, 2),
+            Edge(2, 3),
+            Edge(4, 3),
+            Edge(4, 3),
+            Edge(0, 2, visible=False),
+        ],
+        layout=LayeredLayout(layer_spacing=pt(10)),
+    )
+    scene = compiler.compile_view(graph)
+    assert [n.bounds.y.points for n in nodes(scene, DrawableRectangle)] == [
+        0,
+        30,
+        60,
+        90,
+        0,
+        0,
+    ]
+    assert len(nodes(scene, DrawableConnector)) == 5
+
+
+@pytest.mark.parametrize(
+    "edges", [[(0, 0)], [(0, 1), (1, 2), (2, 1)], [(1, 2), (2, 1)]]
+)
+def test_layered_detects_cycles_even_in_disconnected_components(compiler, edges):
+    graph = Graph(
+        {i: box() for i in range(3)},
+        [Edge(a, b) for a, b in edges],
+        layout=LayeredLayout(),
+    )
+    with pytest.raises(ValueError, match="cycle"):
+        compiler.compile_view(graph)
+
+
+def test_layered_single_node_and_validation(compiler):
+    scene = compiler.compile_view(Graph({0: box()}, layout=LayeredLayout()))
+    assert nodes(scene, DrawableRectangle)[0].bounds.center == point(20, 10)
+    with pytest.raises(ValueError, match="direction"):
+        LayeredLayout("clockwise")
+    with pytest.raises(ValueError, match="spacing"):
+        LayeredLayout(layer_spacing=pt(-1))

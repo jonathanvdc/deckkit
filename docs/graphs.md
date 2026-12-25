@@ -49,7 +49,34 @@ Keep nodes and edges in the graph across builds and use `.hidden()` on
 nodes and `visible=False` on edges to reserve their space. A tree must
 be acyclic with at most one incoming edge per node. Use an additional
 `Connector` in `annotations` for a feedback arrow, or choose
-`ExplicitLayout` if the graph itself has shared children.
+`LayeredLayout` if the graph itself has shared children.
+
+## Arrange a directed acyclic graph
+
+Use `LayeredLayout` when a node has several parents. Every source starts
+in the first layer. Each subsequent node goes one layer beyond its deepest
+parent, even when its other parents are several layers away.
+
+```python
+from deckkit.graphs import Edge, Graph, LayeredLayout
+from deckkit.units import pt
+
+diagram = Graph(
+    {"input": "Input", "a": "Parse", "b": "Index", "out": "Report"},
+    [
+        Edge("input", "a"),
+        Edge("input", "b"),
+        Edge("a", "out"),
+        Edge("b", "out"),
+    ],
+    layout=LayeredLayout(direction="right", node_spacing=pt(24), layer_spacing=pt(40)),
+)
+```
+
+The four directions and both spacing controls work as in `TreeLayout`.
+Disconnected components, isolated nodes and parallel edges are allowed.
+Hidden nodes and edges still participate in placement. To draw a feedback
+arrow without introducing a cycle, pass a `Connector` in `annotations`.
 
 ## Place nodes explicitly
 
