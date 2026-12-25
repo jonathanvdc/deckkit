@@ -79,9 +79,7 @@ from deckkit.views.slides import TitledSlide
 
 
 class MetricsSlide(TitledSlide):
-    @property
-    def title(self) -> str:
-        return "Compiler performance"
+    title = "Compiler performance"
 
     def content(self, context: Context) -> View:
         return Card(
@@ -119,9 +117,7 @@ _SAVED_MS = _BASELINE_MS - sum(row["milliseconds"] for row in _WITHOUT_LOWER)
 
 
 class ComparisonSlide(TitledSlide):
-    @property
-    def title(self) -> str:
-        return f"Skipping Lower saves {_SAVED_MS} ms"
+    title = f"Skipping Lower saves {_SAVED_MS} ms"
 
     def content(self, context: Context) -> View:
         def segment(row: _PassTiming) -> View:
@@ -173,9 +169,7 @@ class ComparisonSlide(TitledSlide):
 
 
 class CodeSlide(TitledSlide):
-    @property
-    def title(self) -> str:
-        return "The theme styles the code"
+    title = "The theme styles the code"
 
     def content(self, context: Context) -> View:
         return VStack(
@@ -216,9 +210,7 @@ class PipelineSlide(TitledSlide):
         ),
     )
 
-    @property
-    def title(self) -> str:
-        return "Following a compiler pipeline"
+    title = "Following a compiler pipeline"
 
     def timeline(self) -> SlideTimeline:
         return SlideTimeline.steps(len(self.stages))
@@ -306,9 +298,7 @@ class ResultsSlide(TitledSlide):
 
     reflow: bool = False
 
-    @property
-    def title(self) -> str:
-        return "Revealing a result"
+    title = "Revealing a result"
 
     def timeline(self) -> SlideTimeline:
         return SlideTimeline.steps(2)
@@ -434,9 +424,7 @@ def _throughput_plot(
 
 
 class CanvasSlide(TitledSlide):
-    @property
-    def title(self) -> str:
-        return "Track the peak as runs arrive"
+    title = "Track the peak as runs arrive"
 
     def timeline(self) -> SlideTimeline:
         return SlideTimeline.advance_through(
@@ -489,9 +477,7 @@ _COMPILER_RUNS: tuple[_CompilerRun, ...] = (
 
 
 class ScatterChartSlide(TitledSlide):
-    @property
-    def title(self) -> str:
-        return "More modules, longer builds"
+    title = "More modules, longer builds"
 
     def content(self, context: Context) -> View:
         configurations = ("Debug", "Release")
@@ -532,9 +518,7 @@ _SLOWEST = max(_PASS_TIMES, key=lambda row: row["milliseconds"])
 
 
 class BarChartSlide(TitledSlide):
-    @property
-    def title(self) -> str:
-        return f"{_SLOWEST['name']} uses {_SLOWEST['milliseconds'] / _BASELINE_MS:.0%} of compile time"
+    title = f"{_SLOWEST['name']} uses {_SLOWEST['milliseconds'] / _BASELINE_MS:.0%} of compile time"
 
     def content(self, context: Context) -> View:
         return Chart(

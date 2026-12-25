@@ -115,9 +115,7 @@ evolution = CodeEvolution.from_text(
 
 
 class Guard(TitledSlide):
-    @property
-    def title(self):
-        return "Skip empty results"
+    title = "Skip empty results"
 
     def timeline(self):
         return SlideTimeline.advance_through(
@@ -207,9 +205,7 @@ from deckkit.views.slides import TitledSlide
 
 
 class Setup(TitledSlide):
-    @property
-    def title(self):
-        return "Check the configuration"
+    title = "Check the configuration"
 
     def timeline(self):
         return SlideTimeline.advance_through(

@@ -44,9 +44,7 @@ from deckkit.views.slides import TitledSlide
 
 
 class ResultsSlide(TitledSlide):
-    @property
-    def title(self):
-        return "Reveal a metric on click"
+    title = "Reveal a metric on click"
 
     def timeline(self):
         return SlideTimeline.steps(2)

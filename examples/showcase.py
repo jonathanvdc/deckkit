@@ -266,9 +266,7 @@ def _benchmark_sheet(
 class Quickstart(TitledSlide):
     """Match the self-contained first slide in the README."""
 
-    @property
-    def title(self) -> str:
-        return "Compose a metric and text"
+    title = "Compose a metric and text"
 
     def content(self, context: Context) -> View:
         return (
@@ -503,7 +501,7 @@ _TRANSCRIPT = (
 
 _QUICKSTART_CODE = Walkthrough(
     "Build the quickstart slide",
-    "HStack arranges the content inside a title-and-content template",
+    "HStack arranges the row. TitledSlide adds the heading and margins.",
     r"""
     value = Text("−26%").font(size=pt(86), weight="bold")
     metric = Metric(value, "Compile time")
@@ -515,9 +513,7 @@ _QUICKSTART_CODE = Walkthrough(
     panel = panel.background(Rectangle(
         fill=SurfaceColor, corner_radius=pt(8)
     ))
-    slide = TitledSlide(
-        "Compose a metric and text", panel
-    )
+    slide = TitledSlide("Compose a metric and text", panel)
     """,
     ("value = Text", "row = HStack", "slide = TitledSlide"),
     (
@@ -526,8 +522,8 @@ _QUICKSTART_CODE = Walkthrough(
             "Choose a size and weight for the value. The metric supplies its accent color.",
         ),
         (
-            "Use the template",
-            "The frame centers the row on its panel. The slide template adds the title and margins.",
+            "Place the panel",
+            "The frame centers the row. The panel fills the space between the slide margins.",
         ),
     ),
 )
