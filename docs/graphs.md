@@ -16,6 +16,37 @@ have no effect on node placement. Give an edge a key to attach a label
 to its route. Unkeyed edges get stable keys from their endpoint pair and
 occurrence. Supply distinct keys when reordering parallel edges.
 
+## Place nodes explicitly
+
+`ExplicitLayout` accepts one point per node. Coordinates start at the
+graph's top left and increase right and down. By default each point
+locates the center of its node. Pass `anchor=RelativePoint.top_left`
+to position top-left corners instead.
+
+```python
+from deckkit.geometry import Point
+from deckkit.graphs import Edge, ExplicitLayout, Graph
+from deckkit.units import pt
+
+diagram = Graph(
+    {"a": "Source", "b": "Cache", "c": "Client"},
+    [Edge("a", "b"), Edge("a", "c"), Edge("b", "c")],
+    layout=ExplicitLayout(
+        {
+            "a": Point(pt(60), pt(90)),
+            "b": Point(pt(180), pt(30)),
+            "c": Point(pt(300), pt(90)),
+        }
+    ),
+)
+```
+
+The graph encloses the origin and every measured node. Negative extents
+shift all nodes together. Use `.frame(width=..., height=...,
+alignment=RelativePoint.top_left)` to reserve additional space for later
+builds. Explicit placement supports shared children, cycles and parallel
+edges.
+
 ## Write a layout
 
 A `GraphLayout` implements `positions(context)`. The context supplies
