@@ -231,6 +231,27 @@ class PathGeometry:
     def translated(self, x: Length, y: Length) -> PathGeometry:
         return PathGeometry(tuple(Point(p.x + x, p.y + y) for p in self.points))
 
+    def excluding(self, cutouts: tuple[Cutout, ...]) -> tuple[PathGeometry, ...]:
+        """Subtract the union of label rectangles and join uninterrupted bends."""
+        runs: list[list[Point]] = []
+        for a, b in zip(self.points, self.points[1:]):
+            holes = sorted(
+                interval
+                for box in cutouts
+                if (interval := box.interval(a, b)) is not None
+            )
+            cursor = 0.0
+            for start, end in [*holes, (1.0, 1.0)]:
+                if start > cursor:
+                    first = a.interpolate(b, cursor)
+                    last = a.interpolate(b, start)
+                    if runs and runs[-1][-1] == first:
+                        runs[-1].append(last)
+                    else:
+                        runs.append([first, last])
+                cursor = max(cursor, end)
+        return tuple(PathGeometry(tuple(run)) for run in runs)
+
     def sample(
         self, at: float | Length = 0.5, *, segment: SegmentSelector | None = None
     ) -> PathSample:
@@ -317,3 +338,33 @@ class Transform:
 
     def path(self, path: PathGeometry) -> PathGeometry:
         return PathGeometry(tuple(self.point(p) for p in path.points))
+
+
+@dataclass(frozen=True)
+class Cutout:
+    box: Bounds
+    angle: float
+
+    def interval(self, a: Point, b: Point) -> tuple[float, float] | None:
+        if self.angle:
+            inverse = Transform.rotation(-self.angle, self.box.center)
+            a, b = inverse.point(a), inverse.point(b)
+        return self.box.clip_interval(a, b)
+
+
+@dataclass(frozen=True)
+class ConnectorGeometry:
+    """Complete route and painted paths, all relative to the drawable origin."""
+
+    route: PathGeometry
+    visible_paths: tuple[PathGeometry, ...]
+
+    @classmethod
+    def from_route(
+        cls, route: PathGeometry, cutouts: tuple[Cutout, ...] = ()
+    ) -> ConnectorGeometry:
+        return cls(route, route.excluding(cutouts) if cutouts else (route,))
+
+    @property
+    def interrupted(self) -> bool:
+        return self.visible_paths != (self.route,)

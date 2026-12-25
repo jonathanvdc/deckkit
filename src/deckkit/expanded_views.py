@@ -7,7 +7,6 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
-from ._path_labels import visible_pieces
 from .animation import Animation, BuildChange, LocalAnimation, Transition
 from .canvas import CanvasContext, CanvasElement, CanvasRenderer, CanvasScene, Stroke
 from .canvas.clipping import clip_drawable
@@ -29,7 +28,7 @@ from .drawables.drawable import TextSource
 from .drawables.rich_text import measured_text_drawable
 from .drawables.table import DrawableTable, TableGeometry
 from .effects import ResolvedShadow, resolve_shadow
-from .geometry import Point
+from .geometry import ConnectorGeometry, Point
 from .identity import KeyScope, ViewIdentity
 from .layout import Layout, LayoutPlan, StackAxis
 from .layouts.table import TableLayout
@@ -560,15 +559,14 @@ class ExpandedConnector(ExpandedPrimitive):
         if plan.path is None:
             raise TypeError("Connector must be placed by an Annotated layout")
         collapsed = bounds.width == bounds.height == pt(0)
-        cutouts = plan.properties.get("path_cutouts")
-        pieces = visible_pieces(plan.path, cutouts) if cutouts else None
-        if pieces == ():
+        geometry = ConnectorGeometry.from_route(plan.path, plan.cutouts)
+        if not geometry.visible_paths:
             return DrawableGroup(self.identity, bounds, metadata)
         return DrawableConnector(
             self.identity,
             bounds,
             metadata,
-            plan.path.translated(bounds.x, bounds.y).points,
+            geometry,
             self.color,
             "none" if collapsed else self.start_cap,
             "none" if collapsed else self.end_cap,
@@ -577,5 +575,4 @@ class ExpandedConnector(ExpandedPrimitive):
             self.opacity,
             self.line_cap,
             self.line_join,
-            pieces,
         )

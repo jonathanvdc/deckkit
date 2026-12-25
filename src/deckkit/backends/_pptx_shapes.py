@@ -413,7 +413,7 @@ def _text_rows(
 def add_shapes(
     shapes: Any, node: Drawable, slide_number: int, *, name: str | None = None
 ) -> tuple[Any, ...]:
-    if isinstance(node, DrawableConnector) and node.pieces is not None:
+    if isinstance(node, DrawableConnector) and node.geometry.interrupted:
         group = shapes.add_group_shape()
         group.name = name or node.identity
         for i, piece in enumerate(node.fragments()):

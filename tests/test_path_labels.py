@@ -285,7 +285,7 @@ def test_hidden_inline_label_does_not_cut_the_route(compiler):
         )
     )
     edge = next(d for d in compiled.drawable.walk() if isinstance(d, DrawableConnector))
-    assert edge.pieces is None
+    assert not edge.geometry.interrupted
     with pytest.raises(ValueError, match="padding"):
         InlinePath(padding=pt(-1))
 

@@ -6,7 +6,6 @@ from dataclasses import dataclass, field, replace
 from typing import Union
 
 from .._path_labels import (
-    Cutout,
     InlinePath,
     PathPlacement,
     automatic,
@@ -15,6 +14,7 @@ from .._path_labels import (
 from .._routing import Endpoint, Route, route_points
 from ..drawables import Bounds
 from ..geometry import (
+    Cutout,
     PathGeometry,
     PathSample,
     Point,
@@ -214,10 +214,7 @@ def _apply_cutouts(
     plan = placement.plan
     holes = cutouts.get(placement.child.view_identity)
     if holes:
-        previous = plan.properties.get("path_cutouts", ())
-        plan = replace(
-            plan, properties=dict(plan.properties, path_cutouts=(*previous, *holes))
-        )
+        plan = replace(plan, cutouts=(*plan.cutouts, *holes))
     if plan.placements:
         children = tuple(_apply_cutouts(p, cutouts) for p in plan.placements)
         if any(a is not b for a, b in zip(children, plan.placements)):

@@ -82,3 +82,15 @@ def test_transform_composes_local_to_parent_and_inverts():
     path = PathGeometry((point(1, 2), point(3, 4)))
     assert transform.inverse().path(transform.path(path)) == path
     assert transform.path(path).bounds == transform.bounds(path.bounds)
+
+
+def test_cutout_union_preserves_route_and_remaining_bends():
+    from deckkit.geometry import Bounds, ConnectorGeometry, Cutout
+
+    path = PathGeometry((point(0, 0), point(20, 0), point(20, 20)))
+    holes = tuple(Cutout(Bounds(pt(x), pt(-1), pt(5), pt(2)), 0) for x in (8, 5))
+    geometry = ConnectorGeometry.from_route(path, holes)
+    left, right = geometry.visible_paths
+    assert left.points == (point(0, 0), point(5, 0))
+    assert right.points == (point(13, 0), point(20, 0), point(20, 20))
+    assert geometry.route.sample(0.25).point == point(10, 0)

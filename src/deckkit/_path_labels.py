@@ -13,7 +13,6 @@ from .geometry import (
     PathSample,
     Point,
     SegmentSelector,
-    Transform,
     Vector,
     projected_extent,
     rotated_size,
@@ -186,37 +185,3 @@ def label_center(
                 )
 
     return min(candidates(), key=lambda pair: pair[0])[1]
-
-
-@dataclass(frozen=True)
-class Cutout:
-    box: Bounds
-    angle: float
-
-    def interval(self, a: Point, b: Point) -> tuple[float, float] | None:
-        if self.angle:
-            inverse = Transform.rotation(-self.angle, self.box.center)
-            a, b = inverse.point(a), inverse.point(b)
-        return self.box.clip_interval(a, b)
-
-
-def visible_pieces(
-    path: PathGeometry, cutouts: tuple[Cutout, ...]
-) -> tuple[tuple[Point, ...], ...]:
-    """Subtract the union of label rectangles and join uninterrupted bends."""
-    runs: list[list[Point]] = []
-    for a, b in zip(path.points, path.points[1:]):
-        holes = sorted(
-            interval for box in cutouts if (interval := box.interval(a, b)) is not None
-        )
-        cursor = 0.0
-        for start, end in [*holes, (1.0, 1.0)]:
-            if start > cursor:
-                first = a.interpolate(b, cursor)
-                last = a.interpolate(b, start)
-                if runs and runs[-1][-1] == first:
-                    runs[-1].append(last)
-                else:
-                    runs.append([first, last])
-            cursor = max(cursor, end)
-    return tuple(tuple(run) for run in runs)
