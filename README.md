@@ -41,19 +41,28 @@ makes the card taller, keeping the same gap between the label and the chart.
 
 ## Agentic slide creation
 
-Once a coding agent has analyzed the data, it still has to decide how
-to present the findings. Which result deserves emphasis? Would a chart
-or a table make the comparison clearer? What should the audience see
-first?
+The distinction between describing a layout and specifying its coordinates
+becomes particularly useful when working with coding agents.
 
-With a low-level presentation API, the agent also has to calculate
-coordinates, estimate text dimensions, and check for overlaps. As the
-label above illustrates, a few extra words can undo much of that work.
+Consider the decisions that go into designing a slide. Which finding
+deserves emphasis? Would a chart or a table make the comparison clearer?
+How should the different elements be arranged to guide the audience’s
+attention?
 
-**DeckKit lets agents reason about slides at a higher level of abstraction.**
-The agent chooses the composition. DeckKit handles placement. Standard
-components align numeric columns and space related metrics evenly. Teams
-can build on those conventions with shared themes and reusable views.
+With a low-level presentation API, an agent has to translate each of
+these decisions into precise coordinates and dimensions. It has to
+estimate how much space text will occupy, align related elements, and
+check for overlaps. As the example above illustrates, even a small
+editorial change can invalidate much of that work.
+
+**DeckKit lets agents work at the level of composition.** An agent can
+decide that a headline belongs above a chart and that the two should
+form a card. DeckKit takes care of measuring and positioning the
+individual elements, even as their content changes.
+
+Standard components align numeric columns and space related metrics
+evenly. Teams can build on those conventions with shared themes and
+reusable views.
 
 The agent can run the script, inspect a preview, and refine the slide.
 If a grid is too wide, for example, DeckKit’s [diagnostics](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md#find-the-slide-behind-an-error)
