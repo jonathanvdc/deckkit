@@ -6,7 +6,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Callable, Literal, Protocol, runtime_checkable
 
-from ._path_labels import AutoPathLabel, BesidePath, InlinePath, PathPlacement
+from ._path_labels import BesidePath, InlinePath, PathPlacement
 from ._routing import (
     ConnectorRoute,
     Endpoint,
@@ -48,7 +48,6 @@ __all__ = [
     "Annotated",
     "Annotation",
     "AnnotationLayer",
-    "AutoPathLabel",
     "BesidePath",
     "Connector",
     "ConnectorRoute",
@@ -306,7 +305,7 @@ class Label(Annotation):
             )
         object.__setattr__(self, "rotation", rotation)
         if placement is not None:
-            if not isinstance(placement, (BesidePath, AutoPathLabel, InlinePath)):
+            if not isinstance(placement, (BesidePath, InlinePath)):
                 raise TypeError("Expected a path label placement")
             if not isinstance(anchor, PathAnchor):
                 raise TypeError("Path placement requires a PathAnchor")

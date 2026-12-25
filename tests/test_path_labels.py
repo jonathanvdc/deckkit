@@ -7,7 +7,6 @@ from deckkit.animation import SlideTimeline
 from deckkit.annotations import (
     Anchor,
     Annotated,
-    AutoPathLabel,
     BesidePath,
     Connector,
     InlinePath,
@@ -204,7 +203,13 @@ def test_auto_label_moves_along_path_to_avoid_another_connector(compiler):
     compiled = compiler.compile_view(
         Annotated(
             boxes(),
-            Label(anchor, "CI", placement=AutoPathLabel(preferred_side="below")),
+            Label(
+                anchor,
+                "CI",
+                placement=BesidePath(
+                    side="auto", allow_sliding=True, preferred_side="below"
+                ),
+            ),
             Connector("a", "b", key="edge"),
             Connector(
                 Anchor("a", offset_x=pt(80), offset_y=pt(-50)),
@@ -425,3 +430,37 @@ def test_inline_cutout_in_rotated_composite_label_uses_local_coordinates(compile
     first, last = edge.fragments()
     assert first.end.x - edge.start.x == pt(5)
     assert last.start.x - edge.start.x == pt(15)
+
+
+def test_automatic_label_can_report_exhausted_candidates(compiler):
+    with pytest.raises(ValueError, match="side='auto'"):
+        BesidePath(allow_sliding=True)
+    diagram = Annotated(
+        boxes(),
+        Connector("a", "b", key="link"),
+        Label(PathAnchor("link"), Rectangle().frame(width=pt(180), height=pt(200))),
+        Label(
+            PathAnchor("link"), "T", placement=BesidePath(side="auto", fallback="error")
+        ),
+    )
+    with pytest.raises(ValueError, match="No clear placement"):
+        compiler.compile_view(diagram)
+
+
+def test_keying_a_container_does_not_change_automatic_placement(compiler):
+    def result(key):
+        nodes = boxes().padding(pt(40))
+        if key:
+            nodes = nodes.key(key)
+        diagram = Annotated(
+            nodes.padding(pt(10)),
+            Connector("a", "b", key="link"),
+            Label(
+                PathAnchor("link"),
+                "T",
+                placement=BesidePath(side="auto", fallback="error"),
+            ),
+        )
+        return label_bounds(compiler.compile_view(diagram), "T")
+
+    assert result(None) == result("group")

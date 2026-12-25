@@ -23,7 +23,7 @@ from ..geometry import (
     Transform,
     rotated_size,
 )
-from ..identity import KeySegment, ViewIdentity
+from ..identity import ViewIdentity
 from ..layout import (
     ExportedAnchor,
     LayoutChild,
@@ -181,9 +181,7 @@ def collect_bounds(
         transform.bounds(plan.bounds),
         transform.path(plan.path) if plan.path is not None else None,
         transform=transform,
-        obstacle=annotation
-        or not plan.placements
-        or isinstance(child.view_identity.segments[-1], KeySegment),
+        obstacle=annotation or not plan.placements,
     )
     for name, anchor in plan.anchors.items():
         if isinstance(anchor, PathGeometry):

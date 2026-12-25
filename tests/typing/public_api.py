@@ -13,7 +13,6 @@ from deckkit.animation import Animation, SlideTimeline
 from deckkit.annotations import (
     Anchor,
     Annotated,
-    AutoPathLabel,
     BesidePath,
     Connector,
     InlinePath,
@@ -435,7 +434,14 @@ def check_api(compiler: Compiler) -> None:
                 placement=InlinePath(),
                 rotation="tangent",
             ),
-            Label(PathAnchor("loop"), "Again", placement=AutoPathLabel()),
+            Label(
+                PathAnchor("loop"),
+                "Again",
+                placement=BesidePath(
+                    side="auto",
+                    allow_sliding=True,
+                ),
+            ),
             Connector("box", PathAnchor("loop", segment=0)),
         ),
         Annotated,

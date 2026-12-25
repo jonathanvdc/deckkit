@@ -36,9 +36,22 @@ class BesidePath:
 
     side: PathSide | Literal["auto"] = "above"
     gap: Length = pt(4)
+    preferred_side: PathSide | None = None
+    allow_sliding: bool = False
+    fallback: Literal["best", "error"] = "best"
 
     def __post_init__(self) -> None:
         _validate_side(self.side, self.gap, allow_auto=True)
+        if self.preferred_side is not None:
+            _validate_side(self.preferred_side, self.gap)
+        if not isinstance(self.allow_sliding, bool):
+            raise TypeError("allow_sliding must be a boolean")
+        if self.fallback not in ("best", "error"):
+            raise ValueError("Unknown automatic label fallback")
+        if self.side != "auto" and (
+            self.preferred_side or self.allow_sliding or self.fallback != "best"
+        ):
+            raise ValueError("Automatic label options require side='auto'")
 
 
 def _validate_side(side: str, gap: Length, *, allow_auto: bool = False) -> None:
@@ -49,17 +62,6 @@ def _validate_side(side: str, gap: Length, *, allow_auto: bool = False) -> None:
         allow_auto and side == "auto"
     ):
         raise ValueError(f"Unknown path label side {side!r}")
-
-
-@dataclass(frozen=True)
-class AutoPathLabel:
-    """Try alternative sides and distances, favoring the requested sample."""
-
-    gap: Length = pt(4)
-    preferred_side: PathSide = "above"
-
-    def __post_init__(self) -> None:
-        _validate_side(self.preferred_side, self.gap)
 
 
 @dataclass(frozen=True)
@@ -74,13 +76,11 @@ class InlinePath:
             raise ValueError("InlinePath padding must be nonnegative")
 
 
-PathPlacement = Union[BesidePath, AutoPathLabel, InlinePath]
+PathPlacement = Union[BesidePath, InlinePath]
 
 
 def automatic(policy: PathPlacement | None) -> bool:
-    return isinstance(policy, AutoPathLabel) or (
-        isinstance(policy, BesidePath) and policy.side == "auto"
-    )
+    return isinstance(policy, BesidePath) and policy.side == "auto"
 
 
 def tangent_angle(sample: PathSample) -> float:
@@ -117,12 +117,11 @@ def label_center(
     angle = tangent_angle(requested) if rotate else 0.0
     if policy is None or isinstance(policy, InlinePath):
         return requested.point, angle
-    if isinstance(policy, BesidePath) and policy.side != "auto":
+    if policy.side != "auto":
         return beside_center(requested, width, height, policy, angle), angle
     samples = [requested]
-    preferred: PathSide = "above"
-    if isinstance(policy, AutoPathLabel):
-        preferred = policy.preferred_side
+    preferred: PathSide = policy.preferred_side or "above"
+    if policy.allow_sliding:
         indices = (
             range(len(path.points) - 1) if segment is None else (requested.segment,)
         )
@@ -141,47 +140,73 @@ def label_center(
     )
     lines = [(a, b) for route in routes for a, b in zip(route.points, route.points[1:])]
 
-    # Distance along the path breaks ties between collision-free alternatives.
-    # Stable candidate order keeps unchanged diagrams identical across builds.
-    def candidates() -> Iterable[tuple[tuple[float, ...], tuple[Point, float]]]:
-        for sample in samples:
-            angle = tangent_angle(sample) if rotate else 0.0
-            w, h = rotated_size(width, height, angle)
-            sides: tuple[PathSide, ...] = (
-                preferred,
-                "above",
-                "below",
-                "left",
-                "right",
-                "positive_normal",
-                "negative_normal",
-            )
-            normal = sample.normal
-            extent = projected_extent(width, height, normal, angle)
-            # Try a second lane on each normal for crowded fixed anchors.
-            lanes = [(side, policy.gap) for side in dict.fromkeys(sides)]
-            normals: tuple[PathSide, ...] = ("negative_normal", "positive_normal")
-            lanes.extend((side, policy.gap * 2 + extent * 2) for side in normals)
-            for side, gap in lanes:
-                center = beside_center(
-                    sample, width, height, BesidePath(side, gap), angle
-                )
-                separation = (center.x - sample.point.x) * normal.x + (
-                    center.y - sample.point.y
-                ) * normal.y
-                if abs(separation.points) + 1e-8 < (extent + policy.gap).points:
-                    continue
-                box = Bounds(center.x - w / 2, center.y - h / 2, w, h)
-                overlap = sum(box.overlap_area(b) for b in boxes)
-                crossings = sum(box.clip_interval(a, b) is not None for a, b in lines)
-                travel = (
-                    abs((sample.distance - requested.distance).points)
-                    + (gap - policy.gap).points
-                )
-                proximity = sum(box.overlap_area(v) for v in vertices)
-                yield (
-                    (overlap, crossings, proximity, travel, float(side != preferred)),
-                    (center, angle),
-                )
+    def score(candidate: _Candidate) -> tuple[float, ...]:
+        box = candidate.bounds
+        overlap = sum(box.overlap_area(b) for b in boxes)
+        crossings = sum(box.clip_interval(a, b) is not None for a, b in lines)
+        proximity = sum(box.overlap_area(v) for v in vertices)
+        travel = (
+            abs((candidate.distance - requested.distance).points)
+            + candidate.extra_gap.points
+        )
+        return (
+            overlap,
+            crossings,
+            proximity,
+            travel,
+            float(candidate.side != preferred),
+        )
 
-    return min(candidates(), key=lambda pair: pair[0])[1]
+    # Keep tie breaks stable across builds and surface unresolvable overlaps on demand.
+    best = min(
+        _candidates(samples, rotate, width, height, policy.gap, preferred), key=score
+    )
+    if policy.fallback == "error" and any(score(best)[:3]):
+        raise ValueError("No clear placement for automatic path label")
+    return best.bounds.center, best.angle
+
+
+@dataclass(frozen=True)
+class _Candidate:
+    bounds: Bounds
+    angle: float
+    distance: Length
+    side: PathSide
+    extra_gap: Length
+
+
+def _candidates(
+    samples: Iterable[PathSample],
+    rotate: bool,
+    width: Length,
+    height: Length,
+    clearance: Length,
+    preferred: PathSide,
+) -> Iterable[_Candidate]:
+    for sample in samples:
+        angle = tangent_angle(sample) if rotate else 0.0
+        w, h = rotated_size(width, height, angle)
+        sides: tuple[PathSide, ...] = (
+            preferred,
+            "above",
+            "below",
+            "left",
+            "right",
+            "positive_normal",
+            "negative_normal",
+        )
+        normal = sample.normal
+        extent = projected_extent(width, height, normal, angle)
+        # Try a second lane on each normal for crowded fixed anchors.
+        lanes = [(side, clearance) for side in dict.fromkeys(sides)]
+        normals: tuple[PathSide, ...] = ("negative_normal", "positive_normal")
+        lanes.extend((side, clearance * 2 + extent * 2) for side in normals)
+        for side, gap in lanes:
+            center = beside_center(sample, width, height, BesidePath(side, gap), angle)
+            separation = (center.x - sample.point.x) * normal.x + (
+                center.y - sample.point.y
+            ) * normal.y
+            if abs(separation.points) + 1e-8 < (extent + clearance).points:
+                continue
+            box = Bounds(center.x - w / 2, center.y - h / 2, w, h)
+            yield _Candidate(box, angle, sample.distance, side, gap - clearance)

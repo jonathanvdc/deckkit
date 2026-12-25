@@ -204,14 +204,16 @@ refer forward, but forming a cycle raises an error.
 ## Avoid crowded positions
 
 `BesidePath(side="auto")` chooses a side at the selected point.
-`AutoPathLabel(preferred_side="below", gap=pt(5))` can also move along
+`BesidePath(side="auto", preferred_side="below", allow_sliding=True)` can also move along
 the path. If you select a segment, it stays on that leg. Automatic
 placement scores measured node and label overlaps, route crossings,
 distance from the requested position and side preference. Fixed labels
 take priority, then automatic labels take turns in declaration order.
 
 This is a best-effort search. It keeps every label even if no candidate
-is clear. Hidden annotations reserve space, so use visibility to keep
+is clear. Use `fallback="error"` to fail when all candidates collide.
+Keys identify views independently of collision scoring. Leaf views, named
+geometry and annotation frames supply obstacles. Hidden annotations reserve space, so use visibility to keep
 placements stable between builds.
 
 ## Interrupt a line under a label
