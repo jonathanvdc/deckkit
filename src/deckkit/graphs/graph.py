@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 
+from .._routing import Route, RoutingContext
 from ..annotations import (
     Anchor,
     Annotated,
@@ -15,10 +16,39 @@ from ..annotations import (
     PathAnchor,
 )
 from ..context import Context
+from ..geometry import PathGeometry
 from ..identity import ViewIdentity
+from ..layout import LayoutPlan
+from ..layouts.annotations import AnnotatedLayout, ResolvedAnnotation, ResolvedConnector
 from ..views import CompositeView, LayoutView, View
 from ..views.view import _as_view
-from .layout import GraphLayout, _Key, _keyed, _NodeLayout
+from .layout import GraphLayout, _Key, _keyed, _NodeLayout, _NodePlan
+
+
+@dataclass(frozen=True)
+class _AutomaticRoute:
+    def route(self, context: RoutingContext) -> PathGeometry:
+        return context.via(*context.waypoints)
+
+
+class _EdgeLayout(AnnotatedLayout):
+    def _annotations_for(self, main: LayoutPlan) -> tuple[ResolvedAnnotation, ...]:
+        if not isinstance(main, _NodePlan) or not main.waypoints:
+            return self.annotations
+        annotations = list(self.annotations)
+        for i, points in main.waypoints.items():
+            edge = annotations[i]
+            if isinstance(edge, ResolvedConnector) and isinstance(
+                edge.route, _AutomaticRoute
+            ):
+                annotations[i] = replace(edge, waypoints=points)
+        return tuple(annotations)
+
+
+class _Diagram(Annotated):
+    def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> AnnotatedLayout:
+        plan = super().resolve_layout(lookup)
+        return _EdgeLayout(plan.annotations, plan.background_indices)
 
 
 @dataclass(frozen=True)
@@ -28,6 +58,7 @@ class Edge(Connector):
     start: str | int | Anchor
     end: str | int | Anchor
     layer: AnnotationLayer = "background"
+    route: Route = field(default_factory=_AutomaticRoute)
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -119,6 +150,6 @@ class Graph(CompositeView):
                 used.add(key)
                 edge = replace(edge, key=key)
             links.append(edge)
-        return Annotated(
+        return _Diagram(
             _Nodes(self.nodes, self.edges, self.layout), *links, *self.annotations
         )

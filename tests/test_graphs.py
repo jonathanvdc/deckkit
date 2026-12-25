@@ -402,3 +402,52 @@ def test_layered_constrained_alignment_preserves_sibling_spacing(compiler):
     assert (b.x - a.x - a.width).points == pytest.approx(18)
     assert root.x <= a.x < b.x <= root.x + root.width - b.width
     assert a.center.x < parent.center.x < b.center.x
+
+
+@pytest.mark.parametrize("direction", ["down", "up", "left", "right"])
+def test_long_edges_cross_skipped_layers_outside_measured_boxes(compiler, direction):
+    diagram = Graph(
+        {0: box(), 1: box(120, 60), 2: box(100, 75), 3: box()},
+        [
+            Edge(0, 1),
+            Edge(1, 2),
+            Edge(2, 3),
+            Edge(0, 3, key="shortcut", gap=pt(2)),
+            Edge(0, 3, route="straight"),
+        ],
+        layout=LayeredLayout(direction=direction),
+    )
+    scene = compiler.compile_view(diagram)
+    _, first, second, _ = nodes(scene, DrawableRectangle)
+    guided, straight = nodes(scene, DrawableConnector)[-2:]
+    assert len(straight.points) == 2
+    assert len(guided.points) == 6
+    for a, b in zip(guided.points, guided.points[1:]):
+        assert first.bounds.clip_interval(a, b) is None
+        assert second.bounds.clip_interval(a, b) is None
+    axis = "y" if direction in ("down", "up") else "x"
+    distances = [getattr(p, axis) for p in guided.points]
+    assert distances == sorted(distances, reverse=direction in ("up", "left"))
+
+
+def test_long_edge_remains_one_labelable_editable_route(compiler, tmp_path):
+    graph = Graph(
+        {"a": box(), "b": box(100, 60), "c": box()},
+        [Edge("a", "b"), Edge("b", "c"), Edge("a", "c", key="skip")],
+        layout=LayeredLayout(),
+        annotations=[Label(PathAnchor("skip", segment=1), "via")],
+    )
+    scene = compiler.compile_view(graph)
+    link = nodes(scene, DrawableConnector)[-1]
+    assert len(link.points) == 4
+    (tag,) = nodes(scene, DrawableText)
+    assert tag.bounds.center == link.points[1].interpolate(link.points[2], 0.5)
+    doc = ElementTree.fromstring(svg.render(scene.drawable))
+    assert len(doc.findall(".//{*}polyline")) == 1
+    target = tmp_path / "dag.pptx"
+    pptx.render(CompiledDeck.from_views(scene), target)
+    (arrow,) = [
+        s for s in Presentation(target).slides[0].shapes if "key:skip:" in s.name
+    ]
+    assert len(arrow.element.xpath(".//a:path/a:lnTo")) == 3
+    assert arrow.element.xpath(".//a:tailEnd/@type") == ["triangle"]

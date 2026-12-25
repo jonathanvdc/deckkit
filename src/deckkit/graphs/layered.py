@@ -9,7 +9,7 @@ from ..geometry import Bounds, Point
 from ..units import Length, pt
 from ._layers import _Layers
 from ._ordering import LayerGraph, Vertex
-from .layout import GraphLayoutContext
+from .layout import GraphLayoutContext, _RoutedPositions
 
 
 def _ranks(context: GraphLayoutContext) -> dict[str, int]:
@@ -108,4 +108,39 @@ class LayeredLayout(_Layers):
         breadth = {k: self._breadth(b) for k, b in boxes.items()}
         cross = _align(graph, breadth, self.node_spacing)
         points = self._project(graph.layers, boxes, cross)
-        return {k: points[k] for k in context.nodes}
+        centers = {k: points[k] for k in context.nodes}
+        if not graph.guides:
+            return centers
+        return _RoutedPositions(centers, self._waypoints(graph, points, boxes))
+
+    def _waypoints(
+        self,
+        graph: LayerGraph,
+        points: Mapping[Vertex, Point],
+        boxes: Mapping[Vertex, Bounds],
+    ) -> dict[tuple[str, str], tuple[Point, ...]]:
+        # Traverse the full thickness of each skipped layer along its reserved
+        # channel. Diagonal transitions happen in the gaps between layers.
+        vertical = self.direction in ("up", "down")
+        reverse = self.direction in ("up", "left")
+        passes: dict[int, tuple[Point, Point]] = {}
+        for row in graph.layers:
+            half = max(boxes[k].height if vertical else boxes[k].width for k in row) / 2
+            for key in row:
+                if isinstance(key, int):
+                    p = points[key]
+                    if vertical:
+                        entry, departure = (
+                            Point(p.x, p.y - half),
+                            Point(p.x, p.y + half),
+                        )
+                    else:
+                        entry, departure = (
+                            Point(p.x - half, p.y),
+                            Point(p.x + half, p.y),
+                        )
+                    passes[key] = (departure, entry) if reverse else (entry, departure)
+        return {
+            edge: tuple(p for index in indices for p in passes[index])
+            for edge, indices in graph.guides.items()
+        }

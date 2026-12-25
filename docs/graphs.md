@@ -81,6 +81,13 @@ It preserves paint order and may leave crossings in dense diagrams.
 The widest layer sets the overall span. Within that span, nodes move
 toward their neighbors while maintaining the requested spacing.
 
+By default an edge crosses each skipped layer through the space reserved
+for it. The resulting polyline is one connector, so `PathAnchor` follows
+the complete route. Pass `route="straight"` to force a straight segment,
+or supply any [connector route](connectors.md) to take control. These
+gaps account for node boxes in the skipped layers. They do not reserve
+space for labels or guarantee that every edge is free of intersections.
+
 Disconnected components, isolated nodes and parallel edges are allowed.
 Hidden nodes and edges still participate in placement. To draw a feedback
 arrow without introducing a cycle, pass a `Connector` in `annotations`.

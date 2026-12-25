@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Protocol, TypeVar, Union
 
@@ -44,6 +44,23 @@ class GraphLayout(Protocol):
     def positions(self, context: GraphLayoutContext) -> Mapping[str, Point]: ...
 
 
+class _RoutedPositions(dict[str, Point]):
+    """Node centers with suggested intermediate points for specific pairs."""
+
+    def __init__(
+        self,
+        centers: Mapping[str, Point],
+        waypoints: Mapping[tuple[str, str], tuple[Point, ...]],
+    ) -> None:
+        super().__init__(centers)
+        self.waypoints = waypoints
+
+
+@dataclass(frozen=True)
+class _NodePlan(LayoutPlan):
+    waypoints: Mapping[int, tuple[Point, ...]] = field(default_factory=dict)
+
+
 @dataclass(frozen=True)
 class _NodeLayout:
     keys: tuple[str, ...]
@@ -80,11 +97,19 @@ class _NodeLayout:
         top = min(pt(0), min(b.y for b in frames))
         right = max(pt(0), max(b.x + b.width for b in frames))
         bottom = max(pt(0), max(b.y + b.height for b in frames))
-        return LayoutPlan(
+        guides = {}
+        if isinstance(centers, _RoutedPositions):
+            for i, pair in enumerate(self.edges):
+                if pair in centers.waypoints:
+                    guides[i] = tuple(
+                        Point(p.x - left, p.y - top) for p in centers.waypoints[pair]
+                    )
+        return _NodePlan(
             right - left,
             bottom - top,
             tuple(
                 Placement(child, plan, b.x - left, b.y - top, propagates_guides=False)
                 for child, plan, b in zip(children, plans, frames)
             ),
+            waypoints=MappingProxyType(guides),
         )

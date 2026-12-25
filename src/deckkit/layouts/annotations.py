@@ -242,6 +242,10 @@ class AnnotatedLayout:
     annotations: tuple[ResolvedAnnotation, ...]
     background_indices: frozenset[int] = frozenset()
 
+    def _annotations_for(self, main: LayoutPlan) -> tuple[ResolvedAnnotation, ...]:
+        """Allow layouts to supply geometry after measuring the content."""
+        return self.annotations
+
     def measure(
         self,
         proposal: ProposedSize,
@@ -249,13 +253,14 @@ class AnnotatedLayout:
         context: LayoutContext,
     ) -> LayoutPlan:
         content_child, *annotation_children = children
-        if len(annotation_children) != len(self.annotations):
-            raise ValueError("Annotated child and annotation counts differ")
         main = content_child.measure(proposal)
+        annotations = self._annotations_for(main)
+        if len(annotation_children) != len(annotations):
+            raise ValueError("Annotated child and annotation counts differ")
         bounds: dict[AnchorTarget, AnchorGeometry] = {}
         collect_bounds(content_child, main, Transform(), bounds)
         container = Bounds(pt(0), pt(0), main.width, main.height)
-        pending = list(enumerate(zip(self.annotations, annotation_children)))
+        pending = list(enumerate(zip(annotations, annotation_children)))
 
         # Give automatic labels all available fixed geometry before choosing a side.
         def is_auto(item: ResolvedAnnotation) -> bool:
@@ -296,13 +301,13 @@ class AnnotatedLayout:
         # within each layer. The content keeps its original view identity.
         background: list[Placement] = []
         foreground: list[Placement] = []
-        for index in range(len(self.annotations)):
+        for index in range(len(annotations)):
             layer = background if index in self.background_indices else foreground
             layer.append(annotation_placements[index])
         placements = [*background, Placement(content_child, main), *foreground]
         # Clip paint only after all dependents have sampled the complete route.
         cutouts: dict[ViewIdentity, dict[str | None, list[Cutout]]] = {}
-        for index, label in enumerate(self.annotations):
+        for index, label in enumerate(annotations):
             if not isinstance(label, ResolvedLabel) or not isinstance(
                 label.placement, InlinePath
             ):
