@@ -39,7 +39,7 @@ from deckkit.charts import (
 from deckkit.drawables import Drawable
 from deckkit.fonts import Font
 from deckkit.geometry import Point, RelativePoint
-from deckkit.graphs import Edge, ExplicitLayout, Graph, GraphLayout
+from deckkit.graphs import Edge, ExplicitLayout, Graph, GraphLayout, TreeLayout
 from deckkit.identity import ViewIdentity
 from deckkit.layout import (
     Layout,
@@ -505,4 +505,7 @@ def check_graph(layout: GraphLayout) -> None:
             layout=ExplicitLayout({"a": Point(pt(1), pt(2)), "b": Point(pt(3), pt(4))}),
         ),
         Graph,
+    )
+    assert_type(
+        Graph(nodes, [Edge("a", "b")], layout=TreeLayout(direction="right")), Graph
     )

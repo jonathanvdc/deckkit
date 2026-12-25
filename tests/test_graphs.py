@@ -8,7 +8,7 @@ from deckkit.annotations import Anchor, BesidePath, Label, PathAnchor
 from deckkit.backends import pptx, svg
 from deckkit.drawables import DrawableConnector, DrawableRectangle, DrawableText
 from deckkit.geometry import Point, RelativePoint
-from deckkit.graphs import Edge, ExplicitLayout, Graph
+from deckkit.graphs import Edge, ExplicitLayout, Graph, TreeLayout
 from deckkit.units import pt
 from deckkit.views import HStack, Rectangle
 
@@ -141,3 +141,115 @@ def test_explicit_coordinates_must_match_node_keys(compiler):
                     layout=ExplicitLayout({"b": point(5, 5)}, anchor=anchor),
                 )
             )
+
+
+@pytest.mark.parametrize(
+    "direction,expected",
+    [
+        ("down", [(50, 10), (24, 54), (76, 54)]),
+        ("up", [(50, 64), (24, 20), (76, 20)]),
+        ("right", [(50, 41), (144, 20), (144, 62)]),
+        ("left", [(124, 41), (30, 20), (30, 62)]),
+    ],
+)
+def test_tree_measures_layers_and_orders_children_by_edge(
+    compiler, direction, expected
+):
+    graph = Graph(
+        {"b": box(60, 20), "a": box(20, 40), "root": box(100, 20)},
+        [Edge("root", "a"), Edge("root", "b")],
+        layout=TreeLayout(
+            direction=direction, node_spacing=pt(12), layer_spacing=pt(14)
+        ),
+    )
+    leaves = nodes(compiler.compile_view(graph), DrawableRectangle)
+    assert [r.bounds.center for r in reversed(leaves)] == [point(*p) for p in expected]
+
+
+def test_tree_keeps_deep_cousins_clear_across_a_short_middle_subtree(compiler):
+    graph = Graph(
+        {
+            "root": box(),
+            "left": box(10),
+            "middle": box(10),
+            "right": box(10),
+            "a": box(90),
+            "b": box(110),
+        },
+        [Edge("root", k) for k in ("left", "middle", "right")]
+        + [Edge("left", "a"), Edge("right", "b")],
+        layout=TreeLayout(node_spacing=pt(12)),
+    )
+    root, left, middle, right, a, b = [
+        n.bounds for n in nodes(compiler.compile_view(graph), DrawableRectangle)
+    ]
+    assert a.x + a.width + pt(12) == b.x
+    assert a.center.x == left.center.x
+    assert b.center.x == right.center.x
+    assert root.center.x == (left.center.x + right.center.x) / 2
+    assert left.center.x < middle.center.x < right.center.x
+
+
+def test_tree_forests_and_isolated_nodes_follow_declaration_order(compiler):
+    graph = Graph(
+        {"leaf": box(100), "a": box(), "b": box(), "c": box(), "other": box(80)},
+        [Edge("a", "leaf"), Edge("c", "other")],
+        layout=TreeLayout(node_spacing=pt(15)),
+    )
+    leaf, a, b, c, other = [
+        n.bounds for n in nodes(compiler.compile_view(graph), DrawableRectangle)
+    ]
+    assert a.y == b.y == c.y == pt(0)
+    assert a.x + a.width + pt(15) == b.x
+    assert b.x + b.width + pt(15) == c.x
+    assert leaf.center.x == a.center.x and other.center.x == c.center.x
+    assert leaf.x == pt(0)
+    single = Graph({0: box()}, layout=TreeLayout())
+    assert nodes(compiler.compile_view(single), DrawableRectangle)[
+        0
+    ].bounds.center == point(20, 10)
+
+
+def test_hidden_nodes_and_edges_reserve_tree_space(compiler):
+    def render(show):
+        graph = Graph(
+            {"a": box(), "b": box(), "c": box(70).hidden(when=not show)},
+            [Edge("a", "b"), Edge("a", "c", visible=show)],
+            layout=TreeLayout(),
+        )
+        return compiler.compile_view(graph)
+
+    before, after = render(False), render(True)
+    assert [r.bounds for r in nodes(before, DrawableRectangle)] == [
+        r.bounds for r in nodes(after, DrawableRectangle)[:2]
+    ]
+    assert len(nodes(before, DrawableConnector)) == 1
+    assert len(nodes(after, DrawableConnector)) == 2
+
+
+@pytest.mark.parametrize(
+    "edges,reason",
+    [
+        ([(0, 0)], "cycle"),
+        ([(1, 2), (2, 1)], "cycle"),
+        ([(0, 2), (1, 2)], "multiple incoming"),
+        ([(0, 1), (0, 1)], "multiple incoming"),
+    ],
+)
+def test_tree_rejects_non_forests(compiler, edges, reason):
+    graph = Graph(
+        {k: box() for k in range(3)},
+        [Edge(a, b) for a, b in edges],
+        layout=TreeLayout(),
+    )
+    with pytest.raises(ValueError, match=reason):
+        compiler.compile_view(graph)
+
+
+def test_tree_validates_direction_and_distances():
+    with pytest.raises(ValueError, match="direction"):
+        TreeLayout("diagonal")
+    with pytest.raises(ValueError, match="spacing"):
+        TreeLayout(node_spacing=pt(-1))
+    with pytest.raises(TypeError, match="Length"):
+        TreeLayout(layer_spacing=5)

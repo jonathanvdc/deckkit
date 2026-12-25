@@ -16,6 +16,41 @@ have no effect on node placement. Give an edge a key to attach a label
 to its route. Unkeyed edges get stable keys from their endpoint pair and
 occurrence. Supply distinct keys when reordering parallel edges.
 
+## Arrange a tree
+
+`TreeLayout` arranges a tree or a forest automatically. Each edge points
+from a parent to a child. Supply siblings in the order you want them to
+appear in the edge list. Roots, including isolated nodes, follow node
+declaration order.
+
+```python
+from deckkit.graphs import Edge, Graph, TreeLayout
+from deckkit.units import pt
+from deckkit.views import Text
+
+diagram = Graph(
+    nodes={
+        "root": Text("Expression").padding(pt(4)),
+        "left": "Variable",
+        "right": "Constant",
+    },
+    edges=[Edge("root", "left"), Edge("root", "right")],
+    layout=TreeLayout(direction="down", node_spacing=pt(24), layer_spacing=pt(32)),
+)
+```
+
+Choose `"down"`, `"up"`, `"right"` or `"left"`. A parent sits midway
+between its first and last child on the cross axis. At every shared depth,
+neighboring subtrees leave at least `node_spacing` between node boxes.
+The largest node in each layer determines its depth. `layer_spacing` is
+the gap between those layers.
+
+Keep nodes and edges in the graph across builds and use `.hidden()` on
+nodes and `visible=False` on edges to reserve their space. A tree must
+be acyclic with at most one incoming edge per node. Use an additional
+`Connector` in `annotations` for a feedback arrow, or choose
+`ExplicitLayout` if the graph itself has shared children.
+
 ## Place nodes explicitly
 
 `ExplicitLayout` accepts one point per node. Coordinates start at the
