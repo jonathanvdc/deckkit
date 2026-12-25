@@ -57,7 +57,7 @@ It reaches 72 on the y scale and displays “72 ms” above the bar. The same
 rows can also supply the columns of a [table](authoring.md#present-exact-values-in-a-table).
 
 ```python
-from deckkit.charts import BarMark, Chart, value
+from deckkit.charts import Axis, BandScaleSpec, BarMark, Chart, value
 from deckkit.themes import AccentColor, ChartSecondaryColor
 from deckkit.units import pt
 from deckkit.views import unbounded
@@ -78,18 +78,18 @@ chart = Chart(
         label=lambda row: f"{row[1]} ms",
         key=lambda row: row[0],
     ),
+    x_axis=Axis(grid=False),
+    y_axis=None,
+    x_scale=BandScaleSpec(padding_inner=0.32, padding_outer=0.1),
 ).frame(max_width=unbounded, height=pt(330))
 ```
 
 ![The gallery highlights Optimize. Its 118 ms account for 42% of the four passes combined.](assets/gallery-bars.png)
 
-With a single `BarMark` and a `label` function, DeckKit leaves more space
-between bars, draws the category axis without gridlines, and omits the
-numeric axis. Include units in the labels. To show the numeric axis too,
-import `Axis` from `deckkit.charts` and pass `y_axis=Axis(title="Milliseconds")`
-to this chart. Use `x_axis` for horizontal bars. Explicit axes and scales
-take precedence. Unlabeled bars and charts with multiple marks keep both
-axes by default.
+Charts show both axes by default. Here `y_axis=None` hides the value axis
+because the labels include units. `x_axis=Axis(grid=False)` keeps the category
+names and hides the vertical gridlines. Set `x_axis=None` to hide the value
+axis on a horizontal bar chart.
 
 The gallery uses `AccentColor` for the longest pass and
 `ChartSecondaryColor` for the rest. The secondary color follows the theme's
@@ -97,7 +97,7 @@ surface and primary colors. Clarity uses caption-sized ticks and body-sized
 data labels. Override `ChartTickTextStyle` and `ChartDataLabelTextStyle`
 for smaller plots or larger projection screens.
 
-Bars use a band scale for categories and a linear scale for values. Use
+Bars use a band scale for categories and a linear scale for values by default. Use
 `Axis(title="Compiler pass", label_rotation=-45)` on the x axis for longer
 category names. DeckKit reserves space for the rotated labels and the
 title inside the frame. If the plot becomes too short, increase the frame

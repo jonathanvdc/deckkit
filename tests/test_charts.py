@@ -369,7 +369,7 @@ def test_bar_mark_lowers_vertical_and_horizontal_bars(
 
 
 @pytest.mark.parametrize("horizontal", [False, True])
-def test_direct_bar_labels_replace_only_implicit_value_axes(compiler, horizontal):
+def test_direct_bar_labels_respect_explicit_axis_omission(compiler, horizontal):
     amount = value("Time", lambda row: row[1])
     category = value("Pass", lambda row: row[0])
     mark = BarMark(
@@ -380,9 +380,11 @@ def test_direct_bar_labels_replace_only_implicit_value_axes(compiler, horizontal
         label=lambda row: f"{row[1]} ms",
         fill=lambda row: AccentColor if row[0] == "Emit" else ChartSecondaryColor,
     )
-    chart = Chart(mark)
-    assert (chart.x_axis, chart.y_axis) == (
-        (None, Axis(grid=False)) if horizontal else (Axis(grid=False), None)
+    assert Chart(mark).x_axis == Chart(mark).y_axis == Axis()
+    chart = Chart(
+        mark,
+        x_axis=None if horizontal else Axis(grid=False),
+        y_axis=Axis(grid=False) if horizontal else None,
     )
     compiled = compiler.compile_view(chart.frame(width=pt(480), height=pt(240)))
     nodes = list(compiled.drawable.walk())

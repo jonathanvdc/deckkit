@@ -272,6 +272,8 @@ class _ThroughputChart(CompositeView):
                 key=lambda row: row[0],
                 label=lambda row: str(row[1]),
             ),
+            x_axis=None,
+            y_axis=Axis(grid=False),
             y_scale=BandScaleSpec(padding_inner=0.42),
         )
         return ZStack(
@@ -533,4 +535,7 @@ class BarChartSlide(TitledSlide):
                 series="pass-duration",
                 label=lambda item: f"{item['milliseconds']} ms",
             ),
+            x_axis=Axis(grid=False),
+            y_axis=None,
+            x_scale=BandScaleSpec(padding_inner=0.32, padding_outer=0.1),
         ).frame(max_width=unbounded, height=pt(330))

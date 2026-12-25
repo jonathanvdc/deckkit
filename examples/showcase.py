@@ -17,6 +17,7 @@ from deckkit.animation import (
 from deckkit.annotations import Anchor, Annotated, Connector
 from deckkit.canvas import CanvasContext, CanvasScene, CanvasSize, Line, Stroke
 from deckkit.charts import (
+    Axis,
     BandScaleSpec,
     BarMark,
     Chart,
@@ -213,6 +214,8 @@ def timing_chart(rows: tuple[tuple[str, int], ...] = _PASSES) -> Chart:
             key=pass_name,
             label=lambda row: f"{row[1]} ms",
         ),
+        x_axis=Axis(grid=False),
+        y_axis=None,
         x_scale=BandScaleSpec(
             domain=tuple(name for name, _ in _PASSES),
             padding_inner=0.37,
@@ -525,7 +528,7 @@ _CHART_CODE = CodeWithResult(
         y=value("Time", lambda r: r[1]),
         fill=pass_color,
         label=lambda r: f"{r[1]} ms",
-    ))
+    ), y_axis=None)
     """,
     ("fill=", "label="),
     "Baseline time by pass",
