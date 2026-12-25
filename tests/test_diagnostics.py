@@ -31,7 +31,7 @@ def test_layout_overflow_names_slide_and_step_and_keeps_geometry():
                 horizontal_spacing=pt(16),
             )
 
-    deck = Deck([Slide.from_view(Text("Cover")), Results()], theme=ClarityTheme())
+    deck = Deck([Slide(Text("Cover")), Results()], theme=ClarityTheme())
     with pytest.raises(
         LayoutOverflow,
         match=r"^Slide 2 \(Results\), build step 1: "
@@ -95,7 +95,7 @@ def test_powerpoint_error_reports_the_failing_build(tmp_path):
             text = "After" if context.state["step"] == 2 else "Before"
             return Text(text).key("result").animation(Animation.smooth())
 
-    deck = Deck([Slide.from_view(Text("Cover")), Results()], theme=ClarityTheme())
+    deck = Deck([Slide(Text("Cover")), Results()], theme=ClarityTheme())
     with pytest.raises(
         PptxLoweringError,
         match=r"^Slide 2 \(Results\), build step 2: .*Visual content changed",

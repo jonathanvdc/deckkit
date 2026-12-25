@@ -36,7 +36,7 @@ claim = HStack(
     spacing=pt(4),
 )
 footer = references.bibliography().font(CaptionTextStyle).foreground_style(MutedColor)
-first_use = Slide.from_view(
+first_use = Slide(
     SlideMargins(
         VStack(
             Text("Cite a source on first use").font(TitleTextStyle),

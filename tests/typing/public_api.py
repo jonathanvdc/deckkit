@@ -350,7 +350,7 @@ def check_api(compiler: Compiler) -> None:
     assert_type(deck.compile(), CompiledDeck)
     deck.write_pptx("typed.pptx")
     assert_type(Deck([TitleAndContentSlide.of("Title", "Body")]).theme, Theme)
-    assert_type(Deck([Slide.from_view("Ready")]), Deck)
+    assert_type(Deck([Slide("Ready")]), Deck)
     Deck(["Invalid"])  # type: ignore[list-item]
 
 

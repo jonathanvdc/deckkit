@@ -118,7 +118,7 @@ def test_compile_deck_and_export_order(compiler, tmp_path):
 
 def test_compile_slide_keeps_speaker_notes(compiler):
     for slide in (
-        Slide.from_view(Text("Results"), notes="Mention the sample size."),
+        Slide(Text("Results"), notes="Mention the sample size."),
         TitleAndContentSlide.of(
             "Results", Text("26% faster"), notes="Mention the sample size."
         ),
@@ -129,9 +129,38 @@ def test_compile_slide_keeps_speaker_notes(compiler):
         assert compiler.compile_slide(slide).notes == "Mention the sample size."
 
 
+def test_slide_accepts_static_or_dynamic_content(compiler):
+    class Result(Slide):
+        def content(self, context):
+            return context.state["result"]
+
+    value = Text("Saved").key("result")
+    assert Slide(value).body(None) is value
+    slide = Result(notes="Reveal the result")
+    result = compiler.compile_slide(slide, State(result="Saved"))
+    assert "Saved" in svg.render(result.initial.drawable)
+    assert result.notes == "Reveal the result"
+
+    with pytest.raises(TypeError, match="requires.*content"):
+        Slide()
+    with pytest.raises(TypeError, match="overrides content"):
+        Result("Ignored")
+
+
+def test_slide_rejects_conflicting_notes():
+    class Summary(Slide):
+        @property
+        def speaker_notes(self):
+            return "Ask for questions"
+
+    assert Summary("Results").speaker_notes == "Ask for questions"
+    with pytest.raises(TypeError, match="overrides speaker_notes"):
+        Summary("Results", notes="Ignored")
+
+
 def test_slide_notes_must_be_text(compiler):
     with pytest.raises(TypeError, match="Slide notes must be a string or None"):
-        compiler.compile_slide(Slide.from_view(Text("Results"), notes=42))
+        compiler.compile_slide(Slide(Text("Results"), notes=42))
 
 
 def test_slide_subclass_can_keep_its_own_notes_field(compiler):
@@ -168,7 +197,7 @@ def test_pptx_writes_speaker_notes_for_logical_and_expanded_slides(compiler, tmp
             )
 
     deck = Deck(
-        [Results(), Slide.from_view(Text("Summary"), notes=""), NamedSlide("End")],
+        [Results(), Slide(Text("Summary"), notes=""), NamedSlide("End")],
         theme=compiler.environment.theme,
     )
     path = tmp_path / "animated.pptx"

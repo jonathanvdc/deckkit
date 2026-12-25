@@ -19,9 +19,9 @@ Format numbers yourself, for example `Metric(f"{elapsed} ms", "Compile time")`.
 Structured inputs keep their own types, so a `MetricGroup` takes `Metric`
 instances and a `Pipeline` takes `PipelineStage` instances.
 
-If you already have a complete layout, use `Slide.from_view(layout)` from
+If you already have a complete layout, use `Slide(layout)` from
 `deckkit.views`. To inset the layout by the theme's slide margins, wrap it
-with `Slide.from_view(SlideMargins(layout))` using `SlideMargins` from
+with `Slide(SlideMargins(layout))` using `SlideMargins` from
 `deckkit.views.slides`.
 
 The summary puts a status line under a themed title. The cover arranges its
@@ -37,7 +37,7 @@ from deckkit.views import Slide, Text, VStack
 from deckkit.views.slides import SlideMargins, TitleAndContentSlide
 
 summary = TitleAndContentSlide.of("Benchmark", "Run complete.")
-cover = Slide.from_view(
+cover = Slide(
     SlideMargins(
         VStack(
             Text("Compiler benchmark").foreground_style(MutedColor),
@@ -104,7 +104,7 @@ for figures, build-by-build counters, and citations.
 
 ## Add speaker notes
 
-Pass `notes=` to `TitleAndContentSlide.of(...)`, `Slide.from_view(...)`, or
+Pass `notes=` to `TitleAndContentSlide.of(...)`, `Slide(...)`, or
 `SectionSlide(...)` to attach presenter cues to a slide. Notes are plain text.
 Use `\n` to start a new paragraph.
 

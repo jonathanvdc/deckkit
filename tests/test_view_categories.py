@@ -64,7 +64,6 @@ def test_only_composites_have_body():
     "base",
     [
         CompositeView,
-        Slide,
         SemanticView,
         SlideWithMargins,
         TitleAndContentSlide,

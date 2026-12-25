@@ -330,10 +330,10 @@ def test_theme_can_replace_a_slide_recipe(font):
     assert texts(themed.slides[0].initial) == ["ClarityTheme slide", "Content"]
 
 
-def test_slide_from_view_uses_the_authored_layout(compiler):
+def test_slide_uses_the_authored_layout(compiler):
     content = Text("Content")
     deck = Deck(
-        [Slide.from_view(content), Slide.from_view(SlideMargins(content))],
+        [Slide(content), Slide(SlideMargins(content))],
         theme=compiler.environment.theme,
     )
     result = compiler.compile_deck(deck)
@@ -427,7 +427,7 @@ def test_keyed_children_survive_recipe_changes(font):
         Card,
         lambda text: Figure(text, caption=text),
         SlideMargins,
-        Slide.from_view,
+        Slide,
         lambda text: SectionSlide(text, subtitle=text),
         lambda text: TitleAndContent(text, text),
         lambda text: TitleAndContentSlide.of(text, text),
@@ -457,7 +457,7 @@ def test_mixed_content_preserves_the_supplied_view_and_its_modifiers():
         lambda: Card(None),
         lambda: Figure("content", caption=42),
         lambda: SlideMargins(1),
-        lambda: Slide.from_view(None),
+        lambda: Slide(None),
         lambda: SectionSlide(12),
         lambda: SectionSlide("Title", subtitle=12),
         lambda: TitleAndContent(1, "content"),

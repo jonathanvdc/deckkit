@@ -230,7 +230,7 @@ from deckkit.themes import ClarityTheme
 from deckkit.views import Slide
 
 theme = ClarityTheme(font=Font("Source Sans 3"))
-deck = Deck([Slide.from_view("Benchmark complete")], theme=theme)
+deck = Deck([Slide("Benchmark complete")], theme=theme)
 deck.write_pptx("report.pptx", embed_fonts=True)
 ```
 
@@ -259,7 +259,7 @@ def write_listing(measure_path, consolas_path):
     face = Font("Consolas")
     resolver = StandInFontResolver({face: measure_path})
     listing = Text("workers = 4").font(Typography(face, pt(18)))
-    deck = Deck([Slide.from_view(listing)])
+    deck = Deck([Slide(listing)])
     deck.write_pptx(
         "listing.pptx",
         font_resolver=resolver,
