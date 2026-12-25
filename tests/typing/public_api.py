@@ -523,7 +523,12 @@ def check_graph(layout: GraphLayout) -> None:
         Graph,
     )
     assert_type(
-        Graph(nodes, [Edge("a", "b")], layout=TreeLayout(direction="right")), Graph
+        Graph(
+            {**nodes, "c": Text("c")},
+            [Edge("a", "b"), Edge("a", "c")],
+            layout=TreeLayout(direction="right", constraints=[LayerOrder("b", "c")]),
+        ),
+        Graph,
     )
     assert_type(
         Graph(nodes, [Edge("a", "b")], layout=LayeredLayout(node_spacing=pt(12))), Graph

@@ -19,12 +19,13 @@ occurrence. Supply distinct keys when reordering parallel edges.
 ## Arrange a tree
 
 `TreeLayout` arranges a tree or a forest automatically. Each edge points
-from a parent to a child. Supply siblings in the order you want them to
-appear in the edge list. Roots, including isolated nodes, follow node
-declaration order.
+from a parent to a child. By default, siblings follow edge order and
+roots follow node declaration order. Use `LayerOrder` to override the
+order of siblings or roots. Each subtree moves with its root. A single
+rule cannot mix children of different parents.
 
 ```python
-from deckkit.graphs import Edge, Graph, TreeLayout
+from deckkit.graphs import Edge, Graph, LayerOrder, TreeLayout
 from deckkit.units import pt
 from deckkit.views import Text
 
@@ -34,8 +35,12 @@ diagram = Graph(
         "left": "Variable",
         "right": "Constant",
     },
-    edges=[Edge("root", "left"), Edge("root", "right")],
-    layout=TreeLayout(direction="down", node_spacing=pt(24), layer_spacing=pt(32)),
+    edges=[Edge("root", "right"), Edge("root", "left")],
+    layout=TreeLayout(
+        node_spacing=pt(24),
+        layer_spacing=pt(32),
+        constraints=[LayerOrder("left", "right")],
+    ),
 )
 ```
 

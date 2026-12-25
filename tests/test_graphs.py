@@ -591,3 +591,44 @@ def test_invalid_layer_order(compiler, rules, ordering, message):
                 layout=LayeredLayout(constraints=rules, ordering=ordering),
             )
         )
+
+
+def test_tree_order_moves_subtrees_without_reordering_drawables(compiler):
+    rules = [LayerOrder("y", "x"), LayerOrder("b", "a")]
+    layout = TreeLayout(direction="left", constraints=rules)
+    rules.clear()
+    graph = Graph(
+        {k: box() for k in "xyabcd"},
+        [Edge("x", "a"), Edge("x", "b"), Edge("a", "c"), Edge("b", "d")],
+        layout=layout,
+    )
+    scene = compiler.compile_view(graph)
+    x, y, a, b, c, d = [n.bounds.center for n in nodes(scene, DrawableRectangle)]
+    assert y.y < b.y == d.y < x.y < a.y == c.y
+    assert x.y == (a.y + b.y) / 2
+    assert nodes(scene, DrawableConnector)[0].points[-1].y > x.y
+
+
+@pytest.mark.parametrize(
+    "rules,message",
+    [
+        ([LayerOrder(0, 1)], "siblings"),
+        ([LayerOrder(1, 3)], "siblings"),
+        ([LayerOrder(1, 4)], "unknown node"),
+        ([LayerOrder(1, 2), LayerOrder(2, 1)], "Conflicting order"),
+    ],
+)
+def test_tree_order_validation(compiler, rules, message):
+    with pytest.raises(ValueError, match=message):
+        compiler.compile_view(
+            Graph(
+                {i: box() for i in range(4)},
+                [Edge(0, 1), Edge(0, 2), Edge(2, 3)],
+                layout=TreeLayout(constraints=rules),
+            )
+        )
+
+
+def test_tree_rejects_rank_constraints():
+    with pytest.raises(TypeError, match="LayerOrder"):
+        TreeLayout(constraints=[SameLayer("a", "b")])

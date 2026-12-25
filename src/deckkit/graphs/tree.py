@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from ..geometry import Point
 from ..units import Length, pt
 from ._layers import _Layers
+from ._ordering import ordered
+from .constraints import LayerOrder
 from .layout import GraphLayoutContext
 
 
@@ -44,7 +46,7 @@ def _pack(
     offsets: dict[str, Length],
     gap: Length,
 ) -> _Contour:
-    """Place siblings in edge order, then center their parent over the outer roots."""
+    """Place siblings in the chosen order, then center their parent over the outer roots."""
     if not siblings:
         return _Contour()
     combined = contours.pop(siblings[0])
@@ -65,6 +67,16 @@ def _pack(
 class TreeLayout(_Layers):
     """Lay out a directed tree or forest, with edges pointing from parent to child."""
 
+    constraints: Sequence[LayerOrder] = ()
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        rules = tuple(self.constraints)
+        for rule in rules:
+            if not isinstance(rule, LayerOrder):
+                raise TypeError("TreeLayout supports only LayerOrder constraints")
+        object.__setattr__(self, "constraints", rules)
+
     def positions(self, context: GraphLayoutContext) -> Mapping[str, Point]:
         children: dict[str, list[str]] = {key: [] for key in context.nodes}
         parents: dict[str, str] = {}
@@ -77,6 +89,22 @@ class TreeLayout(_Layers):
             parents[child] = parent
 
         roots = [key for key in context.nodes if key not in parents]
+        orders: dict[str | None, list[tuple[str, str]]] = {}
+        for rule in self.constraints:
+            rule._check(context.nodes)
+            for a, b in rule._pairs():
+                parent_key = parents.get(a)
+                if parent_key != parents.get(b):
+                    raise ValueError(
+                        f"TreeLayout requires {a!r} and {b!r} to be siblings or both roots"
+                    )
+                orders.setdefault(parent_key, []).append((a, b))
+        for group, pairs in orders.items():
+            if group is None:
+                roots = ordered(roots, pairs)
+            else:
+                children[group] = ordered(children[group], pairs)
+
         layers = []
         layer = roots
         while layer:
