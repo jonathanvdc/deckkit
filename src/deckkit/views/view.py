@@ -223,6 +223,12 @@ class View:
 
         return Padding(self, amount, edges)
 
+    def rotation(self, degrees: float) -> View:
+        """Rotate clockwise about the measured center, reserving the rotated bounds."""
+        from .modifier_views import Rotation
+
+        return Rotation(self, degrees)
+
     def frame(
         self,
         *,

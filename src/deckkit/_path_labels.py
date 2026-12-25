@@ -13,9 +13,9 @@ from .geometry import (
     PathSample,
     Point,
     SegmentSelector,
+    Transform,
     Vector,
     projected_extent,
-    rotate_point,
     rotated_size,
 )
 from .units import Length, pt, require_length
@@ -195,13 +195,8 @@ class Cutout:
 
     def interval(self, a: Point, b: Point) -> tuple[float, float] | None:
         if self.angle:
-            center = Point(
-                self.box.x + self.box.width / 2, self.box.y + self.box.height / 2
-            )
-            a, b = (
-                rotate_point(a, center, -self.angle),
-                rotate_point(b, center, -self.angle),
-            )
+            inverse = Transform.rotation(-self.angle, self.box.center)
+            a, b = inverse.point(a), inverse.point(b)
         return self.box.clip_interval(a, b)
 
 

@@ -23,6 +23,7 @@ from ..animation import (
 from ..canvas import Stroke
 from ..context import Context
 from ..drawables import Bounds
+from ..geometry import Transform
 from ..identity import ViewIdentity
 from ..layout import (
     FIRST_BASELINE,
@@ -513,7 +514,7 @@ class _CodeLayout:
         anchored: dict[str, Bounds] = {}
         if not self.animated and self.runs:
             bounds: dict[AnchorTarget, AnchorGeometry] = {}
-            collect_bounds(texts[0], plans[0], pt(0), pt(0), bounds)
+            collect_bounds(texts[0], plans[0], Transform(), bounds)
             anchored = {
                 anchor.name: geometry.bounds
                 for anchor, geometry in bounds.items()

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from math import cos, isfinite, pi, sin
+from math import isfinite
 from typing import Literal
 
 from ..drawables import (
@@ -15,7 +15,7 @@ from ..drawables import (
 )
 from ..drawables.rich_text import measured_text_drawable
 from ..effects import ShadowStyle
-from ..geometry import Point
+from ..geometry import Point, Transform
 from ..measurement import (
     MeasuredRichText,
     StyledTextLine,
@@ -280,27 +280,4 @@ class Ellipse(CanvasElement):
 
 
 def _rotated_bounds(bounds: Bounds, rotation: float) -> Bounds:
-    if rotation % 360 == 0:
-        return bounds
-    angle = rotation * pi / 180
-    cosine, sine = cos(angle), sin(angle)
-    center_x = bounds.x + bounds.width / 2
-    center_y = bounds.y + bounds.height / 2
-    corners = (
-        (bounds.x, bounds.y),
-        (bounds.x + bounds.width, bounds.y),
-        (bounds.x + bounds.width, bounds.y + bounds.height),
-        (bounds.x, bounds.y + bounds.height),
-    )
-    rotated = tuple(
-        Point(
-            center_x + (x - center_x) * cosine - (y - center_y) * sine,
-            center_y + (x - center_x) * sine + (y - center_y) * cosine,
-        )
-        for x, y in corners
-    )
-    left = min(point.x for point in rotated)
-    top = min(point.y for point in rotated)
-    right = max(point.x for point in rotated)
-    bottom = max(point.y for point in rotated)
-    return Bounds(left, top, right - left, bottom - top)
+    return Transform.rotation(rotation, bounds.center).bounds(bounds)

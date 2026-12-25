@@ -99,10 +99,10 @@ class Bounds:
         return max(0.0, w.points) * max(0.0, h.points)
 
 
-def rotate_point(point: Point, center: Point, angle: float) -> Point:
-    c, s = cos(radians(angle)), sin(radians(angle))
-    dx, dy = point.x - center.x, point.y - center.y
-    return Point(center.x + dx * c - dy * s, center.y + dx * s + dy * c)
+def _components(angle: float) -> tuple[float, float]:
+    if angle % 90 == 0:
+        return ((1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0))[int(angle / 90) % 4]
+    return cos(radians(angle)), sin(radians(angle))
 
 
 def rotated_size(width: Length, height: Length, angle: float) -> tuple[Length, Length]:
@@ -117,7 +117,7 @@ def rotated_size(width: Length, height: Length, angle: float) -> tuple[Length, L
 def projected_extent(
     width: Length, height: Length, direction: Vector, angle: float
 ) -> Length:
-    c, s = cos(radians(angle)), sin(radians(angle))
+    c, s = _components(angle)
     return (
         width * abs(direction.x * c + direction.y * s)
         + height * abs(direction.y * c - direction.x * s)
@@ -266,3 +266,54 @@ class PathGeometry:
         t = (distance - start) / length
         point = b if distance == start + length else Point(a.x + dx * t, a.y + dy * t)
         return PathSample(point, Vector(dx / length, dy / length), i, distance)
+
+
+@dataclass(frozen=True)
+class Transform:
+    """Rigid map from local to parent coordinates, clockwise in degrees."""
+
+    x: Length = pt(0)
+    y: Length = pt(0)
+    angle: float = 0
+
+    def __post_init__(self) -> None:
+        require_length(self.x)
+        require_length(self.y)
+        if not isfinite(self.angle):
+            raise ValueError("Rotation must be finite")
+
+    @classmethod
+    def rotation(cls, degrees: float, center: Point) -> Transform:
+        offset = cls(angle=degrees).point(center)
+        return cls(center.x - offset.x, center.y - offset.y, degrees)
+
+    def then(self, parent: Transform) -> Transform:
+        origin = parent.point(Point(self.x, self.y))
+        return Transform(origin.x, origin.y, self.angle + parent.angle)
+
+    def inverse(self) -> Transform:
+        return Transform(-self.x, -self.y).then(Transform(angle=-self.angle))
+
+    def vector(self, direction: Vector) -> Vector:
+        c, s = _components(self.angle)
+        return Vector(
+            direction.x * c - direction.y * s, direction.x * s + direction.y * c
+        )
+
+    def point(self, point: Point) -> Point:
+        if not self.angle:
+            return Point(point.x + self.x, point.y + self.y)
+        c, s = _components(self.angle)
+        return Point(
+            point.x * c - point.y * s + self.x, point.x * s + point.y * c + self.y
+        )
+
+    def bounds(self, box: Bounds) -> Bounds:
+        if not self.angle:
+            return box.translated(self.x, self.y)
+        center = self.point(box.center)
+        w, h = rotated_size(box.width, box.height, self.angle)
+        return Bounds(center.x - w / 2, center.y - h / 2, w, h)
+
+    def path(self, path: PathGeometry) -> PathGeometry:
+        return PathGeometry(tuple(self.point(p) for p in path.points))

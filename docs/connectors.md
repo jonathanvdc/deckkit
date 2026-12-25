@@ -232,3 +232,9 @@ rotates the entire label about its center, including composite views,
 backgrounds and padding. The angle stays upright when an edge reverses.
 Vertical labels read bottom to top. PowerPoint keeps the components in
 an editable group. Omit `rotation` for horizontal labels.
+
+### Rotating a diagram
+
+Use `view.rotation(30)` to turn any view clockwise about its measured center.
+Layout reserves the rotated bounding box. Descendant anchors and route samples
+follow the rotation. The content remains editable as a group in PowerPoint.

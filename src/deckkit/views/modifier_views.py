@@ -277,3 +277,21 @@ class Padding(_ContentModifier):
         from ..layouts import PaddingLayout
 
         return PaddingLayout(self.insets)
+
+
+@dataclass(frozen=True, init=False)
+class Rotation(_ContentModifier):
+    degrees: float
+
+    def __init__(self, content: View, degrees: float) -> None:
+        from math import isfinite
+
+        if not isfinite(degrees):
+            raise ValueError("Rotation must be finite")
+        object.__setattr__(self, "degrees", degrees)
+        super().__init__(content)
+
+    def resolve_layout(self, lookup: object) -> Layout:
+        from ..layouts.modifiers import RotationLayout
+
+        return RotationLayout(self.degrees)

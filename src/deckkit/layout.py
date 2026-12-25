@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
 
 from .effects import ResolvedShadow
 from .fonts import FontResolver
-from .geometry import PathGeometry
+from .geometry import PathGeometry, Transform
 from .identity import ViewIdentity
 from .measurement import TextMeasurer
 from .units import Length, pt, require_length
@@ -147,6 +147,18 @@ class Placement:
     x: Length = pt(0)
     y: Length = pt(0)
     propagates_guides: bool = True
+    rotation: float = 0
+
+    @property
+    def transform(self) -> Transform:
+        origin = Transform(self.x, self.y)
+        if not self.rotation:
+            return origin
+        return Transform.rotation(self.rotation, self.plan.bounds.center).then(origin)
+
+    @property
+    def bounds(self) -> Bounds:
+        return self.transform.bounds(self.plan.bounds)
 
     def __post_init__(self) -> None:
         require_length(self.x)
@@ -186,7 +198,7 @@ class LayoutPlan:
         object.__setattr__(self, "anchors", MappingProxyType(dict(self.anchors)))
         inherited: dict[VerticalAlignment, list[Length]] = {}
         for placement in self.placements:
-            if placement.propagates_guides:
+            if placement.propagates_guides and not placement.rotation:
                 for guide, value in placement.plan.vertical_guides.items():
                     inherited.setdefault(guide, []).append(placement.y + value)
         guides = {
@@ -198,6 +210,10 @@ class LayoutPlan:
         for value in guides.values():
             require_length(value)
         object.__setattr__(self, "vertical_guides", MappingProxyType(guides))
+
+    @property
+    def bounds(self) -> Bounds:
+        return Bounds(pt(0), pt(0), self.width, self.height)
 
     def vertical_guide(
         self, alignment: VerticalAlignmentName | VerticalAlignment
@@ -311,23 +327,16 @@ class _Child:
         y: Length = pt(0),
         opacity: float = 1.0,
         shadow: ResolvedShadow | None = None,
+        rotation: float = 0,
     ) -> Drawable:
         bounds = Bounds(x, y, plan.width, plan.height)
-        rotated = plan.properties.get("rotated_content")
-        if rotated is not None:
-            original, angle = rotated
-            node = self.place(
-                original,
-                x + (plan.width - original.width) / 2,
-                y + (plan.height - original.height) / 2,
-                opacity,
-                shadow,
-            )
+        if rotation:
+            transform = Transform.rotation(rotation, bounds.center)
             return DrawableGroup(
                 f"{self.identity}/rotation",
-                bounds,
-                DrawableMetadata(grouped=True, group_rotation=angle),
-                (node,),
+                transform.bounds(bounds),
+                DrawableMetadata(grouped=True, group_rotation=rotation),
+                (self.place(plan, x, y, opacity, shadow),),
             )
         opacity *= self.node.metadata.opacity
         metadata = DrawableMetadata(
@@ -356,7 +365,12 @@ class _Child:
         content_bounds = Bounds(x + dx, y + dy, w, h)
         children = tuple(
             cast(_Child, placement.child).place(
-                placement.plan, x + placement.x, y + placement.y, opacity, child_shadow
+                placement.plan,
+                x + placement.x,
+                y + placement.y,
+                opacity,
+                child_shadow,
+                placement.rotation,
             )
             for placement in plan.placements
         )

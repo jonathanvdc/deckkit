@@ -69,3 +69,16 @@ def test_path_index_is_built_after_collapsing_duplicates():
     assert path.longest == 0
     assert path.bounds.center == point(2.5, 2.5)
     assert path.sample(pt(3)).segment == 1
+
+
+def test_transform_composes_local_to_parent_and_inverts():
+    from deckkit.geometry import Transform
+
+    shift = Transform(pt(10), pt(20))
+    turn = Transform.rotation(90, point(10, 20))
+    transform = shift.then(turn)
+    assert transform.point(point(1, 2)) == point(8, 21)
+    assert transform.vector(Vector(1, 0)) == Vector(0, 1)
+    path = PathGeometry((point(1, 2), point(3, 4)))
+    assert transform.inverse().path(transform.path(path)) == path
+    assert transform.path(path).bounds == transform.bounds(path.bounds)

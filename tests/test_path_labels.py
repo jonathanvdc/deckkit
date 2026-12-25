@@ -390,3 +390,12 @@ def test_automatic_side_keeps_clear_of_own_line_even_when_both_sides_are_busy(co
     )
     tag = scene.drawable.children[0].children[-1].bounds
     assert tag.y >= line.start.y + pt(4) or tag.y + tag.height <= line.start.y - pt(4)
+
+
+def test_rotation_modifier_preserves_child_path_coordinates(compiler):
+    diagram = Annotated(boxes(), Connector("a", "b", key="link")).rotation(90)
+    view = Annotated(diagram, Label(PathAnchor("link", at=0.25), "T"))
+    compiled = compiler.compile_view(view)
+    assert label_bounds(compiled, "T").center == point(15, 70)
+    with pytest.raises(ValueError, match="finite"):
+        diagram.rotation(float("nan"))

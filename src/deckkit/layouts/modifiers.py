@@ -198,3 +198,33 @@ class FrameLayout:
                 "content_size": (plan.width, plan.height),
             },
         )
+
+
+@dataclass(frozen=True)
+class RotationLayout:
+    degrees: float
+
+    def measure(
+        self,
+        proposal: ProposedSize,
+        children: Sequence[LayoutChild],
+        context: LayoutContext,
+    ) -> LayoutPlan:
+        from ..geometry import rotated_size
+
+        (child,) = children
+        plan = child.measure(proposal)
+        w, h = rotated_size(plan.width, plan.height, self.degrees)
+        return content(
+            w,
+            h,
+            (
+                Placement(
+                    child,
+                    plan,
+                    (w - plan.width) / 2,
+                    (h - plan.height) / 2,
+                    rotation=self.degrees,
+                ),
+            ),
+        )

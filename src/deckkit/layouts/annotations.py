@@ -20,7 +20,7 @@ from ..geometry import (
     Point,
     RelativePoint,
     SegmentSelector,
-    rotate_point,
+    Transform,
     rotated_size,
 )
 from ..identity import KeySegment, ViewIdentity
@@ -148,75 +148,37 @@ class ResolvedLabel(ResolvedAnnotation):
                 ),
                 (g.path for g in bounds.values() if g.path is not None),
             )
-            if angle:
-                plan = LayoutPlan(
-                    *rotated_size(plan.width, plan.height, angle),
-                    properties={"rotated_content": (plan, angle)},
-                )
         else:
             target = _endpoint(self.anchor, bounds).point
-        x = target.x - plan.width * self.alignment.x
-        y = target.y - plan.height * self.alignment.y
-        return Placement(child, plan, x, y)
+            angle = 0
+        width, height = rotated_size(plan.width, plan.height, angle)
+        x = target.x - width * self.alignment.x + (width - plan.width) / 2
+        y = target.y - height * self.alignment.y + (height - plan.height) / 2
+        return Placement(child, plan, x, y, rotation=angle)
 
 
 def collect_bounds(
     child: LayoutChild,
     plan: LayoutPlan,
-    x: Length,
-    y: Length,
+    transform: Transform,
     result: dict[AnchorTarget, AnchorGeometry],
     *,
     annotation: bool = False,
 ) -> None:
-    rotated = plan.properties.get("rotated_content")
-    if rotated is not None:
-        original, angle = rotated
-        center = Point(x + plan.width / 2, y + plan.height / 2)
-        local: dict[AnchorTarget, AnchorGeometry] = {}
-        collect_bounds(
-            child,
-            original,
-            center.x - original.width / 2,
-            center.y - original.height / 2,
-            local,
-            annotation=annotation,
-        )
-        for key, geometry in local.items():
-            box = geometry.bounds
-            midpoint = rotate_point(
-                Point(box.x + box.width / 2, box.y + box.height / 2), center, angle
-            )
-            w, h = rotated_size(box.width, box.height, angle)
-            path = geometry.path
-            if path is not None:
-                path = PathGeometry(
-                    tuple(rotate_point(p, center, angle) for p in path.points)
-                )
-            result[key] = AnchorGeometry(
-                Bounds(midpoint.x - w / 2, midpoint.y - h / 2, w, h),
-                path,
-                geometry.obstacle,
-            )
-        return
     result[child.view_identity] = AnchorGeometry(
-        Bounds(x, y, plan.width, plan.height),
-        plan.path.translated(x, y) if plan.path is not None else None,
+        transform.bounds(plan.bounds),
+        transform.path(plan.path) if plan.path is not None else None,
         obstacle=annotation
         or not plan.placements
         or isinstance(child.view_identity.segments[-1], KeySegment),
     )
     for name, anchor in plan.anchors.items():
         result[ExportedAnchor(child.view_identity, name)] = AnchorGeometry(
-            Bounds(x + anchor.x, y + anchor.y, anchor.width, anchor.height)
+            transform.bounds(anchor)
         )
     for placement in plan.placements:
         collect_bounds(
-            placement.child,
-            placement.plan,
-            x + placement.x,
-            y + placement.y,
-            result,
+            placement.child, placement.plan, placement.transform.then(transform), result
         )
 
 
@@ -277,7 +239,7 @@ class AnnotatedLayout:
             raise ValueError("Annotated child and annotation counts differ")
         main = content_child.measure(proposal)
         bounds: dict[AnchorTarget, AnchorGeometry] = {}
-        collect_bounds(content_child, main, pt(0), pt(0), bounds)
+        collect_bounds(content_child, main, Transform(), bounds)
         container = Bounds(pt(0), pt(0), main.width, main.height)
         pending = list(enumerate(zip(self.annotations, annotation_children)))
 
@@ -298,9 +260,10 @@ class AnnotatedLayout:
                     deferred.append((index, (annotation, child)))
                     continue
                 placement = annotation.place(child, bounds, container)
-                plan, x, y = placement.plan, placement.x, placement.y
                 annotation_placements[index] = placement
-                collect_bounds(child, plan, x, y, bounds, annotation=True)
+                collect_bounds(
+                    child, placement.plan, placement.transform, bounds, annotation=True
+                )
             if len(deferred) == len(pending):
                 unresolved = sorted(
                     {
@@ -337,28 +300,20 @@ class AnnotatedLayout:
             key = label.anchor.target
             frame = bounds[key].bounds
             pad = label.placement.padding
-            original, angle = item.plan.properties.get(
-                "rotated_content", (item.plan, 0.0)
-            )
             box = Bounds(
-                item.x - frame.x + (item.plan.width - original.width) / 2 - pad,
-                item.y - frame.y + (item.plan.height - original.height) / 2 - pad,
-                original.width + pad * 2,
-                original.height + pad * 2,
+                item.x - frame.x - pad,
+                item.y - frame.y - pad,
+                item.plan.width + pad * 2,
+                item.plan.height + pad * 2,
             )
-            cutouts.setdefault(key, []).append(Cutout(box, angle))
+            cutouts.setdefault(key, []).append(Cutout(box, item.rotation))
         if cutouts:
             placements = [_apply_cutouts(p, cutouts) for p in placements]
-        min_x = min((placement.x for placement in placements), default=pt(0))
-        min_y = min((placement.y for placement in placements), default=pt(0))
-        max_x = max(
-            (placement.x + placement.plan.width for placement in placements),
-            default=main.width,
-        )
-        max_y = max(
-            (placement.y + placement.plan.height for placement in placements),
-            default=main.height,
-        )
+        frames = [p.bounds for p in placements]
+        min_x = min(b.x for b in frames)
+        min_y = min(b.y for b in frames)
+        max_x = max(b.x + b.width for b in frames)
+        max_y = max(b.y + b.height for b in frames)
         shifted = tuple(
             replace(
                 placement,
