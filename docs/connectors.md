@@ -127,3 +127,12 @@ diagram = Annotated(
     Label(Anchor("run-tests", offset_y=pt(-6)), "CI", alignment=RelativePoint.bottom),
 )
 ```
+
+## Sample a path
+
+`deckkit.geometry.PathGeometry` takes a tuple of points. Its `length` is
+the total distance along the polyline. `path.sample(0.5)` returns the
+halfway point, distance from the start, zero-based segment index, unit
+tangent and clockwise unit normal. At a bend the tangent follows the next
+segment. Consecutive duplicates are ignored. A collapsed path keeps its
+location and uses a rightward tangent.

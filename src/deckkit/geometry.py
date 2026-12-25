@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import isfinite
+from math import hypot, isfinite
 from typing import ClassVar
 
-from .units import Length, require_length
+from .units import Length, pt, require_length
 
 
 @dataclass(frozen=True)
@@ -46,3 +46,78 @@ RelativePoint.top_left = RelativePoint(0, 0)
 RelativePoint.top_right = RelativePoint(1, 0)
 RelativePoint.bottom_left = RelativePoint(0, 1)
 RelativePoint.bottom_right = RelativePoint(1, 1)
+
+
+@dataclass(frozen=True)
+class Vector:
+    """A dimensionless direction in slide coordinates."""
+
+    x: float
+    y: float
+
+
+@dataclass(frozen=True)
+class PathSample:
+    point: Point
+    tangent: Vector
+    segment: int
+    distance: Length
+
+    @property
+    def normal(self) -> Vector:
+        """Rotate the forward tangent clockwise in slide coordinates."""
+        return Vector(-self.tangent.y, self.tangent.x)
+
+
+def _validate_fraction(at: float) -> None:
+    if isinstance(at, bool) or not isinstance(at, (int, float)):
+        raise TypeError("Path position must be a fraction")
+    if not 0 <= at <= 1:
+        raise ValueError("Path fraction must be between 0 and 1")
+
+
+@dataclass(frozen=True)
+class PathGeometry:
+    """A directed polyline parameterized by distance along its nonempty legs."""
+
+    points: tuple[Point, ...]
+
+    def __post_init__(self) -> None:
+        if len(self.points) < 2:
+            raise ValueError("A path needs at least two points")
+        if not all(isinstance(point, Point) for point in self.points):
+            raise TypeError("Path vertices must be Points")
+        # Collapse duplicates, retaining two endpoints for a fully collapsed path.
+        points = tuple(
+            p for i, p in enumerate(self.points) if not i or p != self.points[i - 1]
+        )
+        object.__setattr__(self, "points", points if len(points) > 1 else points * 2)
+
+    @property
+    def lengths(self) -> tuple[Length, ...]:
+        return tuple(
+            pt(hypot((b.x - a.x).points, (b.y - a.y).points))
+            for a, b in zip(self.points, self.points[1:])
+        )
+
+    @property
+    def length(self) -> Length:
+        return sum(self.lengths, pt(0))
+
+    def sample(self, at: float = 0.5) -> PathSample:
+        """Sample by length, taking the outgoing direction at an interior bend."""
+        _validate_fraction(at)
+        lengths = self.lengths
+        distance = sum(lengths, pt(0)) * at
+        start = pt(0)
+        for i, length in enumerate(lengths):
+            if distance < start + length or i == len(lengths) - 1:
+                break
+            start += length
+        a, b = self.points[i : i + 2]
+        if length == pt(0):
+            return PathSample(a, Vector(1, 0), i, distance)
+        dx, dy = b.x - a.x, b.y - a.y
+        t = (distance - start) / length
+        point = Point(a.x + dx * t, a.y + dy * t)
+        return PathSample(point, Vector(dx / length, dy / length), i, distance)
