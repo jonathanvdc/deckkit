@@ -149,8 +149,8 @@ class _Connector(PrimitiveView):
 class Connector(Annotation):
     """An anchor-to-anchor line. An explicit stroke overrides the default 2 pt style."""
 
-    start: Anchor | str
-    end: Anchor | str
+    start: Anchor | PathAnchor | str
+    end: Anchor | PathAnchor | str
     start_cap: Literal["none", "arrow"] = "none"
     end_cap: Literal["none", "arrow"] = "arrow"
     style: ColorStyle = PrimaryColor
@@ -170,8 +170,10 @@ class Connector(Annotation):
         if self.key == "":
             raise ValueError("Connector key must not be empty")
         for endpoint in (self.start, self.end):
-            if not isinstance(endpoint, (str, Anchor)):
-                raise TypeError("Connector endpoints must be keys or Anchors")
+            if not isinstance(endpoint, (str, Anchor, PathAnchor)):
+                raise TypeError(
+                    "Connector endpoints must be keys, Anchors or PathAnchors"
+                )
             if endpoint == "":
                 raise ValueError("Connector key must not be empty")
         require_length(self.gap)
@@ -195,7 +197,9 @@ class Connector(Annotation):
         return view.hidden(when=not self.visible)
 
     def resolve(self, lookup: Callable[[str], ViewIdentity]) -> ResolvedConnector:
-        def resolve_endpoint(endpoint: Anchor | str) -> ResolvedAnchor:
+        def resolve_endpoint(
+            endpoint: Anchor | PathAnchor | str,
+        ) -> ResolvedAnchor | ResolvedPathAnchor:
             if isinstance(endpoint, str):
                 return ResolvedAnchor(lookup(endpoint), None, pt(0), pt(0))
             return endpoint.resolve(lookup)

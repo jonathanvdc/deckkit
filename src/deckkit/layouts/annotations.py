@@ -68,8 +68,8 @@ class ResolvedAnnotation(ABC):
 
 @dataclass(frozen=True)
 class ResolvedConnector(ResolvedAnnotation):
-    start: ResolvedAnchor
-    end: ResolvedAnchor
+    start: ResolvedAnchor | ResolvedPathAnchor
+    end: ResolvedAnchor | ResolvedPathAnchor
     route: Route
     gap: Length
 
@@ -154,7 +154,8 @@ def collect_bounds(
 
 
 def _endpoint(
-    anchor: ResolvedAnchor, bounds: Mapping[AnchorTarget, AnchorGeometry]
+    anchor: ResolvedAnchor | ResolvedPathAnchor,
+    bounds: Mapping[AnchorTarget, AnchorGeometry],
 ) -> Endpoint:
     try:
         target = bounds[anchor.target].bounds
@@ -162,6 +163,11 @@ def _endpoint(
         raise ValueError(
             f"Anchor target is outside this Annotated: {anchor.target}"
         ) from None
+    if isinstance(anchor, ResolvedPathAnchor):
+        point = anchor.sample(bounds[anchor.target]).point
+        return Endpoint(
+            point, Bounds(point.x, point.y, pt(0), pt(0)), RelativePoint.center
+        )
     position = anchor.position or RelativePoint.center
     point = Point(
         target.x + target.width * position.x + anchor.offset_x,

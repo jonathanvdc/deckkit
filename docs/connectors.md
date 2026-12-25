@@ -192,3 +192,11 @@ perpendicular clearance from the line. The positive normal points down
 on a rightward edge and flips when the edge reverses. The gap includes
 the effect of the measured label size and is measured from the path
 centerline. A placement policy determines alignment.
+
+## Branch from another edge
+
+Use a path anchor at either end of a connector. For example,
+`Connector("observer", PathAnchor("run", at=0.75), route="orthogonal")`
+ends three quarters of the way along the keyed route. The point is fixed
+on that route before applying the branch’s own gap. Dependencies may
+refer forward, but forming a cycle raises an error.

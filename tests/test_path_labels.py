@@ -9,7 +9,7 @@ from deckkit.annotations import (
     PathAnchor,
     Polyline,
 )
-from deckkit.drawables import DrawableText
+from deckkit.drawables import DrawableConnector, DrawableText
 from deckkit.geometry import Point, RelativePoint
 from deckkit.units import pt
 from deckkit.views import HStack, Rectangle
@@ -138,3 +138,32 @@ def test_beside_path_requires_a_path_and_supplies_its_own_alignment():
         BesidePath(side="middle")
     with pytest.raises(ValueError, match="gap"):
         BesidePath(gap=pt(-1))
+
+
+@pytest.mark.parametrize("route", ["straight", "orthogonal"])
+def test_connector_can_branch_from_a_later_route(compiler, route):
+    branch = Connector(
+        PathAnchor("loop", segment=1, at=0.25), "b", route=route, key="branch"
+    )
+    view = Annotated(boxes(), branch, loop(), Label(PathAnchor("branch", at=0), "Tag"))
+    compiled = compiler.compile_view(view)
+    edge, _ = (d for d in compiled.drawable.walk() if isinstance(d, DrawableConnector))
+    assert edge.start == point(60, 90)
+    assert edge.end.x >= pt(160)
+    bounds = label_bounds(compiled)
+    assert bounds.x + bounds.width / 2 == edge.start.x
+
+
+def test_connector_can_join_two_path_anchors_and_reports_cycles(compiler):
+    bridge = Connector(PathAnchor("loop", segment=0), PathAnchor("loop", segment=-1))
+    compiled = compiler.compile_view(Annotated(boxes(), loop(), bridge))
+    _, edge = (d for d in compiled.drawable.walk() if isinstance(d, DrawableConnector))
+    assert edge.points == (point(20, 60), point(180, 60))
+    with pytest.raises(ValueError, match="cycle"):
+        compiler.compile_view(
+            Annotated(
+                boxes(),
+                Connector("a", PathAnchor("second"), key="first"),
+                Connector(PathAnchor("first"), "b", key="second"),
+            )
+        )
