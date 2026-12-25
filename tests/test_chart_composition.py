@@ -9,6 +9,7 @@ from deckkit.charts import (
     Chart,
     ChartContent,
     ChartOverflow,
+    DataLabel,
     LabelRequest,
     Legend,
     LegendEntry,
@@ -67,6 +68,50 @@ def test_annotation_can_opt_out_of_expanding_domain(compiler):
     nodes = draw(compiler, bars, RuleMark(y=5, include_in_domain=False))
     assert not of_type(nodes, DrawableLine)
     assert of_type(nodes, DrawableRectangle)[0].bounds.height == pt(196)
+
+
+def test_grouped_bars_ignore_other_marks_palette_entries(compiler):
+    x = value("Task", lambda _: "Build")
+    y = value("Duration", lambda _: 1)
+    series = value("Series", str)
+    bars = BarMark(["A", "B"], x=x, y=y, color=series, position="grouped", key=x)
+
+    def widths(color):
+        nodes = draw(compiler, bars, PointMark(["Target"], x=x, y=y, color=color))
+        return [(n.identity, n.bounds) for n in of_type(nodes, DrawableRectangle)]
+
+    assert widths(None) == widths(series)
+    assert len({key for key, _ in widths(series)}) == 2
+
+
+def test_independent_grouping_reserves_absent_slots_and_uses_series_paint(compiler):
+    mark = BarMark(
+        ["A", "C"],
+        x=value("Task", lambda _: "Compile"),
+        y=value("Time", lambda _: 4),
+        group=value("Experiment", str),
+        group_domain=("C", "B", "A"),
+        position="grouped",
+        fill=lambda row: RED if row == "C" else BLUE,
+        label=DataLabel(text=str, color="series"),
+        key=lambda _: "Compile",
+    )
+    nodes = draw(compiler, mark)
+    a, c = of_type(nodes, DrawableRectangle)
+    assert c.bounds.x + c.bounds.width * 2 < a.bounds.x
+    assert (
+        [n.color for n in of_type(nodes, DrawableText)]
+        == [a.color, c.color]
+        == ["#0000DD", "#DD0000"]
+    )
+    with pytest.raises(ValueError, match="domain"):
+        BarMark(
+            ["A", "C"],
+            x=value("Task", str),
+            y=value("Time", lambda _: 1),
+            group=value("Experiment", str),
+            group_domain=("A",),
+        )
 
 
 def test_hidden_and_missing_points_preserve_positions(compiler):
@@ -129,3 +174,24 @@ def test_oversized_legend_entry_wraps_within_frame(compiler):
     )
     with pytest.raises(ValueError, match="Legend is too tall"):
         draw(compiler, RuleMark(y=1), width=210, height=60, legend=legend)
+
+
+def test_explicit_group_domain_does_not_override_legend_order(compiler):
+    rows = ["A", "B"]
+    mark = BarMark(
+        rows,
+        x=value("Task", lambda _: "Task"),
+        y=value("Value", lambda _: 1),
+        position="grouped",
+        color=value("Series", str),
+        group_domain=("B", "A"),
+    )
+    nodes = draw(
+        compiler,
+        mark,
+        legend=Legend(position="top", title=""),
+        color_scale=OrdinalScaleSpec((RED, BLUE), domain=("A", "B")),
+    )
+    a, b = [n for n in of_type(nodes, DrawableRectangle) if "legend" not in n.identity]
+    assert b.bounds.x < a.bounds.x
+    assert [n.text for n in of_type(nodes, DrawableText)] == ["A", "B"]

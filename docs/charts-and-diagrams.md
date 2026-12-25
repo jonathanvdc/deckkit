@@ -114,6 +114,73 @@ the marks stable per-row keys, and give separate mark sets distinct series
 names when they share a chart. DeckKit exports marks as drawing elements
 and labels, so in PowerPoint you can edit the individual shapes and text.
 
+## Group bars by series
+
+Use `position="grouped"` on a `BarMark` with a `color` channel to give
+each series a slot within each category. Here the two engines share a
+throughput axis. Compare the first build with the second by changing
+`show_new` to `True`.
+
+```python
+from deckkit.charts import BarMark, Chart, Legend, value
+from deckkit.units import pt
+
+throughput = [
+    ("VGG", "Baseline", 167),
+    ("VGG", "SkeleShare", 164),
+    ("TinyYolo", "Baseline", 608),
+    ("TinyYolo", "SkeleShare", 645),
+]
+show_new = False
+comparison = Chart(
+    BarMark(
+        throughput,
+        x=value("Kernel", lambda r: r[0]),
+        y=value("GOPS", lambda r: r[2]),
+        color=value("Engine", lambda r: r[1]),
+        position="grouped",
+        visible=lambda r: show_new or r[1] == "Baseline",
+        key=lambda r: r[0],
+        label=lambda r: f"{r[2]}",
+    ),
+    legend=Legend(position="top", title=""),
+).frame(width=pt(640), height=pt(300))
+```
+
+Each mark determines its own slots in order of first appearance. A missing
+series leaves a gap. Pass `group_domain=("Baseline", "SkeleShare")` to
+control slot order or reserve space for a series absent from the data.
+The color scale controls the palette and legend order independently.
+Keys only need to be unique within a group.
+
+By default `color` supplies the group. To determine position and paint
+independently, specify `group` explicitly. For example, this chart uses
+the same highlight for every engine that reaches the target.
+
+```python
+from deckkit.themes import AccentColor, MutedColor
+
+targets = Chart(
+    BarMark(
+        throughput,
+        x=value("Kernel", lambda r: r[0]),
+        y=value("GOPS", lambda r: r[2]),
+        group=value("Engine", lambda r: r[1]),
+        position="grouped",
+        fill=lambda r: AccentColor if r[2] >= 600 else MutedColor,
+        key=lambda r: r[0],
+    )
+)
+```
+
+Use one row per category and group. With the default `position="overlay"`,
+each bar uses the full category band.
+
+For [click builds](builds-and-export.md#add-a-build-to-a-slide), derive
+`visible` from the current step. Hidden rows still contribute to scale
+domains, legend entries and label measurements, so revealing a bar leaves
+the other bars in place.
+
 ## Place the legend
 
 The default legend is a vertical column on the right. Use

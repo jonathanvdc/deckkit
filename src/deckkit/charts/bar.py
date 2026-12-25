@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable, Iterable
-from dataclasses import dataclass
+from collections.abc import Callable, Hashable, Iterable, Sequence
+from dataclasses import dataclass, field
 from typing import Generic, Literal, cast
 
 from ..canvas import CanvasText, Rect
@@ -13,6 +13,7 @@ from ._marks import (
     _BAR_LABEL_GAP,
     Datum,
     PositionValue,
+    SeriesGroups,
     StyleValue,
     _contribution,
     _label_bounds,
@@ -29,17 +30,26 @@ from .content import (
 )
 from .context import ChartContext
 from .labels import DataLabel, LabelRequest, LabelSpec, resolve_label
-from .scales import BandScale
+from .scales import BandScale, BandScaleSpec
 
 
 @dataclass(frozen=True)
 class BarMark(ChartContent, Generic[Datum]):
-    """Anchor data labels at the free ends of vertical or horizontal bars."""
+    """Draw bars, optionally grouping each category by group or color.
+
+    A visibility predicate filters drawing only. Hidden rows still contribute
+    to domains, legend entries and label measurements across builds.
+    """
 
     data: tuple[Datum, ...]
+    group: Value[Datum, Hashable] | None
+    group_domain: tuple[Hashable, ...] | None
+    _groups: SeriesGroups[Datum] = field(init=False, repr=False, compare=False)
     x: Value[Datum, PositionValue]
     y: Value[Datum, PositionValue]
     color: Value[Datum, Hashable] | None
+    position: Literal["overlay", "grouped"]
+    visible: Callable[[Datum], bool] | None
     orientation: Literal["vertical", "horizontal"]
     baseline: float
     fill: StyleValue[Datum]
@@ -54,6 +64,10 @@ class BarMark(ChartContent, Generic[Datum]):
         x: Value[Datum, PositionValue],
         y: Value[Datum, PositionValue],
         color: Value[Datum, Hashable] | None = None,
+        group: Value[Datum, Hashable] | None = None,
+        group_domain: Sequence[Hashable] | None = None,
+        position: Literal["overlay", "grouped"] = "overlay",
+        visible: Callable[[Datum], bool] | None = None,
         orientation: Literal["vertical", "horizontal"] = "vertical",
         baseline: float = 0,
         fill: StyleValue[Datum] = AccentColor,
@@ -65,10 +79,30 @@ class BarMark(ChartContent, Generic[Datum]):
             raise TypeError("BarMark x and y values must be callable")
         if orientation not in ("vertical", "horizontal"):
             raise ValueError("BarMark orientation must be vertical or horizontal")
-        object.__setattr__(self, "data", tuple(data))
+        if position not in ("overlay", "grouped"):
+            raise ValueError("BarMark position must be overlay or grouped")
+        if position == "grouped" and color is None and group is None:
+            raise ValueError("Grouped bars require a group or color channel")
+        if visible is not None and not callable(visible):
+            raise TypeError("BarMark visible must be callable")
+        rows = tuple(data)
+        object.__setattr__(self, "data", rows)
+        object.__setattr__(self, "group", group)
+        object.__setattr__(
+            self,
+            "group_domain",
+            tuple(group_domain) if group_domain is not None else None,
+        )
+        object.__setattr__(
+            self,
+            "_groups",
+            SeriesGroups.resolve(rows, group or color, self.group_domain),
+        )
         object.__setattr__(self, "x", x)
         object.__setattr__(self, "y", y)
         object.__setattr__(self, "color", color)
+        object.__setattr__(self, "position", position)
+        object.__setattr__(self, "visible", visible)
         object.__setattr__(self, "orientation", orientation)
         object.__setattr__(self, "baseline", float(baseline))
         object.__setattr__(self, "fill", fill)
@@ -118,13 +152,24 @@ class BarMark(ChartContent, Generic[Datum]):
         category = self.x if vertical else self.y
         baseline = scale(self.baseline)
         width = context.bandwidth(band)
-        for datum in self.data:
+        # Each outer band contains the same inner scale, including empty slots.
+        groups = None
+        if self.position == "grouped":
+            groups = BandScaleSpec[Hashable]().resolve(
+                self._groups.domain, (pt(0), width)
+            )
+            width = groups.bandwidth
+
+        for datum, group in zip(self.data, self._groups.categories):
             if not context.contains(band, category(datum)):
                 continue
+            visible = self.visible is None or self.visible(datum)
             raw = self._magnitude(datum)
             start = context.position(band, category(datum))
+            if groups is not None:
+                start += groups(group)
             center = start + width / 2
-            prefix = _series_key(self.series, None, False)
+            prefix = _series_key(self.series, group, self._groups.grouped)
             key = f"{prefix}/datum:{self.key(datum)}" if self.key else None
             value = scale(raw)
             low, extent = min(value, baseline), _distance(value, baseline)
@@ -140,7 +185,7 @@ class BarMark(ChartContent, Generic[Datum]):
                 if callable(self.fill)
                 else self.fill
             )
-            result.add(Rect(bounds, fill=fill, key=key))
+            result.add(Rect(bounds, fill=fill, key=key), visible=visible)
             selected = self._label(datum, raw)
             if selected is not None:
                 spec, label = selected
@@ -167,7 +212,9 @@ class BarMark(ChartContent, Generic[Datum]):
                     key=f"label:{key}" if key else None,
                 )
                 result.labels.append(
-                    LabelRequest(text, bounds, "inside" if inside else "outside")
+                    LabelRequest(
+                        text, bounds, "inside" if inside else "outside", visible
+                    )
                 )
         return result
 

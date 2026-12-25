@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable, Iterable
-from typing import Literal, TypeVar, Union, cast
+from collections.abc import Callable, Hashable, Iterable, Sequence
+from dataclasses import dataclass
+from typing import Generic, Literal, TypeVar, Union, cast
 
 from ..canvas import CanvasContext, CanvasText, Stroke
 from ..drawables import Bounds
@@ -106,3 +107,40 @@ def _contribution(
 def _series_key(series: str, category: Hashable | None, grouped: bool) -> str:
     prefix = f"series:{series}"
     return f"{prefix}/group:{category!r}" if grouped else prefix
+
+
+@dataclass(frozen=True)
+class SeriesGroups(Generic[Datum]):
+    """Resolve a mark's own groups once, before applying visibility filters."""
+
+    domain: tuple[Hashable, ...]
+    categories: tuple[Hashable | None, ...]
+    groups: tuple[tuple[Hashable | None, tuple[Datum, ...]], ...]
+    grouped: bool
+
+    @classmethod
+    def resolve(
+        cls,
+        rows: tuple[Datum, ...],
+        channel: Value[Datum, Hashable] | None,
+        domain: Sequence[Hashable] | None,
+    ) -> SeriesGroups[Datum]:
+        if channel is None:
+            if domain is not None:
+                raise ValueError("A group domain requires a group or color channel")
+            return cls((), (None,) * len(rows), ((None, rows),) if rows else (), False)
+        if not isinstance(channel, Value):
+            raise TypeError("The group channel must be a Value")
+        categories = tuple(channel(row) for row in rows)
+        buckets: dict[Hashable, list[Datum]] = {}
+        for category, row in zip(categories, rows):
+            buckets.setdefault(category, []).append(row)
+        order = tuple(buckets) if domain is None else tuple(domain)
+        if len(set(order)) != len(order) or not set(buckets).issubset(order):
+            raise ValueError("Group domain must contain every group exactly once")
+        return cls(
+            order,
+            categories,
+            tuple((k, tuple(buckets[k])) for k in order if k in buckets),
+            True,
+        )

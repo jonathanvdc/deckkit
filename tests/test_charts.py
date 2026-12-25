@@ -34,6 +34,7 @@ from deckkit.drawables import (
 from deckkit.theme import (
     AccentColor,
     ChartDataLabelTextStyle,
+    ChartLegendTextStyle,
     ChartSecondaryColor,
     ChartTickTextStyle,
     Color,
@@ -575,6 +576,69 @@ def test_log_chart_rejects_a_zero_baseline_or_a_categorical_axis(compiler):
 
 
 @pytest.mark.parametrize("horizontal", [False, True])
+def test_grouped_bars_share_slots_across_categories_and_builds(compiler, horizontal):
+    rows = [("A", "new", 3), ("A", "old", 20), ("B", "new", 4)]
+    categories = value("Category", lambda r: r[0])
+    amounts = value("Amount", lambda r: r[2])
+    colors = OrdinalScaleSpec(
+        (Color("#aaaaaa"), Color("#aa0000")), domain=("old", "new")
+    )
+
+    def render(show_old):
+        mark = BarMark(
+            rows,
+            x=amounts if horizontal else categories,
+            y=categories if horizontal else amounts,
+            orientation="horizontal" if horizontal else "vertical",
+            color=value("Version", lambda r: r[1]),
+            position="grouped",
+            visible=lambda r: show_old or r[1] == "new",
+            label=lambda r: str(r[2]),
+            group_domain=("old", "new"),
+            key=lambda r: r[0],
+        )
+        bands = {"y_scale" if horizontal else "x_scale": BandScaleSpec()}
+        chart = Chart(
+            mark, x_axis=None, y_axis=None, legend=None, color_scale=colors, **bands
+        )
+        return list(
+            compiler.compile_view(
+                chart.frame(width=pt(424), height=pt(424))
+            ).drawable.walk()
+        )
+
+    first = render(False)
+    last = render(True)
+    assert {
+        n.identity: n.bounds
+        for n in first
+        if isinstance(n, (DrawableRectangle, DrawableText))
+    } == {
+        n.identity: n.bounds
+        for n in last
+        if isinstance(n, (DrawableRectangle, DrawableText)) and "old" not in n.identity
+    }
+    a_new, a_old, b_new = [n for n in last if isinstance(n, DrawableRectangle)]
+    assert [a_new.color, a_old.color, b_new.color] == ["#AA0000", "#AAAAAA", "#AA0000"]
+
+    def band(b):
+        return (b.y, b.height) if horizontal else (b.x, b.width)
+
+    start, width = band(a_new.bounds)
+    old_start, old_width = band(a_old.bounds)
+    other_start, other_width = band(b_new.bounds)
+    assert [old_width.points, other_width.points] == pytest.approx([width.points] * 2)
+    assert old_start + width < start
+    assert abs((start - other_start).points) == pytest.approx(200)
+    for bar, label in zip(
+        (a_new, a_old, b_new), [n for n in last if isinstance(n, DrawableText)]
+    ):
+        x, w = band(bar.bounds)
+        u, v = band(label.bounds)
+        assert (u + v / 2).points == pytest.approx((x + w / 2).points)
+
+
+@pytest.mark.parametrize("horizontal", [False, True])
 def test_rule_and_diverging_log_bars_share_a_baseline(compiler, horizontal):
     amount, category = value("Speedup", float), value("Kernel", str)
     mark = BarMark(
@@ -637,6 +701,15 @@ def test_rule_can_align_to_a_band_and_extend_a_numeric_domain(compiler):
     assert vertical.start.x == bar.x + bar.width / 2
     assert horizontal.start.y == pt(12)
     assert bar.height == pt(50)
+
+
+def test_rule_requires_one_position_and_grouped_bars_require_color():
+    with pytest.raises(ValueError, match="exactly one"):
+        RuleMark()
+    with pytest.raises(ValueError, match="exactly one"):
+        RuleMark(x=1, y=1)
+    with pytest.raises(ValueError, match="color"):
+        BarMark([1], x=value("X", str), y=value("Y", float), position="grouped")
 
 
 @pytest.mark.parametrize("values", [(1e308,), (1e-322,), (1.0, 1.0000000000002)])
@@ -737,6 +810,66 @@ def test_horizontal_legend_preserves_plot_width_and_clears_axes(compiler, positi
     else:
         assert labels["Duration"].y + labels["Duration"].height < title.y
         assert (title.y + title.height).points == pytest.approx(230 - 12)
+
+
+@pytest.mark.parametrize("position", ["top", "bottom"])
+def test_wrapped_legend_centers_each_row_and_stays_fixed_during_reveals(
+    compiler, position
+):
+    names = ("Alpha", "Bravo", "Delta", "Gamma", "Echo")
+    style = Typography(compiler.environment[ChartLegendTextStyle].font, pt(20))
+
+    def draw(count):
+        chart = Chart(
+            BarMark(
+                range(len(names)),
+                x=value("X", lambda i: "A"),
+                y=value("Y", lambda i: i + 1),
+                color=value("Series", lambda i: names[i]),
+                position="grouped",
+                visible=lambda i: i < count,
+                key=str,
+            ),
+            x_axis=None,
+            y_axis=None,
+            legend=Legend(position=position, title=""),
+        ).with_token(ChartLegendTextStyle, ChartLegendTextStyle.set(style))
+        return list(
+            compiler.compile_view(
+                chart.frame(width=pt(250), height=pt(330))
+            ).drawable.walk()
+        )
+
+    def legend(nodes):
+        return [(n.identity, n.bounds) for n in nodes if "key:legend:" in n.identity]
+
+    nodes = draw(len(names))
+    assert legend(nodes) == legend(draw(1))
+    labels = [n for n in nodes if isinstance(n, DrawableText)]
+    assert tuple(n.text for n in labels) == names
+    swatches = [
+        n
+        for n in nodes
+        if isinstance(n, DrawableRectangle) and "key:legend:" in n.identity
+    ]
+    bars = [n for n in nodes if isinstance(n, DrawableRectangle) and n not in swatches]
+    assert len(swatches) == len(bars) == len(names)
+    rows = {}
+    for swatch, label in zip(swatches, labels):
+        box = swatch.bounds
+        b = label.bounds
+        assert (box.y + box.height / 2).points == pytest.approx(
+            (b.y + b.height / 2).points
+        )
+        assert pt(12) <= box.x < b.x < b.x + b.width <= pt(238)
+        rows.setdefault(b.y, []).append((box.x, b.x + b.width))
+    assert len(rows) > 1
+    for row in rows.values():
+        assert ((row[0][0] + row[-1][1]) / 2).points == pytest.approx(125)
+    if position == "top":
+        assert max(rows) + labels[-1].bounds.height < min(n.bounds.y for n in bars)
+    else:
+        assert min(rows) > max(n.bounds.y + n.bounds.height for n in bars)
 
 
 def test_explicit_entries_supply_legend_without_a_color_channel(compiler):
