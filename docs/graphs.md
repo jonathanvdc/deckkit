@@ -78,6 +78,8 @@ DeckKit starts with declaration order and tries alternate orders from
 both directions. It keeps a change only when it reduces edge crossings.
 The search uses intermediate positions for edges that skip layers.
 It preserves paint order and may leave crossings in dense diagrams.
+The widest layer sets the overall span. Within that span, nodes move
+toward their neighbors while maintaining the requested spacing.
 
 Disconnected components, isolated nodes and parallel edges are allowed.
 Hidden nodes and edges still participate in placement. To draw a feedback

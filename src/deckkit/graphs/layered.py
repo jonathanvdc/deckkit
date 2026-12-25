@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from ..geometry import Bounds, Point
-from ..units import pt
+from ..units import Length, pt
 from ._layers import _Layers
 from ._ordering import LayerGraph, Vertex
 from .layout import GraphLayoutContext
@@ -35,6 +35,65 @@ def _ranks(context: GraphLayoutContext) -> dict[str, int]:
     return ranks
 
 
+def _fit_offsets(targets: list[float], room: float) -> list[float]:
+    """Fit nondecreasing offsets by pooling adjacent out-of-order blocks."""
+    blocks: list[tuple[float, int]] = []
+    for total in targets:
+        count = 1
+        while blocks and blocks[-1][0] / blocks[-1][1] > total / count:
+            previous, size = blocks.pop()
+            total += previous
+            count += size
+        blocks.append((total, count))
+    return [
+        max(0.0, min(room, total / count))
+        for total, count in blocks
+        for _ in range(count)
+    ]
+
+
+def _align(
+    graph: LayerGraph, breadth: Mapping[Vertex, Length], gap: Length
+) -> dict[Vertex, Length]:
+    """Move nodes toward their neighbors within the widest layer's span."""
+    base = {}
+    widths = []
+    for layer in graph.layers:
+        cursor = 0.0
+        for key in layer:
+            base[key] = cursor + breadth[key].points / 2
+            cursor += breadth[key].points + gap.points
+        widths.append(cursor - gap.points)
+    span = max(widths)
+    cross = {
+        k: base[k] + (span - width) / 2
+        for layer, width in zip(graph.layers, widths)
+        for k in layer
+    }
+    neighbors = {k: graph.incoming[k] + graph.outgoing[k] for k in cross}
+
+    # In a tightly packed layer, shifting a node right requires at least
+    # the same shift for every following node. Fit those shifts together.
+    rows = list(zip(graph.layers, widths))
+    for _ in range(4):
+        for layer, width in rows:
+            if width == span:
+                continue
+            targets = []
+            for key in layer:
+                adjacent = neighbors[key]
+                target = (
+                    sum(cross[n] for n in adjacent) / len(adjacent)
+                    if adjacent
+                    else cross[key]
+                )
+                targets.append(target - base[key])
+            for key, offset in zip(layer, _fit_offsets(targets, span - width)):
+                cross[key] = base[key] + offset
+        rows.reverse()
+    return {k: pt(x) for k, x in cross.items()}
+
+
 @dataclass(frozen=True)
 class LayeredLayout(_Layers):
     """Arrange directed edges in successive layers, allowing shared children."""
@@ -46,19 +105,7 @@ class LayeredLayout(_Layers):
         boxes: dict[Vertex, Bounds] = {
             k: context.nodes[k] if isinstance(k, str) else empty for k in graph.incoming
         }
-        layers = graph.layers
         breadth = {k: self._breadth(b) for k, b in boxes.items()}
-        widths = [
-            sum((breadth[k] for k in layer), pt(0))
-            + self.node_spacing * (len(layer) - 1)
-            for layer in layers
-        ]
-        span = max(widths)
-        cross = {}
-        for layer, width in zip(layers, widths):
-            cursor = (span - width) / 2
-            for key in layer:
-                cross[key] = cursor + breadth[key] / 2
-                cursor += breadth[key] + self.node_spacing
-        points = self._project(layers, boxes, cross)
+        cross = _align(graph, breadth, self.node_spacing)
+        points = self._project(graph.layers, boxes, cross)
         return {k: points[k] for k in context.nodes}

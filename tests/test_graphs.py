@@ -376,3 +376,29 @@ def test_layered_parallel_edges_and_hidden_nodes_do_not_reorder_diamond(compiler
     u, a, b, v = build(True)
     assert a.x < b.x
     assert build(False) == [u, a, v]
+
+
+def test_layered_aligns_independent_chains_with_unequal_widths(compiler):
+    graph = Graph(
+        {"a": box(120), "b": box(80), "x": box(30), "y": box(50)},
+        [Edge("a", "x"), Edge("b", "y")],
+        layout=LayeredLayout(),
+    )
+    a, b, x, y = [
+        n.bounds.center for n in nodes(compiler.compile_view(graph), DrawableRectangle)
+    ]
+    assert a.x == x.x and b.x == y.x
+
+
+def test_layered_constrained_alignment_preserves_sibling_spacing(compiler):
+    graph = Graph(
+        {0: box(200), 1: box(40), 2: box(90), 3: box(30)},
+        [Edge(0, 1), Edge(1, 2), Edge(1, 3)],
+        layout=LayeredLayout(node_spacing=pt(18)),
+    )
+    root, parent, a, b = [
+        n.bounds for n in nodes(compiler.compile_view(graph), DrawableRectangle)
+    ]
+    assert (b.x - a.x - a.width).points == pytest.approx(18)
+    assert root.x <= a.x < b.x <= root.x + root.width - b.width
+    assert a.center.x < parent.center.x < b.center.x
