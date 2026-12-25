@@ -435,3 +435,46 @@ def test_custom_route_reuses_attachment_and_gap(compiler):
         point(100, 30),
         point(100, 22),
     )
+
+
+def test_coincident_waypoints_do_not_cancel_automatic_attachment(compiler):
+    link = Connector(
+        "a", "b", route=Polyline(Anchor("a"), Anchor("a"), Anchor("b")), gap=pt(4)
+    )
+    assert connector(compiler.compile_view(Annotated(boxes(), link))).points == (
+        point(44, 10),
+        point(76, 10),
+    )
+
+
+def test_waypoints_depend_on_anchors_and_later_paths(compiler):
+    from deckkit.annotations import PathAnchor
+
+    def route(spacing):
+        diagram = Annotated(
+            boxes(spacing),
+            Connector(
+                Anchor("a"),
+                Anchor("b"),
+                route=Polyline(
+                    Anchor("a", RelativePoint.bottom, offset_y=pt(8)),
+                    PathAnchor("other"),
+                ),
+            ),
+            Connector("a", "b", key="other"),
+        )
+        scene = compiler.compile_view(diagram)
+        edge = next(
+            n for n in scene.drawable.walk() if isinstance(n, DrawableConnector)
+        )
+        return edge.points[1:-1]
+
+    assert route(40) == (point(20, 28), point(60, 10))
+    assert route(80) == (point(20, 28), point(80, 10))
+    with pytest.raises(ValueError, match="cycle"):
+        compiler.compile_view(
+            Annotated(
+                boxes(),
+                Connector("a", "b", key="edge", route=Polyline(PathAnchor("edge"))),
+            )
+        )

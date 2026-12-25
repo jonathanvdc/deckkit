@@ -19,6 +19,7 @@ class RoutingContext:
     end: Endpoint
     gap: Length
     container: Bounds
+    waypoints: tuple[Point, ...] = ()
 
     def via(self, *points: Point) -> PathGeometry:
         """Apply standard boundary attachment and gaps to a custom route."""
@@ -34,23 +35,6 @@ class ConnectorRoute(Protocol):
 class Straight:
     def route(self, context: RoutingContext) -> PathGeometry:
         return context.via()
-
-
-@dataclass(frozen=True, init=False)
-class Polyline:
-    """Travel through fixed waypoints measured from the content's top left."""
-
-    waypoints: tuple[Point, ...]
-
-    def __init__(self, *waypoints: Point) -> None:
-        if not waypoints:
-            raise ValueError("Polyline requires at least one waypoint")
-        if not all(isinstance(point, Point) for point in waypoints):
-            raise TypeError("Polyline waypoints must be Points")
-        object.__setattr__(self, "waypoints", waypoints)
-
-    def route(self, context: RoutingContext) -> PathGeometry:
-        return context.via(*self.waypoints)
 
 
 @dataclass(frozen=True)
@@ -115,6 +99,14 @@ def _attach(
     start: Endpoint, end: Endpoint, via: tuple[Point, ...], gap: Length
 ) -> PathGeometry:
     a, b = start.point, end.point
+    # A waypoint may coincide with its endpoint after layout. Use the
+    # first actual leg for attachment so a duplicate cannot cancel the gap.
+    lo, hi = 0, len(via)
+    while lo < hi and via[lo] == a:
+        lo += 1
+    while hi > lo and via[hi - 1] == b:
+        hi -= 1
+    via = via[lo:hi]
     first, last = (via[0], via[-1]) if via else (b, a)
     left = _inset(start, first, gap)
     right = _inset(end, last, gap)

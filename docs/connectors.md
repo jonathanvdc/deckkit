@@ -256,3 +256,9 @@ The context contains the measured `start` and `end` endpoints, `gap`, and
 attachment and gaps, or return your own complete route in content coordinates.
 `Straight()` and `Orthogonal()` also accept the shorthands `"straight"`
 and `"orthogonal"` on a connector.
+
+A `Polyline` can mix fixed points, `Anchor` and `PathAnchor` waypoints.
+For example, `Polyline(Anchor("test", RelativePoint.bottom, offset_y=pt(20)))`
+keeps the bend 20 points below Test when the layout changes. Custom routers
+can declare a `waypoints` tuple like `WaypointRoute`. DeckKit resolves its
+dependencies before calling the router with `context.waypoints` in order.

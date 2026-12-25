@@ -88,10 +88,15 @@ class ResolvedConnector(ResolvedAnnotation):
     end: ResolvedAnchor | ResolvedPathAnchor
     route: ConnectorRoute
     gap: Length
+    waypoints: tuple[Point | ResolvedAnchor | ResolvedPathAnchor, ...]
 
     @property
     def dependencies(self) -> tuple[AnchorTarget, ...]:
-        return self.start.target, self.end.target
+        return (
+            self.start.target,
+            self.end.target,
+            *(p.target for p in self.waypoints if not isinstance(p, Point)),
+        )
 
     def place(
         self,
@@ -104,6 +109,10 @@ class ResolvedConnector(ResolvedAnnotation):
             _endpoint(self.end, bounds),
             self.gap,
             container,
+            tuple(
+                p if isinstance(p, Point) else _endpoint(p, bounds).point
+                for p in self.waypoints
+            ),
         )
         path = self.route.route(context)
         if not isinstance(path, PathGeometry):

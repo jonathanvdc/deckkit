@@ -4,14 +4,13 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Callable, Literal
+from typing import Callable, Literal, Protocol, runtime_checkable
 
 from ._path_labels import AutoPathLabel, BesidePath, InlinePath, PathPlacement
 from ._routing import (
     ConnectorRoute,
     Endpoint,
     Orthogonal,
-    Polyline,
     Route,
     RoutingContext,
     Straight,
@@ -21,7 +20,13 @@ from .canvas import Stroke
 from .context import Context
 from .drawables.connector import DEFAULT_CONNECTOR_WIDTH
 from .expanded_views import ExpandedConnector, ExpandedMetadata
-from .geometry import RelativePoint, SegmentSelector, _validate_position
+from .geometry import (
+    PathGeometry,
+    Point,
+    RelativePoint,
+    SegmentSelector,
+    _validate_position,
+)
 from .identity import ViewIdentity
 from .layout import ExportedAnchor
 from .layouts import AnnotatedLayout, ConnectorLayout
@@ -55,6 +60,7 @@ __all__ = [
     "Polyline",
     "RoutingContext",
     "Straight",
+    "WaypointRoute",
 ]
 
 
@@ -136,6 +142,31 @@ class PathAnchor:
             self.at,
             self.segment,
         )
+
+
+@runtime_checkable
+class WaypointRoute(ConnectorRoute, Protocol):
+    """A router that declares additional dependencies for layout to resolve."""
+
+    @property
+    def waypoints(self) -> tuple[Point | Anchor | PathAnchor, ...]: ...
+
+
+@dataclass(frozen=True, init=False)
+class Polyline:
+    """Travel via content-relative points or measured anchors in order."""
+
+    waypoints: tuple[Point | Anchor | PathAnchor, ...]
+
+    def __init__(self, *waypoints: Point | Anchor | PathAnchor) -> None:
+        if not waypoints:
+            raise ValueError("Polyline requires at least one waypoint")
+        if not all(isinstance(p, (Point, Anchor, PathAnchor)) for p in waypoints):
+            raise TypeError("Polyline waypoints must be Points, Anchors or PathAnchors")
+        object.__setattr__(self, "waypoints", waypoints)
+
+    def route(self, context: RoutingContext) -> PathGeometry:
+        return context.via(*context.waypoints)
 
 
 AnnotationLayer = Literal["background", "foreground"]
@@ -236,11 +267,14 @@ class Connector(Annotation):
                 return ResolvedAnchor(lookup(endpoint), None, pt(0), pt(0))
             return endpoint.resolve(lookup)
 
+        strategy = router(self.route)
+        waypoints = strategy.waypoints if isinstance(strategy, WaypointRoute) else ()
         return ResolvedConnector(
             resolve_endpoint(self.start),
             resolve_endpoint(self.end),
-            router(self.route),
+            strategy,
             self.gap,
+            tuple(p if isinstance(p, Point) else p.resolve(lookup) for p in waypoints),
         )
 
 
