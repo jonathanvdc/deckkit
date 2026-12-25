@@ -36,6 +36,7 @@ class _Layers:
         layers: Sequence[Sequence[_Key]],
         boxes: Mapping[_Key, Bounds],
         cross: Mapping[_Key, Length],
+        ranks: Sequence[int] | None = None,
     ) -> dict[_Key, Point]:
         """Place the measured layers along the main axis, preserving sibling order."""
         vertical = self.direction in ("up", "down")
@@ -43,16 +44,18 @@ class _Layers:
             max(boxes[k].height if vertical else boxes[k].width for k in row)
             for row in layers
         ]
-        total = sum(depths, pt(0)) + self.layer_spacing * (len(layers) - 1)
+        if ranks is None:
+            ranks = range(len(layers))
+        total = sum(depths, pt(0)) + self.layer_spacing * ranks[-1]
         cursor = pt(0)
         result = {}
-        for layer, depth in zip(layers, depths):
-            along = cursor + depth / 2
+        for layer, depth, rank in zip(layers, depths, ranks):
+            along = cursor + self.layer_spacing * rank + depth / 2
             if self.direction in ("up", "left"):
                 along = total - along
             for key in layer:
                 result[key] = (
                     Point(cross[key], along) if vertical else Point(along, cross[key])
                 )
-            cursor += depth + self.layer_spacing
+            cursor += depth
         return result

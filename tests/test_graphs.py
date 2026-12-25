@@ -8,7 +8,15 @@ from deckkit.annotations import Anchor, BesidePath, Label, PathAnchor
 from deckkit.backends import pptx, svg
 from deckkit.drawables import DrawableConnector, DrawableRectangle, DrawableText
 from deckkit.geometry import Point, RelativePoint
-from deckkit.graphs import Edge, ExplicitLayout, Graph, LayeredLayout, TreeLayout
+from deckkit.graphs import (
+    Edge,
+    ExplicitLayout,
+    Graph,
+    LayeredLayout,
+    LayerGap,
+    SameLayer,
+    TreeLayout,
+)
 from deckkit.units import pt
 from deckkit.views import HStack, Rectangle
 
@@ -467,3 +475,63 @@ def test_staggered_gaps_retain_separate_bends(compiler):
     for a, b in zip(skip.points, skip.points[1:]):
         for node in boxes[3:5]:
             assert node.bounds.clip_interval(a, b) is None
+
+
+def test_layer_constraints_combine_transitively_without_drawing_edges(compiler):
+    rules = [SameLayer(1, 2), SameLayer("2", 3), LayerGap(0, 3, minimum=3)]
+    layout = LayeredLayout(constraints=rules)
+    rules.clear()
+    graph = Graph({i: box() for i in range(5)}, [Edge(0, 1), Edge(2, 4)], layout=layout)
+    scene = compiler.compile_view(graph)
+    assert len(nodes(scene, DrawableConnector)) == 2
+    assert [n.bounds.y for n in nodes(scene, DrawableRectangle)] == [
+        pt(i) for i in [0, 128, 128, 128, 184]
+    ]
+
+
+def test_layer_gap_counts_steps_even_in_reverse_and_across_empty_layers(compiler):
+    graph = Graph(
+        {i: box() for i in range(3)},
+        [Edge(0, 2)],
+        layout=LayeredLayout(
+            direction="left",
+            layer_spacing=pt(10),
+            constraints=[LayerGap(0, 1, 2), LayerGap(1, 2, 3)],
+        ),
+    )
+    scene = compiler.compile_view(graph)
+    assert [n.bounds.x for n in nodes(scene, DrawableRectangle)] == [
+        pt(130),
+        pt(70),
+        pt(0),
+    ]
+    (edge,) = nodes(scene, DrawableConnector)
+    assert len(edge.points) == 4
+
+
+@pytest.mark.parametrize(
+    "rule,message",
+    [
+        (SameLayer(0, 2), "cycle"),
+        (LayerGap(1, 0), "cycle"),
+        (SameLayer(1, "x"), "unknown node 'x'"),
+    ],
+)
+def test_impossible_layer_constraints(compiler, rule, message):
+    graph = Graph(
+        {i: box() for i in range(3)},
+        [Edge(0, 1), Edge(1, 2)],
+        layout=LayeredLayout(constraints=[rule]),
+    )
+    with pytest.raises(ValueError, match=message):
+        compiler.compile_view(graph)
+
+
+def test_layer_constraint_validation():
+    with pytest.raises(ValueError, match="distinct"):
+        SameLayer(0, "0")
+    for invalid in (0, -1, 1.5, True):
+        with pytest.raises(ValueError, match="positive integer"):
+            LayerGap("a", "b", invalid)
+    with pytest.raises(TypeError, match="constraint"):
+        LayeredLayout(constraints=["b"])

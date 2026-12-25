@@ -2,38 +2,61 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from itertools import groupby
+from typing import Union
 
 from ..geometry import Bounds, Point
 from ..units import Length, pt
 from ._layers import _Layers
 from ._ordering import LayerGraph, Vertex
+from .constraints import LayerGap, SameLayer, _groups
 from .layout import GraphLayoutContext, _RoutedPositions
 
+_Constraint = Union[SameLayer, LayerGap]
 
-def _ranks(context: GraphLayoutContext) -> dict[str, int]:
-    """Longest path from any source, in topological order."""
-    children: dict[str, list[str]] = {key: [] for key in context.nodes}
-    incoming = dict.fromkeys(context.nodes, 0)
-    for parent, child in context.edges:
-        children[parent].append(child)
+
+def _ranks(
+    context: GraphLayoutContext, constraints: Sequence[_Constraint] = ()
+) -> dict[str, int]:
+    """Longest paths after contracting nodes that must share a layer."""
+    for rule in constraints:
+        rule._check(context.nodes)
+    groups = _groups(
+        context.nodes, (r for r in constraints if isinstance(r, SameLayer))
+    )
+    children: dict[str, list[tuple[str, int]]] = {
+        group: [] for group in groups.values()
+    }
+    incoming = dict.fromkeys(children, 0)
+
+    def link(source: str, target: str, minimum: int) -> None:
+        parent, child = groups[source], groups[target]
+        children[parent].append((child, minimum))
         incoming[child] += 1
 
-    ready = [key for key in context.nodes if not incoming[key]]
-    ranks = dict.fromkeys(context.nodes, 0)
+    for source, target in context.edges:
+        link(source, target, 1)
+    for rule in constraints:
+        if isinstance(rule, LayerGap):
+            link(rule.keys[0], rule.keys[1], rule.minimum)
+
+    ready = [key for key in children if not incoming[key]]
+    ranks = dict.fromkeys(children, 0)
     for parent in ready:
-        for child in children[parent]:
-            ranks[child] = max(ranks[child], ranks[parent] + 1)
+        for child, minimum in children[parent]:
+            ranks[child] = max(ranks[child], ranks[parent] + minimum)
             incoming[child] -= 1
             if incoming[child] == 0:
                 ready.append(child)
-    if len(ready) != len(context.nodes):
+    if len(ready) != len(children):
+        blocked = [k for k, group in groups.items() if incoming[group]]
         raise ValueError(
-            "LayeredLayout found a cycle. Move feedback edges to Graph annotations"
+            f"LayeredLayout found a cycle blocking {blocked}. Check layer constraints "
+            "or move feedback edges to Graph annotations"
         )
-    return ranks
+    return {key: ranks[group] for key, group in groups.items()}
 
 
 def _fit_offsets(targets: list[float], room: float) -> list[float]:
@@ -131,8 +154,24 @@ def _straighten(
 class LayeredLayout(_Layers):
     """Arrange directed edges in successive layers, allowing shared children."""
 
+    constraints: Sequence[_Constraint] = ()
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        rules = tuple(self.constraints)
+        for rule in rules:
+            if not isinstance(rule, (SameLayer, LayerGap)):
+                raise TypeError(f"Unsupported LayeredLayout constraint {rule!r}")
+        object.__setattr__(self, "constraints", rules)
+
     def positions(self, context: GraphLayoutContext) -> Mapping[str, Point]:
-        graph = LayerGraph.build(_ranks(context), context.edges)
+        ranks = _ranks(context, self.constraints)
+        # Empty layers add spacing but need neither rows nor routing guides.
+        occupied = sorted(set(ranks.values()))
+        indices = {rank: i for i, rank in enumerate(occupied)}
+        graph = LayerGraph.build(
+            {k: indices[v] for k, v in ranks.items()}, context.edges
+        )
         graph.reduce_crossings()
         empty = Bounds(pt(0), pt(0), pt(0), pt(0))
         boxes: dict[Vertex, Bounds] = {
@@ -142,7 +181,7 @@ class LayeredLayout(_Layers):
         cross = _align(graph, breadth, self.node_spacing)
         if graph.guides:
             _straighten(graph, cross, breadth, self.node_spacing)
-        points = self._project(graph.layers, boxes, cross)
+        points = self._project(graph.layers, boxes, cross, occupied)
         centers = {k: points[k] for k in context.nodes}
         if not graph.guides:
             return centers

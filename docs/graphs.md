@@ -53,7 +53,7 @@ be acyclic with at most one incoming edge per node. Use an additional
 
 ## Arrange a directed acyclic graph
 
-Use `LayeredLayout` when a node has several parents. Every source starts
+Use `LayeredLayout` when a node has several parents. By default, every source starts
 in the first layer. Each subsequent node goes one layer beyond its deepest
 parent, even when its other parents are several layers away.
 
@@ -92,6 +92,31 @@ space for labels or guarantee that every edge is free of intersections.
 Disconnected components, isolated nodes and parallel edges are allowed.
 Hidden nodes and edges still participate in placement. To draw a feedback
 arrow without introducing a cycle, pass a `Connector` in `annotations`.
+
+## Constrain the layers
+
+Supply constraints by node key. DeckKit assigns each group the earliest
+layer that satisfies all edges and constraints. Overlapping `SameLayer`
+groups combine. Here the cache appears beside the index, with an extra step
+before the result.
+
+```python
+from deckkit.graphs import Edge, Graph, LayeredLayout, LayerGap, SameLayer
+
+diagram = Graph(
+    {"src": "Source", "index": "Index", "cache": "Cache", "out": "Result"},
+    [Edge("src", "index"), Edge("index", "out"), Edge("cache", "out")],
+    layout=LayeredLayout(
+        constraints=[SameLayer("index", "cache"), LayerGap("src", "out", minimum=3)]
+    ),
+)
+```
+
+`LayerGap(a, b)` places `b` at least one layer after `a`, even without
+an edge. The minimum counts steps in the layout direction. An empty layer
+adds one `layer_spacing` without a node or connector. Constraints never
+draw edges. Unknown keys and impossible constraints such as grouping a
+node with its ancestor raise `ValueError` during layout.
 
 ## Place nodes explicitly
 

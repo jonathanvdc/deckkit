@@ -1,5 +1,6 @@
 """Graphs of measured DeckKit views joined by directed connectors."""
 
+from .constraints import LayerGap, SameLayer
 from .explicit import ExplicitLayout
 from .graph import Edge, Graph
 from .layered import LayeredLayout
@@ -12,6 +13,8 @@ __all__ = [
     "Graph",
     "GraphLayout",
     "GraphLayoutContext",
+    "LayerGap",
     "LayeredLayout",
+    "SameLayer",
     "TreeLayout",
 ]
