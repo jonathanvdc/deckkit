@@ -51,3 +51,34 @@ the line starts at the center of Build. An explicit position or offset
 also fixes the attachment point. A nonnegative `gap` shortens the line
 along the end segments after attachment. If no space remains between the
 endpoints, the straight line collapses to a point.
+
+## Route at right angles
+
+With `route="orthogonal"`, keyed endpoints attach to facing side midpoints
+on the axis with more room between the boxes. Aligned endpoints connect
+directly. Otherwise the route turns halfway across the gap.
+
+Explicit anchors let you choose the sides. For example, a feedback arrow
+between two bottom edges follows the boxes as they move or change size.
+
+```python
+from deckkit.annotations import Anchor, Annotated, Connector, Orthogonal
+from deckkit.geometry import RelativePoint
+from deckkit.units import pt
+from deckkit.views import HStack, Text
+
+steps = HStack(Text("Build").key("build"), Text("Test").key("test"), spacing=pt(40))
+diagram = Annotated(
+    steps,
+    Connector("build", "test", route="orthogonal", gap=pt(3)),
+    Connector(
+        Anchor("test", RelativePoint.bottom),
+        Anchor("build", RelativePoint.bottom),
+        route=Orthogonal(clearance=pt(24)),
+    ),
+)
+```
+
+The default clearance for outside turns is 12 points. The return path
+above extends 24 points below the lower endpoint. The router considers
+only the two endpoints. Use a `Polyline` to steer around other views.

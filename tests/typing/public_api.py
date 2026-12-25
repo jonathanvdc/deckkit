@@ -10,7 +10,7 @@ from typing_extensions import assert_type
 
 from deckkit import CompiledDeck, CompiledSlide, CompiledView, Compiler, Deck
 from deckkit.animation import Animation, SlideTimeline
-from deckkit.annotations import Anchor, Annotated, Connector
+from deckkit.annotations import Anchor, Annotated, Connector, Orthogonal, Polyline
 from deckkit.canvas import Stroke
 from deckkit.charts import (
     BarMark,
@@ -28,7 +28,7 @@ from deckkit.charts import (
 )
 from deckkit.drawables import Drawable
 from deckkit.fonts import Font
-from deckkit.geometry import RelativePoint
+from deckkit.geometry import Point, RelativePoint
 from deckkit.identity import ViewIdentity
 from deckkit.layout import (
     Layout,
@@ -405,6 +405,10 @@ def check_api(compiler: Compiler) -> None:
             Connector(
                 Anchor("box", RelativePoint.left),
                 Anchor("box", RelativePoint.right),
+                route=Orthogonal(clearance=pt(8)),
+            ),
+            Connector(
+                "box", Anchor("box"), route=Polyline(Point(pt(8), pt(20))), gap=pt(1)
             ),
         ),
         Annotated,

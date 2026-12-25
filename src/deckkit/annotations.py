@@ -6,7 +6,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Callable, Literal
 
-from ._routing import Polyline, Route
+from ._routing import Orthogonal, Polyline, Route
 from .canvas import Stroke
 from .context import Context
 from .drawables.connector import DEFAULT_CONNECTOR_WIDTH
@@ -27,7 +27,15 @@ from .views.layout_view import LayoutView
 from .views.primitive_view import PrimitiveView
 from .views.view import View, _as_view
 
-__all__ = ["Anchor", "Annotated", "Annotation", "Connector", "Label", "Polyline"]
+__all__ = [
+    "Anchor",
+    "Annotated",
+    "Annotation",
+    "Connector",
+    "Label",
+    "Orthogonal",
+    "Polyline",
+]
 
 
 @dataclass(frozen=True)
@@ -127,8 +135,12 @@ class Connector(Annotation):
         require_length(self.gap)
         if self.gap < pt(0):
             raise ValueError("Connector gap must be nonnegative")
-        if self.route != "straight" and not isinstance(self.route, Polyline):
-            raise ValueError("Connector route must be 'straight' or a Polyline")
+        if self.route not in ("straight", "orthogonal") and not isinstance(
+            self.route, (Polyline, Orthogonal)
+        ):
+            raise ValueError(
+                "Expected 'straight', 'orthogonal', Polyline or Orthogonal as connector route"
+            )
 
     @property
     def view(self) -> View:

@@ -3,13 +3,13 @@ from xml.etree import ElementTree as ET
 import pytest
 
 from deckkit import CompiledDeck
-from deckkit.annotations import Anchor, Annotated, Connector, Polyline
+from deckkit.annotations import Anchor, Annotated, Connector, Orthogonal, Polyline
 from deckkit.backends import pptx, svg
 from deckkit.canvas import Stroke
 from deckkit.drawables import DrawableConnector
 from deckkit.geometry import Point, RelativePoint
 from deckkit.units import pt
-from deckkit.views import HStack, Rectangle
+from deckkit.views import HStack, Rectangle, VStack
 
 
 def point(x, y):
@@ -125,3 +125,85 @@ def test_invalid_gap():
         Connector("a", "b", gap=pt(-1))
     with pytest.raises(TypeError, match="Length"):
         Connector("a", "b", gap=1)
+
+
+def test_automatic_orthogonal_route_reacts_to_box_sizes_and_direction(compiler):
+    link = Connector("b", "a", route="orthogonal", gap=pt(2))
+    assert connector(compiler.compile_view(Annotated(boxes(), link))).points == (
+        point(78, 10),
+        point(42, 10),
+    )
+    content = VStack(
+        Rectangle().frame(width=pt(40), height=pt(20)).key("a"),
+        Rectangle().frame(width=pt(80), height=pt(20)).key("b"),
+        spacing=pt(60),
+    )
+    assert connector(compiler.compile_view(Annotated(content, link))).points == (
+        point(40, 78),
+        point(40, 50),
+        point(20, 50),
+        point(20, 22),
+    )
+
+
+def test_orthogonal_route_below_the_content(compiler):
+    link = Connector(
+        Anchor("b", RelativePoint.bottom),
+        Anchor("a", RelativePoint.bottom),
+        route=Orthogonal(clearance=pt(30)),
+        gap=pt(3),
+    )
+    compiled = compiler.compile_view(Annotated(boxes(), link))
+    assert connector(compiled).points == (
+        point(100, 23),
+        point(100, 53),
+        point(20, 53),
+        point(20, 23),
+    )
+    assert compiled.drawable.children[0].bounds.height == pt(53)
+
+
+def test_orthogonal_perpendicular_ports(compiler):
+    end = Anchor("b", RelativePoint.top)
+    # The end is above the departure point. Turn in the gap between boxes.
+    link = Connector(Anchor("a", RelativePoint.right), end, route="orthogonal")
+    assert connector(compiler.compile_view(Annotated(boxes(), link))).points == (
+        point(40, 22),
+        point(52, 22),
+        point(52, 0),
+        point(100, 0),
+        point(100, 12),
+    )
+    # The same pair with an offset can share one elbow.
+    start = Anchor("a", RelativePoint.right, offset_y=pt(-30))
+    link = Connector(end, start, route="orthogonal")
+    assert connector(compiler.compile_view(Annotated(boxes(), link))).points == (
+        point(100, 20),
+        point(100, 0),
+        point(40, 0),
+    )
+
+
+def test_outward_ports_route_around_both_boxes(compiler):
+    link = Connector(
+        Anchor("a", RelativePoint.left),
+        Anchor("b", RelativePoint.right),
+        route=Orthogonal(clearance=pt(10)),
+    )
+    compiled = compiler.compile_view(Annotated(boxes(), link))
+    assert connector(compiled).points == (
+        point(10, 20),
+        point(0, 20),
+        point(0, 0),
+        point(140, 0),
+        point(140, 20),
+        point(130, 20),
+    )
+    assert compiled.drawable.children[0].bounds.width == pt(140)
+
+
+def test_invalid_clearance():
+    with pytest.raises(ValueError, match="clearance"):
+        Orthogonal(clearance=pt(0))
+    with pytest.raises(TypeError, match="Length"):
+        Orthogonal(clearance=10)
