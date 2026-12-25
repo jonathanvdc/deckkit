@@ -556,16 +556,18 @@ class ExpandedConnector(ExpandedPrimitive):
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        start = plan.properties.get("start")
-        end = plan.properties.get("end")
-        if not isinstance(start, Point) or not isinstance(end, Point):
+        points = plan.properties.get("points")
+        if (
+            not isinstance(points, tuple)
+            or len(points) < 2
+            or not all(isinstance(p, Point) for p in points)
+        ):
             raise TypeError("Connector must be placed by an Annotated layout")
         return DrawableConnector(
             self.identity,
             bounds,
             metadata,
-            Point(bounds.x + start.x, bounds.y + start.y),
-            Point(bounds.x + end.x, bounds.y + end.y),
+            tuple(Point(bounds.x + p.x, bounds.y + p.y) for p in points),
             self.color,
             self.start_cap,
             self.end_cap,

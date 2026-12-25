@@ -1,0 +1,38 @@
+# Connect views
+
+Give each view a key and place the connectors in an `Annotated` wrapper.
+DeckKit resolves their endpoints after measuring the content. By default
+a connector is straight and has an arrow at the end.
+
+## Specify bends
+
+Use `Polyline` to specify intermediate points in order, measured from the
+top left of the content. Here the return path travels below both boxes.
+The wrapper grows to include any bends outside the content.
+
+```python
+from deckkit.annotations import Anchor, Annotated, Connector, Polyline
+from deckkit.geometry import Point, RelativePoint
+from deckkit.units import pt
+from deckkit.views import HStack, Text
+
+steps = HStack(
+    Text("Build").frame(width=pt(80), height=pt(40)).key("build"),
+    Text("Test").frame(width=pt(80), height=pt(40)).key("test"),
+    spacing=pt(40),
+)
+diagram = Annotated(
+    steps,
+    Connector(Anchor("build", RelativePoint.right), Anchor("test", RelativePoint.left)),
+    Connector(
+        Anchor("test", RelativePoint.bottom),
+        Anchor("build", RelativePoint.bottom),
+        route=Polyline(Point(pt(160), pt(60)), Point(pt(40), pt(60))),
+    ),
+)
+```
+
+Use `stroke` to style the whole path. Set either `start_cap` or `end_cap`
+to `"arrow"` or `"none"`. SVG uses one polyline for a bent connector and
+PowerPoint uses one editable open freeform. Regenerate the deck to update
+attachments after moving a node.

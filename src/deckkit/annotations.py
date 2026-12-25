@@ -6,6 +6,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Callable, Literal
 
+from ._routing import Polyline, Route
 from .canvas import Stroke
 from .context import Context
 from .drawables.connector import DEFAULT_CONNECTOR_WIDTH
@@ -25,6 +26,8 @@ from .units import Length, pt, require_length
 from .views.layout_view import LayoutView
 from .views.primitive_view import PrimitiveView
 from .views.view import View, _as_view
+
+__all__ = ["Anchor", "Annotated", "Annotation", "Connector", "Label", "Polyline"]
 
 
 @dataclass(frozen=True)
@@ -112,6 +115,11 @@ class Connector(Annotation):
     end_cap: Literal["none", "arrow"] = "arrow"
     style: ColorStyle = PrimaryColor
     stroke: Stroke | None = None
+    route: Route = "straight"
+
+    def __post_init__(self) -> None:
+        if self.route != "straight" and not isinstance(self.route, Polyline):
+            raise ValueError("Connector route must be 'straight' or a Polyline")
 
     @property
     def view(self) -> View:
@@ -121,7 +129,9 @@ class Connector(Annotation):
         return _Connector(self.start_cap, self.end_cap, stroke)
 
     def resolve(self, lookup: Callable[[str], ViewIdentity]) -> ResolvedConnector:
-        return ResolvedConnector(self.start.resolve(lookup), self.end.resolve(lookup))
+        return ResolvedConnector(
+            self.start.resolve(lookup), self.end.resolve(lookup), self.route
+        )
 
 
 @dataclass(frozen=True, init=False)

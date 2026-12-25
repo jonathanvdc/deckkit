@@ -472,10 +472,6 @@ def _render(
             )
         elif isinstance(node, DrawableConnector):
             attributes = {
-                "x1": str(node.start.x.points),
-                "y1": str(node.start.y.points),
-                "x2": str(node.end.x.points),
-                "y2": str(node.end.y.points),
                 "stroke-opacity": str(
                     node.opacity if opacity == 1 else node.opacity * opacity
                 ),
@@ -515,7 +511,19 @@ def _render(
                         },
                     )
                     attributes[attribute] = f"url(#{marker_id})"
-            SubElement(group, "line", attributes)
+            if len(node.points) == 2:
+                SubElement(
+                    group,
+                    "line",
+                    attributes,
+                    x1=str(node.start.x.points),
+                    y1=str(node.start.y.points),
+                    x2=str(node.end.x.points),
+                    y2=str(node.end.y.points),
+                )
+            else:
+                points = " ".join(f"{p.x.points},{p.y.points}" for p in node.points)
+                SubElement(group, "polyline", attributes, points=points, fill="none")
         elif isinstance(node, DrawableRichText):
             if node.rotation:
                 bounds = node.content_bounds

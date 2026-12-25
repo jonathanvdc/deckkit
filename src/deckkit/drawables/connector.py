@@ -10,8 +10,7 @@ DEFAULT_CONNECTOR_WIDTH = pt(2)
 
 @dataclass(frozen=True)
 class DrawableConnector(Drawable):
-    start: Point
-    end: Point
+    points: tuple[Point, ...]
     color: str
     start_cap: Literal["none", "arrow"]
     end_cap: Literal["none", "arrow"]
@@ -20,3 +19,11 @@ class DrawableConnector(Drawable):
     opacity: float = 1.0
     line_cap: Literal["butt", "round", "square"] = "butt"
     line_join: Literal["miter", "round", "bevel"] = "miter"
+
+    @property
+    def start(self) -> Point:
+        return self.points[0]
+
+    @property
+    def end(self) -> Point:
+        return self.points[-1]

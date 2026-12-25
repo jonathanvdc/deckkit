@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import replace
 from io import BytesIO
 from math import cos, radians, sin
@@ -238,6 +238,14 @@ def _add_picture(shapes: Any, node: DrawableImage) -> Any:
     return shape
 
 
+def _freeform(shapes: Any, points: Sequence[Point], *, close: bool) -> Any:
+    builder = shapes.build_freeform(emu(points[0].x), emu(points[0].y), scale=1)
+    builder.add_line_segments(
+        [(emu(point.x), emu(point.y)) for point in points[1:]], close=close
+    )
+    return builder.convert_to_shape()
+
+
 def _add_line(shapes: Any, node: DrawableLine | DrawableConnector) -> Any:
     from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
     from pptx.util import Pt
@@ -257,13 +265,17 @@ def _add_line(shapes: Any, node: DrawableLine | DrawableConnector) -> Any:
         apply_fill(shape.fill, node.color, node.opacity * opacity)
         shape.line.fill.background()
     else:
-        shape = shapes.add_connector(
-            MSO_CONNECTOR.STRAIGHT,
-            Pt(node.start.x.points),
-            Pt(node.start.y.points),
-            Pt(node.end.x.points),
-            Pt(node.end.y.points),
-        )
+        if isinstance(node, DrawableConnector) and len(node.points) > 2:
+            shape = _freeform(shapes, node.points, close=False)
+            shape.fill.background()
+        else:
+            shape = shapes.add_connector(
+                MSO_CONNECTOR.STRAIGHT,
+                Pt(node.start.x.points),
+                Pt(node.start.y.points),
+                Pt(node.end.x.points),
+                Pt(node.end.y.points),
+            )
         apply_stroke(
             shape.line,
             node.color,
@@ -293,16 +305,11 @@ def _add_geometry(
         points = _path_points(node)
         if not points:
             return None
-        builder = shapes.build_freeform(
-            emu(points[0].x),
-            emu(points[0].y),
-            scale=1,
-        )
-        builder.add_line_segments(
-            [(emu(point.x), emu(point.y)) for point in points[1:]],
+        shape = _freeform(
+            shapes,
+            points,
             close=any(isinstance(command, PathClose) for command in node.commands),
         )
-        shape = builder.convert_to_shape()
         _replace_freeform_path(shape, node)
     else:
         b = node.content_bounds

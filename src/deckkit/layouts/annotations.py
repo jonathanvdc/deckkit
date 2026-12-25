@@ -5,6 +5,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Union
 
+from .._routing import Polyline, Route
 from ..drawables import Bounds
 from ..geometry import Point, RelativePoint
 from ..identity import ViewIdentity
@@ -50,6 +51,7 @@ class ResolvedAnnotation(ABC):
 class ResolvedConnector(ResolvedAnnotation):
     start: ResolvedAnchor
     end: ResolvedAnchor
+    route: Route
 
     @property
     def dependencies(self) -> tuple[AnchorTarget, ...]:
@@ -63,18 +65,15 @@ class ResolvedConnector(ResolvedAnnotation):
     ) -> Placement:
         start = _point(self.start, bounds)
         end = _point(self.end, bounds)
-        x, y = min(start.x, end.x), min(start.y, end.y)
-        width = max(start.x, end.x) - x
-        height = max(start.y, end.y) - y
+        via = self.route.waypoints if isinstance(self.route, Polyline) else ()
+        points = (start, *via, end)
+        x = min(p.x for p in points)
+        y = min(p.y for p in points)
+        width = max(p.x for p in points) - x
+        height = max(p.y for p in points) - y
         plan = child.measure(ProposedSize(width, height))
-        plan = replace(
-            plan,
-            properties=dict(
-                plan.properties,
-                start=Point(start.x - x, start.y - y),
-                end=Point(end.x - x, end.y - y),
-            ),
-        )
+        local = tuple(Point(p.x - x, p.y - y) for p in points)
+        plan = replace(plan, properties=dict(plan.properties, points=local))
         return Placement(child, plan, x, y)
 
 

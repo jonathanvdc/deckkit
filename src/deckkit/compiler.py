@@ -32,6 +32,7 @@ from .deck import Deck
 from .drawables import (
     Bounds,
     Drawable,
+    DrawableConnector,
     DrawableGroup,
     DrawableLine,
     DrawablePath,
@@ -220,6 +221,8 @@ def _visual_properties(drawable: Drawable) -> tuple[tuple[str, Any], ...]:
     if isinstance(drawable, DrawableLine):
         properties["start"] = local(drawable.start)
         properties["end"] = local(drawable.end)
+    elif isinstance(drawable, DrawableConnector):
+        properties["points"] = tuple(local(point) for point in drawable.points)
     elif isinstance(drawable, DrawablePath):
         properties["commands"] = tuple(
             (type(command), tuple(local(point) for point in command.points))
