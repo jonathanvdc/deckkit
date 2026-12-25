@@ -143,6 +143,35 @@ crossing. To preserve node declaration order in every layer, pass
 `ordering="declared"`. Routing guides can still move. Contradictory
 orderings raise `ValueError`. Neither option changes paint order.
 
+### Align centers across layers
+
+Use `AlignCenters` to keep a path straight or line up corresponding nodes.
+In a vertical graph the centers share an x coordinate. In a horizontal
+graph they share a y coordinate. This example keeps the parser on the
+main path, with its diagnostics to one side.
+
+```python
+from deckkit.graphs import AlignCenters, Edge, Graph, LayeredLayout, LayerOrder
+
+diagram = Graph(
+    {"src": "Source", "parse": "Parse", "log": "Diagnostics", "out": "Result"},
+    [Edge("src", "parse"), Edge("src", "log"), Edge("parse", "out")],
+    layout=LayeredLayout(
+        constraints=[
+            LayerOrder("parse", "log"),
+            AlignCenters("src", "parse", "out"),
+        ]
+    ),
+)
+```
+
+Each alignment group can contain only one node per layer. Overlapping
+groups combine. Groups follow a consistent order across layers, using
+declaration order to break ties. Conflicting orders raise `ValueError`.
+The layout may grow beyond the widest layer to preserve node spacing
+and routing channels. Alignment controls centers only. An edge that
+skips a layer can still bend around intervening nodes.
+
 ## Place nodes explicitly
 
 `ExplicitLayout` accepts one point per node. Coordinates start at the

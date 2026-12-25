@@ -9,12 +9,13 @@ from typing import Literal, Union
 
 from ..geometry import Bounds, Point
 from ..units import Length, pt
+from ._alignment import align_centers, align_orders
 from ._layers import _Layers
 from ._ordering import LayerGraph, Vertex
-from .constraints import LayerGap, LayerOrder, SameLayer, _groups
+from .constraints import AlignCenters, LayerGap, LayerOrder, SameLayer, _groups
 from .layout import GraphLayoutContext, _RoutedPositions
 
-_Constraint = Union[SameLayer, LayerGap, LayerOrder]
+_Constraint = Union[SameLayer, LayerGap, LayerOrder, AlignCenters]
 
 
 def _ranks(
@@ -163,7 +164,7 @@ class LayeredLayout(_Layers):
             raise ValueError("LayeredLayout ordering must be automatic or declared")
         rules = tuple(self.constraints)
         for rule in rules:
-            if not isinstance(rule, (SameLayer, LayerGap, LayerOrder)):
+            if not isinstance(rule, (SameLayer, LayerGap, LayerOrder, AlignCenters)):
                 raise TypeError(f"Unsupported LayeredLayout constraint {rule!r}")
         object.__setattr__(self, "constraints", rules)
 
@@ -192,13 +193,20 @@ class LayeredLayout(_Layers):
         indices = {rank: i for i, rank in enumerate(occupied)}
         rows = {k: indices[v] for k, v in ranks.items()}
         graph = LayerGraph.build(rows, context.edges)
-        graph.reduce_crossings(self._orders(rows))
+        orders = self._orders(rows)
+        alignments = [
+            rule for rule in self.constraints if isinstance(rule, AlignCenters)
+        ]
+        columns = align_orders(alignments, rows, orders) if alignments else {}
+        graph.reduce_crossings(orders)
         empty = Bounds(pt(0), pt(0), pt(0), pt(0))
         boxes: dict[Vertex, Bounds] = {
             k: context.nodes[k] if isinstance(k, str) else empty for k in graph.incoming
         }
         breadth = {k: self._breadth(b) for k, b in boxes.items()}
         cross = _align(graph, breadth, self.node_spacing)
+        if columns:
+            align_centers(graph.layers, columns, cross, breadth, self.node_spacing)
         if graph.guides:
             _straighten(graph, cross, breadth, self.node_spacing)
         points = self._project(graph.layers, boxes, cross, occupied)

@@ -40,6 +40,7 @@ from deckkit.drawables import Drawable
 from deckkit.fonts import Font
 from deckkit.geometry import Point, RelativePoint
 from deckkit.graphs import (
+    AlignCenters,
     Edge,
     ExplicitLayout,
     Graph,
@@ -506,7 +507,12 @@ def check_lengths() -> None:
 def check_graph(layout: GraphLayout) -> None:
     assert_type(
         LayeredLayout(
-            constraints=[SameLayer("a", 0), LayerGap(0, "b", 2), LayerOrder(0, "a")]
+            constraints=[
+                SameLayer("a", 0),
+                LayerGap(0, "b", 2),
+                LayerOrder(0, "a"),
+                AlignCenters(0, "b"),
+            ]
         ),
         LayeredLayout,
     )

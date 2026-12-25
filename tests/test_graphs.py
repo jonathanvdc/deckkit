@@ -9,6 +9,7 @@ from deckkit.backends import pptx, svg
 from deckkit.drawables import DrawableConnector, DrawableRectangle, DrawableText
 from deckkit.geometry import Point, RelativePoint
 from deckkit.graphs import (
+    AlignCenters,
     Edge,
     ExplicitLayout,
     Graph,
@@ -632,3 +633,95 @@ def test_tree_order_validation(compiler, rules, message):
 def test_tree_rejects_rank_constraints():
     with pytest.raises(TypeError, match="LayerOrder"):
         TreeLayout(constraints=[SameLayer("a", "b")])
+
+
+@pytest.mark.parametrize("direction", ["down", "up", "left", "right"])
+def test_align_centers_expands_span_to_respect_measured_neighbors(compiler, direction):
+    graph = Graph(
+        {0: box(120, 80), 1: box(30, 20), 2: box(50, 45), 3: box(70, 100), 4: box()},
+        [Edge(0, 2), Edge(1, 3), Edge(3, 4)],
+        layout=LayeredLayout(
+            direction=direction,
+            node_spacing=pt(17),
+            constraints=[
+                AlignCenters(1, 2),
+                AlignCenters("2", 4),
+                LayerOrder(0, 1),
+                LayerOrder(2, 3),
+            ],
+        ),
+    )
+    boxes = nodes(compiler.compile_view(graph), DrawableRectangle)
+    vertical = direction in ("down", "up")
+    axis = "x" if vertical else "y"
+    size = "width" if vertical else "height"
+    a, b, c, d, e = [getattr(n.bounds.center, axis) for n in boxes]
+    assert b == c == e
+    for i, j, distance in [(0, 1, b - a), (2, 3, d - c)]:
+        assert (
+            distance
+            == pt(17)
+            + (getattr(boxes[i].bounds, size) + getattr(boxes[j].bounds, size)) / 2
+        )
+
+
+def test_alignment_orders_follow_transitive_constraints(compiler):
+    graph = Graph(
+        {k: box() for k in "abcyx"},
+        [Edge("a", "y"), Edge("c", "x")],
+        layout=LayeredLayout(
+            constraints=[
+                AlignCenters("a", "x"),
+                AlignCenters("c", "y"),
+                LayerOrder("c", "b", "a"),
+            ]
+        ),
+    )
+    a, b, c, y, x = [
+        n.bounds.center.x
+        for n in nodes(compiler.compile_view(graph), DrawableRectangle)
+    ]
+    assert y == c < b < a == x
+
+
+def test_alignment_reserves_guides_for_long_edges(compiler):
+    graph = Graph(
+        {k: box() for k in "abc"},
+        [Edge("a", "b"), Edge("b", "c"), Edge("a", "c")],
+        layout=LayeredLayout(constraints=[AlignCenters("a", "b", "c")]),
+    )
+    scene = compiler.compile_view(graph)
+    a, b, c = [n.bounds for n in nodes(scene, DrawableRectangle)]
+    assert a.center.x == b.center.x == c.center.x
+    edge = nodes(scene, DrawableConnector)[-1]
+    assert len(edge.points) == 4
+    assert all(
+        b.clip_interval(u, v) is None for u, v in zip(edge.points, edge.points[1:])
+    )
+
+
+@pytest.mark.parametrize(
+    "rules,message",
+    [
+        ([AlignCenters(0, 1)], "different layers"),
+        ([AlignCenters(0, 2), AlignCenters(2, 1)], "different layers"),
+        ([AlignCenters(0, 9)], "unknown node"),
+        (
+            [
+                AlignCenters(0, 3),
+                AlignCenters(1, 2),
+                LayerOrder(0, 1),
+                LayerOrder(2, 3),
+            ],
+            "Conflicting order",
+        ),
+    ],
+)
+def test_impossible_alignments(compiler, rules, message):
+    graph = Graph(
+        {i: box() for i in range(4)},
+        [Edge(0, 2), Edge(1, 3)],
+        layout=LayeredLayout(constraints=rules),
+    )
+    with pytest.raises(ValueError, match=message):
+        compiler.compile_view(graph)
