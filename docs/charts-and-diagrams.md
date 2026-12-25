@@ -192,6 +192,21 @@ can mark the center of a year band. Rules contribute to inferred domains
 by default. Use `include_in_domain=False` to draw a reference only when
 it falls within the existing domain. Marks draw in argument order.
 
+## Extend chart layout
+
+A custom `ChartContent` supplies `domain_contributions()` and
+`layout(context)`. Optionally implement `measure(context)` to return a
+`MarkMeasurement` with separate `ChartOverflow` values for required
+`geometry` and optional `labels`. The chart resolves domains before
+measurement. It drops optional margins when they would reverse a scale.
+
+In `layout`, use `context.contains("x", x)` to check a coordinate.
+`context.data_bounds` spans the final scale ranges. The surrounding
+`context.plot_bounds` includes the margins for labels and marker radii.
+Lines and paths are clipped to the data bounds. Use `MarkLayout` to return
+Canvas elements and `LabelRequest(text, mark)` values, where `text` is a
+`CanvasText` at the preferred anchor and `mark` is the symbol’s bounds.
+
 ## Label selected points
 
 Use `PointMark` for a scatter chart. Map its `color` channel to a category

@@ -3,10 +3,10 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from ..canvas import CanvasElement, Line, Stroke
+from ..canvas import Line, Stroke
 from ..geometry import Point
 from ._marks import _DEFAULT_LINE_STROKE, PositionValue
-from .content import ChartContent, DomainContribution
+from .content import ChartContent, DomainContribution, MarkLayout
 from .context import ChartContext
 
 
@@ -33,17 +33,17 @@ class RuleMark(ChartContent):
             elif self.y is not None:
                 yield DomainContribution("y", None, (self.y,))
 
-    def lower(self, context: ChartContext) -> Iterable[CanvasElement]:
+    def layout(self, context: ChartContext) -> MarkLayout:
         plot = context.data_bounds
         if self.x is not None:
             if not context.contains("x", self.x):
-                return
+                return MarkLayout()
             x = context.center("x", self.x)
             start, end = Point(x, plot.y), Point(x, plot.y + plot.height)
         else:
             assert self.y is not None
             if not context.contains("y", self.y):
-                return
+                return MarkLayout()
             y = context.center("y", self.y)
             start, end = Point(plot.x, y), Point(plot.x + plot.width, y)
-        yield Line(start, end, self.stroke, key=self.key)
+        return MarkLayout([Line(start, end, self.stroke, key=self.key)])

@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from typing import Generic
 
 from ..canvas import (
-    CanvasContext,
     CanvasElement,
     CanvasText,
     Ellipse,
@@ -24,8 +23,17 @@ from ._marks import (
     _datum_key,
     _label_bounds,
 )
-from .content import ChartContent, ChartOverflow, DomainContribution, DomainKind, Value
+from .content import (
+    ChartContent,
+    ChartOverflow,
+    DomainContribution,
+    DomainKind,
+    MarkLayout,
+    MarkMeasurement,
+    Value,
+)
 from .context import ChartContext
+from .labels import LabelRequest
 
 
 @dataclass(frozen=True)
@@ -110,13 +118,12 @@ class PointMark(ChartContent, Generic[Datum]):
             raise ValueError("PointMark radius must be positive")
         return radius
 
-    def overflow(self) -> ChartOverflow:
+    def measure(self, context: ChartContext) -> MarkMeasurement:
         radius = max(map(self._radius, self.data), default=pt(0))
-        return ChartOverflow(radius, radius, radius, radius)
-
-    def measured_overflow(self, canvas: CanvasContext) -> ChartOverflow:
+        geometry = ChartOverflow(radius, radius, radius, radius)
         if self.label is None:
-            return self.overflow()
+            return MarkMeasurement(geometry)
+        canvas = context.canvas
         left = right = vertical = pt(0)
         for datum in self.data:
             radius = self._radius(datum)
@@ -128,12 +135,16 @@ class PointMark(ChartContent, Generic[Datum]):
                 bounds = _label_bounds(canvas, label)
                 right = max(right, radius + _POINT_LABEL_GAP + bounds.width)
                 vertical = max(vertical, bounds.height / 2)
-        return ChartOverflow(vertical, right, vertical, left)
+        return MarkMeasurement(geometry, ChartOverflow(vertical, right, vertical, left))
 
-    def lower(self, context: ChartContext) -> Iterable[CanvasElement]:
+    def layout(self, context: ChartContext) -> MarkLayout:
         result: list[CanvasElement] = []
-        labels: list[CanvasText] = []
+        labels: list[LabelRequest] = []
         for datum in self.data:
+            if not context.contains("x", self.x(datum)) or not context.contains(
+                "y", self.y(datum)
+            ):
+                continue
             radius = self._radius(datum)
             fill = (
                 context.color(self.color(datum))
@@ -149,28 +160,23 @@ class PointMark(ChartContent, Generic[Datum]):
                 if self.key
                 else None
             )
-            result.append(
-                Ellipse(
-                    Bounds(
-                        center_x - radius,
-                        center_y - radius,
-                        radius * 2,
-                        radius * 2,
-                    ),
-                    fill=fill,
-                    key=key,
-                )
+            bounds = Bounds(
+                center_x - radius, center_y - radius, radius * 2, radius * 2
             )
+            result.append(Ellipse(bounds, fill=fill, key=key))
             label = self.label(datum) if self.label is not None else None
             if label is not None:
                 labels.append(
-                    CanvasText(
-                        label,
-                        Point(center_x + radius + _POINT_LABEL_GAP, center_y),
-                        typography=ChartDataLabelTextStyle,
-                        color=fill,
-                        vertical_alignment="center",
-                        key=f"label:{key}" if key else None,
+                    LabelRequest(
+                        CanvasText(
+                            label,
+                            Point(center_x + radius + _POINT_LABEL_GAP, center_y),
+                            typography=ChartDataLabelTextStyle,
+                            color=fill,
+                            vertical_alignment="center",
+                            key=f"label:{key}" if key else None,
+                        ),
+                        bounds,
                     )
                 )
-        return (*result, *labels)
+        return MarkLayout(result, labels)

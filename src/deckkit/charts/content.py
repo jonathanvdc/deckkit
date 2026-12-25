@@ -2,12 +2,14 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Hashable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Generic, Literal, TypeVar
 
-from ..canvas import CanvasContext, CanvasElement
+from ..canvas import CanvasElement
+from ..drawables import Bounds
 from ..units import Length, pt, require_length
 from .context import ChartContext
+from .labels import LabelRequest
 
 Datum = TypeVar("Datum")
 ValueType_co = TypeVar("ValueType_co", covariant=True)
@@ -94,22 +96,58 @@ class ChartOverflow:
         )
 
 
+@dataclass(frozen=True)
+class MarkMeasurement:
+    """Required geometry and preferred label insets, both relative to the scales."""
+
+    geometry: ChartOverflow = ChartOverflow()
+    labels: ChartOverflow = ChartOverflow()
+
+    def fit(self, plot: Bounds) -> ChartOverflow:
+        # Drop optional insets one dimension at a time. If even the symbols
+        # cannot fit, clip them at the frame instead of reversing a scale.
+        def fit_axis(
+            size: Length, a: Length, b: Length, x: Length, y: Length
+        ) -> tuple[Length, Length]:
+            if max(a, x) + max(b, y) < size:
+                return max(a, x), max(b, y)
+            if a + b < size:
+                return a, b
+            return pt(0), pt(0)
+
+        g, labels = self.geometry, self.labels
+        left, right = fit_axis(plot.width, g.left, g.right, labels.left, labels.right)
+        top, bottom = fit_axis(plot.height, g.top, g.bottom, labels.top, labels.bottom)
+        return ChartOverflow(top, right, bottom, left)
+
+
+@dataclass
+class MarkLayout:
+    """One layout pass. Hidden symbols can reserve space without being drawn."""
+
+    elements: list[CanvasElement] = field(default_factory=list)
+    labels: list[LabelRequest] = field(default_factory=list)
+    obstacles: list[Bounds | CanvasElement] = field(default_factory=list)
+
+    def add(self, element: CanvasElement, *, visible: bool = True) -> None:
+        if visible:
+            self.elements.append(element)
+        else:
+            self.obstacles.append(element)
+
+
 class ChartContent(ABC):
-    """Declarative chart content that contributes domains and lowers to Canvas."""
+    """Contribute domains, measure with resolved domains, then lay out marks."""
 
     @abstractmethod
     def domain_contributions(self) -> Iterable[DomainContribution]:
         raise NotImplementedError
 
-    def overflow(self) -> ChartOverflow:
-        return ChartOverflow()
-
-    def measured_overflow(self, canvas: CanvasContext) -> ChartOverflow:
-        """Reserve space around the scales, accounting for themed text if needed."""
-        return self.overflow()
+    def measure(self, context: ChartContext) -> MarkMeasurement:
+        return MarkMeasurement()
 
     @abstractmethod
-    def lower(self, context: ChartContext) -> Iterable[CanvasElement]:
+    def layout(self, context: ChartContext) -> MarkLayout:
         raise NotImplementedError
 
 
@@ -129,16 +167,21 @@ class CompositeChartContent(ChartContent):
             for contribution in child.domain_contributions()
         )
 
-    def lower(self, context: ChartContext) -> Iterable[CanvasElement]:
-        return (element for child in self.children for element in child.lower(context))
-
-    def overflow(self) -> ChartOverflow:
-        return ChartOverflow.maximum(child.overflow() for child in self.children)
-
-    def measured_overflow(self, canvas: CanvasContext) -> ChartOverflow:
-        return ChartOverflow.maximum(
-            child.measured_overflow(canvas) for child in self.children
+    def measure(self, context: ChartContext) -> MarkMeasurement:
+        measurements = [child.measure(context) for child in self.children]
+        return MarkMeasurement(
+            ChartOverflow.maximum(m.geometry for m in measurements),
+            ChartOverflow.maximum(m.labels for m in measurements),
         )
+
+    def layout(self, context: ChartContext) -> MarkLayout:
+        result = MarkLayout()
+        for child in self.children:
+            layout = child.layout(context)
+            result.elements.extend(layout.elements)
+            result.labels.extend(layout.labels)
+            result.obstacles.extend(layout.obstacles)
+        return result
 
 
 def chart_content(children: Sequence[ChartContent]) -> ChartContent:

@@ -8,12 +8,15 @@ from .content import (
     ChartOverflow,
     CompositeChartContent,
     DomainContribution,
+    MarkLayout,
+    MarkMeasurement,
     Value,
     chart_content,
     value,
 )
 from .context import ChartContext, ResolvedPositionScale
 from .interval import IntervalMark
+from .labels import LabelRequest
 from .legends import Legend, LegendEntry
 from .line import LineMark
 from .point import PointMark
@@ -46,6 +49,7 @@ __all__ = [
     "CompositeChartContent",
     "DomainContribution",
     "IntervalMark",
+    "LabelRequest",
     "Legend",
     "LegendEntry",
     "LineMark",
@@ -53,6 +57,8 @@ __all__ = [
     "LinearScaleSpec",
     "LogScale",
     "LogScaleSpec",
+    "MarkLayout",
+    "MarkMeasurement",
     "OrdinalScale",
     "OrdinalScaleSpec",
     "PointMark",

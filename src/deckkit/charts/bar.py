@@ -5,8 +5,6 @@ from dataclasses import dataclass
 from typing import Generic, Literal, cast
 
 from ..canvas import (
-    CanvasContext,
-    CanvasElement,
     CanvasText,
     Rect,
 )
@@ -23,8 +21,16 @@ from ._marks import (
     _datum_key,
     _label_bounds,
 )
-from .content import ChartContent, ChartOverflow, DomainContribution, Value
+from .content import (
+    ChartContent,
+    ChartOverflow,
+    DomainContribution,
+    MarkLayout,
+    MarkMeasurement,
+    Value,
+)
 from .context import ChartContext
+from .labels import LabelRequest
 
 
 @dataclass(frozen=True)
@@ -99,8 +105,8 @@ class BarMark(ChartContent, Generic[Datum]):
             ),
         )
 
-    def lower(self, context: ChartContext) -> Iterable[CanvasElement]:
-        result: list[CanvasElement] = []
+    def layout(self, context: ChartContext) -> MarkLayout:
+        result = MarkLayout()
         for datum in self.data:
             fill = (
                 context.color(self.color(datum))
@@ -125,7 +131,7 @@ class BarMark(ChartContent, Generic[Datum]):
                 bounds = Bounds(
                     min(value, baseline), y, _distance(value, baseline), height
                 )
-            result.append(
+            result.add(
                 Rect(
                     bounds,
                     fill=fill,
@@ -145,38 +151,33 @@ class BarMark(ChartContent, Generic[Datum]):
                     )
                     horizontal_alignment = "left"
                     vertical_alignment = "center"
-                result.append(
-                    CanvasText(
-                        self.label(datum),
-                        position,
-                        typography=ChartDataLabelTextStyle,
-                        color=PrimaryColor,
-                        horizontal_alignment=horizontal_alignment,
-                        vertical_alignment=vertical_alignment,
+                result.labels.append(
+                    LabelRequest(
+                        CanvasText(
+                            self.label(datum),
+                            position,
+                            typography=ChartDataLabelTextStyle,
+                            color=PrimaryColor,
+                            horizontal_alignment=horizontal_alignment,
+                            vertical_alignment=vertical_alignment,
+                        ),
+                        bounds,
+                        "outside",
                     )
                 )
-        return tuple(result)
+        return result
 
-    def overflow(self) -> ChartOverflow:
+    def measure(self, context: ChartContext) -> MarkMeasurement:
         if self.label is None:
-            return ChartOverflow()
-        return (
-            ChartOverflow(top=pt(18))
-            if self.orientation == "vertical"
-            else ChartOverflow(right=pt(48))
+            return MarkMeasurement()
+        sizes = (
+            _label_bounds(context.canvas, self.label(datum)) for datum in self.data
         )
-
-    def measured_overflow(self, canvas: CanvasContext) -> ChartOverflow:
-        minimum = self.overflow()
-        if self.label is None:
-            return minimum
-        labels = (self.label(datum) for datum in self.data)
-        sizes = (_label_bounds(canvas, label) for label in labels)
         if self.orientation == "vertical":
             height = max((b.height for b in sizes), default=pt(0))
-            return ChartOverflow(top=max(minimum.top, height + _BAR_LABEL_GAP))
+            return MarkMeasurement(labels=ChartOverflow(top=height + _BAR_LABEL_GAP))
         width = max((b.width for b in sizes), default=pt(0))
-        return ChartOverflow(right=max(minimum.right, width + _BAR_LABEL_GAP))
+        return MarkMeasurement(labels=ChartOverflow(right=width + _BAR_LABEL_GAP))
 
 
 def _quantitative_with_baseline(

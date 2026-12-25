@@ -22,7 +22,15 @@ from ._marks import (
     PositionValue,
     _contribution,
 )
-from .content import ChartContent, ChartOverflow, DomainContribution, DomainKind, Value
+from .content import (
+    ChartContent,
+    ChartOverflow,
+    DomainContribution,
+    DomainKind,
+    MarkLayout,
+    MarkMeasurement,
+    Value,
+)
 from .context import ChartContext
 
 
@@ -85,15 +93,14 @@ class LineMark(ChartContent, Generic[Datum]):
             ),
         )
 
-    def overflow(self) -> ChartOverflow:
+    def measure(self, context: ChartContext) -> MarkMeasurement:
         inset = max(self.stroke.width / 2, self.point_radius)
-        return ChartOverflow(inset, inset, inset, inset)
+        return MarkMeasurement(ChartOverflow(inset, inset, inset, inset))
 
-    def lower(self, context: ChartContext) -> Iterable[CanvasElement]:
-        inset = self.overflow().left
-        plot = context.plot_bounds
-        if min(plot.width, plot.height) <= inset * 2:
-            return
+    def layout(self, context: ChartContext) -> MarkLayout:
+        return MarkLayout(list(self._elements(context)))
+
+    def _elements(self, context: ChartContext) -> Iterable[CanvasElement]:
         observations = ((i, datum, self.y(datum)) for i, datum in enumerate(self.data))
         for present, group in groupby(observations, lambda item: item[2] is not None):
             if not present:
@@ -118,6 +125,10 @@ class LineMark(ChartContent, Generic[Datum]):
                     key=cluster_key,
                 )
             elif self.point_radius > pt(0):
+                if not context.contains(
+                    "x", self.x(first_datum)
+                ) or not context.contains("y", self.y(first_datum)):
+                    continue
                 point = points[0]
                 radius = self.point_radius
                 yield Ellipse(

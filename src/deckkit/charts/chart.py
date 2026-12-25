@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from collections.abc import Hashable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Union, cast
 
-from ..canvas import CanvasContext, CanvasElement, CanvasScene, CanvasSize
+from ..canvas import CanvasContext, CanvasElement, CanvasScene, CanvasSize, Line, Path
 from ..canvas._geometry import translate_bounds
 from ..canvas.clipping import clip_drawable
 from ..context import Context
@@ -16,7 +16,7 @@ from ..views.canvas import Canvas
 from ..views.composite_view import CompositeView
 from ..views.view import View
 from .axes import DEFAULT_AXIS, Axis, lower_axes, required_axis_space
-from .content import ChartContent, ChartOverflow, DomainContribution, chart_content
+from .content import ChartContent, DomainContribution, chart_content
 from .context import ChartContext, ResolvedPositionScale
 from .legends import DEFAULT_LEGEND, Legend, layout_legend
 from .scales import (
@@ -87,7 +87,6 @@ class Chart(CompositeView):
 
     def _render(self, canvas: CanvasContext, size: CanvasSize) -> CanvasScene:
         contributions = tuple(self.content.domain_contributions())
-        overflow = self.content.measured_overflow(canvas)
         resolved_color = _resolve_color_scale(contributions, self.color_scale)
         provisional_plot, legend_elements = layout_legend(
             canvas,
@@ -97,10 +96,10 @@ class Chart(CompositeView):
             contributions,
         )
         provisional_x = _resolve_scale(
-            "x", contributions, self.x_scale, provisional_plot, overflow
+            "x", contributions, self.x_scale, provisional_plot
         )
         provisional_y = _resolve_scale(
-            "y", contributions, self.y_scale, provisional_plot, overflow
+            "y", contributions, self.y_scale, provisional_plot
         )
         bottom, left = required_axis_space(
             canvas, provisional_x, provisional_y, self.x_axis, self.y_axis
@@ -113,19 +112,44 @@ class Chart(CompositeView):
         )
         if min(plot_bounds.width, plot_bounds.height) <= pt(0):
             return CanvasScene(*legend_elements)
-        chart_context = ChartContext(
+        provisional = ChartContext(
             canvas,
             plot_bounds,
-            _resolve_scale("x", contributions, self.x_scale, plot_bounds, overflow),
-            _resolve_scale("y", contributions, self.y_scale, plot_bounds, overflow),
+            replace(
+                provisional_x, output=(plot_bounds.x, plot_bounds.x + plot_bounds.width)
+            ),
+            replace(
+                provisional_y,
+                output=(plot_bounds.y + plot_bounds.height, plot_bounds.y),
+            ),
             resolved_color,
         )
-        elements = tuple(self.content.lower(chart_context))
-        if not all(isinstance(element, CanvasElement) for element in elements):
-            raise TypeError("Chart content must lower to CanvasElement values")
-        clipped = tuple(
-            _ClippedChartElement(element, plot_bounds) for element in elements
+        inset = self.content.measure(provisional).fit(plot_bounds)
+        x_range = (
+            plot_bounds.x + inset.left,
+            plot_bounds.x + plot_bounds.width - inset.right,
         )
+        y_range = (
+            plot_bounds.y + plot_bounds.height - inset.bottom,
+            plot_bounds.y + inset.top,
+        )
+        chart_context = replace(
+            provisional,
+            x_scale=replace(provisional_x, output=x_range),
+            y_scale=replace(provisional_y, output=y_range),
+        )
+        layout = self.content.layout(chart_context)
+        # Clip paths at domain boundaries. Symbols centered on a boundary
+        # may extend into the space specifically reserved for their radii.
+        data = chart_context.data_bounds
+        marks = tuple(
+            _ClippedChartElement(
+                e, data if isinstance(e, (Line, Path)) else plot_bounds
+            )
+            for e in layout.elements
+        )
+        labels = (r.text for r in layout.labels if r.visible)
+        clipped = (*marks, *(_ClippedChartElement(e, plot_bounds) for e in labels))
         axes = lower_axes(
             canvas,
             plot_bounds,
@@ -175,7 +199,6 @@ def _resolve_scale(
     contributions: tuple[DomainContribution, ...],
     specification: PositionScaleSpec | None,
     plot: Bounds,
-    overflow: ChartOverflow,
 ) -> ResolvedPositionScale:
     selected = tuple(item for item in contributions if item.channel == channel)
     kinds = {item.kind for item in selected if item.kind is not None}
@@ -206,15 +229,10 @@ def _resolve_scale(
         scale_spec = LinearScaleSpec(
             include_zero=any(item.include_zero for item in selected)
         )
-    start = (
-        plot.x + overflow.left
+    start, end = (
+        (plot.x, plot.x + plot.width)
         if channel == "x"
-        else plot.y + plot.height - overflow.bottom
-    )
-    end = (
-        plot.x + plot.width - overflow.right
-        if channel == "x"
-        else plot.y + overflow.top
+        else (plot.y + plot.height, plot.y)
     )
     if isinstance(scale_spec, (LinearScaleSpec, LogScaleSpec)):
         if any(not isinstance(v, (int, float)) for v in values):

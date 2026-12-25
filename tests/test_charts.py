@@ -16,6 +16,7 @@ from deckkit.charts import (
     LinearScaleSpec,
     LineMark,
     LogScaleSpec,
+    MarkLayout,
     OrdinalScaleSpec,
     PointMark,
     RuleMark,
@@ -47,8 +48,8 @@ class SampleContent(ChartContent):
     def domain_contributions(self):
         return (DomainContribution.quantitative("x", (1, 2)),)
 
-    def lower(self, context):
-        return (Rect(Bounds(pt(0), pt(0), pt(1), pt(1)), key=self.key),)
+    def layout(self, context):
+        return MarkLayout([Rect(Bounds(pt(0), pt(0), pt(1), pt(1)), key=self.key)])
 
 
 def test_linear_scale_infers_expands_and_reverses_domains():
@@ -121,9 +122,9 @@ def test_chart_resolves_scales_in_final_frame_and_clips_content(compiler):
                 DomainContribution.quantitative("y", (10, 20)),
             )
 
-        def lower(self, context):
+        def layout(self, context):
             observed.append(context)
-            return (Rect(context.plot_bounds, key="plot"),)
+            return MarkLayout([Rect(context.plot_bounds, key="plot")])
 
     compiled = compiler.compile_view(
         Chart(RecordingContent(), x_axis=None, y_axis=None).frame(
@@ -146,8 +147,8 @@ def test_chart_rejects_mixed_domain_kinds(compiler):
                 DomainContribution.quantitative("x", (1,)),
             )
 
-        def lower(self, context):
-            return ()
+        def layout(self, context):
+            return MarkLayout()
 
     with pytest.raises(ValueError, match="mixes"):
         compiler.compile_view(
@@ -165,9 +166,9 @@ def test_chart_axes_measure_labels_and_lower_outside_plot_clip(compiler):
                 DomainContribution.quantitative("y", (0, 100)),
             )
 
-        def lower(self, context):
+        def layout(self, context):
             observed.append(context)
-            return ()
+            return MarkLayout()
 
     compiled = compiler.compile_view(
         Chart(AxisContent(), x_axis=Axis(title="Category"), y_axis=Axis()).frame(
@@ -246,9 +247,9 @@ def test_point_mark_insets_scale_range_for_rendered_radius(compiler):
     observed = []
 
     class ObservedPointMark(PointMark):
-        def lower(self, context):
+        def layout(self, context):
             observed.append(context)
-            return super().lower(context)
+            return super().layout(context)
 
     mark = ObservedPointMark(
         ({"x": 0, "y": 0}, {"x": 10, "y": 10}),

@@ -2,21 +2,29 @@
 
 import pytest
 
+from deckkit.canvas import CanvasText
 from deckkit.charts import (
     BandScaleSpec,
     BarMark,
     Chart,
+    ChartContent,
+    ChartOverflow,
+    LabelRequest,
     Legend,
     LegendEntry,
+    MarkLayout,
+    MarkMeasurement,
     OrdinalScaleSpec,
     RuleMark,
     value,
 )
 from deckkit.drawables import (
+    Bounds,
     DrawableLine,
     DrawableRectangle,
     DrawableText,
 )
+from deckkit.geometry import Point
 from deckkit.themes import Color
 from deckkit.units import pt
 
@@ -57,6 +65,25 @@ def test_annotation_can_opt_out_of_expanding_domain(compiler):
     nodes = draw(compiler, bars, RuleMark(y=5, include_in_domain=False))
     assert not of_type(nodes, DrawableLine)
     assert of_type(nodes, DrawableRectangle)[0].bounds.height == pt(196)
+
+
+def test_custom_content_can_measure_and_request_labels(compiler):
+    class Custom(ChartContent):
+        def domain_contributions(self):
+            return ()
+
+        def measure(self, context):
+            return MarkMeasurement(labels=ChartOverflow(right=pt(100)))
+
+        def layout(self, context):
+            data = context.data_bounds
+            assert data.width == context.plot_bounds.width - pt(100)
+            box = Bounds(data.x + data.width, pt(70), pt(0), pt(0))
+            text = CanvasText("Test", Point(box.x + pt(6), box.y))
+            return MarkLayout(labels=[LabelRequest(text, box)])
+
+    (label,) = of_type(draw(compiler, Custom()), DrawableText)
+    assert label.text == "Test"
 
 
 def test_explicit_palette_alone_creates_no_legend(compiler):
