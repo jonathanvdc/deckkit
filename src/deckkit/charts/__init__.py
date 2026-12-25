@@ -1,6 +1,7 @@
 """Declarative chart content and layout-independent chart specifications."""
 
 from .axes import Axis
+from .bar import BarMark
 from .chart import Chart, ChartInsets, ColorScaleSpec, PositionScaleSpec
 from .content import (
     ChartContent,
@@ -14,7 +15,8 @@ from .content import (
 from .context import ChartContext, ResolvedPositionScale
 from .interval import IntervalMark
 from .legends import Legend
-from .marks import BarMark, LineMark, PointMark
+from .line import LineMark
+from .point import PointMark
 from .scales import (
     BandScale,
     BandScaleSpec,

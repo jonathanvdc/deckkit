@@ -13,7 +13,7 @@ from ...canvas import CanvasElement, Line, Stroke
 from ...charts.chart import Chart, ChartInsets
 from ...charts.content import ChartContent, DomainContribution, value
 from ...charts.context import ChartContext
-from ...charts.marks import LineMark
+from ...charts.line import LineMark
 from ...charts.scales import LinearScale, LinearScaleSpec
 from ...context import Context
 from ...geometry import Point
