@@ -39,6 +39,7 @@ from deckkit.charts import (
 from deckkit.drawables import Drawable
 from deckkit.fonts import Font
 from deckkit.geometry import Point, RelativePoint
+from deckkit.graphs import Edge, Graph, GraphLayout
 from deckkit.identity import ViewIdentity
 from deckkit.layout import (
     Layout,
@@ -490,3 +491,11 @@ def check_lengths() -> None:
     pt(12) + 3  # type: ignore[operator]
     pt(12) * pt(2)  # type: ignore[operator]
     Text("No fractional frames").frame(width=fr(1))  # type: ignore[arg-type]
+
+
+def check_graph(layout: GraphLayout) -> None:
+    nodes = {"a": Text("a"), "b": Text("b")}
+    assert_type(Graph(nodes, [Edge("a", Anchor("b"), gap=pt(2))], layout=layout), Graph)
+    assert_type(
+        Graph({0: "a", 1: "b"}, [Edge(0, 1, key="arrow")], layout=layout), Graph
+    )

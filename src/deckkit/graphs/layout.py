@@ -1,0 +1,90 @@
+"""The boundary between graph placement algorithms and DeckKit layout."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from types import MappingProxyType
+from typing import Protocol, TypeVar, Union
+
+from ..geometry import Bounds, Point
+from ..layout import LayoutChild, LayoutContext, LayoutPlan, Placement, ProposedSize
+from ..units import pt
+
+_Key = TypeVar("_Key", bound=Union[str, int])
+_T = TypeVar("_T")
+
+
+def _keyed(values: Mapping[_Key, _T]) -> dict[str, _T]:
+    """Match View.key's string namespace, including integer zero."""
+    result: dict[str, _T] = {}
+    for key, value in values.items():
+        if not isinstance(key, (str, int)):
+            raise TypeError("Graph keys must be strings or integers")
+        if key == "":
+            raise ValueError("Graph keys must not be empty")
+        if str(key) in result:
+            raise ValueError(f"Duplicate graph key {str(key)!r}")
+        result[str(key)] = value
+    return result
+
+
+@dataclass(frozen=True)
+class GraphLayoutContext:
+    """Intrinsic node bounds and directed pairs in declaration order."""
+
+    nodes: Mapping[str, Bounds]
+    edges: tuple[tuple[str, str], ...]
+    proposal: ProposedSize
+
+
+class GraphLayout(Protocol):
+    """Return one center per key in graph-local coordinates."""
+
+    def positions(self, context: GraphLayoutContext) -> Mapping[str, Point]: ...
+
+
+@dataclass(frozen=True)
+class _NodeLayout:
+    keys: tuple[str, ...]
+    edges: tuple[tuple[str, str], ...]
+    strategy: GraphLayout
+
+    def measure(
+        self,
+        proposal: ProposedSize,
+        children: Sequence[LayoutChild],
+        context: LayoutContext,
+    ) -> LayoutPlan:
+        plans = [child.measure(ProposedSize()) for child in children]
+        nodes = {key: plan.bounds for key, plan in zip(self.keys, plans)}
+        centers = self.strategy.positions(
+            GraphLayoutContext(MappingProxyType(nodes), self.edges, proposal)
+        )
+        if nodes.keys() != centers.keys():
+            missing = sorted(nodes.keys() - centers.keys())
+            extra = sorted(centers.keys() - nodes.keys())
+            raise ValueError(
+                f"Graph positions must match nodes (missing {missing}, unknown {extra})"
+            )
+        if not all(isinstance(p, Point) for p in centers.values()):
+            raise TypeError("Graph positions must be Points")
+
+        # Preserve space between the authored origin and the first node.
+        # Expand to the left or above it if a node extends past zero.
+        frames = [
+            box.translated(centers[k].x - box.width / 2, centers[k].y - box.height / 2)
+            for k, box in nodes.items()
+        ]
+        left = min(pt(0), min(b.x for b in frames))
+        top = min(pt(0), min(b.y for b in frames))
+        right = max(pt(0), max(b.x + b.width for b in frames))
+        bottom = max(pt(0), max(b.y + b.height for b in frames))
+        return LayoutPlan(
+            right - left,
+            bottom - top,
+            tuple(
+                Placement(child, plan, b.x - left, b.y - top, propagates_guides=False)
+                for child, plan, b in zip(children, plans, frames)
+            ),
+        )
