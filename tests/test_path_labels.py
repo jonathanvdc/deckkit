@@ -3,6 +3,7 @@ import pytest
 from deckkit.annotations import (
     Anchor,
     Annotated,
+    AutoPathLabel,
     BesidePath,
     Connector,
     Label,
@@ -167,3 +168,44 @@ def test_connector_can_join_two_path_anchors_and_reports_cycles(compiler):
                 Connector(PathAnchor("first"), "b", key="second"),
             )
         )
+
+
+def test_automatic_side_avoids_later_fixed_label_and_hidden_labels_reserve_space(
+    compiler,
+):
+    def diagram(hidden):
+        return Annotated(
+            boxes(),
+            Connector("a", "b", key="edge"),
+            Label(PathAnchor("edge"), "Auto", placement=BesidePath(side="auto")),
+            Label(
+                PathAnchor("edge"),
+                Rectangle().frame(width=pt(80), height=pt(20)).hidden(when=hidden),
+                placement=BesidePath(side="above"),
+            ),
+        )
+
+    for hidden in (True, False):
+        compiled = compiler.compile_view(diagram(hidden))
+        edge = next(
+            d for d in compiled.drawable.walk() if isinstance(d, DrawableConnector)
+        )
+        assert label_bounds(compiled, "Auto").y == edge.start.y + pt(4)
+
+
+def test_auto_label_moves_along_path_to_avoid_another_connector(compiler):
+    anchor = PathAnchor("edge")
+    compiled = compiler.compile_view(
+        Annotated(
+            boxes(),
+            Label(anchor, "CI", placement=AutoPathLabel(preferred_side="below")),
+            Connector("a", "b", key="edge"),
+            Connector(
+                Anchor("a", offset_x=pt(80), offset_y=pt(-50)),
+                Anchor("b", offset_x=pt(-80), offset_y=pt(50)),
+            ),
+        )
+    )
+    label = label_bounds(compiled, "CI")
+    assert label.x + label.width <= pt(100) or label.x >= pt(100)
+    assert label.y == pt(54)

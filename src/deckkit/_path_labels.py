@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, Union
 
-from .geometry import PathSample, Point, Vector
+from .drawables import Bounds
+from .geometry import PathGeometry, PathSample, Point, SegmentSelector, Vector
 from .units import Length, pt, require_length
 
 PathSide = Literal[
@@ -23,15 +25,41 @@ _DIRECTIONS = {
 class BesidePath:
     """Separate a label's measured boundary from a point on a route."""
 
-    side: PathSide = "above"
+    side: PathSide | Literal["auto"] = "above"
     gap: Length = pt(4)
 
     def __post_init__(self) -> None:
-        require_length(self.gap)
-        if self.gap < pt(0):
-            raise ValueError("BesidePath gap must be nonnegative")
-        if self.side not in (*_DIRECTIONS, "positive_normal", "negative_normal"):
-            raise ValueError(f"Unknown path label side {self.side!r}")
+        _validate_side(self.side, self.gap, allow_auto=True)
+
+
+def _validate_side(side: str, gap: Length, *, allow_auto: bool = False) -> None:
+    require_length(gap)
+    if gap < pt(0):
+        raise ValueError("Path label gap must be nonnegative")
+    if side not in (*_DIRECTIONS, "positive_normal", "negative_normal") and not (
+        allow_auto and side == "auto"
+    ):
+        raise ValueError(f"Unknown path label side {side!r}")
+
+
+@dataclass(frozen=True)
+class AutoPathLabel:
+    """Try alternative sides and distances, favoring the requested sample."""
+
+    gap: Length = pt(4)
+    preferred_side: PathSide = "above"
+
+    def __post_init__(self) -> None:
+        _validate_side(self.preferred_side, self.gap)
+
+
+PathPlacement = Union[BesidePath, AutoPathLabel]
+
+
+def automatic(policy: PathPlacement | None) -> bool:
+    return isinstance(policy, AutoPathLabel) or (
+        isinstance(policy, BesidePath) and policy.side == "auto"
+    )
 
 
 def beside_center(
@@ -49,3 +77,92 @@ def beside_center(
     return Point(
         sample.point.x + offset * direction.x, sample.point.y + offset * direction.y
     )
+
+
+def clip_interval(a: Point, b: Point, box: Bounds) -> tuple[float, float] | None:
+    """Fractions of segment AB inside the box, clipped on both axes."""
+    lo, hi = 0.0, 1.0
+    for start, end, near, size in (
+        (a.x, b.x, box.x, box.width),
+        (a.y, b.y, box.y, box.height),
+    ):
+        delta = end - start
+        if not delta.points:
+            if not near <= start <= near + size:
+                return None
+            continue
+        t0, t1 = (near - start) / delta, (near + size - start) / delta
+        lo, hi = max(lo, min(t0, t1)), min(hi, max(t0, t1))
+        if lo >= hi:
+            return None
+    return lo, hi
+
+
+def _overlap(a: Bounds, b: Bounds) -> float:
+    w = min(a.x + a.width, b.x + b.width) - max(a.x, b.x)
+    h = min(a.y + a.height, b.y + b.height) - max(a.y, b.y)
+    return max(0.0, w.points) * max(0.0, h.points)
+
+
+def label_center(
+    policy: PathPlacement,
+    requested: PathSample,
+    path: PathGeometry,
+    segment: SegmentSelector | None,
+    width: Length,
+    height: Length,
+    obstacles: Iterable[Bounds],
+    routes: Iterable[PathGeometry],
+) -> Point:
+    if isinstance(policy, BesidePath) and policy.side != "auto":
+        return beside_center(requested, width, height, policy)
+    samples = [requested]
+    preferred: PathSide = "above"
+    if isinstance(policy, AutoPathLabel):
+        preferred = policy.preferred_side
+        indices = (
+            range(len(path.points) - 1) if segment is None else (requested.segment,)
+        )
+        samples.extend(
+            path.sample(t, segment=i)
+            for i in indices
+            for t in (0.5, 0.25, 0.75, 0.125, 0.875)
+        )
+    boxes = tuple(dict.fromkeys(obstacles))
+    routes = tuple(routes)
+    # Allow a little breathing room at bends and arrowheads.
+    vertices = tuple(
+        Bounds(p.x - pt(4), p.y - pt(4), pt(8), pt(8))
+        for route in routes
+        for p in route.points
+    )
+    lines = [(a, b) for route in routes for a, b in zip(route.points, route.points[1:])]
+
+    # Distance along the path breaks ties between collision-free alternatives.
+    # Stable candidate order keeps unchanged diagrams identical across builds.
+    def candidates() -> Iterable[tuple[tuple[float, ...], Point]]:
+        for sample in samples:
+            sides: tuple[PathSide, ...] = (
+                preferred,
+                "above",
+                "below",
+                "left",
+                "right",
+                "positive_normal",
+                "negative_normal",
+            )
+            for side in dict.fromkeys(sides):
+                center = beside_center(
+                    sample, width, height, BesidePath(side, policy.gap)
+                )
+                box = Bounds(center.x - width / 2, center.y - height / 2, width, height)
+                overlap = sum(_overlap(box, b) for b in boxes)
+                crossings = sum(clip_interval(a, b, box) is not None for a, b in lines)
+                travel = abs((sample.distance - requested.distance).points)
+                proximity = sum(_overlap(box, v) for v in vertices)
+                yield (
+                    (overlap, crossings, proximity, travel, float(side != preferred)),
+                    center,
+                )
+
+    return min(candidates(), key=lambda pair: pair[0])[1]

@@ -6,7 +6,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Callable, Literal
 
-from ._path_labels import BesidePath
+from ._path_labels import AutoPathLabel, BesidePath, PathPlacement
 from ._routing import Orthogonal, Polyline, Route
 from .canvas import Stroke
 from .context import Context
@@ -34,6 +34,7 @@ __all__ = [
     "Annotated",
     "Annotation",
     "AnnotationLayer",
+    "AutoPathLabel",
     "BesidePath",
     "Connector",
     "Label",
@@ -217,7 +218,7 @@ class Label(Annotation):
     anchor: Anchor | PathAnchor
     content: View
     alignment: RelativePoint = RelativePoint.center
-    placement: BesidePath | None = None
+    placement: PathPlacement | None = None
     layer: AnnotationLayer = "foreground"
 
     def __init__(
@@ -227,11 +228,11 @@ class Label(Annotation):
         alignment: RelativePoint = RelativePoint.center,
         *,
         layer: AnnotationLayer = "foreground",
-        placement: BesidePath | None = None,
+        placement: PathPlacement | None = None,
     ) -> None:
         _validate_layer(layer)
         if placement is not None:
-            if not isinstance(placement, BesidePath):
+            if not isinstance(placement, (BesidePath, AutoPathLabel)):
                 raise TypeError("Expected a path label placement")
             if not isinstance(anchor, PathAnchor):
                 raise TypeError("Path placement requires a PathAnchor")

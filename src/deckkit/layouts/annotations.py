@@ -5,11 +5,11 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Union
 
-from .._path_labels import BesidePath, beside_center
+from .._path_labels import PathPlacement, automatic, label_center
 from .._routing import Endpoint, Route, route_points
 from ..drawables import Bounds
 from ..geometry import PathGeometry, PathSample, Point, RelativePoint, SegmentSelector
-from ..identity import ViewIdentity
+from ..identity import KeySegment, ViewIdentity
 from ..layout import (
     ExportedAnchor,
     LayoutChild,
@@ -28,6 +28,7 @@ AnchorTarget = Union[ViewIdentity, ExportedAnchor]
 class AnchorGeometry:
     bounds: Bounds
     path: PathGeometry | None = None
+    obstacle: bool = True
 
 
 @dataclass(frozen=True)
@@ -103,7 +104,7 @@ class ResolvedConnector(ResolvedAnnotation):
 class ResolvedLabel(ResolvedAnnotation):
     anchor: ResolvedAnchor | ResolvedPathAnchor
     alignment: RelativePoint
-    placement: BesidePath | None
+    placement: PathPlacement | None
 
     @property
     def dependencies(self) -> tuple[AnchorTarget, ...]:
@@ -117,10 +118,25 @@ class ResolvedLabel(ResolvedAnnotation):
     ) -> Placement:
         plan = child.measure(ProposedSize(container.width, container.height))
         if isinstance(self.anchor, ResolvedPathAnchor):
-            sample = self.anchor.sample(bounds[self.anchor.target])
+            geometry = bounds[self.anchor.target]
+            sample = self.anchor.sample(geometry)
             target = sample.point
             if self.placement is not None:
-                target = beside_center(sample, plan.width, plan.height, self.placement)
+                assert geometry.path is not None
+                target = label_center(
+                    self.placement,
+                    sample,
+                    geometry.path,
+                    self.anchor.segment,
+                    plan.width,
+                    plan.height,
+                    (
+                        g.bounds
+                        for g in bounds.values()
+                        if g.obstacle and g.path is None and g.bounds != container
+                    ),
+                    (g.path for g in bounds.values() if g.path is not None),
+                )
         else:
             target = _endpoint(self.anchor, bounds).point
         x = target.x - plan.width * self.alignment.x
@@ -134,10 +150,15 @@ def collect_bounds(
     x: Length,
     y: Length,
     result: dict[AnchorTarget, AnchorGeometry],
+    *,
+    annotation: bool = False,
 ) -> None:
     result[child.view_identity] = AnchorGeometry(
         Bounds(x, y, plan.width, plan.height),
         plan.path.translated(x, y) if plan.path is not None else None,
+        obstacle=annotation
+        or not plan.placements
+        or isinstance(child.view_identity.segments[-1], KeySegment),
     )
     for name, anchor in plan.anchors.items():
         result[ExportedAnchor(child.view_identity, name)] = AnchorGeometry(
@@ -195,17 +216,27 @@ class AnnotatedLayout:
         collect_bounds(content_child, main, pt(0), pt(0), bounds)
         container = Bounds(pt(0), pt(0), main.width, main.height)
         pending = list(enumerate(zip(self.annotations, annotation_children)))
+
+        # Give automatic labels all available fixed geometry before choosing a side.
+        def is_auto(item: ResolvedAnnotation) -> bool:
+            return isinstance(item, ResolvedLabel) and automatic(item.placement)
+
+        pending.sort(key=lambda item: is_auto(item[1][0]))
         annotation_placements: dict[int, Placement] = {}
         while pending:
             deferred: list[tuple[int, tuple[ResolvedAnnotation, LayoutChild]]] = []
-            for index, (annotation, child) in pending:
+            for position, (index, (annotation, child)) in enumerate(pending):
+                if is_auto(annotation) and deferred and len(deferred) < position:
+                    # Retry forward references unlocked by this pass first.
+                    deferred.extend(pending[position:])
+                    break
                 if any(target not in bounds for target in annotation.dependencies):
                     deferred.append((index, (annotation, child)))
                     continue
                 placement = annotation.place(child, bounds, container)
                 plan, x, y = placement.plan, placement.x, placement.y
                 annotation_placements[index] = placement
-                collect_bounds(child, plan, x, y, bounds)
+                collect_bounds(child, plan, x, y, bounds, annotation=True)
             if len(deferred) == len(pending):
                 unresolved = sorted(
                     {

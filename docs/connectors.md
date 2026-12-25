@@ -200,3 +200,16 @@ Use a path anchor at either end of a connector. For example,
 ends three quarters of the way along the keyed route. The point is fixed
 on that route before applying the branch’s own gap. Dependencies may
 refer forward, but forming a cycle raises an error.
+
+## Avoid crowded positions
+
+`BesidePath(side="auto")` chooses a side at the selected point.
+`AutoPathLabel(preferred_side="below", gap=pt(5))` can also move along
+the path. If you select a segment, it stays on that leg. Automatic
+placement scores measured node and label overlaps, route crossings,
+distance from the requested position and side preference. Fixed labels
+take priority, then automatic labels take turns in declaration order.
+
+This is a best-effort search. It keeps every label even if no candidate
+is clear. Hidden annotations reserve space, so use visibility to keep
+placements stable between builds.
