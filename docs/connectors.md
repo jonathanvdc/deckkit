@@ -247,3 +247,12 @@ can also export a `PathGeometry` alongside ordinary bounds. Curved and closed
 Canvas paths export bounds only. Inline gaps require a painted, unfilled line
 or polyline. Custom layouts receive gaps in `LayoutPlan.cutouts` by export
 name, with `None` identifying the primary path.
+
+### Custom routes
+
+A `ConnectorRoute` implements `route(context: RoutingContext) -> PathGeometry`.
+The context contains the measured `start` and `end` endpoints, `gap`, and
+`container` bounds. Call `context.via(*points)` to apply standard endpoint
+attachment and gaps, or return your own complete route in content coordinates.
+`Straight()` and `Orthogonal()` also accept the shorthands `"straight"`
+and `"orthogonal"` on a connector.

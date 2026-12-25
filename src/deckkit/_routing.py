@@ -3,13 +3,37 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from itertools import groupby
 from math import hypot
-from typing import Literal, Union
+from typing import Literal, Protocol, Union, runtime_checkable
 
 from .drawables import Bounds
-from .geometry import Point, RelativePoint
+from .geometry import PathGeometry, Point, RelativePoint
 from .units import Length, pt, require_length
+
+
+@dataclass(frozen=True)
+class RoutingContext:
+    """Measured endpoints and content bounds in the same coordinate system."""
+
+    start: Endpoint
+    end: Endpoint
+    gap: Length
+    container: Bounds
+
+    def via(self, *points: Point) -> PathGeometry:
+        """Apply standard boundary attachment and gaps to a custom route."""
+        return _attach(self.start, self.end, points, self.gap)
+
+
+@runtime_checkable
+class ConnectorRoute(Protocol):
+    def route(self, context: RoutingContext) -> PathGeometry: ...
+
+
+@dataclass(frozen=True)
+class Straight:
+    def route(self, context: RoutingContext) -> PathGeometry:
+        return context.via()
 
 
 @dataclass(frozen=True, init=False)
@@ -25,6 +49,9 @@ class Polyline:
             raise TypeError("Polyline waypoints must be Points")
         object.__setattr__(self, "waypoints", waypoints)
 
+    def route(self, context: RoutingContext) -> PathGeometry:
+        return context.via(*self.waypoints)
+
 
 @dataclass(frozen=True)
 class Orthogonal:
@@ -37,8 +64,26 @@ class Orthogonal:
         if self.clearance <= pt(0):
             raise ValueError("Orthogonal clearance must be positive")
 
+    def route(self, context: RoutingContext) -> PathGeometry:
+        start, end, bends = _orthogonal(
+            context.start, context.end, self.clearance + context.gap
+        )
+        return _attach(start, end, bends, context.gap)
 
-Route = Union[Literal["straight", "orthogonal"], Polyline, Orthogonal]
+
+Route = Union[Literal["straight", "orthogonal"], ConnectorRoute]
+
+
+def router(value: Route) -> ConnectorRoute:
+    if isinstance(value, str):
+        if value == "straight":
+            return Straight()
+        if value == "orthogonal":
+            return Orthogonal()
+        raise ValueError("Unknown connector route")
+    if not isinstance(value, ConnectorRoute):
+        raise TypeError("Expected 'straight', 'orthogonal' or a connector route")
+    return value
 
 
 @dataclass(frozen=True)
@@ -66,15 +111,9 @@ def _inset(endpoint: Endpoint, toward: Point, gap: Length) -> float:
     return inset
 
 
-def route_points(
-    start: Endpoint, end: Endpoint, route: Route, gap: Length
-) -> tuple[Point, ...]:
-    if route == "orthogonal":
-        route = Orthogonal()
-    if isinstance(route, Orthogonal):
-        start, end, via = _orthogonal(start, end, route.clearance + gap)
-    else:
-        via = route.waypoints if isinstance(route, Polyline) else ()
+def _attach(
+    start: Endpoint, end: Endpoint, via: tuple[Point, ...], gap: Length
+) -> PathGeometry:
     a, b = start.point, end.point
     first, last = (via[0], via[-1]) if via else (b, a)
     left = _inset(start, first, gap)
@@ -82,15 +121,13 @@ def route_points(
     if not via and left + right >= 1:
         # Overlapping bounds or an oversized gap must never reverse an arrow.
         meeting = a.interpolate(b, left / (left + right))
-        return meeting, meeting
+        return PathGeometry((meeting, meeting))
     points = (
         a.interpolate(first, min(left, 1)),
         *via,
         b.interpolate(last, min(right, 1)),
     )
-    # A gap can consume a whole leg. Keep arrowheads on nonempty segments.
-    unique = tuple(p for p, _ in groupby(points))
-    return unique if len(unique) > 1 else unique * 2
+    return PathGeometry(points)
 
 
 def _port(endpoint: Endpoint, fallback: RelativePoint) -> Endpoint:

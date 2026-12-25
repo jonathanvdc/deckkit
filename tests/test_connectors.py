@@ -416,3 +416,22 @@ def test_layer_only_builds_switch_powerpoint_versions(compiler, tmp_path):
     assert "#build-2" in last.name and "#build-1" in middle.name
     targets = set(slide.element.xpath(".//p:spTgt/@spid"))
     assert targets == {str(s.shape_id) for s in (first, last, middle)}
+
+
+def test_custom_route_reuses_attachment_and_gap(compiler):
+    class Detour:
+        def route(self, context):
+            y = context.container.height + pt(10)
+            return context.via(
+                Point(context.start.point.x, y), Point(context.end.point.x, y)
+            )
+
+    scene = compiler.compile_view(
+        Annotated(boxes(), Connector("a", "b", route=Detour(), gap=pt(2)))
+    )
+    assert connector(scene).points == (
+        point(20, 22),
+        point(20, 30),
+        point(100, 30),
+        point(100, 22),
+    )

@@ -11,7 +11,7 @@ from .._path_labels import (
     automatic,
     label_center,
 )
-from .._routing import Endpoint, Route, route_points
+from .._routing import ConnectorRoute, Endpoint, RoutingContext
 from ..drawables import Bounds
 from ..geometry import (
     Cutout,
@@ -86,7 +86,7 @@ class ResolvedAnnotation(ABC):
 class ResolvedConnector(ResolvedAnnotation):
     start: ResolvedAnchor | ResolvedPathAnchor
     end: ResolvedAnchor | ResolvedPathAnchor
-    route: Route
+    route: ConnectorRoute
     gap: Length
 
     @property
@@ -99,13 +99,15 @@ class ResolvedConnector(ResolvedAnnotation):
         bounds: Mapping[AnchorTarget, AnchorGeometry],
         container: Bounds,
     ) -> Placement:
-        points = route_points(
+        context = RoutingContext(
             _endpoint(self.start, bounds),
             _endpoint(self.end, bounds),
-            self.route,
             self.gap,
+            container,
         )
-        path = PathGeometry(points)
+        path = self.route.route(context)
+        if not isinstance(path, PathGeometry):
+            raise TypeError("Connector routes must return PathGeometry")
         box = path.bounds
         plan = child.measure(ProposedSize(box.width, box.height))
         plan = replace(plan, path=path.translated(-box.x, -box.y))

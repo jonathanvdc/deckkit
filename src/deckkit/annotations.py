@@ -7,7 +7,16 @@ from dataclasses import dataclass
 from typing import Callable, Literal
 
 from ._path_labels import AutoPathLabel, BesidePath, InlinePath, PathPlacement
-from ._routing import Orthogonal, Polyline, Route
+from ._routing import (
+    ConnectorRoute,
+    Endpoint,
+    Orthogonal,
+    Polyline,
+    Route,
+    RoutingContext,
+    Straight,
+    router,
+)
 from .canvas import Stroke
 from .context import Context
 from .drawables.connector import DEFAULT_CONNECTOR_WIDTH
@@ -37,11 +46,15 @@ __all__ = [
     "AutoPathLabel",
     "BesidePath",
     "Connector",
+    "ConnectorRoute",
+    "Endpoint",
     "InlinePath",
     "Label",
     "Orthogonal",
     "PathAnchor",
     "Polyline",
+    "RoutingContext",
+    "Straight",
 ]
 
 
@@ -203,12 +216,7 @@ class Connector(Annotation):
         require_length(self.gap)
         if self.gap < pt(0):
             raise ValueError("Connector gap must be nonnegative")
-        if self.route not in ("straight", "orthogonal") and not isinstance(
-            self.route, (Polyline, Orthogonal)
-        ):
-            raise ValueError(
-                "Expected 'straight', 'orthogonal', Polyline or Orthogonal as connector route"
-            )
+        router(self.route)
 
     @property
     def view(self) -> View:
@@ -231,7 +239,7 @@ class Connector(Annotation):
         return ResolvedConnector(
             resolve_endpoint(self.start),
             resolve_endpoint(self.end),
-            self.route,
+            router(self.route),
             self.gap,
         )
 
