@@ -8,7 +8,7 @@ from deckkit.backends import pptx, svg
 from deckkit.themes import ClarityTheme
 from deckkit.units import inch, pt
 from deckkit.views import Slide, SlideNumber, State, Text, VStack
-from deckkit.views.slides import SectionSlide, SlideWithMargins, TitleAndContentSlide
+from deckkit.views.slides import SectionSlide, SlideWithMargins, TitledSlide
 
 
 class NamedSlide(Slide):
@@ -34,7 +34,7 @@ def test_deck_is_an_immutable_sequence(compiler):
 
 
 def test_default_theme_matches_explicit_clarity_and_is_local_to_each_deck():
-    slide = TitleAndContentSlide.of("Results", "210 ms")
+    slide = TitledSlide("Results", "210 ms")
     deck = Deck([slide])
     assert isinstance(deck.theme, ClarityTheme)
     assert deck.theme is not Deck([slide]).theme
@@ -120,9 +120,7 @@ def test_compile_slide_keeps_speaker_notes(compiler):
     for slide in (
         Slide(Text("Results"), notes="Mention the sample size."),
         SlideWithMargins("Results", notes="Mention the sample size."),
-        TitleAndContentSlide.of(
-            "Results", Text("26% faster"), notes="Mention the sample size."
-        ),
+        TitledSlide("Results", Text("26% faster"), notes="Mention the sample size."),
         SectionSlide("Results", notes="Mention the sample size.").style(
             show_number=False
         ),

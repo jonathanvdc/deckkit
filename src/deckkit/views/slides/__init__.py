@@ -5,7 +5,7 @@ from .section_slide import SectionSlide
 from .slide_margins import SlideMargin, SlideMargins
 from .slide_with_margins import SlideWithMargins
 from .title_and_content import TitleAndContent
-from .title_and_content_slide import TitleAndContentSlide
+from .titled_slide import TitledSlide
 
 __all__ = [
     "SectionSlide",
@@ -14,5 +14,5 @@ __all__ = [
     "SlideMargins",
     "SlideWithMargins",
     "TitleAndContent",
-    "TitleAndContentSlide",
+    "TitledSlide",
 ]

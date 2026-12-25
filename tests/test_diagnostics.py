@@ -10,11 +10,11 @@ from deckkit.layout import LayoutOverflow
 from deckkit.themes import ClarityTheme, Typography
 from deckkit.units import pt
 from deckkit.views import Grid, GridRow, Slide, State, Text
-from deckkit.views.slides import TitleAndContentSlide
+from deckkit.views.slides import TitledSlide
 
 
 def test_layout_overflow_names_slide_and_step_and_keeps_geometry():
-    class Results(TitleAndContentSlide):
+    class Results(TitledSlide):
         @property
         def title(self):
             return Text("Results")
@@ -47,9 +47,7 @@ def test_layout_overflow_names_slide_and_step_and_keeps_geometry():
 
 def test_font_resolution_names_the_inline_slide():
     face = Font("Missing Typeface")
-    slide = TitleAndContentSlide.of(
-        "Traffic", Text("Results").font(Typography(face, pt(18)))
-    )
+    slide = TitledSlide("Traffic", Text("Results").font(Typography(face, pt(18))))
     deck = Deck([slide], theme=ClarityTheme(font=face))
 
     with pytest.raises(

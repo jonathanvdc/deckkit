@@ -13,10 +13,10 @@ run this script. Replace `content` with the view from the example you want to tr
 
 ```python
 from deckkit import Deck
-from deckkit.views.slides import TitleAndContentSlide
+from deckkit.views.slides import TitledSlide
 
 content = "Compile time fell from 282 ms to 210 ms."
-slide = TitleAndContentSlide.of("Results", content)
+slide = TitledSlide("Results", content)
 deck = Deck([slide])
 deck.write_svg("preview.svg", embed_fonts=True)
 ```

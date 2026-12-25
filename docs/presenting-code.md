@@ -105,7 +105,7 @@ from deckkit.context import State
 from deckkit.units import pt
 from deckkit.views import CodeEvolution
 from deckkit.views.semantic import CodeBlock
-from deckkit.views.slides import TitleAndContentSlide
+from deckkit.views.slides import TitledSlide
 
 evolution = CodeEvolution.from_text(
     ("initial", "data = load()\nsave(data)"),
@@ -114,7 +114,7 @@ evolution = CodeEvolution.from_text(
 )
 
 
-class Guard(TitleAndContentSlide):
+class Guard(TitledSlide):
     @property
     def title(self):
         return "Skip empty results"
@@ -203,10 +203,10 @@ from deckkit.animation import SlideTimeline, Typing
 from deckkit.units import pt
 from deckkit.views import State, unbounded
 from deckkit.views.semantic import Terminal, TerminalCommand
-from deckkit.views.slides import TitleAndContentSlide
+from deckkit.views.slides import TitledSlide
 
 
-class Setup(TitleAndContentSlide):
+class Setup(TitledSlide):
     @property
     def title(self):
         return "Check the configuration"

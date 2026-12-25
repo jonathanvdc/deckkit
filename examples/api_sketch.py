@@ -75,10 +75,10 @@ from deckkit.views.semantic import (
     Pipeline,
     PipelineStage,
 )
-from deckkit.views.slides import TitleAndContentSlide
+from deckkit.views.slides import TitledSlide
 
 
-class MetricsSlide(TitleAndContentSlide):
+class MetricsSlide(TitledSlide):
     @property
     def title(self) -> str:
         return "Compiler performance"
@@ -118,7 +118,7 @@ _BASELINE_MS = sum(row["milliseconds"] for row in _PASS_TIMES)
 _SAVED_MS = _BASELINE_MS - sum(row["milliseconds"] for row in _WITHOUT_LOWER)
 
 
-class ComparisonSlide(TitleAndContentSlide):
+class ComparisonSlide(TitledSlide):
     @property
     def title(self) -> str:
         return f"Skipping Lower saves {_SAVED_MS} ms"
@@ -172,7 +172,7 @@ class ComparisonSlide(TitleAndContentSlide):
         )
 
 
-class CodeSlide(TitleAndContentSlide):
+class CodeSlide(TitledSlide):
     @property
     def title(self) -> str:
         return "The theme styles the code"
@@ -194,7 +194,7 @@ class CodeSlide(TitleAndContentSlide):
         )
 
 
-class PipelineSlide(TitleAndContentSlide):
+class PipelineSlide(TitledSlide):
     stages = (
         (
             "Source",
@@ -301,7 +301,7 @@ ChartPlaceholder = _ThroughputChart
 
 
 @dataclass(frozen=True)
-class ResultsSlide(TitleAndContentSlide):
+class ResultsSlide(TitledSlide):
     """Reserve the metrics' space by default, or demonstrate chart reflow."""
 
     reflow: bool = False
@@ -433,7 +433,7 @@ def _throughput_plot(
     return CanvasScene(*elements)
 
 
-class CanvasSlide(TitleAndContentSlide):
+class CanvasSlide(TitledSlide):
     @property
     def title(self) -> str:
         return "Track the peak as runs arrive"
@@ -488,7 +488,7 @@ _COMPILER_RUNS: tuple[_CompilerRun, ...] = (
 )
 
 
-class ScatterChartSlide(TitleAndContentSlide):
+class ScatterChartSlide(TitledSlide):
     @property
     def title(self) -> str:
         return "More modules, longer builds"
@@ -531,7 +531,7 @@ class ScatterChartSlide(TitleAndContentSlide):
 _SLOWEST = max(_PASS_TIMES, key=lambda row: row["milliseconds"])
 
 
-class BarChartSlide(TitleAndContentSlide):
+class BarChartSlide(TitledSlide):
     @property
     def title(self) -> str:
         return f"{_SLOWEST['name']} uses {_SLOWEST['milliseconds'] / _BASELINE_MS:.0%} of compile time"

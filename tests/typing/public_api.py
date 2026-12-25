@@ -74,7 +74,7 @@ from deckkit.views.semantic import (
     Table,
     TableColumn,
 )
-from deckkit.views.slides import TitleAndContentSlide
+from deckkit.views.slides import SlideWithMargins, TitledSlide
 
 
 class CustomLayout:
@@ -116,6 +116,19 @@ class CustomSlide(Slide):
 
     def body(self, context: Context) -> View:
         return Text("Slide")
+
+
+class Summary(TitledSlide):
+    title = "Summary"
+
+    def content(self, context: Context) -> str:
+        return "Ready"
+
+
+class Heading(TitledSlide):
+    @property
+    def title(self) -> View:
+        return Text("Results")
 
 
 def check_api(compiler: Compiler) -> None:
@@ -349,8 +362,13 @@ def check_api(compiler: Compiler) -> None:
     deck = Deck([CustomSlide()], theme=compiler.environment.theme)
     assert_type(deck.compile(), CompiledDeck)
     deck.write_pptx("typed.pptx")
-    assert_type(Deck([TitleAndContentSlide.of("Title", "Body")]).theme, Theme)
-    assert_type(Deck([Slide("Ready")]), Deck)
+    assert_type(Deck([TitledSlide("Title", "Body")]).theme, Theme)
+    assert_type(Slide("Ready"), Slide)
+    assert_type(SlideWithMargins(text, notes="Details"), SlideWithMargins)
+    assert_type(TitledSlide("Title", text), TitledSlide)
+    assert_type(Deck([Summary(), Heading(content=text)]), Deck)
+    Slide(12)  # type: ignore[arg-type]
+    TitledSlide("Title", 12)  # type: ignore[arg-type]
     Deck(["Invalid"])  # type: ignore[list-item]
 
 

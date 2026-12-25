@@ -9,7 +9,7 @@ shows the entire workflow.
 ## Compose views
 
 Choose a slide constructor based on how you want to supply the layout.
-Use `TitleAndContentSlide.of("Results", chart)` to place a view in a slide with
+Use `TitledSlide("Results", chart)` to place a view in a slide with
 a themed title and margins. Both title and content accept strings or views.
 
 Use a string for plain text in a slide, stack, grid cell, or component.
@@ -33,9 +33,9 @@ from deckkit.context import State
 from deckkit.themes import MutedColor, TitleTextStyle
 from deckkit.units import pt
 from deckkit.views import Text, VStack
-from deckkit.views.slides import SlideWithMargins, TitleAndContentSlide
+from deckkit.views.slides import SlideWithMargins, TitledSlide
 
-summary = TitleAndContentSlide.of("Benchmark", "Run complete.")
+summary = TitledSlide("Benchmark", "Run complete.")
 cover = SlideWithMargins(
     VStack(
         Text("Compiler benchmark").foreground_style(MutedColor),
@@ -45,7 +45,7 @@ cover = SlideWithMargins(
 )
 
 
-class Results(TitleAndContentSlide):
+class Results(TitledSlide):
     @property
     def title(self):
         return "Build time"
@@ -58,7 +58,7 @@ deck = Deck([cover, summary, Results()])
 deck.write_svg("results.svg", slide=3, state=State(duration_ms=210))
 ```
 
-A `TitleAndContentSlide` subclass supplies a `title` property and a
+A `TitledSlide` subclass supplies a `title` property and a
 `content(context)` method that each return a string or view. For a custom
 layout, implement `Slide.body(context)`. Implement `CompositeView.body(context)`
 to package a reusable part of a slide. Both `body` methods must return a view.
@@ -105,9 +105,9 @@ Pass `notes=` to any slide constructor to attach presenter cues. Notes are plain
 Use `\n` to start a new paragraph.
 
 ```python
-from deckkit.views.slides import TitleAndContentSlide
+from deckkit.views.slides import TitledSlide
 
-results = TitleAndContentSlide.of(
+results = TitledSlide(
     "Build time",
     "210 ms after optimization",
     notes="Ask for guesses.\n\nExplain how the benchmark was measured.",

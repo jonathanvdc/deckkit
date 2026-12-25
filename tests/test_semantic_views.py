@@ -39,7 +39,7 @@ from deckkit.views.slides import (
     SlideMargins,
     SlideWithMargins,
     TitleAndContent,
-    TitleAndContentSlide,
+    TitledSlide,
 )
 from examples.themes import EditorialTheme
 
@@ -66,7 +66,7 @@ class CustomSlide(Slide):
         return VStack(Text("Default slide"), self.content)
 
 
-class CustomTitleAndContentSlide(TitleAndContentSlide):
+class CustomTitledSlide(TitledSlide):
     @property
     def title(self) -> str:
         return "Title"
@@ -362,13 +362,13 @@ def test_slide_uses_the_authored_layout(compiler):
 @pytest.mark.parametrize(
     "slide",
     [
-        CustomTitleAndContentSlide(),
-        TitleAndContentSlide.of("Title", "Content"),
-        TitleAndContentSlide.of(Text("Title"), Text("Content")),
+        CustomTitledSlide(),
+        TitledSlide("Title", "Content"),
+        TitledSlide(Text("Title"), Text("Content")),
     ],
     ids=["subclass", "inline-string", "inline-view"],
 )
-def test_title_and_content_slide_uses_default_and_theme_recipes(font, slide):
+def test_titled_slide_uses_default_and_theme_recipes(font, slide):
     resolver = FileFontResolver({Font("Source Sans 3"): font})
 
     normal = Deck([slide], theme=ClarityTheme()).compile(font_resolver=resolver)
@@ -381,6 +381,46 @@ def test_title_and_content_slide_uses_default_and_theme_recipes(font, slide):
         "Title",
         "Content",
     ]
+
+
+def test_titled_slide_accepts_independent_title_and_content_overrides(compiler):
+    class Summary(TitledSlide):
+        title = "Summary"
+
+    class Results(TitledSlide):
+        def content(self, context):
+            return "210 ms"
+
+    class Benchmark(TitledSlide):
+        def __init__(self, name):
+            super().__init__(content="210 ms")
+            self.name = name
+
+        @property
+        def title(self):
+            return Text(f"{self.name} time")
+
+    for slide, expected in [
+        (Summary(content="210 ms"), "Summary"),
+        (Results("Results"), "Results"),
+        (Benchmark("Build"), "Build time"),
+    ]:
+        assert isinstance(slide, SlideWithMargins)
+        assert texts(compiler.compile_view(slide)) == [expected, "210 ms"]
+
+
+def test_titled_slide_requires_one_source_for_each_slot():
+    class Summary(TitledSlide):
+        title = "Summary"
+
+    with pytest.raises(TypeError, match="requires a title"):
+        TitledSlide(content="Ready")
+    with pytest.raises(TypeError, match="requires.*content"):
+        TitledSlide("Title")
+    with pytest.raises(TypeError, match="overrides title"):
+        Summary("Ignored", "Ready")
+    with pytest.raises(TypeError, match="overrides content"):
+        CustomTitledSlide(content="Ignored")
 
 
 def test_pipeline_connects_adjacent_stages(compiler):
@@ -441,7 +481,7 @@ def test_keyed_children_survive_recipe_changes(font):
         Slide,
         lambda text: SectionSlide(text, subtitle=text),
         lambda text: TitleAndContent(text, text),
-        lambda text: TitleAndContentSlide.of(text, text),
+        lambda text: TitledSlide(text, text),
     ],
 )
 def test_strings_are_normalized_at_construction(factory):
@@ -473,7 +513,8 @@ def test_mixed_content_preserves_the_supplied_view_and_its_modifiers():
         lambda: SectionSlide(12),
         lambda: SectionSlide("Title", subtitle=12),
         lambda: TitleAndContent(1, "content"),
-        lambda: TitleAndContentSlide.of("title", 1),
+        lambda: TitledSlide("title", 1),
+        lambda: TitledSlide(1, "content"),
     ],
 )
 def test_content_requires_a_string_or_view(factory):
@@ -492,7 +533,7 @@ def test_explicit_slot_styles_win_over_semantic_recipes(theme):
         BeforeAfter("Before", supplied),
         Metric(supplied, "Label"),
         Metric("42", supplied),
-        TitleAndContentSlide.of(supplied, "Details"),
+        TitledSlide(supplied, "Details"),
         SectionSlide(supplied, subtitle=supplied),
     ):
         result = compiler.compile_view(view)

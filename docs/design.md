@@ -19,7 +19,7 @@ contract for directly supported content.
 bodies, resolves scoped theme values, assigns logical identities, and
 attaches layout policies. Semantic dispatch takes place here. If a theme
 registers a renderer for a component, that renderer composes its supplied
-views in place of the component's body. For example, `TitleAndContentSlide`
+views in place of the component's body. For example, `TitledSlide`
 composes `SlideMargins` and `TitleAndContent` separately, so a theme can
 replace either recipe independently.
 

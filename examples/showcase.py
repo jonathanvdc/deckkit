@@ -78,7 +78,7 @@ from deckkit.views.semantic import (
     TerminalCommand,
     TerminalOutput,
 )
-from deckkit.views.slides import TitleAndContentSlide
+from deckkit.views.slides import TitledSlide
 
 from .themes import EDITORIAL_PAPER, EditorialTheme
 
@@ -263,7 +263,7 @@ def _benchmark_sheet(
     )
 
 
-class Quickstart(TitleAndContentSlide):
+class Quickstart(TitledSlide):
     """Match the self-contained first slide in the README."""
 
     @property
@@ -515,11 +515,11 @@ _QUICKSTART_CODE = Walkthrough(
     panel = panel.background(Rectangle(
         fill=SurfaceColor, corner_radius=pt(8)
     ))
-    slide = TitleAndContentSlide.of(
+    slide = TitledSlide(
         "Compose a metric and text", panel
     )
     """,
-    ("value = Text", "row = HStack", "slide = TitleAndContentSlide"),
+    ("value = Text", "row = HStack", "slide = TitledSlide"),
     (
         (
             "Set the hierarchy",

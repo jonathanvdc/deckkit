@@ -38,10 +38,10 @@ from deckkit.themes import MutedColor, SurfaceColor
 from deckkit.units import pt
 from deckkit.views import HStack, Rectangle, Text, unbounded
 from deckkit.views.semantic import Metric
-from deckkit.views.slides import TitleAndContentSlide
+from deckkit.views.slides import TitledSlide
 
 
-slide = TitleAndContentSlide.of(
+slide = TitledSlide(
     "Compose a metric and text",
     HStack(
         Metric(Text("−26%").font(size=pt(86), weight="bold"), "Compile time"),
@@ -59,7 +59,7 @@ deck.write_pptx("metrics.pptx")
 `Metric` accepts strings or views. The value uses `Text` to set just its
 size and weight. It keeps the theme’s font family and the metric’s accent
 color. The label uses the default styling.
-`TitleAndContentSlide.of()` provides the title layout and margins. `HStack`
+`TitledSlide` provides the title layout and margins. `HStack`
 places the metric and the timings side by side. The frame takes the width
 inside the slide margins, so the panel adapts when you change the canvas
 width. The script writes `metrics.pptx` with the bundled fonts embedded.

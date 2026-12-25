@@ -40,10 +40,10 @@ from deckkit.themes import MutedColor
 from deckkit.units import pt
 from deckkit.views import HStack, Text, VStack
 from deckkit.views.semantic import Metric
-from deckkit.views.slides import TitleAndContentSlide
+from deckkit.views.slides import TitledSlide
 
 
-class ResultsSlide(TitleAndContentSlide):
+class ResultsSlide(TitledSlide):
     @property
     def title(self):
         return "Reveal a metric on click"

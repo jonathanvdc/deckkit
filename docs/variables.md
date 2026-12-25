@@ -19,7 +19,7 @@ from deckkit.citations import Citations, Reference
 from deckkit.themes import CaptionTextStyle, MutedColor, TitleTextStyle
 from deckkit.units import pt
 from deckkit.views import HStack, Spacer, Text, VStack
-from deckkit.views.slides import SlideWithMargins, TitleAndContentSlide
+from deckkit.views.slides import SlideWithMargins, TitledSlide
 
 references = Citations(
     {
@@ -45,7 +45,7 @@ first_use = SlideWithMargins(
         spacing=pt(24),
     )
 )
-recap = TitleAndContentSlide.of(
+recap = TitledSlide(
     "Reuse a citation",
     HStack(
         "The optimization saved 72 ms.",
@@ -54,9 +54,7 @@ recap = TitleAndContentSlide.of(
         spacing=pt(4),
     ),
 )
-works_cited = TitleAndContentSlide.of(
-    "Works cited", references.bibliography(final=True)
-)
+works_cited = TitledSlide("Works cited", references.bibliography(final=True))
 deck = Deck([first_use, recap, works_cited])
 ```
 
@@ -105,16 +103,16 @@ the metric.
 from deckkit import Deck
 from deckkit.variables import Counter
 from deckkit.views.semantic import Figure, Metric
-from deckkit.views.slides import TitleAndContentSlide
+from deckkit.views.slides import TitledSlide
 
 figures = Counter()
 compile_time = figures.occurrence("compile-time")
 
-overview = TitleAndContentSlide.of(
+overview = TitledSlide(
     "Refer to a figure by number",
     compile_time.label(format=lambda number: f"See Figure {number} for the result."),
 )
-results = TitleAndContentSlide.of(
+results = TitledSlide(
     "Number a figure automatically",
     Figure(
         Metric("−26%", "Compile time"),
