@@ -33,9 +33,9 @@ class IntervalMark(ChartContent, Generic[Datum]):
 
     data: tuple[Datum, ...]
     category: Value[Datum, Hashable]
-    estimate: Value[Datum, float]
-    lower_bound: Value[Datum, float]
-    upper_bound: Value[Datum, float]
+    estimate: Value[Datum, float | None]
+    lower_bound: Value[Datum, float | None]
+    upper_bound: Value[Datum, float | None]
     orientation: Literal["horizontal", "vertical"]
     stroke: Stroke
     point_fill: ColorStyle
@@ -43,15 +43,16 @@ class IntervalMark(ChartContent, Generic[Datum]):
     cap_length: Length
     key: Callable[[Datum], str | int] | None
     series: str
+    visible: Callable[[Datum], bool] | None
 
     def __init__(
         self,
         data: Iterable[Datum],
         *,
         category: Value[Datum, Hashable],
-        estimate: Value[Datum, float],
-        lower: Value[Datum, float],
-        upper: Value[Datum, float],
+        estimate: Value[Datum, float | None],
+        lower: Value[Datum, float | None],
+        upper: Value[Datum, float | None],
         orientation: Literal["horizontal", "vertical"] = "horizontal",
         stroke: Stroke = _DEFAULT_STROKE,
         point_fill: ColorStyle = PrimaryColor,
@@ -59,6 +60,7 @@ class IntervalMark(ChartContent, Generic[Datum]):
         cap_length: Length = pt(6),
         key: Callable[[Datum], str | int] | None = None,
         series: str | None = None,
+        visible: Callable[[Datum], bool] | None = None,
     ) -> None:
         if orientation not in ("horizontal", "vertical"):
             raise ValueError("IntervalMark orientation must be horizontal or vertical")
@@ -74,6 +76,9 @@ class IntervalMark(ChartContent, Generic[Datum]):
                 raise ValueError(
                     "IntervalMark point radius and cap length must be nonnegative"
                 )
+        if visible is not None and not callable(visible):
+            raise TypeError("IntervalMark visible must be callable")
+        object.__setattr__(self, "visible", visible)
         object.__setattr__(self, "data", tuple(data))
         object.__setattr__(self, "category", category)
         object.__setattr__(self, "estimate", estimate)
@@ -87,12 +92,14 @@ class IntervalMark(ChartContent, Generic[Datum]):
         object.__setattr__(self, "key", key)
         object.__setattr__(self, "series", series or estimate.label)
 
-    def _interval(self, datum: Datum) -> tuple[float, float, float]:
+    def _interval(self, datum: Datum) -> tuple[float, float, float] | None:
         estimate, lower, upper = (
             self.estimate(datum),
             self.lower_bound(datum),
             self.upper_bound(datum),
         )
+        if estimate is None or lower is None or upper is None:
+            return None
         if not all(isfinite(number) for number in (estimate, lower, upper)):
             raise ValueError("IntervalMark values must be finite")
         if lower > upper:
@@ -104,7 +111,7 @@ class IntervalMark(ChartContent, Generic[Datum]):
         return (
             DomainContribution.quantitative(
                 magnitude,
-                (number for item in self.data for number in self._interval(item)),
+                (number for item in self.data for number in self._interval(item) or ()),
             ),
             DomainContribution.categorical(
                 category, (self.category(item) for item in self.data)
@@ -126,51 +133,58 @@ class IntervalMark(ChartContent, Generic[Datum]):
         )
 
     def layout(self, context: ChartContext) -> MarkLayout:
-        return MarkLayout(list(self._elements(context)))
+        _, category = self._axes()
+        result = MarkLayout()
+        for datum in self.data:
+            if not context.contains(category, self.category(datum)):
+                continue
+            values = self._interval(datum)
+            if values is None:
+                continue
+            visible = self.visible is None or self.visible(datum)
+            for element in self._elements(context, datum, values):
+                result.add(element, visible=visible)
+        return result
 
-    def _elements(self, context: ChartContext) -> Iterable[CanvasElement]:
+    def _elements(
+        self, context: ChartContext, datum: Datum, offsets: tuple[float, float, float]
+    ) -> Iterable[CanvasElement]:
         horizontal = self.orientation == "horizontal"
         magnitude, category = self._axes()
 
         def point(along: Length, across: Length) -> Point:
             return Point(along, across) if horizontal else Point(across, along)
 
-        for datum in self.data:
-            if not context.contains(category, self.category(datum)):
-                continue
-            offsets = self._interval(datum)
-            estimate, lower, upper = (
-                context.position(magnitude, value) for value in offsets
+        estimate, lower, upper = (
+            context.position(magnitude, value) for value in offsets
+        )
+        center = context.center(category, self.category(datum))
+        prefix = f"series:{self.series}/datum:{self.key(datum)}" if self.key else None
+        if lower != upper:
+            yield Line(
+                point(lower, center),
+                point(upper, center),
+                self.stroke,
+                key=f"{prefix}/interval" if prefix is not None else None,
             )
-            center = context.center(category, self.category(datum))
-            prefix = (
-                f"series:{self.series}/datum:{self.key(datum)}" if self.key else None
+        if self.cap_length > pt(0):
+            caps = (
+                ((lower, "lower"), (upper, "upper"))
+                if lower != upper
+                else ((lower, "lower"),)
             )
-            if lower != upper:
+            for edge, name in caps:
                 yield Line(
-                    point(lower, center),
-                    point(upper, center),
+                    point(edge, center - self.cap_length / 2),
+                    point(edge, center + self.cap_length / 2),
                     self.stroke,
-                    key=f"{prefix}/interval" if prefix is not None else None,
+                    key=f"{prefix}/{name}" if prefix is not None else None,
                 )
-            if self.cap_length > pt(0):
-                caps = (
-                    ((lower, "lower"), (upper, "upper"))
-                    if lower != upper
-                    else ((lower, "lower"),)
-                )
-                for edge, name in caps:
-                    yield Line(
-                        point(edge, center - self.cap_length / 2),
-                        point(edge, center + self.cap_length / 2),
-                        self.stroke,
-                        key=f"{prefix}/{name}" if prefix is not None else None,
-                    )
-            if self.point_radius > pt(0) and context.contains(magnitude, offsets[0]):
-                radius = self.point_radius
-                dot = point(estimate, center)
-                yield Ellipse(
-                    Bounds(dot.x - radius, dot.y - radius, radius * 2, radius * 2),
-                    fill=self.point_fill,
-                    key=f"{prefix}/estimate" if prefix is not None else None,
-                )
+        if self.point_radius > pt(0) and context.contains(magnitude, offsets[0]):
+            radius = self.point_radius
+            dot = point(estimate, center)
+            yield Ellipse(
+                Bounds(dot.x - radius, dot.y - radius, radius * 2, radius * 2),
+                fill=self.point_fill,
+                key=f"{prefix}/estimate" if prefix is not None else None,
+            )

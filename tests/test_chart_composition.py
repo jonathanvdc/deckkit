@@ -10,6 +10,7 @@ from deckkit.charts import (
     ChartContent,
     ChartOverflow,
     DataLabel,
+    IntervalMark,
     LabelRequest,
     Legend,
     LegendEntry,
@@ -261,6 +262,26 @@ def test_oversized_legend_entry_wraps_within_frame(compiler):
     )
     with pytest.raises(ValueError, match="Legend is too tall"):
         draw(compiler, RuleMark(y=1), width=210, height=60, legend=legend)
+
+
+def test_interval_gaps_and_visibility_keep_bands_and_domains(compiler):
+    def render(reveal):
+        mark = IntervalMark(
+            [("A", 3, 2, 4), ("B", None, None, None), ("C", 8, 6, 10)],
+            category=value("Row", lambda r: r[0]),
+            estimate=value("Value", lambda r: r[1]),
+            lower=value("Low", lambda r: r[2]),
+            upper=value("High", lambda r: r[3]),
+            visible=lambda r: reveal or r[0] == "A",
+        )
+        magnitude, category = mark.domain_contributions()
+        assert magnitude.values == (3, 2, 4, 8, 6, 10)
+        assert category.values == ("A", "B", "C")
+        return of_type(draw(compiler, mark), DrawableEllipse)
+
+    (first,) = render(False)
+    a, c = render(True)
+    assert first.bounds == a.bounds and c.bounds.y < a.bounds.y
 
 
 def test_explicit_group_domain_does_not_override_legend_order(compiler):

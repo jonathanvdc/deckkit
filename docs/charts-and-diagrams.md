@@ -605,6 +605,9 @@ beside the graphics and share a scale across the rows. To plot several
 estimates together with chart axes, use `IntervalMark` with accessors for
 the category, estimate, lower bound, and upper bound. Use
 `orientation="vertical"` to put the numeric scale on the y axis.
+If any of the three measurements is `None`, the category retains its slot
+and the interval is omitted. Use `visible` to hide a complete observation
+while keeping it in the scale domain.
 
 ## Draw at the allocated size
 
