@@ -96,6 +96,10 @@ example = Annotated(
 )
 ```
 
+For a colored expression, [highlight the range](authoring.md#highlight-a-range)
+and pass a `key` to attach a label or connector in the same call. The
+selection follows token boundaries and keeps the text editable in PowerPoint.
+
 ### Type in a listing
 
 Call `.type_in()` on `Code` to reveal it a few characters at a time when

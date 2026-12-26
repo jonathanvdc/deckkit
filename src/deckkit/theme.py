@@ -211,6 +211,11 @@ PrimaryColor = DesignToken[Color]("color.primary", value_type=Color)
 MutedColor = DesignToken[Color]("color.muted", value_type=Color)
 SurfaceColor = DesignToken[Color]("color.surface", value_type=Color)
 AccentColor = DesignToken[Color]("color.accent", value_type=Color)
+HighlightColor = DesignToken[Color](
+    "color.highlight",
+    lambda values: values[SurfaceColor].mix(values[AccentColor], 0.18),
+    value_type=Color,
+)
 OnAccentColor = DesignToken[Color]("color.on-accent", value_type=Color)
 
 BodyTextStyle = DesignToken[Typography](

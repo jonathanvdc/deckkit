@@ -2,7 +2,9 @@ from dataclasses import replace
 
 import pytest
 
+from deckkit import CompiledDeck
 from deckkit.annotations import Anchor, Annotated, Label
+from deckkit.backends import pptx, svg
 from deckkit.drawables import DrawableRectangle, DrawableText
 from deckkit.expanded_views import ExpandedText
 from deckkit.geometry import Bounds, RelativePoint
@@ -10,6 +12,7 @@ from deckkit.themes import (
     AccentColor,
     CodeTextStyle,
     Color,
+    HighlightColor,
     MutedColor,
     SurfaceColor,
     TextStyle,
@@ -233,3 +236,54 @@ def test_range_styles_require_a_valid_override():
         Text("hi").style_range("hi")
     with pytest.raises(TypeError, match="colors"):
         Code("hi").style_range("hi", foreground="red")
+
+
+@pytest.mark.parametrize("factory", [Text, Code])
+def test_named_highlight_matches_measured_fill(compiler, factory):
+    source = factory("abc abc").highlight_range("bc", occurrence=2, key="focus")
+    bounds, nodes = measured_anchor(compiler, source)
+    fill = next(
+        n
+        for n in nodes
+        if isinstance(n, DrawableRectangle)
+        and n.color == compiler.environment[HighlightColor].hex
+    )
+    assert bounds.x.points == pytest.approx(fill.bounds.x.points)
+    assert bounds.width.points == pytest.approx(fill.bounds.width.points)
+    assert bounds.y.points == pytest.approx(fill.bounds.y.points)
+    assert bounds.height.points == pytest.approx(fill.bounds.height.points)
+
+
+def test_highlight_across_rows_exports_editable_text_and_fills(compiler, tmp_path):
+    from pptx import Presentation
+
+    view = Code("let x = 1\nreturn x").highlight_range(
+        "1\nreturn",
+        key="focus",
+        foreground=Color("#883311"),
+        background=Color("#FFCC88"),
+    )
+    compiled = compiler.compile_view(view)
+    preview = svg.render(compiled.drawable)
+    assert "#FFCC88" in preview and "#883311" in preview
+    path = tmp_path / "ranges.pptx"
+    pptx.render(CompiledDeck.from_views(compiled), path)
+    shapes = Presentation(path).slides[0].shapes
+    assert [s.text for s in shapes if s.has_text_frame and s.text] == [
+        "let x = 1",
+        "return x",
+    ]
+    assert (
+        sum(
+            bool(s.element.xpath(".//a:solidFill/a:srgbClr[@val='FFCC88']"))
+            for s in shapes
+        )
+        == 2
+    )
+    assert (
+        sum(
+            bool(s.element.xpath(".//a:rPr/a:solidFill/a:srgbClr[@val='883311']"))
+            for s in shapes
+        )
+        == 2
+    )

@@ -596,6 +596,36 @@ summary = (
 )
 ```
 
+### Highlight a range
+
+`highlight_range` uses the theme’s `HighlightColor` (18% accent mixed
+into the surface color) unless you specify a `background`. It preserves
+the original text colors unless you pass `foreground`. The fill follows
+each selected run across line breaks. Both `highlight_range` and
+`style_range` accept a `key` to export a single enclosing range anchor.
+The key belongs to the selection inside the view. Give the view its own
+key for `Anchor.descendant`.
+
+```python
+from deckkit.annotations import Anchor, Annotated, Label
+from deckkit.geometry import RelativePoint
+from deckkit.views import Code
+
+source = (
+    Code("return pow(d, 3) + pow(d, 3)")
+    .highlight_range("pow(d, 3)", occurrence=2, key="repeat")
+    .key("expression")
+)
+example = Annotated(
+    source,
+    Label(
+        Anchor.descendant("expression", "repeat", RelativePoint.bottom),
+        "↑ reuse",
+        alignment=RelativePoint.top,
+    ),
+)
+```
+
 ## Upgrade slides from 0.4 to 0.5
 
 Import `Slide`, `SlideWithMargins`, and `TitledSlide` from

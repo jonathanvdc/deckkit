@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing_extensions import Self
 
 from ..measurement import grapheme_ends
-from ..theme import Color, ColorStyle, Typography
+from ..theme import Color, ColorStyle, HighlightColor, Typography
 from ..tokens import DesignToken
 
 
@@ -83,13 +83,14 @@ class _TextRanges:
         self, name: str, selection: str | TextRange, *, occurrence: int | None = None
     ) -> Self:
         """Export the measured bounds of a literal or source slice for annotations."""
+        return self._with_anchor(name, _select(self.text, selection, occurrence))
+
+    def _with_anchor(self, name: str, selected: TextRange) -> Self:
         if not isinstance(name, str) or not name:
             raise ValueError("A range anchor must have a nonempty name")
         if name in self._anchor_names():
             raise ValueError(f"Duplicate text anchor {name!r}")
-        source = self.text
-        selected = _select(source, selection, occurrence)
-        if not source[selected.start : selected.end].strip("\n"):
+        if not self.text[selected.start : selected.end].strip("\n"):
             raise ValueError("A range anchor cannot select only line breaks")
         result = copy(self)
         object.__setattr__(
@@ -105,6 +106,7 @@ class _TextRanges:
         foreground: ColorStyle | None = None,
         background: ColorStyle | None = None,
         font: Typography | DesignToken[Typography] | None = None,
+        key: str | None = None,
     ) -> Self:
         """Override only the specified span styles, in declaration order."""
         if foreground is None and background is None and font is None:
@@ -118,4 +120,22 @@ class _TextRanges:
         style = _RangeStyle(selected, foreground, background, font)
         result = copy(self)
         object.__setattr__(result, "_range_styles", (*self._range_styles, style))
-        return result
+        return result._with_anchor(key, selected) if key is not None else result
+
+    def highlight_range(
+        self,
+        selection: str | TextRange,
+        *,
+        occurrence: int | None = None,
+        background: ColorStyle = HighlightColor,
+        foreground: ColorStyle | None = None,
+        key: str | None = None,
+    ) -> Self:
+        """Highlight the selected runs and optionally export their bounds by key."""
+        return self.style_range(
+            selection,
+            occurrence=occurrence,
+            foreground=foreground,
+            background=background,
+            key=key,
+        )
