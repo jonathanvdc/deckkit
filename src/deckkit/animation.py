@@ -7,7 +7,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from enum import Enum, EnumMeta, unique
 from math import isfinite
-from typing import TYPE_CHECKING, Any, Generic, TypeVar, Union, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeVar, Union, cast
 
 from typing_extensions import Self
 
@@ -220,17 +220,21 @@ class _StepEnumMeta(EnumMeta):
     ) -> _StepEnumMeta:
         cls = super().__new__(mcls, name, bases, namespace, **kwargs)
         steps = unique(cast("type[StepEnum]", cls))
-        steps._ordered_steps = tuple(steps)
-        for index, member in enumerate(steps._ordered_steps):
-            member._step_index = index
+        steps._cache_positions()
         return cls
 
 
 class StepEnum(Enum, metaclass=_StepEnumMeta):
     """Slide steps ordered by declaration, independent of their enum values."""
 
-    _ordered_steps: tuple[Self, ...]
+    __ordered_steps: ClassVar[tuple[Self, ...]]
     _step_index: int
+
+    @classmethod
+    def _cache_positions(cls) -> None:
+        cls.__ordered_steps = tuple(cls)
+        for index, member in enumerate(cls.__ordered_steps):
+            member._step_index = index
 
     @property
     def index(self) -> int:
@@ -282,7 +286,7 @@ class StepEnum(Enum, metaclass=_StepEnumMeta):
             raise IndexError(
                 f"Step index {index} is outside the sequence of {len(cls)} steps"
             )
-        return cls._ordered_steps[index]
+        return cls.__ordered_steps[index]
 
     @classmethod
     def _index_of(cls, member: Self) -> int:
@@ -336,7 +340,7 @@ class StepEnum(Enum, metaclass=_StepEnumMeta):
 
     def latest(self, changes: Mapping[Self, _Value]) -> _Value:
         """Return the last value set at or before this member in declaration order."""
-        opening = latest = type(self)._ordered_steps[0]
+        opening = latest = type(self).__ordered_steps[0]
         for member in changes:
             # Validate future changes even when previewing an earlier step.
             if latest.index < self._index_of(member) <= self.index:
