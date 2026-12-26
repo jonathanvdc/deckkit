@@ -102,6 +102,12 @@ def test_variant_sizing_and_validation(compiler):
         Variants({0: "ok"}, selection=1)
     with pytest.raises(TypeError, match="string or a View"):
         Variants({"a": "ok", "b": 1}, selection="a")
+    with pytest.raises(ValueError, match="width"):
+        Variants({0: "ok"}, selection=0, reserve="depth")
+    with pytest.raises(TypeError, match="RelativePoint"):
+        Variants({0: "ok"}, selection=0, reserve=None, alignment="left")
+    with pytest.raises(ValueError, match="Unknown variant"):
+        Variants({0: "ok"}, selection=1, reserve=None)
 
 
 def test_stack_space_is_negotiated_by_the_slot(compiler):
@@ -162,3 +168,48 @@ def test_enum_selection_reserves_the_requested_axes(compiler, reserve, width, he
     assert view.reserve == reserve
     bounds = compiler.compile_view(view).drawable.children[0].bounds
     assert (bounds.width, bounds.height) == (pt(width), pt(height))
+
+
+def test_no_reservation_skips_inactive_content_and_preserves_identity(compiler):
+    from deckkit.views import CompositeView
+
+    class Unused(CompositeView):
+        def body(self, context):
+            pytest.fail("inactive variant was expanded")
+
+    options = {
+        "short": Text("short").key("value"),
+        "long": Text("longer expression").key("value"),
+        "unused": Unused(),
+    }
+
+    def render(key):
+        view = Variants(options, selection=key, reserve=None)
+        assert view.reserve is None
+        assert not view.references
+        scene = compiler.compile_view(HStack(view, Text("Neighbor").key("value")))
+        active, neighbor = (
+            d for d in scene.drawable.walk() if isinstance(d, DrawableText)
+        )
+        return active, neighbor
+
+    first, left = render("short")
+    second, right = render("long")
+    assert first.identity == second.identity
+    assert left.identity == right.identity
+    assert left.bounds.x < right.bounds.x
+
+
+def test_only_reserved_alternatives_constrain_font_fitting(compiler):
+    options = {"short": Code("x"), "long": Code("xxxxxxxxxx")}
+
+    def size(reserve):
+        view = Variants(options, selection="short", reserve=reserve)
+        scene = compiler.compile_view(
+            view.fit_font([pt(10), pt(20)]).frame(width=pt(80))
+        )
+        (text,) = (d for d in scene.drawable.walk() if isinstance(d, DrawableText))
+        return text.font_size
+
+    assert size("both") == pt(10)
+    assert size(None) == pt(20)

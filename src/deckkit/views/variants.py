@@ -1,4 +1,4 @@
-"""Select one view while reserving space for the alternatives."""
+"""Select a view by key or by the space available to it."""
 
 from __future__ import annotations
 
@@ -17,47 +17,57 @@ _Key = TypeVar("_Key", bound=Hashable)
 
 @dataclass(frozen=True, init=False)
 class Variants(LayoutView, Generic[_Key]):
-    """Display one alternative in a stable slot, with a private scope for keys.
+    """Select one view in a private key scope shared across builds.
 
-    All alternatives are measured under the same proposal. Only the selected
-    view is placed. Use matching keys within alternatives to track elements
-    that persist across builds.
+    By default the slot reserves the maximum width and height across all
+    alternatives. Use reserve=None to expand and measure only the selection.
+    Matching keys track elements across selections in either mode.
     """
 
     _scope_children = True
     selection: _Key
-    _reservation: SizeReservationSpec
+    _reservation: SizeReservationSpec | None
 
     def __init__(
         self,
         alternatives: Mapping[_Key, str | View],
         *,
         selection: _Key,
-        reserve: Axes = "both",
+        reserve: Axes | None = "both",
         alignment: RelativePoint = RelativePoint.center,
     ) -> None:
         if not isinstance(alternatives, Mapping):
             raise TypeError("Variants requires a mapping of alternatives")
         if not alternatives:
             raise ValueError("Variants requires at least one alternative")
-        options = dict(alternatives)
-        if selection not in options:
+        if selection not in alternatives:
             raise ValueError(f"Unknown variant {selection!r}")
-        content = _as_view(options.pop(selection), "Selected variant")
         object.__setattr__(self, "selection", selection)
-        references = tuple(_as_view(v, "Variant") for v in options.values())
-        spec = SizeReservationSpec(references, reserve, alignment)
+        if reserve is None:
+            if not isinstance(alignment, RelativePoint):
+                raise TypeError("Variants alignment must be a RelativePoint")
+            content = alternatives[selection]
+            spec = None
+        else:
+            options = dict(alternatives)
+            content = options.pop(selection)
+            references = tuple(_as_view(v, "Variant") for v in options.values())
+            spec = SizeReservationSpec(references, reserve, alignment)
         object.__setattr__(self, "_reservation", spec)
-        # Selection is known before layout. The active view owns the same
-        # content slot across builds. Only the other views are references.
-        super().__init__(content, references=references)
+        # Keep the selected child in the same slot regardless of reservation.
+        super().__init__(
+            _as_view(content, "Selected variant"),
+            references=spec.references if spec else (),
+        )
 
     @property
-    def reserve(self) -> Axes:
-        return self._reservation.axes
+    def reserve(self) -> Axes | None:
+        return self._reservation.axes if self._reservation else None
 
     def resolve_layout(self, lookup: object) -> Layout:
-        return self._reservation.layout()
+        from ..layouts import PassthroughLayout
+
+        return self._reservation.layout() if self._reservation else PassthroughLayout()
 
 
 @dataclass(frozen=True, init=False)

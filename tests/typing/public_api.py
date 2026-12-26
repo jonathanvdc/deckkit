@@ -251,6 +251,7 @@ def check_api(compiler: Compiler) -> None:
     assert_type(Text("a").reserve_size("abc", Text("b"), axes="height"), View)
     assert_type(Variants({"a": Text("one"), "b": "two"}, selection="a"), Variants[str])
     assert_type(Variants({1: Code("x")}, selection=1, reserve="width"), Variants[int])
+    assert_type(Variants({1: "A"}, selection=1, reserve=None).selection, int)
     assert_type(
         Text(
             TextLine(

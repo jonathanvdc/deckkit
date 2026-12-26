@@ -250,7 +250,8 @@ only one dimension. It remeasures line breaks, styled spans and range anchors at
 each size. Unconstrained dimensions impose no limit. If even the minimum
 overflows, the content keeps that size and the usual overflow behavior.
 For a stable size across builds, apply fitting **after** `.reserve_size()`
-or to the whole `Variants` view so all references participate.
+or to the whole `Variants` view with reservation enabled so all references
+participate.
 
 Reuse a `FontSizeRange` across several views or use a `FontSizeSet` for
 a fixed typographic scale. Both are immutable sequences of increasing
@@ -400,6 +401,12 @@ to let the height follow the selection or `reserve="height"` to let the width
 follow it. All alternatives must be measurable in the current state.
 Only the selected view updates variables, supplies anchors and participates
 in builds.
+
+Pass `reserve=None` to size the slot to the selected view. DeckKit looks up,
+expands and measures only that view. The private key scope stays the same
+as the selection changes, but neighbors can move and `.fit_font()` can
+choose a different size for each selection. Alignment has no effect without
+reserved space.
 
 Apply `.flex()` to `Variants` itself to share space with other views in a
 stack. An individual alternative's flex weight cannot change the slot's share.
