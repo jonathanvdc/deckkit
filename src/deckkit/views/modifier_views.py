@@ -96,6 +96,11 @@ class SizeReservationSpec:
         if not isinstance(self.alignment, RelativePoint):
             raise TypeError("Size reservation alignment must be a RelativePoint")
 
+    def layout(self) -> Layout:
+        from ..layouts.modifiers import ReservedSizeLayout
+
+        return ReservedSizeLayout(self.axes, self.alignment)
+
 
 @dataclass(frozen=True, init=False)
 class ReservedSize(_ContentModifier):
@@ -108,9 +113,7 @@ class ReservedSize(_ContentModifier):
         super().__init__(content, references=spec.references)
 
     def resolve_layout(self, lookup: object) -> Layout:
-        from ..layouts.modifiers import ReservedSizeLayout
-
-        return ReservedSizeLayout(self.spec.axes, self.spec.alignment)
+        return self.spec.layout()
 
 
 @dataclass(frozen=True, init=False)

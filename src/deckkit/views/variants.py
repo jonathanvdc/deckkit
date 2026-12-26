@@ -6,19 +6,17 @@ from collections.abc import Hashable, Mapping
 from dataclasses import dataclass
 from typing import TypeVar
 
-from ..context import Context
 from ..geometry import RelativePoint
 from ..layout import Axes, FitMeasurement, Layout, validate_axes
-from .composite_view import CompositeView
 from .layout_view import LayoutView
-from .modifier_views import ReservedSize, SizeReservationSpec
+from .modifier_views import SizeReservationSpec
 from .view import View, _as_view
 
 _Key = TypeVar("_Key", bound=Hashable)
 
 
 @dataclass(frozen=True, init=False)
-class Variants(CompositeView):
+class Variants(LayoutView):
     """Display one alternative in a stable slot, with a private scope for keys.
 
     All alternatives are measured under the same proposal. Only the selected
@@ -26,8 +24,9 @@ class Variants(CompositeView):
     that persist across builds.
     """
 
+    _scope_children = True
     selected: Hashable
-    _slot: ReservedSize
+    _reservation: SizeReservationSpec
 
     def __init__(
         self,
@@ -48,12 +47,13 @@ class Variants(CompositeView):
         object.__setattr__(self, "selected", selected)
         references = tuple(_as_view(v, "Variant") for v in options.values())
         spec = SizeReservationSpec(references, axes, alignment)
-        object.__setattr__(self, "_slot", ReservedSize(content, spec))
+        object.__setattr__(self, "_reservation", spec)
+        # Selection is known before layout. The active view owns the same
+        # content slot across builds. Only the other views are references.
+        super().__init__(content, references=references)
 
-    def body(self, context: Context) -> View:
-        # The outer stack negotiates with the slot, independent of which
-        # alternative happens to carry flex or cross-axis modifiers.
-        return self._slot
+    def resolve_layout(self, lookup: object) -> Layout:
+        return self._reservation.layout()
 
 
 @dataclass(frozen=True, init=False)

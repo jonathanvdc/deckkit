@@ -123,3 +123,18 @@ def test_stack_space_is_negotiated_by_the_slot(compiler):
     assert fixed == neighbor(2, False)
     assert flexible == neighbor(2, True)
     assert fixed.x > flexible.x
+
+
+def test_selected_variant_can_update_variables_while_references_only_measure(compiler):
+    from deckkit.variables import Variable
+
+    value = Variable(initial=0)
+    options = {
+        n: value.set(n, key="count").anchor(value.view().key("number")) for n in (1, 22)
+    }
+    for n in options:
+        scene = compiler.compile_view(Variants(options, selected=n))
+        (text,) = (d for d in scene.drawable.walk() if isinstance(d, DrawableText))
+        assert text.text == str(n)
+        assert len(scene.expanded_tree.children) == 1
+        assert len(scene.expanded_tree.layout_children) == 2
