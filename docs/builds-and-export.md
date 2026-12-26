@@ -145,31 +145,76 @@ class Results(Slide):
         )
 ```
 
-`Reveal.current(...)` returns a member of `Reveal`. Use `step is Reveal.RESULT`
-for an exact match or `step >= Reveal.RESULT` to include later steps.
-Only members of the same enum can be ordered. Use `step.index` for the
-zero-based preview number. Its order follows the declarations, even if
-you assign strings such as code version names to `step.value`.
-Every member needs a distinct value. DeckKit rejects aliases.
+`Reveal.current(context.state)` returns a member of `Reveal`. Use
+`step is Reveal.RESULT` for an exact match and `step >= Reveal.RESULT`
+to include later steps. Ordering follows declaration order. You can
+compare positions only within the same enum.
 
-Use a mapping for values that persist and for per-step timing. Here
-the result stays visible during the automatic explanation.
+Use `step.index` for the zero-based preview number. The member's
+`step.value` can be a label, a code version or other data. For example,
+`Reveal.PROMPT.index` is zero even though `auto()` starts at one.
+
+### Derive steps from data
+
+When the steps come from a dataset, pass its values to
+`StepEnum.from_values()` in presentation order. A dictionary supplies
+its keys. This slide reveals one more result at each step.
 
 ```python
-from deckkit.animation import AfterPrevious, TimelineStep
-from deckkit.context import State
+from deckkit.animation import StepEnum
+from deckkit.views import Slide, Text, VStack
 
-timed = Reveal.timeline(
-    overrides={Reveal.EXPLAIN: TimelineStep(State(), AfterPrevious(0.5))}
-)
-assert timed.advance_count == 1
-caption = {Reveal.PROMPT: "Question", Reveal.RESULT: "2.4×"}
-assert Reveal.EXPLAIN.latest(caption) == "2.4×"
+measurements = {"Baseline": 100, "Cache hit": 62, "Batch + cache": 43}
+Run = StepEnum.from_values("Run", measurements)
+
+
+class Measurements(Slide):
+    def timeline(self):
+        return Run.timeline()
+
+    def body(self, context):
+        step = Run.current(context.state)
+        return VStack(
+            *(
+                Text(f"{label}   {time} ms").hidden(when=step < Run(label))
+                for label, time in measurements.items()
+            )
+        )
+
+
+assert Run("Cache hit").index == 1
+assert Run("Cache hit").value == "Cache hit"
 ```
 
-`latest()` requires a value for the opening step and uses declaration
-order regardless of mapping order. You can also define properties on
-your enum to encapsulate choices shared by multiple views.
+Create the enum once and share it with the views that use it. Each
+call creates a distinct type. Look up a member by value with `Run(label)`
+and use `step.value` to select a [variant](authoring.md#select-a-variant)
+or code version. DeckKit generates member names internally, so spaces,
+punctuation and labels like `"timeline"` are safe.
+
+Supply at least one value. Both forms reject duplicate values, including
+aliases. Declare a class when you want editors and type checkers to know
+each member by name.
+
+### Keep a value until it changes
+
+`step.latest(changes)` selects the most recent change at or before the
+current step. Supply a mapping keyed by members of the same enum.
+Include the opening step and each step where the value changes.
+
+```python
+from deckkit.animation import StepEnum
+
+Edit = StepEnum.from_values("Edit", ["initial", "explain", "simplify", "review"])
+versions = {Edit("initial"): "source", Edit("simplify"): "simplified"}
+assert Edit("review").latest(versions) == "simplified"
+assert Edit("explain").latest(versions) == "source"
+```
+
+The order of the steps determines the result, so you can preview any
+step independently. Use `None` to clear a previous choice. If several
+views need the same choice, consider a property on a statically declared
+enum.
 
 ## Use named states and timed steps
 
@@ -202,6 +247,30 @@ seconds. Treat each step as a snapshot and include all the fields your
 slide needs. A shared state passed to `Deck.compile()` or a deck export method
 supplies inputs to every slide, and the slide's snapshot takes precedence
 for keys it defines.
+
+### Customize a step
+
+Pass `overrides` to `timeline()` to change the state, trigger or animation
+for specific members. In the [results slide](#declare-fixed-steps-with-an-enum),
+the explanation can follow the result automatically after half a second.
+
+```python
+from deckkit.animation import AfterPrevious, TimelineStep
+from deckkit.context import State
+
+timed = Reveal.timeline(
+    initial=State(prompt="How much faster?"),
+    overrides={Reveal.EXPLAIN: TimelineStep(State(), AfterPrevious(0.5))},
+)
+assert len(Reveal) == 3
+assert timed.advance_count == 1
+assert Reveal.timeline().advance_count == 2
+```
+
+`len(Reveal)` counts the opening state and all later steps.
+`SlideTimeline.advance_count` counts only presenter advances.
+Use `initial` for the opening snapshot. Each later snapshot receives its
+own state and shared inputs. DeckKit supplies the numeric `step` throughout.
 
 ### Animate a component within a build
 
