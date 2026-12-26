@@ -67,6 +67,13 @@ from deckkit.graphs import (
     TreeLayout,
 )
 from deckkit.identity import ViewIdentity
+from deckkit.inspection import (
+    DeckInspection,
+    Diagnostic,
+    LayoutDebug,
+    LayoutNode,
+    LayoutSnapshot,
+)
 from deckkit.layout import (
     Layout,
     LayoutChild,
@@ -571,6 +578,13 @@ def check_api(compiler: Compiler) -> None:
     )
     deck = Deck([CustomSlide()], theme=compiler.environment.theme)
     assert_type(deck.compile(), CompiledDeck)
+    assert_type(result.layout, Optional[LayoutSnapshot])
+    report = deck.compile(inspect=True).inspect()
+    assert_type(report, DeckInspection)
+    scene = deck.inspect().slide(1).state(0)
+    assert_type(scene.find(key=0, hidden=False), LayoutNode)
+    assert_type(scene.warnings, tuple[Diagnostic, ...])
+    assert_type(scene.render_svg(root=0, debug=LayoutDebug(keys=True)), str)
     deck.write_pptx("typed.pptx")
     assert_type(Deck([TitledSlide("Title", "Body")]).theme, Theme)
     assert_type(Slide("Ready"), Slide)

@@ -43,6 +43,7 @@ Open `preview.svg` in your browser. If the example already defines a
 | Walk through code | [Highlight a listing](presenting-code.md#format-a-code-listing) · [Animate edits](presenting-code.md#show-code-changes-across-builds) · [Replay a terminal](presenting-code.md#replay-a-terminal-session) · [Compare snippets](presenting-code.md#compare-source-snippets) |
 | Keep references current | [Citations](variables.md#cite-a-source-on-its-first-use-slide) · [Figures](variables.md#number-figures-and-refer-to-them-from-other-slides) · [Slide and section numbers](authoring.md#number-slides-and-sections) |
 | Style a deck | [Theme overrides](themes-and-fonts.md#customize-clarity) · [Style precedence](themes-and-fonts.md#choose-which-style-wins) · [Typography](themes-and-fonts.md#style-text-and-code) · [Font embedding](themes-and-fonts.md#make-fonts-available-to-readers) |
+| Debug a layout | [Query placements](inspection.md) · [Read diagnostics](inspection.md#read-diagnostics) · [Draw SVG overlays](inspection.md#choose-overlay-layers) |
 | Share the result | [Choose an export format](builds-and-export.md#choose-an-export-format) · [Editable groups](authoring.md#add-shadows-and-preserve-groups) · [Native tables](builds-and-export.md#export-tables-to-powerpoint) |
 
 For a failed render, [locate the slide and build](builds-and-export.md#find-the-slide-behind-an-error)

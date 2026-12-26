@@ -1,0 +1,123 @@
+# Inspect a slide layout
+
+Use `deck.inspect()` to see the final placements for each build and find content
+that exceeds a constraint. The following slide gives a 160 pt rectangle a
+120 pt frame.
+
+```python
+from deckkit import Deck
+from deckkit.inspection import DiagnosticCode, LayoutDebug
+from deckkit.units import pt
+from deckkit.views import Rectangle, Slide
+
+bar = Rectangle().frame(width=pt(160), height=pt(24)).key("bar")
+card = bar.frame(width=pt(120)).key("card").padding(pt(40))
+deck = Deck([Slide(card)])
+report = deck.inspect()
+print(report.summary())
+
+scene = report.slide(1).state(0)
+frame = scene.find(key="card")
+assert frame.bounds.width == pt(120)
+assert frame.find(key="bar").bounds.width == pt(160)
+report.write_svg("card.svg", slide=1, root=frame, debug=LayoutDebug(keys=True))
+```
+
+Slide numbers start at 1. Step 0 is the opening state. Use `report.scenes()`
+to visit all states in presentation order. Each scene describes one endpoint
+of the timeline. Animation frames between endpoints are outside the snapshot.
+
+## Query a placement
+
+A scene, its `layout` snapshot and each node support the same queries. A
+search includes its root. `find` requires exactly one result and raises
+`LookupError` if the key is missing or ambiguous. Use `find_all` to keep all
+matches in placement order. Keys may recur in different scopes. Start from
+a shorter subtree or specify an exact `scope` to disambiguate them.
+
+```python
+bar_node = frame.find(key="bar")
+assert scene.find(key="bar", scope=bar_node.scope) is bar_node
+assert scene.lookup(bar_node.identity) is bar_node
+assert len(scene.find_all(view_type=Rectangle, hidden=False)) == 1
+print(frame.proposal, frame.fitting_bounds)
+```
+
+Use `view_type`, `layout_type`, `role`, `hidden` and `overflow` to narrow a
+search. Hidden placements keep their layout space. Rejected alternatives,
+sizing references and intermediate font-fitting probes have no placement.
+
+- `geometry` and `exports` are local. The proposal describes the size offered
+  during measurement. An unconstrained dimension is `None`.
+- `bounds`, `fitting_bounds`, `anchor_bounds`, `anchors`, `guides` and `path`
+  use slide coordinates. Rectangles enclose the transformed corners. Use
+  `transform` to map individual points. Baselines are line segments.
+- `scene.drawable.find_all(text="Results")` searches exact text runs in the
+  emitted drawing tree, including generated content such as chart labels.
+  You can also search by `drawable_type` or string `identity`. These are
+  drawing primitives with their original group transforms.
+
+## Read diagnostics
+
+```python
+warnings = report.filter(code=DiagnosticCode.LAYOUT_OVERFLOW, slide=1)
+assert len(warnings) == 1
+issue = warnings[0]
+assert issue.axes.width and issue.required is not None
+assert issue.required.width - issue.available.width == pt(40)
+assert scene.lookup(issue.identity) is frame
+for group in report.grouped_diagnostics():
+    print(group.first.code.value, group.steps)
+```
+
+Reports, slides and scenes expose `diagnostics`, `warnings`, `errors` and
+`summary()`. Findings are computed on first access. Groups combine identical
+findings on one slide across steps, including nonconsecutive steps. A change
+in the constraint, location or required bounds produces a separate group.
+
+| Warning | Meaning |
+| --- | --- |
+| `layout-overflow` | A visible placement reports a local constraint failure. Its ancestors can also have `overflow` through propagation. Use `local_overflow` to find the source. |
+| `out-of-bounds` | Drawing geometry extends beyond the slide. Use `drawable_identity` to locate the primitive inside its owning view. |
+
+The axes refer to the constraint's coordinate system. Available and required
+rectangles use slide coordinates. A custom layout or a sizing reference may
+report overflow without a measurable child extent, leaving `required` unset.
+Boundary checks use transformed geometric bounds, including path control
+points. They do not measure individual glyph pixels, strokes or shadows.
+Both checks produce warnings. Fatal compilation failures still raise their
+usual exceptions with slide and build context.
+
+## Choose overlay layers
+
+```python
+scene.write_svg("overflow.svg", debug=LayoutDebug(bounds=False))
+scene.write_svg(
+    "detail.svg",
+    root="card",
+    debug=LayoutDebug(fitting_bounds=True, anchors=True, max_depth=1),
+)
+```
+
+The default overlay outlines allocations in blue and flags overflow in red.
+Shading shows excess content. For off-slide artwork a red dot marks its
+position within the viewport. Toggle `overflow` to hide warnings or
+`bounds` to focus on them. Other options include dashed orange
+`fitting_bounds`, magenta `baselines`, green `anchors`, violet `paths`,
+`keys` and `hidden` placements. The root can be a unique key, a typed
+identity or a node from that scene. Depth 0 includes only that root.
+The underlying artwork always includes the entire slide.
+
+Use `scene.render_svg()` for an SVG string. All inspection SVG methods
+accept `embed_fonts=True`. Ordinary exports remain free of overlays.
+
+## Reuse a compilation
+
+Inspection is opt-in. `deck.inspect()` compiles once and keeps the result in
+`report.compiled`. If your workflow starts with compilation, call
+`compiled = deck.compile(inspect=True)` and then `compiled.inspect()`.
+Calling `inspect()` on a deck compiled without snapshots raises `ValueError`
+when a state has no snapshot. The compiler's `compile_view`, `compile_slide`
+and `compile_deck` methods also accept `inspect=True`. Each resulting
+`CompiledView.layout` holds an immutable snapshot, detached from layout
+plans and measurement caches.
