@@ -189,6 +189,8 @@ def test_route_changes_are_independent_of_attachment_changes():
     (edge,) = reroute.routes_changed
     assert edge.before.key == "edge" and not edge.bounds_changed
     assert not reroute.attachments_changed
+    svg = reroute.render_svg(root="edge")
+    assert 'data-layer="before-path"' in svg and 'data-layer="after-path"' in svg
     (end,) = move.attachments_changed
     assert end.route_changed and end.changed_anchors == ("end",)
     assert move.anchors_changed == (end,)
@@ -264,3 +266,47 @@ def test_deck_checks_keep_baselines_per_slide_and_mix_with_scene_rules():
     assert calls == [1, 2]
     assert [(d.location.slide, d.location.step) for d in findings] == [(1, 1), (2, 1)]
     assert findings[0].details.after == (pt(21),)
+
+
+def test_comparison_overlay_is_directional_and_scoped(tmp_path):
+    from xml.etree import ElementTree
+
+    from deckkit.inspection import ComparisonOverlay
+
+    def scene(x):
+        return VStack(
+            Text("one").key("a").offset(x=pt(x)), Text("two").key("b").offset(x=pt(-x))
+        )
+
+    diff = builds(scene(0), scene(40)).compare(0, 1)
+    a = diff.before.layout.find(key="a")
+    path = diff.write_svg(tmp_path / "diff.svg", root=a)
+    assert path.read_text() == diff.render_svg(root="a")
+    xml = ElementTree.parse(path)
+    (group,) = xml.findall(".//*[@data-deckkit-overlay]/*[@data-identity]")
+    assert group.attrib["data-identity"] == str(a.identity)
+    before, after, move = group
+    assert "stroke-dasharray" in before.attrib
+    assert float(after.attrib["x"]) - float(before.attrib["x"]) == pytest.approx(40)
+    assert move.attrib["marker-end"] == "url(#deckkit-displacement)"
+    start, end = move.attrib["points"].split()
+    assert [start, end] == [
+        f"{item.attrib['x']},{item.attrib['y']}" for item in (before, after)
+    ]
+    assert not ComparisonOverlay(bounds=False, movement=False).build(diff)
+    with pytest.raises(LookupError):
+        diff.render_svg(root="missing")
+    with pytest.raises(ValueError):
+        diff.render_svg(root=builds(scene(0)).state().layout.find(key="a"))
+
+
+def test_comparison_overlay_shows_only_the_present_side():
+    from deckkit.inspection import ComparisonOverlay
+
+    a = Text("x").key("x")
+    diff = builds(
+        VStack(a, Text("gone").key("gone")), VStack(a.hidden(), Rectangle().key("new"))
+    ).compare(0, 1)
+    for key, layer in [("x", "before"), ("gone", "before"), ("new", "after")]:
+        (group,) = ComparisonOverlay().build(diff, root=key)
+        assert [mark.layer for mark in group.marks] == [layer]

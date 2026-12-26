@@ -38,7 +38,13 @@ def _mark(group: Element, mark: OverlayMark) -> None:
         "fitting-bounds": "5 3",
         "visible": "4 2",
         "required": "5 3",
+        "before": "5 3",
+        "before-path": "5 3",
     }.get(mark.layer)
+    if mark.layer == "movement":
+        attrs["marker-end"] = "url(#deckkit-displacement)"
+    if mark.layer in ("movement", "before-path", "after-path"):
+        attrs["stroke-width"] = "1.5"
     if dash:
         attrs["stroke-dasharray"] = dash
     if isinstance(shape, Bounds):
@@ -82,6 +88,18 @@ def render_overlay(groups: tuple[OverlayGroup, ...]) -> Element:
     layer = Element(
         "g", {"data-deckkit-overlay": "layout", "fill": "none", "stroke-width": "0.8"}
     )
+    if any(m.layer == "movement" for item in groups for m in item.marks):
+        marker = SubElement(
+            layer,
+            "marker",
+            id="deckkit-displacement",
+            markerWidth="6",
+            markerHeight="6",
+            refX="6",
+            refY="3",
+            orient="auto",
+        )
+        SubElement(marker, "path", d="M 0 0 L 6 3 L 0 6 z", fill="#7131ae")
     for item in groups:
         t = item.transform
         group = SubElement(

@@ -20,7 +20,7 @@ from .diagnostics import (
     Diagnostics,
     Severity,
 )
-from .overlay import LayoutOverlay, OverlayGroup, OverlayMark
+from .overlay import ComparisonOverlay, LayoutOverlay, OverlayGroup, OverlayMark
 from .queries import DrawingQuery
 from .report import DeckInspection, SceneInspection, SlideInspection
 from .snapshot import LayoutNode, LayoutSnapshot
@@ -37,6 +37,7 @@ __all__ = [
     "BoundaryDetails",
     "BuildComparison",
     "Check",
+    "ComparisonOverlay",
     "DeckInspection",
     "Diagnostic",
     "DiagnosticCode",

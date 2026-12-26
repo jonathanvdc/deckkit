@@ -17,7 +17,7 @@ from ..units import Length
 from .checks import Check, SlideCheck, check_boundaries, check_layout
 from .comparison import DEFAULT_TOLERANCE, BuildComparison
 from .diagnostics import DiagnosticLocation, Diagnostics
-from .overlay import LayoutOverlay, OverlayRoot
+from .overlay import LayoutOverlay, OverlayGroup, OverlayRoot
 from .queries import DrawingQuery
 from .snapshot import LayoutNode, LayoutSnapshot
 
@@ -69,13 +69,16 @@ class SceneInspection:
         embed_fonts: bool = False,
     ) -> str:
         """Render this state with a separate, optionally scoped layout overlay."""
+        return self._render_svg(overlay.build(self, root=root), embed_fonts)
+
+    def _render_svg(self, groups: tuple[OverlayGroup, ...], embed_fonts: bool) -> str:
         from ..backends import svg
 
         with self.location.context(self.step):
             return svg.render(
                 self.drawing.root,
                 embed_fonts=embed_fonts,
-                overlay=overlay.build(self, root=root),
+                overlay=groups,
             )
 
     def write_svg(

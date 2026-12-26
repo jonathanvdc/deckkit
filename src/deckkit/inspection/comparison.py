@@ -3,18 +3,22 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from os import PathLike
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..geometry import Bounds, PathGeometry, Point
 from ..identity import ViewIdentity
 from ..layout import AnchorGeometry
 from ..units import Length, pt, require_length
+from .overlay import ComparisonOverlay, OverlayRoot
 from .snapshot import LayoutNode
 
 if TYPE_CHECKING:
     from .report import SceneInspection
 
 DEFAULT_TOLERANCE = pt(1e-6)
+_DEFAULT_OVERLAY = ComparisonOverlay()
 
 
 def validate_tolerance(value: Length) -> None:
@@ -217,6 +221,31 @@ class BuildComparison:
         object.__setattr__(self, "inserted", tuple(inserted))
         object.__setattr__(self, "removed", tuple(removed))
         object.__setattr__(self, "matched", tuple(matched))
+
+    def render_svg(
+        self,
+        *,
+        root: OverlayRoot | None = None,
+        overlay: ComparisonOverlay = _DEFAULT_OVERLAY,
+        embed_fonts: bool = False,
+    ) -> str:
+        """Overlay changed placements and routes on the destination build."""
+        return self.after._render_svg(overlay.build(self, root=root), embed_fonts)
+
+    def write_svg(
+        self,
+        path: str | PathLike[str],
+        *,
+        root: OverlayRoot | None = None,
+        overlay: ComparisonOverlay = _DEFAULT_OVERLAY,
+        embed_fonts: bool = False,
+    ) -> Path:
+        dest = Path(path)
+        dest.write_text(
+            self.render_svg(root=root, overlay=overlay, embed_fonts=embed_fonts),
+            encoding="utf-8",
+        )
+        return dest
 
     def lookup(self, identity: ViewIdentity) -> PlacementChange:
         for pair in self.matched:
