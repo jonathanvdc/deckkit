@@ -66,7 +66,7 @@ class TextLayout:
         measured_text = layout_styled_text(
             context.measurer,
             context.font_resolver,
-            self._lines_at_size(context._font_size),
+            self._lines_at_size(context.environment.font_size),
             proposal.width if proposal.width is not None else pt(1_000_000_000),
             self.flow,
             font_sample=self.font_sample,

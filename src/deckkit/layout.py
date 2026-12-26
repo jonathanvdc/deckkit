@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+from copy import copy
 from dataclasses import dataclass, field, replace
 from functools import cache
 from types import MappingProxyType
@@ -120,23 +121,28 @@ class _SharedWidthGroup:
 
 
 @dataclass(frozen=True)
+class MeasurementEnvironment:
+    """Immutable inputs to measurement inherited by descendant layouts."""
+
+    font_size: Length | None = None
+
+    def with_font_size(self, size: Length) -> MeasurementEnvironment:
+        require_length(size)
+        if size <= pt(0):
+            raise ValueError("Font size must be positive")
+        return replace(self, font_size=size)
+
+
+@dataclass(frozen=True)
 class LayoutContext:
     """Services available while views respond to layout proposals."""
 
     measurer: TextMeasurer
     font_resolver: FontResolver
-    _font_size: Length | None = None
-    _shared_width: Callable[[_SharedWidthGroup], Length] | None = field(
-        default=None, repr=False, compare=False
-    )
-
-    def _measure_with_font(
-        self, child: LayoutChild, proposal: ProposedSize, size: Length
-    ) -> LayoutPlan:
-        # Reuse expanded content but isolate caches and shared widths per size.
-        assert isinstance(child, _Child)
-        _, plan = _measure_tree(child.node, proposal, replace(self, _font_size=size))
-        return plan
+    environment: MeasurementEnvironment = MeasurementEnvironment()
+    _shared_width: (
+        Callable[[_SharedWidthGroup, MeasurementEnvironment], Length] | None
+    ) = field(default=None, repr=False, compare=False)
 
 
 class LayoutOverflow(ValueError):
@@ -173,7 +179,12 @@ class LayoutChild(Protocol):
     flex: float
     flex_minimum: tuple[Length, Length] | None
 
-    def measure(self, proposal: ProposedSize) -> LayoutPlan: ...
+    def measure(
+        self,
+        proposal: ProposedSize,
+        *,
+        environment: MeasurementEnvironment | None = None,
+    ) -> LayoutPlan: ...
 
 
 @dataclass(frozen=True)
@@ -421,7 +432,7 @@ class _SharedWidthLayout:
         (child,) = children
         plan = child.measure(ProposedSize())
         assert context._shared_width is not None
-        width = context._shared_width(self.group)
+        width = context._shared_width(self.group, context.environment)
         return LayoutPlan(
             width, plan.height, (Placement(child, plan, (width - plan.width) / 2),)
         )
@@ -448,12 +459,31 @@ class _Child:
         if isinstance(node.layout, _SharedWidthLayout):
             (child,) = self.children
             shared_widths.setdefault(node.layout.group, []).append(child)
-        self._cache: dict[ProposedSize, LayoutPlan] = {}
+        self._cache: dict[tuple[ProposedSize, MeasurementEnvironment], LayoutPlan] = {}
 
-    def measure(self, proposal: ProposedSize) -> LayoutPlan:
-        if proposal not in self._cache:
+    def _bound(self, context: LayoutContext) -> _Child:
+        if self.context.environment == context.environment:
+            return self
+        # Bind only this handle. Descendants and the per-occurrence cache
+        # are shared, and children inherit the environment on a cache miss.
+        bound = copy(self)
+        bound.context = context
+        return bound
+
+    def measure(
+        self,
+        proposal: ProposedSize,
+        *,
+        environment: MeasurementEnvironment | None = None,
+    ) -> LayoutPlan:
+        context = self.context
+        if environment is not None and environment != context.environment:
+            context = replace(context, environment=environment)
+        key = (proposal, context.environment)
+        if key not in self._cache:
             try:
-                plan = self.node.layout.measure(proposal, self.children, self.context)
+                children = tuple(child._bound(context) for child in self.children)
+                plan = self.node.layout.measure(proposal, children, context)
                 plan = checked(plan, self.identity)
                 for modifier in self.node.modifiers:
                     if modifier[0] == "alignment_guide":
@@ -466,18 +496,18 @@ class _Child:
                             },
                         )
                 for placement in plan.placements:
-                    if not any(placement.child is child for child in self.children):
+                    if not any(placement.child is child for child in children):
                         raise ValueError(
                             f"Layout at {self.identity} placed an unrelated child"
                         )
-                self._cache[proposal] = plan
+                self._cache[key] = plan
             except LayoutOverflow as error:
                 if error.identity is not None:
                     raise
                 raise LayoutOverflow(
                     self.identity, error.available, error.required
                 ) from error
-        return self._cache[proposal]
+        return self._cache[key]
 
     def place(
         self,
@@ -577,9 +607,12 @@ def _measure_tree(
     shared_widths: dict[_SharedWidthGroup, list[_Child]] = {}
 
     @cache
-    def shared_width(group: _SharedWidthGroup) -> Length:
+    def shared_width(
+        group: _SharedWidthGroup, environment: MeasurementEnvironment
+    ) -> Length:
         return max(
-            child.measure(ProposedSize()).width for child in shared_widths[group]
+            child.measure(ProposedSize(), environment=environment).width
+            for child in shared_widths[group]
         )
 
     context = replace(context, _shared_width=shared_width)

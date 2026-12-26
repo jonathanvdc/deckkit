@@ -503,3 +503,25 @@ def test_edge_padding_is_structural(compiler):
     assert layout.bounds.width == text.bounds.width + pt(20)
     assert layout.bounds.height == text.bounds.height
     assert text.bounds.x == layout.bounds.x + pt(10)
+
+
+def test_child_measurements_are_cached_by_proposal_and_environment(compiler):
+    class Probe:
+        def measure(self, proposal, children, context):
+            (child,) = children
+            small = context.environment.with_font_size(pt(12))
+            large = context.environment.with_font_size(pt(24))
+            a = child.measure(proposal, environment=small)
+            b = child.measure(proposal, environment=large)
+            assert a is child.measure(proposal, environment=small)
+            assert a.width < b.width
+            assert a is not child.measure(ProposedSize(), environment=small)
+            return LayoutPlan.wrapping(Placement(child, a))
+
+    tree = CustomLayoutView(Probe(), VStack(Text("Environment")))
+    (text,) = (
+        d
+        for d in compiler.compile_view(tree).drawable.walk()
+        if isinstance(d, DrawableText)
+    )
+    assert text.font_size == pt(12)

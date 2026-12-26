@@ -248,7 +248,9 @@ class FitFontLayout:
         (child,) = children
 
         def probe(size: Length) -> LayoutPlan:
-            return context._measure_with_font(child, proposal, size)
+            return child.measure(
+                proposal, environment=context.environment.with_font_size(size)
+            )
 
         def candidate(size: Length) -> LayoutPlan | None:
             try:
