@@ -80,12 +80,10 @@ class VariableEvaluation:
                 return resolve_node(
                     node.resolve(replace(node.context, environment=environment))
                 )
-            if isinstance(node, ExpandedLayout) and node.size_references:
+            if isinstance(node, ExpandedLayout) and node.alternatives:
                 node = replace(
                     node,
-                    size_references=tuple(
-                        resolve_node(r) for r in node.size_references
-                    ),
+                    alternatives=tuple(resolve_node(r) for r in node.alternatives),
                 )
             if isinstance(node, ExpandedContainer) and node.children:
                 children = tuple(resolve_node(child) for child in node.children)

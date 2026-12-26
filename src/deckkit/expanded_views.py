@@ -115,14 +115,21 @@ class ExpandedView(ABC):
             for p in plan.placements
             if p.plan.has_selections
         }
-        children = tuple(
-            child.applying_selections(plans[child.view_identity])
-            if child.view_identity in plans
-            else child
-            for child in self._children
-        )
+
+        def resolve(child: ExpandedView) -> ExpandedView:
+            child_plan = plans.get(child.view_identity)
+            return (
+                child if child_plan is None else child.applying_selections(child_plan)
+            )
+
+        children = tuple(map(resolve, self._children))
         if isinstance(self, ExpandedLayout):
-            return replace(self, _children=children, selected_child=plan.selected_child)
+            return replace(
+                self,
+                _children=children,
+                alternatives=tuple(map(resolve, self.alternatives)),
+                selected_child=plan.selected_child,
+            )
         return replace(self, _children=children)
 
     def walk(self) -> Iterator[ExpandedView]:
@@ -277,7 +284,7 @@ class ExpandedContainer(ExpandedView):
 @dataclass(frozen=True)
 class ExpandedLayout(ExpandedContainer):
     spacing: Length | None = tracked_field()
-    size_references: tuple[ExpandedView, ...] = ()
+    alternatives: tuple[ExpandedView, ...] = ()
 
     selected_child: ViewIdentity | None = None
 
@@ -286,12 +293,12 @@ class ExpandedLayout(ExpandedContainer):
         if self.selected_child is None:
             return self._children
         return tuple(
-            c for c in self._children if c.view_identity == self.selected_child
+            c for c in self.layout_children if c.view_identity == self.selected_child
         )
 
     @property
     def layout_children(self) -> tuple[ExpandedView, ...]:
-        return self._children + self.size_references
+        return self._children + self.alternatives
 
 
 @dataclass(frozen=True)

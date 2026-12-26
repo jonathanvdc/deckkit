@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, ClassVar
 
 from ..identity import ViewIdentity
@@ -20,8 +20,15 @@ class LayoutView(View, ABC):
     _scope_child_contents: ClassVar[bool] = False
     children: tuple[View | None, ...]
 
-    def __init__(self, *children: View | None) -> None:
+    # Alternatives are measured after the ordinary children. Each owns a
+    # private key scope and participates in reconciliation only if selected.
+    alternatives: tuple[View, ...] = field(default=(), init=False)
+
+    def __init__(
+        self, *children: View | None, alternatives: tuple[View, ...] = ()
+    ) -> None:
         object.__setattr__(self, "children", tuple(children))
+        object.__setattr__(self, "alternatives", alternatives)
 
     @abstractmethod
     def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> Layout:

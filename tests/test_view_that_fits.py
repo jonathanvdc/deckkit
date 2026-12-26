@@ -138,3 +138,18 @@ def test_hidden_choice_is_selected_and_can_be_measured_again(compiler):
     narrow = compiler.layout_engine.layout_result(hidden.expanded_tree, pt(30), pt(100))
     assert narrow.expanded_tree.children == hidden.expanded_tree.layout_children[1:]
     assert len(narrow.expanded_tree.layout_children) == 2
+
+
+def test_choice_and_reserved_references_share_the_layout_protocol(compiler):
+    from deckkit.views import SlideNumber, Variants
+
+    def option(label):
+        return ViewThatFits(Code("long expression").key("item"), label.key("item"))
+
+    view = Variants(
+        {"current": option(SlideNumber()), "reference": option(Text("ref"))},
+        selected="current",
+    ).frame(width=pt(80))
+    compiled = compiler.compile_view(view, slide_number=5)
+    assert [d.text for d in texts(compiled)] == ["5"]
+    assert sum(n.metadata.key == "item" for n in compiled.expanded_tree.walk()) == 1

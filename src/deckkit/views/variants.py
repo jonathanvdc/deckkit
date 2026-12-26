@@ -67,7 +67,9 @@ class ViewThatFits(LayoutView):
     def __init__(self, *alternatives: str | View) -> None:
         if not alternatives:
             raise ValueError("ViewThatFits requires at least one alternative")
-        super().__init__(*(_as_view(v, "Alternative") for v in alternatives))
+        super().__init__(
+            alternatives=tuple(_as_view(v, "Alternative") for v in alternatives)
+        )
 
     def resolve_layout(self, lookup: object) -> Layout:
         from ..layouts.modifiers import ViewThatFitsLayout

@@ -23,10 +23,9 @@ from .views import (
     LayoutView,
     PrimitiveView,
     View,
-    ViewThatFits,
 )
 from .views.build_animation import BuildAnimatedView, BuildSlot
-from .views.modifier_views import Layered, ReservedSize
+from .views.modifier_views import Layered
 from .views.semantic.semantic_view import SemanticView
 
 if TYPE_CHECKING:
@@ -63,7 +62,7 @@ def expand_view(
 
     def record_authored_subtree(value: View) -> None:
         record_occurrences(value)
-        if isinstance(value, LayoutView) and not isinstance(value, ViewThatFits):
+        if isinstance(value, LayoutView):
             for child in value.children:
                 if child is not None:
                     record_authored_subtree(child)
@@ -155,20 +154,15 @@ def expand_view(
                 if scope_contents or value._scope_children
                 else key_scope
             )
-            # Selection happens only once space is known, after variable
-            # evaluation. Alternatives can read values but never advance them.
-            choosing = isinstance(value, ViewThatFits)
             children = tuple(
                 visit(
                     c,
                     identity,
                     i,
                     local_context,
-                    KeyScope(identity.child(f"alternative:{i}", view_type))
-                    if choosing
-                    else child_scope,
+                    child_scope,
                     depth + 1,
-                    measuring=measuring or choosing,
+                    measuring=measuring,
                     scope_contents=value._scope_child_contents,
                     decoration_slot=content_slot if i == 0 else None,
                 )
@@ -188,24 +182,20 @@ def expand_view(
             if isinstance(layout, TableLayout):
                 expanded = ExpandedTable(metadata, layout, children)
             else:
-                references: tuple[ExpandedView, ...] = ()
-                if isinstance(value, ReservedSize):
-                    # References may repeat the active keys. Give each a private
-                    # scope and suppress variable updates throughout its subtree.
-                    references = tuple(
-                        visit(
-                            reference,
-                            identity,
-                            f"reference:{i}",
-                            local_context,
-                            KeyScope(identity.child(f"reference:{i}", type(value))),
-                            depth + 1,
-                            measuring=True,
-                        )
-                        for i, reference in enumerate(value.spec.references)
+                alternatives = tuple(
+                    visit(
+                        option,
+                        identity,
+                        f"alternative:{i}",
+                        local_context,
+                        KeyScope(identity.child(f"alternative:{i}", view_type)),
+                        depth + 1,
+                        measuring=True,
                     )
+                    for i, option in enumerate(value.alternatives)
+                )
                 expanded = ExpandedLayout(
-                    metadata, layout, children, value._expanded_spacing, references
+                    metadata, layout, children, value._expanded_spacing, alternatives
                 )
         elif isinstance(value, CompositeView):
             semantic: tuple[tuple[str, Any], ...] = ()

@@ -100,7 +100,7 @@ class ReservedSize(_ContentModifier):
 
     def __init__(self, content: View, spec: SizeReservationSpec) -> None:
         object.__setattr__(self, "spec", spec)
-        super().__init__(content)
+        super().__init__(content, alternatives=spec.references)
 
     def resolve_layout(self, lookup: object) -> Layout:
         from ..layouts.modifiers import ReservedSizeLayout
