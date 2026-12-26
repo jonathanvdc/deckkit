@@ -47,6 +47,36 @@ graph = Graph({"expr": pair}, layout=TreeLayout())
 Each member exports its bounds under its key. A label can use
 `Anchor.descendant("expr", "type")` to address the second row.
 
+## Connect to ports
+
+```python
+from deckkit.graphs import Edge, Graph, NodeGroup, Port, TreeLayout
+from deckkit.units import pt
+
+graph = Graph(
+    {"expr": NodeGroup({"add": "+", "mul": "×"}), "input": "x"},
+    [
+        Edge(
+            Port("expr", "add", side="bottom", offset_x=pt(2)),
+            Port("input", side="top"),
+        )
+    ],
+    layout=TreeLayout(),
+)
+```
+
+`Port(node, member)` clips the line to the member boundary.
+Omit the member to target the whole node. Specify `side` to pin the
+endpoint to the midpoint of `"left"`, `"right"`, `"top"` or `"bottom"`.
+Offsets move this point in slide coordinates. A port also works as a
+label anchor.
+
+Layouts still see the enclosing node keys as `source` and `target`.
+`LayoutEdge.source_port` and `target_port` preserve explicit ports.
+Automatic routing avoids other members in the same group and bundles
+parallel edges by port pair. To connect different members of one node
+in a DAG, use `constrain=False` to exclude that edge from ranking.
+
 ## Route around nodes
 
 By default, graph edges follow layout guides and take a direct segment

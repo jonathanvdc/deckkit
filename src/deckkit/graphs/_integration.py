@@ -9,14 +9,15 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 from ..annotations import Annotated
-from ..geometry import Point
+from ..geometry import Bounds, Point
 from ..identity import ViewIdentity
 from ..layout import LayoutChild, LayoutContext, LayoutPlan, Placement, ProposedSize
 from ..layouts.annotations import AnnotatedLayout, ResolvedAnnotation, ResolvedConnector
 from ..units import pt
 from ..views import LayoutView, View
 from ._routing import Automatic, GraphRouter
-from .layout import GraphLayout, GraphLayoutContext, GraphLayoutResult, LayoutEdge
+from .group import _GroupPlan
+from .layout import GraphLayout, GraphLayoutContext, GraphLayoutResult, LayoutEdge, Port
 
 if TYPE_CHECKING:
     from .graph import Edge, Graph
@@ -43,6 +44,17 @@ class _NodeLayout:
     ) -> LayoutPlan:
         plans = [child.measure(ProposedSize()) for child in children]
         nodes = {key: plan.bounds for key, plan in zip(self.keys, plans)}
+        by_key = dict(zip(self.keys, plans))
+        for edge in self.edges:
+            for port in (edge.source_port, edge.target_port):
+                if (
+                    port
+                    and port.member is not None
+                    and port.member not in by_key[port.node].anchors
+                ):
+                    raise ValueError(
+                        f"Unknown member {port.member!r} on graph node {port.node!r}"
+                    )
         result = self.strategy.layout(
             GraphLayoutContext(MappingProxyType(nodes), self.edges, proposal)
         )
@@ -91,33 +103,57 @@ class _NodeLayout:
         )
 
 
+def _obstacles(
+    placements: Mapping[str, Placement], link: LayoutEdge
+) -> tuple[Bounds, ...]:
+    # An edge can cross the enclosure of its own node. Other members
+    # inside that enclosure still obstruct the path.
+    boxes = []
+    for key, p in placements.items():
+        if key not in (link.source, link.target):
+            boxes.append(p.bounds)
+        elif isinstance(p.plan, _GroupPlan):
+            endpoints = {
+                port.member
+                for port in (link.source_port, link.target_port)
+                if port and port.node == key and port.member is not None
+            }
+            if endpoints:
+                boxes.extend(
+                    p.transform.bounds(b)
+                    for name, b in p.plan.anchors.items()
+                    if name not in endpoints and isinstance(b, Bounds)
+                )
+    return tuple(boxes)
+
+
 class _EdgeLayout(AnnotatedLayout):
     def _annotations_for(self, main: LayoutPlan) -> tuple[ResolvedAnnotation, ...]:
         if not isinstance(main, _NodePlan):
             return self.annotations
-        boxes = {key: p.bounds for key, p in zip(main.keys, main.placements)}
+        placements = dict(zip(main.keys, main.placements))
         # Hidden edges also occupy a lane so builds never recenter a bundle.
-        pairs = [(link.source, link.target) for link in main.edges]
+        pairs = [
+            (link.source, link.source_port, link.target, link.target_port)
+            for link in main.edges
+        ]
         counts = Counter(
             pair for pair, link in zip(pairs, main.edges) if link.automatic
         )
-        seen: Counter[tuple[str, str]] = Counter()
+        seen: Counter[tuple[str, Port | None, str, Port | None]] = Counter()
         annotations = list(self.annotations)
         for i, link in enumerate(main.edges):
             edge = annotations[i]
             if isinstance(edge, ResolvedConnector) and isinstance(
                 edge.route, Automatic
             ):
-                obstacles = tuple(
-                    box
-                    for key, box in boxes.items()
-                    if key not in (link.source, link.target)
-                )
+                source = link.source_port.member if link.source_port else None
+                target = link.target_port.member if link.target_port else None
                 pair = pairs[i]
                 route = GraphRouter(
-                    obstacles,
+                    _obstacles(placements, link),
                     edge.route.clearance,
-                    loop=link.source == link.target,
+                    loop=link.source == link.target and source == target,
                     index=seen[pair],
                     count=counts[pair],
                 )
@@ -156,6 +192,10 @@ class _Nodes(LayoutView):
                         *edge.endpoints,
                         automatic=isinstance(edge.route, Automatic),
                         constrain=edge.constrain,
+                        source_port=edge.start
+                        if isinstance(edge.start, Port)
+                        else None,
+                        target_port=edge.end if isinstance(edge.end, Port) else None,
                     )
                     for edge in edges
                 ),

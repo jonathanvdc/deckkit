@@ -25,6 +25,11 @@ _DEFAULT_LAYOUT = StackLayout(spacing=pt(6), cross_alignment=0.5)
 
 
 @dataclass(frozen=True)
+class _GroupPlan(LayoutPlan):
+    """Each exported bound represents one member."""
+
+
+@dataclass(frozen=True)
 class _GroupLayout:
     names: tuple[str, ...]
     layout: Layout
@@ -68,7 +73,7 @@ class _GroupLayout:
                 Placement(background, frame, propagates_guides=False),
                 *placements,
             )
-        return LayoutPlan(width, height, placements, anchors=anchors)
+        return _GroupPlan(width, height, placements, anchors=anchors)
 
 
 @dataclass(frozen=True, init=False)

@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
-from typing import Protocol, TypeVar, Union
+from typing import Literal, Protocol, TypeVar, Union
 
-from ..geometry import Bounds, Point
+from ..annotations import Anchor
+from ..geometry import Bounds, Point, RelativePoint
+from ..identity import ViewIdentity
 from ..layout import ProposedSize
+from ..layouts.annotations import ResolvedAnchor
+from ..units import Length, pt
 
 _Key = TypeVar("_Key", bound=Union[str, int])
 _T = TypeVar("_T")
@@ -33,6 +37,55 @@ def _keyed(values: Mapping[_Key, _T]) -> dict[str, _T]:
     return result
 
 
+_Side = Literal["left", "right", "top", "bottom"]
+_SIDES = {
+    "left": RelativePoint.left,
+    "right": RelativePoint.right,
+    "top": RelativePoint.top,
+    "bottom": RelativePoint.bottom,
+}
+
+
+@dataclass(frozen=True, init=False)
+class Port(Anchor):
+    """Attach to a node or one of its members, optionally fixing a side."""
+
+    side: _Side | None = None
+
+    def __init__(
+        self,
+        node: str | int,
+        member: str | int | None = None,
+        *,
+        side: _Side | None = None,
+        offset_x: Length = pt(0),
+        offset_y: Length = pt(0),
+    ) -> None:
+        if side is not None and side not in _SIDES:
+            raise ValueError(f"Unknown port side {side!r}")
+        super().__init__(
+            _key(node),
+            _SIDES[side] if side else RelativePoint.center,
+            offset_x,
+            offset_y,
+            None if member is None else _key(member),
+        )
+        object.__setattr__(self, "side", side)
+
+    @property
+    def node(self) -> str:
+        return str(self.target)
+
+    @property
+    def member(self) -> str | None:
+        return self.exported
+
+    def resolve(self, lookup: Callable[[str], ViewIdentity]) -> ResolvedAnchor:
+        anchor = super().resolve(lookup)
+        # A bare port clips to the boundary along the incident edge.
+        return anchor if self.side else replace(anchor, position=None)
+
+
 @dataclass(frozen=True)
 class LayoutEdge:
     """An edge occurrence, independent of its paint and visibility."""
@@ -42,6 +95,8 @@ class LayoutEdge:
     target: str
     automatic: bool = True
     constrain: bool = True
+    source_port: Port | None = None
+    target_port: Port | None = None
 
 
 @dataclass(frozen=True)

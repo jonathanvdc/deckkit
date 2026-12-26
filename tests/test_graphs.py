@@ -27,6 +27,7 @@ from deckkit.graphs import (
     LayerOrder,
     LayoutEdge,
     NodeGroup,
+    Port,
     SameLayer,
     TreeLayout,
 )
@@ -1209,3 +1210,65 @@ def test_group_checks_names_and_layout():
         NodeGroup({"a": "x"}, padding=pt(-1))
     with pytest.raises(TypeError, match="layout"):
         NodeGroup({"a": "x"}, layout=TreeLayout())
+
+
+def test_member_ports_preserve_topology_and_use_measured_bounds(compiler):
+    source = Port(0, 1, side="right", offset_y=pt(3))
+    target = Port(1, side="left", offset_y=pt(-2))
+
+    class Inspect(Row):
+        def layout(self, context):
+            (link,) = context.topology
+            assert (link.source, link.target) == ("0", "1")
+            assert (link.source_port, link.target_port) == (source, target)
+            return super().layout(context)
+
+    group = NodeGroup({0: box(10), 1: box(20)}, padding=pt(4))
+    graph = Graph({0: group, 1: group}, [Edge(source, target)], layout=Inspect())
+    assert nodes(compiler.compile_view(graph), DrawableConnector)[0].points == (
+        point(40, 33),
+        point(104, 28),
+    )
+    other = Graph(
+        {"a": group, "b": group}, [Edge(Port("a", 1), Port("b", 0))], layout=Row()
+    )
+    assert nodes(compiler.compile_view(other), DrawableConnector)[0].points == (
+        point(40, 30),
+        point(108, 30),
+    )
+
+
+def test_automatic_member_routes_avoid_siblings_and_distinguish_ports(compiler):
+    group = NodeGroup({"a": box(), "b": box()})
+    link = Edge(Port("g", "a"), "target")
+    graph = Graph(
+        {"g": group, "target": box()},
+        [
+            Edge(Port("g", "b"), "target"),
+            link,
+            Edge(Port("g", "a"), Port("g", "b"), constrain=False),
+        ],
+        layout=Row(),
+    )
+    assert graph.edges[1].key == Graph(graph.nodes, [link], layout=Row()).edges[0].key
+    scene = compiler.compile_view(graph)
+    direct, around, internal = nodes(scene, DrawableConnector)
+    assert direct.points == (point(86, 30), point(146, 30))
+    assert internal.points == (point(40, 30), point(46, 30))
+    _, sibling, _ = nodes(scene, DrawableRectangle)
+    assert len(around.points) > 2
+    for a, b in zip(around.points, around.points[1:]):
+        assert sibling.bounds.clip_interval(a, b) is None
+
+
+def test_ports_reject_unknown_sides_and_members(compiler):
+    with pytest.raises(ValueError, match="port side"):
+        Port("g", side="diagonal")
+    with pytest.raises(ValueError, match="Unknown member 'bad'.*'g'"):
+        compiler.compile_view(
+            Graph(
+                {"g": NodeGroup({"a": box()})},
+                [Edge(Port("g", "bad"), "g")],
+                layout=Row(),
+            )
+        )

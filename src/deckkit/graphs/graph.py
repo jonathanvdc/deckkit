@@ -19,7 +19,7 @@ from ..views import CompositeView, View
 from ..views.view import _as_view
 from ._integration import graph_view
 from ._routing import Automatic
-from .layout import GraphLayout, _Key, _keyed
+from .layout import GraphLayout, Port, _Key, _keyed
 
 
 @dataclass(frozen=True)
@@ -90,6 +90,12 @@ class Graph(CompositeView):
         for edge in links:
             if edge.key is None:
                 base = f"edge:{edge.endpoints!r}"
+                members = tuple(
+                    p.member if isinstance(p, Port) else None
+                    for p in (edge.start, edge.end)
+                )
+                if any(members):
+                    base += f":{members!r}"
                 key = base
                 index = 1
                 while key in used:
