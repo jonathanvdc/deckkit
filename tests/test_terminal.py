@@ -396,7 +396,7 @@ def test_terminal_sizes_code_marks_to_the_panel(compiler, mode):
 
 
 def test_terminal_preserves_code_syntax_styles(compiler):
-    code = Code.highlight('message = "hello"', language="python")
+    code = Code.from_source('message = "hello"', language="python")
     nodes = compiler.compile_view(Terminal(code)).drawable.walk()
     listing = next(node for node in nodes if isinstance(node, DrawableRichText))
     assert any(

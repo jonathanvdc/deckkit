@@ -5,10 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from copy import copy
 from dataclasses import dataclass, replace
-from functools import cached_property
 from hashlib import blake2b
 from itertools import groupby
-from typing import Protocol
 
 from typing_extensions import Self
 
@@ -36,105 +34,18 @@ from ..layout import (
     ProposedSize,
 )
 from ..measurement import tab_width
-from ..selection import SourceIndex, TextRange
-from ..theme import AccentColor, CodeTextStyle, Color, ColorStyle, SpanStyle
+from ..selection import SourceIndex
+from ..theme import AccentColor, CodeTextStyle, Color
 from ..tokens import DesignToken
 from ..units import Length, pt, require_length
 from ._ranges import _TextRanges
 from .build_animation import BuildAnimatedView, BuildSlot
+from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark
 from .composite_view import CompositeView
 from .layout_view import LayoutView
 from .rectangle import Rectangle
 from .text import Text, TextLine, TextSpan, _styled_lines
 from .view import View
-
-
-def _scope(value: str | None, name: str) -> None:
-    if value is not None and (
-        not value
-        or value != value.strip()
-        or any(not part for part in value.split("."))
-    ):
-        raise ValueError(f"{name} must be a dot-separated scope")
-
-
-@dataclass(frozen=True)
-class CodeSpan:
-    """A source fragment classified by a language-defined token scope."""
-
-    text: str
-    token: str | None = None
-    style: SpanStyle = SpanStyle()
-
-    def __post_init__(self) -> None:
-        if not isinstance(self.text, str):
-            raise TypeError("CodeSpan.text must be a string")
-        if "\n" in self.text:
-            raise ValueError(
-                "CodeSpan cannot contain newlines; use separate CodeLine values"
-            )
-        _scope(self.token, "CodeSpan.token")
-
-
-@dataclass(frozen=True, init=False)
-class CodeMark:
-    """A named band that retains its identity as it moves between code lines."""
-
-    role: str
-    key: str
-
-    def __init__(self, role: str, key: str | int) -> None:
-        if not isinstance(role, str) or not role.strip():
-            raise ValueError("CodeMark.role must name a mark role")
-        if not isinstance(key, (str, int)) or not str(key):
-            raise ValueError("CodeMark.key must name a mark")
-        object.__setattr__(self, "role", role)
-        object.__setattr__(self, "key", str(key))
-
-
-@dataclass(frozen=True, init=False)
-class CodeLine:
-    """One logical source line with optional styling and build identity."""
-
-    spans: tuple[CodeSpan, ...]
-    background_style: ColorStyle | None
-    mark: str | None
-    key: str | None
-    mark_key: str | None
-    marks: tuple[CodeMark, ...]
-
-    def __init__(
-        self,
-        *spans: CodeSpan | str,
-        background_style: ColorStyle | None = None,
-        mark: str | None = None,
-        key: str | int | None = None,
-        mark_key: str | int | None = None,
-        marks: Sequence[CodeMark] = (),
-    ) -> None:
-        if mark is not None and (not isinstance(mark, str) or not mark.strip()):
-            raise ValueError("CodeLine.mark must name a mark role")
-        if mark_key is not None and mark is None:
-            raise ValueError("CodeLine.mark_key requires a mark role")
-        bands = tuple(marks)
-        if not all(isinstance(band, CodeMark) for band in bands):
-            raise TypeError("CodeLine.marks must contain CodeMark values")
-        normalized = []
-        for span in spans:
-            if isinstance(span, CodeSpan):
-                normalized.append(span)
-            elif isinstance(span, str):
-                normalized.append(CodeSpan(span))
-            else:
-                raise TypeError("CodeLine values must be strings or CodeSpan values")
-        object.__setattr__(self, "spans", tuple(normalized) or (CodeSpan(""),))
-        object.__setattr__(self, "background_style", background_style)
-        object.__setattr__(self, "mark", mark)
-        object.__setattr__(self, "key", None if key is None else str(key))
-        object.__setattr__(
-            self, "mark_key", None if mark_key is None else str(mark_key)
-        )
-        object.__setattr__(self, "marks", bands)
 
 
 @dataclass(frozen=True)
@@ -185,12 +96,6 @@ CodeMarkRegionStyle = DesignToken[CodeMarkRegion](
 )
 
 
-class CodeHighlighter(Protocol):
-    """Convert source text into Deckkit's code representation."""
-
-    def highlight(self, source: str, language: str) -> tuple[CodeLine, ...]: ...
-
-
 def _resolve_code_line(
     line: CodeLine, language: str | None, context: Context
 ) -> TextLine:
@@ -206,62 +111,51 @@ def _resolve_code_line(
 class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
     """Syntax-aware code text without block-level decoration."""
 
-    lines: tuple[CodeLine, ...]
-    language: str | None
+    document: CodeDocument
     animate_lines: bool
     _typing: Typing | None
 
     def __init__(
         self,
-        content: str | CodeLine,
+        content: str | CodeLine | CodeDocument,
         *lines: CodeLine,
         language: str | None = None,
         animate_lines: bool = False,
     ) -> None:
-        _scope(language, "Code.language")
-        if isinstance(content, str):
-            if lines:
-                raise TypeError("Additional CodeLine values require a CodeLine first")
-            structured = tuple(CodeLine(line) for line in content.split("\n"))
-        elif isinstance(content, CodeLine) and all(
-            isinstance(line, CodeLine) for line in lines
-        ):
-            structured = (content, *lines)
+        if isinstance(content, CodeLine):
+            document = CodeDocument((content, *lines), language)
+        elif lines:
+            raise TypeError("Additional CodeLine values require a CodeLine first")
+        elif isinstance(content, CodeDocument):
+            if language is not None:
+                raise ValueError("Set the language on the document")
+            document = content
+        elif isinstance(content, str):
+            document = CodeDocument.from_text(content, language=language)
         else:
-            raise TypeError("Code content must be a string or CodeLine")
-        object.__setattr__(self, "lines", structured)
-        object.__setattr__(self, "language", language)
+            raise TypeError("Expected source text, CodeLine or CodeDocument")
+        object.__setattr__(self, "document", document)
         object.__setattr__(self, "animate_lines", animate_lines)
         object.__setattr__(self, "_typing", None)
-        keys = [line.key for line in structured if line.key is not None]
-        if animate_lines and len(keys) != len(set(keys)):
-            raise ValueError(
-                "CodeLine.key values must be unique in an animated listing"
-            )
+
+    @property
+    def lines(self) -> tuple[CodeLine, ...]:
+        return self.document.lines
+
+    @property
+    def language(self) -> str | None:
+        return self.document.language
 
     @property
     def text(self) -> str:
-        return "\n".join(
-            "".join(span.text for span in line.spans) for line in self.lines
-        )
+        return self.document.text
 
-    @cached_property
+    @property
     def source(self) -> SourceIndex:
-        tokens = []
-        offset = 0
-        for line in self.lines:
-            for span in line.spans:
-                end = offset + len(span.text)
-                if span.token and end > offset:
-                    tokens.append((span.token, TextRange(offset, end)))
-                offset = end
-            offset += 1
-        return SourceIndex(
-            self.text, keys=tuple(line.key for line in self.lines), tokens=tuple(tokens)
-        )
+        return self.document.source
 
     @classmethod
-    def highlight(
+    def from_source(
         cls,
         source: str,
         *,
@@ -269,24 +163,10 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
         highlighter: CodeHighlighter | None = None,
         animate_lines: bool = False,
     ) -> Code:
-        """Tokenize source into semantic spans using a pluggable highlighter."""
-        if not isinstance(source, str):
-            raise TypeError("Code source must be a string")
-        _scope(language, "Code.language")
-        if highlighter is None:
-            from .pygments_highlighter import PygmentsHighlighter
-
-            highlighter = PygmentsHighlighter()
-        lines = highlighter.highlight(source, language)
-        if (
-            not isinstance(lines, tuple)
-            or not lines
-            or not all(isinstance(line, CodeLine) for line in lines)
-        ):
-            raise TypeError(
-                "Code highlighters must return a nonempty tuple of CodeLine"
-            )
-        return cls(lines[0], *lines[1:], language=language, animate_lines=animate_lines)
+        return cls(
+            CodeDocument.from_text(source, language=language, highlighter=highlighter),
+            animate_lines=animate_lines,
+        )
 
     def type_in(self, typing: Typing = _DEFAULT_TYPING) -> Self:
         """Type this listing when it first becomes visible during a build."""
@@ -303,7 +183,7 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
         names = []
         for line in self.lines:
             if line.key is None:
-                source = "".join(span.text for span in line.spans).lstrip(" \t")
+                source = line.text.lstrip(" \t")
                 digest = blake2b(source.encode("utf-8"), digest_size=16).hexdigest()
                 ordinal = counts.get(digest, 0)
                 counts[digest] = ordinal + 1

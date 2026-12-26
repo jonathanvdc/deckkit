@@ -5,7 +5,7 @@ from __future__ import annotations
 from re import finditer
 from typing import Any
 
-from .code import CodeLine, CodeSpan
+from .code_document import CodeLine, CodeSpan
 
 
 def _scope(token: object) -> str | None:

@@ -419,7 +419,7 @@ def test_nested_decorations_preserve_scoped_lines_and_their_motion(compiler):
 
 def test_pygments_highlighting_produces_manual_code_model():
     source = 'def greet(name):\n\treturn f"Hi, {name}"\n'
-    code = Code.highlight(source, language="python")
+    code = Code.from_source(source, language="python")
 
     assert code.language == "python"
     assert (
@@ -439,7 +439,7 @@ def test_pygments_highlighting_produces_manual_code_model():
 
 def test_pygments_scopes_resolve_through_theme(compiler):
     compiled = compiler.compile_view(
-        Code.highlight('message = "hello"', language="python")
+        Code.from_source('message = "hello"', language="python")
     )
     expanded = next(
         node for node in compiled.expanded_tree.walk() if isinstance(node, ExpandedText)
@@ -456,7 +456,7 @@ def test_code_highlight_accepts_custom_highlighter():
             assert (source, language) == ("SELECT 1", "query")
             return (CodeLine(CodeSpan("SELECT", token="verb"), " 1"),)
 
-    code = Code.highlight("SELECT 1", language="query", highlighter=Highlighter())
+    code = Code.from_source("SELECT 1", language="query", highlighter=Highlighter())
     assert code.lines[0].spans[0].token == "verb"
 
 
@@ -469,3 +469,22 @@ def test_pygments_highlighter_rejects_unknown_language():
 def test_code_rejects_invalid_scopes(scope):
     with pytest.raises(ValueError, match="scope"):
         CodeSpan("value", token=scope)
+
+
+def test_document_indexes_normalized_source_once():
+    from deckkit.views import CodeDocument, CodeSelection
+
+    doc = CodeDocument.from_text("return x\r\n", language="python")
+    listing = Code(doc)
+    assert listing.source is doc.source
+    assert listing.text == Code("return x\r").text == "return x\n"
+    assert listing.source.resolve(CodeSelection.token("keyword")).ranges[0].end == 6
+
+
+def test_highlighter_cannot_change_source():
+    class Broken:
+        def highlight(self, source, language):
+            return (CodeLine("different"),)
+
+    with pytest.raises(ValueError, match="preserve source"):
+        Code.from_source("original", language="custom", highlighter=Broken())

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from .code import Code, CodeHighlighter, CodeLine
+from .code import Code
+from .code_document import CodeHighlighter, CodeLine
 
 
 def _code_text(line: CodeLine) -> str:
@@ -28,7 +29,7 @@ def _highlight_lines(
 ) -> Sequence[str | CodeLine]:
     if not lines or language is None:
         return lines
-    highlighted = Code.highlight(
+    highlighted = Code.from_source(
         source, language=language, highlighter=highlighter
     ).lines
     if (

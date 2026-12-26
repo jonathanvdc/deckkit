@@ -33,7 +33,8 @@ from ...theme import (
 from ...tokens import DesignToken, TokenResolver
 from ...units import Length, pt, require_length
 from .._code_source import _code_text, _highlight_lines, _source_lines
-from ..code import CodeHighlighter, CodeLine, _resolve_code_line, _scope
+from ..code import _resolve_code_line
+from ..code_document import CodeHighlighter, CodeLine, _scope
 from ..layout_view import LayoutView
 from ..modifier_views import FrameMaximum, unbounded
 from ..rectangle import Rectangle

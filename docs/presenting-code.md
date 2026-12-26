@@ -15,7 +15,7 @@ and the `highlight` extra for syntax highlighting.
 python -m pip install "deckkit[pptx,highlight]"
 ```
 
-`Code.highlight()` uses Pygments to tokenize the source. The slide’s
+`Code.from_source()` uses Pygments to tokenize the source. The slide’s
 theme styles each token. Wrap the listing in `CodeBlock` for a padded
 panel. For hand-authored highlighting, use `CodeLine` and `CodeSpan` with scopes such as
 `keyword.declaration`. See [Themes and fonts](themes-and-fonts.md#style-text-and-code)
@@ -26,7 +26,7 @@ from deckkit.views import Code
 from deckkit.views.semantic import CodeBlock
 
 source = CodeBlock(
-    Code.highlight(
+    Code.from_source(
         'def greet(name):\n    return f"Hello, {name}"',
         language="python",
     )
@@ -48,7 +48,7 @@ a build uses the same textboxes throughout the slide. Ordinary paragraphs
 stay in a single textbox.
 
 For a listing that changes during builds, pass `animate_lines=True` to
-`Code` or `Code.highlight()`. Each line becomes its own editable PowerPoint
+`Code` or `Code.from_source()`. Each line becomes its own editable PowerPoint
 textbox and follows the listing's animation and transition settings.
 DeckKit matches unchanged source lines across builds, and a change to
 ordinary leading indentation can move the text horizontally. Use a
@@ -111,7 +111,7 @@ Use the same modifier on `Text` to type prose with its final line breaks.
 from deckkit.animation import Typing
 from deckkit.views import Code
 
-source = Code.highlight("workers = 4", language="python").type_in(
+source = Code.from_source("workers = 4", language="python").type_in(
     Typing(interval=0.04, characters_per_step=2)
 )
 ```

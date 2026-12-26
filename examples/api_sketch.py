@@ -174,7 +174,7 @@ class CodeSlide(TitledSlide):
     def content(self, context: Context) -> View:
         return VStack(
             CodeBlock(
-                Code.highlight(
+                Code.from_source(
                     "def optimize(module):\n"
                     '    passes = ["lower", "simplify"]\n'
                     "    return run(module, passes)",

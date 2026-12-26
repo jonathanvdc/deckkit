@@ -13,16 +13,13 @@ from .build_animation import BuildAnimatedView, BuildSlot
 from .canvas import Canvas
 from .code import (
     Code,
-    CodeHighlighter,
-    CodeLine,
-    CodeMark,
     CodeMarkRegion,
     CodeMarkRegionStyle,
     CodeMarkRun,
     CodeMarks,
     CodeMarkView,
-    CodeSpan,
 )
+from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark, CodeSpan
 from .code_evolution import CodeEvolution
 from .divider import Divider
 from .ellipse import Ellipse
@@ -94,6 +91,7 @@ from .pygments_highlighter import PygmentsHighlighter
 
 __all__ += [
     "Code",
+    "CodeDocument",
     "CodeEvolution",
     "CodeHighlighter",
     "CodeLine",

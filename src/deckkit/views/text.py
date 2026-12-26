@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from copy import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cached_property
 
 from typing_extensions import Self
@@ -31,7 +31,7 @@ from .view import View
 @dataclass(frozen=True)
 class TextSpan:
     text: str
-    style: SpanStyle = SpanStyle()
+    style: SpanStyle = field(default_factory=SpanStyle)
 
     def __post_init__(self) -> None:
         if not isinstance(self.text, str):

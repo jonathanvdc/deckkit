@@ -414,11 +414,11 @@ def check_api(compiler: Compiler) -> None:
     assert_type(CodeBlock(Code("print('hello')")), CodeBlock)
     highlighter: CodeHighlighter = PygmentsHighlighter()
     assert_type(
-        Code.highlight("def greet(): pass", language="python"),
+        Code.from_source("def greet(): pass", language="python"),
         Code,
     )
     assert_type(
-        Code.highlight("custom", language="custom", highlighter=highlighter),
+        Code.from_source("custom", language="custom", highlighter=highlighter),
         Code,
     )
     assert_type(

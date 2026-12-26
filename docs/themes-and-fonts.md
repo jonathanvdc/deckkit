@@ -146,7 +146,7 @@ it. On a line with mixed fonts, the spans share one baseline.
 For code, a theme maps token scopes to `SpanStyle` values. Rules cascade
 from broad to specific, such as `keyword`, `keyword.declaration`, and
 `python.keyword.declaration`. An explicit style on a `CodeSpan` takes
-precedence. `Code.highlight()` uses Pygments to produce these scopes, and the
+precedence. `Code.from_source()` uses Pygments to produce these scopes, and the
 active DeckKit theme supplies their visual styles.
 See [Present source code and terminal output](presenting-code.md#format-a-code-listing)
 for listing examples and themed line marks.
