@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from ..units import Length, pt
+from ._constraints import Constraints
 from ._layers import _Layers
 from ._ordering import ordered
 from .constraints import LayerOrder
@@ -89,16 +90,8 @@ class TreeLayout(_Layers):
             parents[child] = parent
 
         roots = [key for key in context.nodes if key not in parents]
-        orders: dict[str | None, list[tuple[str, str]]] = {}
-        for rule in self.constraints:
-            rule._check(context.nodes)
-            for a, b in rule._pairs():
-                parent_key = parents.get(a)
-                if parent_key != parents.get(b):
-                    raise ValueError(
-                        f"TreeLayout requires {a!r} and {b!r} to be siblings or both roots"
-                    )
-                orders.setdefault(parent_key, []).append((a, b))
+        constraints = Constraints.compile(context.nodes, self.constraints)
+        orders = constraints.orders(parents.get, "to be siblings or both roots")
         for group, pairs in orders.items():
             if group is None:
                 roots = ordered(roots, pairs)

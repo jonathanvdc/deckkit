@@ -838,3 +838,25 @@ def test_invalid_layout_result(compiler, result, error, message):
 
     with pytest.raises(error, match=message):
         compiler.compile_view(Graph({"a": box()}, layout=Invalid()))
+
+
+def test_rank_diagnostic_explains_contracted_path_and_distance(compiler):
+    graph = Graph(
+        {k: box() for k in "abcd"},
+        [Edge("a", "b"), Edge("c", "d")],
+        layout=LayeredLayout(constraints=[SameLayer("c", "a"), LayerGap("b", "c", 2)]),
+    )
+    with pytest.raises(ValueError, match="SameLayer.*'a' → 'b' → 'c'.*3 layer steps"):
+        compiler.compile_view(graph)
+
+
+def test_order_diagnostic_excludes_blocked_descendants(compiler):
+    graph = Graph(
+        {k: box() for k in "abcd"},
+        layout=TreeLayout(
+            constraints=[LayerOrder("a", "b", "c", "d"), LayerOrder("b", "a")]
+        ),
+    )
+    with pytest.raises(ValueError, match="'a' → 'b'|'b' → 'a'") as exc:
+        compiler.compile_view(graph)
+    assert "'c'" not in str(exc.value)

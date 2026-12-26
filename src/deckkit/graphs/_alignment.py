@@ -6,17 +6,15 @@ from collections.abc import Mapping, Sequence
 
 from ..units import Length, pt
 from ._ordering import Vertex, ordered
-from .constraints import AlignCenters, _groups
 
 
 def align_orders(
-    rules: Sequence[AlignCenters],
+    columns: Mapping[str, str],
     rows: Mapping[str, int],
     orders: list[list[tuple[str, str]]],
-) -> dict[str, str]:
+) -> None:
     """Give shared columns a consistent relative order across layers."""
-    groups = _groups(rows, rules)
-    columns = {key: groups[key] for rule in rules for key in rule.keys}
+    groups = {key: columns.get(key, key) for key in rows}
 
     # Include unaligned nodes here: a < b < c implies a < c even when
     # only a and c belong to shared columns.
@@ -34,7 +32,6 @@ def align_orders(
                     f"AlignCenters requires {left!r} and {right!r} in different layers"
                 )
             orders[row].append((left, right))
-    return columns
 
 
 def align_centers(

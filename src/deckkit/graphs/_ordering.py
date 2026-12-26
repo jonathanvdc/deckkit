@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from heapq import heapify, heappop, heappush
 from typing import TypeVar, Union
 
+from ._constraints import cycle
 from .layout import LayoutEdge
 
 # Authored keys have already been normalized to strings. Integers denote
@@ -37,8 +38,8 @@ def ordered(row: list[_Key], pairs: Sequence[tuple[_Key, _Key]]) -> list[_Key]:
             if not incoming[other]:
                 heappush(ready, position[other])
     if len(result) != len(row):
-        blocked = [key for key in row if incoming[key]]
-        raise ValueError(f"Conflicting order constraints block {blocked}")
+        path = " → ".join(repr(k) for k in cycle(pairs))
+        raise ValueError(f"Conflicting order constraints: {path}")
     return result
 
 

@@ -5,59 +5,17 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from itertools import groupby
-from typing import Literal, Union
+from typing import Literal
 
 from ..geometry import Bounds, Point
 from ..units import Length, pt
 from ._alignment import align_centers, align_orders
+from ._constraints import Constraint, Constraints
 from ._layers import _Layers
 from ._ordering import LayerGraph, Vertex
-from .constraints import AlignCenters, LayerGap, LayerOrder, SameLayer, _groups
+from ._ranking import ranks as assign_ranks
+from .constraints import AlignCenters, LayerGap, LayerOrder, SameLayer
 from .layout import GraphLayoutContext, GraphLayoutResult
-
-_Constraint = Union[SameLayer, LayerGap, LayerOrder, AlignCenters]
-
-
-def _ranks(
-    context: GraphLayoutContext, constraints: Sequence[_Constraint] = ()
-) -> dict[str, int]:
-    """Longest paths after contracting nodes that must share a layer."""
-    for rule in constraints:
-        rule._check(context.nodes)
-    groups = _groups(
-        context.nodes, (r for r in constraints if isinstance(r, SameLayer))
-    )
-    children: dict[str, list[tuple[str, int]]] = {
-        group: [] for group in groups.values()
-    }
-    incoming = dict.fromkeys(children, 0)
-
-    def link(source: str, target: str, minimum: int) -> None:
-        parent, child = groups[source], groups[target]
-        children[parent].append((child, minimum))
-        incoming[child] += 1
-
-    for edge in context.edges:
-        link(edge.source, edge.target, 1)
-    for rule in constraints:
-        if isinstance(rule, LayerGap):
-            link(rule.keys[0], rule.keys[1], rule.minimum)
-
-    ready = [key for key in children if not incoming[key]]
-    ranks = dict.fromkeys(children, 0)
-    for parent in ready:
-        for child, minimum in children[parent]:
-            ranks[child] = max(ranks[child], ranks[parent] + minimum)
-            incoming[child] -= 1
-            if incoming[child] == 0:
-                ready.append(child)
-    if len(ready) != len(children):
-        blocked = [k for k, group in groups.items() if incoming[group]]
-        raise ValueError(
-            f"LayeredLayout found a cycle blocking {blocked}. Check layer constraints "
-            "or move feedback edges to Graph annotations"
-        )
-    return {key: ranks[group] for key, group in groups.items()}
 
 
 def _fit_offsets(targets: list[float], room: float) -> list[float]:
@@ -155,7 +113,7 @@ def _straighten(
 class LayeredLayout(_Layers):
     """Arrange directed edges in successive layers, allowing shared children."""
 
-    constraints: Sequence[_Constraint] = ()
+    constraints: Sequence[Constraint] = ()
     ordering: Literal["automatic", "declared"] = "automatic"
 
     def __post_init__(self) -> None:
@@ -168,36 +126,18 @@ class LayeredLayout(_Layers):
                 raise TypeError(f"Unsupported LayeredLayout constraint {rule!r}")
         object.__setattr__(self, "constraints", rules)
 
-    def _orders(self, rows: Mapping[str, int]) -> list[list[tuple[str, str]]]:
-        pairs: list[list[tuple[str, str]]] = [[] for _ in range(max(rows.values()) + 1)]
-        if self.ordering == "declared":
-            previous: dict[int, str] = {}
-            for key, row in rows.items():
-                if row in previous:
-                    pairs[row].append((previous[row], key))
-                previous[row] = key
-        for rule in self.constraints:
-            if isinstance(rule, LayerOrder):
-                for a, b in rule._pairs():
-                    if rows[a] != rows[b]:
-                        raise ValueError(
-                            f"LayerOrder requires {a!r} and {b!r} in the same layer. Use SameLayer to group them"
-                        )
-                    pairs[rows[a]].append((a, b))
-        return pairs
-
     def layout(self, context: GraphLayoutContext) -> GraphLayoutResult:
-        ranks = _ranks(context, self.constraints)
+        constraints = Constraints.compile(context.nodes, self.constraints)
+        ranks = assign_ranks(context, constraints)
         # Empty layers add spacing but need neither rows nor routing guides.
         occupied = sorted(set(ranks.values()))
         indices = {rank: i for i, rank in enumerate(occupied)}
         rows = {k: indices[v] for k, v in ranks.items()}
         graph = LayerGraph.build(rows, context.edges)
-        orders = self._orders(rows)
-        alignments = [
-            rule for rule in self.constraints if isinstance(rule, AlignCenters)
-        ]
-        columns = align_orders(alignments, rows, orders) if alignments else {}
+        orders = constraints.layer_orders(rows, self.ordering == "declared")
+        columns = constraints.columns
+        if columns:
+            align_orders(columns, rows, orders)
         graph.reduce_crossings(orders)
         empty = Bounds(pt(0), pt(0), pt(0), pt(0))
         boxes: dict[Vertex, Bounds] = {

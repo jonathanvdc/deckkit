@@ -121,7 +121,8 @@ diagram = Graph(
 an edge. The minimum counts steps in the layout direction. An empty layer
 adds one `layer_spacing` without a node or connector. Constraints never
 draw edges. Unknown keys and impossible constraints such as grouping a
-node with its ancestor raise `ValueError` during layout.
+node with its ancestor raise `ValueError` during layout. For a rank or
+ordering cycle, the error identifies a conflicting path through the graph.
 
 ### Control order within a layer
 
