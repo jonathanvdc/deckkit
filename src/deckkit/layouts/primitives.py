@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ..canvas import CanvasContext, CanvasRenderer, CanvasSize, scene_from
 from ..context import Environment
@@ -34,6 +34,29 @@ class TextLayout:
     initial_column: int = 0
     range_anchors: tuple[tuple[str, ResolvedSelection], ...] = ()
 
+    base_size: Length | None = None
+
+    def _lines_at_size(self, size: Length | None) -> tuple[StyledTextLine, ...]:
+        if size is None or self.base_size is None or size == self.base_size:
+            return self.styled_lines
+        scale = size / self.base_size
+        return tuple(
+            replace(
+                line,
+                spans=tuple(
+                    replace(
+                        span,
+                        size=size if span.size == self.base_size else span.size * scale,
+                        line_height=span.line_height * scale
+                        if span.line_height is not None
+                        else None,
+                    )
+                    for span in line.spans
+                ),
+            )
+            for line in self.styled_lines
+        )
+
     def measure(
         self,
         proposal: ProposedSize,
@@ -43,7 +66,7 @@ class TextLayout:
         measured_text = layout_styled_text(
             context.measurer,
             context.font_resolver,
-            self.styled_lines,
+            self._lines_at_size(context._font_size),
             proposal.width if proposal.width is not None else pt(1_000_000_000),
             self.flow,
             font_sample=self.font_sample,

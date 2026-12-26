@@ -18,6 +18,7 @@ from .expanded_views import (
 from .layouts import PassthroughLayout, TextLayout
 from .layouts.primitives import SpacerLayout
 from .measurement import TextFlow
+from .theme import TextStyle
 from .tokens import DesignToken
 from .units import pt
 from .views.primitive_view import PrimitiveView
@@ -208,7 +209,10 @@ def _deferred_text(
             return replace(
                 text,
                 layout=TextLayout(
-                    text.styled_lines, text.flow, font_sample="0123456789"
+                    text.styled_lines,
+                    text.flow,
+                    font_sample="0123456789",
+                    base_size=resolved_context.environment[TextStyle].size,
                 ),
                 is_slide_number=True,
             )

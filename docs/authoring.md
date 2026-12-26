@@ -227,6 +227,28 @@ more than one color. Use `.opacity(0.5)` to make a view translucent without
 changing its layout. Nested opacity values multiply and apply to individual
 paint operations, so overlapping shapes remain visible through one another.
 
+### Fit text to a frame
+
+Apply `.fit_font()` inside the frame that supplies its available space.
+
+```python
+from deckkit.units import pt
+from deckkit.views import Code
+
+listing = (
+    Code("return transform(value)")
+    .fit_font(minimum=pt(12), maximum=pt(18))
+    .frame(width=pt(210), height=pt(40))
+)
+```
+
+DeckKit tries the maximum first, then searches in 0.1 pt increments above
+the minimum. It remeasures line breaks, styled spans and range anchors at
+each size. Unconstrained dimensions impose no limit. If even the minimum
+overflows, the content keeps that size and the usual overflow behavior.
+For a stable size across builds, apply fitting **after** `.reserve_size()`
+or to the whole `Variants` view so all references participate.
+
 ### Reserve space across builds
 
 Use `.reserve_size()` when you know what else should fit in a slot. For

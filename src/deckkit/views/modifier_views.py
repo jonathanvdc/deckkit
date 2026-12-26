@@ -39,6 +39,26 @@ class _ContentModifier(LayoutView):
         return child is not None and child._layout_stretches_cross_axis
 
 
+@dataclass(frozen=True, init=False)
+class FittedFont(_ContentModifier):
+    minimum: Length
+    maximum: Length
+
+    def __init__(self, content: View, *, minimum: Length, maximum: Length) -> None:
+        require_length(minimum)
+        require_length(maximum)
+        if not pt(0) < minimum <= maximum:
+            raise ValueError("Font fitting requires 0 < minimum <= maximum")
+        super().__init__(content)
+        object.__setattr__(self, "minimum", minimum)
+        object.__setattr__(self, "maximum", maximum)
+
+    def resolve_layout(self, lookup: object) -> Layout:
+        from ..layouts.modifiers import FitFontLayout
+
+        return FitFontLayout(self.minimum, self.maximum)
+
+
 @dataclass(frozen=True)
 class SizeReservationSpec:
     references: tuple[View, ...]

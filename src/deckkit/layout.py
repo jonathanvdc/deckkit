@@ -98,9 +98,18 @@ class LayoutContext:
 
     measurer: TextMeasurer
     font_resolver: FontResolver
+    _font_size: Length | None = None
     _shared_width: Callable[[_SharedWidthGroup], Length] | None = field(
         default=None, repr=False, compare=False
     )
+
+    def _measure_with_font(
+        self, child: LayoutChild, proposal: ProposedSize, size: Length
+    ) -> LayoutPlan:
+        # Reuse expanded content but isolate caches and shared widths per size.
+        assert isinstance(child, _Child)
+        _, plan = _measure_tree(child.node, proposal, replace(self, _font_size=size))
+        return plan
 
 
 class LayoutOverflow(ValueError):
@@ -439,6 +448,7 @@ class _Child:
         if shadow is not None and len(plan.placements) == 1:
             from .layouts.containers import PassthroughLayout
             from .layouts.modifiers import (
+                FitFontLayout,
                 FrameLayout,
                 PaddingLayout,
                 PlacementLayout,
@@ -451,6 +461,7 @@ class _Child:
                 self.node.layout,
                 (
                     FrameLayout,
+                    FitFontLayout,
                     PaddingLayout,
                     PlacementLayout,
                     PassthroughLayout,
@@ -494,6 +505,27 @@ class _Child:
         )
 
 
+def _measure_tree(
+    node: ExpandedView, proposal: ProposedSize, context: LayoutContext
+) -> tuple[_Child, LayoutPlan]:
+    """Keep measurement caches and shared widths local to a layout pass."""
+    shared_widths: dict[_SharedWidthGroup, list[_Child]] = {}
+
+    @cache
+    def shared_width(group: _SharedWidthGroup) -> Length:
+        return max(
+            child.measure(ProposedSize()).width for child in shared_widths[group]
+        )
+
+    context = replace(context, _shared_width=shared_width)
+    child = _Child(node, context, shared_widths)
+    try:
+        return child, child.measure(proposal)
+    finally:
+        shared_widths.clear()
+        shared_width.cache_clear()
+
+
 class LayoutEngine:
     """Coordinate measurement, validate plans, then materialize the layout once."""
 
@@ -509,21 +541,8 @@ class LayoutEngine:
         y: Length = pt(0),
         opacity: float = 1.0,
     ) -> Drawable:
-        shared_widths: dict[_SharedWidthGroup, list[_Child]] = {}
-
-        @cache
-        def shared_width(group: _SharedWidthGroup) -> Length:
-            return max(
-                child.measure(ProposedSize()).width for child in shared_widths[group]
-            )
-
-        context = replace(self.context, _shared_width=shared_width)
-        child = _Child(node, context, shared_widths)
-        try:
-            return child.place(child.measure(proposal), x, y, opacity)
-        finally:
-            shared_widths.clear()
-            shared_width.cache_clear()
+        child, plan = _measure_tree(node, proposal, self.context)
+        return child.place(plan, x, y, opacity)
 
     def layout_view(
         self, node: ExpandedView, width: Length = pt(960), height: Length = pt(540)

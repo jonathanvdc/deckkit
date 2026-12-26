@@ -2,9 +2,17 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from math import ceil
 
 from ..geometry import RelativePoint
-from ..layout import LayoutChild, LayoutContext, LayoutPlan, Placement, ProposedSize
+from ..layout import (
+    LayoutChild,
+    LayoutContext,
+    LayoutOverflow,
+    LayoutPlan,
+    Placement,
+    ProposedSize,
+)
 from ..units import Length, pt
 from ..views.modifier_views import (
     EdgeInsets,
@@ -191,6 +199,54 @@ class FrameLayout:
             s.max_height,
         )
         return _aligned(child, plan, width, height, s.alignment)
+
+
+def _fits(plan: LayoutPlan, proposal: ProposedSize) -> bool:
+    return (proposal.width is None or plan.width <= proposal.width) and (
+        proposal.height is None or plan.height <= proposal.height
+    )
+
+
+@dataclass(frozen=True)
+class FitFontLayout:
+    minimum: Length
+    maximum: Length
+
+    def measure(
+        self,
+        proposal: ProposedSize,
+        children: Sequence[LayoutChild],
+        context: LayoutContext,
+    ) -> LayoutPlan:
+        (child,) = children
+
+        def probe(size: Length) -> LayoutPlan:
+            return context._measure_with_font(child, proposal, size)
+
+        def candidate(size: Length) -> LayoutPlan | None:
+            try:
+                plan = probe(size)
+            except LayoutOverflow:
+                return None
+            return plan if _fits(plan, proposal) else None
+
+        best = candidate(self.maximum) if self.maximum != self.minimum else None
+        if best is None:
+            # Keep the minimum's real bounds (or its original overflow) so
+            # the parent can decide how to handle insufficient space.
+            best = probe(self.minimum)
+            if _fits(best, proposal):
+                low, high = 0, ceil((self.maximum - self.minimum).points * 10)
+                while high - low > 1:
+                    mid = (low + high) // 2
+                    trial = candidate(self.minimum + pt(mid / 10))
+                    if trial is None:
+                        high = mid
+                    else:
+                        low, best = mid, trial
+
+        primary = Placement(child, best)
+        return LayoutPlan(best.width, best.height, (primary,)).forwarding(primary)
 
 
 @dataclass(frozen=True)

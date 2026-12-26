@@ -282,6 +282,7 @@ class Text(_TextRanges, PrimitiveView):
             TextLayout(
                 resolved_lines,
                 self.flow,
+                base_size=context.environment[TextStyle].size,
                 range_anchors=self._range_anchors,
                 initial_column=self._initial_column,
             ),
