@@ -55,8 +55,20 @@ class Distributed:
     """Request a separate slot per incident graph edge."""
 
     side: _Side
+    inset: Length = pt(0)
+    spacing: Length | None = None
+    order: Literal["geometry", "declared"] = "geometry"
 
     def __post_init__(self) -> None:
+        require_length(self.inset)
+        if self.inset < pt(0):
+            raise ValueError("Inset must be nonnegative")
+        if self.spacing is not None:
+            require_length(self.spacing)
+            if self.spacing <= pt(0):
+                raise ValueError("Spacing must be positive")
+        if self.order not in ("geometry", "declared"):
+            raise ValueError("Order must be geometry or declared")
         if self.side not in _SIDES:
             raise ValueError(f"Unknown port side {self.side!r}")
 

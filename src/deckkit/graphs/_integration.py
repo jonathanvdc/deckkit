@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
@@ -21,10 +20,11 @@ from ..layouts.annotations import (
 )
 from ..units import pt
 from ..views import LayoutView, View
+from ._connections import route_connections
 from ._ports import distribute_ports
-from ._routing import Automatic, GraphRouter
+from ._routing import Automatic
 from .layout import GraphLayout, GraphLayoutContext, GraphLayoutResult, LayoutEdge
-from .port import Port, as_port
+from .port import as_port
 
 if TYPE_CHECKING:
     from .graph import Edge, Graph
@@ -124,30 +124,6 @@ class _NodeLayout:
         )
 
 
-def _obstacles(
-    boxes: Mapping[str, Bounds],
-    members: Mapping[str, Mapping[str, Bounds]],
-    link: LayoutEdge,
-) -> tuple[Bounds, ...]:
-    # An edge can cross the enclosure of its own node. Other members
-    # inside that enclosure still obstruct the path.
-    obstacles = [
-        box for key, box in boxes.items() if key not in (link.source, link.target)
-    ]
-    for key in dict.fromkeys((link.source, link.target)):
-        if key in members:
-            endpoints = {
-                port.member
-                for port in (link.source_port, link.target_port)
-                if port and port.node == key and port.member is not None
-            }
-            if endpoints:
-                obstacles.extend(
-                    b for name, b in members[key].items() if name not in endpoints
-                )
-    return tuple(obstacles)
-
-
 class _Inactive(ResolvedAnnotation):
     """Keep the hidden child in the view tree without inventing a route."""
 
@@ -170,61 +146,19 @@ class _EdgeLayout(AnnotatedLayout):
     ) -> tuple[ResolvedAnnotation, ...]:
         if not isinstance(main, _NodePlan):
             return self.annotations
-        boxes = {}
-        members = {}
-        for key, p in zip(main.keys, main.placements):
-            geometry = p.plan.geometry
-            boxes[key] = p.transform.bounds(geometry.enclosure)
-            members[key] = {
-                name: p.transform.bounds(m.bounds)
-                for name, m in geometry.members.items()
-                if m.obstacle and m.bounds is not None
-            }
-        annotations = list(self.annotations)
-        for i, link in enumerate(main.edges):
-            if link.key in main.unavailable:
-                annotations[i] = _Inactive()
-        distribute_ports(main.edges, annotations, bounds, main.waypoints)
-        # Distributed ends already have separate lanes. Keep hidden links
-        # in both counts so revealing an edge does not move its neighbors.
-        pairs = [
-            (
-                link.source,
-                link.source_port,
-                link.target,
-                link.target_port,
-                link.key if link.distributed else None,
-            )
-            for link in main.edges
-        ]
-        counts = Counter(
-            pair
-            for pair, link in zip(pairs, main.edges)
-            if link.automatic and link.key not in main.unavailable
+        connections = {}
+        for link, annotation in zip(main.edges, self.annotations):
+            if link.key not in main.unavailable:
+                assert isinstance(annotation, ResolvedConnector)
+                connections[link.key] = annotation
+        assigned = distribute_ports(main.edges, connections, bounds, main.waypoints)
+        routed = route_connections(
+            dict(zip(main.keys, main.placements)), main.edges, assigned, main.waypoints
         )
-        seen: Counter[tuple[str, Port | None, str, Port | None, str | None]] = Counter()
-        for i, link in enumerate(main.edges):
-            edge = annotations[i]
-            if isinstance(edge, ResolvedConnector) and isinstance(
-                edge.route, Automatic
-            ):
-                source = link.source_port.member if link.source_port else None
-                target = link.target_port.member if link.target_port else None
-                pair = pairs[i]
-                route = GraphRouter(
-                    _obstacles(boxes, members, link),
-                    edge.route.clearance,
-                    loop=link.source == link.target and source == target,
-                    index=seen[pair],
-                    count=counts[pair],
-                )
-                seen[pair] += 1
-                annotations[i] = replace(
-                    edge,
-                    route=route,
-                    waypoints=main.waypoints.get(link.key, ()),
-                )
-        return tuple(annotations)
+        return (
+            *(routed.get(link.key, _Inactive()) for link in main.edges),
+            *self.annotations[len(main.edges) :],
+        )
 
 
 class _Diagram(Annotated):

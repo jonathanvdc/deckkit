@@ -1725,3 +1725,45 @@ def test_offset_boundary_intersection_on_diagonal_and_orthogonal_paths(compiler)
     diagonal, square = nodes(compiler.compile_view(graph), DrawableConnector)
     assert diagonal.points[0] == point(30, 20)
     assert square.points[0] == point(40, 15)
+
+
+@pytest.mark.parametrize("shift", [-1, 0, 1])
+def test_distribution_respects_fixed_link_order_even_in_narrower_half(compiler, shift):
+    graph = Graph(
+        {"p": box(100), "x": box(), "y": box()},
+        [
+            Edge(Port("p", side="bottom", offset_x=pt(shift)), Port("x", side="top")),
+            Edge(Port("p", attachment=Distributed("bottom")), Port("y", side="top")),
+        ],
+        layout=ExplicitLayout(
+            {"p": point(100, 50), "x": point(100, 150), "y": point(180, 150)}
+        ),
+    )
+    fixed, free = nodes(compiler.compile_view(graph), DrawableConnector)
+    assert free.points[0].x > fixed.points[0].x
+    assert free.points[-1].x > fixed.points[-1].x
+
+
+def test_distribution_policy_pitch_inset_and_declared_order(compiler):
+    def build(size):
+        port = Port(
+            "p",
+            attachment=Distributed(
+                "bottom", inset=pt(4), spacing=pt(12), order="declared"
+            ),
+        )
+        graph = Graph(
+            {"p": box(size), "x": box(), "y": box()},
+            [Edge(port, "y"), Edge(port, "x")],
+            layout=ExplicitLayout(
+                {"p": point(100, 50), "x": point(60, 150), "y": point(140, 150)}
+            ),
+        )
+        return [
+            d.points[0].x
+            for d in nodes(compiler.compile_view(graph), DrawableConnector)
+        ]
+
+    assert build(100) == [pt(94), pt(106)]
+    assert build(24) == [pt(96), pt(104)]
+    assert build(8) == [pt(99), pt(101)]

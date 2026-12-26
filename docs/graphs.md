@@ -146,8 +146,13 @@ by the nearest routing guide or the opposite endpoint, breaking ties in
 edge declaration order. Two links to the same target can distribute
 both ends. Explicit routes also use the assigned positions.
 
-Slots occupy the centers of equal subdivisions. Fixed side ports split
-the side into intervals, with wider intervals getting more slots. You
+Slots occupy the centers of equal subdivisions. Fixed ports and ordinary
+side anchors divide the side into intervals. DeckKit assigns links to
+intervals to minimize crossings with fixed links, then spaces each run.
+Use `Distributed("bottom", inset=pt(6), spacing=pt(12), order="declared")`
+to reserve corner space, request a centered pitch and follow declaration
+order. Pitch and inset shrink to fit. All distributed endpoints sharing
+a side must request the same policy. You
 can offset a distributed port perpendicular to the side. For an exact
 position along the side, use a fixed port. Distribution applies to graph
 edge endpoints only.

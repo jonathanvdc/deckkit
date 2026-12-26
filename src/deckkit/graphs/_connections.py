@@ -1,0 +1,91 @@
+"""Translate a set of placed nodes and edge occurrences into routing requests."""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
+
+from ..geometry import Bounds, Point
+from ..layout import Placement
+from ..layouts.annotations import ResolvedConnector
+from ._routing import Automatic, GraphRouter
+from .layout import LayoutEdge
+from .port import Port
+
+
+def _obstacles(
+    boxes: Mapping[str, Bounds],
+    members: Mapping[str, Mapping[str, Bounds]],
+    link: LayoutEdge,
+) -> tuple[Bounds, ...]:
+    # An edge can cross the enclosure of its own node. Other members
+    # inside that enclosure still obstruct the path.
+    obstacles = [
+        box for key, box in boxes.items() if key not in (link.source, link.target)
+    ]
+    for key in dict.fromkeys((link.source, link.target)):
+        if key in members:
+            endpoints = {
+                port.member
+                for port in (link.source_port, link.target_port)
+                if port and port.node == key and port.member is not None
+            }
+            if endpoints:
+                obstacles.extend(
+                    b for name, b in members[key].items() if name not in endpoints
+                )
+    return tuple(obstacles)
+
+
+def route_connections(
+    placements: Mapping[str, Placement],
+    links: Sequence[LayoutEdge],
+    connections: Mapping[str, ResolvedConnector],
+    guides: Mapping[str, tuple[Point, ...]],
+) -> dict[str, ResolvedConnector]:
+    boxes = {}
+    members = {}
+    for key, p in placements.items():
+        geometry = p.plan.geometry
+        boxes[key] = p.transform.bounds(geometry.enclosure)
+        members[key] = {
+            name: p.transform.bounds(m.bounds)
+            for name, m in geometry.members.items()
+            if m.obstacle and m.bounds is not None
+        }
+    # Keep hidden edges with measured endpoints in their bundle.
+    lanes = {
+        link.key: (
+            link.source,
+            link.source_port,
+            link.target,
+            link.target_port,
+            link.key if link.distributed else None,
+        )
+        for link in links
+        if link.automatic and link.key in connections
+    }
+    counts = Counter(lanes.values())
+    seen: Counter[tuple[str, Port | None, str, Port | None, str | None]] = Counter()
+    result = dict(connections)
+    for link in links:
+        if link.key not in lanes:
+            continue
+        edge = connections[link.key]
+        assert isinstance(edge.route, Automatic)
+        source = link.source_port.member if link.source_port else None
+        target = link.target_port.member if link.target_port else None
+        pair = lanes[link.key]
+        route = GraphRouter(
+            _obstacles(boxes, members, link),
+            edge.route.clearance,
+            loop=link.source == link.target and source == target,
+            index=seen[pair],
+            count=counts[pair],
+        )
+        seen[pair] += 1
+        result[link.key] = replace(
+            edge, route=route, waypoints=guides.get(link.key, ())
+        )
+    return result
