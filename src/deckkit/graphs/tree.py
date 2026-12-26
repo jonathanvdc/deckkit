@@ -92,7 +92,7 @@ class TreeLayout(_Layers):
             parents[child] = parent
 
         roots = [key for key in context.nodes if key not in parents]
-        constraints = Constraints.compile(context.nodes, self.constraints)
+        constraints = Constraints.compile(context, self.constraints)
         orders = constraints.orders(parents.get, "to be siblings or both roots")
         for group, pairs in orders.items():
             if group is None:

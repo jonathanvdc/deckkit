@@ -17,6 +17,7 @@ from deckkit.drawables import DrawableConnector, DrawableRectangle, DrawableText
 from deckkit.geometry import Bounds, Point, RelativePoint
 from deckkit.graphs import (
     AlignCenters,
+    AlignPorts,
     Automatic,
     Edge,
     ExplicitLayout,
@@ -1491,3 +1492,127 @@ def test_distributed_ports_require_an_unambiguous_side():
         Port("a", side="left", distribute=True, offset_y=pt(5))
     with pytest.raises(TypeError, match="bool"):
         Port("a", side="left", distribute="auto")
+
+
+@pytest.mark.parametrize("direction", ["down", "up", "left", "right"])
+def test_align_member_port_and_offset_port_with_clearance(compiler, direction):
+    vertical = direction in ("down", "up")
+    side = {"down": "bottom", "up": "top", "left": "left", "right": "right"}
+    opposite = {"down": "top", "up": "bottom", "left": "right", "right": "left"}
+    source = Port(0, 0, side=side[direction])
+    target = Port(
+        1,
+        side=opposite[direction],
+        offset_x=pt(5 if vertical else 0),
+        offset_y=pt(0 if vertical else 5),
+    )
+    group = NodeGroup(
+        {0: box(20, 20), "next": box(80, 80)},
+        layout=StackLayout("horizontal" if vertical else "vertical", spacing=pt(8)),
+        padding=pt(4),
+        background=Rectangle(),
+    )
+    graph = Graph(
+        {0: group, 1: box(30, 30), 2: box(50, 50), 3: box(30, 30)},
+        [Edge(source, target), Edge(0, 2), Edge(1, 3)],
+        layout=LayeredLayout(
+            direction=direction,
+            node_spacing=pt(17),
+            constraints=[
+                AlignPorts(source, target),
+                AlignCenters(1, 3),
+                LayerOrder(2, 1),
+            ],
+        ),
+    )
+    scene = compiler.compile_view(graph)
+    border, first, _, child, other, last = [
+        d.bounds for d in nodes(scene, DrawableRectangle)
+    ]
+    axis = "x" if vertical else "y"
+    start, end = nodes(scene, DrawableConnector)[0].points
+    assert getattr(start, axis) == getattr(end, axis) == getattr(first.center, axis)
+    assert getattr(first.center, axis) == getattr(child.center, axis) + pt(5)
+    assert getattr(child.center, axis) == getattr(last.center, axis)
+    assert getattr(child.center, axis) - getattr(other.center, axis) >= pt(57)
+    assert getattr(border, axis) >= pt(0)
+
+
+def test_align_ports_across_visible_enclosures_and_chained_offsets(compiler):
+    group = NodeGroup(
+        {"a": box(50).hidden(), "b": box(20)},
+        enclosure="visible",
+        background=Rectangle(),
+    )
+    graph = Graph(
+        {"a": group, "b": box(60), "c": box()},
+        [Edge("a", "b"), Edge("b", "c")],
+        layout=LayeredLayout(
+            constraints=[
+                AlignPorts("a", Port("b", side="left")),
+                AlignPorts(Port("b", side="right"), "c"),
+                AlignPorts("a", Port("c", offset_x=pt(-60))),
+            ]
+        ),
+    )
+    border, _, middle, end = [
+        d.bounds for d in nodes(compiler.compile_view(graph), DrawableRectangle)
+    ]
+    assert border.center.x == middle.x
+    assert end.center.x == middle.x + pt(60)
+
+
+def test_align_ports_reports_invalid_references_and_conflicts(compiler):
+    with pytest.raises(ValueError, match="distinct"):
+        AlignPorts(0, Port("0", "x"))
+    with pytest.raises(ValueError, match="fixed ports"):
+        AlignPorts(Port("a", side="bottom", distribute=True), "b")
+    for rules, reason in [
+        ([AlignPorts("a", "bad")], "unknown node"),
+        ([AlignPorts(Port("a", "bad"), "b")], "Unknown member"),
+        ([AlignPorts("b", "c")], "different layers"),
+        (
+            [AlignCenters("a", "b"), AlignPorts(Port("a", side="left"), "b")],
+            "Conflicting alignments",
+        ),
+    ]:
+        graph = Graph(
+            {k: box() for k in "abc"},
+            [Edge("a", "b"), Edge("a", "c")],
+            layout=LayeredLayout(constraints=rules),
+        )
+        with pytest.raises(ValueError, match=reason):
+            compiler.compile_view(graph)
+
+
+def test_align_siblings_under_distinct_members_preserves_guide_clearance(compiler):
+    source = NodeGroup(
+        {"first": box(50), "second": box(50)}, layout=StackLayout(spacing=pt(14))
+    )
+    left = Port("root", "first", side="bottom")
+    right = Port("root", "second", side="bottom")
+
+    def graph(gap):
+        return Graph(
+            {"root": source, "right": box(), "left": box(), "end": box()},
+            [
+                Edge(right, "right"),
+                Edge(left, "left"),
+                Edge("left", "end"),
+                Edge("root", "end"),
+            ],
+            layout=LayeredLayout(
+                node_spacing=pt(gap),
+                constraints=[AlignPorts(left, "left"), AlignPorts(right, "right")],
+            ),
+        )
+
+    scene = compiler.compile_view(graph(24))
+    a, b, y, x, _ = [d.bounds for d in nodes(scene, DrawableRectangle)]
+    assert a.center.x == x.center.x
+    assert b.center.x == y.center.x
+    assert x.x + x.width + pt(24) == y.x
+    for link in nodes(scene, DrawableConnector)[:2]:
+        assert link.points[0].x == link.points[-1].x
+    with pytest.raises(ValueError, match="spacing"):
+        compiler.compile_view(graph(25))

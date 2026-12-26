@@ -340,6 +340,41 @@ The layout may grow beyond the widest layer to preserve node spacing
 and routing channels. Alignment controls centers only. An edge that
 skips a layer can still bend around intervening nodes.
 
+### Align ports across layers
+
+Use `AlignPorts` when the endpoints should line up even though the nodes
+have different centers. Here the result stays under the first member as
+the group grows to the right.
+
+```python
+from deckkit.graphs import AlignPorts, Edge, Graph, LayeredLayout, NodeGroup, Port
+
+source = Port("stage", "parse", side="bottom")
+target = Port("result", side="top")
+diagram = Graph(
+    {"stage": NodeGroup({"parse": "Parse", "log": "Log"}), "result": "Result"},
+    [Edge(source, target)],
+    layout=LayeredLayout(constraints=[AlignPorts(source, target)]),
+)
+```
+
+Like `AlignCenters`, this constraint shares an x coordinate for vertical
+layouts and a y coordinate for horizontal ones. A plain key in
+`AlignPorts` means the center of the node's enclosure. A member port
+without a side uses the member center. Side positions and offsets count
+toward alignment. Custom layouts can use `context.port_position(port)`
+to get that point in node-local coordinates.
+
+You can combine overlapping center and port alignments, including
+different ports on an intermediate node. The layout accounts for the
+reserved size of each node and preserves spacing and routing channels.
+For example, two separate `AlignPorts` rules can put two children
+under different members of a shared parent. These children form a
+contiguous block. The ports must be far enough apart to fit both
+children and the requested spacing. Contradictory alignments raise
+`ValueError`. Align fixed ports only. Distributed positions depend
+on the layout and are assigned afterward.
+
 ## Place nodes explicitly
 
 `ExplicitLayout` accepts one point per node. Coordinates start at the

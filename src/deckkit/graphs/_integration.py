@@ -67,7 +67,11 @@ class _NodeLayout:
         groups = {k: p.geometry for k, p in plans.items() if isinstance(p, _GroupPlan)}
         result = self.strategy.layout(
             GraphLayoutContext(
-                MappingProxyType(nodes), self.edges, proposal, MappingProxyType(groups)
+                MappingProxyType(nodes),
+                self.edges,
+                proposal,
+                MappingProxyType(groups),
+                MappingProxyType({k: p.anchors for k, p in plans.items() if p.anchors}),
             )
         )
         if not isinstance(result, GraphLayoutResult):

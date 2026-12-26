@@ -1,4 +1,4 @@
-"""Keep selected node centers aligned while preserving measured clearances."""
+"""Keep selected centers and ports aligned while preserving measured clearances."""
 
 from __future__ import annotations
 
@@ -11,22 +11,28 @@ from ._ordering import LayerGraph, Vertex, ordered
 def order_columns(
     graph: LayerGraph,
     columns: Mapping[str, str],
+    shifts: Mapping[str, Length],
     rows: Mapping[str, int],
     orders: list[list[tuple[str, str]]],
 ) -> None:
     """Compare consistent column orders, keeping every hard precedence."""
     groups = {key: columns.get(key, key) for key in rows}
     # Include precedence via unaligned nodes, e.g. a < b < c.
-    pairs = [(groups[a], groups[b]) for row in orders for a, b in row]
+    pairs = [
+        (groups[a], groups[b])
+        for row in orders
+        for a, b in row
+        if groups[a] != groups[b]
+    ]
     declared = list(dict.fromkeys(groups.values()))
-    by_row: dict[int, dict[str, str]] = {}
-    for key, column in columns.items():
-        shared = by_row.setdefault(rows[key], {})
-        if column in shared:
-            raise ValueError(
-                f"AlignCenters requires {shared[column]!r} and {key!r} in different layers"
-            )
-        shared[column] = key
+    by_row: dict[int, list[str]] = {}
+    for key in columns:
+        by_row.setdefault(rows[key], []).append(key)
+    repeated = {
+        row
+        for row, keys in by_row.items()
+        if len({columns[k] for k in keys}) < len(keys)
+    }
 
     initial = graph.layers.copy()
 
@@ -37,10 +43,23 @@ def order_columns(
         index = {group: i for i, group in enumerate(feasible)}
         fixed = [row.copy() for row in orders]
         for row, shared in by_row.items():
-            keys = sorted(shared.values(), key=lambda k: index[columns[k]])
+            keys = sorted(shared, key=lambda k: (index[columns[k]], shifts[k]))
             fixed[row].extend(zip(keys, keys[1:]))
         graph.layers = initial.copy()
         graph.reduce_crossings(fixed)
+        # Separate ports on one parent can fix the positions of several
+        # siblings. Keep them together so no guide splits a rigid block.
+        for row in repeated:
+            blocks: dict[Vertex, list[Vertex]] = {}
+            for v in graph.layers[row]:
+                group = groups[v] if isinstance(v, str) else v
+                blocks.setdefault(group, []).append(v)
+            constraints: list[tuple[Vertex, Vertex]] = [
+                (groups[a], groups[b]) for a, b in fixed[row] if groups[a] != groups[b]
+            ]
+            graph.layers[row] = [
+                v for g in ordered(list(blocks), constraints) for v in blocks[g]
+            ]
         # Relative horizontal travel estimates edge length before sizing.
         pos = _relative_positions(graph)
         travel = sum(abs(pos[k] - pos[n]) for k in pos for n in graph.outgoing[k])
@@ -89,9 +108,10 @@ def _relative_positions(graph: LayerGraph) -> dict[Vertex, float]:
     }
 
 
-def _align_centers(
+def _place_columns(
     layers: Sequence[Sequence[Vertex]],
     columns: Mapping[str, str],
+    shifts: Mapping[str, Length],
     cross: dict[Vertex, Length],
     breadth: Mapping[Vertex, Length],
     gap: Length,
@@ -105,21 +125,34 @@ def _align_centers(
     members: dict[Vertex, list[Vertex]] = {}
     for key, column in group.items():
         members.setdefault(column, []).append(key)
+    # Each node center has a fixed displacement from its column origin.
+    # The two extents can differ when a member is off center.
+    shift = {k: shifts.get(k, pt(0)) if isinstance(k, str) else pt(0) for k in cross}
+    before = {k: breadth[k] / 2 - shift[k] for k in cross}
+    beyond = {k: breadth[k] / 2 + shift[k] for k in cross}
     after: dict[Vertex, list[tuple[Vertex, Length]]] = {k: [] for k in members}
     pairs = []
     for row in layers:
         for left, right in zip(row, row[1:]):
             a, b = group[left], group[right]
-            after[a].append((b, (breadth[left] + breadth[right]) / 2 + gap))
+            distance = beyond[left] + before[right] + gap
+            if a == b:
+                if shift[left] == shift[right] or distance.points > 1e-8:
+                    raise ValueError(
+                        f"Alignment requires {left!r} and {right!r} in different layers "
+                        "or enough separation to preserve node spacing"
+                    )
+                continue
+            after[a].append((b, distance))
             pairs.append((a, b))
     sequence = ordered(list(members), pairs)
-    half = {k: max(breadth[v] for v in nodes) / 2 for k, nodes in members.items()}
-    earliest = half.copy()
+    earliest = {k: max(before[v] for v in nodes) for k, nodes in members.items()}
+    extent = {k: max(beyond[v] for v in nodes) for k, nodes in members.items()}
     for a in sequence:
         for b, distance in after[a]:
             earliest[b] = max(earliest[b], earliest[a] + distance)
-    span = max(earliest[k] + half[k] for k in sequence)
-    latest = {k: span - half[k] for k in sequence}
+    span = max(earliest[k] + extent[k] for k in sequence)
+    latest = {k: span - extent[k] for k in sequence}
     for a in reversed(sequence):
         for b, distance in after[a]:
             latest[a] = min(latest[a], latest[b] - distance)
@@ -127,10 +160,10 @@ def _align_centers(
     # Choose one center at a time, reserving room for every successor.
     for a in sequence:
         nodes = members[a]
-        target = sum((cross[v] for v in nodes), pt(0)) / len(nodes)
+        target = sum((cross[v] - shift[v] for v in nodes), pt(0)) / len(nodes)
         center = max(earliest[a], min(latest[a], target))
         for key in nodes:
-            cross[key] = center
+            cross[key] = center + shift[key]
         for b, distance in after[a]:
             earliest[b] = max(earliest[b], center + distance)
 
@@ -231,11 +264,12 @@ def coordinates(
     breadth: Mapping[Vertex, Length],
     gap: Length,
     columns: Mapping[str, str],
+    shifts: Mapping[str, Length],
 ) -> dict[Vertex, Length]:
-    """Fit preferences, enforce shared centers, then simplify guide tracks."""
+    """Fit preferences, enforce alignments, then simplify guide tracks."""
     cross = _align(graph, breadth, gap)
     if columns:
-        _align_centers(graph.layers, columns, cross, breadth, gap)
+        _place_columns(graph.layers, columns, shifts, cross, breadth, gap)
     if graph.guides:
         _straighten(graph, cross, breadth, gap)
     return cross

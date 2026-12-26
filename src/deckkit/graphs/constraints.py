@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-from .layout import _key
+from .layout import Port, _key
 
 
 @dataclass(frozen=True, init=False)
@@ -55,6 +55,29 @@ class LayerOrder(_Group):
 @dataclass(frozen=True, init=False)
 class AlignCenters(_Group):
     """Give nodes in different layers a common cross-axis center."""
+
+
+@dataclass(frozen=True, init=False)
+class AlignPorts(_Group):
+    """Align fixed attachment points on different layers along the cross axis."""
+
+    ports: tuple[Port, ...]
+
+    def __init__(
+        self,
+        first: Port | str | int,
+        second: Port | str | int,
+        *others: Port | str | int,
+    ):
+        ports = tuple(
+            p if isinstance(p, Port) else Port(p) for p in (first, second, *others)
+        )
+        if any(p.distribute for p in ports):
+            raise ValueError(
+                "AlignPorts requires fixed ports, which are known before distribution"
+            )
+        super().__init__(ports[0].node, ports[1].node, *(p.node for p in ports[2:]))
+        object.__setattr__(self, "ports", ports)
 
 
 def _groups(keys: Iterable[str], rules: Iterable[_Group]) -> dict[str, str]:

@@ -14,7 +14,7 @@ from ._constraints import Constraint, Constraints
 from ._layers import _Layers
 from ._ordering import LayerGraph, Vertex
 from ._ranking import ranks as assign_ranks
-from .constraints import AlignCenters, LayerGap, LayerOrder, SameLayer
+from .constraints import AlignCenters, AlignPorts, LayerGap, LayerOrder, SameLayer
 from .layout import GraphLayoutContext, GraphLayoutResult
 
 
@@ -31,12 +31,16 @@ class LayeredLayout(_Layers):
             raise ValueError("LayeredLayout ordering must be automatic or declared")
         rules = tuple(self.constraints)
         for rule in rules:
-            if not isinstance(rule, (SameLayer, LayerGap, LayerOrder, AlignCenters)):
+            if not isinstance(
+                rule, (SameLayer, LayerGap, LayerOrder, AlignCenters, AlignPorts)
+            ):
                 raise TypeError(f"Unsupported LayeredLayout constraint {rule!r}")
         object.__setattr__(self, "constraints", rules)
 
     def layout(self, context: GraphLayoutContext) -> GraphLayoutResult:
-        constraints = Constraints.compile(context.nodes, self.constraints)
+        constraints = Constraints.compile(
+            context, self.constraints, vertical=self.direction in ("down", "up")
+        )
         ranks = assign_ranks(context, constraints)
         # Empty layers add spacing but need neither rows nor routing guides.
         occupied = sorted(set(ranks.values()))
@@ -46,7 +50,7 @@ class LayeredLayout(_Layers):
         orders = constraints.layer_orders(rows, self.ordering == "declared")
         columns = constraints.columns
         if columns:
-            order_columns(graph, columns, rows, orders)
+            order_columns(graph, columns, constraints.shifts, rows, orders)
         else:
             graph.reduce_crossings(orders)
         empty = Bounds(pt(0), pt(0), pt(0), pt(0))
@@ -54,7 +58,9 @@ class LayeredLayout(_Layers):
             k: context.nodes[k] if isinstance(k, str) else empty for k in graph.incoming
         }
         breadth = {k: self._breadth(b) for k, b in boxes.items()}
-        cross = coordinates(graph, breadth, self.node_spacing, columns)
+        cross = coordinates(
+            graph, breadth, self.node_spacing, columns, constraints.shifts
+        )
         points = self._project(graph.layers, boxes, cross, occupied)
         centers = {k: points[k] for k in context.nodes}
         if not graph.guides:
