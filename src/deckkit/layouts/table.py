@@ -119,7 +119,7 @@ class TableLayout:
     ) -> LayoutPlan:
         # Each row's composite provides a key scope around its grid.
         ideal_rows = [
-            child.measure(ProposedSize()).placements[0].plan for child in children
+            child.measure(ProposedSize()).plan.placements[0].plan for child in children
         ]
         widths = self._column_widths(ideal_rows, proposal)
         row_proposal = _RowProposal(width=sum(widths, pt(0)), columns=tuple(widths))

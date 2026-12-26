@@ -11,7 +11,7 @@ from typing import overload
 from .layout import (
     Axes,
     LayoutOverflow,
-    LayoutPlan,
+    Measurement,
     MeasurementKey,
     ProposedSize,
 )
@@ -113,15 +113,15 @@ def font_sizes(
 
 def select_font_plan(
     sizes: Sequence[Length],
-    probe: Callable[[Length], LayoutPlan],
+    probe: Callable[[Length], Measurement],
     proposal: ProposedSize,
     axes: Axes,
     *,
     monotone: bool,
-) -> LayoutPlan:
+) -> Measurement:
     last = len(sizes) - 1
 
-    def candidate(index: int) -> LayoutPlan | None:
+    def candidate(index: int) -> Measurement | None:
         try:
             plan = probe(sizes[index])
         except LayoutOverflow:

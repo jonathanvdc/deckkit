@@ -17,6 +17,7 @@ from ...layout import (
     LayoutContext,
     LayoutOverflow,
     LayoutPlan,
+    Measurement,
     Placement,
     ProposedSize,
 )
@@ -534,16 +535,16 @@ class _DiffLayout:
         style = self.style
         cells = [cell for row in self.rows for cell in row.cells if cell is not None]
         gutter_widths = [pt(0)] * 3
-        text_plans: dict[int, LayoutPlan] = {}
+        text_plans: dict[int, Measurement] = {}
         for cell in cells:
             text_plans[cell.content] = children[cell.content].measure(ProposedSize())
             for column, index in (
                 (gutter.column, gutter.content) for gutter in cell.gutters
             ):
                 if index is not None:
-                    plan = children[index].measure(ProposedSize())
-                    text_plans[index] = plan
-                    gutter_widths[column] = max(gutter_widths[column], plan.width)
+                    measured = children[index].measure(ProposedSize())
+                    text_plans[index] = measured
+                    gutter_widths[column] = max(gutter_widths[column], measured.width)
         gutter_advances = [
             width + style.gutter_spacing if width > pt(0) else pt(0)
             for width in gutter_widths
@@ -603,9 +604,12 @@ class _DiffLayout:
             plans = [
                 text_plans[index] for _, cell in pairs for index in cell.text_indices()
             ]
-            baseline = max(plan.vertical_guide(FIRST_BASELINE) for plan in plans)
+            baseline = max(
+                measured.plan.vertical_guide(FIRST_BASELINE) for measured in plans
+            )
             below_baseline = max(
-                plan.height - plan.vertical_guide(FIRST_BASELINE) for plan in plans
+                measured.height - measured.plan.vertical_guide(FIRST_BASELINE)
+                for measured in plans
             )
             height = baseline + below_baseline + style.row_padding * 2
             if row.divider is not None:
@@ -626,30 +630,30 @@ class _DiffLayout:
                 for gutter in cell.gutters:
                     index = gutter.content
                     if index is not None:
-                        plan = text_plans[index]
-                        offset = gutter_widths[gutter.column] - plan.width
+                        measured = text_plans[index]
+                        offset = gutter_widths[gutter.column] - measured.width
                         placements.append(
                             Placement(
                                 children[index],
-                                plan,
+                                measured,
                                 x + offset,
                                 y
                                 + style.row_padding
                                 + baseline
-                                - plan.vertical_guide(FIRST_BASELINE),
+                                - measured.plan.vertical_guide(FIRST_BASELINE),
                             )
                         )
                     x += gutter_advances[gutter.column]
-                plan = text_plans[cell.content]
+                measured = text_plans[cell.content]
                 placements.append(
                     Placement(
                         children[cell.content],
-                        plan,
+                        measured,
                         x,
                         y
                         + style.row_padding
                         + baseline
-                        - plan.vertical_guide(FIRST_BASELINE),
+                        - measured.plan.vertical_guide(FIRST_BASELINE),
                     )
                 )
             y += height

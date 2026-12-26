@@ -198,7 +198,6 @@ class LayoutContext:
     measurer: TextMeasurer
     font_resolver: FontResolver
     environment: MeasurementEnvironment = MeasurementEnvironment()
-    _inspect: bool = field(default=False, repr=False, compare=False)
     _shared_width: (
         Callable[[_SharedWidthGroup, MeasurementEnvironment], Length] | None
     ) = field(default=None, repr=False, compare=False)
@@ -295,13 +294,36 @@ class LayoutChild(Protocol):
         proposal: ProposedSize,
         *,
         environment: MeasurementEnvironment | None = None,
-    ) -> LayoutPlan: ...
+    ) -> Measurement: ...
+
+
+@dataclass(frozen=True)
+class Measurement:
+    """The proposal and its result. Synthetic placements can have no proposal."""
+
+    proposal: ProposedSize | None
+    plan: LayoutPlan
+
+    @property
+    def width(self) -> Length:
+        return self.plan.width
+
+    @property
+    def height(self) -> Length:
+        return self.plan.height
+
+    @property
+    def geometry(self) -> LayoutGeometry:
+        return self.plan.geometry
+
+    def fits(self, proposal: ProposedSize, axes: Axes = "both") -> bool:
+        return self.plan.fits(proposal, axes)
 
 
 @dataclass(frozen=True)
 class Placement:
     child: LayoutChild
-    plan: LayoutPlan
+    measurement: Measurement
     x: Length = pt(0)
     y: Length = pt(0)
     propagates_guides: bool = True
@@ -309,6 +331,13 @@ class Placement:
     contributes_to_fit: bool = True
     forwards_shadow: bool = False
     hidden: bool = False
+
+    @property
+    def plan(self) -> LayoutPlan:
+        return self.measurement.plan
+
+    def with_plan(self, plan: LayoutPlan) -> Placement:
+        return replace(self, measurement=replace(self.measurement, plan=plan))
 
     @property
     def is_hidden(self) -> bool:
@@ -595,9 +624,6 @@ class LayoutPlan:
     payload: object = None
     exports: LayoutExports = field(default_factory=LayoutExports)
     selection: LayoutSelection = field(init=False)
-    # Kept on the measured result so copies with updated exports retain
-    # the exact proposal, even if a later speculative probe uses another.
-    _proposal: ProposedSize | None = field(default=None, repr=False, compare=False)
 
     @classmethod
     def box(
@@ -776,7 +802,7 @@ class _Child:
         if isinstance(node.layout, _SharedWidthLayout):
             (child,) = self.children
             shared_widths.setdefault(node.layout.group, []).append(child)
-        self._cache: dict[tuple[ProposedSize, MeasurementEnvironment], LayoutPlan] = {}
+        self._cache: dict[tuple[ProposedSize, MeasurementEnvironment], Measurement] = {}
 
     def _bound(self, context: LayoutContext) -> _Child:
         if self.context.environment == context.environment:
@@ -792,7 +818,7 @@ class _Child:
         proposal: ProposedSize,
         *,
         environment: MeasurementEnvironment | None = None,
-    ) -> LayoutPlan:
+    ) -> Measurement:
         context = self.context
         if environment is not None and environment != context.environment:
             context = replace(context, environment=environment)
@@ -827,9 +853,7 @@ class _Child:
                             f"Layout at {self.identity} placed child {identity} more than once"
                         )
                     placed.add(identity)
-                self._cache[key] = (
-                    replace(plan, _proposal=proposal) if context._inspect else plan
-                )
+                self._cache[key] = Measurement(proposal, plan)
             except LayoutOverflow as error:
                 if error.identity is not None:
                     raise
@@ -909,7 +933,7 @@ class _Child:
 
 def _measure_tree(
     node: ExpandedView, proposal: ProposedSize, context: LayoutContext
-) -> tuple[_Child, LayoutPlan]:
+) -> tuple[_Child, Measurement]:
     """Keep measurement caches and shared widths local to a layout pass."""
     shared_widths: dict[_SharedWidthGroup, list[_Child]] = {}
 
@@ -953,8 +977,8 @@ class LayoutEngine:
         y: Length = pt(0),
         opacity: float = 1.0,
     ) -> Drawable:
-        child, plan = _measure_tree(node, proposal, self.context)
-        return child.place(plan, x, y, opacity)
+        child, measured = _measure_tree(node, proposal, self.context)
+        return child.place(measured.plan, x, y, opacity)
 
     def layout_view(
         self, node: ExpandedView, width: Length = pt(960), height: Length = pt(540)
@@ -969,8 +993,10 @@ class LayoutEngine:
         *,
         inspect: bool = False,
     ) -> LayoutResult:
-        context = replace(self.context, _inspect=True) if inspect else self.context
-        child, plan = _measure_tree(node, ProposedSize(width, height), context)
+        child, measurement = _measure_tree(
+            node, ProposedSize(width, height), self.context
+        )
+        plan = measurement.plan
         selected = node.applying_selections(plan)
         canvas = DrawableGroup(
             "canvas",
@@ -982,5 +1008,5 @@ class LayoutEngine:
         if inspect:
             from .inspection.snapshot import capture
 
-            snapshot = capture(child, plan, canvas.bounds)
+            snapshot = capture(child, measurement, canvas.bounds)
         return LayoutResult(selected, canvas, snapshot)

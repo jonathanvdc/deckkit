@@ -390,7 +390,7 @@ class GridLayout:
             end = index + len(row)
             plan = _measure_grid_row(children[index:end], areas, extent)
             placements.extend(
-                Placement(p.child, p.plan, p.x, p.y + y) for p in plan.placements
+                Placement(p.child, p.measurement, p.x, p.y + y) for p in plan.placements
             )
             index = end
             y += plan.height + self.vertical_spacing

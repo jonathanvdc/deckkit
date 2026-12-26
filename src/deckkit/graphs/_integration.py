@@ -55,7 +55,7 @@ class _NodeLayout:
             key: child.measure(ProposedSize())
             for key, child in zip(self.keys, children)
         }
-        nodes = {key: plan.node_geometry for key, plan in plans.items()}
+        nodes = {key: measured.plan.node_geometry for key, measured in plans.items()}
         unavailable = set()
         for edge in self.edges:
             for port in (edge.source_port, edge.target_port):
@@ -114,8 +114,10 @@ class _NodeLayout:
             right - left,
             bottom - top,
             tuple(
-                Placement(child, plan, b.x - left, b.y - top, propagates_guides=False)
-                for child, plan, b in zip(children, plans.values(), frames)
+                Placement(
+                    child, measured, b.x - left, b.y - top, propagates_guides=False
+                )
+                for child, measured, b in zip(children, plans.values(), frames)
             ),
             payload=_NodeRouting(
                 edges=self.edges,
@@ -160,8 +162,8 @@ class _EdgeLayout(AnnotatedLayout):
 
 class _Diagram(Annotated):
     def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> AnnotatedLayout:
-        plan = super().resolve_layout(lookup)
-        return _EdgeLayout(plan.annotations, plan.background_indices)
+        layout = super().resolve_layout(lookup)
+        return _EdgeLayout(layout.annotations, layout.background_indices)
 
 
 @dataclass(frozen=True, init=False)

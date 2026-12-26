@@ -396,16 +396,20 @@ class _CodeLayout:
                 for index, child in zip(self.indented_lines, indent_children)
             }
             width = max(
-                (plan.width + indents[index].width if index in indents else plan.width)
-                for index, plan in enumerate(plans)
+                (
+                    measured.width + indents[index].width
+                    if index in indents
+                    else measured.width
+                )
+                for index, measured in enumerate(plans)
             )
             text_placements = []
             edges = [pt(0)]
-            for index, (child, plan) in enumerate(zip(texts, plans)):
+            for index, (child, measured) in enumerate(zip(texts, plans)):
                 indent = indents.get(index)
-                baseline = plan.vertical_guide(FIRST_BASELINE)
+                baseline = measured.plan.vertical_guide(FIRST_BASELINE)
                 offset = (
-                    max(pt(0), indent.vertical_guide(FIRST_BASELINE) - baseline)
+                    max(pt(0), indent.plan.vertical_guide(FIRST_BASELINE) - baseline)
                     if indent is not None
                     else pt(0)
                 )
@@ -419,25 +423,26 @@ class _CodeLayout:
                             edges[-1]
                             + offset
                             + baseline
-                            - indent.vertical_guide(FIRST_BASELINE),
+                            - indent.plan.vertical_guide(FIRST_BASELINE),
                         )
                     )
                 text_placements.append(
                     Placement(
                         child,
-                        plan,
+                        measured,
                         indent.width if indent is not None else pt(0),
                         edges[-1] + offset,
                     )
                 )
                 height = max(
-                    plan.height + offset, indent.height if indent is not None else pt(0)
+                    measured.height + offset,
+                    indent.height if indent is not None else pt(0),
                 )
                 edges.append(edges[-1] + height)
         else:
-            plan = plans[0]
-            width = plan.width
-            text_placements = [Placement(texts[0], plan)]
+            measured = plans[0]
+            width = measured.width
+            text_placements = [Placement(texts[0], measured)]
         # Indentation reserves space but is not painted. Include its geometry
         # when a selection starts in the leading whitespace of an animated row.
         corners: dict[str, list[Point]] = {}
@@ -456,7 +461,7 @@ class _CodeLayout:
         for index, placed in enumerate(text_placements):
             add_ranges(placed.plan, placed.x, placed.y)
             if self.animated and index in indents:
-                add_ranges(indents[index], pt(0), edges[index])
+                add_ranges(indents[index].plan, pt(0), edges[index])
 
         anchors = {k: Bounds.enclosing(tuple(points)) for k, points in corners.items()}
         return LayoutPlan.box(

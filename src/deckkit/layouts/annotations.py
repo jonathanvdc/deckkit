@@ -31,6 +31,7 @@ from ..layout import (
     LayoutContext,
     LayoutExports,
     LayoutPlan,
+    Measurement,
     Placement,
     ProposedSize,
 )
@@ -132,7 +133,8 @@ class ResolvedConnector(ResolvedAnnotation):
         if not isinstance(path, PathGeometry):
             raise TypeError("Connector routes must return PathGeometry")
         box = path.bounds
-        plan = child.measure(ProposedSize(box.width, box.height))
+        measurement = child.measure(ProposedSize(box.width, box.height))
+        plan = measurement.plan
         anchors = {}
         for name, endpoint in (("start", context.start), ("end", context.end)):
             p = attachment_point(endpoint, path, start=name == "start")
@@ -143,7 +145,7 @@ class ResolvedConnector(ResolvedAnnotation):
                 plan.exports, path=path.translated(-box.x, -box.y), anchors=anchors
             ),
         )
-        return Placement(child, plan, box.x, box.y)
+        return Placement(child, replace(measurement, plan=plan), box.x, box.y)
 
 
 @dataclass(frozen=True)
@@ -288,7 +290,7 @@ def _apply_cutouts(
         children = tuple(_apply_cutouts(p, cutouts) for p in plan.placements)
         if any(a is not b for a, b in zip(children, plan.placements)):
             plan = replace(plan, placements=children)
-    return placement if plan is placement.plan else replace(placement, plan=plan)
+    return placement if plan is placement.plan else placement.with_plan(plan)
 
 
 @dataclass(frozen=True)
@@ -316,7 +318,7 @@ class AnnotatedLayout:
         content = Placement(content_child, main)
         anchors.collect(content)
         bounds = anchors.bounds
-        annotations = self._annotations_for(main, bounds)
+        annotations = self._annotations_for(main.plan, bounds)
         if len(annotation_children) != len(annotations):
             raise ValueError("Annotated child and annotation counts differ")
         container = Bounds(pt(0), pt(0), main.width, main.height)
@@ -350,8 +352,13 @@ class AnnotatedLayout:
                     anchors.unavailable.add(child.view_identity)
                     annotation_placements[index] = Placement(
                         child,
-                        LayoutPlan.box(
-                            pt(0), pt(0), exports=LayoutExports(anchor_available=False)
+                        Measurement(
+                            None,
+                            LayoutPlan.box(
+                                pt(0),
+                                pt(0),
+                                exports=LayoutExports(anchor_available=False),
+                            ),
                         ),
                         hidden=True,
                     )

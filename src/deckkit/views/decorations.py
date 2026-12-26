@@ -88,16 +88,16 @@ class _DecorationLayout:
         context: LayoutContext,
     ) -> LayoutPlan:
         primary, *rest = children
-        plan = primary.measure(proposal)
+        measured = primary.measure(proposal)
         width = (
             proposal.width
             if self.fill_width and proposal.width is not None
-            else plan.width
+            else measured.width
         )
         behind = []
         anchors = {}
         for child, decoration in zip(rest, self.decorations):
-            box = plan.exports.anchors[decoration.name]
+            box = measured.plan.exports.anchors[decoration.name]
             assert isinstance(box, Bounds)
             if decoration.band:
                 box = Bounds(
@@ -119,10 +119,10 @@ class _DecorationLayout:
                     contributes_to_fit=False,
                 )
             )
-        placement = Placement(primary, plan)
+        placement = Placement(primary, measured)
         return LayoutPlan.box(
-            plan.width,
-            plan.height,
+            measured.width,
+            measured.height,
             (*behind, placement),
             exports=LayoutExports(anchors=anchors),
         ).forwarding(placement)

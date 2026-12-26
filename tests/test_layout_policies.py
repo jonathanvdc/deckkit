@@ -515,6 +515,8 @@ def test_child_measurements_are_cached_by_proposal_and_environment(compiler):
             large = context.environment.with_value(FontSize, pt(24))
             a = child.measure(proposal, environment=small)
             b = child.measure(proposal, environment=large)
+            assert a.proposal == proposal
+            assert isinstance(a.plan, LayoutPlan)
             assert a is child.measure(proposal, environment=small)
             assert a.width < b.width
             assert a is not child.measure(ProposedSize(), environment=small)

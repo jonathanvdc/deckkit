@@ -15,6 +15,7 @@ from ..layout import (
     LayoutGeometry,
     LayoutOverflow,
     LayoutPlan,
+    Measurement,
     Overflow,
     Placement,
     ProposedSize,
@@ -81,14 +82,14 @@ class PlacementLayout:
         context: LayoutContext,
     ) -> LayoutPlan:
         (child,) = children
-        plan = child.measure(proposal)
+        measured = child.measure(proposal)
         x, y = self.x, self.y
-        width, height = plan.width, plan.height
+        width, height = measured.width, measured.height
         overflow = Overflow()
-        fit = plan.geometry.fitting_bounds
+        fit = measured.geometry.fitting_bounds
         if self.anchor is not None:
-            x -= plan.width * self.anchor.x
-            y -= plan.height * self.anchor.y
+            x -= measured.width * self.anchor.x
+            y -= measured.height * self.anchor.y
             width = proposal.width if proposal.width is not None else width
             height = proposal.height if proposal.height is not None else height
             placed = fit.translated(x, y)
@@ -110,7 +111,7 @@ class PlacementLayout:
             (
                 Placement(
                     child,
-                    plan,
+                    measured,
                     x,
                     y,
                     propagates_guides=self.anchor is not None,
@@ -120,7 +121,7 @@ class PlacementLayout:
             overflow=overflow,
             fitting_bounds=fit,
             exports=LayoutExports(
-                vertical_guides=plan.exports.vertical_guides
+                vertical_guides=measured.plan.exports.vertical_guides
                 if self.anchor is None
                 else {}
             ),
@@ -151,7 +152,7 @@ class PaddingLayout:
     ) -> LayoutPlan:
         (child,) = children
         insets = self.insets
-        plan = child.measure(
+        measured = child.measure(
             ProposedSize(
                 _subtract(proposal.width, insets.horizontal),
                 _subtract(proposal.height, insets.vertical),
@@ -159,8 +160,8 @@ class PaddingLayout:
             )
         )
         return LayoutPlan.wrapping(
-            Placement(child, plan, insets.leading, insets.top),
-            geometry=plan.geometry.padded(insets.horizontal, insets.vertical),
+            Placement(child, measured, insets.leading, insets.top),
+            geometry=measured.geometry.padded(insets.horizontal, insets.vertical),
         )
 
 
@@ -227,7 +228,7 @@ class FrameLayout:
             ),
             proposal.stack_axis,
         )
-        plan = child.measure(child_proposal)
+        measured = child.measure(child_proposal)
 
         def dimensions(box: Bounds) -> tuple[Length, Length]:
             return (
@@ -251,10 +252,10 @@ class FrameLayout:
 
         return _aligned(
             child,
-            plan,
-            *dimensions(plan.bounds),
+            measured,
+            *dimensions(measured.geometry.bounds),
             s.alignment,
-            required=dimensions(plan.geometry.fitting_bounds),
+            required=dimensions(measured.geometry.fitting_bounds),
         )
 
 
@@ -280,16 +281,16 @@ class ViewThatFitsLayout:
                     proposal, self.axes
                 ):
                     continue
-                plan = child.measure(proposal)
+                measured = child.measure(proposal)
             except LayoutOverflow:
                 continue
-            if plan.fits(proposal, self.axes):
+            if measured.fits(proposal, self.axes):
                 break
         else:
             # Preserve the fallback's actual bounds and overflow diagnostics.
             child = children[-1]
-            plan = child.measure(proposal)
-        return LayoutPlan.wrapping(Placement(child, plan))
+            measured = child.measure(proposal)
+        return LayoutPlan.wrapping(Placement(child, measured))
 
 
 @dataclass(frozen=True)
@@ -318,10 +319,10 @@ class FontParticipantLayout:
                 "fit_font() needs an enclosing FontSizeGroup. "
                 "For independent fitting, supply minimum and maximum or sizes."
             )
-        plan = child.measure(
+        measured = child.measure(
             proposal, environment=context.environment.with_value(FontSize, size)
         )
-        return LayoutPlan.wrapping(Placement(child, plan))
+        return LayoutPlan.wrapping(Placement(child, measured))
 
 
 @dataclass(frozen=True)
@@ -349,7 +350,7 @@ class FitFontLayout:
     ) -> LayoutPlan:
         (child,) = children
 
-        def probe(size: Length) -> LayoutPlan:
+        def probe(size: Length) -> Measurement:
             return child.measure(
                 proposal,
                 environment=context.environment.without(FontSize).with_value(
@@ -395,10 +396,10 @@ class ReservedSizeLayout:
                 else max(b.height for b in boxes),
             )
 
-        width, height = dimensions([p.bounds for p in plans])
+        width, height = dimensions([p.geometry.bounds for p in plans])
         overflow = Overflow()
         for ref in plans[1:]:
-            overflow |= ref.overflow.on(self.axes)
+            overflow |= ref.geometry.overflow.on(self.axes)
         return _aligned(
             children[0],
             main,
@@ -412,7 +413,7 @@ class ReservedSizeLayout:
 
 def _aligned(
     child: LayoutChild,
-    plan: LayoutPlan,
+    measured: Measurement,
     width: Length,
     height: Length,
     alignment: RelativePoint,
@@ -420,16 +421,16 @@ def _aligned(
     required: tuple[Length, Length],
     reference_overflow: Overflow | None = None,
 ) -> LayoutPlan:
-    offset = plan.geometry.aligned(width, height, alignment)
+    offset = measured.geometry.aligned(width, height, alignment)
     geometry = LayoutGeometry.box(
         width,
         height,
-        fitting_bounds=plan.geometry.aligned_fit(offset, required, alignment),
+        fitting_bounds=measured.geometry.aligned_fit(offset, required, alignment),
         overflow=(reference_overflow or Overflow())
-        | plan.geometry.exceeds(ProposedSize(width, height)),
+        | measured.geometry.exceeds(ProposedSize(width, height)),
     )
     return LayoutPlan.wrapping(
-        Placement(child, plan, offset.x, offset.y), geometry=geometry
+        Placement(child, measured, offset.x, offset.y), geometry=geometry
     )
 
 
@@ -448,13 +449,13 @@ class RotationLayout:
         from ..geometry import rotated_size
 
         (child,) = children
-        plan = child.measure(proposal)
-        w, h = rotated_size(plan.width, plan.height, self.degrees)
+        measured = child.measure(proposal)
+        w, h = rotated_size(measured.width, measured.height, self.degrees)
         primary = Placement(
             child,
-            plan,
-            (w - plan.width) / 2,
-            (h - plan.height) / 2,
+            measured,
+            (w - measured.width) / 2,
+            (h - measured.height) / 2,
             rotation=self.degrees,
         )
         return LayoutPlan.box(

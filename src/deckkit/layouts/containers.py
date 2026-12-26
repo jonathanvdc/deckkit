@@ -10,6 +10,7 @@ from ..layout import (
     LayoutContext,
     LayoutGeometry,
     LayoutPlan,
+    Measurement,
     Placement,
     ProposedSize,
     StackAxis,
@@ -101,11 +102,11 @@ class StackLayout:
         available = proposal.width if horizontal else proposal.height
         cross_proposal = proposal.height if horizontal else proposal.width
 
-        def main(plan: LayoutPlan) -> Length:
-            return plan.width if horizontal else plan.height
+        def main(measured: Measurement) -> Length:
+            return measured.width if horizontal else measured.height
 
-        def cross(plan: LayoutPlan) -> Length:
-            return plan.height if horizontal else plan.width
+        def cross(measured: Measurement) -> Length:
+            return measured.height if horizontal else measured.width
 
         def request(value: Length | None, cross_size: Length | None) -> ProposedSize:
             return (
@@ -117,7 +118,7 @@ class StackLayout:
         stretching = tuple(
             getattr(child, "stretches_cross_axis", False) for child in children
         )
-        plans: dict[int, LayoutPlan] = {}
+        plans: dict[int, Measurement] = {}
         used = self.spacing * max(0, len(children) - 1)
         flexible = []
         for i, child in enumerate(children):
@@ -137,12 +138,12 @@ class StackLayout:
             plans[i] = children[i].measure(
                 request(shares.get(i), None if stretching[i] else cross_proposal)
             )
-        other = max((cross(plan) for plan in plans.values()), default=pt(0))
+        other = max((cross(measured) for measured in plans.values()), default=pt(0))
         guide_offsets: dict[int, Length] = {}
         if self.vertical_alignment is not None:
             guides = {
-                i: plan.vertical_guide(self.vertical_alignment)
-                for i, plan in plans.items()
+                i: measured.plan.vertical_guide(self.vertical_alignment)
+                for i, measured in plans.items()
                 if not stretching[i]
             }
             row_guide = max(guides.values(), default=pt(0))
@@ -162,20 +163,20 @@ class StackLayout:
         cursor = pt(0)
         placements = []
         for i, child in enumerate(children):
-            plan = plans[i]
+            measured = plans[i]
             cross_offset = guide_offsets.get(
-                i, (other - cross(plan)) * self.cross_alignment
+                i, (other - cross(measured)) * self.cross_alignment
             )
             placements.append(
                 Placement(
                     child,
-                    plan,
+                    measured,
                     cursor if horizontal else cross_offset,
                     cross_offset if horizontal else cursor,
                     propagates_guides=not stretching[i],
                 )
             )
-            cursor += main(plan) + self.spacing
+            cursor += main(measured) + self.spacing
         extent = max(pt(0), cursor - self.spacing)
         width, height = (extent, other) if horizontal else (other, extent)
         return _container(width, height, tuple(placements))
@@ -195,19 +196,19 @@ class OverlayLayout:
     ) -> LayoutPlan:
         unconstrained_axis = ProposedSize(proposal.width, proposal.height)
         initial = [child.measure(unconstrained_axis) for child in children]
-        width = max((plan.width for plan in initial), default=pt(0))
-        height = max((plan.height for plan in initial), default=pt(0))
+        width = max((measured.width for measured in initial), default=pt(0))
+        height = max((measured.height for measured in initial), default=pt(0))
         plans = [child.measure(ProposedSize(width, height)) for child in children]
-        width = max([width] + [plan.width for plan in plans])
-        height = max([height] + [plan.height for plan in plans])
+        width = max([width] + [measured.width for measured in plans])
+        height = max([height] + [measured.height for measured in plans])
         placements = tuple(
             Placement(
                 child,
-                plan,
-                (width - plan.width) * self.alignment.x,
-                (height - plan.height) * self.alignment.y,
+                measured,
+                (width - measured.width) * self.alignment.x,
+                (height - measured.height) * self.alignment.y,
             )
-            for child, plan in zip(children, plans)
+            for child, measured in zip(children, plans)
         )
         return _container(width, height, placements)
 
@@ -223,6 +224,6 @@ class PassthroughLayout:
         context: LayoutContext,
     ) -> LayoutPlan:
         (child,) = children
-        plan = child.measure(proposal)
-        primary = Placement(child, plan)
+        measured = child.measure(proposal)
+        primary = Placement(child, measured)
         return LayoutPlan.wrapping(primary)

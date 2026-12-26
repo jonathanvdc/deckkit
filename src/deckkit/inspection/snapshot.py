@@ -14,7 +14,7 @@ from ..layout import (
     Layout,
     LayoutExports,
     LayoutGeometry,
-    LayoutPlan,
+    Measurement,
     Overflow,
     ProposedSize,
     VerticalAlignment,
@@ -115,12 +115,12 @@ class LayoutSnapshot(LayoutQuery):
         return self.root.walk()
 
 
-def capture(child: _Child, plan: LayoutPlan, canvas: Bounds) -> LayoutSnapshot:
+def capture(child: _Child, measurement: Measurement, canvas: Bounds) -> LayoutSnapshot:
     """Only visit placed children. Never store plans, handles or policy payloads."""
 
     def visit(
         item: _Child,
-        measured: LayoutPlan,
+        measured: Measurement,
         transform: Transform,
         hidden: bool,
         contributes: bool,
@@ -135,22 +135,24 @@ def capture(child: _Child, plan: LayoutPlan, canvas: Bounds) -> LayoutSnapshot:
             view_type=segment.view_type,
             layout_type=type(item.node.layout),
             role=item.role,
-            proposal=measured._proposal,
+            proposal=measured.proposal,
             geometry=measured.geometry,
             transform=transform,
-            exports=measured.exports,
+            exports=measured.plan.exports,
             hidden=hidden,
             contributes_to_fit=contributes,
             children=tuple(
                 visit(
                     cast("_Child", p.child),
-                    p.plan,
+                    p.measurement,
                     p.transform.then(transform),
                     hidden or p.is_hidden,
                     p.contributes_to_fit,
                 )
-                for p in measured.placements
+                for p in measured.plan.placements
             ),
         )
 
-    return LayoutSnapshot(canvas, visit(child, plan, Transform(), child.hidden, True))
+    return LayoutSnapshot(
+        canvas, visit(child, measurement, Transform(), child.hidden, True)
+    )
