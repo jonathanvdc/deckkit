@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Callable
+from typing import Callable, ClassVar
 
 from ..identity import ViewIdentity
 from ..layout import Layout
@@ -14,6 +14,9 @@ from .view import View
 class LayoutView(View, ABC):
     """Base class for views whose children are arranged by a layout policy."""
 
+    # Reusable items may share their outer scope while owning private
+    # descendants. Keep the item itself addressable by its original identity.
+    _scope_child_contents: ClassVar[bool] = False
     children: tuple[View | None, ...]
 
     def __init__(self, *children: View | None) -> None:

@@ -4,7 +4,14 @@ import pytest
 from pptx import Presentation
 
 from deckkit import CompiledDeck
-from deckkit.annotations import Anchor, BesidePath, Label, PathAnchor
+from deckkit.annotations import (
+    Anchor,
+    Annotated,
+    BesidePath,
+    Connector,
+    Label,
+    PathAnchor,
+)
 from deckkit.backends import pptx, svg
 from deckkit.drawables import DrawableConnector, DrawableRectangle, DrawableText
 from deckkit.geometry import Point, RelativePoint
@@ -999,3 +1006,46 @@ def test_nonconstraining_edges_still_validate(compiler):
         Edge("a", "b", constrain=0)
     with pytest.raises(ValueError, match="Unknown graph node"):
         Graph({"a": box()}, [Edge("a", "b", constrain=False)], layout=TreeLayout())
+
+
+def test_layout_nodes_own_local_keys_and_annotation_lookups(compiler):
+    part = Annotated(
+        HStack(box().key("pin"), box().key("out"), spacing=pt(30)),
+        Connector("pin", "out", key="wire"),
+    )
+    graph = Graph(
+        {"pin": part, "target": part},
+        [Edge("pin", "target", key="wire")],
+        layout=TreeLayout(),
+    )
+    scene = compiler.compile_view(graph)
+    main, first, second = nodes(scene, DrawableConnector)
+    assert len({link.identity for link in (main, first, second)}) == 3
+    assert first.points[0].y < main.points[0].y < main.points[1].y < second.points[0].y
+
+
+def test_node_keys_do_not_leak_to_graph_annotations(compiler):
+    graph = Graph(
+        {"a": HStack(box().key("pin"))},
+        layout=TreeLayout(),
+        annotations=[Label(Anchor("pin"), "private")],
+    )
+    with pytest.raises(ValueError, match="Unknown key 'pin'"):
+        compiler.compile_view(graph)
+
+
+def test_node_exported_anchors_remain_addressable(compiler):
+    from deckkit.canvas import Rect
+    from deckkit.geometry import Bounds
+    from deckkit.views import Canvas
+
+    port = Canvas(
+        lambda context, size: (Rect(Bounds(pt(2), pt(3), pt(5), pt(7)), key="port"),)
+    )
+    graph = Graph(
+        {"a": port, "b": box()},
+        [Edge(Anchor.descendant("a", "port", RelativePoint.right), "b")],
+        layout=ExplicitLayout({"a": point(30, 40), "b": point(140, 40)}),
+    )
+    (edge,) = nodes(compiler.compile_view(graph), DrawableConnector)
+    assert edge.points[0] == point(37, 46.5)

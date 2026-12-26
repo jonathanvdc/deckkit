@@ -80,6 +80,7 @@ def expand_view(
         key_scope: KeyScope,
         depth: int = 0,
         *,
+        scope_contents: bool = False,
         decoration_slot: tuple[ViewIdentity, str | int, int] | None = None,
     ) -> ExpandedView:
         if depth > 100:
@@ -144,14 +145,16 @@ def expand_view(
         if isinstance(value, PrimitiveView):
             expanded = value.expand(local_context, metadata)
         elif isinstance(value, LayoutView):
+            child_scope = KeyScope(identity) if scope_contents else key_scope
             children = tuple(
                 visit(
                     c,
                     identity,
                     i,
                     local_context,
-                    key_scope,
+                    child_scope,
                     depth + 1,
+                    scope_contents=value._scope_child_contents,
                     decoration_slot=content_slot if i == 0 else None,
                 )
                 for i, c in enumerate(value.children)
@@ -160,10 +163,10 @@ def expand_view(
 
             def resolve_key(key: str) -> ViewIdentity:
                 try:
-                    return keys[ScopedKey(key_scope, key)]
+                    return keys[ScopedKey(child_scope, key)]
                 except KeyError:
                     raise ValueError(
-                        f"Unknown key {key!r} in annotation scope {key_scope.owner}"
+                        f"Unknown key {key!r} in annotation scope {child_scope.owner}"
                     ) from None
 
             layout = value.resolve_layout(resolve_key)

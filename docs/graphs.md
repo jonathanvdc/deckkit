@@ -3,6 +3,11 @@
 Import `Graph` and `Edge` from `deckkit.graphs`. Give each node a string
 or integer key and a view. A plain string becomes a text view. The mapping
 key supplies the view's identity, so two graphs can reuse the same names.
+Each node also has a private scope for its contents. For example, two
+`Annotated` nodes can both use a local key named `pin`. From the graph,
+use the node key or `Anchor.descendant("node", "port")` for geometry
+exported by the node's layout.
+
 As with `View.key`, the integer `0` and string `"0"` identify the same node.
 
 DeckKit measures each node at its ideal size. Use a frame for shapes or

@@ -122,6 +122,7 @@ class _Diagram(Annotated):
 
 @dataclass(frozen=True, init=False)
 class _Nodes(LayoutView):
+    _scope_child_contents = True
     policy: _NodeLayout
 
     def __init__(
