@@ -20,6 +20,7 @@ from ..layout import (
     VerticalAlignment,
 )
 from ..units import pt
+from .queries import LayoutQuery
 
 if TYPE_CHECKING:
     from ..layout import _Child
@@ -27,7 +28,7 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
-class LayoutNode:
+class LayoutNode(LayoutQuery):
     """One placement. Geometry and exports are local, derived bounds are on the slide."""
 
     identity: ViewIdentity
@@ -102,7 +103,7 @@ class LayoutNode:
 
 
 @dataclass(frozen=True)
-class LayoutSnapshot:
+class LayoutSnapshot(LayoutQuery):
     canvas: Bounds
     root: LayoutNode
 

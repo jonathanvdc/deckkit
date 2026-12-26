@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from .compiler import CompiledDeck
     from .context import State
     from .fonts import EmbeddedFont, FontResolver
+    from .inspection import DeckInspection
     from .measurement import TextMeasurer
     from .variables import Variable
 
@@ -106,6 +107,18 @@ class Deck(Sequence[Slide]):
             measurer=measurer,
             font_resolver=font_resolver,
         ).compile_deck(self, state, inspect=inspect)
+
+    def inspect(
+        self,
+        state: State | None = None,
+        *,
+        measurer: TextMeasurer | None = None,
+        font_resolver: FontResolver | None = None,
+    ) -> DeckInspection:
+        """Compile once and expose final layout and drawing queries for every build."""
+        return self.compile(
+            state, measurer=measurer, font_resolver=font_resolver, inspect=True
+        ).inspect()
 
     def write_pptx(
         self,

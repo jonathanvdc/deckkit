@@ -89,3 +89,56 @@ def test_measurement_probes_unchanged_and_no_handles_retained(compiler, monkeypa
     assert len(expected) > 1 and calls == expected
     gc.collect()
     assert scene.layout and handles and all(handle() is None for handle in handles)
+
+
+def test_scoped_lookup_and_drawing_queries():
+    from deckkit.layouts import TextLayout
+    from deckkit.views import LayoutView
+
+    class Columns(Slide):
+        def body(self, context):
+            return HStack(
+                *(
+                    Variants({0: Text(label).key(0)}, selection=0).key(label)
+                    for label in ("A", "B")
+                )
+            )
+
+    report = Deck([Columns(), Reveal()]).inspect()
+    scene = report.slide(1).state(0)
+    a, b = scene.find_all(key=0)
+    assert scene.find(key="A").find(key=0) is a
+    assert scene.layout.find(key="0", scope=b.scope) is b
+    assert scene.lookup(b.identity) is b
+    assert scene.find_all(view_type=Text, layout_type=TextLayout) == (a, b)
+    assert len(scene.find_all(view_type=LayoutView)) >= 3
+    assert scene.drawable.find(text="B").identity == str(b.identity)
+    assert report.slide(2).state().find(key="label").hidden
+    assert not report.slide(2).state().drawable.find_all(text="Now")
+    assert report.slide(2).state(1).drawable.find(text="Now")
+    assert len(tuple(report.scenes())) == 3
+    assert report.compiled.inspect().slide(1).state().layout is scene.layout
+    with pytest.raises(LookupError, match="found 2"):
+        scene.find(key=0)
+    with pytest.raises(LookupError, match="found 0"):
+        scene.find(key="absent")
+    with pytest.raises(IndexError):
+        report.slide(0)
+    with pytest.raises(IndexError):
+        report.slide(1).state(-1)
+    with pytest.raises(TypeError):
+        report.slide(True)
+    with pytest.raises(ValueError, match="inspect=True"):
+        Deck([Reveal()]).compile().inspect()
+
+
+def test_rotated_anchor_and_baseline_coordinates(compiler):
+    from deckkit.layout import FIRST_BASELINE
+
+    view = Text("word").anchor("term", "word").key("text").rotation(90).padding(pt(8))
+    node = compiler.compile_view(view, inspect=True).layout.find(key="text")
+    assert node.bounds.x == pt(8)
+    assert node.bounds.width == node.geometry.bounds.height
+    assert node.anchors["term"] == node.transform.bounds(node.exports.anchors["term"])
+    left, right = node.guides[FIRST_BASELINE]
+    assert left.x == right.x and left.y < right.y

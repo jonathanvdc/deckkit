@@ -53,7 +53,7 @@ from .views import Context, Environment, Slide, State, View
 
 if TYPE_CHECKING:
     from ._variable_evaluation import VariableBuild, VariableEvaluation
-    from .inspection import LayoutSnapshot
+    from .inspection import DeckInspection, LayoutSnapshot
     from .variables import Variable
 
 
@@ -77,6 +77,12 @@ class CompiledDeck:
     """Ordered logical slides, each with zero or more presentation steps."""
 
     slides: tuple[CompiledSlide, ...]
+
+    def inspect(self) -> DeckInspection:
+        """Query the captured placements without compiling again."""
+        from .inspection.report import inspect_deck
+
+        return inspect_deck(self)
 
     @classmethod
     def from_views(cls, *views: CompiledView) -> CompiledDeck:
