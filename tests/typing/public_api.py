@@ -172,14 +172,18 @@ class CustomSlide(Slide):
 
 
 class NamedSlide(Slide):
+    phases = BuildSequence("opening", "result")
+
     def timeline(self) -> BuildSequence:
-        return BuildSequence("opening", "result")
+        return self.phases
 
     def body(self, context: Context) -> View:
-        assert_type(context.build, Build)
-        assert_type(context.build.reached("result"), bool)
-        assert_type(context.build.value(opening=1, result=2), int)
-        return Text(context.build.name)
+        assert_type(self.phases[0], Build)
+        build = self.phases.current(context.state)
+        assert_type(build, Build)
+        assert_type(build.reached("result"), bool)
+        assert_type(build.value(opening=1, result=2), int)
+        return Text(build.name)
 
 
 class Summary(TitledSlide):

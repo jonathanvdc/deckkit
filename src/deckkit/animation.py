@@ -253,8 +253,16 @@ class BuildSequence:
     def __len__(self) -> int:
         return len(self.names)
 
+    def __getitem__(self, index: int) -> Build:
+        """Interpret a zero-based timeline step as a named position."""
+        return Build(self, index)
+
     def __iter__(self) -> Iterator[Build]:
-        return (Build(self, i) for i in range(len(self)))
+        return (self[i] for i in range(len(self)))
+
+    def current(self, state: State) -> Build:
+        """Look up the named position in any state with a numerical step."""
+        return self[state["step"]]
 
     @property
     def advances(self) -> int:
@@ -273,7 +281,7 @@ class BuildSequence:
 
     def at(self, name: str) -> Build:
         """Select a named position without mutating this sequence."""
-        return Build(self, self._index(name))
+        return self[self._index(name)]
 
     def timeline(self) -> SlideTimeline:
         """Produce ordinary slide states for compilation and preview."""
@@ -302,9 +310,11 @@ class Build:
     index: int
 
     def __post_init__(self) -> None:
-        if type(self.index) is not int or not 0 <= self.index < len(self.sequence):
-            raise ValueError(
-                "Build index must be a zero-based position in the sequence"
+        if type(self.index) is not int:
+            raise TypeError("Build index must be an integer")
+        if not 0 <= self.index < len(self.sequence):
+            raise IndexError(
+                f"Build index {self.index} is outside the sequence of {len(self.sequence)} phases"
             )
 
     @property

@@ -138,8 +138,13 @@ The predicates check all names and raise an error for a typo.
 
 `build.name` selects a [variant](authoring.md#select-a-variant) or code
 version directly. `build.index` is the zero-based step for numbered previews.
-Use `sequence.at("result")` to inspect a position independently, or iterate
-over the sequence to visit all positions. `sequence.advances` counts clicks.
+Use `sequence.at("result")` or `sequence[1]` to inspect a position, or
+iterate over the sequence to visit all positions. `sequence.advances` counts clicks.
+
+You can also use names with an existing `SlideTimeline.steps(...)` timeline.
+`sequence.current(context.state)` is shorthand for `sequence[context.state["step"]]`.
+The step must be an integer from zero through `len(sequence) - 1`.
+
 `sequence.timeline()` produces a regular `SlideTimeline` whose local state
 supplies `build` and `step`. These fields take precedence over shared inputs.
 Use `context.build` on slides with a named sequence.

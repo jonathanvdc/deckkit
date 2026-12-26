@@ -43,12 +43,36 @@ def test_build_sequence_rejects_ambiguous_and_unknown_names():
     with pytest.raises(ValueError, match="Duplicate.*'start'"):
         BuildSequence("start", "end", "start")
     sequence = BuildSequence("start")
-    with pytest.raises(ValueError, match="index"):
+    with pytest.raises(IndexError, match="index"):
         Build(sequence, -1)
     with pytest.raises(ValueError, match="Unknown.*'typo'"):
         sequence.at("typo")
     with pytest.raises(ValueError, match="Unknown.*'typo'"):
         sequence.at("start").is_one_of("start", "typo")
+
+
+def test_named_positions_work_with_an_independent_numbered_timeline():
+    sequence = BuildSequence("source", "match", "apply")
+    timeline = SlideTimeline.steps(3)
+    states = (timeline.initial, *(step.state for step in timeline.subsequent))
+    assert [sequence.current(state) for state in states] == list(sequence)
+    assert sequence[1] == sequence.at("match")
+    assert sequence.current(State(step=1, build="unrelated")) == sequence[1]
+    assert BuildSequence("a", "b").current(states[1]).name == "b"
+
+
+def test_step_lookup_rejects_missing_invalid_and_out_of_range_positions():
+    sequence = BuildSequence("source", "match")
+    with pytest.raises(KeyError, match="step"):
+        sequence.current(State())
+    for invalid in (True, 1.0, "1", None):
+        with pytest.raises(TypeError, match="integer"):
+            sequence.current(State(step=invalid))
+    for index in (-1, 2):
+        with pytest.raises(IndexError, match="index"):
+            sequence[index]
+        with pytest.raises(IndexError, match="index"):
+            sequence.current(State(step=index))
 
 
 def test_named_builds_compile_as_snapshots_and_preserve_shared_inputs(compiler):
