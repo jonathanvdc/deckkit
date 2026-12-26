@@ -28,6 +28,7 @@ from deckkit.views import (
     BuildSlot,
     Code,
     CodeLine,
+    CodeMark,
     CodeSpan,
     HStack,
     Rectangle,
@@ -311,7 +312,11 @@ def test_code_typing_keeps_styles_and_leaves_visible_edits_to_the_diff(
                         ),
                         key="assignment",
                     ),
-                    CodeLine("\tprint(x)", key="print", mark="highlight"),
+                    CodeLine(
+                        "\tprint(x)",
+                        key="print",
+                        marks=(CodeMark("highlight", "highlight"),),
+                    ),
                     animate_lines=animate_lines,
                 )
                 .type_in(Typing(characters_per_step=2))

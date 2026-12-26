@@ -13,7 +13,7 @@ from deckkit.themes import (
     SurfaceColor,
 )
 from deckkit.units import pt
-from deckkit.views import Code, CodeLine, CodeSpan, PygmentsHighlighter
+from deckkit.views import Code, CodeLine, CodeMark, CodeSpan, PygmentsHighlighter
 from deckkit.views.semantic import CodeBlock
 
 
@@ -98,7 +98,7 @@ def test_code_marks_fill_card_with_asymmetric_padding(compiler):
 
     token = Card.style_token
     view = (
-        CodeBlock(Code(CodeLine("value", mark="highlight")))
+        CodeBlock(Code(CodeLine("value", marks=(CodeMark("highlight", "highlight"),))))
         .with_token(
             token,
             token.derive(
@@ -139,10 +139,10 @@ def test_code_marks_use_measured_runs_and_fill_the_card(compiler, tmp_path):
 
     view = CodeBlock(
         Code(
-            CodeLine("one", mark="custom"),
-            CodeLine("two", mark="custom"),
+            CodeLine("one", marks=(CodeMark("custom", "first"),)),
+            CodeLine("two", marks=(CodeMark("custom", "first"),)),
             CodeLine("three"),
-            CodeLine("four", mark="custom"),
+            CodeLine("four", marks=(CodeMark("custom", "second"),)),
         ).with_token(CodeMarks, CodeMarks.set({"custom": highlight}))
     ).frame(width=pt(300))
     compiled = compiler.compile_view(view)
@@ -185,7 +185,9 @@ def test_code_marks_use_measured_runs_and_fill_the_card(compiler, tmp_path):
 
 def test_code_mark_role_must_have_a_factory(compiler):
     with pytest.raises(ValueError, match="CodeMarks.*unregistered"):
-        compiler.compile_view(Code(CodeLine("test", mark="unregistered")))
+        compiler.compile_view(
+            Code(CodeLine("test", marks=(CodeMark("unregistered", "role"),)))
+        )
 
 
 def test_code_mark_can_appear_without_replacing_row_textboxes(compiler, tmp_path):
@@ -207,7 +209,13 @@ def test_code_mark_can_appear_without_replacing_row_textboxes(compiler, tmp_path
 
         def body(self, context):
             return Code(
-                CodeLine("first", mark=context.state["mark"]), CodeLine("second")
+                CodeLine(
+                    "first",
+                    marks=(CodeMark("highlight", "current"),)
+                    if context.state["mark"]
+                    else (),
+                ),
+                CodeLine("second"),
             )
 
     compiled = compiler.compile_slide(Listing())
@@ -261,12 +269,15 @@ def test_animated_lines_and_mark_retain_identity_across_builds(compiler, tmp_pat
 
         def body(self, context):
             step = context.state["step"]
-            lines = ([CodeLine("added", mark="highlight")] if step >= 1 else []) + [
+            lines = (
+                [CodeLine("added", marks=(CodeMark("highlight", "highlight"),))]
+                if step >= 1
+                else []
+            ) + [
                 CodeLine(
                     "\tvalue" if step >= 1 else "value",
                     key="value",
-                    mark="highlight",
-                    mark_key="value",
+                    marks=(CodeMark("highlight", "value"),),
                 ),
                 CodeLine("unchanged"),
             ]

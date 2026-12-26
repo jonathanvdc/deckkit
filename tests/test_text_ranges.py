@@ -23,6 +23,7 @@ from deckkit.views import (
     Code,
     CodeEvolution,
     CodeLine,
+    CodeMark,
     CodeSpan,
     Rectangle,
     Text,
@@ -120,7 +121,11 @@ def test_line_and_range_anchors_share_names(compiler):
 def test_code_anchors_agree_across_animated_rows_and_indentation(compiler, selection):
     def measure(animated):
         code = Code(
-            CodeLine("\tx\t", CodeSpan("result", token="name"), mark="highlight"),
+            CodeLine(
+                "\tx\t",
+                CodeSpan("result", token="name"),
+                marks=(CodeMark("highlight", "highlight"),),
+            ),
             CodeLine(""),
             CodeLine("  y"),
             animate_lines=animated,
@@ -144,7 +149,7 @@ def test_code_evolution_anchor_follows_moved_row(compiler):
     )
 
     def position(version):
-        code = versions.at(version, focus_line=1).range_anchor("focus", "x")
+        code = versions.at(version, focus=1).range_anchor("focus", "x")
         bounds, nodes = measured_anchor(compiler, code)
         row = next(
             n for n in nodes if isinstance(n, DrawableText) and n.text == "use(x)"
@@ -215,7 +220,7 @@ def test_styling_preserves_code_tokens_marks_and_identity(compiler, animated):
             CodeSpan("return", token="keyword", style=SpanStyle(foreground=MutedColor)),
             " value",
             key="body",
-            mark="highlight",
+            marks=(CodeMark("highlight", "highlight"),),
         ),
         animate_lines=animated,
     )

@@ -6,7 +6,6 @@ from collections.abc import Callable, Mapping, Sequence
 from copy import copy
 from dataclasses import dataclass, replace
 from hashlib import blake2b
-from itertools import groupby
 
 from typing_extensions import Self
 
@@ -290,37 +289,6 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
     def _marks(self, context: Context) -> list[tuple[CodeMarkRun, str, View]]:
         marks: list[tuple[CodeMarkRun, str, View]] = []
         ordinals: dict[str, int] = {}
-        implicit_ordinals: dict[str, int] = {}
-        keys: set[str] = set()
-
-        def add(role: str, explicit: str | None, first: int, count: int) -> None:
-            ordinal = ordinals.get(role, 0)
-            ordinals[role] = ordinal + 1
-            run = CodeMarkRun(role, ordinal, first, count)
-            factory = context.environment[CodeMarks].get(role)
-            if factory is None:
-                raise ValueError(f"CodeMarks has no view for role {role!r}")
-            identity: str | int
-            if explicit is None:
-                identity = implicit_ordinals.get(role, 0)
-                implicit_ordinals[role] = identity + 1
-            else:
-                identity = explicit
-            key = repr(("mark", role, identity))
-            if key in keys:
-                raise ValueError(
-                    f"Code mark key {explicit!r} is repeated for role {role!r}"
-                )
-            keys.add(key)
-            marks.append((run, key, _CodeMark(factory(run))))
-
-        for (role, explicit), group in groupby(
-            enumerate(self.lines), key=lambda item: (item[1].mark, item[1].mark_key)
-        ):
-            if role is not None:
-                members = tuple(group)
-                add(role, explicit, members[0][0], len(members))
-
         layers: dict[CodeMark, list[int]] = {}
         for index, line in enumerate(self.lines):
             for mark in line.marks:
@@ -331,7 +299,15 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
                 raise ValueError(
                     f"Code mark {mark.key!r} for role {mark.role!r} must cover contiguous lines once"
                 )
-            add(mark.role, mark.key, first, len(indices))
+            ordinal = ordinals.get(mark.role, 0)
+            ordinals[mark.role] = ordinal + 1
+            run = CodeMarkRun(mark.role, ordinal, first, len(indices))
+            factory = context.environment[CodeMarks].get(mark.role)
+            if factory is None:
+                raise ValueError(f"CodeMarks has no view for role {mark.role!r}")
+            marks.append(
+                (run, repr(("mark", mark.role, mark.key)), _CodeMark(factory(run)))
+            )
         return marks
 
 

@@ -688,7 +688,7 @@ _EVOLUTION_CODE = Walkthrough(
     )
     state = context.state
     listing = versions.at(state["version"],
-                          focus_line=state["focus"])
+                          focus=state["focus"])
     panel = Terminal(listing).style(chrome="none")
     """,
     ("State(", "listing = versions.at"),
@@ -1082,7 +1082,7 @@ class CodeAndTerminal(Slide):
         state = context.state
         mono = Typography(context.environment[CodeFont], pt(22), line_height=pt(32))
         listing = Terminal(
-            _EVOLUTION.at(state["version"], focus_line=state["focus"]),
+            _EVOLUTION.at(state["version"], focus=state["focus"]),
             width=pt(414),
             height=pt(228),
         ).style(

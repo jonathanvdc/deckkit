@@ -33,7 +33,7 @@ def test_prepares_insertions_edits_reordering_and_indentation():
         ),
     )
     before = evolution.at("initial").lines
-    after = evolution.at("guarded", focus_line=3).lines
+    after = evolution.at("guarded", focus=3).lines
     assert [line.key for line in before] == [after[i].key for i in (0, 2, 4, 3)]
     assert [_roles(line) for line in after] == [
         set(),
@@ -42,7 +42,7 @@ def test_prepares_insertions_edits_reordering_and_indentation():
         set(),
         set(),
     ]
-    cleared = evolution.at("guarded", focus_line=5, show_changes=False).lines
+    cleared = evolution.at("guarded", focus=5, show_changes=False).lines
     assert [line.key for line in after] == [line.key for line in cleared]
     assert [_roles(line) for line in cleared] == [set(), set(), set(), set(), {"focus"}]
     assert after[2].marks[-1] == cleared[4].marks[-1]
@@ -93,7 +93,7 @@ def test_complete_source_is_highlighted_and_empty_versions_are_supported():
     assert _text(after) == ['value = """', "multiline", '"""', ""]
     assert after[1].spans[0].token == "literal.string.double"
     with pytest.raises(ValueError, match="one-based"):
-        evolution.at("empty", focus_line=1)
+        evolution.at("empty", focus=1)
 
 
 def test_layered_marks_keep_contiguous_bands_independent_of_row_marks(compiler):
@@ -146,7 +146,7 @@ def test_evolution_exports_motion_and_independent_band_fades(compiler, tmp_path)
             return Terminal(
                 evolution.at(
                     context.state["version"],
-                    focus_line=context.state["focus"],
+                    focus=context.state["focus"],
                     show_changes=context.state["changes"],
                 ),
                 width=pt(500),
@@ -199,3 +199,24 @@ def test_documents_are_reusable_in_listings_diffs_and_evolution():
     )
     source = "x\r\ny\r\n"
     assert CodeEvolution.from_text(("v", source)).at("v").text == Code(source).text
+
+
+def test_focus_tracks_a_named_line_or_a_subexpression(compiler):
+    from deckkit.views import CodeSelection
+
+    versions = CodeEvolution(
+        ("before", (CodeLine("return x", key="answer"),)),
+        ("after", (CodeLine("log()"), CodeLine("    return x", key="answer"))),
+    )
+    for version, row in [("before", 0), ("after", 1)]:
+        code = versions.at(version, focus=CodeSelection.line("answer"))
+        assert "focus" in _roles(code.lines[row])
+        focused = versions.at(
+            version, focus=CodeSelection.within("answer", "x"), show_changes=False
+        )
+        (outline,) = [
+            n
+            for n in compiler.compile_view(focused).drawable.walk()
+            if isinstance(n, DrawableRectangle)
+        ]
+        assert outline.stroke and outline.bounds.width < pt(20)

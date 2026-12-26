@@ -10,8 +10,10 @@ from types import MappingProxyType
 from typing import Literal
 
 from ..animation import Animation, FallbackPolicy, Transition
+from ..selection import Selection, TextSelection
 from .code import Code
 from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark, _scope
+from .decorations import Outline
 
 _Change = Literal["added", "edited"]
 
@@ -26,6 +28,7 @@ class _Line:
 @dataclass(frozen=True)
 class _Version:
     index: int
+    document: CodeDocument
     lines: tuple[_Line, ...]
 
 
@@ -84,7 +87,7 @@ class CodeEvolution:
                         change = "edited"
                 current.append(_Line(line, key, change))
             previous = tuple(current)
-            prepared[name] = _Version(index, previous)
+            prepared[name] = _Version(index, document, previous)
         object.__setattr__(self, "language", language)
         object.__setattr__(self, "_versions", MappingProxyType(prepared))
 
@@ -112,22 +115,23 @@ class CodeEvolution:
         self,
         version: str,
         *,
-        focus_line: int | None = None,
+        focus: Selection | int | None = None,
         show_changes: bool = True,
     ) -> Code:
-        """Select a version and optionally emphasize a one-based source line.
+        """Select a version and optionally emphasize a selection or one-based line.
 
         Changes are relative to the preceding declared version. The focus band
         follows its own identity across builds and can overlap an edit band.
         """
         selected = self._versions[version]
-        if focus_line is not None and (
-            type(focus_line) is not int or not 1 <= focus_line <= len(selected.lines)
-        ):
-            raise ValueError(
-                "focus_line must be a one-based line number in the selected version"
-            )
-
+        selection = TextSelection.lines(focus) if isinstance(focus, int) else focus
+        focus_rows: tuple[int, int] | None = None
+        if selection is not None:
+            if not selected.lines:
+                raise ValueError(
+                    "Expected a selection or one-based line in a nonempty version"
+                )
+            focus_rows = selected.document.source.resolve(selection).lines
         lines = []
         for number, line in enumerate(selected.lines, start=1):
             source = line.source
@@ -136,19 +140,17 @@ class CodeEvolution:
                 marks.append(
                     CodeMark(line.change, f"evolution:{selected.index}:{line.key}")
                 )
-            if number == focus_line:
+            if focus_rows and focus_rows[0] <= number <= focus_rows[1]:
                 marks.append(CodeMark("focus", "evolution:focus"))
             lines.append(
                 CodeLine(
                     *source.spans,
                     background_style=source.background_style,
-                    mark=source.mark,
-                    mark_key=source.mark_key,
                     marks=marks,
                     key=line.key,
                 )
             )
-        return (
+        listing = (
             Code(
                 lines[0] if lines else CodeLine(),
                 *lines[1:],
@@ -158,6 +160,9 @@ class CodeEvolution:
             .animation(Animation.smooth(fallback=FallbackPolicy.CROSSFADE))
             .transition(Transition.fade())
         )
+        if selection is not None and focus_rows is None:
+            return listing.decorate(selection, Outline(), key="evolution:focus")
+        return listing
 
 
 def _body(line: CodeLine) -> str:

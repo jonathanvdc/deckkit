@@ -60,24 +60,16 @@ class CodeLine:
 
     spans: tuple[CodeSpan, ...]
     background_style: ColorStyle | None
-    mark: str | None
     key: str | None
-    mark_key: str | None
     marks: tuple[CodeMark, ...]
 
     def __init__(
         self,
         *spans: CodeSpan | str,
         background_style: ColorStyle | None = None,
-        mark: str | None = None,
         key: str | int | None = None,
-        mark_key: str | int | None = None,
         marks: Sequence[CodeMark] = (),
     ) -> None:
-        if mark is not None and (not isinstance(mark, str) or not mark.strip()):
-            raise ValueError("CodeLine.mark must name a mark role")
-        if mark_key is not None and mark is None:
-            raise ValueError("CodeLine.mark_key requires a mark role")
         bands = tuple(marks)
         if not all(isinstance(band, CodeMark) for band in bands):
             raise TypeError("CodeLine.marks must contain CodeMark values")
@@ -91,11 +83,7 @@ class CodeLine:
                 raise TypeError("CodeLine values must be strings or CodeSpan values")
         object.__setattr__(self, "spans", tuple(normalized) or (CodeSpan(""),))
         object.__setattr__(self, "background_style", background_style)
-        object.__setattr__(self, "mark", mark)
         object.__setattr__(self, "key", None if key is None else str(key))
-        object.__setattr__(
-            self, "mark_key", None if mark_key is None else str(mark_key)
-        )
         object.__setattr__(self, "marks", bands)
 
     @property

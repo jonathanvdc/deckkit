@@ -33,8 +33,8 @@ source = CodeBlock(
 )
 ```
 
-Set `mark="highlight"` on a `CodeLine` to draw a band behind it. Adjacent
-lines with the same role form one band, and `CodeBlock` extends the band
+Set `marks=(CodeMark("highlight", "focus"),)` on a `CodeLine` to draw a band behind it. Adjacent
+lines with the same mark form one band, and `CodeBlock` extends the band
 through its padding to the panel edges. To give a role its own appearance,
 set the `CodeMarks` token to a mapping from role names to functions that
 receive a `CodeMarkRun` and return a view. For a custom container, set
@@ -53,18 +53,18 @@ textbox and follows the listing's animation and transition settings.
 DeckKit matches unchanged source lines across builds, and a change to
 ordinary leading indentation can move the text horizontally. Use a
 `CodeLine(key=...)` to preserve a line's identity through edits or to
-distinguish repeated lines. Give a band a stable `mark_key` if you insert,
-remove, or reorder other bands of the same role. Use the same `mark_key`
+distinguish repeated lines. Give a band a stable mark key if you insert,
+remove, or reorder other bands of the same role. Use the same mark key
 on each line in a band that spans several lines.
 
 ```python
 from deckkit.animation import Animation, FallbackPolicy, Transition
-from deckkit.views import Code, CodeLine
+from deckkit.views import Code, CodeLine, CodeMark
 from deckkit.views.semantic import CodeBlock
 
 source = CodeBlock(
     Code(
-        CodeLine("value = load()", key="load", mark="highlight", mark_key="focus"),
+        CodeLine("value = load()", key="load", marks=(CodeMark("highlight","focus"),)),
         CodeLine("process(value)", key="process"),
         animate_lines=True,
     )
@@ -125,7 +125,7 @@ animation settings.
 Use `CodeEvolution` when you have complete versions of a snippet to reveal
 during a slide. Prepare the named versions once, then call `.at()` in the
 slide body to select the current version. Set the version and optional
-one-based `focus_line` in the [slide timeline](builds-and-export.md#use-named-states-and-timed-steps).
+`focus` selection or one-based line number in the [slide timeline](builds-and-export.md#use-named-states-and-timed-steps).
 Several builds can select the same version while the focus moves. Save
 this example as `guard.py` and run `python guard.py`. Open `guard.pptx` in
 slide show mode and advance twice.
@@ -158,7 +158,7 @@ class Guard(TitledSlide):
 
     def content(self, context):
         state = context.state
-        return CodeBlock(evolution.at(state["version"], focus_line=state["focus"]))
+        return CodeBlock(evolution.at(state["version"], focus=state["focus"]))
 
 
 deck = Deck([Guard()], width=pt(640), height=pt(360))
@@ -197,13 +197,13 @@ terminal panel, including its side padding.
 
 ```python
 from deckkit.animation import Animation, FallbackPolicy, Transition
-from deckkit.views import Code, CodeLine
+from deckkit.views import Code, CodeLine, CodeMark
 from deckkit.views.semantic import Terminal, TerminalCommand
 
 transcript = Terminal(
     TerminalCommand("cat config.py"),
     Code(
-        CodeLine("workers = 4", key="workers", mark="highlight", mark_key="focus"),
+        CodeLine("workers = 4", key="workers", marks=(CodeMark("highlight","focus"),)),
         CodeLine("timeout = 30", key="timeout"),
         animate_lines=True,
     )

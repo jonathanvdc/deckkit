@@ -37,7 +37,7 @@ class Walkthrough(Slide):
     def body(self, context: Context) -> View:
         code = self.evolution.at(
             context.state["version"],
-            focus_line=context.state["focus"],
+            focus=context.state["focus"],
             show_changes=context.state["changes"],
         )
         panel = Terminal(code, width=pt(636), height=pt(138)).style(

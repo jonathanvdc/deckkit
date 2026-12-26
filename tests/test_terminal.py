@@ -24,6 +24,7 @@ from deckkit.units import pt
 from deckkit.views import (
     Code,
     CodeLine,
+    CodeMark,
     CodeMarkRun,
     CodeMarks,
     HStack,
@@ -358,7 +359,10 @@ def test_terminal_sizes_code_marks_to_the_panel(compiler, mode):
         mark_runs.append(run)
         return Rectangle(fill=accent)
 
-    code = Code(CodeLine("x", mark="custom"), CodeLine("y", mark="custom"))
+    code = Code(
+        CodeLine("x", marks=(CodeMark("custom", "first"),)),
+        CodeLine("y", marks=(CodeMark("custom", "first"),)),
+    )
     code = code.with_token(CodeMarks, CodeMarks.set({"custom": mark}))
     command = (
         [TerminalCommand("inspect the full configuration file")]
@@ -413,7 +417,9 @@ def test_terminal_preserves_code_line_and_mark_animation(compiler, tmp_path):
         def body(self, context):
             lines = [
                 CodeLine(
-                    "workers = 4", key="workers", mark="highlight", mark_key="focus"
+                    "workers = 4",
+                    key="workers",
+                    marks=(CodeMark("highlight", "focus"),),
                 ),
                 CodeLine("timeout = 30", key="timeout"),
             ]
