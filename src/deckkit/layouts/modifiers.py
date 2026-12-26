@@ -88,7 +88,16 @@ class PlacementLayout:
         wrapper = LayoutPlan(
             width,
             height,
-            (Placement(child, plan, x, y, propagates_guides=self.anchor is not None),),
+            (
+                Placement(
+                    child,
+                    plan,
+                    x,
+                    y,
+                    propagates_guides=self.anchor is not None,
+                    forwards_shadow=True,
+                ),
+            ),
             {"content_offset": (x, y), "content_size": (plan.width, plan.height)},
             overflow=overflow,
             vertical_guides=plan.vertical_guides if self.anchor is None else {},
@@ -127,7 +136,7 @@ class PaddingLayout:
         wrapper = LayoutPlan(
             plan.width + insets.horizontal,
             plan.height + insets.vertical,
-            (Placement(child, plan, insets.leading, insets.top),),
+            (Placement(child, plan, insets.leading, insets.top, forwards_shadow=True),),
             {
                 "content_offset": (insets.leading, insets.top),
                 "content_size": (plan.width, plan.height),
@@ -337,7 +346,7 @@ def _aligned(
 ) -> LayoutPlan:
     x = (width - plan.width) * alignment.x
     y = (height - plan.height) * alignment.y
-    primary = Placement(child, plan, x, y)
+    primary = Placement(child, plan, x, y, forwards_shadow=True)
     return LayoutPlan(
         width,
         height,

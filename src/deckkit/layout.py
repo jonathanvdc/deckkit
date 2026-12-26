@@ -220,6 +220,7 @@ class Placement:
     propagates_guides: bool = True
     rotation: float = 0
     contributes_to_fit: bool = True
+    forwards_shadow: bool = False
 
     @property
     def transform(self) -> Transform:
@@ -334,7 +335,7 @@ class LayoutPlan:
         return cls(
             plan.width,
             plan.height,
-            (primary,),
+            (replace(primary, forwards_shadow=True),),
             fit_size=plan.fit_size,
         ).forwarding(primary)
 
@@ -597,32 +598,9 @@ class _Child:
         shadow = shadow or self.node.metadata.shadow
         child_shadow = None
         if shadow is not None and len(plan.placements) == 1:
-            from .layouts.containers import PassthroughLayout
-            from .layouts.modifiers import (
-                FitFontLayout,
-                FontParticipantLayout,
-                FrameLayout,
-                PaddingLayout,
-                PlacementLayout,
-                ReservedSizeLayout,
-                ViewThatFitsLayout,
-            )
-
             placement = plan.placements[0]
             child = cast(_Child, placement.child)
-            if child.node.metadata.shadow is None and isinstance(
-                self.node.layout,
-                (
-                    FrameLayout,
-                    FitFontLayout,
-                    FontParticipantLayout,
-                    PaddingLayout,
-                    PlacementLayout,
-                    PassthroughLayout,
-                    ReservedSizeLayout,
-                    ViewThatFitsLayout,
-                ),
-            ):
+            if placement.forwards_shadow and child.node.metadata.shadow is None:
                 child_shadow, shadow = shadow, None
         dx, dy = plan.properties.get("content_offset", (pt(0), pt(0)))
         w, h = plan.properties.get("content_size", (plan.width, plan.height))

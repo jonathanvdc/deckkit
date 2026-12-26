@@ -417,3 +417,20 @@ def test_rasterized_group_updates_shadow_only_at_build_boundaries(compiler, tmp_
         for identifier in slide._element.xpath(".//p:set/p:cBhvr/p:tgtEl/p:spTgt/@spid")
     }
     assert all(picture.shape_id in visibility for picture in pictures)
+
+
+def test_custom_wrapper_can_forward_shadow_without_engine_registration(compiler):
+    from deckkit.layout import LayoutPlan, Placement
+    from deckkit.views import LayoutView
+
+    class Wrapper(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            (child,) = children
+            return LayoutPlan.wrapping(Placement(child, child.measure(proposal)))
+
+    root = compiler.compile_view(Wrapper(Rectangle()).shadow(LIFT)).drawable.children[0]
+    assert root.metadata.shadow is None
+    assert root.children[0].metadata.shadow is not None
