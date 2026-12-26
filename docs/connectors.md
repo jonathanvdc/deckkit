@@ -99,14 +99,44 @@ bounding box, which can be off the path for a bent connector.
 
 ## Reveal an edge without moving its neighbors
 
-Set `visible` to a boolean for the current build. For example, use
-`Connector("build", "test", key="run-tests", visible=step >= 2)` to
-show the arrow from the second click onward. Connectors default to visible.
+By default a connector appears when both endpoints are visible. A label
+follows its anchor. Hide just the Test view to reveal the box, the arrow
+and its caption on the same click.
 
-A hidden edge still resolves both endpoints, reserves space for bends and
-provides bounds for other annotations. Keep its target views in the layout
-with `.hidden(when=...)` if they also appear on a later click. Omit the
-connector entirely when either target is absent.
+```python
+from deckkit.annotations import Annotated, BesidePath, Connector, Label, PathAnchor
+from deckkit.units import pt
+from deckkit.views import HStack, Text
+
+
+def pipeline(show_tests: bool):
+    return Annotated(
+        HStack(
+            Text("Build").key("build"),
+            Text("Test").key("test").hidden(when=not show_tests),
+            spacing=pt(96),
+        ),
+        Connector("build", "test", key="run-tests"),
+        Label(PathAnchor("run-tests"), "CI", placement=BesidePath("above")),
+    )
+```
+
+Omit `visible` or pass `None` to inherit visibility. This works through
+hidden ancestors, named text ranges, Canvas paths, graph ports and other
+annotations, including forward references. A hidden waypoint still guides
+a connector. Only the two endpoints control its visibility.
+
+Pass a boolean for independent timing. For example,
+`Connector("build", "test", key="run-tests", visible=step >= 2)` delays the
+arrow and its caption until the second click. Use
+`Label(PathAnchor("run-tests"), "CI", visible=True)` to show the caption
+even while the arrow is hidden. An override only controls inheritance.
+It cannot reveal hidden label content or a hidden enclosing view.
+
+Hidden views retain their bounds. Hidden connectors still reserve their
+routes, and hidden labels reserve space without cutting gaps in paths.
+Keep targets in the layout with `.hidden(when=...)` across builds.
+Removing a target entirely leaves its key unresolved.
 
 ## Draw behind the content
 
@@ -149,7 +179,7 @@ DeckKit view, including a padded badge, a code snippet or a stack.
 
 Path anchors use the same key scope and dependency resolution as other
 anchors. A label can precede its connector. Hidden connectors still supply
-a path. Use the same `visible` condition on the label to reveal both together.
+a path. The label inherits its connector’s visibility by default.
 Labels accept their own `key` and can serve as endpoints for other connectors.
 Keys can be strings or integers, including zero. The integer `1` and the
 string `"1"` identify the same view.

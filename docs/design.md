@@ -132,6 +132,15 @@ The plan keeps layout decisions separate from rendering data.
 - `payload` can hold an immutable, policy-specific value such as text metrics.
   Retrieve it with `plan.require_payload(MyPayload)` during placement.
 
+A layout can set `Placement(..., hidden=True)` to suppress painting while
+retaining the child’s size, identity and anchors. `placement.is_hidden`
+includes the child’s own visibility. Only the final placement updates
+the logical tree used for builds. A layout that exports named geometry
+can list hidden names in `LayoutExports.hidden_anchors`. Wrappers forward
+those names with the geometry. Use `anchor_available=False` for a placeholder
+whose subtree has no attachment geometry, such as an unroutable edge
+after a member is removed.
+
 ### Measurement inputs and caching
 
 Each child inherits `context.environment`, an immutable set of values for

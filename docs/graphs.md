@@ -77,11 +77,19 @@ annotations and automatic routing follow that rectangle. With no visible
 members the visible enclosure has no background and attachments fall
 back to the reserved bounds.
 
+An edge follows both endpoints by default. A member port follows that
+member and its enclosing node. A whole-node port follows the node and
+hides when the group has no visible members. A label on a port, edge
+path or `EdgeEndpoint` inherits the same behavior. Hidden edges with
+measured endpoints keep their port slots and routes. Use
+[`visible` overrides](connectors.md#reveal-an-edge-without-moving-its-neighbors)
+for independent timing.
+
 Set `reserve_hidden=False` to reflow the remaining members. A removed
-member has `bounds=None`. Hide its incident edges explicitly. They retain
-their topology and skip routing. Hide their dependent annotations too.
-Visible edges and alignments referencing
-a removed member raise a diagnostic naming that member.
+member has `bounds=None`. Its edges retain their topology and skip routing.
+Annotations that follow the missing geometry stay hidden. Forcing an edge
+or label visible requires actual geometry. An alignment or explicitly
+visible edge referencing a removed member raises a diagnostic naming it.
 
 Every entry in `context.nodes` is a `NodeGeometry`. Its `reserved` bounds
 control placement, `visible` describes visible content and `enclosure`
@@ -244,8 +252,8 @@ neighboring subtrees leave at least `node_spacing` between node boxes.
 The largest node in each layer determines its depth. `layer_spacing` is
 the gap between those layers.
 
-Keep nodes and edges in the graph across builds and use `.hidden()` on
-nodes and `visible=False` on edges to reserve their space. A tree must
+Keep nodes and edges in the graph across builds. Use `.hidden()` on
+nodes to reserve their space and hide incident edges. A tree must
 be acyclic with at most one distinct parent per node. Set `constrain=False` on
 a feedback edge, or choose
 `LayeredLayout` if the graph itself has shared children.
