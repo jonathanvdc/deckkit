@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from enum import Enum, EnumMeta, unique
 from math import isfinite
@@ -206,155 +206,7 @@ class SlideTimeline:
         return cls.advance_through(*(State(step=number) for number in range(count)))
 
 
-_Key = TypeVar("_Key")
 _Value = TypeVar("_Value")
-
-
-def _checked_index(index: int, count: int) -> int:
-    if type(index) is not int:
-        raise TypeError("Step index must be an integer")
-    if not 0 <= index < count:
-        raise IndexError(f"Step index {index} is outside the sequence of {count} steps")
-    return index
-
-
-def _step_index(keys: tuple[_Key, ...], key: _Key) -> int:
-    try:
-        return keys.index(key)
-    except ValueError:
-        raise ValueError(f"Unknown step {key!r}. Expected one of {keys!r}") from None
-
-
-def _step_timeline(
-    keys: tuple[_Key, ...],
-    initial: State | None,
-    overrides: Mapping[_Key, TimelineStep] | None,
-) -> SlideTimeline:
-    from .context import State
-
-    numbered = SlideTimeline.steps(len(keys))
-    if initial is None and overrides is None:
-        return numbered
-    if overrides is None:
-        overrides = {}
-    elif not isinstance(overrides, Mapping):
-        raise TypeError("Step overrides must map steps to TimelineStep values")
-
-    def snapshot(state: State, numbered: State) -> State:
-        if not isinstance(state, State):
-            raise TypeError("Each step snapshot must be a State")
-        if "step" in state:
-            raise ValueError("The timeline supplies the 'step' field")
-        return state.merging(numbered)
-
-    opening = (
-        numbered.initial if initial is None else snapshot(initial, numbered.initial)
-    )
-    subsequent = list(numbered.subsequent)
-    for key, step in overrides.items():
-        if not isinstance(step, TimelineStep):
-            raise TypeError("Step overrides must be TimelineStep values")
-        i = _step_index(keys, key) - 1
-        if i < 0:
-            raise ValueError("The opening step takes initial state and has no trigger")
-        subsequent[i] = replace(step, state=snapshot(step.state, subsequent[i].state))
-    return SlideTimeline(opening, tuple(subsequent))
-
-
-def _latest(
-    keys: tuple[_Key, ...], index: int, changes: Mapping[_Key, _Value]
-) -> _Value:
-    # Validate future changes too, even when previewing just the first step.
-    positions = {_step_index(keys, key): value for key, value in changes.items()}
-    if 0 not in positions:
-        raise ValueError(f"Missing value for opening step {keys[0]!r}")
-    return positions[max(i for i in positions if i <= index)]
-
-
-@dataclass(frozen=True, init=False)
-class NamedSteps:
-    """Names for the zero-based steps of a slide, including its opening state."""
-
-    names: tuple[str, ...]
-
-    def __init__(self, *names: str) -> None:
-        if not names:
-            raise ValueError("NamedSteps needs an opening step")
-        seen = set()
-        for name in names:
-            if not isinstance(name, str):
-                raise TypeError("Step names must be strings")
-            if not name or name.strip() != name:
-                raise ValueError(
-                    "Step names must be nonempty without surrounding whitespace"
-                )
-            if name in seen:
-                raise ValueError(f"Duplicate step name {name!r}")
-            seen.add(name)
-        object.__setattr__(self, "names", names)
-
-    def __len__(self) -> int:
-        return len(self.names)
-
-    def __getitem__(self, index: int) -> NamedStep:
-        """Interpret a zero-based timeline step as a named position."""
-        return NamedStep(self, index)
-
-    def __iter__(self) -> Iterator[NamedStep]:
-        return (self[i] for i in range(len(self)))
-
-    def current(self, state: State) -> NamedStep:
-        """Resolve an integer step from a state snapshot."""
-        return self[state["step"]]
-
-    def _index(self, name: str) -> int:
-        return _step_index(self.names, name)
-
-    def at(self, name: str) -> NamedStep:
-        """Look up a step by name."""
-        return self[self._index(name)]
-
-    def timeline(
-        self,
-        *,
-        initial: State | None = None,
-        overrides: Mapping[str, TimelineStep] | None = None,
-    ) -> SlideTimeline:
-        """Create a numbered timeline with optional overrides keyed by name."""
-        return _step_timeline(self.names, initial, overrides)
-
-
-@dataclass(frozen=True)
-class NamedStep:
-    """An immutable position in a slide's named steps."""
-
-    steps: NamedSteps
-    index: int
-
-    def __post_init__(self) -> None:
-        _checked_index(self.index, len(self.steps))
-
-    @property
-    def name(self) -> str:
-        return self.steps.names[self.index]
-
-    def is_at(self, name: str, *others: str) -> bool:
-        """Match one or more exact names, checking every name for typos."""
-        return self.index in tuple(self.steps._index(n) for n in (name, *others))
-
-    def before(self, name: str) -> bool:
-        return self.index < self.steps._index(name)
-
-    def reached(self, name: str) -> bool:
-        """True at the named step and every step after it."""
-        return self.index >= self.steps._index(name)
-
-    def after(self, name: str) -> bool:
-        return self.index > self.steps._index(name)
-
-    def latest(self, /, **changes: _Value) -> _Value:
-        """Return the last value set at or before this step in declaration order."""
-        return _latest(self.steps.names, self.index, changes)
 
 
 class _StepEnumMeta(EnumMeta):
@@ -423,7 +275,22 @@ class StepEnum(Enum, metaclass=_StepEnumMeta):
     @classmethod
     def current(cls, state: State) -> Self:
         """Resolve a numbered state to a member of this enum."""
-        return cls._ordered_steps[_checked_index(state["step"], len(cls))]
+        index = state["step"]
+        if type(index) is not int:
+            raise TypeError("Step index must be an integer")
+        if not 0 <= index < len(cls):
+            raise IndexError(
+                f"Step index {index} is outside the sequence of {len(cls)} steps"
+            )
+        return cls._ordered_steps[index]
+
+    @classmethod
+    def _index_of(cls, member: Self) -> int:
+        if type(member) is not cls:
+            raise ValueError(
+                f"Unknown step {member!r}. Expected a member of {cls.__name__}"
+            )
+        return member.index
 
     @classmethod
     def timeline(
@@ -433,11 +300,50 @@ class StepEnum(Enum, metaclass=_StepEnumMeta):
         overrides: Mapping[Self, TimelineStep] | None = None,
     ) -> SlideTimeline:
         """Create a numbered timeline with optional overrides keyed by member."""
-        return _step_timeline(cls._ordered_steps, initial, overrides)
+        from .context import State
+
+        numbered = SlideTimeline.steps(len(cls))
+        if initial is None and overrides is None:
+            return numbered
+        if overrides is None:
+            overrides = {}
+        elif not isinstance(overrides, Mapping):
+            raise TypeError("Step overrides must map steps to TimelineStep values")
+
+        def snapshot(state: State, numbered: State) -> State:
+            if not isinstance(state, State):
+                raise TypeError("Each step snapshot must be a State")
+            if "step" in state:
+                raise ValueError("The timeline supplies the 'step' field")
+            return state.merging(numbered)
+
+        opening = (
+            numbered.initial if initial is None else snapshot(initial, numbered.initial)
+        )
+        subsequent = list(numbered.subsequent)
+        for key, step in overrides.items():
+            if not isinstance(step, TimelineStep):
+                raise TypeError("Step overrides must be TimelineStep values")
+            i = cls._index_of(key) - 1
+            if i < 0:
+                raise ValueError(
+                    "The opening step takes initial state and has no trigger"
+                )
+            subsequent[i] = replace(
+                step, state=snapshot(step.state, subsequent[i].state)
+            )
+        return SlideTimeline(opening, tuple(subsequent))
 
     def latest(self, changes: Mapping[Self, _Value]) -> _Value:
         """Return the last value set at or before this member in declaration order."""
-        return _latest(type(self)._ordered_steps, self.index, changes)
+        opening = latest = type(self)._ordered_steps[0]
+        for member in changes:
+            # Validate future changes even when previewing an earlier step.
+            if latest.index < self._index_of(member) <= self.index:
+                latest = member
+        if opening not in changes:
+            raise ValueError(f"Missing value for opening step {opening!r}")
+        return changes[latest]
 
 
 Model = TypeVar("Model")

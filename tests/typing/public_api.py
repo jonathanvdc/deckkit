@@ -12,8 +12,6 @@ from typing_extensions import assert_type
 from deckkit import CompiledDeck, CompiledSlide, CompiledView, Compiler, Deck
 from deckkit.animation import (
     Animation,
-    NamedStep,
-    NamedSteps,
     SlideTimeline,
     StepEnum,
     TimelineStep,
@@ -189,24 +187,6 @@ def data_steps(state: State, values: Sequence[str]) -> None:
     assert_type(step.latest({steps(values[0]): 1}), int)
 
 
-class NamedSlide(Slide):
-    steps = NamedSteps("opening", "result")
-
-    def timeline(self) -> SlideTimeline:
-        return self.steps.timeline()
-
-    def body(self, context: Context) -> View:
-        assert_type(self.timeline().advance_count, int)
-        assert_type(self.steps[0], NamedStep)
-        step = self.steps.current(context.state)
-        assert_type(step, NamedStep)
-        assert_type(step.steps, NamedSteps)
-        assert_type(step.is_at("opening", "result"), bool)
-        assert_type(step.reached("result"), bool)
-        assert_type(step.latest(opening=1, result=2), int)
-        return Text(step.name)
-
-
 class QuizSlide(Slide):
     class Quiz(StepEnum):
         QUESTION = auto()
@@ -217,6 +197,7 @@ class QuizSlide(Slide):
 
     def body(self, context: Context) -> View:
         step = self.Quiz.current(context.state)
+        assert_type(self.timeline().advance_count, int)
         assert_type(step, QuizSlide.Quiz)
         assert_type(step.index, int)
         assert_type(step >= self.Quiz.ANSWER, bool)

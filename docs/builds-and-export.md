@@ -109,10 +109,9 @@ bar its final position and height as soon as it appears. See
 
 ## Name the steps of a slide
 
-Use `StepEnum` when you know the steps while writing the slide. Use
-`NamedSteps` when names come from input data. Both create a regular
-`SlideTimeline` and read the zero-based `step` from the current state.
-You can also use either with an existing `SlideTimeline.steps(...)`.
+A `StepEnum` creates a regular `SlideTimeline` and reads the zero-based
+`step` from the current state. You can also use it with an existing
+`SlideTimeline.steps(...)` timeline.
 
 ### Declare fixed steps with an enum
 
@@ -172,69 +171,6 @@ assert Reveal.EXPLAIN.latest(caption) == "2.4×"
 order regardless of mapping order. You can also define properties on
 your enum to encapsulate choices shared by multiple views.
 
-### Derive step names from data
-
-For a list of categories or a dictionary of code versions, pass the
-names directly with `NamedSteps(*versions)`. Here the same reveal uses
-three string names.
-
-```python
-from deckkit.animation import NamedSteps
-from deckkit.views import Slide, Text, VStack
-
-
-class Results(Slide):
-    steps = NamedSteps("prompt", "result", "explain")
-
-    def timeline(self):
-        return self.steps.timeline()
-
-    def body(self, context):
-        step = self.steps.current(context.state)
-        return VStack(
-            Text("How much faster?"),
-            Text("2.4×").hidden(when=step.before("result")),
-            Text("We cached the repeated work.").hidden(when=step.before("explain")),
-        )
-```
-
-`steps.current(context.state)` returns a `NamedStep`. It reads the same
-zero-based `step` as `steps[context.state["step"]]`, so it also works with
-an existing `SlideTimeline.steps(len(steps))` timeline.
-
-- `step.is_at("result")` matches one step. Pass multiple names to match any
-  of them, as in `step.is_at("result", "explain")`.
-- `step.before("result")` matches every step before the result.
-- `step.reached("result")` includes the result and every later step.
-- `step.after("result")` matches only the steps after the result.
-
-Step names must be unique. The predicates check every name for typos.
-Use `step.name` to select a [variant](authoring.md#select-a-variant) or
-code version and `step.index` for numbered previews. To inspect a step
-outside the slide body, use `steps.at("result")` or `steps[1]`. You can
-also iterate over `steps` in presentation order.
-
-### Keep a value until it changes
-
-`step.latest()` selects the latest change at or before the current step.
-Supply a value for the opening step and for each step where it changes.
-For example, this slide keeps the original code visible during the
-explanation, then retains the simplified code during the review.
-
-```python
-from deckkit.animation import NamedSteps
-
-steps = NamedSteps("initial", "explain", "simplify", "review", "batch")
-step = steps.at("review")
-version = step.latest(initial="source", simplify="simplified", batch="batched")
-assert version == "simplified"
-```
-
-Inserting a step without a new value preserves the previous value.
-Values can include `None` to clear an earlier choice.
-For names with spaces, pass a dictionary with `step.latest(**changes)`.
-You can preview any step independently.
-
 ## Use named states and timed steps
 
 When a number is awkward to read in the slide body, give the state fields
@@ -266,38 +202,6 @@ seconds. Treat each step as a snapshot and include all the fields your
 slide needs. A shared state passed to `Deck.compile()` or a deck export method
 supplies inputs to every slide, and the slide's snapshot takes precedence
 for keys it defines.
-
-### Customize a named step
-
-By default each step after the opening waits for a presenter advance.
-Pass `overrides` to `timeline()` to customize a step’s state, trigger or
-animation by name. You can reuse the same names with different timings.
-Here the explanation follows the answer automatically after half a second.
-
-```python
-from deckkit.animation import AfterPrevious, NamedSteps, TimelineStep
-from deckkit.context import State
-
-quiz = NamedSteps("question", "answer", "explanation")
-timeline = quiz.timeline(
-    initial=State(prompt="How much faster?"),
-    overrides={
-        "explanation": TimelineStep(State(detail="Cache hit"), AfterPrevious(0.5)),
-    },
-)
-assert len(quiz) == 3
-assert timeline.advance_count == 1
-assert quiz.timeline().advance_count == 2
-```
-
-`len(quiz)` counts all steps, including the opening state. Of the two
-builds, only the answer uses `OnAdvance`. Every `SlideTimeline` exposes
-`advance_count` so you can count the clicks even when some builds run
-automatically.
-
-Use `initial` for the opening snapshot. Subsequent snapshots receive only
-their own state, the generated `step`, and shared inputs.
-`step.latest()` can carry a choice across steps regardless of their timing.
 
 ### Animate a component within a build
 
