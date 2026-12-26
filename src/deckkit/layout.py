@@ -786,8 +786,19 @@ class LayoutPlan:
         """Preserve evidence from measured-only children without retaining their plans."""
         if not self.overflow.rotated(transform.angle).on(axes):
             return ()
+        # Project axes one placement at a time, exactly as fitting does.
+        # Two nested non-orthogonal rotations may cancel geometrically while
+        # each still propagates the constraint to both axes.
+        evidence = list(self.violations)
+        for placement in self.placements:
+            if placement.contributes_to_fit and placement.plan.overflow:
+                evidence.extend(
+                    placement.plan.reference_violations(
+                        placement.child.view_identity, placement.transform, "both"
+                    )
+                )
         results = []
-        for v in self.violations:
+        for v in evidence:
             contribution = v.overflow.rotated(transform.angle).on(axes)
             if contribution:
                 results.append(
@@ -796,15 +807,6 @@ class LayoutPlan:
                         source=v.source or source,
                         transform=v.transform.then(transform),
                         contribution=contribution,
-                    )
-                )
-        for placement in self.placements:
-            if placement.contributes_to_fit:
-                results.extend(
-                    placement.plan.reference_violations(
-                        placement.child.view_identity,
-                        placement.transform.then(transform),
-                        axes,
                     )
                 )
         return tuple(results)

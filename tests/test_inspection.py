@@ -442,3 +442,51 @@ def test_composable_checks_accept_custom_codes_and_unhashable_evidence():
     assert issues[-1].details.actual < pt(80)
     assert issues[-1].location.drawable_identity == str(issues[-1].location.identity)
     assert not report.diagnostics
+
+
+def test_reference_axes_follow_fitting_through_nested_rotations(compiler):
+    ref = (
+        Rectangle()
+        .frame(width=pt(60), height=pt(10))
+        .frame(width=pt(20))
+        .rotation(45)
+        .rotation(-45)
+    )
+    view = Text("short").reserve_size(ref, axes="height").key("slot")
+    slot = compiler.compile_view(view, inspect=True).layout.find(key="slot")
+    (issue,) = slot.violations
+    assert issue.transform.angle == 0
+    assert issue.axes.width and not issue.axes.height
+    assert slot.local_overflow.height and not slot.local_overflow.width
+
+
+def test_custom_layout_can_report_multiple_constraints(compiler):
+    from deckkit.layout import LayoutPlan, LayoutViolation, Overflow, Placement
+    from deckkit.views import LayoutView
+
+    class Strip(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            slot = Bounds(pt(0), pt(0), pt(20), pt(30))
+            placements = tuple(Placement(c, c.measure(proposal)) for c in children)
+            violations = tuple(
+                LayoutViolation(
+                    Overflow(width=True), slot, p.fitting_bounds, p.child.view_identity
+                )
+                for p in placements
+                if p.fitting_bounds.width > slot.width
+            )
+            return LayoutPlan.box(
+                slot.width, slot.height, placements, violations=violations
+            )
+
+    view = Strip(
+        *(Rectangle().frame(width=pt(30), height=pt(20)).key(i) for i in range(2))
+    )
+    scene = compiler.compile_view(view, inspect=True).inspect()
+    assert len(scene.diagnostics.grouped()) == 2
+    assert [d.details.violation.source for d in scene.diagnostics] == [
+        scene.layout.find(key=i).identity for i in range(2)
+    ]
