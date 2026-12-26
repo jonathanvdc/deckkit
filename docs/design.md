@@ -124,11 +124,38 @@ If a policy needs to report that content cannot fit, `LayoutOverflow`
 carries the available and required sizes and is associated with the
 owning view.
 
-Measurement is cached per child and proposal for a single scene compilation.
-For example, a layout can ask for a child's ideal size before measuring it
-again at a concrete width. Placement walks the returned plans without
+Measurement is cached per child, proposal and immutable
+`MeasurementEnvironment` for one scene compilation. A child inherits
+`context.environment` unless its parent calls
+`child.measure(proposal, environment=...)`. This lets font fitting reuse
+the expanded tree while measuring line breaks, guides and range anchors
+at each candidate size. Placement walks the returned plans without
 remeasuring. Policies can also export named anchor bounds for use by
 [annotations](charts-and-diagrams.md#draw-at-the-allocated-size).
+
+### Adaptive layouts
+
+Use `plan.fits(proposal, axes)` to check a candidate. The plan's allocated
+size is its default requirement. A layout can supply `fit_size` when, for
+example, a label extends beyond the main content. Use `plan.overflow_in(...)`
+when a fixed allocation might conceal overflow. Placements carry their
+child's overflow upward unless marked `contributes_to_fit=False`, as for a
+decorative layer. `LayoutPlan.wrapping(placement)` forwards a single child's
+fit requirements, guides and anchors.
+
+The [font search](../src/deckkit/_font_fitting.py) tests the largest size
+first. It can use binary search if every policy in the subtree declares
+`monotone_font_fit = True`. Only make that declaration if a smaller size
+always fits whenever a larger one does. Adaptive and custom layouts default
+to a descending search because changing the font can change the composition.
+
+Pass candidates as `alternatives` to `LayoutView` to give each a private
+key scope. The policy receives these after the ordinary children. A size
+reservation measures references while placing its primary child. An
+adaptive choice returns `LayoutPlan.wrapping(placement, select=True)`
+for the chosen alternative. The final plan determines which alternative
+appears in the logical tree, even when the wrapper is hidden. All candidates
+remain available through `layout_children` for later measurement.
 
 ## Run the project checks
 
