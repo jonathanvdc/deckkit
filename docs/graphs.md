@@ -177,6 +177,11 @@ order. Long DAG edges get separate routing channels. Give each edge its
 own key to label it or retain its identity when reordering. Hidden edges
 keep their lanes. Opposite directions are separate bundles.
 
+An automatic edge between a member and its own enclosure exits the group
+and returns from outside. This works in either direction. Fixed sides
+control where it leaves and returns. Use `constrain=False` for feedback
+in a layered graph or tree.
+
 A self-loop wraps around an available corner of its node. A loop is a
 cycle, so use `Edge("a", "a", constrain=False)` with `TreeLayout` or
 `LayeredLayout`. Explicit layouts accept loops directly.

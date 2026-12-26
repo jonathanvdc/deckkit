@@ -1767,3 +1767,29 @@ def test_distribution_policy_pitch_inset_and_declared_order(compiler):
     assert build(100) == [pt(94), pt(106)]
     assert build(24) == [pt(96), pt(104)]
     assert build(8) == [pt(99), pt(101)]
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+@pytest.mark.parametrize("fixed", [True, False])
+def test_feedback_leaves_enclosure_and_avoids_members(compiler, reverse, fixed):
+    group = NodeGroup({"m": box(), "n": box()}, background=Rectangle(), padding=pt(5))
+    a = Port("g", "n", side="right" if fixed else None)
+    b = Port("g", side="top" if fixed else None)
+    graph = Graph(
+        {"g": group},
+        [Edge(b, a, constrain=False) if reverse else Edge(a, b, constrain=False)],
+        layout=LayeredLayout(),
+    )
+    scene = compiler.compile_view(graph)
+    border, *members = [d.bounds for d in nodes(scene, DrawableRectangle)]
+    pts = nodes(scene, DrawableConnector)[0].points
+    if reverse:
+        pts = pts[::-1]
+    assert len(pts) >= 4 and pts[0] != pts[-1]
+    assert all(not border.contains(Bounds(p.x, p.y, pt(0), pt(0))) for p in pts[1:-1])
+    assert all(
+        m.clip_interval(a, b) is None for a, b in zip(pts, pts[1:]) for m in members
+    )
+    if fixed:
+        assert pts[0].x == members[-1].x + members[-1].width
+        assert pts[-1].y == border.y

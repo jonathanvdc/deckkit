@@ -77,10 +77,13 @@ def route_connections(
         source = link.source_port.member if link.source_port else None
         target = link.target_port.member if link.target_port else None
         pair = lanes[link.key]
+        same_node = link.source == link.target
+        feedback = same_node and (source is None) != (target is None)
         route = GraphRouter(
             _obstacles(boxes, members, link),
             edge.route.clearance,
-            loop=link.source == link.target and source == target,
+            loop=same_node and source == target,
+            enclosure_end=("start" if source is None else "end") if feedback else None,
             index=seen[pair],
             count=counts[pair],
         )

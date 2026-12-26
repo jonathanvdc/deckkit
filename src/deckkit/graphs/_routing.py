@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from heapq import heappop, heappush
 from math import hypot, inf
+from typing import Literal
 
 from .._routing import Endpoint, RoutingContext
 from ..geometry import Bounds, PathGeometry, Point
@@ -137,19 +138,65 @@ def _exit(endpoint: Endpoint, distance: Length) -> Point:
     return Point(p.x + distance * dx, p.y + distance * dy)
 
 
+def _exits(endpoint: Endpoint, track: Bounds) -> list[Point]:
+    """Project a fixed side or each automatic candidate onto the outer track."""
+    p = endpoint.point
+    left, top = track.x, track.y
+    right, bottom = left + track.width, top + track.height
+    choices = [Point(right, p.y), Point(p.x, top), Point(left, p.y), Point(p.x, bottom)]
+    pos = endpoint.position
+    if pos is None:
+        return choices
+    fixed = [
+        q
+        for q, match in zip(choices, (pos.x == 1, pos.y == 0, pos.x == 0, pos.y == 1))
+        if match
+    ]
+    return fixed or choices
+
+
+def _perimeter(a: Point, b: Point, track: Bounds) -> tuple[list[Point], list[Point]]:
+    """Walk either way between two ports on a rectangular track."""
+    x, y = track.x, track.y
+    r, d = x + track.width, y + track.height
+    corners = [Point(x, y), Point(r, y), Point(r, d), Point(x, d)]
+
+    def distance(p: Point) -> Length:
+        if p.y == y:
+            return p.x - x
+        if p.x == r:
+            return track.width + p.y - y
+        if p.y == d:
+            return track.width + track.height + r - p.x
+        return track.width * 2 + track.height + d - p.y
+
+    def walk(start: Point, end: Point) -> list[Point]:
+        low, high = distance(start), distance(end)
+        if low < high:
+            middle = [p for p in corners if low < distance(p) < high]
+        else:
+            middle = [p for p in corners if distance(p) > low] + [
+                p for p in corners if distance(p) < high
+            ]
+        return [start, *middle, end]
+
+    return walk(a, b), walk(b, a)[::-1]
+
+
 @dataclass(frozen=True)
 class GraphRouter:
     obstacles: tuple[Bounds, ...]
     clearance: Length
     loop: bool = False
+    enclosure_end: Literal["start", "end"] | None = None
     index: int = 0
     count: int = 1
 
     def route(self, context: RoutingContext) -> PathGeometry:
         suggested = context.waypoints
         if not suggested:
-            if self.loop:
-                suggested = self._loop(context)
+            if self.enclosure_end or self.loop:
+                return self._feedback(context)
             elif self.count > 1:
                 suggested = self._lane(context)
         # Keep layout guides where possible. A narrow corridor may require
@@ -192,27 +239,62 @@ class GraphRouter:
                     distance = hi + abs(offset)
         return (Point(mid.x + pt(nx * distance), mid.y + pt(ny * distance)),)
 
-    def _loop(self, context: RoutingContext) -> tuple[Point, ...]:
-        """Wrap around an open corner, preferring the upper right."""
-        box = context.start.bounds
-        reach = self.clearance + context.gap + pt(12 * (1 + self.index))
-        center = box.center
-        outer = _inflate(box, reach)
-        left, top = outer.x, outer.y
-        right, bottom = left + outer.width, top + outer.height
-        options = []
-        for x, y in ((right, top), (right, bottom), (left, bottom), (left, top)):
-            points = (Point(x, center.y), Point(x, y), Point(center.x, y))
-            route = (context.start.point, *points, context.end.point)
-            collisions = sum(
-                _inflate(other, self.clearance).clip_interval(a, b) is not None
-                for other in self.obstacles
-                for a, b in zip(route, route[1:])
-            )
-            options.append((collisions, points))
-            if not collisions:
-                break
-        return min(options, key=lambda option: option[0])[1]
+    def _feedback(self, context: RoutingContext) -> PathGeometry:
+        """Exit via a clear side and return along an exterior track."""
+        reverse = self.enclosure_end == "start"
+        inner, outer = (
+            (context.end, context.start) if reverse else (context.start, context.end)
+        )
+        # Start with the preferred clearance and allow a tighter track when
+        # the loop has to pass between neighboring nodes.
+        for margin in dict.fromkeys((self.clearance, pt(0))):
+            reach = margin + context.gap + pt(12 * (1 + self.index))
+            track = _inflate(outer.bounds, reach)
+            obstacles = [_inflate(box, margin) for box in self.obstacles]
+            best = None
+            for start in _exits(inner, track):
+                for end in _exits(outer, track):
+                    if start == end and (
+                        inner.position is None or outer.position is None
+                    ):
+                        continue
+                    if any(box.clip_interval(outer.point, end) for box in obstacles):
+                        continue
+                    for bends in _perimeter(start, end, track):
+                        if any(
+                            box.clip_interval(a, b)
+                            for a, b in zip(bends, bends[1:])
+                            for box in obstacles
+                        ):
+                            continue
+                        # A sibling may block a prescribed exit side. Detour
+                        # from just outside the member to the exterior track.
+                        route = list(bends)
+                        if any(
+                            box.clip_interval(inner.point, start) for box in obstacles
+                        ):
+                            stub = _exit(inner, margin + context.gap + pt(1))
+                            if stub == inner.point or any(
+                                box.clip_interval(inner.point, stub)
+                                for box in obstacles
+                            ):
+                                continue
+                            extra = _detour(
+                                stub,
+                                start,
+                                [*obstacles, _inflate(inner.bounds, margin)],
+                            )
+                            if extra is None:
+                                continue
+                            route = [stub, *extra, *route]
+                        path = context.via(*(reversed(route) if reverse else route))
+                        if best is None or path.length < best.length:
+                            best = path
+            if best is not None:
+                return best
+        raise ValueError(
+            "No clear feedback route around the enclosure. Specify a Polyline route."
+        )
 
     def _route(
         self, context: RoutingContext, guides: tuple[Point, ...], margin: Length
