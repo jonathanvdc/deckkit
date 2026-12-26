@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 from ..geometry import Point, RelativePoint
-from .layout import GraphLayoutContext, _Key, _keyed
+from .layout import GraphLayoutContext, GraphLayoutResult, _Key, _keyed
 
 
 @dataclass(frozen=True, init=False)
@@ -31,9 +31,9 @@ class ExplicitLayout:
         object.__setattr__(self, "points", MappingProxyType(normalized))
         object.__setattr__(self, "anchor", anchor)
 
-    def positions(self, context: GraphLayoutContext) -> Mapping[str, Point]:
+    def layout(self, context: GraphLayoutContext) -> GraphLayoutResult:
         if self.anchor == RelativePoint.center:
-            return self.points
+            return GraphLayoutResult(self.points)
         # Keep unmatched keys for the shared layout's mismatch diagnostic.
         result = dict(self.points)
         for key in self.points.keys() & context.nodes.keys():
@@ -43,4 +43,4 @@ class ExplicitLayout:
                 point.x + box.width * (0.5 - self.anchor.x),
                 point.y + box.height * (0.5 - self.anchor.y),
             )
-        return result
+        return GraphLayoutResult(result)

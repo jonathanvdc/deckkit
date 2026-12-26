@@ -45,6 +45,8 @@ from deckkit.graphs import (
     ExplicitLayout,
     Graph,
     GraphLayout,
+    GraphLayoutContext,
+    GraphLayoutResult,
     LayeredLayout,
     LayerGap,
     LayerOrder,
@@ -505,7 +507,8 @@ def check_lengths() -> None:
     Text("No fractional frames").frame(width=fr(1))  # type: ignore[arg-type]
 
 
-def check_graph(layout: GraphLayout) -> None:
+def check_graph(layout: GraphLayout, context: GraphLayoutContext) -> None:
+    assert_type(layout.layout(context), GraphLayoutResult)
     assert_type(LayoutEdge("edge", "start", "end").automatic, bool)
     assert_type(
         LayeredLayout(

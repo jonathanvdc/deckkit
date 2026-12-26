@@ -53,22 +53,28 @@ class GraphLayoutContext:
     proposal: ProposedSize
 
 
+@dataclass(frozen=True)
+class GraphLayoutResult:
+    """Node centers and optional edge guides in one graph-local coordinate system."""
+
+    centers: Mapping[str, Point]
+    waypoints: Mapping[str, tuple[Point, ...]] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        centers = _keyed(self.centers)
+        guides = {k: tuple(path) for k, path in _keyed(self.waypoints).items()}
+        if not all(isinstance(p, Point) for p in centers.values()):
+            raise TypeError("Graph positions must be Points")
+        if not all(isinstance(p, Point) for path in guides.values() for p in path):
+            raise TypeError("Graph waypoints must be Points")
+        object.__setattr__(self, "centers", MappingProxyType(centers))
+        object.__setattr__(self, "waypoints", MappingProxyType(guides))
+
+
 class GraphLayout(Protocol):
-    """Return one center per key in graph-local coordinates."""
+    """Place the measured graph and optionally suggest paths for automatic edges."""
 
-    def positions(self, context: GraphLayoutContext) -> Mapping[str, Point]: ...
-
-
-class _RoutedPositions(dict[str, Point]):
-    """Node centers with suggested intermediate points by edge key."""
-
-    def __init__(
-        self,
-        centers: Mapping[str, Point],
-        waypoints: Mapping[str, tuple[Point, ...]],
-    ) -> None:
-        super().__init__(centers)
-        self.waypoints = waypoints
+    def layout(self, context: GraphLayoutContext) -> GraphLayoutResult: ...
 
 
 @dataclass(frozen=True)
@@ -90,17 +96,23 @@ class _NodeLayout:
     ) -> LayoutPlan:
         plans = [child.measure(ProposedSize()) for child in children]
         nodes = {key: plan.bounds for key, plan in zip(self.keys, plans)}
-        centers = self.strategy.positions(
+        result = self.strategy.layout(
             GraphLayoutContext(MappingProxyType(nodes), self.edges, proposal)
         )
+        if not isinstance(result, GraphLayoutResult):
+            raise TypeError("Graph layout must return a GraphLayoutResult")
+        centers = result.centers
         if nodes.keys() != centers.keys():
             missing = sorted(nodes.keys() - centers.keys())
             extra = sorted(centers.keys() - nodes.keys())
             raise ValueError(
                 f"Graph positions must match nodes (missing {missing}, unknown {extra})"
             )
-        if not all(isinstance(p, Point) for p in centers.values()):
-            raise TypeError("Graph positions must be Points")
+        unknown = result.waypoints.keys() - {edge.key for edge in self.edges}
+        if unknown:
+            raise ValueError(
+                f"Graph waypoints refer to unknown edges {sorted(unknown)}"
+            )
 
         # Preserve space between the authored origin and the first node.
         # Expand to the left or above it if a node extends past zero.
@@ -112,14 +124,11 @@ class _NodeLayout:
         top = min(pt(0), min(b.y for b in frames))
         right = max(pt(0), max(b.x + b.width for b in frames))
         bottom = max(pt(0), max(b.y + b.height for b in frames))
-        guides = {}
-        if isinstance(centers, _RoutedPositions):
-            for i, edge in enumerate(self.edges):
-                if edge.automatic and edge.key in centers.waypoints:
-                    guides[i] = tuple(
-                        Point(p.x - left, p.y - top)
-                        for p in centers.waypoints[edge.key]
-                    )
+        guides = {
+            i: tuple(Point(p.x - left, p.y - top) for p in result.waypoints[edge.key])
+            for i, edge in enumerate(self.edges)
+            if edge.automatic and edge.key in result.waypoints
+        }
         return _NodePlan(
             right - left,
             bottom - top,

@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from ..geometry import Point
 from ..units import Length, pt
 from ._layers import _Layers
 from ._ordering import ordered
 from .constraints import LayerOrder
-from .layout import GraphLayoutContext
+from .layout import GraphLayoutContext, GraphLayoutResult
 
 
 @dataclass
@@ -77,7 +76,7 @@ class TreeLayout(_Layers):
                 raise TypeError("TreeLayout supports only LayerOrder constraints")
         object.__setattr__(self, "constraints", rules)
 
-    def positions(self, context: GraphLayoutContext) -> Mapping[str, Point]:
+    def layout(self, context: GraphLayoutContext) -> GraphLayoutResult:
         children: dict[str, list[str]] = {key: [] for key in context.nodes}
         parents: dict[str, str] = {}
         for edge in context.edges:
@@ -130,4 +129,4 @@ class TreeLayout(_Layers):
         for layer in layers:
             for key in layer:
                 cross[key] += cross[parents[key]] if key in parents else start
-        return self._project(layers, context.nodes, cross)
+        return GraphLayoutResult(self._project(layers, context.nodes, cross))

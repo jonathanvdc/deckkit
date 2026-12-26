@@ -124,8 +124,8 @@ class Graph(CompositeView):
         views = {k: _as_view(v, "Graph node") for k, v in _keyed(nodes).items()}
         if not views:
             raise ValueError("Graph requires at least one node")
-        if not callable(getattr(layout, "positions", None)):
-            raise TypeError("Expected a graph layout with a positions method")
+        if not callable(getattr(layout, "layout", None)):
+            raise TypeError("Expected a graph layout with a layout method")
         links = tuple(edges)
         extras = tuple(annotations)
         if not all(isinstance(item, Annotation) for item in extras):

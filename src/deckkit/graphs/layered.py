@@ -13,7 +13,7 @@ from ._alignment import align_centers, align_orders
 from ._layers import _Layers
 from ._ordering import LayerGraph, Vertex
 from .constraints import AlignCenters, LayerGap, LayerOrder, SameLayer, _groups
-from .layout import GraphLayoutContext, _RoutedPositions
+from .layout import GraphLayoutContext, GraphLayoutResult
 
 _Constraint = Union[SameLayer, LayerGap, LayerOrder, AlignCenters]
 
@@ -186,7 +186,7 @@ class LayeredLayout(_Layers):
                     pairs[rows[a]].append((a, b))
         return pairs
 
-    def positions(self, context: GraphLayoutContext) -> Mapping[str, Point]:
+    def layout(self, context: GraphLayoutContext) -> GraphLayoutResult:
         ranks = _ranks(context, self.constraints)
         # Empty layers add spacing but need neither rows nor routing guides.
         occupied = sorted(set(ranks.values()))
@@ -212,8 +212,8 @@ class LayeredLayout(_Layers):
         points = self._project(graph.layers, boxes, cross, occupied)
         centers = {k: points[k] for k in context.nodes}
         if not graph.guides:
-            return centers
-        return _RoutedPositions(centers, self._waypoints(graph, points, boxes))
+            return GraphLayoutResult(centers)
+        return GraphLayoutResult(centers, self._waypoints(graph, points, boxes))
 
     def _waypoints(
         self,

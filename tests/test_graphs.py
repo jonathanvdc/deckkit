@@ -13,6 +13,7 @@ from deckkit.graphs import (
     Edge,
     ExplicitLayout,
     Graph,
+    GraphLayoutResult,
     LayeredLayout,
     LayerGap,
     LayerOrder,
@@ -33,13 +34,13 @@ def box(w=40, h=20):
 
 
 class Row:
-    def positions(self, context):
+    def layout(self, context):
         x = pt(0)
         result = {}
         for key, frame in context.nodes.items():
             result[key] = Point(x + frame.width / 2, pt(30))
             x += frame.width + pt(60)
-        return result
+        return GraphLayoutResult(result)
 
 
 def nodes(scene, kind):
@@ -730,12 +731,12 @@ def test_impossible_alignments(compiler, rules, message):
 
 def test_context_keeps_edge_identity_and_routing_mode(compiler):
     class Inspect(Row):
-        def positions(self, context):
+        def layout(self, context):
             first, second, third = context.edges
             assert first == LayoutEdge("0", "a", "b", False)
             assert second == LayoutEdge("edge:('a', 'b')", "a", "b")
             assert third == LayoutEdge("edge:('a', 'b'):2", "a", "b")
-            return super().positions(context)
+            return super().layout(context)
 
     diagram = Graph(
         {"a": box(), "b": box()},
@@ -758,3 +759,82 @@ def test_explicit_shortcut_does_not_reserve_an_automatic_channel(compiler):
     assert {
         n.bounds.x for n in nodes(compiler.compile_view(diagram), DrawableRectangle)
     } == {pt(0)}
+
+
+def test_custom_layout_can_copy_a_result_without_losing_routes(compiler):
+    from dataclasses import replace
+
+    class Copy:
+        def layout(self, context):
+            result = LayeredLayout().layout(context)
+            return replace(result, centers=dict(result.centers))
+
+    diagram = Graph(
+        {k: box() for k in "abc"},
+        [Edge("a", "b"), Edge("b", "c"), Edge("a", "c")],
+        layout=Copy(),
+    )
+    assert len(nodes(compiler.compile_view(diagram), DrawableConnector)[-1].points) == 4
+
+
+def test_custom_layout_can_guide_individual_edges_and_translate_origin(compiler):
+    class Split:
+        def layout(self, context):
+            return GraphLayoutResult(
+                {"a": point(0, 30), "b": point(100, 30)},
+                {
+                    "one": (point(50, 10),),
+                    "two": (point(50, 50),),
+                    "three": (point(50, 60),),
+                },
+            )
+
+    diagram = Graph(
+        {"a": box(), "b": box()},
+        [
+            Edge("a", "b", key="one"),
+            Edge("a", "b", key="two"),
+            Edge("a", "b", key="three", route="straight"),
+        ],
+        layout=Split(),
+    )
+    one, two, three = nodes(compiler.compile_view(diagram), DrawableConnector)
+    assert one.points[1] == point(70, 10)
+    assert two.points[1] == point(70, 50)
+    assert len(three.points) == 2
+
+
+def test_layout_result_copies_and_validates_geometry():
+    centers = {"a": point(0, 0)}
+    guide = [point(1, 1)]
+    result = GraphLayoutResult(centers, {"edge": guide})
+    guide.clear()
+    centers.clear()
+    assert result.centers["a"] == point(0, 0)
+    assert result.waypoints["edge"] == (point(1, 1),)
+    with pytest.raises(TypeError):
+        result.centers["a"] = point(2, 2)
+    with pytest.raises(TypeError, match="Points"):
+        GraphLayoutResult({"a": (0, 0)})
+    with pytest.raises(TypeError, match="Points"):
+        GraphLayoutResult({}, {"edge": [1]})
+
+
+@pytest.mark.parametrize(
+    "result,error,message",
+    [
+        ({"a": point(0, 0)}, TypeError, "GraphLayoutResult"),
+        (
+            GraphLayoutResult({"a": point(0, 0)}, {"missing": ()}),
+            ValueError,
+            "unknown edges",
+        ),
+    ],
+)
+def test_invalid_layout_result(compiler, result, error, message):
+    class Invalid:
+        def layout(self, context):
+            return result
+
+    with pytest.raises(error, match=message):
+        compiler.compile_view(Graph({"a": box()}, layout=Invalid()))

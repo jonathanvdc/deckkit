@@ -205,29 +205,36 @@ edges.
 
 ## Write a layout
 
-A `GraphLayout` implements `positions(context)`. The context supplies
+A `GraphLayout` implements `layout(context)`. The context supplies
 intrinsic node bounds by normalized string key, a tuple of `LayoutEdge` values
 in input order and the parent's size proposal. Each edge has a stable
 string `key`, a `source` and `target` node key and an `automatic` flag.
-An authored route still affects ranking but reserves no automatic channel. Return a `Point` for
-each node's center. This example aligns the nodes in a row.
+An authored route still affects ranking but reserves no automatic channel.
+
+Return a `GraphLayoutResult` with a center for each node. Its optional
+`waypoints` mapping gives intermediate points by edge key, in the same
+coordinate system as the centers. Explicit connector routes take precedence.
+Both mappings are copied and read-only. A layout that wraps another layout
+can use `dataclasses.replace(result, centers=...)` to preserve its guides.
+
+This example aligns the nodes in a row.
 
 ```python
 from deckkit.annotations import BesidePath, Label, PathAnchor
 from deckkit.geometry import Point
-from deckkit.graphs import Edge, Graph, GraphLayoutContext
+from deckkit.graphs import Edge, Graph, GraphLayoutContext, GraphLayoutResult
 from deckkit.units import pt
 
 
 class RowLayout:
-    def positions(self, context: GraphLayoutContext) -> dict[str, Point]:
+    def layout(self, context: GraphLayoutContext) -> GraphLayoutResult:
         x = pt(0)
         y = max(box.height for box in context.nodes.values()) / 2
         result = {}
         for key, box in context.nodes.items():
             result[key] = Point(x + box.width / 2, y)
             x += box.width + pt(100)
-        return result
+        return GraphLayoutResult(result)
 
 
 diagram = Graph(
