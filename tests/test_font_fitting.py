@@ -259,3 +259,14 @@ def test_reusable_candidate_sequences_are_immutable_and_include_exact_endpoints(
             _sizes(compiler, VStack(grouped, Code("single").fit_font(candidates)))
             == [candidates[-1]] * 2
         )
+
+
+def test_empty_group_diagnostic_excludes_nested_independent_groups(compiler):
+    with pytest.raises(TypeError, match="requires a View"):
+        FontSizeGroup("title", sizes=[pt(12)])
+    for view in (
+        Text("unmarked"),
+        VStack(Text("independent").fit_font(sizes=[pt(12)])),
+    ):
+        with pytest.raises(ValueError, match="no participants.*fit_font"):
+            compiler.compile_view(FontSizeGroup(view, sizes=[pt(16)]))

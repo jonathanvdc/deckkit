@@ -58,7 +58,7 @@ class FontSizeGroup(_ContentModifier):
 
     def __init__(
         self,
-        content: str | View,
+        content: View,
         *,
         minimum: Length | None = None,
         maximum: Length | None = None,
@@ -67,7 +67,11 @@ class FontSizeGroup(_ContentModifier):
         axes: Axes = "both",
     ) -> None:
         validate_axes(axes)
-        super().__init__(_as_view(content, "FontSizeGroup content"))
+        if not isinstance(content, View):
+            raise TypeError(
+                "FontSizeGroup requires a View with fit_font() participants"
+            )
+        super().__init__(content)
         object.__setattr__(
             self,
             "sizes",

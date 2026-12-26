@@ -331,6 +331,11 @@ class FitFontLayout:
 
     def capabilities(self, children: Sequence[LayoutChild]) -> LayoutCapabilities:
         (child,) = children
+        if not child.capabilities.reads(SharedFontSize):
+            raise ValueError(
+                "FontSizeGroup has no participants. Call fit_font() on the views "
+                "that should share its size."
+            )
         keys = child.capabilities.dependencies
         if keys is None:
             return LayoutCapabilities()
