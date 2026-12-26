@@ -252,7 +252,7 @@ follow the rotation. The content remains editable as a group in PowerPoint.
 keyed Canvas line or open polyline. Custom layouts and `CanvasScene.anchors`
 can also export a `PathGeometry` alongside ordinary bounds. Curved and closed
 Canvas paths export bounds only. Inline gaps require a painted, unfilled line
-or polyline. Custom layouts receive gaps in `LayoutPlan.cutouts` by export
+or polyline. Custom layouts receive gaps in `LayoutPlan.exports.cutouts` by export
 name, with `None` identifying the primary path.
 
 ### Custom routes

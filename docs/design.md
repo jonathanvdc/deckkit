@@ -116,45 +116,68 @@ receives opaque children that can be measured, along with services for
 font resolution and text measurement. A `ProposedSize` can leave either
 dimension as `None` to ask for the child's ideal size.
 
-Return a `LayoutPlan` with finite, nonnegative dimensions and a tuple of
-`Placement(child, plan, x, y)` values. Use only the supplied children.
-Placement may use negative offsets or extend beyond the plan's bounds.
-A proposal is advisory, and clipping is explicit where a view requires it.
-If a policy needs to report that content cannot fit, `LayoutOverflow`
-carries the available and required sizes and is associated with the
-owning view.
+Return `LayoutPlan.box(width, height, placements)` for a rectangular
+allocation or pass a `LayoutGeometry` to `LayoutPlan(geometry, placements)`.
+Use finite, nonnegative dimensions. Each `Placement(child, plan, x, y)`
+must use a supplied child. Negative offsets and paint outside the allocation
+are allowed. A proposal is advisory, and clipping is explicit.
 
-Measurement is cached per child, proposal and immutable
-`MeasurementEnvironment` for one scene compilation. A child inherits
-`context.environment` unless its parent calls
-`child.measure(proposal, environment=...)`. This lets font fitting reuse
-the expanded tree while measuring line breaks, guides and range anchors
-at each candidate size. Placement walks the returned plans without
-remeasuring. Policies can also export named anchor bounds for use by
-[annotations](charts-and-diagrams.md#draw-at-the-allocated-size).
+The plan keeps layout decisions separate from rendering data.
+
+- `geometry` contains local allocation and fitting rectangles plus overflow.
+- `exports` holds named anchors, alignment guides, path geometry, cutouts
+  and optional graph node geometry. Pass `exports=LayoutExports(anchors=...)`
+  when constructing the plan. Read exports via `plan.exports`.
+- `selection` records the active alternatives from the final placements.
+- `payload` can hold an immutable, policy-specific value such as text metrics.
+  Retrieve it with `plan.require_payload(MyPayload)` during placement.
+
+### Measurement inputs and caching
+
+Each child inherits `context.environment`, an immutable set of values for
+the current measurement. To change an input locally, create a reusable
+`MeasurementKey("gap", Length)` and call
+`child.measure(proposal, environment=context.environment.with_value(gap, pt(8)))`.
+Read the value with `context.environment.get(gap)`. Keys use object identity.
+Use immutable, hashable values. Design tokens remain scoped to view expansion.
+
+Measurements are cached per scene, child, proposal and relevant inputs.
+A custom layout can define `capabilities(self, children)` to describe the
+dependencies of its entire subtree. The default assumes every input matters.
+A leaf that only reads `gap` can return
+`LayoutCapabilities(dependencies=frozenset({gap}))`. A container that reads
+no inputs itself can use `LayoutCapabilities.combining(children)`.
+
+The [font search](../src/deckkit/_font_fitting.py) tries the largest size
+first. It uses binary search only for a key known to have monotone fitting
+behavior. A container can use `LayoutCapabilities.preserving(children)` if it
+preserves that guarantee for every child. Flexible allocation and changing
+alternatives can violate it. The conservative search tests remaining sizes
+in descending order. An independent sizing scope can exclude inputs it fully
+overrides from its dependencies.
 
 ### Adaptive layouts
 
-Use `plan.fits(proposal, axes)` to check a candidate. The plan's allocated
-size is its default requirement. A layout can supply `fit_size` when, for
-example, a label extends beyond the main content. Use `plan.overflow_in(...)`
-when a fixed allocation might conceal overflow. Placements carry their
-child's overflow upward unless marked `contributes_to_fit=False`, as for a
-decorative layer. `LayoutPlan.wrapping(placement)` forwards a single child's
-fit requirements, guides and anchors.
+Use `plan.fits(proposal, axes)` to check a candidate. The fitting rectangle
+defaults to the allocation. Pass `fitting_bounds` to `LayoutPlan.box` when
+a label or other decoration extends beyond the primary content. Its local
+origin lets a parent align the primary content within a constrained frame.
+`placement.fitting_bounds` applies translation and rotation.
+`LayoutGeometry.union(placements)` combines contributing rectangles.
 
-The [font search](../src/deckkit/_font_fitting.py) tests the largest size
-first. It can use binary search if every policy in the subtree declares
-`monotone_font_fit = True`. Only make that declaration if a smaller size
-always fits whenever a larger one does. Adaptive and custom layouts default
-to a descending search because changing the font can change the composition.
+Use `plan.geometry.overflow_in(proposal)` to retain a constraint violation
+inside a fixed frame. Child overflow propagates unless a placement declares
+`contributes_to_fit=False`. Raise `LayoutOverflow` if no plan can be measured.
+`LayoutPlan.wrapping(placement)` forwards the child's fitting requirements,
+guides, anchors and shadow. A custom single-child wrapper can also set
+`forwards_shadow=True` on its placement.
 
 A `LayoutView` policy receives ordinary children, then `references`, then
 `alternatives`. Each child exposes a `ChildRole`. References and alternatives
 have private key scopes. References are measurement-only. Placing one or more
 alternatives adds them to the logical children in placement order, alongside
-the permanent content. The final plan determines which alternative
-appears in the logical tree, even when the wrapper is hidden. All candidates
+the permanent content. The final plan determines which alternatives
+appear in the logical tree, even when the wrapper is hidden. All candidates
 remain available through `layout_children` for later measurement.
 
 ## Run the project checks

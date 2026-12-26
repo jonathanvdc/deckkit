@@ -252,6 +252,21 @@ overflows, the content keeps that size and the usual overflow behavior.
 For a stable size across builds, apply fitting **after** `.reserve_size()`
 or to the whole `Variants` view so all references participate.
 
+Reuse a `FontSizeRange` across several views or use a `FontSizeSet` for
+a fixed typographic scale. Both are immutable sequences of increasing
+sizes. A range always includes the maximum, even if the last step is
+shorter. A set takes a snapshot and removes duplicate values.
+
+```python
+from deckkit.units import pt
+from deckkit.views import Code, FontSizeRange, FontSizeSet, Text
+
+listing_sizes = FontSizeRange(pt(12), pt(18), step=pt(0.5))
+heading_sizes = FontSizeSet((pt(24), pt(30), pt(36)))
+listing = Code("return normalize(value)").fit_font(listing_sizes)
+heading = Text("Normalization").fit_font(heading_sizes)
+```
+
 ### Share a font size across a layout
 
 Wrap the composition in a `FontSizeGroup`. Both columns below use the
@@ -276,7 +291,10 @@ group sets its base size, including the text inside a marked composition.
 Unmarked headings and captions retain their typography and still take up
 space. Styled spans retain their proportions. Spacing and padding stay fixed.
 Supplying a range or explicit sizes to `.fit_font(...)` creates an independent
-group for that view, even within another group.
+group for that view, even within another group. To reuse a scale, pass
+`sizes=listing_sizes` to `FontSizeGroup`. The group requires a view with
+participating content. For a string, use `Text("label").fit_font()` inside
+the group.
 
 ### Choose a layout that fits
 
