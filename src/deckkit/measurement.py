@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
+from itertools import groupby
 from pathlib import Path
 from re import finditer
 from typing import Literal, Protocol
@@ -97,6 +98,7 @@ class MeasuredText:
     style: str
     cap_height: Length | None = None
     descent: Length | None = None
+    carets: tuple[float, ...] = field(default=(), compare=False, repr=False)
 
     @property
     def baseline(self) -> Length:
@@ -230,6 +232,8 @@ class PillowMeasurer:
         font = PillowMeasurer._font(face.path, face.index, size.points)
         shaping_font = _shaping_font(face.path, face.index)
 
+        carets: list[float] = []
+
         def length(value: str, *, check_coverage: bool = False) -> float:
             if not value:
                 return 0.0
@@ -241,6 +245,25 @@ class PillowMeasurer:
                     f"Measured font {font.getname()} is missing glyphs in {value!r}",
                     stacklevel=2,
                 )
+            # Keep the advance at each source boundary from this shaping
+            # pass. Divide a multi-character cluster across its source units.
+            if flow == "verbatim" and check_coverage and len(lines) == 1:
+                advances: dict[int, int] = {}
+                for info, pos in zip(buffer.glyph_infos, buffer.glyph_positions):
+                    advances[info.cluster] = (
+                        advances.get(info.cluster, 0) + pos.x_advance
+                    )
+                stops = sorted(advances) + [len(value)]
+                total = 0
+                carets.append(0.0)
+                for a, b in zip(stops, stops[1:]):
+                    for i in range(1, b - a + 1):
+                        carets.append(
+                            (total + advances[a] * i / (b - a))
+                            * size.points
+                            / shaping_font.face.upem
+                        )
+                    total += advances[a]
             return float(
                 sum(p.x_advance for p in buffer.glyph_positions)
                 * size.points
@@ -283,7 +306,28 @@ class PillowMeasurer:
             if cap_height is not None and cap_height > 0
             else None,
             descent=pt(descent),
+            carets=tuple(carets),
         )
+
+
+def prefix_width(
+    text: str,
+    font: ResolvedFont,
+    size: Length,
+    metrics: MeasuredText,
+    count: int,
+    measurer: TextMeasurer,
+) -> Length:
+    if count == 0:
+        return pt(0)
+    if count == len(text):
+        return metrics.width
+    if metrics.carets:
+        return pt(metrics.carets[count])
+    # Custom measurers can omit shaped positions.
+    return measurer.measure(
+        text[:count], font, size, metrics.width, 1, "verbatim"
+    ).width
 
 
 @dataclass(frozen=True)
@@ -386,6 +430,76 @@ def layout_styled_text(
                 result.extend(measure_pieces(value, span, tuple(offsets)))
         return result
 
+    # Paint boundaries must not change kerning, fallback or wrapping.
+    paints: list[StyledTextSpan] = []
+
+    def metric_key(
+        span: StyledTextSpan,
+    ) -> tuple[Font, Length, float, Length | None, tuple[Font, ...]]:
+        return (
+            span.font,
+            span.size,
+            span.line_spacing,
+            span.line_height,
+            span.fallback_fonts,
+        )
+
+    def merge_metrics(line: StyledTextLine) -> StyledTextLine:
+        if len(line.spans) == 1:
+            return line
+        merged = []
+        for _, group in groupby(line.spans, metric_key):
+            spans = list(group)
+            merged.append(replace(spans[0], text="".join(s.text for s in spans)))
+        return StyledTextLine(tuple(merged), line.background)
+
+    def paint_runs(item: _TextPiece, x: Length) -> Iterator[MeasuredTextRun]:
+        left = pt(0)
+        start = 0
+        for paint, group in groupby(item.offsets, lambda end: paints[end - 1]):
+            end = start + sum(1 for _ in group)
+            right = prefix_width(
+                item.text, item.font, item.source.size, item.metrics, end, measurer
+            )
+            value = item.text[start:end]
+            metrics = item.metrics
+            if start or end != len(item.text):
+                metrics = replace(
+                    metrics,
+                    lines=(value,),
+                    width=right - left,
+                    carets=tuple(
+                        c - left.points for c in metrics.carets[start : end + 1]
+                    ),
+                )
+            yield MeasuredTextRun(
+                value,
+                x + left,
+                right - left,
+                metrics,
+                item.font,
+                item.requested_font,
+                item.source.size,
+                paint.color,
+                paint.background,
+                bool(item.source.fallback_fonts),
+            )
+            left = right
+            start = end
+        if not item.offsets:
+            yield MeasuredTextRun(
+                "",
+                x,
+                item.width,
+                item.metrics,
+                item.font,
+                item.requested_font,
+                item.source.size,
+                item.source.color,
+                item.source.background,
+                bool(item.source.fallback_fonts),
+            )
+
     visual_lines: list[MeasuredTextLine] = []
     source_offsets: list[tuple[int, ...]] = []
     empty_row_offsets: list[tuple[int, int]] = []
@@ -419,22 +533,9 @@ def layout_styled_text(
         )
         baseline = _baseline_offset(ascent, descent, height)
         x = pt(0)
-        runs = []
+        runs: list[MeasuredTextRun] = []
         for item in pieces:
-            runs.append(
-                MeasuredTextRun(
-                    item.text,
-                    x,
-                    item.width,
-                    item.metrics,
-                    item.font,
-                    item.requested_font,
-                    item.source.size,
-                    item.source.color,
-                    item.source.background,
-                    bool(item.source.fallback_fonts),
-                )
-            )
+            runs.extend(paint_runs(item, x))
             x += item.width
         visual_lines.append(
             MeasuredTextLine(tuple(runs), x, height, baseline, background)
@@ -446,7 +547,11 @@ def layout_styled_text(
 
     logical_starts = []
     offset = 0
-    for logical in lines:
+    for authored in lines:
+        for span in authored.spans:
+            paints.extend([span] * len(span.text))
+        paints.append(authored.spans[-1])  # logical newline
+        logical = merge_metrics(authored)
         logical_starts.append(len(visual_lines))
         line_start = offset
         offset += sum(len(span.text) for span in logical.spans) + 1  # Logical newline.

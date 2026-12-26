@@ -88,3 +88,32 @@ def test_indentation_highlight_does_not_change_type_in_steps(compiler):
             if effect.kind == EffectKind.INSERT and effect.local_slot
         ]
         assert len(timings) == 3
+
+
+def test_color_boundaries_do_not_change_shaping_or_wrap(compiler):
+    from deckkit import Compiler
+    from deckkit.themes import ClarityTheme, AccentColor
+    from deckkit.units import pt
+    from deckkit.drawables import DrawableText, DrawableRichText
+
+    compiler = Compiler(ClarityTheme())
+    text = Text("To go").font(size=pt(40))
+
+    def geometry(view):
+        draw = compiler.compile_view(view.frame(width=pt(91.08))).drawable
+        node = next(
+            n for n in draw.walk() if isinstance(n, (DrawableText, DrawableRichText))
+        )
+        return node.metadata.text_source.geometry
+
+    original = geometry(text)
+    assert len(original.measured.lines) == 1
+    for view in (
+        text.highlight_range("T"),
+        text.style_range("o", occurrence=1, foreground=AccentColor),
+    ):
+        styled = geometry(view)
+        assert styled.measured.width == original.measured.width
+        assert [styled.caret(i) for i in range(6)] == [
+            original.caret(i) for i in range(6)
+        ]
