@@ -270,11 +270,21 @@ class View:
         sizes: Sequence[Length] | None = None,
         axes: Axes = "both",
     ) -> View:
-        """Remeasure text at the largest base size that fits the proposal."""
-        from .modifier_views import FontSizeGroup
+        """Join the nearest FontSizeGroup, or supply sizes to fit independently."""
+        from .modifier_views import FontParticipant, FontSizeGroup
 
+        participant = FontParticipant(self)
+        if all(v is None for v in (minimum, maximum, step, sizes)):
+            if axes != "both":
+                raise ValueError("Set axes on the enclosing FontSizeGroup")
+            return participant
         return FontSizeGroup(
-            self, minimum=minimum, maximum=maximum, step=step, sizes=sizes, axes=axes
+            participant,
+            minimum=minimum,
+            maximum=maximum,
+            step=step,
+            sizes=sizes,
+            axes=axes,
         )
 
     def reserve_size(

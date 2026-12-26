@@ -125,6 +125,11 @@ class MeasurementEnvironment:
     """Immutable inputs to measurement inherited by descendant layouts."""
 
     font_size: Length | None = None
+    shared_font_size: Length | None = None
+
+    def font_scope(self, size: Length) -> MeasurementEnvironment:
+        """Start an independent group. Only participants adopt its candidate."""
+        return replace(self, font_size=None, shared_font_size=size)
 
     def with_font_size(self, size: Length) -> MeasurementEnvironment:
         require_length(size)
@@ -547,6 +552,7 @@ class _Child:
             from .layouts.containers import PassthroughLayout
             from .layouts.modifiers import (
                 FitFontLayout,
+                FontParticipantLayout,
                 FrameLayout,
                 PaddingLayout,
                 PlacementLayout,
@@ -561,6 +567,7 @@ class _Child:
                 (
                     FrameLayout,
                     FitFontLayout,
+                    FontParticipantLayout,
                     PaddingLayout,
                     PlacementLayout,
                     PassthroughLayout,

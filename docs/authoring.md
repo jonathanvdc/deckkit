@@ -263,19 +263,20 @@ from deckkit.views import Code, FontSizeGroup, HStack
 
 comparison = FontSizeGroup(
     HStack(
-        Code("return x").frame(width=pt(180)),
-        Code("return normalize(x)").frame(width=pt(180)),
+        Code("return x").fit_font().frame(width=pt(180)),
+        Code("return normalize(x)").fit_font().frame(width=pt(180)),
     ),
     minimum=pt(12),
     maximum=pt(20),
 )
 ```
 
-`view.fit_font(...)` is shorthand for wrapping that view in a group.
-Every descendant text or code listing takes the common base size. Styled
-spans retain their proportions. Spacing and padding stay fixed. Keep
-headings outside the group or give them a nested group for independent
-sizing. Use equal bounds for a fixed size.
+Call `.fit_font()` without arguments on each participating view. The nearest
+group sets its base size, including the text inside a marked composition.
+Unmarked headings and captions retain their typography and still take up
+space. Styled spans retain their proportions. Spacing and padding stay fixed.
+Supplying a range or explicit sizes to `.fit_font(...)` creates an independent
+group for that view, even within another group.
 
 ### Choose a layout that fits
 

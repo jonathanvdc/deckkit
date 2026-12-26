@@ -235,6 +235,29 @@ class ViewThatFitsLayout:
 
 
 @dataclass(frozen=True)
+class FontParticipantLayout:
+    monotone_font_fit = True
+
+    def measure(
+        self,
+        proposal: ProposedSize,
+        children: Sequence[LayoutChild],
+        context: LayoutContext,
+    ) -> LayoutPlan:
+        (child,) = children
+        size = context.environment.shared_font_size
+        if size is None:
+            raise ValueError(
+                "fit_font() needs an enclosing FontSizeGroup. "
+                "For independent fitting, supply minimum and maximum or sizes."
+            )
+        plan = child.measure(
+            proposal, environment=context.environment.with_font_size(size)
+        )
+        return LayoutPlan.wrapping(Placement(child, plan))
+
+
+@dataclass(frozen=True)
 class FitFontLayout:
     candidates: FontCandidates
     axes: Axes
@@ -249,7 +272,7 @@ class FitFontLayout:
 
         def probe(size: Length) -> LayoutPlan:
             return child.measure(
-                proposal, environment=context.environment.with_font_size(size)
+                proposal, environment=context.environment.font_scope(size)
             )
 
         best = self.candidates.select(

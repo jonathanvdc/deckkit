@@ -87,8 +87,8 @@ def _sizes(compiler, view):
 
 
 def test_group_fits_the_tightest_frame_and_respects_nested_scopes(compiler):
-    a = Code("x").frame(width=pt(120))
-    b = Code("longer name").frame(width=pt(120))
+    a = Code("x").fit_font().frame(width=pt(120))
+    b = Code("longer name").fit_font().frame(width=pt(120))
     fit = {"minimum": pt(8), "maximum": pt(26)}
     expected = _text(
         compiler, Code("longer name").fit_font(**fit).frame(width=pt(120))
@@ -108,7 +108,9 @@ def test_group_fits_the_tightest_frame_and_respects_nested_scopes(compiler):
 def test_group_accounts_for_height_and_fixed_spacing(compiler):
     line = Text("one").font(size=pt(20), line_height=pt(30))
     group = FontSizeGroup(
-        VStack(line, line, spacing=pt(12)), minimum=pt(8), maximum=pt(20)
+        VStack(line.fit_font(), line.fit_font(), spacing=pt(12)),
+        minimum=pt(8),
+        maximum=pt(20),
     )
     assert _sizes(compiler, group.frame(height=pt(54))) == [pt(14), pt(14)]
 
@@ -120,7 +122,9 @@ def test_group_fits_frames_inside_inactive_variants(compiler):
         return _text(
             compiler,
             FontSizeGroup(
-                Variants(choices, selected=selected), minimum=pt(8), maximum=pt(26)
+                Variants(choices, selected=selected).fit_font(),
+                minimum=pt(8),
+                maximum=pt(26),
             ),
         ).font_size
 
@@ -165,3 +169,39 @@ def test_custom_font_candidates_and_axes(compiler):
     ):
         with pytest.raises(ValueError):
             line.fit_font(**options)
+
+
+def test_participation_is_explicit_and_uses_nearest_group(compiler):
+    title = Text("title").font(size=pt(32))
+    view = FontSizeGroup(
+        VStack(
+            title,
+            Code("outer").fit_font(),
+            FontSizeGroup(VStack(title, Code("inner").fit_font()), sizes=[pt(14)]),
+        ),
+        sizes=[pt(12), pt(18)],
+    )
+    assert _sizes(compiler, view) == [pt(32), pt(18), pt(32), pt(14)]
+    with pytest.raises(ValueError, match="enclosing FontSizeGroup"):
+        compiler.compile_view(Text("orphan").fit_font())
+
+
+def test_independent_inner_group_reuses_measurements(compiler, monkeypatch):
+    from deckkit.layouts.primitives import TextLayout
+
+    calls = 0
+    measure = TextLayout.measure
+
+    def counting(self, *args):
+        nonlocal calls
+        if self.styled_lines[0].spans[0].text == "inner":
+            calls += 1
+        return measure(self, *args)
+
+    monkeypatch.setattr(TextLayout, "measure", counting)
+    nested = Text("inner").fit_font(sizes=(pt(12),))
+    group = FontSizeGroup(
+        VStack(nested, Code("too long").fit_font()), sizes=(pt(10), pt(12), pt(14))
+    )
+    _sizes(compiler, group.frame(width=pt(5)))
+    assert calls == 1

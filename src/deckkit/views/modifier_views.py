@@ -42,8 +42,16 @@ class _ContentModifier(LayoutView):
 
 
 @dataclass(frozen=True, init=False)
+class FontParticipant(_ContentModifier):
+    def resolve_layout(self, lookup: object) -> Layout:
+        from ..layouts.modifiers import FontParticipantLayout
+
+        return FontParticipantLayout()
+
+
+@dataclass(frozen=True, init=False)
 class FontSizeGroup(_ContentModifier):
-    """Fit one base font size across a composition, including nested frames."""
+    """Negotiate a common base size for descendants marked with fit_font()."""
 
     candidates: FontCandidates
     axes: Axes
