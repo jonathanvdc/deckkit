@@ -43,6 +43,7 @@ from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark
 from .composite_view import CompositeView
 from .decorations import LineBand, _Decoration, place_decorations
 from .layout_view import LayoutView
+from .modifier_views import ReservedSize, SizeReservationSpec
 from .rectangle import Rectangle
 from .text import Text, TextLine, TextSpan, _styled_lines
 from .view import View
@@ -114,6 +115,7 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
     document: CodeDocument
     animate_lines: bool
     _typing: Typing | None
+    _reservation: SizeReservationSpec | None = None
 
     def __init__(
         self,
@@ -168,6 +170,13 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
             animate_lines=animate_lines,
         )
 
+    def _reserving(self, spec: SizeReservationSpec) -> Self:
+        # Apply the reservation inside the Code scope so text modifiers,
+        # typing slots and keyed line identities stay on the original listing.
+        result = copy(self)
+        object.__setattr__(result, "_reservation", spec)
+        return result
+
     def type_in(self, typing: Typing = _DEFAULT_TYPING) -> Self:
         """Type this listing when it first becomes visible during a build."""
         if not isinstance(typing, Typing):
@@ -217,7 +226,10 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
                 LineBand(content=mark),
                 key=key,
             )
-        return listing._listing(context)
+        content = listing._listing(context)
+        if self._reservation is not None:
+            return ReservedSize(content, self._reservation)
+        return content
 
     def _listing(self, context: Context) -> View:
         lines = tuple(

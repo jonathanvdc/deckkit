@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import TypeVar
 
 from ..geometry import RelativePoint
-from .modifier_views import ReservedSize
+from .modifier_views import ReservedSize, SizeReservationSpec
 from .view import SizeReservation, View, _as_view
 
 _Key = TypeVar("_Key", bound=Hashable)
@@ -42,4 +42,5 @@ class Variants(ReservedSize):
             raise ValueError(f"Unknown variant {selected!r}")
         content = _as_view(options.pop(selected), "Selected variant")
         object.__setattr__(self, "selected", selected)
-        super().__init__(content, tuple(options.values()), sizing, alignment)
+        references = tuple(_as_view(v, "Variant") for v in options.values())
+        super().__init__(content, SizeReservationSpec(references, sizing, alignment))

@@ -116,7 +116,10 @@ def test_layered_marks_keep_contiguous_bands_independent_of_row_marks(compiler):
     )
 
 
-def test_evolution_exports_motion_and_independent_band_fades(compiler, tmp_path):
+@pytest.mark.parametrize("sizing", ["current", "largest"])
+def test_evolution_exports_motion_and_independent_band_fades(
+    compiler, tmp_path, sizing
+):
     evolution = CodeEvolution.from_text(
         (
             "initial",
@@ -148,6 +151,7 @@ def test_evolution_exports_motion_and_independent_band_fades(compiler, tmp_path)
                     context.state["version"],
                     focus=context.state["focus"],
                     show_changes=context.state["changes"],
+                    sizing=sizing,
                 ),
                 width=pt(500),
                 height=pt(180),
@@ -220,3 +224,41 @@ def test_focus_tracks_a_named_line_or_a_subexpression(compiler):
             if isinstance(n, DrawableRectangle)
         ]
         assert outline.stroke and outline.bounds.width < pt(20)
+
+
+def test_evolution_reserves_independent_maxima_for_styled_listings(compiler):
+    from deckkit.fonts import Font
+    from deckkit.geometry import RelativePoint
+    from deckkit.themes import CodeTextStyle, Typography
+
+    versions = CodeEvolution.from_text(
+        ("empty", ""),
+        ("short", "x"),
+        ("tall", "a\nb\nc"),
+        ("wide", "    a much wider line"),
+    )
+
+    def measure(version, **kwargs):
+        code = versions.at(version, **kwargs).with_token(
+            CodeTextStyle,
+            Typography(Font("Source Code Pro"), pt(14), line_height=pt(20)),
+        )
+        return compiler.compile_view(code).drawable.children[0]
+
+    wide = measure("wide").bounds.width
+    tall = measure("tall").bounds.height
+    for name in ("empty", "short", "tall", "wide"):
+        reserved = measure(name, sizing="largest").bounds
+        assert reserved.width == wide and reserved.height == tall
+    single = measure("short")
+    assert single.bounds.width < wide and single.bounds.height < tall
+    assert measure("short", sizing="height").bounds.width == single.bounds.width
+    assert measure("short", sizing="width").bounds.height == single.bounds.height
+    aligned = measure("short", sizing="largest", alignment=RelativePoint.bottom_right)
+    (text,) = (d for d in aligned.walk() if isinstance(d, DrawableText))
+    assert text.bounds.x + text.bounds.width == wide
+    assert text.bounds.y + text.bounds.height == tall
+    with pytest.raises(ValueError, match="sizing"):
+        versions.at("short", sizing="smallest")
+    with pytest.raises(TypeError, match="alignment"):
+        versions.at("short", sizing="largest", alignment="top")

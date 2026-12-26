@@ -39,36 +39,33 @@ class _ContentModifier(LayoutView):
         return child is not None and child._layout_stretches_cross_axis
 
 
-@dataclass(frozen=True, init=False)
-class ReservedSize(_ContentModifier):
-    """Only the primary child participates in the presentation."""
-
+@dataclass(frozen=True)
+class SizeReservationSpec:
     references: tuple[View, ...]
     sizing: SizeReservation
     alignment: RelativePoint
 
-    def __init__(
-        self,
-        content: View,
-        references: tuple[str | View, ...],
-        sizing: SizeReservation,
-        alignment: RelativePoint,
-    ) -> None:
-        if sizing not in ("largest", "width", "height"):
+    def __post_init__(self) -> None:
+        if self.sizing not in ("largest", "width", "height"):
             raise ValueError("sizing must be 'largest', 'width' or 'height'")
-        if not isinstance(alignment, RelativePoint):
+        if not isinstance(self.alignment, RelativePoint):
             raise TypeError("Size reservation alignment must be a RelativePoint")
-        object.__setattr__(
-            self, "references", tuple(_as_view(v, "Size reference") for v in references)
-        )
-        object.__setattr__(self, "sizing", sizing)
-        object.__setattr__(self, "alignment", alignment)
+
+
+@dataclass(frozen=True, init=False)
+class ReservedSize(_ContentModifier):
+    """Only the primary child participates in the presentation."""
+
+    spec: SizeReservationSpec
+
+    def __init__(self, content: View, spec: SizeReservationSpec) -> None:
+        object.__setattr__(self, "spec", spec)
         super().__init__(content)
 
     def resolve_layout(self, lookup: object) -> Layout:
         from ..layouts.modifiers import ReservedSizeLayout
 
-        return ReservedSizeLayout(self.sizing, self.alignment)
+        return ReservedSizeLayout(self.spec.sizing, self.spec.alignment)
 
 
 @dataclass(frozen=True, init=False)

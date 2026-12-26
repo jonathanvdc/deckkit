@@ -437,6 +437,10 @@ def check_api(compiler: Compiler) -> None:
         Code,
     )
     assert_type(CodeEvolution(("first", doc)).at("first", focus="x"), Code)
+    assert_type(
+        CodeEvolution(("first", doc)).at("first", sizing="largest").anchor("term", "x"),
+        Code,
+    )
     assert_type(CodeBlock(Code("print('hello')")), CodeBlock)
     highlighter: CodeHighlighter = PygmentsHighlighter()
     assert_type(

@@ -4,16 +4,19 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
 from types import MappingProxyType
 from typing import Literal
 
 from ..animation import Animation, FallbackPolicy, Transition
+from ..geometry import RelativePoint
 from ..selection import Selection, TextSelection
 from .code import Code
 from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark, _scope
 from .decorations import Outline
+from .modifier_views import SizeReservationSpec
+from .view import SizeReservation
 
 _Change = Literal["added", "edited"]
 
@@ -117,12 +120,18 @@ class CodeEvolution:
         *,
         focus: Selection | int | None = None,
         show_changes: bool = True,
+        sizing: SizeReservation | Literal["current"] = "current",
+        alignment: RelativePoint = RelativePoint.top_left,
     ) -> Code:
         """Select a version and optionally emphasize a selection or one-based line.
 
         Changes are relative to the preceding declared version. The focus band
         follows its own identity across builds and can overlap an edit band.
+        Set sizing to "largest", "width" or "height" to reserve space for
+        all versions while keeping the listing aligned to the top left.
         """
+        if not isinstance(alignment, RelativePoint):
+            raise TypeError("CodeEvolution alignment must be a RelativePoint")
         selected = self._versions[version]
         selection = TextSelection.lines(focus) if isinstance(focus, int) else focus
         focus_rows: tuple[int, int] | None = None
@@ -160,6 +169,20 @@ class CodeEvolution:
             .animation(Animation.smooth(fallback=FallbackPolicy.CROSSFADE))
             .transition(Transition.fade())
         )
+        if sizing != "current":
+            references = tuple(
+                Code(
+                    other.document
+                    if other.document.language == self.language
+                    else replace(other.document, language=self.language),
+                    animate_lines=True,
+                )
+                for other in self._versions.values()
+                if other is not selected
+            )
+            listing = listing._reserving(
+                SizeReservationSpec(references, sizing, alignment)
+            )
         if selection is not None and focus_rows is None:
             return listing.decorate(selection, Outline(), key="evolution:focus")
         return listing

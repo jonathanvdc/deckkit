@@ -196,7 +196,7 @@ def expand_view(
                             depth + 1,
                             measuring=True,
                         )
-                        for i, reference in enumerate(value.references)
+                        for i, reference in enumerate(value.spec.references)
                     )
                 expanded = ExpandedLayout(
                     metadata, layout, children, value._expanded_spacing, references

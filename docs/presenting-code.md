@@ -211,6 +211,17 @@ To clear the edit fills, keep the current version and set
 `show_changes=False` on a later build. The focus and edit bands can overlap
 because each has its own identity.
 
+By default, `.at()` sizes the listing to the current version. Use
+`evolution.at("initial", sizing="largest")` to keep the surrounding panel
+steady as lines appear, disappear or change length. The listing occupies
+the maximum width and height of all versions and aligns to the top left.
+Use `sizing="height"` or `"width"` for just one dimension, or pass another
+`RelativePoint` as `alignment`. The result is still a `Code` view, so
+selections, typing and `CodeBlock` work as usual. Shared typography applies
+to all versions. If each version needs different size-changing modifiers,
+measure the styled views together with
+[Variants](authoring.md#select-a-variant).
+
 For a rewrite that automatic matching cannot identify, construct
 `CodeEvolution` with named sequences of `CodeLine` values and give the
 corresponding lines the same `key`. To layer bands in a hand-authored

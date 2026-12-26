@@ -269,16 +269,16 @@ class View:
     ) -> View:
         """Reserve at least the measured width, height or both of other views."""
         from ..geometry import RelativePoint
-        from .modifier_views import ReservedSize
+        from .modifier_views import ReservedSize, SizeReservationSpec
 
         if not references:
             raise ValueError("reserve_size requires at least one reference")
-        return ReservedSize(
-            self,
-            references,
+        spec = SizeReservationSpec(
+            tuple(_as_view(v, "Size reference") for v in references),
             sizing,
             RelativePoint.center if alignment is None else alignment,
         )
+        return ReservedSize(self, spec)
 
     def flex(self, weight: float = 1) -> Self:
         if weight <= 0:
