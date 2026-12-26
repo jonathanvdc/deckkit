@@ -55,7 +55,7 @@ class _NodeLayout:
             key: child.measure(ProposedSize())
             for key, child in zip(self.keys, children)
         }
-        nodes = {key: plan.geometry for key, plan in plans.items()}
+        nodes = {key: plan.node_geometry for key, plan in plans.items()}
         unavailable = set()
         for edge in self.edges:
             for port in (edge.source_port, edge.target_port):
@@ -110,7 +110,7 @@ class _NodeLayout:
             for edge in self.edges
             if edge.automatic and edge.key in result.waypoints
         }
-        return LayoutPlan(
+        return LayoutPlan.box(
             right - left,
             bottom - top,
             tuple(

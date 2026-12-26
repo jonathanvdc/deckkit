@@ -14,15 +14,15 @@ def content(
     *,
     anchors: Mapping[str, Bounds | PathGeometry] | None = None,
     vertical_guides: Mapping[VerticalAlignment, Length] | None = None,
-    fit_size: tuple[Length, Length] | None = None,
+    fitting_bounds: Bounds | None = None,
     payload: object = None,
 ) -> LayoutPlan:
-    return LayoutPlan(
+    return LayoutPlan.box(
         width,
         height,
         placements,
-        payload,
-        anchors or {},
-        vertical_guides or {},
-        fit_size=fit_size,
+        payload=payload,
+        anchors=anchors,
+        vertical_guides=vertical_guides,
+        fitting_bounds=fitting_bounds,
     )

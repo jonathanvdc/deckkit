@@ -338,7 +338,7 @@ class DiagonalLayout:
             placements.append(Placement(child, plan, offset, offset))
             width = max(width, offset + plan.width)
             height = max(height, offset + plan.height)
-        return LayoutPlan(width, height, tuple(placements))
+        return LayoutPlan.box(width, height, tuple(placements))
 
 
 def test_custom_layout_through_both_backends(compiler, tmp_path):
@@ -427,7 +427,7 @@ def test_custom_layout_may_place_content_outside_its_bounds(compiler):
     class OverflowingLayout:
         def measure(self, c, children, context):
             plan = children[0].measure(c)
-            return LayoutPlan(
+            return LayoutPlan.box(
                 plan.width, plan.height, (Placement(children[0], plan, pt(20), pt(0)),)
             )
 
@@ -445,7 +445,7 @@ def test_custom_layout_may_use_negative_child_offsets(compiler):
     class NegativeLayout:
         def measure(self, proposal, children, context):
             plan = children[0].measure(proposal)
-            return LayoutPlan(
+            return LayoutPlan.box(
                 plan.width,
                 plan.height,
                 (Placement(children[0], plan, pt(-10), pt(-5)),),

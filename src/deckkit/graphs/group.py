@@ -75,7 +75,7 @@ class _GroupLayout:
                 context,
             )
             if members
-            else LayoutPlan(pt(0), pt(0))
+            else LayoutPlan.box(pt(0), pt(0))
         )
         width, height = content.width + 2 * pad, content.height + 2 * pad
         placements = tuple(
@@ -106,7 +106,7 @@ class _GroupLayout:
                 for name in self.names
             },
         )
-        plan = LayoutPlan(width, height, placements, exported_geometry=geometry)
+        plan = LayoutPlan.box(width, height, placements, exported_geometry=geometry)
         if len(children) == len(all_members) or (fit and visible is None):
             return plan
         background = children[-1]

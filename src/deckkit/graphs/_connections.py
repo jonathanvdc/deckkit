@@ -47,7 +47,7 @@ def route_connections(
     boxes = {}
     members = {}
     for key, p in placements.items():
-        geometry = p.plan.geometry
+        geometry = p.plan.node_geometry
         boxes[key] = p.transform.bounds(geometry.enclosure)
         members[key] = {
             name: p.transform.bounds(m.bounds)

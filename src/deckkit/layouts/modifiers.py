@@ -55,7 +55,10 @@ class LayeredLayout:
             (foreground, secondary) if self.in_front else (secondary, foreground)
         )
         return content(
-            main.width, main.height, placements, fit_size=main.fit_size
+            main.width,
+            main.height,
+            placements,
+            fitting_bounds=main.geometry.fitting_bounds,
         ).forwarding(foreground)
 
 
@@ -85,7 +88,7 @@ class PlacementLayout:
                 proposal.width is not None and (x < pt(0) or x + plan.width > width),
                 proposal.height is not None and (y < pt(0) or y + plan.height > height),
             )
-        wrapper = LayoutPlan(
+        wrapper = LayoutPlan.box(
             width,
             height,
             (
@@ -132,7 +135,7 @@ class PaddingLayout:
                 proposal.stack_axis,
             )
         )
-        wrapper = LayoutPlan(
+        wrapper = LayoutPlan.box(
             plan.width + insets.horizontal,
             plan.height + insets.vertical,
             (Placement(child, plan, insets.leading, insets.top, forwards_shadow=True),),
@@ -339,15 +342,14 @@ def _aligned(
     *,
     reference_overflow: Overflow | None = None,
 ) -> LayoutPlan:
-    x = (width - plan.width) * alignment.x
-    y = (height - plan.height) * alignment.y
-    primary = Placement(child, plan, x, y, forwards_shadow=True)
-    return LayoutPlan(
+    offset = plan.geometry.aligned(width, height, alignment)
+    primary = Placement(child, plan, offset.x, offset.y, forwards_shadow=True)
+    return LayoutPlan.box(
         width,
         height,
         (primary,),
         overflow=(reference_overflow or Overflow())
-        | plan.overflow_in(ProposedSize(width, height)),
+        | plan.geometry.overflow_in(ProposedSize(width, height)),
     ).forwarding(primary)
 
 

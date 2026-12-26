@@ -299,7 +299,7 @@ class AnnotatedLayout:
                         )
                     unavailable.add(child.view_identity)
                     annotation_placements[index] = Placement(
-                        child, LayoutPlan(pt(0), pt(0))
+                        child, LayoutPlan.box(pt(0), pt(0))
                     )
                     continue
                 if any(target not in bounds for target in annotation.dependencies):
@@ -376,7 +376,10 @@ class AnnotatedLayout:
             for placement in placements
         )
         return content(
-            max_x - min_x, max_y - min_y, shifted, fit_size=main.required_size
+            max_x - min_x,
+            max_y - min_y,
+            shifted,
+            fitting_bounds=main.geometry.fitting_bounds.translated(-min_x, -min_y),
         )
 
 

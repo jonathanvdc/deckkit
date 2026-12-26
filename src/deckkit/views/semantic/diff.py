@@ -653,4 +653,4 @@ class _DiffLayout:
                     )
                 )
             y += height
-        return LayoutPlan(width, y + style.padding, tuple(placements))
+        return LayoutPlan.box(width, y + style.padding, tuple(placements))

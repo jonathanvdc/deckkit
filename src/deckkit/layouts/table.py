@@ -71,7 +71,7 @@ class TableRowLayout:
                     preferred = horizontal + child.measure(ProposedSize()).width
                     natural.append(preferred)
                     minimums.append(preferred)
-            return LayoutPlan(
+            return LayoutPlan.box(
                 sum(natural, pt(0)),
                 pt(0),
                 payload=_RowWidths(tuple(natural), tuple(minimums)),
@@ -125,7 +125,7 @@ class TableLayout:
             placements.append(Placement(child, plan, y=y))
             y += plan.height
         assert row_proposal.width is not None
-        return LayoutPlan(
+        return LayoutPlan.box(
             row_proposal.width,
             y,
             tuple(placements),

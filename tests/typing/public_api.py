@@ -148,7 +148,7 @@ class CustomLayout:
     ) -> LayoutPlan:
         child = children[0]
         plan = child.measure(constraints)
-        return LayoutPlan(plan.width, plan.height, (Placement(child, plan),))
+        return LayoutPlan.box(plan.width, plan.height, (Placement(child, plan),))
 
 
 @dataclass(frozen=True, init=False)

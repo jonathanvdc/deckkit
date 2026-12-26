@@ -106,7 +106,7 @@ class _DecorationLayout:
                 Placement(child, layer, box.x, box.y, propagates_guides=False)
             )
         placement = Placement(primary, plan)
-        return LayoutPlan(
+        return LayoutPlan.box(
             plan.width, plan.height, (*behind, placement), anchors=anchors
         ).forwarding(placement)
 

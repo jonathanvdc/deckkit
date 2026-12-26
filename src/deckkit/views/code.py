@@ -457,7 +457,7 @@ class _CodeLayout:
                 add_ranges(indents[index], pt(0), edges[index])
 
         anchors = {k: Bounds.enclosing(tuple(points)) for k, points in corners.items()}
-        return LayoutPlan(
+        return LayoutPlan.box(
             width,
             edges[-1] if self.animated else plans[0].height,
             (*indent_placements, *text_placements),

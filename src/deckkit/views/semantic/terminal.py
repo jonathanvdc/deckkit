@@ -462,4 +462,4 @@ class _TerminalContentLayout:
                 y += self.header_spacing
             elif index + 1 < len(children):
                 y += self.entry_spacing
-        return LayoutPlan(width, y, tuple(placements))
+        return LayoutPlan.box(width, y, tuple(placements))

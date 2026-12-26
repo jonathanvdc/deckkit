@@ -312,7 +312,7 @@ def _measure_grid_row(
         )
         for child, area, plan in zip(children, areas, plans)
     )
-    return LayoutPlan(width, height, placements)
+    return LayoutPlan.box(width, height, placements)
 
 
 @dataclass(frozen=True)
@@ -391,6 +391,6 @@ class GridLayout:
             )
             index = end
             y += plan.height + self.vertical_spacing
-        return LayoutPlan(
+        return LayoutPlan.box(
             extent, max(pt(0), y - self.vertical_spacing), tuple(placements)
         )

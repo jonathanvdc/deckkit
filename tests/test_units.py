@@ -40,7 +40,7 @@ def test_conversion_and_dimensional_arithmetic():
         lambda: Text("Only for columns").frame(width=fr(1)),
         lambda: HStack(spacing=12),
         lambda: ProposedSize(100, pt(100)),
-        lambda: LayoutPlan(100, pt(100)),
+        lambda: LayoutPlan.box(100, pt(100)),
         lambda: Bounds(0, pt(0), pt(10), pt(10)),
     ],
 )

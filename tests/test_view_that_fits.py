@@ -219,7 +219,7 @@ def test_layout_preserves_ordinary_children_and_all_active_alternatives(compiler
             assert title.role is ChildRole.CONTENT
             assert ref.role is ChildRole.REFERENCE
             assert one.role is ChildRole.ALTERNATIVE
-            return LayoutPlan(
+            return LayoutPlan.box(
                 pt(200),
                 pt(120),
                 tuple(
@@ -237,3 +237,24 @@ def test_layout_preserves_ordinary_children_and_all_active_alternatives(compiler
     assert [n.text for n in compiled.expanded_tree.children] == ["title", "two", "one"]
     assert len(compiled.expanded_tree.layout_children) == 5
     assert [d.text for d in texts(compiled)] == ["title", "two", "one"]
+
+
+def _annotated(alignment):
+    return Annotated(
+        Text("yes").anchor("term", "yes").key("main"),
+        Label(
+            Anchor.descendant("main", "term", RelativePoint.center),
+            Rectangle().frame(width=pt(600), height=pt(10)),
+            alignment=alignment,
+        ),
+    )
+
+
+@pytest.mark.parametrize("alignment", [RelativePoint.left, RelativePoint.right])
+def test_fitting_keeps_primary_centered_despite_asymmetric_annotation(
+    compiler, alignment
+):
+    choice = ViewThatFits(_annotated(alignment), "no").frame(width=pt(100))
+    (text,) = texts(compiler.compile_view(choice))
+    assert text.text == "yes"
+    assert text.bounds.center.x.points == pytest.approx(50)

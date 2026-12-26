@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Literal, Protocol, TypeVar, cast
 
 from .effects import ResolvedShadow
 from .fonts import FontResolver
-from .geometry import Cutout, PathGeometry, Transform
+from .geometry import Cutout, PathGeometry, Point, RelativePoint, Transform
 from .identity import ViewIdentity
 from .measurement import TextMeasurer
 from .units import Length, pt, require_length
@@ -235,6 +235,10 @@ class Placement:
     def bounds(self) -> Bounds:
         return self.transform.bounds(self.plan.bounds)
 
+    @property
+    def fitting_bounds(self) -> Bounds:
+        return self.transform.bounds(self.plan.geometry.fitting_bounds)
+
     def __post_init__(self) -> None:
         require_length(self.x)
         require_length(self.y)
@@ -297,9 +301,86 @@ class LayoutSelection:
 
 
 @dataclass(frozen=True)
+class LayoutGeometry:
+    """Allocation and fitting rectangle in the same local coordinate system."""
+
+    bounds: Bounds
+    fitting_bounds: Bounds
+    overflow: Overflow = Overflow()
+
+    @classmethod
+    def box(
+        cls,
+        width: Length,
+        height: Length,
+        *,
+        fitting_bounds: Bounds | None = None,
+        overflow: Overflow | None = None,
+    ) -> LayoutGeometry:
+        box = Bounds(pt(0), pt(0), width, height)
+        return cls(box, fitting_bounds or box, overflow or Overflow())
+
+    @staticmethod
+    def union(placements: Sequence[Placement]) -> Bounds:
+        boxes = (p.fitting_bounds for p in placements if p.contributes_to_fit)
+        return Bounds.enclosing(
+            tuple(
+                corner
+                for box in boxes
+                for corner in (
+                    Point(box.x, box.y),
+                    Point(box.x + box.width, box.y + box.height),
+                )
+            )
+        )
+
+    def including_overflow(self, placements: Sequence[Placement]) -> LayoutGeometry:
+        combined = self.overflow
+        for p in placements:
+            if p.contributes_to_fit and p.plan.overflow:
+                overflow = p.plan.overflow
+                if p.rotation % 180 == 90:
+                    overflow = Overflow(overflow.height, overflow.width)
+                elif p.rotation % 180:
+                    overflow = Overflow(True, True)
+                combined |= overflow
+        return self if combined == self.overflow else replace(self, overflow=combined)
+
+    def padded(self, horizontal: Length, vertical: Length) -> LayoutGeometry:
+        fit = self.fitting_bounds
+        return LayoutGeometry.box(
+            self.bounds.width + horizontal,
+            self.bounds.height + vertical,
+            fitting_bounds=Bounds(
+                fit.x, fit.y, fit.width + horizontal, fit.height + vertical
+            ),
+            overflow=self.overflow,
+        )
+
+    def aligned(self, width: Length, height: Length, alignment: RelativePoint) -> Point:
+        # If the whole allocation fits, keep decorations in the frame too.
+        # Otherwise align the primary content on each constrained axis.
+        fit = self.fitting_bounds
+        return Point(
+            (width - self.bounds.width) * alignment.x
+            if self.bounds.width <= width
+            else (width - fit.width) * alignment.x - fit.x,
+            (height - self.bounds.height) * alignment.y
+            if self.bounds.height <= height
+            else (height - fit.height) * alignment.y - fit.y,
+        )
+
+    def overflow_in(self, proposal: ProposedSize) -> Overflow:
+        box = self.fitting_bounds
+        return self.overflow | Overflow(
+            proposal.width is not None and box.width > proposal.width,
+            proposal.height is not None and box.height > proposal.height,
+        )
+
+
+@dataclass(frozen=True)
 class LayoutPlan:
-    width: Length
-    height: Length
+    geometry: LayoutGeometry
     placements: tuple[Placement, ...] = ()
     payload: object = None
     anchors: Mapping[str, Bounds | PathGeometry] = field(default_factory=dict)
@@ -308,12 +389,45 @@ class LayoutPlan:
     cutouts: Mapping[str | None, tuple[Cutout, ...]] = field(default_factory=dict)
 
     exported_geometry: NodeGeometry | None = None
-    # Fixed frames may conceal oversized content from an ancestor measuring
-    # the whole composition. Preserve that fact without changing placement.
-    overflow: Overflow = Overflow()
-
-    fit_size: tuple[Length, Length] | None = None
     selection: LayoutSelection = field(init=False)
+
+    @classmethod
+    def box(
+        cls,
+        width: Length,
+        height: Length,
+        placements: tuple[Placement, ...] = (),
+        *,
+        fitting_bounds: Bounds | None = None,
+        overflow: Overflow | None = None,
+        payload: object = None,
+        anchors: Mapping[str, Bounds | PathGeometry] | None = None,
+        vertical_guides: Mapping[VerticalAlignment, Length] | None = None,
+        exported_geometry: NodeGeometry | None = None,
+    ) -> LayoutPlan:
+        geometry = LayoutGeometry.box(
+            width, height, fitting_bounds=fitting_bounds, overflow=overflow
+        )
+        return cls(
+            geometry,
+            placements,
+            payload,
+            anchors or {},
+            vertical_guides or {},
+            exported_geometry=exported_geometry,
+        )
+
+    @property
+    def width(self) -> Length:
+        return self.geometry.bounds.width
+
+    @property
+    def height(self) -> Length:
+        return self.geometry.bounds.height
+
+    @property
+    def overflow(self) -> Overflow:
+        return self.geometry.overflow
 
     def require_payload(self, kind: type[_Payload]) -> _Payload:
         if not isinstance(self.payload, kind):
@@ -322,35 +436,23 @@ class LayoutPlan:
             )
         return self.payload
 
-    @property
-    def required_size(self) -> tuple[Length, Length]:
-        return self.fit_size or (self.width, self.height)
-
-    def overflow_in(self, proposal: ProposedSize) -> Overflow:
-        width, height = self.required_size
-        return self.overflow | Overflow(
-            proposal.width is not None and width > proposal.width,
-            proposal.height is not None and height > proposal.height,
-        )
-
     def fits(self, proposal: ProposedSize, axes: Axes = "both") -> bool:
         validate_axes(axes)
-        return not self.overflow_in(proposal).on(axes)
+        return not self.geometry.overflow_in(proposal).on(axes)
 
     @classmethod
     def wrapping(cls, primary: Placement) -> LayoutPlan:
         """Pass through the child's allocation, fit requirements and geometry."""
         plan = primary.plan
         return cls(
-            plan.width,
-            plan.height,
+            plan.geometry,
             (replace(primary, forwards_shadow=True),),
-            fit_size=plan.fit_size,
         ).forwarding(primary)
 
     def __post_init__(self) -> None:
-        require_length(self.width)
-        require_length(self.height)
+        object.__setattr__(
+            self, "geometry", self.geometry.including_overflow(self.placements)
+        )
         if any(not name for name in self.anchors):
             raise ValueError("Layout anchor names must not be empty")
         if not all(
@@ -373,13 +475,6 @@ class LayoutPlan:
         )
         inherited: dict[VerticalAlignment, list[Length]] = {}
         for placement in self.placements:
-            if placement.contributes_to_fit and placement.plan.overflow:
-                overflow = placement.plan.overflow
-                if placement.rotation % 180 == 90:
-                    overflow = Overflow(overflow.height, overflow.width)
-                elif placement.rotation % 180:
-                    overflow = Overflow(True, True)
-                object.__setattr__(self, "overflow", self.overflow | overflow)
             if placement.propagates_guides and not placement.rotation:
                 for guide, value in placement.plan.vertical_guides.items():
                     inherited.setdefault(guide, []).append(placement.y + value)
@@ -395,7 +490,7 @@ class LayoutPlan:
 
     @property
     def bounds(self) -> Bounds:
-        return Bounds(pt(0), pt(0), self.width, self.height)
+        return self.geometry.bounds
 
     @property
     def anchor_bounds(self) -> Bounds:
@@ -405,7 +500,7 @@ class LayoutPlan:
         )
 
     @property
-    def geometry(self) -> NodeGeometry:
+    def node_geometry(self) -> NodeGeometry:
         if self.exported_geometry is not None:
             return self.exported_geometry
         members = {
@@ -495,7 +590,7 @@ class _SharedWidthLayout:
         plan = child.measure(ProposedSize())
         assert context._shared_width is not None
         width = context._shared_width(self.group, context.environment)
-        return LayoutPlan(
+        return LayoutPlan.box(
             width, plan.height, (Placement(child, plan, (width - plan.width) / 2),)
         )
 
