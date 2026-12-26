@@ -113,7 +113,9 @@ The default attachment is `Boundary()`. The shorthand `side="bottom"`
 means `attachment=Side("bottom")`. Import policies from `deckkit.graphs`.
 Use `Side("bottom", at=0.25)` for a quarter of the way from the left.
 Vertical sides measure from the top. A `RelativePoint` selects any fixed
-point. Offsets move the attachment in slide coordinates. A port also works as a
+point. Offsets move a fixed attachment in slide coordinates. With
+`Boundary()` they shift the ray origin inside the box. The connector
+still ends on the outline before applying any gap. A port also works as a
 label anchor.
 
 Layouts still see the enclosing node keys as `source` and `target`.

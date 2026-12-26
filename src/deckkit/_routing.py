@@ -86,12 +86,24 @@ def _inset(endpoint: Endpoint, toward: Point, gap: Length) -> float:
         return 0
     inset = gap.points / distance
     if endpoint.position is None:
-        # The first side the ray from the center hits limits its travel.
-        bounds = endpoint.bounds
-        inset += min(
-            bounds.width.points / (2 * abs(dx.points)) if dx.points else float("inf"),
-            bounds.height.points / (2 * abs(dy.points)) if dy.points else float("inf"),
-        )
+        # Intersect the ray from the actual (possibly offset) origin with
+        # both slabs. Keep the exit fraction even if it lies beyond toward.
+        box = endpoint.bounds
+        enter, leave = 0.0, float("inf")
+        for origin, delta, low, size in (
+            (endpoint.point.x, dx, box.x, box.width),
+            (endpoint.point.y, dy, box.y, box.height),
+        ):
+            if delta == pt(0):
+                if low <= origin <= low + size:
+                    continue
+                raise ValueError("Boundary attachment ray misses its bounds")
+            a, b = (low - origin) / delta, (low + size - origin) / delta
+            enter = max(enter, min(a, b))
+            leave = min(leave, max(a, b))
+        if enter > leave:
+            raise ValueError("Boundary attachment ray misses its bounds")
+        inset += leave
     return inset
 
 
@@ -128,7 +140,14 @@ def _port(endpoint: Endpoint, fallback: RelativePoint) -> Endpoint:
     if pos is None:
         box = endpoint.bounds
         return Endpoint(
-            Point(box.x + box.width * fallback.x, box.y + box.height * fallback.y),
+            Point(
+                box.x + box.width * fallback.x
+                if fallback.x != 0.5
+                else max(box.x, min(endpoint.point.x, box.x + box.width)),
+                box.y + box.height * fallback.y
+                if fallback.y != 0.5
+                else max(box.y, min(endpoint.point.y, box.y + box.height)),
+            ),
             box,
             fallback,
         )

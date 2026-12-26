@@ -1702,3 +1702,26 @@ def test_port_policies_are_replaceable_and_shared_with_fixed_anchors(compiler):
         compiler.compile_view(
             Graph(graph.nodes, layout=Row(), annotations=[Label(p, "tag")])
         )
+
+
+@pytest.mark.parametrize("shift", [-5, 5])
+def test_boundary_offsets_move_ray_origin_without_shifting_outline(compiler, shift):
+    a = Port("a", offset_x=pt(shift))
+    b = Port("b", offset_x=pt(-shift))
+    graph = Graph({"a": box(), "b": box()}, [Edge(a, b, gap=pt(2))], layout=Row())
+    assert nodes(compiler.compile_view(graph), DrawableConnector)[0].points == (
+        point(42, 30),
+        point(98, 30),
+    )
+
+
+def test_offset_boundary_intersection_on_diagonal_and_orthogonal_paths(compiler):
+    a = Port("a", offset_y=pt(5))
+    graph = Graph(
+        {"a": box(), "b": box()},
+        [Edge(a, "b", route="straight"), Edge(a, "b", route="orthogonal")],
+        layout=ExplicitLayout({"a": point(20, 10), "b": point(120, 65)}),
+    )
+    diagonal, square = nodes(compiler.compile_view(graph), DrawableConnector)
+    assert diagonal.points[0] == point(30, 20)
+    assert square.points[0] == point(40, 15)
