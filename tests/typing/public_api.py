@@ -69,7 +69,7 @@ from deckkit.graphs import (
 from deckkit.identity import ViewIdentity
 from deckkit.inspection import (
     DeckInspection,
-    Diagnostic,
+    Diagnostics,
     LayoutDebug,
     LayoutNode,
     LayoutSnapshot,
@@ -583,7 +583,7 @@ def check_api(compiler: Compiler) -> None:
     assert_type(report, DeckInspection)
     scene = deck.inspect().slide(1).state(0)
     assert_type(scene.layout.find(key=0, hidden=False), LayoutNode)
-    assert_type(scene.warnings, tuple[Diagnostic, ...])
+    assert_type(scene.diagnostics.warnings, Diagnostics)
     assert_type(scene.render_svg(root=0, debug=LayoutDebug(keys=True)), str)
     deck.write_pptx("typed.pptx")
     assert_type(Deck([TitledSlide("Title", "Body")]).theme, Theme)

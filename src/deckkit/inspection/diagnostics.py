@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
-from collections.abc import Hashable, Iterator
+from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass
 from enum import Enum
-from functools import cached_property
+from typing import overload
 
 from ..identity import ViewIdentity
 
@@ -70,14 +69,37 @@ class DiagnosticGroup:
         return f"Slide {loc.slide} (steps {steps}) {d.severity.value} {d.code} {d.message} — {source}"
 
 
-class DiagnosticReport(ABC):
-    @abstractmethod
-    def _findings(self) -> Iterator[Diagnostic]:
-        """Yield findings in presentation order."""
+class DiagnosticError(Exception):
+    def __init__(self, errors: Diagnostics):
+        self.diagnostics = errors
+        super().__init__(errors.summary())
 
-    @cached_property
-    def diagnostics(self) -> tuple[Diagnostic, ...]:
-        return tuple(self._findings())
+
+@dataclass(frozen=True, init=False)
+class Diagnostics(Sequence[Diagnostic]):
+    """Immutable, ordered findings for a scene, slide, deck or filtered subset."""
+
+    _items: tuple[Diagnostic, ...]
+
+    def __init__(self, items: Iterable[Diagnostic] = ()):
+        object.__setattr__(self, "_items", tuple(items))
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+    @overload
+    def __getitem__(self, index: int) -> Diagnostic: ...
+    @overload
+    def __getitem__(self, index: slice) -> Diagnostics: ...
+
+    def __getitem__(self, index: int | slice) -> Diagnostic | Diagnostics:
+        if isinstance(index, slice):
+            return Diagnostics(self._items[index])
+        return self._items[index]
+
+    def raise_for_errors(self) -> None:
+        if errors := self.errors:
+            raise DiagnosticError(errors)
 
     def filter(
         self,
@@ -86,28 +108,30 @@ class DiagnosticReport(ABC):
         severity: Severity | None = None,
         slide: int | None = None,
         step: int | None = None,
-    ) -> tuple[Diagnostic, ...]:
-        return tuple(
+        where: Callable[[Diagnostic], bool] | None = None,
+    ) -> Diagnostics:
+        return Diagnostics(
             d
-            for d in self.diagnostics
+            for d in self
             if (code is None or d.code == code)
             and (severity is None or d.severity == severity)
             and (slide is None or d.location.slide == slide)
             and (step is None or d.location.step == step)
+            and (where is None or where(d))
         )
 
     @property
-    def warnings(self) -> tuple[Diagnostic, ...]:
+    def warnings(self) -> Diagnostics:
         return self.filter(severity=Severity.WARNING)
 
     @property
-    def errors(self) -> tuple[Diagnostic, ...]:
+    def errors(self) -> Diagnostics:
         return self.filter(severity=Severity.ERROR)
 
-    def grouped_diagnostics(self) -> tuple[DiagnosticGroup, ...]:
+    def grouped(self) -> tuple[DiagnosticGroup, ...]:
         """Group identical findings across steps, preserving the first occurrence."""
         groups: dict[Hashable, list[Diagnostic]] = {}
-        for d in self.diagnostics:
+        for d in self:
             groups.setdefault(d.fingerprint, []).append(d)
         return tuple(
             DiagnosticGroup(
@@ -117,5 +141,5 @@ class DiagnosticReport(ABC):
         )
 
     def summary(self) -> str:
-        groups = self.grouped_diagnostics()
+        groups = self.grouped()
         return "\n".join(map(str, groups)) if groups else "No layout diagnostics."

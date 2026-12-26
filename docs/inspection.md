@@ -14,7 +14,7 @@ bar = Rectangle().frame(width=pt(160), height=pt(24)).key("bar")
 card = bar.frame(width=pt(120)).key("card").padding(pt(40))
 deck = Deck([Slide(card)])
 report = deck.inspect()
-print(report.summary())
+print(report.diagnostics.summary())
 
 scene = report.slide(1).state(0)
 frame = scene.layout.find(key="card")
@@ -60,14 +60,14 @@ sizing references and intermediate font-fitting probes have no placement.
 ## Read diagnostics
 
 ```python
-warnings = report.filter(code=DiagnosticCode.LAYOUT_OVERFLOW, slide=1)
+warnings = report.diagnostics.filter(code=DiagnosticCode.LAYOUT_OVERFLOW, slide=1)
 assert len(warnings) == 1
 issue = warnings[0]
 violation = issue.details.violation
 assert violation.axes.width
 assert violation.required.width - violation.available.width == pt(40)
 assert scene.layout.lookup(issue.location.identity) is frame
-for group in report.grouped_diagnostics():
+for group in report.diagnostics.grouped():
     print(group.first.code, group.steps)
 ```
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+from functools import cached_property
 from os import PathLike
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -12,7 +13,7 @@ from .._diagnostics import SlideLocation
 from .._selection import slide_at, state_at
 from ..drawables import Drawable
 from .checks import Check, check_boundaries, check_layout
-from .diagnostics import Diagnostic, DiagnosticLocation, DiagnosticReport
+from .diagnostics import DiagnosticLocation, Diagnostics
 from .overlay import LayoutDebug, OverlayRoot, overlay
 from .queries import DrawingQuery
 from .snapshot import LayoutNode, LayoutSnapshot
@@ -24,7 +25,7 @@ _DEFAULT_DEBUG = LayoutDebug()
 
 
 @dataclass(frozen=True)
-class SceneInspection(DiagnosticReport):
+class SceneInspection:
     location: SlideLocation
     step: int
     layout: LayoutSnapshot
@@ -47,11 +48,12 @@ class SceneInspection(DiagnosticReport):
             target.identity if isinstance(target, Drawable) else None,
         )
 
-    def check(self, *checks: Check) -> tuple[Diagnostic, ...]:
-        return tuple(d for check in checks for d in check(self))
+    def check(self, *checks: Check) -> Diagnostics:
+        return Diagnostics(d for check in checks for d in check(self))
 
-    def _findings(self) -> Iterator[Diagnostic]:
-        yield from self.check(check_layout, check_boundaries)
+    @cached_property
+    def diagnostics(self) -> Diagnostics:
+        return self.check(check_layout, check_boundaries)
 
     def owner(self, drawable: Drawable) -> LayoutNode | None:
         return self.drawing.owner(drawable)
@@ -92,32 +94,32 @@ class SceneInspection(DiagnosticReport):
 
 
 @dataclass(frozen=True)
-class SlideInspection(DiagnosticReport):
+class SlideInspection:
     location: SlideLocation
     states: tuple[SceneInspection, ...]
 
-    def check(self, *checks: Check) -> tuple[Diagnostic, ...]:
-        return tuple(d for state in self.states for d in state.check(*checks))
+    def check(self, *checks: Check) -> Diagnostics:
+        return Diagnostics(d for state in self.states for d in state.check(*checks))
 
-    def _findings(self) -> Iterator[Diagnostic]:
-        for state in self.states:
-            yield from state.diagnostics
+    @cached_property
+    def diagnostics(self) -> Diagnostics:
+        return Diagnostics(d for item in self.states for d in item.diagnostics)
 
     def state(self, step: int = 0) -> SceneInspection:
         return state_at(self.states, self.location.number, step)
 
 
 @dataclass(frozen=True)
-class DeckInspection(DiagnosticReport):
+class DeckInspection:
     compiled: CompiledDeck
     slides: tuple[SlideInspection, ...]
 
-    def check(self, *checks: Check) -> tuple[Diagnostic, ...]:
-        return tuple(d for state in self.scenes() for d in state.check(*checks))
+    def check(self, *checks: Check) -> Diagnostics:
+        return Diagnostics(d for state in self.scenes() for d in state.check(*checks))
 
-    def _findings(self) -> Iterator[Diagnostic]:
-        for slide in self.slides:
-            yield from slide.diagnostics
+    @cached_property
+    def diagnostics(self) -> Diagnostics:
+        return Diagnostics(d for item in self.slides for d in item.diagnostics)
 
     def slide(self, number: int) -> SlideInspection:
         return slide_at(self.slides, number)

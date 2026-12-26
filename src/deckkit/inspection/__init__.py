@@ -10,7 +10,14 @@ from .checks import (
     check_layout,
     minimum_font_size,
 )
-from .diagnostics import Diagnostic, DiagnosticGroup, DiagnosticLocation, Severity
+from .diagnostics import (
+    Diagnostic,
+    DiagnosticError,
+    DiagnosticGroup,
+    DiagnosticLocation,
+    Diagnostics,
+    Severity,
+)
 from .overlay import LayoutDebug
 from .queries import DrawingQuery
 from .report import DeckInspection, SceneInspection, SlideInspection
@@ -22,8 +29,10 @@ __all__ = [
     "DeckInspection",
     "Diagnostic",
     "DiagnosticCode",
+    "DiagnosticError",
     "DiagnosticGroup",
     "DiagnosticLocation",
+    "Diagnostics",
     "DrawingQuery",
     "FontSizeDetails",
     "LayoutDebug",

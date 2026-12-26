@@ -199,29 +199,30 @@ def test_diagnostics_are_local_scoped_and_grouped_across_steps():
     from deckkit.inspection import DiagnosticCode, Severity
 
     report = Deck([TooWide(), TooWide()]).inspect()
-    assert report.errors == ()
-    assert len(report.warnings) == 4
+    assert not report.diagnostics.errors
+    assert len(report.diagnostics.warnings) == 4
     slide = report.slide(2)
-    assert slide.state(1).diagnostics == ()
+    assert not slide.state(1).diagnostics
     assert slide.state(1).layout.find(key="box").local_overflow.width
     assert (
-        report.filter(slide=2, code=DiagnosticCode.LAYOUT_OVERFLOW) == slide.diagnostics
+        report.diagnostics.filter(slide=2, code=DiagnosticCode.LAYOUT_OVERFLOW)
+        == slide.diagnostics
     )
     assert (
-        report.filter(step=0, severity=Severity.WARNING, slide=2)
+        report.diagnostics.filter(step=0, severity=Severity.WARNING, slide=2)
         == slide.state().diagnostics
     )
-    (d,) = slide.state().warnings
+    (d,) = slide.state().diagnostics.warnings
     assert d.location.slide == 2 and d.location.step == 0 and d.location.key == "box"
     assert d.location.identity == slide.state().layout.find(key="box").identity
     violation = d.details.violation
     assert violation.axes.width and not violation.axes.height
     assert violation.required.width == pt(100)
     assert violation.available.width == pt(50)
-    assert [g.steps for g in report.grouped_diagnostics()] == [(0, 2), (0, 2)]
-    assert "Slide 2 (steps 0, 2)" in report.summary()
-    assert "layout-overflow" in report.summary()
-    assert "100 × 10 pt" in report.summary()
+    assert [g.steps for g in report.diagnostics.grouped()] == [(0, 2), (0, 2)]
+    assert "Slide 2 (steps 0, 2)" in report.diagnostics.summary()
+    assert "layout-overflow" in report.diagnostics.summary()
+    assert "100 × 10 pt" in report.diagnostics.summary()
 
 
 def test_boundary_checks_follow_visible_artwork_and_composed_rotations():
@@ -328,7 +329,7 @@ def test_evidence_survives_rotation_and_measurement_only_references():
     (violation,) = scene.layout.find(key="frame").violations
     assert violation.required.width == pt(100)
     assert violation.available.width == pt(50)
-    assert len(scene.warnings) == 1
+    assert len(scene.diagnostics.warnings) == 1
     view = Text("x").reserve_size(constrained.rotation(90), axes="height").key("slot")
     scene = Deck([Slide(view)]).inspect().slide(1).state()
     assert not scene.layout.find_all(key="frame")
@@ -391,7 +392,7 @@ def test_standalone_reports_keep_compiler_locations_and_allow_repackaging(compil
     slide = compiler.compile_slide(TooWide(), slide_number=12, inspect=True)
     assert slide.inspect().location.number == 12
     assert slide.states[2].inspect().step == 2
-    assert slide.inspect().state(2).warnings[0].location.slide == 12
+    assert slide.inspect().state(2).diagnostics.warnings[0].location.slide == 12
     assert CompiledDeck.from_views(view).inspect().slide(1).location.number == 1
     with pytest.raises(ValueError, match="inspect=True"):
         compiler.compile_slide(Reveal()).inspect()
@@ -413,6 +414,15 @@ def test_composable_checks_accept_custom_codes_and_unhashable_evidence():
 
     issues = report.check(check_layout, check, minimum_font_size(pt(80)))
     assert [d.code for d in issues] == ["review", "review", "small-font"]
+    from deckkit.inspection import DiagnosticError
+
+    assert issues.errors.grouped()[0].steps == (0, 1)
+    assert issues.errors.filter(slide=1).filter(step=0) == issues[:1]
+    assert issues.filter(where=lambda d: d.code == "review") == issues.errors
+    issues.warnings.raise_for_errors()
+    with pytest.raises(DiagnosticError) as error:
+        issues.raise_for_errors()
+    assert error.value.diagnostics == issues.errors
     assert issues[0].fingerprint == issues[1].fingerprint
     assert issues[-1].details.actual < pt(80)
     assert issues[-1].location.drawable_identity == str(issues[-1].location.identity)
