@@ -23,6 +23,7 @@ from deckkit.themes import (
     Color,
     DesignToken,
     MissingTokenError,
+    SpanStyle,
     SurfaceColor,
     TitleTextStyle,
     Typography,
@@ -153,8 +154,8 @@ def test_structured_text_materializes_styled_runs_and_backgrounds(compiler, tmp_
     compiled = compiler.compile_view(
         Text(
             TextLine(
-                TextSpan("def", foreground_style=AccentColor),
-                TextSpan(" greet", background_style=Color("#FFF2A8")),
+                TextSpan("def", style=SpanStyle(foreground=AccentColor)),
+                TextSpan(" greet", style=SpanStyle(background=Color("#FFF2A8"))),
                 TextSpan("(name):"),
                 background_style=SurfaceColor,
             ),
@@ -213,7 +214,7 @@ def test_structured_text_wraps_across_span_boundaries(compiler):
         Text(
             TextLine(
                 TextSpan("alpha "),
-                TextSpan("beta gamma", foreground_style=AccentColor),
+                TextSpan("beta gamma", style=SpanStyle(foreground=AccentColor)),
                 background_style=SurfaceColor,
             )
         ).frame(width=pt(70))
@@ -289,7 +290,7 @@ def test_mixed_line_heights_keep_individual_line_pitches(compiler):
     compiled = compiler.compile_view(
         Text(
             TextLine("first"),
-            TextLine("a ", TextSpan("tall span", font_style=tall)),
+            TextLine("a ", TextSpan("tall span", style=SpanStyle(font=tall))),
             TextLine("third"),
         ).font(Typography(Font("Source Sans 3"), pt(11), line_height=pt(14.25)))
     )
@@ -309,7 +310,7 @@ def test_mixed_font_sizes_share_a_centered_baseline_in_svg(compiler):
         lambda _: Typography(Font("Source Sans 3"), pt(21), line_height=pt(36)),
     )
     compiled = compiler.compile_view(
-        Text(TextLine("small ", TextSpan("large", font_style=large))).font(
+        Text(TextLine("small ", TextSpan("large", style=SpanStyle(font=large)))).font(
             Typography(Font("Source Sans 3"), pt(11))
         )
     )
@@ -398,7 +399,7 @@ def test_inline_spans_take_precedence_over_component_and_text_defaults():
     text = Text(
         TextLine(
             "plain",
-            TextSpan("inline", font_style=BodyTextStyle, foreground_style=accent),
+            TextSpan("inline", style=SpanStyle(font=BodyTextStyle, foreground=accent)),
         )
     )
     value = text.font(size=pt(35)).foreground_style(Color("#112233"))

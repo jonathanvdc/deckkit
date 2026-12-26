@@ -37,7 +37,7 @@ from ..layout import (
 )
 from ..measurement import tab_width
 from ..selection import SourceIndex, TextRange
-from ..theme import AccentColor, CodeTextStyle, Color, ColorStyle, Typography
+from ..theme import AccentColor, CodeTextStyle, Color, ColorStyle, SpanStyle
 from ..tokens import DesignToken
 from ..units import Length, pt, require_length
 from ._ranges import _TextRanges
@@ -64,9 +64,7 @@ class CodeSpan:
 
     text: str
     token: str | None = None
-    foreground_style: ColorStyle | None = None
-    background_style: ColorStyle | None = None
-    font_style: DesignToken[Typography] | None = None
+    style: SpanStyle = SpanStyle()
 
     def __post_init__(self) -> None:
         if not isinstance(self.text, str):
@@ -200,14 +198,7 @@ def _resolve_code_line(
     spans = []
     for span in line.spans:
         style = theme.code_style(language, span.token)
-        spans.append(
-            TextSpan(
-                span.text,
-                span.font_style or style.font_style,
-                span.foreground_style or style.foreground_style,
-                span.background_style or style.background_style,
-            )
-        )
+        spans.append(TextSpan(span.text, style.overlay(span.style)))
     return TextLine(*spans, background_style=line.background_style)
 
 
@@ -368,7 +359,7 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
                 i
                 for i in indents
                 if any(
-                    span.background_style is not None
+                    span.style.background is not None
                     for span in indents[i].lines[0].spans
                 )
             ),

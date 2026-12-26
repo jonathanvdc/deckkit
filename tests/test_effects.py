@@ -15,7 +15,7 @@ from deckkit.canvas import CanvasScene, Rect
 from deckkit.drawables import Bounds, DrawableRectangle
 from deckkit.effects import Shadow, ShadowFallback
 from deckkit.geometry import RelativePoint
-from deckkit.themes import AccentColor, ClarityTheme, Color, DesignToken
+from deckkit.themes import AccentColor, ClarityTheme, Color, DesignToken, SpanStyle
 from deckkit.units import pt
 from deckkit.views import (
     Canvas,
@@ -310,7 +310,9 @@ def test_text_and_images_receive_native_effects_on_the_editable_objects(
     layout = VStack(
         Text("Plain text").shadow(LIFT),
         Text(
-            TextLine("Rich ", TextSpan("text", foreground_style=Color("#673500")))
+            TextLine(
+                "Rich ", TextSpan("text", style=SpanStyle(foreground=Color("#673500")))
+            )
         ).shadow(LIFT),
         Image(str(asset), fit="cover").frame(width=pt(40), height=pt(40)).shadow(LIFT),
     )

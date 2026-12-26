@@ -143,7 +143,7 @@ spans on the same line use different heights. DeckKit places half the space
 added by the line height above the font's natural line box and half below
 it. On a line with mixed fonts, the spans share one baseline.
 
-For code, a theme maps token scopes to `CodeTokenStyle` values. Rules cascade
+For code, a theme maps token scopes to `SpanStyle` values. Rules cascade
 from broad to specific, such as `keyword`, `keyword.declaration`, and
 `python.keyword.declaration`. An explicit style on a `CodeSpan` takes
 precedence. `Code.highlight()` uses Pygments to produce these scopes, and the

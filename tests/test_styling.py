@@ -9,7 +9,7 @@ from deckkit.backends import pptx, svg
 from deckkit.canvas import Stroke
 from deckkit.drawables import DrawableRectangle
 from deckkit.paint import GradientStop, LinearGradient
-from deckkit.themes import AccentColor, Color
+from deckkit.themes import AccentColor, Color, SpanStyle
 from deckkit.units import pt
 from deckkit.views import Image, Rectangle, Text, TextLine, TextSpan, VStack
 from deckkit.views.semantic import Card, Pill, PipelineStage
@@ -20,7 +20,7 @@ def test_opacity_multiplies_for_native_text_shapes_and_pictures(compiler, tmp_pa
     PILImage.new("RGBA", (20, 20), "#FF000080").save(asset)
     view = VStack(
         Text("Plain").opacity(0.4),
-        Text(TextLine("Rich", TextSpan("X", foreground_style=AccentColor))),
+        Text(TextLine("Rich", TextSpan("X", style=SpanStyle(foreground=AccentColor)))),
         Rectangle(stroke=Stroke(opacity=0.6), fill_opacity=0.8).frame(
             width=pt(20), height=pt(20)
         ),
@@ -62,7 +62,7 @@ def test_native_gradient_fills_resolve_stops_and_compose_with_opacity(
             ),
             Text("123", fill=gradient),
             Text(
-                TextLine("Mix", TextSpan("X", background_style=AccentColor)),
+                TextLine("Mix", TextSpan("X", style=SpanStyle(background=AccentColor))),
                 fill=gradient,
             ),
         ).with_token(AccentColor, AccentColor.set(Color("#123456")))

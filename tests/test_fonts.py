@@ -15,7 +15,7 @@ from deckkit.fonts import (
     SystemFontResolver,
 )
 from deckkit.measurement import PillowMeasurer
-from deckkit.themes import ClarityTheme
+from deckkit.themes import ClarityTheme, SpanStyle
 from deckkit.units import pt
 from deckkit.views import Text
 
@@ -228,7 +228,7 @@ def test_static_weights_resolve_by_typographic_family_and_export_native_styles(
     )
     compiled = Compiler(
         ClarityTheme(font=light_request), font_resolver=resolver
-    ).compile_view(Text(TextLine("A", TextSpan("A", font_style=alternate))))
+    ).compile_view(Text(TextLine("A", TextSpan("A", style=SpanStyle(font=alternate)))))
     svg_text = ET.fromstring(svg.render(compiled.drawable)).findall(".//{*}text")
     assert [node.get("font-family") for node in svg_text] == ["'DeckKit Test'"] * 2
     assert [node.get("font-weight") for node in svg_text] == ["300", "600"]

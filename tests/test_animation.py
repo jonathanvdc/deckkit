@@ -26,6 +26,7 @@ from deckkit.backends.pptx_animation import (
     PptxTrigger,
     plan_slide,
 )
+from deckkit.themes import SpanStyle
 from deckkit.units import pt
 from deckkit.views import (
     BuildAnimatedView,
@@ -525,7 +526,7 @@ def test_pptx_builds_keep_highlighted_code_and_backgrounds_together(
                     CodeLine(
                         CodeSpan("print", token="keyword"),
                         "(",
-                        CodeSpan(value, background_style=Color("#AAFFAA")),
+                        CodeSpan(value, style=SpanStyle(background=Color("#AAFFAA"))),
                         ")",
                         background_style=Color("#FFFFAA"),
                     ),

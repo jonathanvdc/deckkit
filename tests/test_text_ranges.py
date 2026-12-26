@@ -14,6 +14,7 @@ from deckkit.themes import (
     Color,
     HighlightColor,
     MutedColor,
+    SpanStyle,
     SurfaceColor,
     TextStyle,
 )
@@ -178,7 +179,7 @@ def expanded_texts(compiler, view):
 def test_range_styles_overlay_individual_properties_and_preserve_boundaries(compiler):
     original = Text(
         TextLine(
-            TextSpan("ab", foreground_style=MutedColor),
+            TextSpan("ab", style=SpanStyle(foreground=MutedColor)),
             TextBoundary("pause"),
             "cd",
             background_style=SurfaceColor,
@@ -211,7 +212,7 @@ def test_range_styles_overlay_individual_properties_and_preserve_boundaries(comp
 def test_styling_preserves_code_tokens_marks_and_identity(compiler, animated):
     code = Code(
         CodeLine(
-            CodeSpan("return", token="keyword", foreground_style=MutedColor),
+            CodeSpan("return", token="keyword", style=SpanStyle(foreground=MutedColor)),
             " value",
             key="body",
             mark="highlight",

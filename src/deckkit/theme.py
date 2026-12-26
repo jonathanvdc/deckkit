@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import isfinite
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, ClassVar, TypeVar, Union, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, TypeVar, Union, cast
 
 from typing_extensions import TypeAlias
 
@@ -19,7 +19,7 @@ from .tokens import (
 from .units import Length, pt, require_length
 
 if TYPE_CHECKING:
-    from .context import Context
+    from .context import Context, Environment
     from .views import View
     from .views.semantic import SemanticView
 
@@ -160,12 +160,50 @@ ColorStyle: TypeAlias = Union[DesignToken[Color], Color]
 
 
 @dataclass(frozen=True)
-class CodeTokenStyle:
-    """Optional text-style overrides associated with a code token scope."""
+class SpanStyle:
+    """Partial inline typography and paint, composed from left to right."""
 
-    foreground_style: ColorStyle | None = None
-    background_style: ColorStyle | None = None
-    font_style: DesignToken[Typography] | None = None
+    foreground: ColorStyle | None = None
+    background: ColorStyle | None = None
+    font: Typography | DesignToken[Typography] | None = None
+    weight: Literal["regular", "bold"] | int | None = None
+    italic: bool | None = None
+
+    def __post_init__(self) -> None:
+        for color in (self.foreground, self.background):
+            if color is not None and not isinstance(color, (Color, DesignToken)):
+                raise TypeError("Span colors must be Color values or design tokens")
+        if self.font is not None and not isinstance(
+            self.font, (Typography, DesignToken)
+        ):
+            raise TypeError("Span font must be Typography or a design token")
+
+    def overlay(self, other: SpanStyle) -> SpanStyle:
+        return SpanStyle(
+            other.foreground or self.foreground,
+            other.background or self.background,
+            other.font or self.font,
+            other.weight if other.weight is not None else self.weight,
+            other.italic if other.italic is not None else self.italic,
+        )
+
+    def typography(self, base: Typography, values: Environment) -> Typography:
+        typography = (
+            values[self.font]
+            if isinstance(self.font, DesignToken)
+            else (self.font or base)
+        )
+        if self.weight is None and self.italic is None:
+            return typography
+        face = typography.font
+        return replace(
+            typography,
+            font=replace(
+                face,
+                weight=face.weight if self.weight is None else self.weight,
+                italic=face.italic if self.italic is None else self.italic,
+            ),
+        )
 
 
 def _positive_length(value: Length) -> None:
@@ -317,7 +355,7 @@ ChartGridColor = DesignToken[Color](
 class Theme:
     """Root configuration for an extensible graph of design tokens."""
 
-    code_styles: ClassVar[Mapping[str, CodeTokenStyle]] = MappingProxyType({})
+    code_styles: ClassVar[Mapping[str, SpanStyle]] = MappingProxyType({})
     _semantic_renderers: ClassVar[Mapping[type[object], Callable[..., object]]] = (
         MappingProxyType({})
     )
@@ -347,7 +385,7 @@ class Theme:
         """Create the root token-resolution scope for this theme."""
         return TokenResolver(self.token_overrides())
 
-    def code_style(self, language: str | None, token: str | None) -> CodeTokenStyle:
+    def code_style(self, language: str | None, token: str | None) -> SpanStyle:
         """Resolve cascading language and token scopes to presentation roles."""
         token_parts = token.split(".") if token else []
         keys = ["plain"]
@@ -360,15 +398,11 @@ class Theme:
                 f"{language}.{'.'.join(token_parts[:end])}"
                 for end in range(1, len(token_parts) + 1)
             )
-        result = CodeTokenStyle()
+        result = SpanStyle()
         for key in keys:
             override = self.code_styles.get(key)
             if override is not None:
-                result = CodeTokenStyle(
-                    override.foreground_style or result.foreground_style,
-                    override.background_style or result.background_style,
-                    override.font_style or result.font_style,
-                )
+                result = result.overlay(override)
         return result
 
     def render_semantic(self, component: SemanticView, context: Context) -> View | None:

@@ -21,6 +21,7 @@ from deckkit.backends import pptx
 from deckkit.drawables import DrawableRectangle, DrawableRichText, DrawableText
 from deckkit.geometry import RelativePoint
 from deckkit.theme import Color, TextStyle
+from deckkit.themes import SpanStyle
 from deckkit.units import pt
 from deckkit.views import (
     BuildAnimatedView,
@@ -109,7 +110,7 @@ def test_type_slot_requires_one_destination_text_block(compiler, content):
 def test_type_slot_rejects_a_boundary_inside_a_styled_grapheme(compiler):
     content = Text(
         TextLine(
-            TextSpan("e", foreground_style=Color("#005588")),
+            TextSpan("e", style=SpanStyle(foreground=Color("#005588"))),
             TextBoundary("input"),
             "\u0301x",
         )
@@ -121,10 +122,10 @@ def test_type_slot_rejects_a_boundary_inside_a_styled_grapheme(compiler):
 def test_type_slot_batches_styled_graphemes_after_a_boundary(compiler):
     content = Text(
         TextLine(
-            TextSpan("$ ", foreground_style=Color("#333333")),
+            TextSpan("$ ", style=SpanStyle(foreground=Color("#333333"))),
             TextBoundary("input"),
-            TextSpan("e", foreground_style=Color("#005588")),
-            TextSpan("\u0301xyz", foreground_style=Color("#25733D")),
+            TextSpan("e", style=SpanStyle(foreground=Color("#005588"))),
+            TextSpan("\u0301xyz", style=SpanStyle(foreground=Color("#25733D"))),
             "!",
         ),
         flow="verbatim",
@@ -270,7 +271,10 @@ def test_typing_does_not_split_a_grapheme_across_styled_spans(compiler):
 
         def body(self, context):
             text = Text(
-                TextLine(TextSpan("e", foreground_style=Color("#005588")), "\u0301x")
+                TextLine(
+                    TextSpan("e", style=SpanStyle(foreground=Color("#005588"))),
+                    "\u0301x",
+                )
             )
             # Exercise modifiers applied before type_in as well as after it.
             return text.hidden(when=not context.state["show"]).type_in()
@@ -302,7 +306,8 @@ def test_code_typing_keeps_styles_and_leaves_visible_edits_to_the_diff(
                     CodeLine(
                         CodeSpan("x = "),
                         CodeSpan(
-                            context.state["value"], foreground_style=Color("#25733D")
+                            context.state["value"],
+                            style=SpanStyle(foreground=Color("#25733D")),
                         ),
                         key="assignment",
                     ),

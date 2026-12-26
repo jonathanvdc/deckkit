@@ -19,6 +19,7 @@ from deckkit.drawables import (
     DrawableText,
 )
 from deckkit.theme import Color, Typography
+from deckkit.themes import SpanStyle
 from deckkit.units import pt
 from deckkit.views import (
     Code,
@@ -42,7 +43,9 @@ def test_terminal_preserves_spacing_and_formats_lines_and_spans(compiler):
     view = Terminal(
         TerminalCommand("inspect", prompt="# "),
         TerminalOutput(
-            TextLine("path\t", TextSpan("tmp", background_style=Color("#BCDEF0"))),
+            TextLine(
+                "path\t", TextSpan("tmp", style=SpanStyle(background=Color("#BCDEF0")))
+            ),
             TextLine(""),
             TextLine("  unavailable"),
             role="warning",

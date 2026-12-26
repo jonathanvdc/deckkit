@@ -17,7 +17,6 @@ from ..theme import (
     ChartGridColor,
     ChartTickTextStyle,
     CodeFont,
-    CodeTokenStyle,
     Color,
     LineSpacing,
     MutedColor,
@@ -25,6 +24,7 @@ from ..theme import (
     PrimaryColor,
     RadiusScale,
     SpacingUnit,
+    SpanStyle,
     SurfaceColor,
     Theme,
     TypeScale,
@@ -38,12 +38,12 @@ from ..views.slides.slide_margins import SlideMargin
 class ClarityTheme(Theme):
     """An editorial theme with quiet surfaces, dark ink and a teal accent."""
 
-    code_styles: ClassVar[Mapping[str, CodeTokenStyle]] = MappingProxyType(
+    code_styles: ClassVar[Mapping[str, SpanStyle]] = MappingProxyType(
         {
-            "comment": CodeTokenStyle(foreground_style=MutedColor),
-            "keyword": CodeTokenStyle(foreground_style=AccentColor),
-            "literal.string": CodeTokenStyle(foreground_style=Color("#745137")),
-            "literal.number": CodeTokenStyle(foreground_style=Color("#745137")),
+            "comment": SpanStyle(foreground=MutedColor),
+            "keyword": SpanStyle(foreground=AccentColor),
+            "literal.string": SpanStyle(foreground=Color("#745137")),
+            "literal.number": SpanStyle(foreground=Color("#745137")),
         }
     )
 

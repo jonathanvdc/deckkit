@@ -20,8 +20,7 @@ from ..layouts import TextLayout
 from ..measurement import StyledTextLine, StyledTextSpan, TextFlow
 from ..paint import LinearGradient
 from ..selection import ResolvedSelection, SourceIndex, TextSelection
-from ..theme import Color, ColorStyle, ForegroundColor, TextStyle, Typography
-from ..tokens import DesignToken
+from ..theme import Color, ColorStyle, ForegroundColor, SpanStyle, TextStyle
 from ._ranges import _RangeStyle, _TextRanges
 from .build_animation import BuildAnimatedView, BuildSlot
 from .composite_view import CompositeView
@@ -32,9 +31,7 @@ from .view import View
 @dataclass(frozen=True)
 class TextSpan:
     text: str
-    font_style: Typography | DesignToken[Typography] | None = None
-    foreground_style: ColorStyle | None = None
-    background_style: ColorStyle | None = None
+    style: SpanStyle = SpanStyle()
 
     def __post_init__(self) -> None:
         if not isinstance(self.text, str):
@@ -118,20 +115,12 @@ def _styled_lines(
                     cuts.add(min(end, style.selection.end))
                 left = offset
                 for right in sorted(cuts)[1:]:
-                    font, fg, bg = (
-                        span.font_style,
-                        span.foreground_style,
-                        span.background_style,
-                    )
+                    combined = span.style
                     for style in overlaps:
                         if style.selection.start <= left < style.selection.end:
-                            font = style.font or font
-                            fg = style.foreground or fg
-                            bg = style.background or bg
+                            combined = combined.overlay(style.style)
                     spans.append(
-                        TextSpan(
-                            span.text[left - offset : right - offset], font, fg, bg
-                        )
+                        TextSpan(span.text[left - offset : right - offset], combined)
                     )
                     left = right
             offset = end
@@ -242,13 +231,8 @@ class Text(_TextRanges, PrimitiveView):
         for line in _styled_lines(self.lines, self._range_styles):
             spans = []
             for span in line.spans:
-                font = span.font_style
-                typography = (
-                    environment[font]
-                    if isinstance(font, DesignToken)
-                    else (font or base_typography)
-                )
-                foreground = span.foreground_style or base_foreground
+                typography = span.style.typography(base_typography, environment)
+                foreground = span.style.foreground or base_foreground
                 spans.append(
                     StyledTextSpan(
                         span.text,
@@ -256,8 +240,8 @@ class Text(_TextRanges, PrimitiveView):
                         typography.size,
                         typography.line_spacing,
                         color(foreground),
-                        color(span.background_style)
-                        if span.background_style is not None
+                        color(span.style.background)
+                        if span.style.background is not None
                         else None,
                         line_height=typography.line_height,
                         fallback_fonts=typography.fallback_fonts,

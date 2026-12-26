@@ -117,3 +117,13 @@ def test_color_boundaries_do_not_change_shaping_or_wrap(compiler):
         assert [styled.caret(i) for i in range(6)] == [
             original.caret(i) for i in range(6)
         ]
+
+
+def test_span_style_overrides_never_reset_unrelated_properties():
+    from deckkit.themes import AccentColor, MutedColor, SpanStyle
+
+    style = SpanStyle(foreground=AccentColor, italic=True, weight="bold")
+    assert style.overlay(SpanStyle(foreground=MutedColor, italic=False)) == SpanStyle(
+        foreground=MutedColor, italic=False, weight="bold"
+    )
+    assert Code("a").style("a", style).text == "a"

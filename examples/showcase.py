@@ -42,6 +42,7 @@ from deckkit.themes import (
     DesignToken,
     MutedColor,
     PrimaryColor,
+    SpanStyle,
     Typography,
 )
 from deckkit.units import fr, pt
@@ -315,12 +316,12 @@ class Composition(Slide):
                 CodeLine("    Metric("),
                 CodeLine(
                     "        ",
-                    CodeSpan(f'"{_METRIC}"', foreground_style=_MINT),
+                    CodeSpan(f'"{_METRIC}"', style=SpanStyle(foreground=_MINT)),
                     ",",
                 ),
                 CodeLine(
                     "        ",
-                    CodeSpan(f'"{_LABEL}"', foreground_style=_MINT),
+                    CodeSpan(f'"{_LABEL}"', style=SpanStyle(foreground=_MINT)),
                     ",",
                 ),
                 CodeLine("    ),"),
@@ -364,8 +365,8 @@ class _CodeSlide(Slide):
             CodeLine(
                 CodeSpan(
                     line,
-                    foreground_style=(
-                        AccentColor
+                    style=SpanStyle(
+                        foreground=AccentColor
                         if line.lstrip().startswith(self.focus)
                         else PrimaryColor
                     ),

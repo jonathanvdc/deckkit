@@ -72,9 +72,9 @@ from deckkit.layout import (
 from deckkit.themes import (
     AccentColor,
     BaseFont,
-    CodeTokenStyle,
     Color,
     DesignToken,
+    SpanStyle,
     Theme,
     TitleTextStyle,
     TokenOverrides,
@@ -189,7 +189,7 @@ def check_api(compiler: Compiler) -> None:
     assert_type(
         Text(
             TextLine(
-                TextSpan("def", foreground_style=AccentColor),
+                TextSpan("def", style=SpanStyle(foreground=AccentColor)),
                 TextSpan(" greet(name):"),
             ),
             flow="verbatim",
@@ -410,7 +410,7 @@ def check_api(compiler: Compiler) -> None:
         ),
         Code,
     )
-    assert_type(CodeTokenStyle(foreground_style=AccentColor), CodeTokenStyle)
+    assert_type(SpanStyle(foreground=AccentColor), SpanStyle)
     assert_type(CodeBlock(Code("print('hello')")), CodeBlock)
     highlighter: CodeHighlighter = PygmentsHighlighter()
     assert_type(

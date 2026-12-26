@@ -14,16 +14,14 @@ from ..selection import (
     TextRange,
     TextSelection,
 )
-from ..theme import Color, ColorStyle, HighlightColor, Typography
+from ..theme import ColorStyle, HighlightColor, SpanStyle, Typography
 from ..tokens import DesignToken
 
 
 @dataclass(frozen=True)
 class _RangeStyle:
     selection: TextRange
-    foreground: ColorStyle | None
-    background: ColorStyle | None
-    font: Typography | DesignToken[Typography] | None
+    style: SpanStyle
 
 
 @dataclass(frozen=True, init=False)
@@ -87,13 +85,25 @@ class _TextRanges:
         """Override only the specified span styles, in declaration order."""
         if foreground is None and background is None and font is None:
             raise ValueError("style_range requires a foreground, background or font")
-        for color in (foreground, background):
-            if color is not None and not isinstance(color, (Color, DesignToken)):
-                raise TypeError("Range colors must be Color values or design tokens")
-        if font is not None and not isinstance(font, (Typography, DesignToken)):
-            raise TypeError("Range font must be Typography or a design token")
+        return self.style(
+            selection,
+            SpanStyle(foreground, background, font),
+            occurrence=occurrence,
+            key=key,
+        )
+
+    def style(
+        self,
+        selection: Selection,
+        style: SpanStyle,
+        *,
+        occurrence: int | None = None,
+        key: str | None = None,
+    ) -> Self:
+        if not isinstance(style, SpanStyle):
+            raise TypeError("Expected a SpanStyle")
         selected = self._select(selection, occurrence)
-        styles = (_RangeStyle(r, foreground, background, font) for r in selected.ranges)
+        styles = (_RangeStyle(r, style) for r in selected.ranges)
         result = copy(self)
         object.__setattr__(result, "_range_styles", (*self._range_styles, *styles))
         return result._with_anchor(key, selected) if key is not None else result

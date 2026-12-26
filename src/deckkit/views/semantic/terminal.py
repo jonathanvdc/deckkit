@@ -32,7 +32,14 @@ from ...layout import (
     Placement,
     ProposedSize,
 )
-from ...theme import CodeTextStyle, Color, ColorStyle, SpacingUnit, Typography
+from ...theme import (
+    CodeTextStyle,
+    Color,
+    ColorStyle,
+    SpacingUnit,
+    SpanStyle,
+    Typography,
+)
 from ...tokens import DesignToken, TokenResolver
 from ...units import Length, pt, require_length
 from ..build_animation import BuildAnimatedView, BuildSlot
@@ -301,7 +308,7 @@ class Terminal(StyledSemanticView["Terminal.Style"], BuildAnimatedView[frozenset
         first, *rest = _lines(entry.text)
         return Text(
             TextLine(
-                TextSpan(prompt, foreground_style=style.prompt_color),
+                TextSpan(prompt, style=SpanStyle(foreground=style.prompt_color)),
                 TextBoundary("command"),
                 first,
             ),

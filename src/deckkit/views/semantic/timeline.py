@@ -11,6 +11,7 @@ from ...theme import (
     ColorStyle,
     MutedColor,
     SpacingUnit,
+    SpanStyle,
     SurfaceColor,
     Typography,
 )
@@ -135,8 +136,7 @@ class TimelineEvent(SemanticView):
         style = context.environment[Timeline.style_token]
         label = TextSpan(
             self.label,
-            font_style=style.label_font,
-            foreground_style=style.label_color,
+            style=SpanStyle(font=style.label_font, foreground=style.label_color),
         )
         copy: View
         if isinstance(self.content, str):

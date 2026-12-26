@@ -3,7 +3,7 @@ from types import MappingProxyType
 import pytest
 
 from deckkit.expanded_views import ExpandedText
-from deckkit.theme import CodeTokenStyle
+from deckkit.theme import SpanStyle
 from deckkit.themes import (
     AccentColor,
     ClarityTheme,
@@ -21,12 +21,10 @@ def test_code_resolves_cascading_language_token_scopes(compiler):
     class CodeTheme(ClarityTheme):
         code_styles = MappingProxyType(
             {
-                "plain": CodeTokenStyle(foreground_style=PrimaryColor),
-                "keyword": CodeTokenStyle(foreground_style=MutedColor),
-                "keyword.declaration": CodeTokenStyle(
-                    background_style=Color("#FFF2A8")
-                ),
-                "python.keyword": CodeTokenStyle(foreground_style=AccentColor),
+                "plain": SpanStyle(foreground=PrimaryColor),
+                "keyword": SpanStyle(foreground=MutedColor),
+                "keyword.declaration": SpanStyle(background=Color("#FFF2A8")),
+                "python.keyword": SpanStyle(foreground=AccentColor),
             }
         )
 
