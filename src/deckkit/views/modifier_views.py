@@ -96,6 +96,7 @@ class SizeReservationSpec:
 class ReservedSize(_ContentModifier):
     """Only the primary child participates in the presentation."""
 
+    _references_only = True
     spec: SizeReservationSpec
 
     def __init__(self, content: View, spec: SizeReservationSpec) -> None:

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import fields, is_dataclass, replace
 from math import prod
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 
 from .effects import resolve_shadow
 from .expanded_views import (
@@ -52,25 +52,30 @@ def expand_view(
     """Expand composite bodies, select theme styles and attach layout policies."""
     keys: dict[ScopedKey, ViewIdentity] = {}
 
-    def record_occurrences(value: View) -> None:
-        if occurrences is not None:
-            occurrences.extend(
-                modifier[1]
-                for modifier in value._modifiers
-                if modifier[0] == "variable_occurrence"
-            )
+    def record_occurrences(value: View, adaptive: bool) -> None:
+        for modifier in value._modifiers:
+            if modifier[0] != "variable_occurrence":
+                continue
+            if adaptive:
+                raise ValueError(
+                    f"Variable occurrence {modifier[1].key!r} inside a layout alternative. "
+                    "Attach the occurrence to the ViewThatFits wrapper and read its value "
+                    "inside the alternatives. Variables resolve before layout."
+                )
+            if occurrences is not None:
+                occurrences.append(modifier[1])
 
-    def record_authored_subtree(value: View) -> None:
-        record_occurrences(value)
+    def record_authored_subtree(value: View, adaptive: bool) -> None:
+        record_occurrences(value, adaptive)
         if isinstance(value, LayoutView):
             for child in value.children:
                 if child is not None:
-                    record_authored_subtree(child)
+                    record_authored_subtree(child, adaptive)
         elif isinstance(value, SemanticView) and is_dataclass(value):
             for item in fields(value):
                 child = getattr(value, item.name)
                 if isinstance(child, View):
-                    record_authored_subtree(child)
+                    record_authored_subtree(child, adaptive)
 
     def visit(
         value: View,
@@ -80,7 +85,7 @@ def expand_view(
         key_scope: KeyScope,
         depth: int = 0,
         *,
-        measuring: bool = False,
+        role: Literal["active", "reference", "adaptive"] = "active",
         scope_contents: bool = False,
         decoration_slot: tuple[ViewIdentity, str | int, int] | None = None,
     ) -> ExpandedView:
@@ -88,8 +93,9 @@ def expand_view(
             raise ValueError("Composite body recursion exceeds 100 levels")
         if isinstance(value, PrimitiveView):
             value = value._presentation()
-        if not measuring:
-            record_occurrences(value)
+        adaptive = role == "adaptive"
+        if role != "reference":
+            record_occurrences(value, adaptive)
         modifiers = tuple(
             modifier
             for modifier in value._modifiers
@@ -162,7 +168,7 @@ def expand_view(
                     local_context,
                     child_scope,
                     depth + 1,
-                    measuring=measuring,
+                    role=role,
                     scope_contents=value._scope_child_contents,
                     decoration_slot=content_slot if i == 0 else None,
                 )
@@ -190,7 +196,9 @@ def expand_view(
                         local_context,
                         KeyScope(identity.child(f"alternative:{i}", view_type)),
                         depth + 1,
-                        measuring=True,
+                        role="reference"
+                        if value._references_only or role == "reference"
+                        else "adaptive",
                     )
                     for i, option in enumerate(value.alternatives)
                 )
@@ -208,10 +216,10 @@ def expand_view(
                 # Recipes may rearrange or omit directly authored view slots.
                 for _, child in semantic:
                     if isinstance(child, View):
-                        record_authored_subtree(child)
+                        record_authored_subtree(child, adaptive)
 
             if (
-                not measuring
+                role != "reference"
                 and occurrences is not None
                 and isinstance(value, SemanticView)
             ):
@@ -234,7 +242,7 @@ def expand_view(
                         local_context,
                         KeyScope(identity),
                         depth + 1,
-                        measuring=measuring,
+                        role=role,
                     ),
                 ),
                 typename,

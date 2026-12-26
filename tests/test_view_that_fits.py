@@ -88,8 +88,7 @@ def test_only_chosen_alternative_is_reconciled_and_exports_anchors(compiler):
 def test_occurrences_belong_to_the_wrapper(compiler):
     counter = Counter()
     chosen = counter.occurrence("chosen")
-    inactive = counter.occurrence("inactive")
-    view = chosen.anchor(ViewThatFits(chosen.label(), inactive.anchor(Text("other"))))
+    view = chosen.anchor(ViewThatFits(chosen.label(), Text("other")))
     assert [
         d.text for d in texts(compiler.compile_view(VStack(view, counter.view())))
     ] == ["1", "1"]
@@ -196,3 +195,12 @@ def test_ideal_probe_does_not_replace_final_allocation(compiler):
         ViewThatFits("a", axes="only")
     with pytest.raises(ValueError, match="measurement"):
         ViewThatFits("a", measurement="natural")
+
+
+@pytest.mark.parametrize("index", [0, 1])
+def test_rejects_updates_in_every_adaptive_candidate(compiler, index):
+    entry = Counter().occurrence("figure")
+    views = [Text("one"), Text("two")]
+    views[index] = VStack(entry.anchor(entry.label()))
+    with pytest.raises(ValueError, match="figure.*ViewThatFits wrapper"):
+        compiler.compile_view(ViewThatFits(*views))

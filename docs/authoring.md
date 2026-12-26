@@ -323,8 +323,10 @@ frames retain their internal overflow along each constrained axis.
 Each alternative expands in a private key scope. Only the chosen one
 participates in drawing and build reconciliation. Put keys for external
 annotations and variable occurrences on the wrapper. Alternatives can
-read variables, but updates inside them are ignored because variable
-evaluation precedes layout.
+read variables. Updates inside any candidate raise an error because variable
+evaluation precedes layout. For example, use
+`entry.anchor(ViewThatFits(entry.label(), "…"))` to advance a counter
+once, regardless of the selected alternative.
 
 ### Reserve space across builds
 
