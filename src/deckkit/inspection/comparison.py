@@ -9,12 +9,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .._matching import Match
-from ..geometry import Bounds, PathGeometry, Point
+from ..geometry import Bounds, PathGeometry, Point, RelativePoint
 from ..identity import ViewIdentity
 from ..layout import AnchorGeometry
 from ..units import Length, pt, require_length
 from .overlay import ComparisonOverlay, OverlayRoot
-from .snapshot import LayoutNode
+from .snapshot import BoundsKind, LayoutNode, Space
 
 if TYPE_CHECKING:
     from .report import SceneInspection
@@ -78,32 +78,55 @@ class PlacementChange(Match[ViewIdentity, LayoutNode]):
 
     tolerance: Length
 
-    @property
-    def displacement(self) -> Point:
-        a, b = self.before.bounds, self.after.bounds
+    def displacement(
+        self, anchor: RelativePoint = RelativePoint.top_left, *, space: Space = "slide"
+    ) -> Point:
+        if space == "parent" and self.reparented:
+            raise ValueError("Cannot compare coordinates across different parents")
+        a, b = (
+            self.before.position(anchor, space=space),
+            self.after.position(anchor, space=space),
+        )
         return Point(b.x - a.x, b.y - a.y)
 
     @property
     def moved(self) -> bool:
         return position_changed(self.before.bounds, self.after.bounds, self.tolerance)
 
-    @property
-    def moved_locally(self) -> bool:
-        """Offsets are comparable only while the parent stays the same."""
-        return not self.reparented and position_changed(
-            self.before.parent_bounds, self.after.parent_bounds, self.tolerance
-        )
-
-    @property
-    def inherited_movement(self) -> bool:
-        if self.reparented or not self.moved:
-            return False
-        # Keep the child's old placement and apply only its new parent's transform.
+    @cached_property
+    def inherited_displacement(self) -> Point | None:
+        """Move the original allocation through the new parent transform first."""
+        if self.reparented:
+            return None
         parent = self.after.local_transform.inverse().then(self.after.transform)
         projected = self.before.local_transform.then(parent).bounds(
             self.before.geometry.bounds
         )
-        return position_changed(self.before.bounds, projected, self.tolerance)
+        original = self.before.bounds
+        return Point(projected.x - original.x, projected.y - original.y)
+
+    @cached_property
+    def local_displacement(self) -> Point | None:
+        """Residual motion in slide coordinates after accounting for the parent."""
+        inherited = self.inherited_displacement
+        if inherited is None:
+            return None
+        total = self.displacement()
+        return Point(total.x - inherited.x, total.y - inherited.y)
+
+    def _moved(self, delta: Point | None) -> bool:
+        return delta is not None and (
+            abs(delta.x.points) > self.tolerance.points
+            or abs(delta.y.points) > self.tolerance.points
+        )
+
+    @property
+    def moved_locally(self) -> bool:
+        return self._moved(self.local_displacement)
+
+    @property
+    def inherited_movement(self) -> bool:
+        return self._moved(self.inherited_displacement)
 
     @property
     def resized(self) -> bool:
@@ -170,9 +193,16 @@ class PlacementChange(Match[ViewIdentity, LayoutNode]):
     def visibility_changed(self) -> bool:
         return self.before.hidden != self.after.hidden
 
-    @property
-    def bounds_changed(self) -> bool:
-        return bounds_changed(self.before.bounds, self.after.bounds, self.tolerance)
+    def bounds_changed(
+        self, *, kind: BoundsKind = "allocation", space: Space = "slide"
+    ) -> bool:
+        if space == "parent" and self.reparented:
+            raise ValueError("Cannot compare coordinates across different parents")
+        return bounds_changed(
+            self.before.bounds_in(space, kind=kind),
+            self.after.bounds_in(space, kind=kind),
+            self.tolerance,
+        )
 
     @property
     def visible_bounds_changed(self) -> bool:
@@ -297,7 +327,7 @@ class BuildComparison:
 
     @property
     def bounds_changed(self) -> tuple[PlacementChange, ...]:
-        return tuple(pair for pair in self.matched if pair.bounds_changed)
+        return tuple(pair for pair in self.matched if pair.bounds_changed())
 
     @property
     def visible_bounds_changed(self) -> tuple[PlacementChange, ...]:

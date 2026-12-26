@@ -64,9 +64,9 @@ def test_compare_separates_ancestor_motion_from_local_motion():
     inner = first.before.layout.find(key="inner")
     child = first.lookup(inner.identity)
     assert child.moved and child.inherited_movement and not child.moved_locally
-    assert child.displacement.x == pt(20)
+    assert child.displacement().x == pt(20)
     assert second.lookup(inner.identity).moved_locally
-    assert slide.compare(2, 0).lookup(inner.identity).displacement.y == pt(-5)
+    assert slide.compare(2, 0).lookup(inner.identity).displacement().y == pt(-5)
     assert not slide.compare(0, 0).moved
     with pytest.raises(IndexError):
         slide.compare(0, -1)
@@ -124,7 +124,7 @@ def test_comparison_uses_scopes_and_local_allocation_under_rotation():
     diff = builds(columns(0), columns(90)).compare(Stage.FIRST, Stage.LAST)
     a, b = diff.before.layout.find_all(key=0)
     match = diff.lookup(a.identity)
-    assert match.rotated and match.bounds_changed and not match.resized
+    assert match.rotated and match.bounds_changed() and not match.resized
     assert not diff.lookup(b.identity).rotated
     assert not diff.inserted and not diff.removed
 
@@ -187,7 +187,7 @@ def test_route_changes_are_independent_of_attachment_changes():
     slide = builds(diagram(50, 40), diagram(70, 40), diagram(70, 60))
     reroute, move = slide.comparisons()
     (edge,) = reroute.routes_changed
-    assert edge.before.key == "edge" and not edge.bounds_changed
+    assert edge.before.key == "edge" and not edge.bounds_changed()
     assert not reroute.attachments_changed
     svg = reroute.render_svg(root="edge")
     assert 'data-layer="before-path"' in svg and 'data-layer="after-path"' in svg
@@ -334,3 +334,31 @@ def test_none_is_a_valid_variant_key():
     slot = builds(view).state().layout.find(key="slot")
     assert slot.decisions.has_variant and slot.decisions.variant is None
     assert not slot.children[0].decisions.has_variant
+
+
+def test_cancelled_motion_keeps_both_displacement_components():
+    from deckkit.geometry import RelativePoint
+
+    def moved(x):
+        return VStack(Text("A").key("child").offset(x=pt(-x))).offset(x=pt(x))
+
+    diff = builds(moved(0), moved(20)).compare(0, 1)
+    pair = diff.lookup(diff.before.layout.find(key="child").identity)
+    assert not pair.moved and pair.inherited_movement and pair.moved_locally
+    assert pair.inherited_displacement.x == pt(20)
+    assert pair.local_displacement.x == pt(-20)
+    assert pair.displacement(RelativePoint.center, space="parent").x == pt(-20)
+    assert not pair.bounds_changed(space="local")
+    assert pair.bounds_changed(space="parent")
+    assert pair.after.position(RelativePoint.center) == pair.after.bounds.center
+
+
+def test_reparenting_has_no_common_local_displacement():
+    child = Text("text").key("x")
+    d = builds(
+        VStack(HStack(child), HStack()), VStack(HStack(), HStack(child))
+    ).compare(0, 1)
+    pair = d.lookup(d.before.layout.find(key="x").identity)
+    assert pair.local_displacement is pair.inherited_displacement is None
+    with pytest.raises(ValueError, match="different parents"):
+        pair.displacement(space="parent")

@@ -192,7 +192,7 @@ builds = Deck([Reveal()]).inspect().slide(1)
 diff = builds.compare(0, 2)
 title = diff.before.layout.find(key="title")
 change = diff.lookup(title.identity)
-assert change.displacement.x == pt(8)
+assert change.displacement().x == pt(8)
 assert change.moved_locally
 assert len(tuple(builds.comparisons())) == 2
 diff.write_svg("movement.svg", root=title)

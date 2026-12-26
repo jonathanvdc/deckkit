@@ -43,6 +43,9 @@ class Bounds:
     def center(self) -> Point:
         return Point(self.x + self.width / 2, self.y + self.height / 2)
 
+    def point_at(self, anchor: RelativePoint) -> Point:
+        return Point(self.x + self.width * anchor.x, self.y + self.height * anchor.y)
+
     def translated(self, x: Length, y: Length) -> Bounds:
         return Bounds(self.x + x, self.y + y, self.width, self.height)
 

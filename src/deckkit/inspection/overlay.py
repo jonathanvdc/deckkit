@@ -260,7 +260,7 @@ class ComparisonOverlay:
         if pair.visibility_changed:
             yield from self._endpoint(b, False) if a.hidden else self._endpoint(a, True)
             return
-        bounds = self.bounds and pair.bounds_changed
+        bounds = self.bounds and pair.bounds_changed()
         path = self.paths and pair.route_changed
         if bounds or path:
             yield from self._endpoint(a, True, bounds=bounds, path=path)

@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cached_property
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Literal, cast
 
 from .._matching import TreeIndex
-from ..geometry import Bounds, Transform
+from ..geometry import Bounds, Point, RelativePoint, Transform
 from ..identity import KeyScope, RootSegment, ViewIdentity
 from ..layout import (
     ChildRole,
@@ -26,6 +26,10 @@ from .queries import LayoutQuery
 if TYPE_CHECKING:
     from ..layout import _Child
     from ..views import View
+
+
+Space = Literal["slide", "parent", "local"]
+BoundsKind = Literal["allocation", "visible", "fitting"]
 
 
 @dataclass(frozen=True)
@@ -47,9 +51,37 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
     contributes_to_fit: bool
     children: tuple[LayoutNode, ...]
 
-    @property
-    def parent_bounds(self) -> Bounds:
-        return self.local_transform.bounds(self.geometry.bounds)
+    def transform_in(self, space: Space) -> Transform:
+        if space == "slide":
+            return self.transform
+        if space == "parent":
+            return self.local_transform
+        if space == "local":
+            return Transform()
+        raise ValueError(f"Unknown coordinate space {space!r}")
+
+    def bounds_in(
+        self, space: Space = "slide", *, kind: BoundsKind = "allocation"
+    ) -> Bounds | None:
+        transform = self.transform_in(space)
+        if kind == "allocation":
+            return transform.bounds(self.geometry.bounds)
+        if kind == "fitting":
+            return transform.bounds(self.geometry.fitting_bounds)
+        if kind == "visible":
+            if self.hidden:
+                return None
+            box = (
+                self.exports.node.visible if self.exports.node else self.geometry.bounds
+            )
+            return transform.bounds(box) if box is not None else None
+        raise ValueError(f"Unknown bounds kind {kind!r}")
+
+    def position(
+        self, anchor: RelativePoint = RelativePoint.top_left, *, space: Space = "slide"
+    ) -> Point:
+        """The indicated point on the axis-aligned allocation in the given space."""
+        return self.transform_in(space).bounds(self.geometry.bounds).point_at(anchor)
 
     def walk(self) -> Iterator[LayoutNode]:
         yield self
