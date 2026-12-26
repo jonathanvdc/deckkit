@@ -2,7 +2,7 @@
 
 from ..layout import MemberGeometry, NodeGeometry
 from ._routing import Automatic
-from .constraints import AlignCenters, AlignPorts, LayerGap, LayerOrder, SameLayer
+from .constraints import Align, LayerGap, LayerOrder, SameLayer
 from .explicit import ExplicitLayout
 from .graph import Edge, Graph
 from .group import NodeGroup
@@ -12,8 +12,7 @@ from .port import Attachment, Boundary, Distributed, Port, Side
 from .tree import TreeLayout
 
 __all__ = [
-    "AlignCenters",
-    "AlignPorts",
+    "Align",
     "Attachment",
     "Automatic",
     "Boundary",

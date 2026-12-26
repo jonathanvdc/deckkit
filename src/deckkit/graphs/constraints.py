@@ -54,15 +54,10 @@ class LayerOrder(_Group):
 
 
 @dataclass(frozen=True, init=False)
-class AlignCenters(_Group):
-    """Give nodes in different layers a common cross-axis center."""
+class Align(_Group):
+    """Align reserved centers or fixed attachment points across the graph."""
 
-
-@dataclass(frozen=True, init=False)
-class AlignPorts(_Group):
-    """Align fixed attachment points on different layers along the cross axis."""
-
-    ports: tuple[Port, ...]
+    targets: tuple[str | Port, ...]
 
     def __init__(
         self,
@@ -70,15 +65,16 @@ class AlignPorts(_Group):
         second: Port | str | int,
         *others: Port | str | int,
     ):
-        ports = tuple(
-            p if isinstance(p, Port) else Port(p) for p in (first, second, *others)
+        targets = tuple(
+            p if isinstance(p, Port) else _key(p) for p in (first, second, *others)
         )
-        if any(p.distribute for p in ports):
+        if any(isinstance(p, Port) and p.distribute for p in targets):
             raise ValueError(
-                "AlignPorts requires fixed ports, which are known before distribution"
+                "Align requires fixed ports, which are known before distribution"
             )
-        super().__init__(ports[0].node, ports[1].node, *(p.node for p in ports[2:]))
-        object.__setattr__(self, "ports", ports)
+        keys = tuple(p.node if isinstance(p, Port) else p for p in targets)
+        super().__init__(keys[0], keys[1], *keys[2:])
+        object.__setattr__(self, "targets", targets)
 
 
 def _groups(keys: Iterable[str], rules: Iterable[_Group]) -> dict[str, str]:

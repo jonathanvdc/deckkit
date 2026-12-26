@@ -334,13 +334,13 @@ orderings raise `ValueError`. Neither option changes paint order.
 
 ### Align centers across layers
 
-Use `AlignCenters` to keep a path straight or line up corresponding nodes.
+Use `Align` to keep a path straight or line up corresponding nodes.
 In a vertical graph the centers share an x coordinate. In a horizontal
 graph they share a y coordinate. This example keeps the parser on the
 main path, with its diagnostics to one side.
 
 ```python
-from deckkit.graphs import AlignCenters, Edge, Graph, LayeredLayout, LayerOrder
+from deckkit.graphs import Align, Edge, Graph, LayeredLayout, LayerOrder
 
 diagram = Graph(
     {"src": "Source", "parse": "Parse", "log": "Diagnostics", "out": "Result"},
@@ -348,7 +348,7 @@ diagram = Graph(
     layout=LayeredLayout(
         constraints=[
             LayerOrder("parse", "log"),
-            AlignCenters("src", "parse", "out"),
+            Align("src", "parse", "out"),
         ]
     ),
 )
@@ -364,25 +364,25 @@ skips a layer can still bend around intervening nodes.
 
 ### Align ports across layers
 
-Use `AlignPorts` when the endpoints should line up even though the nodes
+Use `Align` when the endpoints should line up even though the nodes
 have different centers. Here the result stays under the first member as
 the group grows to the right.
 
 ```python
-from deckkit.graphs import AlignPorts, Edge, Graph, LayeredLayout, NodeGroup, Port
+from deckkit.graphs import Align, Edge, Graph, LayeredLayout, NodeGroup, Port
 
 source = Port("stage", "parse", side="bottom")
 target = Port("result", side="top")
 diagram = Graph(
     {"stage": NodeGroup({"parse": "Parse", "log": "Log"}), "result": "Result"},
     [Edge(source, target)],
-    layout=LayeredLayout(constraints=[AlignPorts(source, target)]),
+    layout=LayeredLayout(constraints=[Align(source, target)]),
 )
 ```
 
-Like `AlignCenters`, this constraint shares an x coordinate for vertical
-layouts and a y coordinate for horizontal ones. A plain key in
-`AlignPorts` means the center of the node's enclosure. A member port
+You can mix keys and ports in one rule. A plain key always means the
+center of the reserved space. Use `Port("stage")` for the center of
+the enclosure, which can move as hidden members appear. A member port
 without a side uses the member center. Side positions and offsets count
 toward alignment. Custom layouts can use `context.port_position(port)`
 to get that point in node-local coordinates.
@@ -390,7 +390,7 @@ to get that point in node-local coordinates.
 You can combine overlapping center and port alignments, including
 different ports on an intermediate node. The layout accounts for the
 reserved size of each node and preserves spacing and routing channels.
-For example, two separate `AlignPorts` rules can put two children
+For example, two separate `Align` rules can put two children
 under different members of a shared parent. These children form a
 contiguous block. The ports must be far enough apart to fit both
 children and the requested spacing. Contradictory alignments raise

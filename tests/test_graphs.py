@@ -16,8 +16,7 @@ from deckkit.backends import pptx, svg
 from deckkit.drawables import DrawableConnector, DrawableRectangle, DrawableText
 from deckkit.geometry import Bounds, Point, RelativePoint
 from deckkit.graphs import (
-    AlignCenters,
-    AlignPorts,
+    Align,
     Automatic,
     Boundary,
     Distributed,
@@ -662,8 +661,8 @@ def test_align_centers_expands_span_to_respect_measured_neighbors(compiler, dire
             direction=direction,
             node_spacing=pt(17),
             constraints=[
-                AlignCenters(1, 2),
-                AlignCenters("2", 4),
+                Align(1, 2),
+                Align("2", 4),
                 LayerOrder(0, 1),
                 LayerOrder(2, 3),
             ],
@@ -689,8 +688,8 @@ def test_alignment_orders_follow_transitive_constraints(compiler):
         [Edge("a", "y"), Edge("c", "x")],
         layout=LayeredLayout(
             constraints=[
-                AlignCenters("a", "x"),
-                AlignCenters("c", "y"),
+                Align("a", "x"),
+                Align("c", "y"),
                 LayerOrder("c", "b", "a"),
             ]
         ),
@@ -706,7 +705,7 @@ def test_alignment_reserves_guides_for_long_edges(compiler):
     graph = Graph(
         {k: box() for k in "abc"},
         [Edge("a", "b"), Edge("b", "c"), Edge("a", "c")],
-        layout=LayeredLayout(constraints=[AlignCenters("a", "b", "c")]),
+        layout=LayeredLayout(constraints=[Align("a", "b", "c")]),
     )
     scene = compiler.compile_view(graph)
     a, b, c = [n.bounds for n in nodes(scene, DrawableRectangle)]
@@ -721,13 +720,13 @@ def test_alignment_reserves_guides_for_long_edges(compiler):
 @pytest.mark.parametrize(
     "rules,message",
     [
-        ([AlignCenters(0, 1)], "different layers"),
-        ([AlignCenters(0, 2), AlignCenters(2, 1)], "different layers"),
-        ([AlignCenters(0, 9)], "unknown node"),
+        ([Align(0, 1)], "different layers"),
+        ([Align(0, 2), Align(2, 1)], "different layers"),
+        ([Align(0, 9)], "unknown node"),
         (
             [
-                AlignCenters(0, 3),
-                AlignCenters(1, 2),
+                Align(0, 3),
+                Align(1, 2),
                 LayerOrder(0, 1),
                 LayerOrder(2, 3),
             ],
@@ -889,8 +888,8 @@ def test_column_order_moves_aligned_chains_together(compiler, direction, reverse
             direction=direction,
             constraints=[
                 LayerOrder("a", "b"),
-                AlignCenters("c", "e"),
-                AlignCenters("d", "f"),
+                Align("c", "e"),
+                Align("d", "f"),
             ],
         ),
     )
@@ -1526,8 +1525,8 @@ def test_align_member_port_and_offset_port_with_clearance(compiler, direction):
             direction=direction,
             node_spacing=pt(17),
             constraints=[
-                AlignPorts(source, target),
-                AlignCenters(1, 3),
+                Align(source, target),
+                Align(1, 3),
                 LayerOrder(2, 1),
             ],
         ),
@@ -1556,9 +1555,9 @@ def test_align_ports_across_visible_enclosures_and_chained_offsets(compiler):
         [Edge("a", "b"), Edge("b", "c")],
         layout=LayeredLayout(
             constraints=[
-                AlignPorts("a", Port("b", side="left")),
-                AlignPorts(Port("b", side="right"), "c"),
-                AlignPorts("a", Port("c", offset_x=pt(-60))),
+                Align(Port("a"), Port("b", side="left")),
+                Align(Port("b", side="right"), "c"),
+                Align(Port("a"), Port("c", offset_x=pt(-60))),
             ]
         ),
     )
@@ -1571,15 +1570,15 @@ def test_align_ports_across_visible_enclosures_and_chained_offsets(compiler):
 
 def test_align_ports_reports_invalid_references_and_conflicts(compiler):
     with pytest.raises(ValueError, match="distinct"):
-        AlignPorts(0, Port("0", "x"))
+        Align(0, Port("0", "x"))
     with pytest.raises(ValueError, match="fixed ports"):
-        AlignPorts(Port("a", attachment=Distributed("bottom")), "b")
+        Align(Port("a", attachment=Distributed("bottom")), "b")
     for rules, reason in [
-        ([AlignPorts("a", "bad")], "unknown node"),
-        ([AlignPorts(Port("a", "bad"), "b")], "Unknown member"),
-        ([AlignPorts("b", "c")], "different layers"),
+        ([Align("a", "bad")], "unknown node"),
+        ([Align(Port("a", "bad"), "b")], "Unknown member"),
+        ([Align("b", "c")], "different layers"),
         (
-            [AlignCenters("a", "b"), AlignPorts(Port("a", side="left"), "b")],
+            [Align("a", "b"), Align(Port("a", side="left"), "b")],
             "Conflicting alignments",
         ),
     ]:
@@ -1610,7 +1609,7 @@ def test_align_siblings_under_distinct_members_preserves_guide_clearance(compile
             ],
             layout=LayeredLayout(
                 node_spacing=pt(gap),
-                constraints=[AlignPorts(left, "left"), AlignPorts(right, "right")],
+                constraints=[Align(left, "left"), Align(right, "right")],
             ),
         )
 
@@ -1647,7 +1646,7 @@ def test_wrappers_forward_member_and_enclosure_geometry(compiler, wrap):
     graph = Graph(
         {"a": wrap(g), "b": box()},
         [Edge(p, Port("b", side="top"))],
-        layout=LayeredLayout(constraints=[AlignPorts(p, "b")]),
+        layout=LayeredLayout(constraints=[Align(p, "b")]),
         annotations=[Label(Port("a", side="left"), box(2, 2))],
     )
     scene = compiler.compile_view(graph)
@@ -1674,7 +1673,7 @@ def test_rotate_member_export(compiler):
 def test_removed_member_is_unavailable_for_visible_links_or_alignment(compiler, align):
     port = Port("g", "removed")
     group = NodeGroup({"a": box(), "removed": box().hidden()}, reserve_hidden=False)
-    layout = LayeredLayout(constraints=[AlignPorts(port, "b")] if align else [])
+    layout = LayeredLayout(constraints=[Align(port, "b")] if align else [])
     graph = Graph(
         {"g": group, "b": box()}, [Edge(port, "b", visible=not align)], layout=layout
     )
@@ -1793,3 +1792,20 @@ def test_feedback_leaves_enclosure_and_avoids_members(compiler, reverse, fixed):
     if fixed:
         assert pts[0].x == members[-1].x + members[-1].width
         assert pts[-1].y == border.y
+
+
+def test_align_keys_choose_reserved_centers_and_ports_choose_enclosures(compiler):
+    group = NodeGroup(
+        {"a": box().hidden(), "b": box()}, enclosure="visible", background=Rectangle()
+    )
+    graph = Graph(
+        {"g": group, "first": box(), "last": box()},
+        [Edge("g", "first"), Edge("first", "last")],
+        layout=LayeredLayout(
+            constraints=[Align("g", "first"), Align(Port("g"), "last")]
+        ),
+    )
+    border, _, first, last = [
+        r.bounds for r in nodes(compiler.compile_view(graph), DrawableRectangle)
+    ]
+    assert last.center.x == border.center.x == first.center.x + pt(23)

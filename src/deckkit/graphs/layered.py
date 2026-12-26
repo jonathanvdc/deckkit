@@ -14,7 +14,7 @@ from ._constraints import Constraint, Constraints
 from ._layers import _Layers
 from ._ordering import LayerGraph, Vertex
 from ._ranking import ranks as assign_ranks
-from .constraints import AlignCenters, AlignPorts, LayerGap, LayerOrder, SameLayer
+from .constraints import Align, LayerGap, LayerOrder, SameLayer
 from .layout import GraphLayoutContext, GraphLayoutResult
 
 
@@ -31,9 +31,7 @@ class LayeredLayout(_Layers):
             raise ValueError("LayeredLayout ordering must be automatic or declared")
         rules = tuple(self.constraints)
         for rule in rules:
-            if not isinstance(
-                rule, (SameLayer, LayerGap, LayerOrder, AlignCenters, AlignPorts)
-            ):
+            if not isinstance(rule, (SameLayer, LayerGap, LayerOrder, Align)):
                 raise TypeError(f"Unsupported LayeredLayout constraint {rule!r}")
         object.__setattr__(self, "constraints", rules)
 

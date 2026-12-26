@@ -40,8 +40,7 @@ from deckkit.drawables import Drawable
 from deckkit.fonts import Font
 from deckkit.geometry import Point, RelativePoint
 from deckkit.graphs import (
-    AlignCenters,
-    AlignPorts,
+    Align,
     Automatic,
     Distributed,
     Edge,
@@ -528,8 +527,8 @@ def check_graph(layout: GraphLayout, context: GraphLayoutContext) -> None:
                 SameLayer("a", 0),
                 LayerGap(0, "b", 2),
                 LayerOrder(0, "a"),
-                AlignCenters(0, "b"),
-                AlignPorts(Port("a", "op", side="bottom"), Port(0, side="top")),
+                Align(0, "b"),
+                Align(Port("a", "op", side="bottom"), Port(0, side="top")),
             ]
         ),
         LayeredLayout,

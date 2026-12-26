@@ -9,8 +9,7 @@ from typing import TypeVar, Union
 
 from ..units import Length, pt
 from .constraints import (
-    AlignCenters,
-    AlignPorts,
+    Align,
     LayerGap,
     LayerOrder,
     SameLayer,
@@ -18,7 +17,7 @@ from .constraints import (
 )
 from .layout import GraphLayoutContext
 
-Constraint = Union[SameLayer, LayerGap, LayerOrder, AlignCenters, AlignPorts]
+Constraint = Union[SameLayer, LayerGap, LayerOrder, Align]
 _Group = TypeVar("_Group")
 _Key = TypeVar("_Key", bound=Union[str, int])
 
@@ -37,20 +36,20 @@ def cycle(pairs: Sequence[tuple[_Key, _Key]]) -> list[_Key]:
 
 def _columns(
     context: GraphLayoutContext,
-    rules: Sequence[AlignCenters | AlignPorts],
+    rules: Sequence[Align],
     vertical: bool,
 ) -> tuple[dict[str, str], dict[str, Length]]:
     """Find the relative centers required by overlapping alignment rules."""
     neighbors: dict[str, list[tuple[str, Length]]] = {}
     for rule in rules:
         offsets = []
-        if isinstance(rule, AlignPorts):
-            for port in rule.ports:
-                p = context.port_position(port)
-                center = context.nodes[port.node].reserved.center
+        for target in rule.targets:
+            if isinstance(target, str):
+                offsets.append(pt(0))
+            else:
+                p = context.port_position(target)
+                center = context.nodes[target.node].reserved.center
                 offsets.append(p.x - center.x if vertical else p.y - center.y)
-        else:
-            offsets = [pt(0)] * len(rule.keys)
         first = rule.keys[0]
         for key, offset in zip(rule.keys[1:], offsets[1:]):
             # center[key] + offset == center[first] + offsets[0]
