@@ -107,6 +107,43 @@ bars on one click, then fade in a callout. Fixed chart domains give each
 bar its final position and height as soon as it appears. See
 [Explore the showcase](../README.md#explore-the-showcase) to try it in PowerPoint.
 
+## Name the phases of a build
+
+Return a `BuildSequence` from `timeline()` to give each phase a name.
+The first phase is the opening state. Each following name introduces
+one presenter advance.
+
+```python
+from deckkit.animation import BuildSequence
+from deckkit.views import Slide, Text, VStack
+
+
+class Results(Slide):
+    def timeline(self):
+        return BuildSequence("prompt", "result", "explain")
+
+    def body(self, context):
+        build = context.build
+        return VStack(
+            Text("How much faster?"),
+            Text("2.4×").hidden(when=build.before("result")),
+            Text("We cached the repeated work.").hidden(when=build.before("explain")),
+        )
+```
+
+Use `build.is_one_of("result", "explain")` to match specific phases,
+`build.reached("result")` for the result and everything after it, and
+`build.after("result")` to exclude the result itself. Names must be unique.
+The predicates check all names and raise an error for a typo.
+
+`build.name` selects a [variant](authoring.md#select-a-variant) or code
+version directly. `build.index` is the zero-based step for numbered previews.
+Use `sequence.at("result")` to inspect a position independently, or iterate
+over the sequence to visit all positions. `sequence.advances` counts clicks.
+`sequence.timeline()` produces a regular `SlideTimeline` whose local state
+supplies `build` and `step`. These fields take precedence over shared inputs.
+Use `context.build` on slides with a named sequence.
+
 ## Use named states and timed steps
 
 When a number is awkward to read in the slide body, give the state fields

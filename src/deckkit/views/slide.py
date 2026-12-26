@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from ..animation import SlideTimeline
+from ..animation import BuildSequence, SlideTimeline
 from ..context import Context
 from .semantic.semantic_view import SemanticView
 from .view import View, _as_view
@@ -73,7 +73,7 @@ class Slide(SemanticView):
         """Plain-text speaker notes shared by every build of this slide."""
         return self._speaker_notes
 
-    def timeline(self) -> SlideTimeline:
+    def timeline(self) -> SlideTimeline | BuildSequence:
         """Describe this slide's authored presentation states and triggers."""
         return SlideTimeline.static()
 

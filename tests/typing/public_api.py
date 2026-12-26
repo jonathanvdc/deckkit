@@ -9,7 +9,7 @@ from typing import Callable, Optional
 from typing_extensions import assert_type
 
 from deckkit import CompiledDeck, CompiledSlide, CompiledView, Compiler, Deck
-from deckkit.animation import Animation, SlideTimeline
+from deckkit.animation import Animation, Build, BuildSequence, SlideTimeline
 from deckkit.annotations import (
     Anchor,
     Annotated,
@@ -169,6 +169,16 @@ class CustomSlide(Slide):
 
     def body(self, context: Context) -> View:
         return Text("Slide")
+
+
+class NamedSlide(Slide):
+    def timeline(self) -> BuildSequence:
+        return BuildSequence("opening", "result")
+
+    def body(self, context: Context) -> View:
+        assert_type(context.build, Build)
+        assert_type(context.build.reached("result"), bool)
+        return Text(context.build.name)
 
 
 class Summary(TitledSlide):

@@ -14,6 +14,7 @@ from .animation import (
     AnimationProgram,
     BuildChange,
     BuildProgram,
+    BuildSequence,
     EffectInstance,
     EffectKind,
     Endpoint,
@@ -866,8 +867,12 @@ class Compiler:
         shared = state if state is not None else State()
         with location.context():
             timeline = slide.timeline()
+            if isinstance(timeline, BuildSequence):
+                timeline = timeline.timeline()
             if not isinstance(timeline, SlideTimeline):
-                raise TypeError("Slide.timeline() must return SlideTimeline")
+                raise TypeError(
+                    "Slide.timeline() must return SlideTimeline or BuildSequence"
+                )
             evaluation.begin_slide(slide)
         builds = []
         for index, local in enumerate(

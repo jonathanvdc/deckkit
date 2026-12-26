@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from math import isfinite
@@ -196,6 +197,92 @@ class SlideTimeline:
         if count < 1:
             raise ValueError("step count must be at least one")
         return cls.advance_through(*(State(step=number) for number in range(count)))
+
+
+@dataclass(frozen=True, init=False)
+class BuildSequence:
+    """An opening phase followed by named builds, in presentation order."""
+
+    names: tuple[str, ...]
+
+    def __init__(self, *names: str) -> None:
+        if not names:
+            raise ValueError("BuildSequence needs an opening phase")
+        seen = set()
+        for name in names:
+            if not isinstance(name, str):
+                raise TypeError("Build names must be strings")
+            if not name or name.strip() != name:
+                raise ValueError(
+                    "Build names must be nonempty without surrounding whitespace"
+                )
+            if name in seen:
+                raise ValueError(f"Duplicate build name {name!r}")
+            seen.add(name)
+        object.__setattr__(self, "names", names)
+
+    def __len__(self) -> int:
+        return len(self.names)
+
+    def __iter__(self) -> Iterator[Build]:
+        return (Build(self, i) for i in range(len(self)))
+
+    @property
+    def advances(self) -> int:
+        """Number of presenter advances, excluding the opening phase."""
+        return len(self) - 1
+
+    def _index(self, name: str) -> int:
+        try:
+            return self.names.index(name)
+        except ValueError:
+            raise ValueError(
+                f"Unknown build name {name!r}. Expected one of {self.names!r}"
+            ) from None
+
+    def at(self, name: str) -> Build:
+        """Select a named position without mutating this sequence."""
+        return Build(self, self._index(name))
+
+    def timeline(self) -> SlideTimeline:
+        """Produce ordinary slide states for compilation and preview."""
+        from .context import State
+
+        return SlideTimeline.advance_through(
+            *(State(build=build, step=build.index) for build in self)
+        )
+
+
+@dataclass(frozen=True)
+class Build:
+    """A slide's immutable position within a named sequence."""
+
+    sequence: BuildSequence
+    index: int
+
+    def __post_init__(self) -> None:
+        if type(self.index) is not int or not 0 <= self.index < len(self.sequence):
+            raise ValueError(
+                "Build index must be a zero-based position in the sequence"
+            )
+
+    @property
+    def name(self) -> str:
+        return self.sequence.names[self.index]
+
+    def is_one_of(self, name: str, *others: str) -> bool:
+        """Match one or more exact names, checking every name for typos."""
+        return self.index in tuple(self.sequence._index(n) for n in (name, *others))
+
+    def before(self, name: str) -> bool:
+        return self.index < self.sequence._index(name)
+
+    def reached(self, name: str) -> bool:
+        """True at the named phase and every phase after it."""
+        return self.index >= self.sequence._index(name)
+
+    def after(self, name: str) -> bool:
+        return self.index > self.sequence._index(name)
 
 
 Model = TypeVar("Model")
