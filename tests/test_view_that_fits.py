@@ -153,3 +153,46 @@ def test_choice_and_reserved_references_share_the_layout_protocol(compiler):
     compiled = compiler.compile_view(view, slide_number=5)
     assert [d.text for d in texts(compiled)] == ["5"]
     assert sum(n.metadata.key == "item" for n in compiled.expanded_tree.walk()) == 1
+
+
+@pytest.mark.parametrize(
+    ("measurement", "expected"), [("proposed", "one two three"), ("ideal", "short")]
+)
+def test_ideal_width_prefers_short_title_to_wrapping(compiler, measurement, expected):
+    choice = ViewThatFits(
+        "one two three", "short", axes="width", measurement=measurement
+    )
+    assert texts(compiler.compile_view(choice.frame(width=pt(80))))[0].text == expected
+
+
+def test_ideal_height_preserves_wrapping_width(compiler):
+    choice = ViewThatFits("one two three", "short", axes="height", measurement="ideal")
+    assert (
+        texts(compiler.compile_view(choice.frame(width=pt(80), height=pt(40))))[0].text
+        == "short"
+    )
+
+
+@pytest.mark.parametrize(
+    ("axes", "expected"), [("height", "yes"), ("width", "no"), ("both", "no")]
+)
+def test_checks_selected_axes_inside_fixed_frames(compiler, axes, expected):
+    choice = ViewThatFits(Code("yes").frame(width=pt(2)), "no", axes=axes)
+    assert texts(compiler.compile_view(choice))[0].text == expected
+
+
+def test_ideal_probe_does_not_replace_final_allocation(compiler):
+    from deckkit.views import unbounded
+
+    primary = Text("ok").frame(max_width=unbounded).background(Rectangle())
+    view = ViewThatFits(primary, "other", measurement="ideal").frame(width=pt(250))
+    (background,) = (
+        d
+        for d in compiler.compile_view(view).drawable.walk()
+        if isinstance(d, DrawableRectangle)
+    )
+    assert background.bounds.width == pt(250)
+    with pytest.raises(ValueError, match="axes"):
+        ViewThatFits("a", axes="only")
+    with pytest.raises(ValueError, match="measurement"):
+        ViewThatFits("a", measurement="natural")

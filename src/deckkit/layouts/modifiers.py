@@ -7,6 +7,7 @@ from .._font_fitting import FontCandidates
 from ..geometry import RelativePoint
 from ..layout import (
     Axes,
+    FitMeasurement,
     LayoutChild,
     LayoutContext,
     LayoutOverflow,
@@ -213,18 +214,28 @@ class FrameLayout:
 
 @dataclass(frozen=True)
 class ViewThatFitsLayout:
+    axes: Axes
+    measurement: FitMeasurement
+
     def measure(
         self,
         proposal: ProposedSize,
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
+        ideal = proposal.ideal(self.axes) if self.measurement == "ideal" else None
         for child in children[:-1]:
             try:
+                # Ideal size is a preference test. Placement always uses the
+                # actual proposal so flexible children can fill their slots.
+                if ideal is not None and not child.measure(ideal).fits(
+                    proposal, self.axes
+                ):
+                    continue
                 plan = child.measure(proposal)
             except LayoutOverflow:
                 continue
-            if plan.fits(proposal):
+            if plan.fits(proposal, self.axes):
                 break
         else:
             # Preserve the fallback's actual bounds and overflow diagnostics.

@@ -53,6 +53,7 @@ class Overflow:
         return self.width or self.height
 
 
+FitMeasurement = Literal["ideal", "proposed"]
 StackAxis = Literal["horizontal", "vertical"]
 VerticalAlignmentName = Literal[
     "top", "center", "bottom", "first_baseline", "last_baseline", "cap_center"
@@ -105,6 +106,15 @@ class ProposedSize:
     width: Length | None = None
     height: Length | None = None
     stack_axis: StackAxis | None = None
+
+    def ideal(self, axes: Axes) -> ProposedSize:
+        """Request ideal size only along the specified axes."""
+        validate_axes(axes)
+        return ProposedSize(
+            self.width if axes == "height" else None,
+            self.height if axes == "width" else None,
+            self.stack_axis,
+        )
 
     def __post_init__(self) -> None:
         for value in (self.width, self.height):

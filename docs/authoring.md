@@ -296,10 +296,29 @@ rewrite = ViewThatFits(
 ).frame(width=pt(190))
 ```
 
-Normal wrapping and font fitting apply during measurement. Use
-`Text(..., flow="verbatim")` for a single-line candidate. A dimension
-without a proposal is unrestricted. If nothing fits, the last alternative
-keeps its normal behavior, including any layout overflow error.
+By default, `measurement="proposed"` allows wrapping and font fitting under
+the parent proposal. For example, choose the shorter title before wrapping
+by checking the natural width.
+
+```python
+from deckkit.units import pt
+from deckkit.views import ViewThatFits
+
+title = ViewThatFits(
+    "Average request duration",
+    "Latency",
+    axes="width",
+    measurement="ideal",
+).frame(width=pt(140))
+```
+
+`measurement="ideal"` first removes constraints along the tested axes.
+For `axes="height"` this preserves the proposed width for wrapping.
+The selected view always receives the actual proposal for placement.
+A missing dimension imposes no outer limit. If nothing fits, the last
+alternative keeps its normal behavior, including any layout overflow error.
+Decorations and annotations may extend beyond the primary content. Fixed
+frames retain their internal overflow along each constrained axis.
 
 Each alternative expands in a private key scope. Only the chosen one
 participates in drawing and build reconciliation. Put keys for external

@@ -230,7 +230,10 @@ def check_api(compiler: Compiler) -> None:
     )
     assert_type(text, View)
     assert_type(Text("    code", flow="verbatim"), Text)
-    assert_type(ViewThatFits(Code("x"), "short"), ViewThatFits)
+    assert_type(
+        ViewThatFits(Code("x"), "short", axes="width", measurement="ideal"),
+        ViewThatFits,
+    )
     assert_type(
         FontSizeGroup(Code("x").fit_font(), sizes=(pt(10), pt(14))), FontSizeGroup
     )

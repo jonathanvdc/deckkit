@@ -8,7 +8,7 @@ from typing import TypeVar
 
 from ..context import Context
 from ..geometry import RelativePoint
-from ..layout import Axes, Layout
+from ..layout import Axes, FitMeasurement, Layout, validate_axes
 from .composite_view import CompositeView
 from .layout_view import LayoutView
 from .modifier_views import ReservedSize, SizeReservationSpec
@@ -64,7 +64,20 @@ class ViewThatFits(LayoutView):
     occurrences to this wrapper so they are independent of the available space.
     """
 
-    def __init__(self, *alternatives: str | View) -> None:
+    axes: Axes
+    measurement: FitMeasurement
+
+    def __init__(
+        self,
+        *alternatives: str | View,
+        axes: Axes = "both",
+        measurement: FitMeasurement = "proposed",
+    ) -> None:
+        validate_axes(axes)
+        if measurement not in ("ideal", "proposed"):
+            raise ValueError("measurement must be 'ideal' or 'proposed'")
+        object.__setattr__(self, "axes", axes)
+        object.__setattr__(self, "measurement", measurement)
         if not alternatives:
             raise ValueError("ViewThatFits requires at least one alternative")
         super().__init__(
@@ -74,4 +87,4 @@ class ViewThatFits(LayoutView):
     def resolve_layout(self, lookup: object) -> Layout:
         from ..layouts.modifiers import ViewThatFitsLayout
 
-        return ViewThatFitsLayout()
+        return ViewThatFitsLayout(self.axes, self.measurement)
