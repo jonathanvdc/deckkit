@@ -1,5 +1,6 @@
 """Inspect final layout decisions independently of the rendering backend."""
 
+from .changes import ChangeKind
 from .checks import (
     BoundaryDetails,
     Check,
@@ -11,7 +12,7 @@ from .checks import (
     check_layout,
     minimum_font_size,
 )
-from .comparison import AnchorComparison, BuildComparison, PlacementChange
+from .comparison import AnchorComparison, BuildComparison, PlacementComparison
 from .diagnostics import (
     Diagnostic,
     DiagnosticError,
@@ -37,6 +38,7 @@ __all__ = [
     "AnchorComparison",
     "BoundaryDetails",
     "BuildComparison",
+    "ChangeKind",
     "Check",
     "ComparisonOverlay",
     "DeckInspection",
@@ -55,7 +57,7 @@ __all__ = [
     "OverflowDetails",
     "OverlayGroup",
     "OverlayMark",
-    "PlacementChange",
+    "PlacementComparison",
     "SceneInspection",
     "Severity",
     "SlideCheck",

@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, replace
 from functools import cached_property
 from os import PathLike
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from typing_extensions import Unpack
 
 from .._matching import Match
 from ..geometry import Bounds, PathGeometry, Point, RelativePoint
 from ..identity import ViewIdentity
 from ..layout import AnchorGeometry
 from ..units import Length, pt, require_length
+from .changes import ChangeKind
 from .overlay import ComparisonOverlay, OverlayRoot
+from .queries import LayoutSelector, Query, _NodeFilters, selector_for
 from .snapshot import BoundsKind, LayoutNode, Space
 
 if TYPE_CHECKING:
@@ -113,10 +118,36 @@ class AnchorComparison:
 
 
 @dataclass(frozen=True)
-class PlacementChange(Match[ViewIdentity, LayoutNode]):
+class PlacementComparison(Match[ViewIdentity, LayoutNode]):
     """One matched occurrence. A move is measured from its top-left corner."""
 
     tolerance: Length
+
+    @cached_property
+    def kinds(self) -> frozenset[ChangeKind]:
+        return frozenset(
+            k
+            for k, changed in (
+                (ChangeKind.POSITION, self.moved),
+                (ChangeKind.SIZE, self.resized),
+                (ChangeKind.ROTATION, self.rotated),
+                (ChangeKind.PARENT, self.reparented),
+                (ChangeKind.VISIBILITY, self.visibility_changed),
+                (ChangeKind.BOUNDS, self.bounds_changed()),
+                (ChangeKind.VISIBLE_BOUNDS, self.visible_bounds_changed),
+                (ChangeKind.FITTING_BOUNDS, self.fitting_bounds_changed),
+                (ChangeKind.ROUTE, self.route_changed),
+                (ChangeKind.ATTACHMENT, self.attachments_changed),
+                (ChangeKind.TARGET, self.targets_changed),
+                (ChangeKind.ANCHOR, self.changed_anchors),
+                (ChangeKind.VARIANT, self.variant_changed),
+                (ChangeKind.ALTERNATIVES, self.alternatives_changed),
+                (ChangeKind.FITTED_FONT_SIZE, self.fitted_font_size_changed),
+                (ChangeKind.LOCAL_POSITION, self.moved_locally),
+                (ChangeKind.INHERITED_POSITION, self.inherited_movement),
+            )
+            if changed
+        )
 
     def displacement(
         self, anchor: RelativePoint = RelativePoint.top_left, *, space: Space = "slide"
@@ -268,36 +299,110 @@ class PlacementChange(Match[ViewIdentity, LayoutNode]):
 
 
 @dataclass(frozen=True)
-class BuildComparison:
+class BuildComparison(Query[PlacementComparison]):
     """A directional comparison with one pair per shared typed identity."""
 
     before: SceneInspection
     after: SceneInspection
-    tolerance: Length = DEFAULT_TOLERANCE
-    inserted: tuple[LayoutNode, ...] = field(init=False)
-    removed: tuple[LayoutNode, ...] = field(init=False)
-    matched: tuple[PlacementChange, ...] = field(init=False)
+    tolerance: Length
+    inserted: tuple[LayoutNode, ...]
+    removed: tuple[LayoutNode, ...]
+    matched: tuple[PlacementComparison, ...]
 
-    def __post_init__(self) -> None:
-        validate_tolerance(self.tolerance)
-        old, new = self.before.layout._index, self.after.layout._index
-        matches = old.match(new)
-        object.__setattr__(self, "inserted", matches.inserted)
-        object.__setattr__(self, "removed", matches.removed)
-        object.__setattr__(
-            self,
-            "matched",
+    @classmethod
+    def between(
+        cls,
+        before: SceneInspection,
+        after: SceneInspection,
+        tolerance: Length = DEFAULT_TOLERANCE,
+    ) -> BuildComparison:
+        validate_tolerance(tolerance)
+        matches = before.layout._index.match(after.layout._index)
+        return cls(
+            before,
+            after,
+            tolerance,
+            matches.inserted,
+            matches.removed,
             tuple(
-                PlacementChange(
+                PlacementComparison(
                     m.identity,
                     m.before,
                     m.after,
                     m.before_parent,
                     m.after_parent,
-                    self.tolerance,
+                    tolerance,
                 )
                 for m in matches.matched
             ),
+        )
+
+    def walk(self) -> Iterator[PlacementComparison]:
+        return iter(self.matched)
+
+    def within(self, root: OverlayRoot | LayoutSelector) -> BuildComparison:
+        """Select the union of the two subtrees, including reparented items."""
+        old, new = self.before.layout, self.after.layout
+        if isinstance(root, LayoutNode):
+            if old.get(root.identity) is not root:
+                new.require_member(root)
+            root = root.identity
+        included: set[ViewIdentity] = set()
+        for layout in (old, new):
+            if isinstance(root, ViewIdentity):
+                node = layout.get(root)
+            else:
+                selector = (
+                    root
+                    if isinstance(root, LayoutSelector)
+                    else LayoutSelector(key=root)
+                )
+                nodes = layout.find_all(selector)
+                node = layout._one(nodes, selector) if nodes else None
+            if node is not None:
+                included.update(n.identity for n in node.walk())
+        if not included:
+            raise LookupError(f"No placement for {root!r}")
+        return replace(
+            self,
+            inserted=tuple(n for n in self.inserted if n.identity in included),
+            removed=tuple(n for n in self.removed if n.identity in included),
+            matched=tuple(p for p in self.matched if p.identity in included),
+        )
+
+    def find_all(
+        self,
+        selector: LayoutSelector | None = None,
+        *,
+        changed: ChangeKind | None = None,
+        within: OverlayRoot | LayoutSelector | None = None,
+        where: Callable[[PlacementComparison], bool] | None = None,
+        **filters: Unpack[_NodeFilters],
+    ) -> tuple[PlacementComparison, ...]:
+        """Filter matches by destination properties, kind and a pair predicate."""
+        source = self if within is None else self.within(within)
+        select = selector_for(selector, filters)
+        return source._select(
+            lambda p: (
+                select.matches(p.after) and (changed is None or changed in p.kinds)
+            ),
+            where,
+        )
+
+    def find(
+        self,
+        selector: LayoutSelector | None = None,
+        *,
+        changed: ChangeKind | None = None,
+        within: OverlayRoot | LayoutSelector | None = None,
+        where: Callable[[PlacementComparison], bool] | None = None,
+        **filters: Unpack[_NodeFilters],
+    ) -> PlacementComparison:
+        return self._one(
+            self.find_all(
+                selector, changed=changed, within=within, where=where, **filters
+            ),
+            selector or filters,
         )
 
     def render_svg(
@@ -326,63 +431,23 @@ class BuildComparison:
         return dest
 
     @cached_property
-    def _index(self) -> dict[ViewIdentity, PlacementChange]:
+    def _index(self) -> dict[ViewIdentity, PlacementComparison]:
         return {p.identity: p for p in self.matched}
 
-    def lookup(self, identity: ViewIdentity) -> PlacementChange:
+    def lookup(self, identity: ViewIdentity) -> PlacementComparison:
         try:
             return self._index[identity]
         except KeyError:
             raise LookupError(f"No matched placement for {identity}") from None
 
     @property
-    def moved(self) -> tuple[PlacementChange, ...]:
+    def moved(self) -> tuple[PlacementComparison, ...]:
         return tuple(pair for pair in self.matched if pair.moved)
 
     @property
-    def resized(self) -> tuple[PlacementChange, ...]:
+    def resized(self) -> tuple[PlacementComparison, ...]:
         return tuple(pair for pair in self.matched if pair.resized)
 
     @property
-    def reparented(self) -> tuple[PlacementChange, ...]:
-        return tuple(pair for pair in self.matched if pair.reparented)
-
-    @property
-    def rotated(self) -> tuple[PlacementChange, ...]:
-        return tuple(pair for pair in self.matched if pair.rotated)
-
-    @property
-    def routes_changed(self) -> tuple[PlacementChange, ...]:
-        return tuple(pair for pair in self.matched if pair.route_changed)
-
-    @property
-    def attachments_changed(self) -> tuple[PlacementChange, ...]:
-        return tuple(pair for pair in self.matched if pair.attachments_changed)
-
-    @property
-    def anchors_changed(self) -> tuple[PlacementChange, ...]:
-        return tuple(pair for pair in self.matched if pair.changed_anchors)
-
-    @property
-    def selection_changed(self) -> tuple[PlacementChange, ...]:
-        return tuple(pair for pair in self.matched if pair.selection_changed)
-
-    @property
-    def fitted_font_size_changed(self) -> tuple[PlacementChange, ...]:
-        return tuple(pair for pair in self.matched if pair.fitted_font_size_changed)
-
-    @property
-    def visibility_changed(self) -> tuple[PlacementChange, ...]:
-        return tuple(pair for pair in self.matched if pair.visibility_changed)
-
-    @property
-    def bounds_changed(self) -> tuple[PlacementChange, ...]:
-        return tuple(pair for pair in self.matched if pair.bounds_changed())
-
-    @property
-    def visible_bounds_changed(self) -> tuple[PlacementChange, ...]:
-        return tuple(pair for pair in self.matched if pair.visible_bounds_changed)
-
-    @property
-    def fitting_bounds_changed(self) -> tuple[PlacementChange, ...]:
-        return tuple(pair for pair in self.matched if pair.fitting_bounds_changed)
+    def changed(self) -> tuple[PlacementComparison, ...]:
+        return tuple(p for p in self.matched if p.kinds)

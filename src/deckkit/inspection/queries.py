@@ -45,7 +45,7 @@ class Query(ABC, Generic[_T]):
         return matches[0]
 
 
-class _LayoutFilters(TypedDict, total=False):
+class _NodeFilters(TypedDict, total=False):
     key: str | int
     scope: KeyScope
     view_type: type[object]
@@ -54,6 +54,9 @@ class _LayoutFilters(TypedDict, total=False):
     overflow: bool
     local_overflow: bool
     role: ChildRole
+
+
+class _LayoutFilters(_NodeFilters, total=False):
     where: Callable[[LayoutNode], bool]
 
 
@@ -92,7 +95,7 @@ class LayoutSelector:
 
 
 def selector_for(
-    selector: LayoutSelector | None, filters: _LayoutFilters
+    selector: LayoutSelector | None, filters: _NodeFilters
 ) -> LayoutSelector:
     if selector is None:
         return LayoutSelector(**filters)

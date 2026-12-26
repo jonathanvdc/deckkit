@@ -4,6 +4,7 @@ import pytest
 
 from deckkit import Deck
 from deckkit.animation import SlideTimeline
+from deckkit.inspection import ChangeKind
 from deckkit.units import pt
 from deckkit.views import HStack, Rectangle, Slide, Text, VStack
 
@@ -90,9 +91,13 @@ def test_visibility_reparenting_resizing_and_replacement_are_independent():
     )
     slide = builds(a, b)
     diff = slide.compare(0, 1)
-    assert [p.after.key for p in diff.reparented] == ["child"]
-    assert [p.after.key for p in diff.visibility_changed] == ["child"]
-    assert any(p.after.key == "child" for p in diff.visible_bounds_changed)
+    assert [p.after.key for p in diff.find_all(changed=ChangeKind.PARENT)] == ["child"]
+    assert [p.after.key for p in diff.find_all(changed=ChangeKind.VISIBILITY)] == [
+        "child"
+    ]
+    assert any(
+        p.after.key == "child" for p in diff.find_all(changed=ChangeKind.VISIBLE_BOUNDS)
+    )
     assert [p.key for p in diff.removed] == ["x"]
     assert [p.key for p in diff.inserted] == ["x"]
     assert any(p.before.key == "frame" for p in diff.resized)
@@ -147,13 +152,19 @@ def test_selected_keys_and_fitted_sizes_are_final_decisions():
 
     slide = builds(view("A", 190), view("B", 95))
     diff = slide.compare(0, 1)
-    assert {p.before.key for p in diff.selection_changed} == {"variant", "choice"}
+    assert {
+        p.before.key for p in diff.find_all(where=lambda p: p.selection_changed)
+    } == {"variant", "choice"}
     assert diff.before.layout.find(key="variant").decisions.variant == "A"
     assert diff.after.layout.find(key="variant").decisions.variant == "B"
     for scene in (diff.before, diff.after):
         choice = scene.layout.find(key="choice")
         assert choice.decisions.alternatives == (choice.children[0].identity,)
-    (fit,) = [p for p in diff.fitted_font_size_changed if p.before.key == "fit"]
+    (fit,) = [
+        p
+        for p in diff.find_all(changed=ChangeKind.FITTED_FONT_SIZE)
+        if p.before.key == "fit"
+    ]
     assert fit.before.decisions.font_size == pt(24)
     assert fit.after.decisions.font_size == pt(10)
     from deckkit.inspection import stable_font_size
@@ -186,14 +197,14 @@ def test_route_changes_are_independent_of_attachment_changes():
 
     slide = builds(diagram(50, 40), diagram(70, 40), diagram(70, 60))
     reroute, move = slide.comparisons()
-    (edge,) = reroute.routes_changed
+    (edge,) = reroute.find_all(changed=ChangeKind.ROUTE)
     assert edge.before.key == "edge" and not edge.bounds_changed()
-    assert not reroute.attachments_changed
+    assert not reroute.find_all(changed=ChangeKind.ATTACHMENT)
     svg = reroute.render_svg(root="edge")
     assert 'data-layer="before-path"' in svg and 'data-layer="after-path"' in svg
-    (end,) = move.attachments_changed
+    (end,) = move.find_all(changed=ChangeKind.ATTACHMENT)
     assert end.route_changed and end.changed_anchors == ("end",)
-    assert move.anchors_changed == (end,)
+    assert move.find_all(changed=ChangeKind.ANCHOR) == (end,)
 
     from deckkit.inspection import stable_anchor, stable_path
 
@@ -385,3 +396,29 @@ def test_connector_visibility_geometry_and_logical_targets_are_independent():
     p = retarget.lookup(link)
     assert p.targets_changed and not p.attachments_changed and not p.route_changed
     assert p.after.exports.targets.start == retarget.after.layout.find(key="b").identity
+
+
+def test_comparison_queries_scope_matches_and_both_sides_of_a_replacement():
+    from deckkit.inspection import LayoutSelector
+
+    def scene(child, x):
+        return VStack(
+            HStack(child, Text("a").key("caption").offset(x=pt(x))).key("panel"),
+            Text("B").key("other"),
+        )
+
+    diff = builds(
+        scene(Text("old").key("slot"), 0), scene(Rectangle().key("slot"), 10)
+    ).compare(0, 1)
+    panel = diff.within("panel")
+    assert panel.find(LayoutSelector(key="caption")) is diff.find(key="caption")
+    assert not panel.find_all(key="other")
+    assert panel.find(key="caption") in diff.find_all(
+        view_type=Text, changed=ChangeKind.POSITION, within="panel"
+    )
+    assert panel.changed
+    slot = diff.within("slot")
+    assert len(slot.removed) == len(slot.inserted) == 1
+    assert not slot.matched
+    with pytest.raises(LookupError):
+        slot.lookup(diff.find(key="caption").identity)

@@ -75,7 +75,7 @@ from deckkit.inspection import (
     LayoutNode,
     LayoutOverlay,
     LayoutSnapshot,
-    PlacementChange,
+    PlacementComparison,
     SceneInspection,
     SlideInspection,
     minimum_font_size,
@@ -611,7 +611,7 @@ def check_api(compiler: Compiler) -> None:
     slide_report = report.slide(1)
     comparison = slide_report.compare(0, 0)
     assert_type(comparison, BuildComparison)
-    assert_type(comparison.lookup(owner.identity), PlacementChange)
+    assert_type(comparison.lookup(owner.identity), PlacementComparison)
     assert_type(
         comparison.render_svg(root=owner, overlay=ComparisonOverlay(paths=True)), str
     )

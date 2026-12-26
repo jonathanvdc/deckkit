@@ -101,6 +101,9 @@ class LayoutSnapshot(LayoutQuery):
     def _index(self) -> TreeIndex[ViewIdentity, LayoutNode]:
         return TreeIndex(self.root, lambda n: n.identity, lambda n: n.children)
 
+    def get(self, identity: ViewIdentity) -> LayoutNode | None:
+        return self._index.nodes.get(identity)
+
     def lookup(self, identity: ViewIdentity) -> LayoutNode:
         try:
             return self._index.nodes[identity]

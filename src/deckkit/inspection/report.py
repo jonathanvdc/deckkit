@@ -128,7 +128,7 @@ class SlideInspection:
         *,
         tolerance: Length = DEFAULT_TOLERANCE,
     ) -> BuildComparison:
-        return BuildComparison(self.state(before), self.state(after), tolerance)
+        return BuildComparison.between(self.state(before), self.state(after), tolerance)
 
     def comparisons(
         self, *, tolerance: Length = DEFAULT_TOLERANCE

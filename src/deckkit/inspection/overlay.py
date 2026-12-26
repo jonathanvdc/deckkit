@@ -15,7 +15,7 @@ from .diagnostics import Diagnostic
 from .snapshot import LayoutNode
 
 if TYPE_CHECKING:
-    from .comparison import BuildComparison, PlacementChange
+    from .comparison import BuildComparison, PlacementComparison
     from .report import SceneInspection
 
 OverlayRoot = Union[LayoutNode, ViewIdentity, str, int]
@@ -186,30 +186,6 @@ def _warning(identity: ViewIdentity, finding: Diagnostic) -> OverlayGroup | None
     return OverlayGroup(identity, transform, tuple(marks), diagnostic=finding)
 
 
-def _comparison_scope(diff: BuildComparison, root: OverlayRoot) -> set[ViewIdentity]:
-    """Include descendants on either side, even if they moved out of the subtree."""
-    old, new = diff.before.layout, diff.after.layout
-    if isinstance(root, LayoutNode):
-        if old._index.nodes.get(root.identity) is not root:
-            new.require_member(root)
-        root = root.identity
-
-    included: set[ViewIdentity] = set()
-    for layout in (old, new):
-        if isinstance(root, ViewIdentity):
-            node = layout._index.nodes.get(root)
-        else:
-            # A replacement may have reused a key. Select both in that case.
-            if not layout.find_all(key=root):
-                continue
-            node = layout.find(key=root)
-        if node is not None:
-            included.update(n.identity for n in node.walk())
-    if not included:
-        raise LookupError(f"No placement for {root!r}")
-    return included
-
-
 @dataclass(frozen=True)
 class ComparisonOverlay:
     """Show old and new geometry over the destination slide."""
@@ -222,22 +198,19 @@ class ComparisonOverlay:
     def build(
         self, diff: BuildComparison, *, root: OverlayRoot | None = None
     ) -> tuple[OverlayGroup, ...]:
-        scope = _comparison_scope(diff, root) if root is not None else None
+        if root is not None:
+            diff = diff.within(root)
         groups = []
         for node in diff.removed + diff.inserted:
-            if scope is not None and node.identity not in scope:
-                continue
             if node.hidden and not self.hidden:
                 continue
-            old = node.identity in diff.before.layout._index.nodes
+            old = diff.before.layout.get(node.identity) is not None
             marks = tuple(self._endpoint(node, old))
             if marks:
                 groups.append(
                     OverlayGroup(node.identity, Transform(), marks, node.hidden)
                 )
         for pair in diff.matched:
-            if scope is not None and pair.identity not in scope:
-                continue
             hidden = pair.before.hidden and pair.after.hidden
             if hidden and not self.hidden:
                 continue
@@ -255,7 +228,7 @@ class ComparisonOverlay:
         if self.paths and path and node.path is not None:
             yield OverlayMark("before-path" if old else "after-path", node.path, color)
 
-    def _changes(self, pair: PlacementChange) -> Iterator[OverlayMark]:
+    def _changes(self, pair: PlacementComparison) -> Iterator[OverlayMark]:
         a, b = pair.before, pair.after
         if pair.visibility_changed:
             yield from self._endpoint(b, False) if a.hidden else self._endpoint(a, True)
