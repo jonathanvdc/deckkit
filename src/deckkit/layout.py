@@ -28,6 +28,7 @@ from .units import Length, pt, require_length
 
 if TYPE_CHECKING:
     from .expanded_views import ExpandedView
+    from .inspection import LayoutSnapshot
 
 from .drawables import (
     Bounds,
@@ -197,6 +198,7 @@ class LayoutContext:
     measurer: TextMeasurer
     font_resolver: FontResolver
     environment: MeasurementEnvironment = MeasurementEnvironment()
+    _inspect: bool = field(default=False, repr=False, compare=False)
     _shared_width: (
         Callable[[_SharedWidthGroup, MeasurementEnvironment], Length] | None
     ) = field(default=None, repr=False, compare=False)
@@ -582,6 +584,9 @@ class LayoutPlan:
     payload: object = None
     exports: LayoutExports = field(default_factory=LayoutExports)
     selection: LayoutSelection = field(init=False)
+    # Kept on the measured result so copies with updated exports retain
+    # the exact proposal, even if a later speculative probe uses another.
+    _proposal: ProposedSize | None = field(default=None, repr=False, compare=False)
 
     @classmethod
     def box(
@@ -801,7 +806,9 @@ class _Child:
                         raise ValueError(
                             f"Layout at {self.identity} placed an unrelated child"
                         )
-                self._cache[key] = plan
+                self._cache[key] = (
+                    replace(plan, _proposal=proposal) if context._inspect else plan
+                )
             except LayoutOverflow as error:
                 if error.identity is not None:
                     raise
@@ -907,6 +914,7 @@ def _measure_tree(
 class LayoutResult:
     expanded_tree: ExpandedView
     drawable: Drawable
+    layout: LayoutSnapshot | None = None
 
 
 class LayoutEngine:
@@ -933,9 +941,15 @@ class LayoutEngine:
         return self.layout_result(node, width, height).drawable
 
     def layout_result(
-        self, node: ExpandedView, width: Length, height: Length
+        self,
+        node: ExpandedView,
+        width: Length,
+        height: Length,
+        *,
+        inspect: bool = False,
     ) -> LayoutResult:
-        child, plan = _measure_tree(node, ProposedSize(width, height), self.context)
+        context = replace(self.context, _inspect=True) if inspect else self.context
+        child, plan = _measure_tree(node, ProposedSize(width, height), context)
         selected = node.applying_selections(plan)
         canvas = DrawableGroup(
             "canvas",
@@ -943,4 +957,9 @@ class LayoutEngine:
             DrawableMetadata(),
             (child.place(plan),),
         )
-        return LayoutResult(selected, canvas)
+        snapshot = None
+        if inspect:
+            from .inspection.snapshot import capture
+
+            snapshot = capture(child, plan, canvas.bounds)
+        return LayoutResult(selected, canvas, snapshot)

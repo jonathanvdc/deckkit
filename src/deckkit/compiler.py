@@ -53,6 +53,7 @@ from .views import Context, Environment, Slide, State, View
 
 if TYPE_CHECKING:
     from ._variable_evaluation import VariableBuild, VariableEvaluation
+    from .inspection import LayoutSnapshot
     from .variables import Variable
 
 
@@ -68,6 +69,7 @@ class CompiledView:
 
     expanded_tree: ExpandedView
     drawable: Drawable
+    layout: LayoutSnapshot | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -809,7 +811,12 @@ class Compiler:
 
     @_cache_file_font_paths()
     def compile_view(
-        self, view: View, state: State | None = None, *, slide_number: int = 1
+        self,
+        view: View,
+        state: State | None = None,
+        *,
+        slide_number: int = 1,
+        inspect: bool = False,
     ) -> CompiledView:
         evaluation = self._variable_evaluation(slide_number)
         slide = view if isinstance(view, Slide) else None
@@ -821,7 +828,7 @@ class Compiler:
             build = evaluation.expand(
                 view, Context(state if state is not None else State(), self.environment)
             )
-            return self._layout_build(evaluation, build)
+            return self._layout_build(evaluation, build, inspect=inspect)
 
     @staticmethod
     def _variable_evaluation(
@@ -836,17 +843,22 @@ class Compiler:
         return VariableEvaluation(variables, first_slide_number=slide_number)
 
     def _layout_build(
-        self, evaluation: VariableEvaluation, build: VariableBuild
+        self, evaluation: VariableEvaluation, build: VariableBuild, *, inspect: bool
     ) -> CompiledView:
         expanded_tree = evaluation.resolve(build)
         result = self.layout_engine.layout_result(
-            expanded_tree, self.width, self.height
+            expanded_tree, self.width, self.height, inspect=inspect
         )
-        return CompiledView(result.expanded_tree, result.drawable)
+        return CompiledView(result.expanded_tree, result.drawable, result.layout)
 
     @_cache_file_font_paths()
     def compile_slide(
-        self, slide: Slide, state: State | None = None, *, slide_number: int = 1
+        self,
+        slide: Slide,
+        state: State | None = None,
+        *,
+        slide_number: int = 1,
+        inspect: bool = False,
     ) -> CompiledSlide:
         """Compile a slide's initial state and all declared timeline steps."""
         evaluation = self._variable_evaluation(slide_number)
@@ -854,7 +866,9 @@ class Compiler:
             raise TypeError("compile_slide() requires a Slide")
         location = SlideLocation(slide_number, slide._diagnostic_label())
         timeline, builds = self._expand_slide(evaluation, slide, state, location)
-        return self._layout_slide(evaluation, slide, timeline, builds, location)
+        return self._layout_slide(
+            evaluation, slide, timeline, builds, location, inspect=inspect
+        )
 
     def _expand_slide(
         self,
@@ -888,11 +902,13 @@ class Compiler:
         timeline: SlideTimeline,
         builds: tuple[VariableBuild, ...],
         location: SlideLocation,
+        *,
+        inspect: bool,
     ) -> CompiledSlide:
         layouts = []
         for index, build in enumerate(builds):
             with location.context(index):
-                layouts.append(self._layout_build(evaluation, build))
+                layouts.append(self._layout_build(evaluation, build, inspect=inspect))
         with location.context():
             states = _preserve_text_placement(layouts)
         participants = [_build_participants(state) for state in states]
@@ -946,7 +962,9 @@ class Compiler:
             )
 
     @_cache_file_font_paths()
-    def compile_deck(self, deck: Deck, state: State | None = None) -> CompiledDeck:
+    def compile_deck(
+        self, deck: Deck, state: State | None = None, *, inspect: bool = False
+    ) -> CompiledDeck:
         """Compile every slide timeline, overlaying it on optional shared state."""
         evaluation = self._variable_evaluation(1, deck.variables)
         slides = []
@@ -956,7 +974,9 @@ class Compiler:
             slides.append((location, slide, timeline, builds))
         return CompiledDeck(
             tuple(
-                self._layout_slide(evaluation, slide, timeline, builds, location)
+                self._layout_slide(
+                    evaluation, slide, timeline, builds, location, inspect=inspect
+                )
                 for location, slide, timeline, builds in slides
             )
         )
