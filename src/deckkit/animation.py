@@ -200,8 +200,8 @@ class SlideTimeline:
 
 
 @dataclass(frozen=True, init=False)
-class BuildSequence:
-    """An opening phase followed by named builds, in presentation order."""
+class NamedSteps:
+    """Names for the zero-based steps of a slide, including its opening state."""
 
     names: tuple[str, ...]
     _timeline: SlideTimeline = field(repr=False)
@@ -215,41 +215,39 @@ class BuildSequence:
         from .context import State
 
         if not names:
-            raise ValueError("BuildSequence needs an opening phase")
+            raise ValueError("NamedSteps needs an opening step")
         seen = set()
         for name in names:
             if not isinstance(name, str):
-                raise TypeError("Build names must be strings")
+                raise TypeError("Step names must be strings")
             if not name or name.strip() != name:
                 raise ValueError(
-                    "Build names must be nonempty without surrounding whitespace"
+                    "Step names must be nonempty without surrounding whitespace"
                 )
             if name in seen:
-                raise ValueError(f"Duplicate build name {name!r}")
+                raise ValueError(f"Duplicate step name {name!r}")
             seen.add(name)
         object.__setattr__(self, "names", names)
         if steps is not None and not isinstance(steps, Mapping):
-            raise TypeError(
-                "BuildSequence steps must map phase names to TimelineStep values"
-            )
+            raise TypeError("The steps argument must map names to TimelineStep values")
         overrides = {} if steps is None else steps
 
         def snapshot(state: State, numbered: State) -> State:
             if not isinstance(state, State):
-                raise TypeError("Each build snapshot must be a State")
+                raise TypeError("Each step snapshot must be a State")
             if "step" in state:
-                raise ValueError("BuildSequence supplies the 'step' field")
+                raise ValueError("NamedSteps supplies the 'step' field")
             return state.merging(numbered)
 
         numbered = SlideTimeline.steps(len(names))
         subsequent = list(numbered.subsequent)
         for name, step in overrides.items():
             if not isinstance(step, TimelineStep):
-                raise TypeError("BuildSequence steps must be TimelineStep values")
+                raise TypeError("Step overrides must be TimelineStep values")
             i = self._index(name) - 1
             if i < 0:
                 raise ValueError(
-                    "The opening phase takes initial state and has no trigger"
+                    "The opening step takes initial state and has no trigger"
                 )
             subsequent[i] = replace(
                 step, state=snapshot(step.state, subsequent[i].state)
@@ -262,20 +260,20 @@ class BuildSequence:
     def __len__(self) -> int:
         return len(self.names)
 
-    def __getitem__(self, index: int) -> Build:
+    def __getitem__(self, index: int) -> NamedStep:
         """Interpret a zero-based timeline step as a named position."""
-        return Build(self, index)
+        return NamedStep(self, index)
 
-    def __iter__(self) -> Iterator[Build]:
+    def __iter__(self) -> Iterator[NamedStep]:
         return (self[i] for i in range(len(self)))
 
-    def current(self, state: State) -> Build:
-        """Look up the named position in any state with a numerical step."""
+    def current(self, state: State) -> NamedStep:
+        """Resolve an integer step from a state snapshot."""
         return self[state["step"]]
 
     @property
     def advances(self) -> int:
-        """Number of presenter advances, excluding the opening phase."""
+        """Number of presenter advances, excluding the opening step."""
         return sum(
             isinstance(step.trigger, OnAdvance) for step in self._timeline.subsequent
         )
@@ -285,15 +283,15 @@ class BuildSequence:
             return self.names.index(name)
         except ValueError:
             raise ValueError(
-                f"Unknown build name {name!r}. Expected one of {self.names!r}"
+                f"Unknown step name {name!r}. Expected one of {self.names!r}"
             ) from None
 
-    def at(self, name: str) -> Build:
-        """Select a named position without mutating this sequence."""
+    def at(self, name: str) -> NamedStep:
+        """Look up a step by name."""
         return self[self._index(name)]
 
     def timeline(self) -> SlideTimeline:
-        """Return the numbered timeline with any per-phase overrides."""
+        """Return the numbered timeline with any per-step overrides."""
         return self._timeline
 
 
@@ -301,48 +299,44 @@ _Value = TypeVar("_Value")
 
 
 @dataclass(frozen=True)
-class Build:
-    """A slide's immutable position within a named sequence."""
+class NamedStep:
+    """An immutable position in a slide's named steps."""
 
-    sequence: BuildSequence
+    steps: NamedSteps
     index: int
 
     def __post_init__(self) -> None:
         if type(self.index) is not int:
-            raise TypeError("Build index must be an integer")
-        if not 0 <= self.index < len(self.sequence):
+            raise TypeError("Step index must be an integer")
+        if not 0 <= self.index < len(self.steps):
             raise IndexError(
-                f"Build index {self.index} is outside the sequence of {len(self.sequence)} phases"
+                f"Step index {self.index} is outside the sequence of {len(self.steps)} steps"
             )
 
     @property
     def name(self) -> str:
-        return self.sequence.names[self.index]
+        return self.steps.names[self.index]
 
     def is_one_of(self, name: str, *others: str) -> bool:
         """Match one or more exact names, checking every name for typos."""
-        return self.index in tuple(self.sequence._index(n) for n in (name, *others))
+        return self.index in tuple(self.steps._index(n) for n in (name, *others))
 
     def before(self, name: str) -> bool:
-        return self.index < self.sequence._index(name)
+        return self.index < self.steps._index(name)
 
     def reached(self, name: str) -> bool:
-        """True at the named phase and every phase after it."""
-        return self.index >= self.sequence._index(name)
+        """True at the named step and every step after it."""
+        return self.index >= self.steps._index(name)
 
     def after(self, name: str) -> bool:
-        return self.index > self.sequence._index(name)
+        return self.index > self.steps._index(name)
 
     def value(self, /, **changes: _Value) -> _Value:
-        """Keep the latest named value, starting with the opening phase."""
-        # Validate future changes too, even when previewing just the first phase.
-        positions = {
-            self.sequence._index(name): value for name, value in changes.items()
-        }
+        """Keep the latest named value, starting with the opening step."""
+        # Validate future changes too, even when previewing just the first step.
+        positions = {self.steps._index(name): value for name, value in changes.items()}
         if 0 not in positions:
-            raise ValueError(
-                f"Missing value for opening build {self.sequence.names[0]!r}"
-            )
+            raise ValueError(f"Missing value for opening step {self.steps.names[0]!r}")
         return positions[max(i for i in positions if i <= self.index)]
 
 

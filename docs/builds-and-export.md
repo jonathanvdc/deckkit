@@ -1,8 +1,8 @@
 # Builds and export
 
-A build changes the content of a slide while the presentation remains on
-that slide. In DeckKit, you describe what the slide looks like at each
-step, and the compiler works out what enters, leaves, moves, or changes.
+A slide has a timeline of steps. Each step describes a state of the slide.
+A build is the change between two successive steps. The compiler compares
+the states to work out what enters, leaves, moves, or changes.
 PowerPoint can play those builds. SVG and PNG show one state at a time.
 A GIF plays all the builds on one slide as a loop.
 
@@ -28,7 +28,7 @@ PowerPoint slides](#export-powerpoint).
 
 ## Add a build to a slide
 
-To reveal a view on a click, use the active build state to control its
+To reveal a view on a click, use the current step to control its
 visibility. This example fades in the metric from the
 [README quickstart](../README.md#build-your-first-deck). The opening layout reserves
 space for it below the prompt. Save the example as `results.py`.
@@ -107,72 +107,67 @@ bars on one click, then fade in a callout. Fixed chart domains give each
 bar its final position and height as soon as it appears. See
 [Explore the showcase](../README.md#explore-the-showcase) to try it in PowerPoint.
 
-## Name the phases of a build
+## Name the steps of a slide
 
-Define a `BuildSequence` to give each phase a name. Return
-`sequence.timeline()` from the slide to generate a numbered `SlideTimeline`.
-The first phase is the opening state. By default each following name introduces
-one presenter advance.
+Use `NamedSteps` to refer to steps by name. The example below has three
+steps and two builds. It opens on the prompt, reveals the result on the
+first click and adds the explanation on the second.
 
 ```python
-from deckkit.animation import BuildSequence
+from deckkit.animation import NamedSteps
 from deckkit.views import Slide, Text, VStack
 
 
 class Results(Slide):
-    sequence = BuildSequence("prompt", "result", "explain")
+    steps = NamedSteps("prompt", "result", "explain")
 
     def timeline(self):
-        return self.sequence.timeline()
+        return self.steps.timeline()
 
     def body(self, context):
-        build = self.sequence.current(context.state)
+        step = self.steps.current(context.state)
         return VStack(
             Text("How much faster?"),
-            Text("2.4×").hidden(when=build.before("result")),
-            Text("We cached the repeated work.").hidden(when=build.before("explain")),
+            Text("2.4×").hidden(when=step.before("result")),
+            Text("We cached the repeated work.").hidden(when=step.before("explain")),
         )
 ```
 
-Use `build.is_one_of("result", "explain")` to match specific phases,
-`build.reached("result")` for the result and everything after it, and
-`build.after("result")` to exclude the result itself. Names must be unique.
-The predicates check all names and raise an error for a typo.
+`steps.current(context.state)` returns a `NamedStep`. It reads the same
+zero-based `step` as `steps[context.state["step"]]`, so it also works with
+an existing `SlideTimeline.steps(len(steps))` timeline.
 
-`build.name` selects a [variant](authoring.md#select-a-variant) or code
-version directly. `build.index` is the zero-based step for numbered previews.
-Use `sequence.at("result")` or `sequence[1]` to inspect a position, or
-iterate over the sequence to visit all positions. `sequence.advances` counts clicks.
+- `step.is_one_of("result", "explain")` matches either step by name.
+- `step.before("result")` matches every step before the result.
+- `step.reached("result")` includes the result and every later step.
+- `step.after("result")` matches only the steps after the result.
 
-You can also use names with an existing `SlideTimeline.steps(...)` timeline.
-`sequence.current(context.state)` is shorthand for `sequence[context.state["step"]]`.
-The step must be an integer from zero through `len(sequence) - 1`.
-
-When migrating an older slide, change `return sequence` to
-`return sequence.timeline()` and replace `context.build` with
-`sequence.current(context.state)`. The only generated field is `step`.
-Each phase can carry your own state, including a field named `build`.
+Step names must be unique. The predicates check every name for typos.
+Use `step.name` to select a [variant](authoring.md#select-a-variant) or
+code version and `step.index` for numbered previews. To inspect a step
+outside the slide body, use `steps.at("result")` or `steps[1]`. You can
+also iterate over `steps` in presentation order.
 
 ### Keep a value until it changes
 
-`build.value()` selects the latest change at or before the current phase.
-Supply a value for the opening phase and for each phase where it changes.
-For example, this sequence keeps the original code visible during the
+`step.value()` selects the latest change at or before the current step.
+Supply a value for the opening step and for each step where it changes.
+For example, this slide keeps the original code visible during the
 explanation, then retains the simplified code during the review.
 
 ```python
-from deckkit.animation import BuildSequence
+from deckkit.animation import NamedSteps
 
-steps = BuildSequence("initial", "explain", "simplify", "review", "batch")
-build = steps.at("review")
-version = build.value(initial="source", simplify="simplified", batch="batched")
+steps = NamedSteps("initial", "explain", "simplify", "review", "batch")
+step = steps.at("review")
+version = step.value(initial="source", simplify="simplified", batch="batched")
 assert version == "simplified"
 ```
 
-The sequence determines the order, so inserting another phase keeps the
-previous value. Values can include `None` to clear an earlier choice.
-For names with spaces, pass a dictionary with `build.value(**changes)`.
-No earlier build has to run for the lookup to work.
+Inserting a step without a new value preserves the previous value.
+Values can include `None` to clear an earlier choice.
+For names with spaces, pass a dictionary with `step.value(**changes)`.
+You can preview any step independently.
 
 ## Use named states and timed steps
 
@@ -206,16 +201,16 @@ slide needs. A shared state passed to `Deck.compile()` or a deck export method
 supplies inputs to every slide, and the slide's snapshot takes precedence
 for keys it defines.
 
-### Customize a named phase
+### Customize a named step
 
-Use `steps` to assign a `TimelineStep` to a phase by name. For example, the
+Use `steps` to assign a `TimelineStep` to a step by name. For example, the
 explanation below follows the answer automatically after half a second.
 
 ```python
-from deckkit.animation import AfterPrevious, BuildSequence, TimelineStep
+from deckkit.animation import AfterPrevious, NamedSteps, TimelineStep
 from deckkit.context import State
 
-quiz = BuildSequence(
+quiz = NamedSteps(
     "question",
     "answer",
     "explanation",
@@ -230,7 +225,7 @@ assert quiz.advances == 1
 
 Use `initial` for the opening snapshot. Subsequent snapshots receive only
 their own state, the generated `step`, and shared inputs.
-`build.value()` can carry a choice across phases regardless of their timing.
+`step.value()` can carry a choice across steps regardless of their timing.
 
 ### Animate a component within a build
 
