@@ -11,8 +11,11 @@ from typing import TYPE_CHECKING
 
 from .._diagnostics import SlideLocation
 from .._selection import slide_at, state_at
+from ..animation import StepEnum
 from ..drawables import Drawable
+from ..units import Length
 from .checks import Check, check_boundaries, check_layout
+from .comparison import DEFAULT_TOLERANCE, BuildComparison
 from .diagnostics import DiagnosticLocation, Diagnostics
 from .overlay import LayoutOverlay, OverlayRoot
 from .queries import DrawingQuery
@@ -103,8 +106,28 @@ class SlideInspection:
     def diagnostics(self) -> Diagnostics:
         return Diagnostics(d for item in self.states for d in item.diagnostics)
 
-    def state(self, step: int = 0) -> SceneInspection:
-        return state_at(self.states, self.location.number, step)
+    def state(self, step: int | StepEnum = 0) -> SceneInspection:
+        return state_at(
+            self.states,
+            self.location.number,
+            step.index if isinstance(step, StepEnum) else step,
+        )
+
+    def compare(
+        self,
+        before: int | StepEnum,
+        after: int | StepEnum,
+        *,
+        tolerance: Length = DEFAULT_TOLERANCE,
+    ) -> BuildComparison:
+        return BuildComparison(self.state(before), self.state(after), tolerance)
+
+    def comparisons(
+        self, *, tolerance: Length = DEFAULT_TOLERANCE
+    ) -> Iterator[BuildComparison]:
+        """Compare consecutive endpoints in presentation order."""
+        for step in range(1, len(self.states)):
+            yield self.compare(step - 1, step, tolerance=tolerance)
 
 
 @dataclass(frozen=True)

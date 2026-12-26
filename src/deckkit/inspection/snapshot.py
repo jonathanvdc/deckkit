@@ -8,7 +8,7 @@ from functools import cached_property
 from typing import TYPE_CHECKING, cast
 
 from .._matching import TreeIndex
-from ..geometry import Bounds
+from ..geometry import Bounds, Transform
 from ..identity import KeyScope, RootSegment, ViewIdentity
 from ..layout import (
     ChildRole,
@@ -38,11 +38,16 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
     layout_type: type[Layout]
     role: ChildRole
     proposal: ProposedSize | None
+    local_transform: Transform
     violations: tuple[LayoutViolation, ...]
     overflow: Overflow
     local_overflow: Overflow
     contributes_to_fit: bool
     children: tuple[LayoutNode, ...]
+
+    @property
+    def parent_bounds(self) -> Bounds:
+        return self.local_transform.bounds(self.geometry.bounds)
 
     def walk(self) -> Iterator[LayoutNode]:
         yield self
@@ -100,6 +105,7 @@ def capture(child: _Child, measurement: Measurement, canvas: Bounds) -> LayoutSn
             layout_type=type(item.node.layout),
             role=item.role,
             proposal=measured.proposal,
+            local_transform=placement.transform,
             geometry=measured.geometry,
             violations=measured.plan.violations,
             overflow=measured.plan.overflow,

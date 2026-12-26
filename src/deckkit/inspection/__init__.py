@@ -10,6 +10,7 @@ from .checks import (
     check_layout,
     minimum_font_size,
 )
+from .comparison import BuildComparison, PlacementChange
 from .diagnostics import (
     Diagnostic,
     DiagnosticError,
@@ -25,6 +26,7 @@ from .snapshot import LayoutNode, LayoutSnapshot
 
 __all__ = [
     "BoundaryDetails",
+    "BuildComparison",
     "Check",
     "DeckInspection",
     "Diagnostic",
@@ -41,6 +43,7 @@ __all__ = [
     "OverflowDetails",
     "OverlayGroup",
     "OverlayMark",
+    "PlacementChange",
     "SceneInspection",
     "Severity",
     "SlideInspection",

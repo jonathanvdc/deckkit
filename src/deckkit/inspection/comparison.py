@@ -1,0 +1,196 @@
+"""Compare two final build placements without compiling or playing the transition."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+from ..geometry import Bounds, Point
+from ..identity import ViewIdentity
+from ..units import Length, pt, require_length
+from .snapshot import LayoutNode
+
+if TYPE_CHECKING:
+    from .report import SceneInspection
+
+DEFAULT_TOLERANCE = pt(1e-6)
+
+
+def validate_tolerance(value: Length) -> None:
+    require_length(value)
+    if value < pt(0):
+        raise ValueError("Comparison tolerance must be non-negative")
+
+
+def differs(a: Length, b: Length, tolerance: Length) -> bool:
+    return abs(a.points - b.points) > tolerance.points
+
+
+def position_changed(a: Bounds, b: Bounds, tolerance: Length) -> bool:
+    return differs(a.x, b.x, tolerance) or differs(a.y, b.y, tolerance)
+
+
+def size_changed(a: Bounds, b: Bounds, tolerance: Length) -> bool:
+    return differs(a.width, b.width, tolerance) or differs(
+        a.height, b.height, tolerance
+    )
+
+
+def bounds_changed(a: Bounds | None, b: Bounds | None, tolerance: Length) -> bool:
+    if a is None or b is None:
+        return a is not b
+    return position_changed(a, b, tolerance) or size_changed(a, b, tolerance)
+
+
+@dataclass(frozen=True)
+class PlacementChange:
+    """One matched occurrence. A move is measured from its top-left corner."""
+
+    before: LayoutNode
+    after: LayoutNode
+    before_parent: ViewIdentity | None
+    after_parent: ViewIdentity | None
+    tolerance: Length
+
+    @property
+    def identity(self) -> ViewIdentity:
+        return self.before.identity
+
+    @property
+    def displacement(self) -> Point:
+        a, b = self.before.bounds, self.after.bounds
+        return Point(b.x - a.x, b.y - a.y)
+
+    @property
+    def moved(self) -> bool:
+        return position_changed(self.before.bounds, self.after.bounds, self.tolerance)
+
+    @property
+    def reparented(self) -> bool:
+        return self.before_parent != self.after_parent
+
+    @property
+    def moved_locally(self) -> bool:
+        """Offsets are comparable only while the parent stays the same."""
+        return not self.reparented and position_changed(
+            self.before.parent_bounds, self.after.parent_bounds, self.tolerance
+        )
+
+    @property
+    def inherited_movement(self) -> bool:
+        if self.reparented or not self.moved:
+            return False
+        # Keep the child's old placement and apply only its new parent's transform.
+        parent = self.after.local_transform.inverse().then(self.after.transform)
+        projected = self.before.local_transform.then(parent).bounds(
+            self.before.geometry.bounds
+        )
+        return position_changed(self.before.bounds, projected, self.tolerance)
+
+    @property
+    def resized(self) -> bool:
+        return size_changed(
+            self.before.geometry.bounds, self.after.geometry.bounds, self.tolerance
+        )
+
+    @property
+    def rotated(self) -> bool:
+        return (
+            abs(
+                (self.after.transform.angle - self.before.transform.angle + 180) % 360
+                - 180
+            )
+            > 1e-9
+        )
+
+    @property
+    def visibility_changed(self) -> bool:
+        return self.before.hidden != self.after.hidden
+
+    @property
+    def bounds_changed(self) -> bool:
+        return bounds_changed(self.before.bounds, self.after.bounds, self.tolerance)
+
+    @property
+    def visible_bounds_changed(self) -> bool:
+        return bounds_changed(
+            self.before.visible_bounds, self.after.visible_bounds, self.tolerance
+        )
+
+    @property
+    def fitting_bounds_changed(self) -> bool:
+        return bounds_changed(
+            self.before.fitting_bounds, self.after.fitting_bounds, self.tolerance
+        )
+
+
+@dataclass(frozen=True)
+class BuildComparison:
+    """A directional comparison with one pair per shared typed identity."""
+
+    before: SceneInspection
+    after: SceneInspection
+    tolerance: Length = DEFAULT_TOLERANCE
+    inserted: tuple[LayoutNode, ...] = field(init=False)
+    removed: tuple[LayoutNode, ...] = field(init=False)
+    matched: tuple[PlacementChange, ...] = field(init=False)
+
+    def __post_init__(self) -> None:
+        validate_tolerance(self.tolerance)
+        old, new = self.before.layout._index, self.after.layout._index
+        inserted = []
+        removed = []
+        matched = []
+        for key, a, b in old.match(new):
+            if a is None:
+                assert b is not None
+                inserted.append(b)
+            elif b is None:
+                removed.append(a)
+            else:
+                matched.append(
+                    PlacementChange(
+                        a, b, old.parents[key], new.parents[key], self.tolerance
+                    )
+                )
+        object.__setattr__(self, "inserted", tuple(inserted))
+        object.__setattr__(self, "removed", tuple(removed))
+        object.__setattr__(self, "matched", tuple(matched))
+
+    def lookup(self, identity: ViewIdentity) -> PlacementChange:
+        for pair in self.matched:
+            if pair.identity == identity:
+                return pair
+        raise LookupError(f"No matched placement for {identity}")
+
+    @property
+    def moved(self) -> tuple[PlacementChange, ...]:
+        return tuple(pair for pair in self.matched if pair.moved)
+
+    @property
+    def resized(self) -> tuple[PlacementChange, ...]:
+        return tuple(pair for pair in self.matched if pair.resized)
+
+    @property
+    def reparented(self) -> tuple[PlacementChange, ...]:
+        return tuple(pair for pair in self.matched if pair.reparented)
+
+    @property
+    def rotated(self) -> tuple[PlacementChange, ...]:
+        return tuple(pair for pair in self.matched if pair.rotated)
+
+    @property
+    def visibility_changed(self) -> tuple[PlacementChange, ...]:
+        return tuple(pair for pair in self.matched if pair.visibility_changed)
+
+    @property
+    def bounds_changed(self) -> tuple[PlacementChange, ...]:
+        return tuple(pair for pair in self.matched if pair.bounds_changed)
+
+    @property
+    def visible_bounds_changed(self) -> tuple[PlacementChange, ...]:
+        return tuple(pair for pair in self.matched if pair.visible_bounds_changed)
+
+    @property
+    def fitting_bounds_changed(self) -> tuple[PlacementChange, ...]:
+        return tuple(pair for pair in self.matched if pair.fitting_bounds_changed)
