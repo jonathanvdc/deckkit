@@ -1,16 +1,18 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Hashable, Sequence
+from dataclasses import dataclass, replace
 
 from .._font_fitting import FontSize, SharedFontSize, select_font_plan
 from ..geometry import Bounds, RelativePoint, Transform
 from ..layout import (
     Axes,
     FitMeasurement,
+    Layout,
     LayoutCapabilities,
     LayoutChild,
     LayoutContext,
+    LayoutDecisions,
     LayoutExports,
     LayoutGeometry,
     LayoutOverflow,
@@ -329,7 +331,9 @@ class FontParticipantLayout:
         measured = child.measure(
             proposal, environment=context.environment.with_value(FontSize, size)
         )
-        return LayoutPlan.wrapping(Placement(child, measured), fitted_font_size=size)
+        return LayoutPlan.wrapping(
+            Placement(child, measured), decisions=LayoutDecisions(font_size=size)
+        )
 
 
 @dataclass(frozen=True)
@@ -373,7 +377,25 @@ class FitFontLayout:
             monotone=child.capabilities.is_monotone(SharedFontSize),
         )
         primary = Placement(child, best)
-        return LayoutPlan.wrapping(primary, fitted_font_size=size)
+        return LayoutPlan.wrapping(primary, decisions=LayoutDecisions(font_size=size))
+
+
+@dataclass(frozen=True)
+class VariantLayout:
+    """Record the selected key while using the ordinary reservation policies."""
+
+    capabilities = staticmethod(LayoutCapabilities.preserving)
+    key: Hashable
+    content: Layout
+
+    def measure(
+        self,
+        proposal: ProposedSize,
+        children: Sequence[LayoutChild],
+        context: LayoutContext,
+    ) -> LayoutPlan:
+        plan = self.content.measure(proposal, children, context)
+        return replace(plan, decisions=replace(plan.decisions, variant=self.key))
 
 
 @dataclass(frozen=True)

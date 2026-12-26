@@ -148,14 +148,14 @@ def test_selected_keys_and_fitted_sizes_are_final_decisions():
     slide = builds(view("A", 190), view("B", 95))
     diff = slide.compare(0, 1)
     assert {p.before.key for p in diff.selection_changed} == {"variant", "choice"}
-    assert diff.before.layout.find(key="variant").selection == ("A",)
-    assert diff.after.layout.find(key="variant").selection == ("B",)
+    assert diff.before.layout.find(key="variant").decisions.variant == "A"
+    assert diff.after.layout.find(key="variant").decisions.variant == "B"
     for scene in (diff.before, diff.after):
         choice = scene.layout.find(key="choice")
-        assert choice.selection == (choice.children[0].identity,)
-    (fit,) = [p for p in diff.font_size_changed if p.before.key == "fit"]
-    assert fit.before.fitted_font_size == pt(24)
-    assert fit.after.fitted_font_size == pt(10)
+        assert choice.decisions.alternatives == (choice.children[0].identity,)
+    (fit,) = [p for p in diff.fitted_font_size_changed if p.before.key == "fit"]
+    assert fit.before.decisions.font_size == pt(24)
+    assert fit.after.decisions.font_size == pt(10)
     from deckkit.inspection import stable_font_size
 
     (size,) = slide.check(stable_font_size(key="fit"))
@@ -325,3 +325,12 @@ def test_layout_selector_reuse_and_composition():
     assert scene.layout.find_all(title) == (scene.layout.find(key="a"),)
     with pytest.raises(TypeError, match="either"):
         scene.layout.find(title, key="a")
+
+
+def test_none_is_a_valid_variant_key():
+    from deckkit.views import Variants
+
+    view = Variants({None: "none"}, selection=None).key("slot")
+    slot = builds(view).state().layout.find(key="slot")
+    assert slot.decisions.has_variant and slot.decisions.variant is None
+    assert not slot.children[0].decisions.has_variant

@@ -216,7 +216,6 @@ def expand_view(
                     children,
                     value._expanded_spacing,
                     alternatives,
-                    selected_keys=value._selected_keys,
                 )
         elif isinstance(value, CompositeView):
             semantic: tuple[tuple[str, Any], ...] = ()

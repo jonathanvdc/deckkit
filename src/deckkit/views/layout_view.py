@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Hashable
 from dataclasses import dataclass, field
 from typing import Callable, ClassVar
 
@@ -40,11 +39,6 @@ class LayoutView(View, ABC):
     def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> Layout:
         """Return the policy used to arrange this occurrence's children."""
         raise NotImplementedError
-
-    @property
-    def _selected_keys(self) -> tuple[Hashable, ...]:
-        """Authored choices that share a structural slot across builds."""
-        return ()
 
     @property
     def _expanded_spacing(self) -> Length | None:

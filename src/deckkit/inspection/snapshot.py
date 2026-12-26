@@ -2,18 +2,18 @@
 
 from __future__ import annotations
 
-from collections.abc import Hashable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cached_property
 from typing import TYPE_CHECKING, cast
 
 from .._matching import TreeIndex
-from ..expanded_views import ExpandedLayout
 from ..geometry import Bounds, Transform
 from ..identity import KeyScope, RootSegment, ViewIdentity
 from ..layout import (
     ChildRole,
     Layout,
+    LayoutDecisions,
     LayoutViolation,
     Measurement,
     Overflow,
@@ -21,7 +21,6 @@ from ..layout import (
     ProposedSize,
     ResolvedGeometry,
 )
-from ..units import Length
 from .queries import LayoutQuery
 
 if TYPE_CHECKING:
@@ -41,8 +40,7 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
     role: ChildRole
     proposal: ProposedSize | None
     local_transform: Transform
-    selection: tuple[Hashable, ...]
-    fitted_font_size: Length | None
+    decisions: LayoutDecisions
     violations: tuple[LayoutViolation, ...]
     overflow: Overflow
     local_overflow: Overflow
@@ -110,11 +108,7 @@ def capture(child: _Child, measurement: Measurement, canvas: Bounds) -> LayoutSn
             role=item.role,
             proposal=measured.proposal,
             local_transform=placement.transform,
-            selection=(
-                item.node.selected_keys if isinstance(item.node, ExpandedLayout) else ()
-            )
-            + measured.plan.selection.alternatives,
-            fitted_font_size=measured.plan.fitted_font_size,
+            decisions=measured.plan.decisions,
             geometry=measured.geometry,
             violations=measured.plan.violations,
             overflow=measured.plan.overflow,

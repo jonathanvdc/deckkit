@@ -149,11 +149,19 @@ class PlacementChange(Match[ViewIdentity, LayoutNode]):
 
     @property
     def selection_changed(self) -> bool:
-        return self.before.selection != self.after.selection
+        return self.variant_changed or self.alternatives_changed
 
     @property
-    def font_size_changed(self) -> bool:
-        a, b = self.before.fitted_font_size, self.after.fitted_font_size
+    def variant_changed(self) -> bool:
+        return self.before.decisions.variant != self.after.decisions.variant
+
+    @property
+    def alternatives_changed(self) -> bool:
+        return self.before.decisions.alternatives != self.after.decisions.alternatives
+
+    @property
+    def fitted_font_size_changed(self) -> bool:
+        a, b = self.before.decisions.font_size, self.after.decisions.font_size
         if a is None or b is None:
             return a is not b
         return differs(a, b, self.tolerance)
@@ -280,8 +288,8 @@ class BuildComparison:
         return tuple(pair for pair in self.matched if pair.selection_changed)
 
     @property
-    def font_size_changed(self) -> tuple[PlacementChange, ...]:
-        return tuple(pair for pair in self.matched if pair.font_size_changed)
+    def fitted_font_size_changed(self) -> tuple[PlacementChange, ...]:
+        return tuple(pair for pair in self.matched if pair.fitted_font_size_changed)
 
     @property
     def visibility_changed(self) -> tuple[PlacementChange, ...]:

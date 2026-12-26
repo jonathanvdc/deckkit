@@ -61,17 +61,17 @@ class Variants(LayoutView, Generic[_Key]):
         )
 
     @property
-    def _selected_keys(self) -> tuple[Hashable, ...]:
-        return (self.selection,)
-
-    @property
     def reserve(self) -> Axes | None:
         return self._reservation.axes if self._reservation else None
 
     def resolve_layout(self, lookup: object) -> Layout:
         from ..layouts import PassthroughLayout
+        from ..layouts.modifiers import VariantLayout
 
-        return self._reservation.layout() if self._reservation else PassthroughLayout()
+        return VariantLayout(
+            self.selection,
+            self._reservation.layout() if self._reservation else PassthroughLayout(),
+        )
 
 
 @dataclass(frozen=True, init=False)

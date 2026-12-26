@@ -149,8 +149,8 @@ def stable_anchor(
 
 
 def _sizes(scene: SceneInspection, node: LayoutNode) -> tuple[Length, ...] | None:
-    if node.fitted_font_size is not None:
-        return (node.fitted_font_size,)
+    if node.decisions.font_size is not None:
+        return (node.decisions.font_size,)
     sizes = {
         d.font_size
         for d in scene.drawing.find_all(within=node)

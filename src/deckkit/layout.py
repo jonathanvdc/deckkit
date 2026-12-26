@@ -443,6 +443,23 @@ class NodeGeometry:
         object.__setattr__(self, "members", MappingProxyType(dict(self.members)))
 
 
+class _Unset(Enum):
+    VARIANT = auto()
+
+
+@dataclass(frozen=True)
+class LayoutDecisions:
+    """Final choices of a layout policy, excluding measurement-only candidates."""
+
+    variant: Hashable = _Unset.VARIANT
+    alternatives: tuple[ViewIdentity, ...] = ()
+    font_size: Length | None = None
+
+    @property
+    def has_variant(self) -> bool:
+        return self.variant is not _Unset.VARIANT
+
+
 @dataclass(frozen=True)
 class LayoutSelection:
     """Logical alternatives and whether descendants need layout decisions applied."""
@@ -747,7 +764,7 @@ class LayoutPlan:
     payload: object = None
     exports: LayoutExports = field(default_factory=LayoutExports)
     violations: tuple[LayoutViolation, ...] = ()
-    fitted_font_size: Length | None = None
+    decisions: LayoutDecisions = LayoutDecisions()
     local_overflow: Overflow = field(init=False)
     overflow: Overflow = field(init=False)
     selection: LayoutSelection = field(init=False)
@@ -830,14 +847,14 @@ class LayoutPlan:
         *,
         geometry: LayoutGeometry | None = None,
         violations: tuple[LayoutViolation, ...] = (),
-        fitted_font_size: Length | None = None,
+        decisions: LayoutDecisions = LayoutDecisions(),
     ) -> LayoutPlan:
         """Place one child, forwarding its exports and shadow in the wrapper's frame."""
         return cls(
             geometry or primary.plan.geometry,
             (replace(primary, forwards_shadow=True),),
             violations=violations,
-            fitted_font_size=fitted_font_size,
+            decisions=decisions,
         ).forwarding(primary)
 
     def __post_init__(self) -> None:
@@ -852,9 +869,14 @@ class LayoutPlan:
         if self.exports.node is not None and self.exports.node.reserved != self.bounds:
             raise ValueError("Reserved geometry must match the layout size")
         object.__setattr__(self, "exports", self.exports.inheriting(self.placements))
-        object.__setattr__(
-            self, "selection", LayoutSelection.from_placements(self.placements)
-        )
+        selection = LayoutSelection.from_placements(self.placements)
+        object.__setattr__(self, "selection", selection)
+        if selection.alternatives != self.decisions.alternatives:
+            object.__setattr__(
+                self,
+                "decisions",
+                replace(self.decisions, alternatives=selection.alternatives),
+            )
 
     @property
     def bounds(self) -> Bounds:
