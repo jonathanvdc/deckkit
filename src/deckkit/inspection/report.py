@@ -14,7 +14,7 @@ from .._selection import slide_at, state_at
 from ..animation import StepEnum
 from ..drawables import Drawable
 from ..units import Length
-from .checks import Check, SlideCheck, check_boundaries, check_layout
+from .checks import Check, SceneCheck, SceneRule, check_boundaries, check_layout
 from .comparison import DEFAULT_TOLERANCE, BuildComparison
 from .diagnostics import DiagnosticLocation, Diagnostics
 from .overlay import LayoutOverlay, OverlayGroup, OverlayRoot
@@ -51,7 +51,7 @@ class SceneInspection:
             target.identity if isinstance(target, Drawable) else None,
         )
 
-    def check(self, *checks: Check) -> Diagnostics:
+    def check(self, *checks: SceneRule) -> Diagnostics:
         return Diagnostics(d for check in checks for d in check(self))
 
     @cached_property
@@ -102,13 +102,9 @@ class SlideInspection:
     location: SlideLocation
     states: tuple[SceneInspection, ...]
 
-    def check(self, *checks: Check | SlideCheck) -> Diagnostics:
-        per_scene = [c for c in checks if not isinstance(c, SlideCheck)]
-        results = [d for state in self.states for d in state.check(*per_scene)]
-        for check in checks:
-            if isinstance(check, SlideCheck):
-                results.extend(check.run(self))
-        return Diagnostics(results)
+    def check(self, *checks: Check | SceneRule) -> Diagnostics:
+        rules = (c if isinstance(c, Check) else SceneCheck(c) for c in checks)
+        return Diagnostics(d for rule in rules for d in rule.run(self))
 
     @cached_property
     def diagnostics(self) -> Diagnostics:
@@ -143,7 +139,7 @@ class DeckInspection:
     compiled: CompiledDeck
     slides: tuple[SlideInspection, ...]
 
-    def check(self, *checks: Check | SlideCheck) -> Diagnostics:
+    def check(self, *checks: Check | SceneRule) -> Diagnostics:
         return Diagnostics(d for slide in self.slides for d in slide.check(*checks))
 
     @cached_property

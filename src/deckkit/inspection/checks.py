@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -16,14 +17,34 @@ from .diagnostics import Diagnostic, Severity
 if TYPE_CHECKING:
     from .report import SceneInspection, SlideInspection
 
-Check = Callable[["SceneInspection"], Iterable[Diagnostic]]
+SceneRule = Callable[["SceneInspection"], Iterable[Diagnostic]]
+
+
+class Check(ABC):
+    """A rule evaluated independently on each logical slide."""
+
+    @abstractmethod
+    def run(self, slide: SlideInspection) -> Iterable[Diagnostic]: ...
 
 
 @dataclass(frozen=True)
-class SlideCheck:
-    """Run an inspection rule once per logical slide, across its endpoints."""
+class SceneCheck(Check):
+    evaluate: SceneRule
 
-    run: Callable[[SlideInspection], Iterable[Diagnostic]]
+    def __call__(self, scene: SceneInspection) -> Iterable[Diagnostic]:
+        return self.evaluate(scene)
+
+    def run(self, slide: SlideInspection) -> Iterator[Diagnostic]:
+        for scene in slide.states:
+            yield from self.evaluate(scene)
+
+
+@dataclass(frozen=True)
+class SlideCheck(Check):
+    evaluate: Callable[[SlideInspection], Iterable[Diagnostic]]
+
+    def run(self, slide: SlideInspection) -> Iterable[Diagnostic]:
+        return self.evaluate(slide)
 
 
 class DiagnosticCode:
@@ -62,6 +83,7 @@ def _size(box: Bounds) -> str:
     return f"{box.width.points:g} × {box.height.points:g} pt at ({box.x.points:g}, {box.y.points:g})"
 
 
+@SceneCheck
 def check_layout(scene: SceneInspection) -> Iterator[Diagnostic]:
     """Report local constraints in the coordinate system in which they failed."""
     for node in scene.layout.walk():
@@ -92,6 +114,7 @@ def check_layout(scene: SceneInspection) -> Iterator[Diagnostic]:
             )
 
 
+@SceneCheck
 def check_boundaries(scene: SceneInspection) -> Iterator[Diagnostic]:
     canvas = scene.layout.canvas
     epsilon = pt(1e-6)
@@ -117,7 +140,7 @@ def check_boundaries(scene: SceneInspection) -> Iterator[Diagnostic]:
             )
 
 
-def minimum_font_size(minimum: Length) -> Check:
+def minimum_font_size(minimum: Length) -> SceneCheck:
     """Check the resolved sizes of visible text runs, including generated labels."""
     require_length(minimum)
     if minimum.points <= 0:
@@ -141,4 +164,4 @@ def minimum_font_size(minimum: Length) -> Check:
                     group_key=details,
                 )
 
-    return check
+    return SceneCheck(check)

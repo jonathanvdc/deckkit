@@ -422,3 +422,23 @@ def test_comparison_queries_scope_matches_and_both_sides_of_a_replacement():
     assert not slot.matched
     with pytest.raises(LookupError):
         slot.lookup(diff.find(key="caption").identity)
+
+
+def test_check_scopes_run_in_requested_order():
+    from deckkit.inspection import SceneCheck, SlideCheck
+
+    calls = []
+
+    @SceneCheck
+    def per_scene(scene):
+        calls.append(scene.step)
+        return ()
+
+    @SlideCheck
+    def per_slide(slide):
+        calls.append("all")
+        return ()
+
+    slide = builds(Text("A"), Text("B"))
+    assert not slide.check(per_slide, per_scene)
+    assert calls == ["all", 0, 1]
