@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from .._font_fitting import FontSize, SharedFontSize, select_font_plan
-from ..geometry import Bounds, RelativePoint
+from ..geometry import Bounds, RelativePoint, Transform
 from ..layout import (
     Axes,
     FitMeasurement,
@@ -15,6 +15,7 @@ from ..layout import (
     LayoutGeometry,
     LayoutOverflow,
     LayoutPlan,
+    LayoutViolation,
     Measurement,
     Overflow,
     Placement,
@@ -85,7 +86,7 @@ class PlacementLayout:
         measured = child.measure(proposal)
         x, y = self.x, self.y
         width, height = measured.width, measured.height
-        overflow = Overflow()
+        violations: tuple[LayoutViolation, ...] = ()
         fit = measured.geometry.fitting_bounds
         if self.anchor is not None:
             x -= measured.width * self.anchor.x
@@ -99,6 +100,12 @@ class PlacementLayout:
                 proposal.height is not None
                 and (placed.y < pt(0) or placed.y + placed.height > height),
             )
+            if overflow:
+                violations = (
+                    LayoutViolation(
+                        overflow, Bounds(pt(0), pt(0), width, height), placed
+                    ),
+                )
             fit = Bounds(
                 fit.x if proposal.width is None else pt(0),
                 fit.y if proposal.height is None else pt(0),
@@ -118,7 +125,7 @@ class PlacementLayout:
                     forwards_shadow=True,
                 ),
             ),
-            overflow=overflow,
+            violations=violations,
             fitting_bounds=fit,
             exports=LayoutExports(
                 vertical_guides=measured.plan.exports.vertical_guides
@@ -397,9 +404,14 @@ class ReservedSizeLayout:
             )
 
         width, height = dimensions([p.geometry.bounds for p in plans])
-        overflow = Overflow()
-        for ref in plans[1:]:
-            overflow |= ref.geometry.overflow.on(self.axes)
+        violations: list[LayoutViolation] = []
+        for child, ref in zip(children[1:], plans[1:]):
+            offset = ref.geometry.aligned(width, height, self.alignment)
+            violations.extend(
+                ref.plan.reference_violations(
+                    child.view_identity, Transform(offset.x, offset.y), self.axes
+                )
+            )
         return _aligned(
             children[0],
             main,
@@ -407,7 +419,7 @@ class ReservedSizeLayout:
             height,
             self.alignment,
             required=dimensions([p.geometry.fitting_bounds for p in plans]),
-            reference_overflow=overflow,
+            violations=tuple(violations),
         )
 
 
@@ -419,19 +431,21 @@ def _aligned(
     alignment: RelativePoint,
     *,
     required: tuple[Length, Length],
-    reference_overflow: Overflow | None = None,
+    violations: tuple[LayoutViolation, ...] = (),
 ) -> LayoutPlan:
     offset = measured.geometry.aligned(width, height, alignment)
     geometry = LayoutGeometry.box(
         width,
         height,
         fitting_bounds=measured.geometry.aligned_fit(offset, required, alignment),
-        overflow=(reference_overflow or Overflow())
-        | measured.geometry.exceeds(ProposedSize(width, height)),
     )
-    return LayoutPlan.wrapping(
-        Placement(child, measured, offset.x, offset.y), geometry=geometry
-    )
+    overflow = measured.geometry.exceeds(ProposedSize(width, height))
+    placement = Placement(child, measured, offset.x, offset.y)
+    if overflow:
+        violations += (
+            LayoutViolation(overflow, geometry.bounds, placement.fitting_bounds),
+        )
+    return LayoutPlan.wrapping(placement, geometry=geometry, violations=violations)
 
 
 @dataclass(frozen=True)

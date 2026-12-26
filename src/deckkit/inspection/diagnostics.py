@@ -135,23 +135,18 @@ def layout_findings(
     for node in snapshot.walk():
         if node.hidden or not node.local_overflow:
             continue
-        # A frame or position constrains its single placed child. A custom
-        # constraint or measurement reference might have no visible excess.
-        required = None
-        if len(node.children) == 1:
-            child = node.children[0]
-            if not node.bounds.contains(child.fitting_bounds):
-                required = child.fitting_bounds
-        yield Diagnostic(
-            DiagnosticCode.LAYOUT_OVERFLOW,
-            location,
-            step,
-            node.identity,
-            node.key,
-            node.local_overflow,
-            node.bounds,
-            required,
-        )
+        for violation in node.violations:
+            transform = violation.transform.then(node.transform)
+            yield Diagnostic(
+                DiagnosticCode.LAYOUT_OVERFLOW,
+                location,
+                step,
+                node.identity,
+                node.key,
+                violation.axes,
+                transform.bounds(violation.available),
+                transform.bounds(violation.required),
+            )
 
 
 def boundary_findings(

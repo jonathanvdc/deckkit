@@ -305,3 +305,22 @@ def test_svg_uses_local_anchors_and_baselines_inside_rotated_group():
     assert baseline.get("points").startswith(
         f"0,{label.exports.vertical_guides[FIRST_BASELINE].points:g} "
     )
+
+
+def test_evidence_survives_rotation_and_measurement_only_references():
+    wide = Rectangle().frame(width=pt(100), height=pt(10))
+    constrained = wide.frame(width=pt(50), height=pt(95)).key("frame")
+    view = constrained.rotation(45).padding(pt(80))
+    scene = Deck([Slide(view)]).inspect().slide(1).state()
+    (violation,) = scene.find(key="frame").violations
+    assert violation.required.width == pt(100)
+    assert violation.available.width == pt(50)
+    assert len(scene.warnings) == 1
+    view = Text("x").reserve_size(constrained.rotation(90), axes="height").key("slot")
+    scene = Deck([Slide(view)]).inspect().slide(1).state()
+    assert not scene.find_all(key="frame")
+    (ref,) = scene.find(key="slot").violations
+    assert "key:frame:" in str(ref.source)
+    assert ref.axes.width and ref.overflow.height
+    assert ref.required == violation.required
+    assert ref.transform.angle == 90

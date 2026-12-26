@@ -59,11 +59,43 @@ class Overflow:
             self.width and axes != "height", self.height and axes != "width"
         )
 
+    def rotated(self, degrees: float) -> Overflow:
+        if not self or not degrees % 180:
+            return self
+        if degrees % 180 == 90:
+            return Overflow(self.height, self.width)
+        return Overflow(True, True)
+
     def __or__(self, other: Overflow) -> Overflow:
         return Overflow(self.width or other.width, self.height or other.height)
 
     def __bool__(self) -> bool:
         return self.width or self.height
+
+
+@dataclass(frozen=True)
+class LayoutViolation:
+    """An unsatisfied constraint in its original coordinates, relative to its owner."""
+
+    axes: Overflow
+    available: Bounds
+    required: Bounds
+    source: ViewIdentity | None = None
+    transform: Transform = field(default_factory=Transform)
+    # A sizing reference can contribute on a subset of the owner's axes.
+    contribution: Overflow | None = None
+
+    def __post_init__(self) -> None:
+        if not self.axes:
+            raise ValueError("A layout violation must affect at least one axis")
+
+    @property
+    def overflow(self) -> Overflow:
+        return (
+            self.contribution
+            if self.contribution is not None
+            else self.axes.rotated(self.transform.angle)
+        )
 
 
 FitMeasurement = Literal["ideal", "proposed"]
@@ -426,13 +458,6 @@ class LayoutGeometry:
 
     bounds: Bounds
     fitting_bounds: Bounds
-    overflow: Overflow = Overflow()
-    # Save the original flags only when folding child constraints adds an axis.
-    _local_overflow: Overflow | None = field(default=None, repr=False)
-
-    @property
-    def local_overflow(self) -> Overflow:
-        return self.overflow if self._local_overflow is None else self._local_overflow
 
     @classmethod
     def box(
@@ -441,10 +466,9 @@ class LayoutGeometry:
         height: Length,
         *,
         fitting_bounds: Bounds | None = None,
-        overflow: Overflow | None = None,
     ) -> LayoutGeometry:
         box = Bounds(pt(0), pt(0), width, height)
-        return cls(box, fitting_bounds or box, overflow or Overflow())
+        return cls(box, fitting_bounds or box)
 
     @staticmethod
     def union(placements: Sequence[Placement]) -> Bounds:
@@ -459,20 +483,6 @@ class LayoutGeometry:
                 )
             )
         )
-
-    def including_overflow(self, placements: Sequence[Placement]) -> LayoutGeometry:
-        combined = self.local_overflow
-        for p in placements:
-            if p.contributes_to_fit and p.plan.overflow:
-                overflow = p.plan.overflow
-                if p.rotation % 180 == 90:
-                    overflow = Overflow(overflow.height, overflow.width)
-                elif p.rotation % 180:
-                    overflow = Overflow(True, True)
-                combined |= overflow
-        if combined == self.overflow:
-            return self
-        return replace(self, overflow=combined, _local_overflow=self.local_overflow)
 
     def padded(self, horizontal: Length, vertical: Length) -> LayoutGeometry:
         fit = self.fitting_bounds
@@ -509,9 +519,6 @@ class LayoutGeometry:
             width,
             height,
         )
-
-    def overflow_in(self, proposal: ProposedSize) -> Overflow:
-        return self.overflow | self.exceeds(proposal)
 
     def exceeds(self, proposal: ProposedSize) -> Overflow:
         """Compare just this fitting rectangle to the proposal."""
@@ -623,6 +630,9 @@ class LayoutPlan:
     placements: tuple[Placement, ...] = ()
     payload: object = None
     exports: LayoutExports = field(default_factory=LayoutExports)
+    violations: tuple[LayoutViolation, ...] = ()
+    local_overflow: Overflow = field(init=False)
+    overflow: Overflow = field(init=False)
     selection: LayoutSelection = field(init=False)
 
     @classmethod
@@ -633,18 +643,17 @@ class LayoutPlan:
         placements: tuple[Placement, ...] = (),
         *,
         fitting_bounds: Bounds | None = None,
-        overflow: Overflow | None = None,
+        violations: tuple[LayoutViolation, ...] = (),
         payload: object = None,
         exports: LayoutExports | None = None,
     ) -> LayoutPlan:
-        geometry = LayoutGeometry.box(
-            width, height, fitting_bounds=fitting_bounds, overflow=overflow
-        )
+        geometry = LayoutGeometry.box(width, height, fitting_bounds=fitting_bounds)
         return cls(
             geometry,
             placements,
             payload,
             exports or LayoutExports(),
+            violations,
         )
 
     @property
@@ -655,9 +664,34 @@ class LayoutPlan:
     def height(self) -> Length:
         return self.geometry.bounds.height
 
-    @property
-    def overflow(self) -> Overflow:
-        return self.geometry.overflow
+    def reference_violations(
+        self, source: ViewIdentity, transform: Transform, axes: Axes
+    ) -> tuple[LayoutViolation, ...]:
+        """Preserve evidence from measured-only children without retaining their plans."""
+        if not self.overflow.rotated(transform.angle).on(axes):
+            return ()
+        results = []
+        for v in self.violations:
+            contribution = v.overflow.rotated(transform.angle).on(axes)
+            if contribution:
+                results.append(
+                    replace(
+                        v,
+                        source=v.source or source,
+                        transform=v.transform.then(transform),
+                        contribution=contribution,
+                    )
+                )
+        for placement in self.placements:
+            if placement.contributes_to_fit:
+                results.extend(
+                    placement.plan.reference_violations(
+                        placement.child.view_identity,
+                        placement.transform.then(transform),
+                        axes,
+                    )
+                )
+        return tuple(results)
 
     def require_payload(self, kind: type[_Payload]) -> _Payload:
         if not isinstance(self.payload, kind):
@@ -668,25 +702,32 @@ class LayoutPlan:
 
     def fits(self, proposal: ProposedSize, axes: Axes = "both") -> bool:
         validate_axes(axes)
-        return not self.geometry.overflow_in(proposal).on(axes)
+        return not (self.overflow | self.geometry.exceeds(proposal)).on(axes)
 
     @classmethod
     def wrapping(
-        cls, primary: Placement, *, geometry: LayoutGeometry | None = None
+        cls,
+        primary: Placement,
+        *,
+        geometry: LayoutGeometry | None = None,
+        violations: tuple[LayoutViolation, ...] = (),
     ) -> LayoutPlan:
         """Place one child, forwarding its exports and shadow in the wrapper's frame."""
         return cls(
-            geometry
-            or LayoutGeometry(
-                primary.plan.bounds, primary.plan.geometry.fitting_bounds
-            ),
+            geometry or primary.plan.geometry,
             (replace(primary, forwards_shadow=True),),
+            violations=violations,
         ).forwarding(primary)
 
     def __post_init__(self) -> None:
-        object.__setattr__(
-            self, "geometry", self.geometry.including_overflow(self.placements)
-        )
+        combined = Overflow()
+        for violation in self.violations:
+            combined |= violation.overflow
+        object.__setattr__(self, "local_overflow", combined)
+        for p in self.placements:
+            if p.contributes_to_fit and p.plan.overflow:
+                combined |= p.plan.overflow.rotated(p.rotation)
+        object.__setattr__(self, "overflow", combined)
         if self.exports.node is not None and self.exports.node.reserved != self.bounds:
             raise ValueError("Reserved geometry must match the layout size")
         object.__setattr__(self, "exports", self.exports.inheriting(self.placements))

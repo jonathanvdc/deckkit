@@ -14,6 +14,7 @@ from ..layout import (
     Layout,
     LayoutExports,
     LayoutGeometry,
+    LayoutViolation,
     Measurement,
     Overflow,
     ProposedSize,
@@ -38,6 +39,9 @@ class LayoutNode(LayoutQuery):
     layout_type: type[Layout]
     role: ChildRole
     proposal: ProposedSize | None
+    violations: tuple[LayoutViolation, ...]
+    overflow: Overflow
+    local_overflow: Overflow
     geometry: LayoutGeometry
     transform: Transform
     exports: LayoutExports
@@ -57,14 +61,6 @@ class LayoutNode(LayoutQuery):
     @property
     def fitting_bounds(self) -> Bounds:
         return self.transform.bounds(self.geometry.fitting_bounds)
-
-    @property
-    def overflow(self) -> Overflow:
-        return self.geometry.overflow
-
-    @property
-    def local_overflow(self) -> Overflow:
-        return self.geometry.local_overflow
 
     @property
     def visible(self) -> bool:
@@ -137,6 +133,9 @@ def capture(child: _Child, measurement: Measurement, canvas: Bounds) -> LayoutSn
             role=item.role,
             proposal=measured.proposal,
             geometry=measured.geometry,
+            violations=measured.plan.violations,
+            overflow=measured.plan.overflow,
+            local_overflow=measured.plan.local_overflow,
             transform=transform,
             exports=measured.plan.exports,
             hidden=hidden,
