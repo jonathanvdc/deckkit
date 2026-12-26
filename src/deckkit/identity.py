@@ -70,3 +70,14 @@ class KeyScope:
 class ScopedKey:
     scope: KeyScope
     key: str
+
+
+@dataclass(frozen=True)
+class DrawableIdentity:
+    """An emitted component in a typed owner's namespace."""
+
+    owner: ViewIdentity | None
+    component: str
+
+    def __str__(self) -> str:
+        return self.component

@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 from ..geometry import Bounds, Point, Transform
-from ..identity import ViewIdentity
+from ..identity import DrawableIdentity, ViewIdentity
 from . import (
     Drawable,
     DrawableConnector,
@@ -29,6 +29,10 @@ class DrawingElement:
     owner: ViewIdentity | None
     transform: Transform
     include_in_bounds: bool
+
+    @property
+    def identity(self) -> DrawableIdentity:
+        return DrawableIdentity(self.owner, self.drawable.identity)
 
     @property
     def painted_bounds(self) -> Bounds | None:

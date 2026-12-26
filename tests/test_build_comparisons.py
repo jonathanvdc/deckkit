@@ -32,7 +32,7 @@ def test_shared_index_tracks_actual_parent_of_keyed_occurrences(compiler):
     with pytest.raises(ValueError, match="selected scene"):
         second.layout.parent(before)
     (change,) = [c for c in compiler.changes(first, second) if c.kind == "reparent"]
-    assert (change.before, change.after) == (str(left.identity), str(right.identity))
+    assert (change.before, change.after) == (left.identity, right.identity)
 
 
 def test_reconciliation_matches_by_type_even_for_same_serialized_name(compiler):
@@ -43,7 +43,7 @@ def test_reconciliation_matches_by_type_even_for_same_serialized_name(compiler):
         return Label
 
     before, after = [
-        compiler.compile_view(make_type()("hello").key("same")) for _ in range(2)
+        compiler.compile_view(make_type()(s).key("same")) for s in ("a", "much wider")
     ]
     assert {change.kind for change in compiler.changes(before, after)} == {
         "insert",

@@ -152,20 +152,22 @@ def test_state_and_insertion(gallery_compiler):
     assert source.identity == keyed(b.expanded_tree, "Source").identity
     changes = gallery_compiler.changes(a, b)
     assert any(
-        c.identity == source.identity and c.kind == "properties" for c in changes
+        c.identity == source.view_identity and c.kind == "properties" for c in changes
     )
     assert not any(
-        c.identity == source.identity and c.kind in ("insert", "remove")
+        c.identity == source.view_identity and c.kind in ("insert", "remove")
         for c in changes
     )
     assert any(
-        "key:detail-2:" in c.identity
+        "key:detail-2:" in str(c.identity)
         and c.kind == "insert"
         and c.transition == Transition.fade()
         for c in changes
     )
     reverse = gallery_compiler.changes(b, a)
-    assert any("key:detail-2:" in c.identity and c.kind == "remove" for c in reverse)
+    assert any(
+        "key:detail-2:" in str(c.identity) and c.kind == "remove" for c in reverse
+    )
 
 
 def test_geometry_and_boundary(gallery_compiler):
@@ -176,7 +178,7 @@ def test_geometry_and_boundary(gallery_compiler):
     change = next(
         c
         for c in gallery_compiler.changes(a, b)
-        if c.identity == chart.identity and c.kind == "bounds"
+        if str(c.identity) == chart.identity and c.kind == "bounds"
     )
     assert change.before.width > change.after.width
     assert change.animation == Animation.smooth(fallback=FallbackPolicy.DISCRETE)
