@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from enum import Enum, EnumMeta, unique
 from math import isfinite
@@ -404,6 +404,21 @@ class StepEnum(Enum, metaclass=_StepEnumMeta):
         if type(self) is not type(other):
             return NotImplemented
         return self.index >= other.index
+
+    @classmethod
+    def from_values(cls, name: str, values: Iterable[object]) -> type[Self]:
+        """Create a step enum in input order, keeping data out of the member names."""
+        members = {f"STEP_{i}": value for i, value in enumerate(values)}
+        if not members:
+            raise ValueError("A step enum needs an opening value")
+        steps = cast(type[Self], EnumMeta.__call__(cls, name, members))
+        # Enum treats descriptors as methods and auto() as a request for a value.
+        # Never silently drop a step or replace data supplied by the caller.
+        if len(steps) != len(members) or any(
+            step.value is not members[step.name] for step in steps
+        ):
+            raise TypeError("Step values must be ordinary enum data")
+        return steps
 
     @classmethod
     def current(cls, state: State) -> Self:

@@ -64,6 +64,52 @@ def test_functional_enum_declarations_also_cache_positions_and_reject_aliases():
         StepEnum("Ambiguous", {"A": 1, "B": 1})
 
 
+def test_from_values_keeps_data_separate_from_member_names():
+    labels = [
+        "timeline",
+        "current",
+        "index",
+        "_private_",
+        "__init__",
+        "apply match",
+        "v1.2",
+    ]
+    Walkthrough = StepEnum.from_values("Walkthrough", iter(labels))
+    assert Walkthrough.__name__ == "Walkthrough"
+    assert [member.value for member in Walkthrough] == labels
+    assert Walkthrough.timeline() == SlideTimeline.steps(len(labels))
+    step = Walkthrough.current(State(step=2))
+    assert step is Walkthrough("index")
+    assert step.index == 2 and step > Walkthrough("current")
+    assert step.latest({Walkthrough("timeline"): 1, Walkthrough("apply match"): 2}) == 1
+
+
+def test_from_values_supports_non_string_data_and_per_use_overrides():
+    Years = StepEnum.from_values("Years", {2025: 7, 2020: 3, 2021: 9})
+    assert Years(2025) < Years(2020)
+    assert Years(2025).index == 0
+    timeline = Years.timeline(
+        overrides={Years(2021): TimelineStep(State(), AfterPrevious())}
+    )
+    assert timeline.advance_count == 1
+    assert Years.current(timeline.subsequent[-1].state).value == 2021
+    assert StepEnum.from_values("One", [0]).timeline().advance_count == 0
+
+
+def test_from_values_requires_a_nonempty_sequence_of_distinct_values():
+    with pytest.raises(ValueError, match="opening"):
+        StepEnum.from_values("Empty", iter(()))
+    for values in (["a", "a"], [1, True], [(1, 2), (1, 2)]):
+        with pytest.raises(ValueError, match="duplicate"):
+            StepEnum.from_values("Duplicate", values)
+
+
+def test_from_values_cannot_silently_skip_or_transform_data():
+    for special in (lambda: 1, auto()):
+        with pytest.raises(TypeError, match="enum data"):
+            StepEnum.from_values("Unstable", [0, special])
+
+
 def test_duplicate_values_are_rejected_at_declaration():
     with pytest.raises(ValueError, match="duplicate"):
 

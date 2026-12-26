@@ -180,6 +180,15 @@ class CustomSlide(Slide):
         return Text("Slide")
 
 
+def data_steps(state: State, values: Sequence[str]) -> None:
+    steps = StepEnum.from_values("Versions", values)
+    assert_type(steps, type[StepEnum])
+    step = steps.current(state)
+    assert_type(step, StepEnum)
+    assert_type(step >= steps(values[0]), bool)
+    assert_type(step.latest({steps(values[0]): 1}), int)
+
+
 class NamedSlide(Slide):
     steps = NamedSteps("opening", "result")
 
