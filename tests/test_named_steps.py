@@ -18,7 +18,7 @@ def test_named_steps_are_immutable_and_follow_declaration_order():
     steps = NamedSteps("source", "match", "apply")
     start, match, end = steps
     assert steps.names == ("source", "match", "apply")
-    assert len(steps) == 3 and steps.advances == 2
+    assert len(steps) == 3 and steps.advance_count == 2
     assert match.steps is steps
     assert match == steps.at("match")
     assert match.is_at("match") and not match.is_at("apply")
@@ -29,7 +29,7 @@ def test_named_steps_are_immutable_and_follow_declaration_order():
     )
     assert end.after("match") and not match.after("match")
     assert steps.at("source").index == 0
-    assert NamedSteps("opening").advances == 0
+    assert NamedSteps("opening").advance_count == 0
     with pytest.raises(AttributeError):
         match.index = 2
 
@@ -118,7 +118,7 @@ def test_named_steps_compile_as_snapshots_and_preserve_shared_inputs(
         [n.text for n in s.drawable.walk() if isinstance(n, DrawableText)]
         for s in compiled.states
     ] == [["Why?"], ["Why?", "answer"], ["Why?", "detail"]]
-    assert len(compiled.animation.builds) == steps.advances
+    assert len(compiled.animation.builds) == steps.advance_count
 
 
 def test_build_is_an_ordinary_state_key_in_every_step():
@@ -126,7 +126,7 @@ def test_build_is_an_ordinary_state_key_in_every_step():
         "start",
         "answer",
         initial=State(build="source"),
-        steps={"answer": TimelineStep(State(build="binary"))},
+        overrides={"answer": TimelineStep(State(build="binary"))},
     )
     timeline = steps.timeline()
     assert dict(timeline.initial) == {"step": 0, "build": "source"}
@@ -170,7 +170,7 @@ def test_named_timing_preserves_snapshots_triggers_and_animation(compiler):
         "compare",
         "end",
         initial=State(question="why"),
-        steps=options,
+        overrides=options,
     )
     options.clear()
     timeline = steps.timeline()
@@ -180,7 +180,7 @@ def test_named_timing_preserves_snapshots_triggers_and_animation(compiler):
     assert explain.animation == timing and explain.state["note"] == "because"
     assert compare.state["other"] == 2 and "note" not in compare.state
     assert end.state["step"] == 4 and steps.current(end.state).name == "end"
-    assert steps.advances == 2
+    assert len(steps) == 5 and steps.advance_count == 2
 
     class Demo(Slide):
         def timeline(self):
@@ -199,13 +199,15 @@ def test_named_timing_preserves_snapshots_triggers_and_animation(compiler):
 
 
 def test_named_timing_rejects_invalid_overrides():
+    with pytest.raises(TypeError, match="overrides"):
+        NamedSteps("a", overrides=[])
     with pytest.raises(ValueError, match="opening step"):
-        NamedSteps("a", steps={"a": TimelineStep(State())})
+        NamedSteps("a", overrides={"a": TimelineStep(State())})
     with pytest.raises(ValueError, match="Unknown step name"):
-        NamedSteps("a", steps={"typo": TimelineStep(State())})
+        NamedSteps("a", overrides={"typo": TimelineStep(State())})
     with pytest.raises(TypeError, match="TimelineStep"):
-        NamedSteps("a", "b", steps={"b": AfterPrevious()})
+        NamedSteps("a", "b", overrides={"b": AfterPrevious()})
     with pytest.raises(ValueError, match="supplies"):
         NamedSteps("a", initial=State(step=2))
     with pytest.raises(ValueError, match="supplies"):
-        NamedSteps("a", "b", steps={"b": TimelineStep(State(step=2))})
+        NamedSteps("a", "b", overrides={"b": TimelineStep(State(step=2))})

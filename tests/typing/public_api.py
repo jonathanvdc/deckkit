@@ -178,6 +178,7 @@ class NamedSlide(Slide):
         return self.steps.timeline()
 
     def body(self, context: Context) -> View:
+        assert_type(self.steps.advance_count, int)
         assert_type(self.steps[0], NamedStep)
         step = self.steps.current(context.state)
         assert_type(step, NamedStep)

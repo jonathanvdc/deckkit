@@ -204,8 +204,9 @@ for keys it defines.
 
 ### Customize a named step
 
-Use `steps` to assign a `TimelineStep` to a step by name. For example, the
-explanation below follows the answer automatically after half a second.
+By default each step after the opening waits for a presenter advance.
+Use `overrides` to customize a step’s state, trigger or animation by name.
+Here the explanation follows the answer automatically after half a second.
 
 ```python
 from deckkit.animation import AfterPrevious, NamedSteps, TimelineStep
@@ -216,13 +217,16 @@ quiz = NamedSteps(
     "answer",
     "explanation",
     initial=State(prompt="How much faster?"),
-    steps={
+    overrides={
         "explanation": TimelineStep(State(detail="Cache hit"), AfterPrevious(0.5)),
     },
 )
 assert len(quiz) == 3
-assert quiz.advances == 1
+assert quiz.advance_count == 1
 ```
+
+`len(quiz)` counts all steps, including the opening state. Of the two
+builds, only the answer uses `OnAdvance`, so `quiz.advance_count` is one.
 
 Use `initial` for the opening snapshot. Subsequent snapshots receive only
 their own state, the generated `step`, and shared inputs.

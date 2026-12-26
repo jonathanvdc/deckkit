@@ -210,7 +210,7 @@ class NamedSteps:
         self,
         *names: str,
         initial: State | None = None,
-        steps: Mapping[str, TimelineStep] | None = None,
+        overrides: Mapping[str, TimelineStep] | None = None,
     ) -> None:
         from .context import State
 
@@ -228,9 +228,12 @@ class NamedSteps:
                 raise ValueError(f"Duplicate step name {name!r}")
             seen.add(name)
         object.__setattr__(self, "names", names)
-        if steps is not None and not isinstance(steps, Mapping):
-            raise TypeError("The steps argument must map names to TimelineStep values")
-        overrides = {} if steps is None else steps
+        if overrides is None:
+            overrides = {}
+        elif not isinstance(overrides, Mapping):
+            raise TypeError(
+                "NamedSteps overrides must map step names to TimelineStep values"
+            )
 
         def snapshot(state: State, numbered: State) -> State:
             if not isinstance(state, State):
@@ -272,8 +275,8 @@ class NamedSteps:
         return self[state["step"]]
 
     @property
-    def advances(self) -> int:
-        """Number of presenter advances, excluding the opening step."""
+    def advance_count(self) -> int:
+        """Count only builds triggered by a presenter advance."""
         return sum(
             isinstance(step.trigger, OnAdvance) for step in self._timeline.subsequent
         )
