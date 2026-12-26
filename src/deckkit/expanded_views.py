@@ -8,7 +8,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 from .animation import Animation, BuildChange, LocalAnimation, Transition
-from .canvas import CanvasContext, CanvasElement, CanvasRenderer, CanvasScene, Stroke
+from .canvas import CanvasContext, CanvasElement, CanvasRenderer, Stroke
 from .canvas.clipping import clip_drawable
 from .canvas.elements import Ellipse as CanvasEllipse
 from .canvas.elements import Line as CanvasLine
@@ -32,10 +32,12 @@ from .effects import ResolvedShadow, resolve_shadow
 from .geometry import ConnectorGeometry, PathGeometry, Point
 from .identity import KeyScope, ViewIdentity
 from .layout import ChildRole, Layout, LayoutPlan, LayoutSelection, StackAxis
-from .layouts.table import TableLayout
-from .measurement import MeasuredRichText, StyledTextLine, TextFlow
+from .layouts.primitives import CanvasPayload, DividerPayload
+from .layouts.table import TableLayout, TableWidths
+from .measurement import StyledTextLine, TextFlow
 from .paint import ResolvedLinearGradient
 from .selection import SourceIndex
+from .text_geometry import TextGeometry
 from .theme import Color
 from .units import Length, pt
 from .views.view import Modifier
@@ -141,7 +143,6 @@ class ExpandedView(ABC):
         self,
         plan: LayoutPlan,
         bounds: Bounds,
-        content_bounds: Bounds,
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
@@ -165,7 +166,6 @@ class ExpandedDeferred(ExpandedPrimitive):
         self,
         plan: LayoutPlan,
         bounds: Bounds,
-        content_bounds: Bounds,
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
@@ -180,15 +180,12 @@ class ExpandedCanvas(ExpandedPrimitive):
         self,
         plan: LayoutPlan,
         bounds: Bounds,
-        content_bounds: Bounds,
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        context = plan.properties.get("canvas_context")
-        scene = plan.properties.get("canvas_scene")
-        if not isinstance(context, CanvasContext) or not isinstance(scene, CanvasScene):
-            raise TypeError("Canvas layout must provide a context and resolved scene")
-        origin = Point(content_bounds.x, content_bounds.y)
+        payload = plan.require_payload(CanvasPayload)
+        context, scene = payload.context, payload.scene
+        origin = Point(bounds.x, bounds.y)
 
         def parts(element: CanvasElement) -> tuple[CanvasElement, ...]:
             key = element.key
@@ -273,7 +270,6 @@ class ExpandedContainer(ExpandedView):
         self,
         plan: LayoutPlan,
         bounds: Bounds,
-        content_bounds: Bounds,
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
@@ -309,11 +305,10 @@ class ExpandedTable(ExpandedContainer):
         self,
         plan: LayoutPlan,
         bounds: Bounds,
-        content_bounds: Bounds,
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        widths: tuple[Length, ...] = plan.properties["column_widths"]
+        widths: tuple[Length, ...] = plan.require_payload(TableWidths).columns
         paint = DrawableMetadata(opacity=metadata.opacity)
 
         def rule(
@@ -446,16 +441,10 @@ class ExpandedText(ExpandedPrimitive):
         self,
         plan: LayoutPlan,
         bounds: Bounds,
-        content_bounds: Bounds,
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        measured_text = plan.properties["measured_text"]
-        if not isinstance(measured_text, MeasuredRichText):
-            raise TypeError("Text layout must produce MeasuredRichText")
-        line_width = plan.properties["line_width"]
-        if not isinstance(line_width, Length):
-            raise TypeError("Text layout must produce a line width")
+        geometry = plan.require_payload(TextGeometry)
         return measured_text_drawable(
             self.identity,
             bounds,
@@ -463,13 +452,13 @@ class ExpandedText(ExpandedPrimitive):
                 metadata,
                 text_source=TextSource(
                     SourceIndex(self.text, self.boundaries),
-                    plan.properties["text_geometry"],
+                    geometry,
                 ),
             ),
-            content_bounds,
+            bounds,
             self.text,
-            measured_text,
-            line_width,
+            geometry.measured,
+            geometry.measured.width,
             gradient=self.gradient,
             is_slide_number=self.is_slide_number,
             place_rows=self.preserve_rows,
@@ -499,22 +488,21 @@ class ExpandedRectangle(ExpandedPrimitive):
         self,
         plan: LayoutPlan,
         bounds: Bounds,
-        content_bounds: Bounds,
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
         effective_radius = Length(
             min(
                 self.corner_radius.points,
-                content_bounds.width.points / 2,
-                content_bounds.height.points / 2,
+                bounds.width.points / 2,
+                bounds.height.points / 2,
             )
         )
         return DrawableRectangle(
             self.identity,
             bounds,
             metadata,
-            content_bounds,
+            bounds,
             self.color,
             effective_radius,
             self.stroke,
@@ -537,27 +525,23 @@ class ExpandedDrawing(ExpandedPrimitive):
         self,
         plan: LayoutPlan,
         bounds: Bounds,
-        content_bounds: Bounds,
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        context = plan.properties["canvas_context"]
-        assert isinstance(context, CanvasContext)
+        context = plan.require_payload(CanvasContext)
         element = self.element
         local = self.intrinsic_bounds
         if isinstance(element, CanvasEllipse):
             element = replace(
                 element,
-                bounds=Bounds(
-                    Length(0), Length(0), content_bounds.width, content_bounds.height
-                ),
+                bounds=Bounds(Length(0), Length(0), bounds.width, bounds.height),
             )
-            origin = Point(content_bounds.x, content_bounds.y)
+            origin = Point(bounds.x, bounds.y)
         else:
             assert local is not None
             origin = Point(
-                content_bounds.x - local.x + (content_bounds.width - local.width) / 2,
-                content_bounds.y - local.y + (content_bounds.height - local.height) / 2,
+                bounds.x - local.x + (bounds.width - local.width) / 2,
+                bounds.y - local.y + (bounds.height - local.height) / 2,
             )
         return replace(
             element.make_drawable(self.identity, origin, context, metadata),
@@ -574,20 +558,19 @@ class ExpandedDivider(ExpandedPrimitive):
         self,
         plan: LayoutPlan,
         bounds: Bounds,
-        content_bounds: Bounds,
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        context = plan.properties["canvas_context"]
-        assert isinstance(context, CanvasContext)
+        payload = plan.require_payload(DividerPayload)
+        context = payload.context
         half = self.stroke.width / 2
         zero = Length(0)
-        if plan.properties["orientation"] == "horizontal":
-            start, end = Point(zero, half), Point(content_bounds.width, half)
+        if payload.orientation == "horizontal":
+            start, end = Point(zero, half), Point(bounds.width, half)
         else:
-            start, end = Point(half, zero), Point(half, content_bounds.height)
+            start, end = Point(half, zero), Point(half, bounds.height)
         line = CanvasLine(start, end, self.stroke)
-        origin = Point(content_bounds.x, content_bounds.y)
+        origin = Point(bounds.x, bounds.y)
         return replace(
             line.make_drawable(self.identity, origin, context, metadata), bounds=bounds
         )
@@ -604,7 +587,6 @@ class ExpandedImage(ExpandedPrimitive):
         self,
         plan: LayoutPlan,
         bounds: Bounds,
-        content_bounds: Bounds,
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
@@ -612,7 +594,7 @@ class ExpandedImage(ExpandedPrimitive):
             self.identity,
             bounds,
             metadata,
-            content_bounds,
+            bounds,
             self.data,
             self.mime,
             self.intrinsic_pixels,
@@ -635,7 +617,6 @@ class ExpandedConnector(ExpandedPrimitive):
         self,
         plan: LayoutPlan,
         bounds: Bounds,
-        content_bounds: Bounds,
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:

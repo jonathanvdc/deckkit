@@ -31,7 +31,7 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
-class _NodePlan(LayoutPlan):
+class _NodeRouting:
     edges: tuple[LayoutEdge, ...] = ()
     keys: tuple[str, ...] = ()
     unavailable: frozenset[str] = frozenset()
@@ -110,17 +110,19 @@ class _NodeLayout:
             for edge in self.edges
             if edge.automatic and edge.key in result.waypoints
         }
-        return _NodePlan(
+        return LayoutPlan(
             right - left,
             bottom - top,
             tuple(
                 Placement(child, plan, b.x - left, b.y - top, propagates_guides=False)
                 for child, plan, b in zip(children, plans.values(), frames)
             ),
-            edges=self.edges,
-            keys=self.keys,
-            unavailable=frozenset(unavailable),
-            waypoints=MappingProxyType(guides),
+            payload=_NodeRouting(
+                edges=self.edges,
+                keys=self.keys,
+                unavailable=frozenset(unavailable),
+                waypoints=MappingProxyType(guides),
+            ),
         )
 
 
@@ -146,20 +148,26 @@ class _EdgeLayout(AnnotatedLayout):
     def _annotations_for(
         self, main: LayoutPlan, bounds: Mapping[AnchorTarget, AnchorGeometry]
     ) -> tuple[ResolvedAnnotation, ...]:
-        if not isinstance(main, _NodePlan):
+        routing = main.payload
+        if not isinstance(routing, _NodeRouting):
             return self.annotations
         connections = {}
-        for link, annotation in zip(main.edges, self.annotations):
-            if link.key not in main.unavailable:
+        for link, annotation in zip(routing.edges, self.annotations):
+            if link.key not in routing.unavailable:
                 assert isinstance(annotation, ResolvedConnector)
                 connections[link.key] = annotation
-        assigned = distribute_ports(main.edges, connections, bounds, main.waypoints)
+        assigned = distribute_ports(
+            routing.edges, connections, bounds, routing.waypoints
+        )
         routed = route_connections(
-            dict(zip(main.keys, main.placements)), main.edges, assigned, main.waypoints
+            dict(zip(routing.keys, main.placements)),
+            routing.edges,
+            assigned,
+            routing.waypoints,
         )
         return (
-            *(routed.get(link.key, _Inactive()) for link in main.edges),
-            *self.annotations[len(main.edges) :],
+            *(routed.get(link.key, _Inactive()) for link in routing.edges),
+            *self.annotations[len(routing.edges) :],
         )
 
 

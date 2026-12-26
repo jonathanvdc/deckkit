@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
-from ..canvas import CanvasContext, CanvasRenderer, CanvasSize, scene_from
+from ..canvas import CanvasContext, CanvasRenderer, CanvasScene, CanvasSize, scene_from
 from ..context import Environment
 from ..layout import (
     CAP_CENTER,
@@ -101,9 +101,7 @@ class TextLayout:
         return content(
             measured_text.width,
             measured_text.height,
-            measured_text=measured_text,
-            text_geometry=geometry,
-            line_width=measured_text.width,
+            payload=geometry,
             vertical_guides=guides,
             anchors=anchors,
         )
@@ -138,10 +136,16 @@ class DrawingLayout:
         return content(
             width,
             height,
-            canvas_context=CanvasContext(
+            payload=CanvasContext(
                 self.environment, context.measurer, context.font_resolver
             ),
         )
+
+
+@dataclass(frozen=True)
+class DividerPayload:
+    context: CanvasContext
+    orientation: StackAxis
 
 
 @dataclass(frozen=True)
@@ -169,9 +173,11 @@ class DividerLayout:
         return content(
             width,
             height,
-            orientation=orientation,
-            canvas_context=CanvasContext(
-                self.environment, context.measurer, context.font_resolver
+            payload=DividerPayload(
+                CanvasContext(
+                    self.environment, context.measurer, context.font_resolver
+                ),
+                orientation,
             ),
         )
 
@@ -202,6 +208,12 @@ class SpacerLayout:
 
 
 @dataclass(frozen=True)
+class CanvasPayload:
+    context: CanvasContext
+    scene: CanvasScene
+
+
+@dataclass(frozen=True)
 class CanvasLayout:
     renderer: CanvasRenderer
     environment: Environment
@@ -221,8 +233,7 @@ class CanvasLayout:
             width,
             height,
             anchors=scene.measured_anchors(canvas_context),
-            canvas_context=canvas_context,
-            canvas_scene=scene,
+            payload=CanvasPayload(canvas_context, scene),
         )
 
 

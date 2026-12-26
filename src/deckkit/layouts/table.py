@@ -25,6 +25,17 @@ from .grid import (
 
 
 @dataclass(frozen=True)
+class _RowWidths:
+    natural: tuple[Length, ...]
+    minimums: tuple[Length, ...]
+
+
+@dataclass(frozen=True)
+class TableWidths:
+    columns: tuple[Length, ...]
+
+
+@dataclass(frozen=True)
 class _RowProposal(ProposedSize):
     columns: tuple[Length, ...] = ()
 
@@ -63,7 +74,7 @@ class TableRowLayout:
             return LayoutPlan(
                 sum(natural, pt(0)),
                 pt(0),
-                properties={"natural": tuple(natural), "minimums": tuple(minimums)},
+                payload=_RowWidths(tuple(natural), tuple(minimums)),
             )
 
         x = pt(0)
@@ -118,16 +129,15 @@ class TableLayout:
             row_proposal.width,
             y,
             tuple(placements),
-            properties={"column_widths": tuple(widths)},
+            payload=TableWidths(tuple(widths)),
         )
 
     def _column_widths(
         self, rows: list[LayoutPlan], proposal: ProposedSize
     ) -> list[Length]:
-        natural: list[tuple[Length, ...]] = [row.properties["natural"] for row in rows]
-        required: list[tuple[Length, ...]] = [
-            row.properties["minimums"] for row in rows
-        ]
+        measured = [row.require_payload(_RowWidths) for row in rows]
+        natural = [row.natural for row in measured]
+        required = [row.minimums for row in measured]
         preferred = [max(row[i] for row in natural) for i in range(len(self.columns))]
         minimums = [max(row[i] for row in required) for i in range(len(self.columns))]
         for i, column in enumerate(self.columns):

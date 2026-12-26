@@ -8,7 +8,7 @@ from dataclasses import dataclass, field, replace
 from enum import Enum, auto
 from functools import cache
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
+from typing import TYPE_CHECKING, Literal, Protocol, TypeVar, cast
 
 from .effects import ResolvedShadow
 from .fonts import FontResolver
@@ -26,6 +26,8 @@ from .drawables import (
     DrawableGroup,
     DrawableMetadata,
 )
+
+_Payload = TypeVar("_Payload")
 
 Axes = Literal["width", "height", "both"]
 
@@ -299,7 +301,7 @@ class LayoutPlan:
     width: Length
     height: Length
     placements: tuple[Placement, ...] = ()
-    properties: Mapping[str, Any] = field(default_factory=dict)
+    payload: object = None
     anchors: Mapping[str, Bounds | PathGeometry] = field(default_factory=dict)
     vertical_guides: Mapping[VerticalAlignment, Length] = field(default_factory=dict)
     path: PathGeometry | None = None
@@ -312,6 +314,13 @@ class LayoutPlan:
 
     fit_size: tuple[Length, Length] | None = None
     selection: LayoutSelection = field(init=False)
+
+    def require_payload(self, kind: type[_Payload]) -> _Payload:
+        if not isinstance(self.payload, kind):
+            raise TypeError(
+                f"Layout requires a {kind.__name__} payload, got {type(self.payload).__name__}"
+            )
+        return self.payload
 
     @property
     def required_size(self) -> tuple[Length, Length]:
@@ -348,7 +357,6 @@ class LayoutPlan:
             isinstance(value, (Bounds, PathGeometry)) for value in self.anchors.values()
         ):
             raise TypeError("Layout anchors must map names to Bounds or PathGeometry")
-        object.__setattr__(self, "properties", MappingProxyType(dict(self.properties)))
         anchors = dict(self.anchors)
         if self.exported_geometry is not None:
             if self.exported_geometry.reserved != self.bounds:
@@ -602,9 +610,6 @@ class _Child:
             child = cast(_Child, placement.child)
             if placement.forwards_shadow and child.node.metadata.shadow is None:
                 child_shadow, shadow = shadow, None
-        dx, dy = plan.properties.get("content_offset", (pt(0), pt(0)))
-        w, h = plan.properties.get("content_size", (plan.width, plan.height))
-        content_bounds = Bounds(x + dx, y + dy, w, h)
         children = tuple(
             cast(_Child, placement.child).place(
                 placement.plan,
@@ -619,7 +624,6 @@ class _Child:
         drawable = self.node.make_drawable(
             plan,
             bounds,
-            content_bounds,
             metadata,
             children,
         )

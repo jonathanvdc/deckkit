@@ -98,7 +98,6 @@ class PlacementLayout:
                     forwards_shadow=True,
                 ),
             ),
-            {"content_offset": (x, y), "content_size": (plan.width, plan.height)},
             overflow=overflow,
             vertical_guides=plan.vertical_guides if self.anchor is None else {},
         )
@@ -137,10 +136,6 @@ class PaddingLayout:
             plan.width + insets.horizontal,
             plan.height + insets.vertical,
             (Placement(child, plan, insets.leading, insets.top, forwards_shadow=True),),
-            {
-                "content_offset": (insets.leading, insets.top),
-                "content_size": (plan.width, plan.height),
-            },
         )
         return wrapper.forwarding(wrapper.placements[0])
 
@@ -351,10 +346,6 @@ def _aligned(
         width,
         height,
         (primary,),
-        {
-            "content_offset": (x, y),
-            "content_size": (plan.width, plan.height),
-        },
         overflow=(reference_overflow or Overflow())
         | plan.overflow_in(ProposedSize(width, height)),
     ).forwarding(primary)
