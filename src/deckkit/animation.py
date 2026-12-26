@@ -167,6 +167,11 @@ class SlideTimeline:
         if any(not isinstance(step, TimelineStep) for step in self.subsequent):
             raise TypeError("timeline steps must be TimelineStep values")
 
+    @property
+    def advance_count(self) -> int:
+        """Count only builds triggered by a presenter advance."""
+        return sum(isinstance(step.trigger, OnAdvance) for step in self.subsequent)
+
     @classmethod
     def static(cls, state: State | None = None) -> SlideTimeline:
         """Create a timeline with one state and no presentation advances."""
@@ -273,13 +278,6 @@ class NamedSteps:
     def current(self, state: State) -> NamedStep:
         """Resolve an integer step from a state snapshot."""
         return self[state["step"]]
-
-    @property
-    def advance_count(self) -> int:
-        """Count only builds triggered by a presenter advance."""
-        return sum(
-            isinstance(step.trigger, OnAdvance) for step in self._timeline.subsequent
-        )
 
     def _index(self, name: str) -> int:
         try:

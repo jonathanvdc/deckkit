@@ -39,6 +39,20 @@ from deckkit.views import (
 )
 
 
+def test_advance_count_counts_only_presenter_triggers():
+    assert SlideTimeline.static().advance_count == 0
+    assert SlideTimeline.steps(3).advance_count == 2
+    timeline = SlideTimeline(
+        State(),
+        (
+            TimelineStep(State(), OnAdvance()),
+            TimelineStep(State(), WithPrevious()),
+            TimelineStep(State(), AfterPrevious()),
+        ),
+    )
+    assert timeline.advance_count == 1
+
+
 @dataclass(frozen=True)
 class ReflowExample(Slide):
     authored_timeline: SlideTimeline = field(default_factory=SlideTimeline.static)

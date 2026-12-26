@@ -222,11 +222,13 @@ quiz = NamedSteps(
     },
 )
 assert len(quiz) == 3
-assert quiz.advance_count == 1
+assert quiz.timeline().advance_count == 1
 ```
 
 `len(quiz)` counts all steps, including the opening state. Of the two
-builds, only the answer uses `OnAdvance`, so `quiz.advance_count` is one.
+builds, only the answer uses `OnAdvance`. Every `SlideTimeline` exposes
+`advance_count` so you can count the clicks even when some builds run
+automatically.
 
 Use `initial` for the opening snapshot. Subsequent snapshots receive only
 their own state, the generated `step`, and shared inputs.

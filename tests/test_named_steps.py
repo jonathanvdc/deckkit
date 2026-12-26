@@ -18,7 +18,7 @@ def test_named_steps_are_immutable_and_follow_declaration_order():
     steps = NamedSteps("source", "match", "apply")
     start, match, end = steps
     assert steps.names == ("source", "match", "apply")
-    assert len(steps) == 3 and steps.advance_count == 2
+    assert len(steps) == 3 and steps.timeline().advance_count == 2
     assert match.steps is steps
     assert match == steps.at("match")
     assert match.is_at("match") and not match.is_at("apply")
@@ -29,7 +29,7 @@ def test_named_steps_are_immutable_and_follow_declaration_order():
     )
     assert end.after("match") and not match.after("match")
     assert steps.at("source").index == 0
-    assert NamedSteps("opening").advance_count == 0
+    assert NamedSteps("opening").timeline().advance_count == 0
     with pytest.raises(AttributeError):
         match.index = 2
 
@@ -118,7 +118,7 @@ def test_named_steps_compile_as_snapshots_and_preserve_shared_inputs(
         [n.text for n in s.drawable.walk() if isinstance(n, DrawableText)]
         for s in compiled.states
     ] == [["Why?"], ["Why?", "answer"], ["Why?", "detail"]]
-    assert len(compiled.animation.builds) == steps.advance_count
+    assert len(compiled.animation.builds) == timeline.advance_count
 
 
 def test_build_is_an_ordinary_state_key_in_every_step():
@@ -180,7 +180,7 @@ def test_named_timing_preserves_snapshots_triggers_and_animation(compiler):
     assert explain.animation == timing and explain.state["note"] == "because"
     assert compare.state["other"] == 2 and "note" not in compare.state
     assert end.state["step"] == 4 and steps.current(end.state).name == "end"
-    assert len(steps) == 5 and steps.advance_count == 2
+    assert len(steps) == 5 and timeline.advance_count == 2
 
     class Demo(Slide):
         def timeline(self):
