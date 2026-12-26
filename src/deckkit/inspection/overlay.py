@@ -10,7 +10,8 @@ from ..geometry import Bounds, PathGeometry, Point
 from ..identity import ViewIdentity
 from ..layout import FIRST_BASELINE, LAST_BASELINE
 from ..units import pt
-from .diagnostics import Diagnostic, DiagnosticCode
+from .checks import BoundaryDetails, OverflowDetails
+from .diagnostics import Diagnostic
 from .snapshot import LayoutNode
 
 if TYPE_CHECKING:
@@ -161,16 +162,22 @@ def _placement(group: Element, node: LayoutNode, debug: LayoutDebug) -> None:
 
 def _warning(group: Element, finding: Diagnostic) -> None:
     red = "#dc2626"
-    g = SubElement(
-        group, "g", {"data-diagnostic": finding.code.value, "stroke-width": "1.6"}
-    )
+    g = SubElement(group, "g", {"data-diagnostic": finding.code, "stroke-width": "1.6"})
     SubElement(g, "title").text = finding.message
-    available, required = finding.available, finding.required
-    _box(g, available, "available", red)
-    if required is None:
+    details = finding.details
+    if isinstance(details, OverflowDetails):
+        available, required = details.violation.available, details.violation.required
+        t = details.transform
+        g.set(
+            "transform", f"translate({t.x.points:g} {t.y.points:g}) rotate({t.angle:g})"
+        )
+    elif isinstance(details, BoundaryDetails):
+        available, required = details.canvas, details.bounds
+    else:
         return
+    _box(g, available, "available", red)
     _box(g, required, "required", red, dash="5 3")
-    if finding.code == DiagnosticCode.OUT_OF_BOUNDS:
+    if isinstance(details, BoundaryDetails):
         # Leave an indicator inside the viewport even for fully off-slide artwork.
         x = min(max(required.center.x, available.x), available.x + available.width)
         y = min(max(required.center.y, available.y), available.y + available.height)
@@ -224,6 +231,6 @@ def overlay(
     visit(start, 0)
     if debug.overflow:
         for finding in scene.diagnostics:
-            if finding.identity in included:
+            if finding.location.identity in included:
                 _warning(layer, finding)
     return layer

@@ -1,21 +1,39 @@
 """Inspect final layout decisions independently of the rendering backend."""
 
-from .diagnostics import Diagnostic, DiagnosticCode, DiagnosticGroup, Severity
+from .checks import (
+    BoundaryDetails,
+    Check,
+    DiagnosticCode,
+    FontSizeDetails,
+    OverflowDetails,
+    check_boundaries,
+    check_layout,
+    minimum_font_size,
+)
+from .diagnostics import Diagnostic, DiagnosticGroup, DiagnosticLocation, Severity
 from .overlay import LayoutDebug
 from .queries import DrawingQuery
 from .report import DeckInspection, SceneInspection, SlideInspection
 from .snapshot import LayoutNode, LayoutSnapshot
 
 __all__ = [
+    "BoundaryDetails",
+    "Check",
     "DeckInspection",
     "Diagnostic",
     "DiagnosticCode",
     "DiagnosticGroup",
+    "DiagnosticLocation",
     "DrawingQuery",
+    "FontSizeDetails",
     "LayoutDebug",
     "LayoutNode",
     "LayoutSnapshot",
+    "OverflowDetails",
     "SceneInspection",
     "Severity",
     "SlideInspection",
+    "check_boundaries",
+    "check_layout",
+    "minimum_font_size",
 ]

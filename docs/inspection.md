@@ -63,11 +63,12 @@ sizing references and intermediate font-fitting probes have no placement.
 warnings = report.filter(code=DiagnosticCode.LAYOUT_OVERFLOW, slide=1)
 assert len(warnings) == 1
 issue = warnings[0]
-assert issue.axes.width and issue.required is not None
-assert issue.required.width - issue.available.width == pt(40)
-assert scene.layout.lookup(issue.identity) is frame
+violation = issue.details.violation
+assert violation.axes.width
+assert violation.required.width - violation.available.width == pt(40)
+assert scene.layout.lookup(issue.location.identity) is frame
 for group in report.grouped_diagnostics():
-    print(group.first.code.value, group.steps)
+    print(group.first.code, group.steps)
 ```
 
 Reports, slides and scenes expose `diagnostics`, `warnings`, `errors` and

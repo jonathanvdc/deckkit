@@ -1,0 +1,132 @@
+"""Independently composable checks over a final scene."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from ..drawables import DrawableText
+from ..drawables.geometry import drawing_elements
+from ..geometry import Bounds, Transform
+from ..layout import LayoutViolation, Overflow
+from ..units import Length, pt, require_length
+from .diagnostics import Diagnostic, Severity
+
+if TYPE_CHECKING:
+    from .report import SceneInspection
+
+Check = Callable[["SceneInspection"], Iterable[Diagnostic]]
+
+
+class DiagnosticCode:
+    """Built-in codes. Custom checks can use any descriptive string."""
+
+    LAYOUT_OVERFLOW = "layout-overflow"
+    OUT_OF_BOUNDS = "out-of-bounds"
+    SMALL_FONT = "small-font"
+
+
+@dataclass(frozen=True)
+class OverflowDetails:
+    violation: LayoutViolation
+    transform: Transform
+
+
+@dataclass(frozen=True)
+class BoundaryDetails:
+    canvas: Bounds
+    bounds: Bounds
+    axes: Overflow
+
+
+@dataclass(frozen=True)
+class FontSizeDetails:
+    minimum: Length
+    actual: Length
+
+
+def _size(box: Bounds) -> str:
+    return f"{box.width.points:g} × {box.height.points:g} pt at ({box.x.points:g}, {box.y.points:g})"
+
+
+def check_layout(scene: SceneInspection) -> Iterator[Diagnostic]:
+    """Report local constraints in the coordinate system in which they failed."""
+    for node in scene.layout.walk():
+        if node.hidden:
+            continue
+        for violation in node.violations:
+            axes = violation.axes
+            axis = (
+                "width and height"
+                if axes.width and axes.height
+                else "width"
+                if axes.width
+                else "height"
+            )
+            message = f"{axis} requires {_size(violation.required)}, available {_size(violation.available)}"
+            if violation.source is not None:
+                message += f" from {violation.source}"
+            details = OverflowDetails(
+                violation, violation.transform.then(node.transform)
+            )
+            yield Diagnostic(
+                DiagnosticCode.LAYOUT_OVERFLOW,
+                Severity.WARNING,
+                scene.at(node),
+                message,
+                details,
+                group_key=details,
+            )
+
+
+def check_boundaries(scene: SceneInspection) -> Iterator[Diagnostic]:
+    canvas = scene.layout.canvas
+    epsilon = pt(1e-6)
+    for element in drawing_elements(scene.drawing.root):
+        bounds = element.painted_bounds
+        if bounds is None:
+            continue
+        axes = Overflow(
+            bounds.x < canvas.x - epsilon
+            or bounds.x + bounds.width > canvas.x + canvas.width + epsilon,
+            bounds.y < canvas.y - epsilon
+            or bounds.y + bounds.height > canvas.y + canvas.height + epsilon,
+        )
+        if axes:
+            details = BoundaryDetails(canvas, bounds, axes)
+            yield Diagnostic(
+                DiagnosticCode.OUT_OF_BOUNDS,
+                Severity.WARNING,
+                scene.at(element.drawable),
+                f"Drawing of {_size(bounds)} extends beyond {_size(canvas)}",
+                details,
+                group_key=details,
+            )
+
+
+def minimum_font_size(minimum: Length) -> Check:
+    """Check the resolved sizes of visible text runs, including generated labels."""
+    require_length(minimum)
+    if minimum.points <= 0:
+        raise ValueError("Minimum font size must be positive")
+
+    def check(scene: SceneInspection) -> Iterator[Diagnostic]:
+        for item in scene.drawing.walk():
+            if (
+                isinstance(item, DrawableText)
+                and item.metadata.opacity
+                and item.text.strip()
+                and item.font_size < minimum
+            ):
+                details = FontSizeDetails(minimum, item.font_size)
+                yield Diagnostic(
+                    DiagnosticCode.SMALL_FONT,
+                    Severity.WARNING,
+                    scene.at(item),
+                    f"Text is {item.font_size.points:g} pt, below {minimum.points:g} pt",
+                    details,
+                    group_key=details,
+                )
+
+    return check

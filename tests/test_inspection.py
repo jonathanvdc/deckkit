@@ -212,11 +212,12 @@ def test_diagnostics_are_local_scoped_and_grouped_across_steps():
         == slide.state().diagnostics
     )
     (d,) = slide.state().warnings
-    assert d.slide == 2 and d.step == 0 and d.key == "box"
-    assert d.identity == slide.state().layout.find(key="box").identity
-    assert d.axes.width and not d.axes.height
-    assert d.required.width == pt(100)
-    assert d.available.width == pt(50)
+    assert d.location.slide == 2 and d.location.step == 0 and d.location.key == "box"
+    assert d.location.identity == slide.state().layout.find(key="box").identity
+    violation = d.details.violation
+    assert violation.axes.width and not violation.axes.height
+    assert violation.required.width == pt(100)
+    assert violation.available.width == pt(50)
     assert [g.steps for g in report.grouped_diagnostics()] == [(0, 2), (0, 2)]
     assert "Slide 2 (steps 0, 2)" in report.summary()
     assert "layout-overflow" in report.summary()
@@ -241,13 +242,13 @@ def test_boundary_checks_follow_visible_artwork_and_composed_rotations():
 
     scene = Deck([Outside()]).inspect().slide(1).state()
     (d,) = scene.diagnostics
-    assert d.code is DiagnosticCode.OUT_OF_BOUNDS
-    assert d.axes.height and not d.axes.width
-    assert d.available == scene.layout.canvas
+    assert d.code == DiagnosticCode.OUT_OF_BOUNDS
+    assert d.details.axes.height and not d.details.axes.width
+    assert d.details.canvas == scene.layout.canvas
     node = scene.layout.find(key="paint")
-    assert d.required == node.bounds
-    assert d.identity == node.identity
-    assert d.drawable_identity == str(node.identity)
+    assert d.details.bounds == node.bounds
+    assert d.location.identity == node.identity
+    assert d.location.drawable_identity == str(node.identity)
 
 
 def _overlay(xml):
@@ -390,7 +391,29 @@ def test_standalone_reports_keep_compiler_locations_and_allow_repackaging(compil
     slide = compiler.compile_slide(TooWide(), slide_number=12, inspect=True)
     assert slide.inspect().location.number == 12
     assert slide.states[2].inspect().step == 2
-    assert slide.inspect().state(2).warnings[0].slide == 12
+    assert slide.inspect().state(2).warnings[0].location.slide == 12
     assert CompiledDeck.from_views(view).inspect().slide(1).location.number == 1
     with pytest.raises(ValueError, match="inspect=True"):
         compiler.compile_slide(Reveal()).inspect()
+
+
+def test_composable_checks_accept_custom_codes_and_unhashable_evidence():
+    from deckkit.inspection import Diagnostic, Severity, check_layout, minimum_font_size
+
+    report = Deck([Reveal()]).inspect()
+
+    def check(scene):
+        yield Diagnostic(
+            "review",
+            Severity.ERROR,
+            scene.at(scene.layout.find(key="label")),
+            "Needs review",
+            {"step": scene.step},
+        )
+
+    issues = report.check(check_layout, check, minimum_font_size(pt(80)))
+    assert [d.code for d in issues] == ["review", "review", "small-font"]
+    assert issues[0].fingerprint == issues[1].fingerprint
+    assert issues[-1].details.actual < pt(80)
+    assert issues[-1].location.drawable_identity == str(issues[-1].location.identity)
+    assert not report.diagnostics

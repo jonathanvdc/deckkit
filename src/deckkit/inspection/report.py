@@ -11,12 +11,8 @@ from typing import TYPE_CHECKING
 from .._diagnostics import SlideLocation
 from .._selection import slide_at, state_at
 from ..drawables import Drawable
-from .diagnostics import (
-    Diagnostic,
-    DiagnosticReport,
-    boundary_findings,
-    layout_findings,
-)
+from .checks import Check, check_boundaries, check_layout
+from .diagnostics import Diagnostic, DiagnosticLocation, DiagnosticReport
 from .overlay import LayoutDebug, OverlayRoot, overlay
 from .queries import DrawingQuery
 from .snapshot import LayoutNode, LayoutSnapshot
@@ -34,11 +30,28 @@ class SceneInspection(DiagnosticReport):
     layout: LayoutSnapshot
     drawing: DrawingQuery
 
-    def _findings(self) -> Iterator[Diagnostic]:
-        yield from layout_findings(self.layout, self.location, self.step)
-        yield from boundary_findings(
-            self.layout, self.drawing.root, self.location, self.step
+    def at(self, target: LayoutNode | Drawable | None = None) -> DiagnosticLocation:
+        """Locate a custom finding on the scene, a placement or an emitted element."""
+        if isinstance(target, Drawable):
+            node = self.owner(target)
+        else:
+            node = target
+            if node is not None:
+                self.layout.require_member(node)
+        return DiagnosticLocation(
+            self.location.number,
+            self.step,
+            node.identity if node else None,
+            node.key if node else None,
+            self.location.label,
+            target.identity if isinstance(target, Drawable) else None,
         )
+
+    def check(self, *checks: Check) -> tuple[Diagnostic, ...]:
+        return tuple(d for check in checks for d in check(self))
+
+    def _findings(self) -> Iterator[Diagnostic]:
+        yield from self.check(check_layout, check_boundaries)
 
     def owner(self, drawable: Drawable) -> LayoutNode | None:
         return self.drawing.owner(drawable)
@@ -83,6 +96,9 @@ class SlideInspection(DiagnosticReport):
     location: SlideLocation
     states: tuple[SceneInspection, ...]
 
+    def check(self, *checks: Check) -> tuple[Diagnostic, ...]:
+        return tuple(d for state in self.states for d in state.check(*checks))
+
     def _findings(self) -> Iterator[Diagnostic]:
         for state in self.states:
             yield from state.diagnostics
@@ -95,6 +111,9 @@ class SlideInspection(DiagnosticReport):
 class DeckInspection(DiagnosticReport):
     compiled: CompiledDeck
     slides: tuple[SlideInspection, ...]
+
+    def check(self, *checks: Check) -> tuple[Diagnostic, ...]:
+        return tuple(d for state in self.scenes() for d in state.check(*checks))
 
     def _findings(self) -> Iterator[Diagnostic]:
         for slide in self.slides:
