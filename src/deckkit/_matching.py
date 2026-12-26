@@ -2,11 +2,43 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable, Iterable, Iterator
+from collections.abc import Callable, Hashable, Iterable
+from dataclasses import dataclass
+from functools import cached_property
 from typing import Generic, TypeVar
 
 _K = TypeVar("_K", bound=Hashable)
 _T = TypeVar("_T")
+
+
+@dataclass(frozen=True)
+class Match(Generic[_K, _T]):
+    identity: _K
+    before: _T
+    after: _T
+    before_parent: _K | None
+    after_parent: _K | None
+
+    @property
+    def reparented(self) -> bool:
+        return self.before_parent != self.after_parent
+
+
+@dataclass(frozen=True)
+class Matches(Generic[_K, _T]):
+    inserted: tuple[_T, ...]
+    removed: tuple[_T, ...]
+    matched: tuple[Match[_K, _T], ...]
+
+    @cached_property
+    def _index(self) -> dict[_K, Match[_K, _T]]:
+        return {pair.identity: pair for pair in self.matched}
+
+    def lookup(self, identity: _K) -> Match[_K, _T]:
+        try:
+            return self._index[identity]
+        except KeyError:
+            raise LookupError(f"No match for {identity}") from None
 
 
 class TreeIndex(Generic[_K, _T]):
@@ -30,12 +62,14 @@ class TreeIndex(Generic[_K, _T]):
 
         visit(root, None)
 
-    def match(
-        self, other: TreeIndex[_K, _T]
-    ) -> Iterator[tuple[_K, _T | None, _T | None]]:
-        """Preserve original traversal order, followed by additions in their new order."""
-        for key, old in self.nodes.items():
-            yield key, old, other.nodes.get(key)
-        for key, new in other.nodes.items():
-            if key not in self.nodes:
-                yield key, None, new
+    def match(self, other: TreeIndex[_K, _T]) -> Matches[_K, _T]:
+        """Preserve traversal order on the source side for all shared occurrences."""
+        return Matches(
+            tuple(v for k, v in other.nodes.items() if k not in self.nodes),
+            tuple(v for k, v in self.nodes.items() if k not in other.nodes),
+            tuple(
+                Match(k, v, other.nodes[k], self.parents[k], other.parents[k])
+                for k, v in self.nodes.items()
+                if k in other.nodes
+            ),
+        )

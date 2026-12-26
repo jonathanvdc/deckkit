@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import cached_property
 from os import PathLike
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .._matching import Match
 from ..geometry import Bounds, PathGeometry, Point
 from ..identity import ViewIdentity
 from ..layout import AnchorGeometry
@@ -71,18 +73,10 @@ def anchor_changed(
 
 
 @dataclass(frozen=True)
-class PlacementChange:
+class PlacementChange(Match[ViewIdentity, LayoutNode]):
     """One matched occurrence. A move is measured from its top-left corner."""
 
-    before: LayoutNode
-    after: LayoutNode
-    before_parent: ViewIdentity | None
-    after_parent: ViewIdentity | None
     tolerance: Length
-
-    @property
-    def identity(self) -> ViewIdentity:
-        return self.before.identity
 
     @property
     def displacement(self) -> Point:
@@ -92,10 +86,6 @@ class PlacementChange:
     @property
     def moved(self) -> bool:
         return position_changed(self.before.bounds, self.after.bounds, self.tolerance)
-
-    @property
-    def reparented(self) -> bool:
-        return self.before_parent != self.after_parent
 
     @property
     def moved_locally(self) -> bool:
@@ -203,24 +193,24 @@ class BuildComparison:
     def __post_init__(self) -> None:
         validate_tolerance(self.tolerance)
         old, new = self.before.layout._index, self.after.layout._index
-        inserted = []
-        removed = []
-        matched = []
-        for key, a, b in old.match(new):
-            if a is None:
-                assert b is not None
-                inserted.append(b)
-            elif b is None:
-                removed.append(a)
-            else:
-                matched.append(
-                    PlacementChange(
-                        a, b, old.parents[key], new.parents[key], self.tolerance
-                    )
+        matches = old.match(new)
+        object.__setattr__(self, "inserted", matches.inserted)
+        object.__setattr__(self, "removed", matches.removed)
+        object.__setattr__(
+            self,
+            "matched",
+            tuple(
+                PlacementChange(
+                    m.identity,
+                    m.before,
+                    m.after,
+                    m.before_parent,
+                    m.after_parent,
+                    self.tolerance,
                 )
-        object.__setattr__(self, "inserted", tuple(inserted))
-        object.__setattr__(self, "removed", tuple(removed))
-        object.__setattr__(self, "matched", tuple(matched))
+                for m in matches.matched
+            ),
+        )
 
     def render_svg(
         self,
@@ -247,11 +237,15 @@ class BuildComparison:
         )
         return dest
 
+    @cached_property
+    def _index(self) -> dict[ViewIdentity, PlacementChange]:
+        return {p.identity: p for p in self.matched}
+
     def lookup(self, identity: ViewIdentity) -> PlacementChange:
-        for pair in self.matched:
-            if pair.identity == identity:
-                return pair
-        raise LookupError(f"No matched placement for {identity}")
+        try:
+            return self._index[identity]
+        except KeyError:
+            raise LookupError(f"No matched placement for {identity}") from None
 
     @property
     def moved(self) -> tuple[PlacementChange, ...]:

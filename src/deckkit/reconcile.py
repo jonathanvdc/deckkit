@@ -49,54 +49,30 @@ def _drawing(root: Drawable) -> TreeIndex[str, Drawable]:
 
 def reconcile(before: ExpandedView, after: ExpandedView) -> tuple[Change, ...]:
     old, new = _logical(before), _logical(after)
-    changes = []
-    for identity, a, b in sorted(old.match(new), key=lambda pair: str(pair[0])):
-        key = str(identity)
-        if a is None:
-            assert b is not None
+    matches = old.match(new)
+    changes = [
+        Change(a.identity, "remove", before=_properties(a), transition=a.transition)
+        for a in matches.removed
+    ]
+    changes.extend(
+        Change(b.identity, "insert", after=_properties(b), transition=b.transition)
+        for b in matches.inserted
+    )
+    for pair in matches.matched:
+        a, b = pair.before, pair.after
+        left, right = _properties(a), _properties(b)
+        if type(a) is not type(b) or left != right or a.modifiers != b.modifiers:
+            changes.append(Change(a.identity, "properties", left, right, b.animation))
+        if pair.reparented:
             changes.append(
                 Change(
-                    key,
-                    "insert",
-                    after=_properties(b),
-                    transition=b.transition,
+                    a.identity,
+                    "reparent",
+                    str(pair.before_parent) if pair.before_parent else None,
+                    str(pair.after_parent) if pair.after_parent else None,
                 )
             )
-        elif b is None:
-            changes.append(
-                Change(
-                    key,
-                    "remove",
-                    before=_properties(a),
-                    transition=a.transition,
-                )
-            )
-        else:
-            if (
-                type(a) is not type(b)
-                or _properties(a) != _properties(b)
-                or a.modifiers != b.modifiers
-            ):
-                changes.append(
-                    Change(
-                        key,
-                        "properties",
-                        _properties(a),
-                        _properties(b),
-                        b.animation,
-                    )
-                )
-            left, right = old.parents[identity], new.parents[identity]
-            if left != right:
-                changes.append(
-                    Change(
-                        key,
-                        "reparent",
-                        str(left) if left else None,
-                        str(right) if right else None,
-                    )
-                )
-    return tuple(changes)
+    return tuple(sorted(changes, key=lambda c: c.identity))
 
 
 def with_geometry(
@@ -104,8 +80,9 @@ def with_geometry(
 ) -> tuple[Change, ...]:
     old, new = _drawing(before), _drawing(after)
     result = list(changes)
-    for key, a, b in sorted(old.match(new), key=lambda pair: pair[0]):
-        if a is not None and b is not None and a.bounds != b.bounds:
+    for pair in sorted(old.match(new).matched, key=lambda pair: pair.identity):
+        key, a, b = pair.identity, pair.before, pair.after
+        if a.bounds != b.bounds:
             result.append(
                 Change(key, "bounds", a.bounds, b.bounds, b.metadata.animation)
             )
