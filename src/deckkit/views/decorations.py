@@ -12,6 +12,7 @@ from ..layout import (
     Layout,
     LayoutChild,
     LayoutContext,
+    LayoutExports,
     LayoutPlan,
     Placement,
     ProposedSize,
@@ -90,7 +91,7 @@ class _DecorationLayout:
         behind = []
         anchors = {}
         for child, decoration in zip(rest, self.decorations):
-            box = plan.anchors[decoration.name]
+            box = plan.exports.anchors[decoration.name]
             assert isinstance(box, Bounds)
             if decoration.band:
                 box = Bounds(
@@ -107,7 +108,10 @@ class _DecorationLayout:
             )
         placement = Placement(primary, plan)
         return LayoutPlan.box(
-            plan.width, plan.height, (*behind, placement), anchors=anchors
+            plan.width,
+            plan.height,
+            (*behind, placement),
+            exports=LayoutExports(anchors=anchors),
         ).forwarding(placement)
 
 

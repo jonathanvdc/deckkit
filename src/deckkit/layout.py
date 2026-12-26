@@ -392,16 +392,88 @@ class LayoutGeometry:
 
 
 @dataclass(frozen=True)
-class LayoutPlan:
-    geometry: LayoutGeometry
-    placements: tuple[Placement, ...] = ()
-    payload: object = None
+class LayoutExports:
+    """Geometry made available to ancestors, annotations and graph edges."""
+
     anchors: Mapping[str, Bounds | PathGeometry] = field(default_factory=dict)
     vertical_guides: Mapping[VerticalAlignment, Length] = field(default_factory=dict)
     path: PathGeometry | None = None
     cutouts: Mapping[str | None, tuple[Cutout, ...]] = field(default_factory=dict)
 
-    exported_geometry: NodeGeometry | None = None
+    node: NodeGeometry | None = None
+
+    def __post_init__(self) -> None:
+        if any(not name for name in self.anchors):
+            raise ValueError("Layout anchor names must not be empty")
+        if not all(
+            isinstance(value, (Bounds, PathGeometry)) for value in self.anchors.values()
+        ):
+            raise TypeError("Layout anchors must map names to Bounds or PathGeometry")
+        anchors = dict(self.anchors)
+        if self.node is not None:
+            for name, member in self.node.members.items():
+                if not name:
+                    raise ValueError("Member names must not be empty")
+                if member.bounds is not None:
+                    anchors.setdefault(name, member.bounds)
+        object.__setattr__(self, "anchors", MappingProxyType(anchors))
+        object.__setattr__(self, "cutouts", MappingProxyType(dict(self.cutouts)))
+        for value in self.vertical_guides.values():
+            require_length(value)
+        object.__setattr__(
+            self, "vertical_guides", MappingProxyType(dict(self.vertical_guides))
+        )
+
+    def inheriting(self, placements: tuple[Placement, ...]) -> LayoutExports:
+        inherited: dict[VerticalAlignment, list[Length]] = {}
+        for placement in placements:
+            if placement.propagates_guides and not placement.rotation:
+                for guide, value in placement.plan.exports.vertical_guides.items():
+                    inherited.setdefault(guide, []).append(placement.y + value)
+        guides = {
+            guide: guide.combine(values)
+            for guide, values in inherited.items()
+            if guide not in self.vertical_guides
+        }
+        guides.update(self.vertical_guides)
+        return replace(self, vertical_guides=guides) if inherited else self
+
+    def forwarding(self, primary: Placement, bounds: Bounds) -> LayoutExports:
+        """Export a wrapped child's named geometry in this plan's coordinates."""
+        child = primary.plan.exports
+        geometry = child.node
+        if geometry is None and not child.anchors:
+            return self
+        transform = primary.transform
+        anchors = {
+            name: transform.path(a)
+            if isinstance(a, PathGeometry)
+            else transform.bounds(a)
+            for name, a in child.anchors.items()
+        }
+        if geometry is not None:
+            geometry = NodeGeometry(
+                bounds,
+                transform.bounds(geometry.visible)
+                if geometry.visible is not None
+                else None,
+                transform.bounds(geometry.enclosure),
+                {
+                    k: replace(m, bounds=transform.bounds(m.bounds))
+                    if m.bounds is not None
+                    else m
+                    for k, m in geometry.members.items()
+                },
+            )
+        return replace(self, anchors={**anchors, **self.anchors}, node=geometry)
+
+
+@dataclass(frozen=True)
+class LayoutPlan:
+    geometry: LayoutGeometry
+    placements: tuple[Placement, ...] = ()
+    payload: object = None
+    exports: LayoutExports = field(default_factory=LayoutExports)
     selection: LayoutSelection = field(init=False)
 
     @classmethod
@@ -414,9 +486,7 @@ class LayoutPlan:
         fitting_bounds: Bounds | None = None,
         overflow: Overflow | None = None,
         payload: object = None,
-        anchors: Mapping[str, Bounds | PathGeometry] | None = None,
-        vertical_guides: Mapping[VerticalAlignment, Length] | None = None,
-        exported_geometry: NodeGeometry | None = None,
+        exports: LayoutExports | None = None,
     ) -> LayoutPlan:
         geometry = LayoutGeometry.box(
             width, height, fitting_bounds=fitting_bounds, overflow=overflow
@@ -425,9 +495,7 @@ class LayoutPlan:
             geometry,
             placements,
             payload,
-            anchors or {},
-            vertical_guides or {},
-            exported_geometry=exported_geometry,
+            exports or LayoutExports(),
         )
 
     @property
@@ -466,40 +534,12 @@ class LayoutPlan:
         object.__setattr__(
             self, "geometry", self.geometry.including_overflow(self.placements)
         )
-        if any(not name for name in self.anchors):
-            raise ValueError("Layout anchor names must not be empty")
-        if not all(
-            isinstance(value, (Bounds, PathGeometry)) for value in self.anchors.values()
-        ):
-            raise TypeError("Layout anchors must map names to Bounds or PathGeometry")
-        anchors = dict(self.anchors)
-        if self.exported_geometry is not None:
-            if self.exported_geometry.reserved != self.bounds:
-                raise ValueError("Reserved geometry must match the layout size")
-            for name, member in self.exported_geometry.members.items():
-                if not name:
-                    raise ValueError("Member names must not be empty")
-                if member.bounds is not None:
-                    anchors.setdefault(name, member.bounds)
-        object.__setattr__(self, "anchors", MappingProxyType(anchors))
-        object.__setattr__(self, "cutouts", MappingProxyType(dict(self.cutouts)))
+        if self.exports.node is not None and self.exports.node.reserved != self.bounds:
+            raise ValueError("Reserved geometry must match the layout size")
+        object.__setattr__(self, "exports", self.exports.inheriting(self.placements))
         object.__setattr__(
             self, "selection", LayoutSelection.from_placements(self.placements)
         )
-        inherited: dict[VerticalAlignment, list[Length]] = {}
-        for placement in self.placements:
-            if placement.propagates_guides and not placement.rotation:
-                for guide, value in placement.plan.vertical_guides.items():
-                    inherited.setdefault(guide, []).append(placement.y + value)
-        guides = {
-            guide: guide.combine(values)
-            for guide, values in inherited.items()
-            if guide not in self.vertical_guides
-        }
-        guides.update(self.vertical_guides)
-        for value in guides.values():
-            require_length(value)
-        object.__setattr__(self, "vertical_guides", MappingProxyType(guides))
 
     @property
     def bounds(self) -> Bounds:
@@ -508,59 +548,30 @@ class LayoutPlan:
     @property
     def anchor_bounds(self) -> Bounds:
         """Local attachment rectangle for annotations targeting this view."""
-        return (
-            self.exported_geometry.enclosure if self.exported_geometry else self.bounds
-        )
+        return self.exports.node.enclosure if self.exports.node else self.bounds
 
     @property
     def node_geometry(self) -> NodeGeometry:
-        if self.exported_geometry is not None:
-            return self.exported_geometry
+        if self.exports.node is not None:
+            return self.exports.node
         members = {
             name: MemberGeometry(
                 a.bounds if isinstance(a, PathGeometry) else a, obstacle=False
             )
-            for name, a in self.anchors.items()
+            for name, a in self.exports.anchors.items()
         }
         return NodeGeometry(self.bounds, self.bounds, self.anchor_bounds, members)
 
     def forwarding(self, primary: Placement) -> LayoutPlan:
-        """Export a wrapped child's named geometry in this plan's coordinates."""
-        child = primary.plan
-        geometry = child.exported_geometry
-        if geometry is None and not child.anchors:
-            return self
-        transform = primary.transform
-        anchors = {
-            name: transform.path(a)
-            if isinstance(a, PathGeometry)
-            else transform.bounds(a)
-            for name, a in child.anchors.items()
-        }
-        if geometry is not None:
-            geometry = NodeGeometry(
-                self.bounds,
-                transform.bounds(geometry.visible)
-                if geometry.visible is not None
-                else None,
-                transform.bounds(geometry.enclosure),
-                {
-                    k: replace(m, bounds=transform.bounds(m.bounds))
-                    if m.bounds is not None
-                    else m
-                    for k, m in geometry.members.items()
-                },
-            )
-        return replace(
-            self, anchors={**anchors, **self.anchors}, exported_geometry=geometry
-        )
+        exports = self.exports.forwarding(primary, self.bounds)
+        return self if exports is self.exports else replace(self, exports=exports)
 
     def vertical_guide(
         self, alignment: VerticalAlignmentName | VerticalAlignment
     ) -> Length:
         guide = resolve_vertical_alignment(alignment)
-        if guide in self.vertical_guides:
-            return self.vertical_guides[guide]
+        if guide in self.exports.vertical_guides:
+            return self.exports.vertical_guides[guide]
         value = guide.default_value(self)
         require_length(value)
         return value
@@ -665,10 +676,13 @@ class _Child:
                         guide, compute = modifier[1]
                         plan = replace(
                             plan,
-                            vertical_guides={
-                                **plan.vertical_guides,
-                                guide: compute(plan),
-                            },
+                            exports=replace(
+                                plan.exports,
+                                vertical_guides={
+                                    **plan.exports.vertical_guides,
+                                    guide: compute(plan),
+                                },
+                            ),
                         )
                 for placement in plan.placements:
                     if not any(placement.child is child for child in children):

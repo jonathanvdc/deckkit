@@ -189,12 +189,12 @@ class ExpandedCanvas(ExpandedPrimitive):
 
         def parts(element: CanvasElement) -> tuple[CanvasElement, ...]:
             key = element.key
-            if key is None or key not in plan.cutouts:
+            if key is None or key not in plan.exports.cutouts:
                 return (element,)
             route = scene.anchors[key]
             if not isinstance(route, PathGeometry):
                 raise TypeError("InlinePath requires a line or open polyline")
-            runs = route.excluding(plan.cutouts[key])
+            runs = route.excluding(plan.exports.cutouts[key])
             if isinstance(element, CanvasLine):
                 return tuple(
                     replace(
@@ -219,7 +219,7 @@ class ExpandedCanvas(ExpandedPrimitive):
                 )
             raise ValueError("InlinePath requires an unfilled line or polyline")
 
-        if plan.cutouts.keys() - {e.key for e in scene.elements}:
+        if plan.exports.cutouts.keys() - {e.key for e in scene.elements}:
             raise ValueError("InlinePath requires a painted Canvas element")
 
         def draw(index: int, element: CanvasElement) -> Drawable:
@@ -620,10 +620,12 @@ class ExpandedConnector(ExpandedPrimitive):
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        if plan.path is None:
+        if plan.exports.path is None:
             raise TypeError("Connector must be placed by an Annotated layout")
         collapsed = bounds.width == bounds.height == pt(0)
-        geometry = ConnectorGeometry.from_route(plan.path, plan.cutouts.get(None, ()))
+        geometry = ConnectorGeometry.from_route(
+            plan.exports.path, plan.exports.cutouts.get(None, ())
+        )
         if not geometry.visible_paths:
             return DrawableGroup(self.identity, bounds, metadata)
         return DrawableConnector(

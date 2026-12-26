@@ -87,7 +87,7 @@ Every entry in `context.nodes` is a `NodeGeometry`. Its `reserved` bounds
 control placement, `visible` describes visible content and `enclosure`
 controls attachments. Its immutable `members` mapping contains
 `MemberGeometry` values with local bounds, visibility and obstacle status.
-Custom layouts can export these using `LayoutPlan(exported_geometry=...)`.
+Custom layouts can export these using `LayoutPlan.box(..., exports=LayoutExports(node=geometry))`.
 
 ## Connect to ports
 

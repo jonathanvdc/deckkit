@@ -15,7 +15,6 @@ from ..layout import (
     VerticalAlignment,
 )
 from ..units import Length, pt, require_length
-from ._content import content
 
 
 def _container(
@@ -24,7 +23,7 @@ def _container(
     fit = None
     if any(p.plan.geometry.fitting_bounds != p.plan.bounds for p in placements):
         fit = LayoutGeometry.union(placements)
-    return content(width, height, placements, fitting_bounds=fit)
+    return LayoutPlan.box(width, height, placements, fitting_bounds=fit)
 
 
 def _flex_shares(

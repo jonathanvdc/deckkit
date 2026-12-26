@@ -28,6 +28,7 @@ from ..layout import (
     Layout,
     LayoutChild,
     LayoutContext,
+    LayoutExports,
     LayoutPlan,
     Placement,
     ProposedSize,
@@ -441,7 +442,7 @@ class _CodeLayout:
         corners: dict[str, list[Point]] = {}
 
         def add_ranges(row: LayoutPlan, x: Length, y: Length) -> None:
-            for name, box in row.anchors.items():
+            for name, box in row.exports.anchors.items():
                 if name.startswith("range:") and isinstance(box, Bounds):
                     points = corners.setdefault(name.removeprefix("range:"), [])
                     points.extend(
@@ -461,5 +462,5 @@ class _CodeLayout:
             width,
             edges[-1] if self.animated else plans[0].height,
             (*indent_placements, *text_placements),
-            anchors=anchors,
+            exports=LayoutExports(anchors=anchors),
         )

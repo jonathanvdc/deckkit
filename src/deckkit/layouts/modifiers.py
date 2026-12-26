@@ -10,6 +10,7 @@ from ..layout import (
     FitMeasurement,
     LayoutChild,
     LayoutContext,
+    LayoutExports,
     LayoutOverflow,
     LayoutPlan,
     Overflow,
@@ -25,7 +26,6 @@ from ..views.modifier_views import (
     _padding_insets,
     unbounded,
 )
-from ._content import content
 
 
 @dataclass(frozen=True)
@@ -54,7 +54,7 @@ class LayeredLayout:
         placements = (
             (foreground, secondary) if self.in_front else (secondary, foreground)
         )
-        return content(
+        return LayoutPlan.box(
             main.width,
             main.height,
             placements,
@@ -113,7 +113,11 @@ class PlacementLayout:
             ),
             overflow=overflow,
             fitting_bounds=fit,
-            vertical_guides=plan.vertical_guides if self.anchor is None else {},
+            exports=LayoutExports(
+                vertical_guides=plan.exports.vertical_guides
+                if self.anchor is None
+                else {}
+            ),
         )
         return wrapper.forwarding(wrapper.placements[0])
 

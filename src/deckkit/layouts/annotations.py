@@ -33,7 +33,6 @@ from ..layout import (
     ProposedSize,
 )
 from ..units import Length, pt
-from ._content import content
 
 AnchorTarget = Union[ViewIdentity, ExportedAnchor]
 
@@ -125,7 +124,12 @@ class ResolvedConnector(ResolvedAnnotation):
         for name, endpoint in (("start", context.start), ("end", context.end)):
             p = attachment_point(endpoint, path, start=name == "start")
             anchors[name] = Bounds(p.x - box.x, p.y - box.y, pt(0), pt(0))
-        plan = replace(plan, path=path.translated(-box.x, -box.y), anchors=anchors)
+        plan = replace(
+            plan,
+            exports=replace(
+                plan.exports, path=path.translated(-box.x, -box.y), anchors=anchors
+            ),
+        )
         return Placement(child, plan, box.x, box.y)
 
 
@@ -185,11 +189,11 @@ def collect_bounds(
 ) -> None:
     result[child.view_identity] = AnchorGeometry(
         transform.bounds(plan.anchor_bounds),
-        transform.path(plan.path) if plan.path is not None else None,
+        transform.path(plan.exports.path) if plan.exports.path is not None else None,
         transform=transform,
         obstacle=annotation or not plan.placements,
     )
-    for name, anchor in plan.anchors.items():
+    for name, anchor in plan.exports.anchors.items():
         if isinstance(anchor, PathGeometry):
             path = transform.path(anchor)
             geometry = AnchorGeometry(path.bounds, path, transform=transform)
@@ -232,10 +236,10 @@ def _apply_cutouts(
     plan = placement.plan
     holes = cutouts.get(placement.child.view_identity)
     if holes:
-        merged = dict(plan.cutouts)
+        merged = dict(plan.exports.cutouts)
         for name, additions in holes.items():
             merged[name] = (*merged.get(name, ()), *additions)
-        plan = replace(plan, cutouts=merged)
+        plan = replace(plan, exports=replace(plan.exports, cutouts=merged))
     if plan.placements:
         children = tuple(_apply_cutouts(p, cutouts) for p in plan.placements)
         if any(a is not b for a, b in zip(children, plan.placements)):
@@ -375,7 +379,7 @@ class AnnotatedLayout:
             )
             for placement in placements
         )
-        return content(
+        return LayoutPlan.box(
             max_x - min_x,
             max_y - min_y,
             shifted,
@@ -391,4 +395,4 @@ class ConnectorLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
-        return content(proposal.width or pt(0), proposal.height or pt(0))
+        return LayoutPlan.box(proposal.width or pt(0), proposal.height or pt(0))

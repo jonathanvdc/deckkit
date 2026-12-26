@@ -11,6 +11,7 @@ from ..layout import (
     LAST_BASELINE,
     LayoutChild,
     LayoutContext,
+    LayoutExports,
     LayoutPlan,
     ProposedSize,
     StackAxis,
@@ -23,7 +24,6 @@ from ..measurement import (
 from ..selection import ResolvedSelection
 from ..text_geometry import TextGeometry
 from ..units import Length, pt
-from ._content import content
 
 
 @dataclass(frozen=True)
@@ -98,12 +98,11 @@ class TextLayout:
         anchors = {
             name: geometry.bounds(selected) for name, selected in self.range_anchors
         }
-        return content(
+        return LayoutPlan.box(
             measured_text.width,
             measured_text.height,
             payload=geometry,
-            vertical_guides=guides,
-            anchors=anchors,
+            exports=LayoutExports(anchors=anchors, vertical_guides=guides),
         )
 
 
@@ -115,7 +114,7 @@ class ShapeLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
-        return content(proposal.width or pt(0), proposal.height or pt(0))
+        return LayoutPlan.box(proposal.width or pt(0), proposal.height or pt(0))
 
 
 @dataclass(frozen=True)
@@ -133,7 +132,7 @@ class DrawingLayout:
             proposal.width or pt(0),
             proposal.height or pt(0),
         )
-        return content(
+        return LayoutPlan.box(
             width,
             height,
             payload=CanvasContext(
@@ -170,7 +169,7 @@ class DividerLayout:
             if orientation == "horizontal"
             else (self.thickness, proposal.height or pt(0))
         )
-        return content(
+        return LayoutPlan.box(
             width,
             height,
             payload=DividerPayload(
@@ -204,7 +203,7 @@ class SpacerLayout:
         height = (
             pt(0) if proposal.stack_axis == "horizontal" else extent(proposal.height)
         )
-        return content(width, height)
+        return LayoutPlan.box(width, height)
 
 
 @dataclass(frozen=True)
@@ -229,10 +228,10 @@ class CanvasLayout:
             self.environment, context.measurer, context.font_resolver
         )
         scene = scene_from(self.renderer(canvas_context, CanvasSize(width, height)))
-        return content(
+        return LayoutPlan.box(
             width,
             height,
-            anchors=scene.measured_anchors(canvas_context),
+            exports=LayoutExports(anchors=scene.measured_anchors(canvas_context)),
             payload=CanvasPayload(canvas_context, scene),
         )
 
@@ -254,13 +253,13 @@ class ImageLayout:
             and proposal.width is not None
             and proposal.height is not None
         ):
-            return content(proposal.width, proposal.height)
+            return LayoutPlan.box(proposal.width, proposal.height)
         width_scale = proposal.width / self.width if proposal.width is not None else 1
         height_scale = (
             proposal.height / self.height if proposal.height is not None else 1
         )
         scale = min(width_scale, height_scale, 1)
-        return content(
+        return LayoutPlan.box(
             self.width * scale,
             self.height * scale,
         )

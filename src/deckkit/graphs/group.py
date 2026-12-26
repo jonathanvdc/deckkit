@@ -13,6 +13,7 @@ from ..layout import (
     Layout,
     LayoutChild,
     LayoutContext,
+    LayoutExports,
     LayoutPlan,
     MemberGeometry,
     NodeGeometry,
@@ -106,7 +107,9 @@ class _GroupLayout:
                 for name in self.names
             },
         )
-        plan = LayoutPlan.box(width, height, placements, exported_geometry=geometry)
+        plan = LayoutPlan.box(
+            width, height, placements, exports=LayoutExports(node=geometry)
+        )
         if len(children) == len(all_members) or (fit and visible is None):
             return plan
         background = children[-1]
