@@ -191,6 +191,8 @@ class OverlayLayout:
 
 @dataclass(frozen=True)
 class PassthroughLayout:
+    monotone_font_fit = True
+
     def measure(
         self,
         proposal: ProposedSize,

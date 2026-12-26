@@ -125,3 +125,43 @@ def test_group_fits_frames_inside_inactive_variants(compiler):
         ).font_size
 
     assert pt(8) < size("x") == size("longer name") < pt(26)
+
+
+def test_nonmonotone_alternatives_search_the_entire_range():
+    from deckkit import Compiler
+    from deckkit.themes import ClarityTheme
+    from deckkit.views import ViewThatFits
+
+    # At 14pt the first choice fits the stack's width but exceeds its height.
+    # At 18.7pt only the compact choice fits, and it satisfies both dimensions.
+    options = ViewThatFits(Code("\n".join(["abcdefghij"] * 5)), Code("12345678"))
+    view = (
+        VStack(options)
+        .fit_font(minimum=pt(8), maximum=pt(20))
+        .frame(width=pt(90), height=pt(65))
+    )
+    text = _text(Compiler(ClarityTheme()), view)
+    assert text.text == "12345678"
+    assert text.font_size == pt(18.7)
+
+
+def test_custom_font_candidates_and_axes(compiler):
+    line = Text("hello", flow="verbatim").font(size=pt(20), line_height=pt(40))
+
+    def size(**kwargs):
+        return _text(compiler, line.fit_font(**kwargs).frame(height=pt(35))).font_size
+
+    assert size(sizes=[pt(12), pt(20), pt(16)]) == pt(16)
+    assert size(minimum=pt(10), maximum=pt(19), step=pt(2)) == pt(16)
+    assert size(minimum=pt(10), maximum=pt(17), step=pt(2)) == pt(17)
+    assert size(sizes=[pt(20), pt(12)], axes="width") == pt(20)
+    for options in (
+        {"sizes": []},
+        {"sizes": [pt(0)]},
+        {"sizes": [pt(12)], "step": pt(2)},
+        {"minimum": pt(10)},
+        {"minimum": pt(10), "maximum": pt(20), "step": pt(0)},
+        {"sizes": [pt(12)], "axes": "bad"},
+    ):
+        with pytest.raises(ValueError):
+            line.fit_font(**options)

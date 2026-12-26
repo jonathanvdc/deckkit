@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import Enum
 from typing import ClassVar, Union
 
+from .._font_fitting import FontCandidates
 from ..geometry import RelativePoint
 from ..layout import Axes, Layout, validate_axes
 from ..units import Length, pt, require_length
@@ -43,24 +45,31 @@ class _ContentModifier(LayoutView):
 class FontSizeGroup(_ContentModifier):
     """Fit one base font size across a composition, including nested frames."""
 
-    minimum: Length
-    maximum: Length
+    candidates: FontCandidates
+    axes: Axes
 
     def __init__(
-        self, content: str | View, *, minimum: Length, maximum: Length
+        self,
+        content: str | View,
+        *,
+        minimum: Length | None = None,
+        maximum: Length | None = None,
+        step: Length | None = None,
+        sizes: Sequence[Length] | None = None,
+        axes: Axes = "both",
     ) -> None:
-        require_length(minimum)
-        require_length(maximum)
-        if not pt(0) < minimum <= maximum:
-            raise ValueError("Font fitting requires 0 < minimum <= maximum")
         super().__init__(_as_view(content, "FontSizeGroup content"))
-        object.__setattr__(self, "minimum", minimum)
-        object.__setattr__(self, "maximum", maximum)
+        object.__setattr__(
+            self,
+            "candidates",
+            FontCandidates.resolve(minimum, maximum, step, sizes, axes),
+        )
+        object.__setattr__(self, "axes", axes)
 
     def resolve_layout(self, lookup: object) -> Layout:
         from ..layouts.modifiers import FitFontLayout
 
-        return FitFontLayout(self.minimum, self.maximum)
+        return FitFontLayout(self.candidates, self.axes)
 
 
 @dataclass(frozen=True)

@@ -36,6 +36,10 @@ class TextLayout:
 
     base_size: Length | None = None
 
+    @property
+    def monotone_font_fit(self) -> bool:
+        return self.flow == "verbatim"
+
     def _lines_at_size(self, size: Length | None) -> tuple[StyledTextLine, ...]:
         if size is None or self.base_size is None or size == self.base_size:
             return self.styled_lines

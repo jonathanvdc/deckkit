@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from math import ceil
 
+from .._font_fitting import FontCandidates
 from ..geometry import RelativePoint
 from ..layout import (
     Axes,
@@ -236,8 +236,8 @@ class ViewThatFitsLayout:
 
 @dataclass(frozen=True)
 class FitFontLayout:
-    minimum: Length
-    maximum: Length
+    candidates: FontCandidates
+    axes: Axes
 
     def measure(
         self,
@@ -252,34 +252,20 @@ class FitFontLayout:
                 proposal, environment=context.environment.with_font_size(size)
             )
 
-        def candidate(size: Length) -> LayoutPlan | None:
-            try:
-                plan = probe(size)
-            except LayoutOverflow:
-                return None
-            return plan if plan.fits(proposal) else None
-
-        best = candidate(self.maximum) if self.maximum != self.minimum else None
-        if best is None:
-            # Keep the minimum's real bounds (or its original overflow) so
-            # the parent can decide how to handle insufficient space.
-            best = probe(self.minimum)
-            if best.fits(proposal):
-                low, high = 0, ceil((self.maximum - self.minimum).points * 10)
-                while high - low > 1:
-                    mid = (low + high) // 2
-                    trial = candidate(self.minimum + pt(mid / 10))
-                    if trial is None:
-                        high = mid
-                    else:
-                        low, best = mid, trial
-
+        best = self.candidates.select(
+            probe,
+            proposal,
+            self.axes,
+            monotone=child.monotone_font_fit,
+        )
         primary = Placement(child, best)
         return LayoutPlan.wrapping(primary)
 
 
 @dataclass(frozen=True)
 class ReservedSizeLayout:
+    monotone_font_fit = True
+
     axes: Axes
     alignment: RelativePoint
 

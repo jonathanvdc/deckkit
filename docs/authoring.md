@@ -243,7 +243,10 @@ listing = (
 ```
 
 DeckKit tries the maximum first, then searches in 0.1 pt increments above
-the minimum. It remeasures line breaks, styled spans and range anchors at
+the minimum. Pass `step=pt(0.5)` for larger increments or supply
+`sizes=(pt(18), pt(16), pt(12))` in place of the range. The largest
+fitting candidate wins. Use `axes="width"` or `axes="height"` to check
+only one dimension. It remeasures line breaks, styled spans and range anchors at
 each size. Unconstrained dimensions impose no limit. If even the minimum
 overflows, the content keeps that size and the usual overflow behavior.
 For a stable size across builds, apply fitting **after** `.reserve_size()`

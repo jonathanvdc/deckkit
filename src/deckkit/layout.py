@@ -176,6 +176,7 @@ class LayoutChild(Protocol):
     identity: str
     view_identity: ViewIdentity
     hidden: bool
+    monotone_font_fit: bool
     flex: float
     flex_minimum: tuple[Length, Length] | None
 
@@ -456,6 +457,10 @@ class _Child:
         self.children = tuple(
             _Child(child, context, shared_widths) for child in node.layout_children
         )
+        # Custom and adaptive layouts conservatively use an exhaustive search.
+        self.monotone_font_fit: bool = bool(
+            getattr(node.layout, "monotone_font_fit", False)
+        ) and all(child.monotone_font_fit for child in self.children)
         if isinstance(node.layout, _SharedWidthLayout):
             (child,) = self.children
             shared_widths.setdefault(node.layout.group, []).append(child)

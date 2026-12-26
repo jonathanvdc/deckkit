@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from copy import copy
 from dataclasses import dataclass, replace
 from types import MappingProxyType
@@ -261,11 +261,21 @@ class View:
             ),
         )
 
-    def fit_font(self, *, minimum: Length, maximum: Length) -> View:
+    def fit_font(
+        self,
+        *,
+        minimum: Length | None = None,
+        maximum: Length | None = None,
+        step: Length | None = None,
+        sizes: Sequence[Length] | None = None,
+        axes: Axes = "both",
+    ) -> View:
         """Remeasure text at the largest base size that fits the proposal."""
         from .modifier_views import FontSizeGroup
 
-        return FontSizeGroup(self, minimum=minimum, maximum=maximum)
+        return FontSizeGroup(
+            self, minimum=minimum, maximum=maximum, step=step, sizes=sizes, axes=axes
+        )
 
     def reserve_size(
         self,

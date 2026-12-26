@@ -371,6 +371,8 @@ class _CodeListing(LayoutView):
 
 @dataclass(frozen=True)
 class _CodeLayout:
+    monotone_font_fit = True
+
     animated: bool
     indented_lines: tuple[int, ...]
     painted_indents: tuple[int, ...]
