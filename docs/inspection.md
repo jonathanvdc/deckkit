@@ -168,6 +168,99 @@ groups of marks. Each group has a local transform and a typed identity.
 Use `scene.render_svg()` for an SVG string. All inspection SVG methods
 accept `embed_fonts=True`. Ordinary exports remain free of overlays.
 
+## Compare builds
+
+Use `slide.compare(before, after)` to compare any two steps, including in
+reverse. Both arguments accept an index or a `StepEnum` member. Iterate
+`slide.comparisons()` for consecutive pairs in presentation order.
+
+```python
+from deckkit.animation import SlideTimeline
+from deckkit.views import Text
+
+
+class Reveal(Slide):
+    def timeline(self):
+        return SlideTimeline.steps(3)
+
+    def body(self, context):
+        step = context.state["step"]
+        return Text("Result").key("title").offset(x=pt(step * 4))
+
+
+builds = Deck([Reveal()]).inspect().slide(1)
+diff = builds.compare(0, 2)
+title = diff.before.layout.find(key="title")
+change = diff.lookup(title.identity)
+assert change.displacement.x == pt(8)
+assert change.moved_locally
+assert len(tuple(builds.comparisons())) == 2
+diff.write_svg("movement.svg", root=title)
+```
+
+Reconciliation and inspection use the same typed identities. A key identifies
+a view within its lexical scope. A keyed view can change parents. A different
+view type or scope gives a removal and insertion, even with the same key.
+Unkeyed views follow their structural positions. Give reordered items keys
+when their identity should follow the data.
+
+`inserted` and `removed` hold nodes from their respective scenes.
+`matched` holds pairs with `before` and `after` nodes, including unchanged
+placements. A pair can appear in several change lists.
+
+| Lists | What changed |
+| --- | --- |
+| `moved`, `resized`, `rotated`, `reparented` | Slide-space top left, local allocation size, accumulated angle or actual parent. A move can have both `moved_locally` and `inherited_movement`. |
+| `bounds_changed`, `visible_bounds_changed`, `fitting_bounds_changed` | The corresponding rectangle in slide coordinates. |
+| `visibility_changed` | The effective hidden flag, including hidden ancestors. |
+| `selection_changed`, `font_size_changed` | A variant key or fitting alternative changed, or a font fitter chose another size. |
+| `routes_changed`, `attachments_changed`, `anchors_changed` | Path vertices, start/end attachments or any named exports. Read `pair.changed_anchors` for the names. |
+
+The SVG shows the destination build with dashed orange outlines for previous
+geometry, teal outlines for current geometry and purple arrows for movement.
+A subtree includes descendants on either side. Use `ComparisonOverlay` from
+`deckkit.inspection` to toggle `bounds`, `movement`, `paths` and `hidden`.
+The overlay shows geometry and visibility changes only.
+
+## Check stability
+
+For invariants, check each later state against the opening build. This catches
+drift that stays within tolerance on each individual transition.
+
+```python
+from deckkit.inspection import stable_position, stable_font_size
+
+issues = builds.check(
+    stable_position(key="title", tolerance=pt(5)),
+    stable_font_size(key="title"),
+)
+assert len(issues) == 1
+assert issues[0].location.step == 2
+assert issues[0].details.baseline_step == 0
+```
+
+Each rule takes the same filters as `layout.find()`. Select exactly one node
+in step 0. An absent or ambiguous baseline, including a missing initial
+property, raises `LookupError`. The rule follows that identity even when it
+moves or becomes hidden. A missing placement or property later in the slide
+produces a warning. `StabilityDetails` carries both values and the tolerance.
+Both comparisons and checks allow a difference of `pt(1e-6)` per coordinate
+by default.
+
+- `stable_position` checks the top-left corner of the allocation.
+- `stable_bounds` also checks its dimensions. Use `kind="visible"` or
+  `kind="fitting"` to inspect a different rectangle.
+- `stable_font_size` checks a fitted size when present. Otherwise it compares
+  the distinct sizes of visible text in the subtree, ignoring changes to words.
+- `stable_path` checks every path vertex. `stable_anchor("port", key="node")`
+  checks one named anchor's geometry and visibility.
+
+Slide and deck checks accept both scene rules and slide rules. Wrap a custom
+function yielding diagnostics for one slide with `SlideCheck`. Deck checks
+start fresh on each slide, so use a slide-specific check for a key that
+appears on only one slide. Stability rules are opt-in and leave the default
+diagnostics unchanged.
+
 ## Reuse a compilation
 
 Inspection is opt-in. `deck.inspect()` compiles once and keeps the result in

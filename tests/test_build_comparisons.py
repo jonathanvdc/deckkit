@@ -278,7 +278,8 @@ def test_comparison_overlay_is_directional_and_scoped(tmp_path):
             Text("one").key("a").offset(x=pt(x)), Text("two").key("b").offset(x=pt(-x))
         )
 
-    diff = builds(scene(0), scene(40)).compare(0, 1)
+    slide = builds(scene(0), scene(40))
+    diff = slide.compare(0, 1)
     a = diff.before.layout.find(key="a")
     path = diff.write_svg(tmp_path / "diff.svg", root=a)
     assert path.read_text() == diff.render_svg(root="a")
@@ -293,6 +294,9 @@ def test_comparison_overlay_is_directional_and_scoped(tmp_path):
     assert [start, end] == [
         f"{item.attrib['x']},{item.attrib['y']}" for item in (before, after)
     ]
+    reverse = ElementTree.fromstring(slide.compare(1, 0).render_svg(root=a))
+    arrow = reverse.find(".//*[@data-layer='movement']")
+    assert arrow.attrib["points"].split() == [end, start]
     assert not ComparisonOverlay(bounds=False, movement=False).build(diff)
     with pytest.raises(LookupError):
         diff.render_svg(root="missing")

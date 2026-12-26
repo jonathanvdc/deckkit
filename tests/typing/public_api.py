@@ -68,14 +68,20 @@ from deckkit.graphs import (
 )
 from deckkit.identity import ViewIdentity
 from deckkit.inspection import (
+    BuildComparison,
+    ComparisonOverlay,
     DeckInspection,
     Diagnostics,
     LayoutNode,
     LayoutOverlay,
     LayoutSnapshot,
+    PlacementChange,
     SceneInspection,
     SlideInspection,
     minimum_font_size,
+    stable_anchor,
+    stable_font_size,
+    stable_position,
 )
 from deckkit.layout import (
     AnchorGeometry,
@@ -602,6 +608,22 @@ def check_api(compiler: Compiler) -> None:
     assert_type(scene.drawing.find_all(within=owner), tuple[Drawable, ...])
     assert_type(report.check(minimum_font_size(pt(14))).filter(step=0), Diagnostics)
     assert_type(scene.render_svg(root=0, overlay=LayoutOverlay(keys=True)), str)
+    slide_report = report.slide(1)
+    comparison = slide_report.compare(0, 0)
+    assert_type(comparison, BuildComparison)
+    assert_type(comparison.lookup(owner.identity), PlacementChange)
+    assert_type(
+        comparison.render_svg(root=owner, overlay=ComparisonOverlay(paths=True)), str
+    )
+    assert_type(
+        slide_report.check(
+            stable_position(key="item", scope=owner.scope),
+            stable_anchor("port", key=1),
+            stable_font_size(key=0),
+        ),
+        Diagnostics,
+    )
+    scene.check(stable_position(key=1))  # type: ignore[arg-type]
     deck.write_pptx("typed.pptx")
     assert_type(Deck([TitledSlide("Title", "Body")]).theme, Theme)
     assert_type(Slide("Ready"), Slide)
