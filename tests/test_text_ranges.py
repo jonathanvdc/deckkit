@@ -30,6 +30,7 @@ from deckkit.views import (
     TextBoundary,
     TextLine,
     TextRange,
+    TextSelection,
     TextSpan,
 )
 
@@ -55,7 +56,7 @@ def test_literal_across_spans_wraps_and_modifiers(compiler):
     content = (
         Text(TextLine("one ele", "phant", " end"))
         .font(size=pt(20))
-        .range_anchor("focus", "elephant end")
+        .anchor("focus", "elephant end")
         .frame(width=pt(85))
         .padding(pt(8))
     )
@@ -71,7 +72,7 @@ def test_literal_across_spans_wraps_and_modifiers(compiler):
 
 def test_source_slice_in_a_shaped_run_does_not_change_layout(compiler):
     text = Text("v + v", flow="verbatim")
-    selected = text.range_anchor("focus", "v", occurrence=2)
+    selected = text.anchor("focus", TextSelection.literal("v", occurrence=2))
     bounds, nodes = measured_anchor(compiler, selected)
     original = next(
         n
@@ -84,10 +85,7 @@ def test_source_slice_in_a_shaped_run_does_not_change_layout(compiler):
         bounds.x + bounds.width == displayed.content_bounds.x + original.metrics.width
     )
     assert 0 < bounds.width.points < original.metrics.width.points / 2
-    assert (
-        bounds
-        == measured_anchor(compiler, text.range_anchor("focus", TextRange(4, 5)))[0]
-    )
+    assert bounds == measured_anchor(compiler, text.anchor("focus", TextRange(4, 5)))[0]
 
 
 @pytest.mark.parametrize(
@@ -98,23 +96,27 @@ def test_source_slice_in_a_shaped_run_does_not_change_layout(compiler):
         ("a", 0, "one-based"),
         ("a", 3, "not found"),
         (TextRange(0, 9), None, "beyond"),
-        (TextRange(0, 1), 1, "Only string"),
         ("e", None, "grapheme"),
     ],
 )
 def test_invalid_selection(selection, occurrence, reason):
     with pytest.raises(ValueError, match=reason):
-        Text("aa e\u0301").range_anchor("focus", selection, occurrence=occurrence)
+        Text("aa e\u0301").anchor(
+            "focus",
+            TextSelection.literal(selection, occurrence=occurrence)
+            if isinstance(selection, str)
+            else selection,
+        )
 
 
 def test_line_and_range_anchors_share_names(compiler):
     text = Text("alpha")
     with pytest.raises(ValueError, match="Duplicate"):
-        text.range_anchor("x", "alpha").line_anchor("x", first_line=1)
+        text.anchor("x", "alpha").anchor("x", TextSelection.lines(1))
     with pytest.raises(ValueError, match="Duplicate"):
-        text.line_anchor("x", first_line=1).range_anchor("x", "alpha")
+        text.anchor("x", TextSelection.lines(1)).anchor("x", "alpha")
     with pytest.raises(ValueError, match="no rendered characters"):
-        compiler.compile_view(Text(" alpha").range_anchor("space", " "))
+        compiler.compile_view(Text(" alpha").anchor("space", " "))
 
 
 @pytest.mark.parametrize("selection", ["result", "\t", "result\n\n  y", "x\tresult"])
@@ -131,7 +133,9 @@ def test_code_anchors_agree_across_animated_rows_and_indentation(compiler, selec
             animate_lines=animated,
         )
         assert code.text == "\tx\tresult\n\n  y"
-        listing = code.range_anchor("mark:0", selection, occurrence=1).type_in()
+        listing = code.anchor(
+            "mark:0", TextSelection.literal(selection, occurrence=1)
+        ).type_in()
         return measured_anchor(compiler, listing.padding(pt(8)), "mark:0")[0]
 
     static, animated = measure(False), measure(True)
@@ -149,7 +153,7 @@ def test_code_evolution_anchor_follows_moved_row(compiler):
     )
 
     def position(version):
-        code = versions.at(version, focus=1).range_anchor("focus", "x")
+        code = versions.at(version, focus=1).anchor("focus", "x")
         bounds, nodes = measured_anchor(compiler, code)
         row = next(
             n for n in nodes if isinstance(n, DrawableText) and n.text == "use(x)"
@@ -170,7 +174,7 @@ def test_code_evolution_anchor_follows_moved_row(compiler):
 
 def test_line_break_has_no_geometry():
     with pytest.raises(ValueError, match="only line breaks"):
-        Code("a\nb", animate_lines=True).range_anchor("gap", "\n")
+        Code("a\nb", animate_lines=True).anchor("gap", "\n")
 
 
 def expanded_texts(compiler, view):
@@ -193,9 +197,9 @@ def test_range_styles_overlay_individual_properties_and_preserve_boundaries(comp
     )
     font = replace(compiler.environment[TextStyle], size=pt(26))
     styled = (
-        original.style_range("bc", foreground=AccentColor, font=font)
-        .style_range("cd\ne", foreground=Color("#006655"), background=SurfaceColor)
-        .style_range(TextRange(4, 6), font=CodeTextStyle)
+        original.style("bc", SpanStyle(foreground=AccentColor, font=font))
+        .style("cd\ne", SpanStyle(foreground=Color("#006655"), background=SurfaceColor))
+        .style(TextRange(4, 6), SpanStyle(font=CodeTextStyle))
     )
     assert styled.lines == original.lines
     assert styled.text == original.text == "abcd\nef"
@@ -224,8 +228,8 @@ def test_styling_preserves_code_tokens_marks_and_identity(compiler, animated):
         ),
         animate_lines=animated,
     )
-    result = code.style_range("urn val", background=SurfaceColor).style_range(
-        "value", foreground=AccentColor
+    result = code.style("urn val", SpanStyle(background=SurfaceColor)).style(
+        "value", SpanStyle(foreground=AccentColor)
     )
     assert result.lines == code.lines
     (listing,) = expanded_texts(compiler, result)
@@ -238,15 +242,17 @@ def test_styling_preserves_code_tokens_marks_and_identity(compiler, animated):
 
 
 def test_range_styles_require_a_valid_override():
-    with pytest.raises(ValueError, match="requires"):
-        Text("hi").style_range("hi")
+    with pytest.raises(TypeError, match="SpanStyle"):
+        Text("hi").style("hi", "invalid")
     with pytest.raises(TypeError, match="colors"):
-        Code("hi").style_range("hi", foreground="red")
+        Code("hi").style("hi", SpanStyle(foreground="red"))
 
 
 @pytest.mark.parametrize("factory", [Text, Code])
 def test_named_highlight_matches_measured_fill(compiler, factory):
-    source = factory("abc abc").highlight_range("bc", occurrence=2, key="focus")
+    source = factory("abc abc").highlight(
+        TextSelection.literal("bc", occurrence=2), key="focus"
+    )
     bounds, nodes = measured_anchor(compiler, source)
     fill = next(
         n
@@ -263,7 +269,7 @@ def test_named_highlight_matches_measured_fill(compiler, factory):
 def test_highlight_across_rows_exports_editable_text_and_fills(compiler, tmp_path):
     from pptx import Presentation
 
-    view = Code("let x = 1\nreturn x").highlight_range(
+    view = Code("let x = 1\nreturn x").highlight(
         "1\nreturn",
         key="focus",
         foreground=Color("#883311"),

@@ -197,7 +197,8 @@ can also translate independently while its content changes. PowerPoint
 exports those shared translations as motion paths on groups, while the
 slot's editable content follows its own timing.
 
-For decorations that follow measured text, use `Text.line_anchor()` to
+For decorations that follow measured text, use
+`text.anchor("rows", TextSelection.lines(1, 3))` to
 export bounds for a range of one-based authored lines. A wrapped line's
 anchor includes all of its visual rows. Use that named bound to position
 the decoration and the existing baseline guides for alignment.

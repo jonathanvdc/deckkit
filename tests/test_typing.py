@@ -37,6 +37,7 @@ from deckkit.views import (
     Text,
     TextBoundary,
     TextLine,
+    TextSelection,
     TextSpan,
 )
 from deckkit.views.semantic import Terminal, TerminalCommand
@@ -377,7 +378,7 @@ def test_text_line_anchor_resolves_after_wrapping_and_padding(compiler):
     content = (
         Text("alpha elephant\nend")
         .font(typography)
-        .line_anchor("last", first_line=2)
+        .anchor("last", TextSelection.lines(2))
         .key("copy")
         .frame(width=pt(85), alignment=RelativePoint.top_left)
         .padding(pt(10))

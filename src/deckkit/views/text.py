@@ -19,7 +19,7 @@ from ..expanded_views import ExpandedMetadata, ExpandedText
 from ..layouts import TextLayout
 from ..measurement import StyledTextLine, StyledTextSpan, TextFlow
 from ..paint import LinearGradient
-from ..selection import ResolvedSelection, SourceIndex, TextSelection
+from ..selection import ResolvedSelection, SourceIndex
 from ..theme import Color, ColorStyle, ForegroundColor, SpanStyle, TextStyle
 from ._ranges import _RangeStyle, _TextRanges
 from .build_animation import BuildAnimatedView, BuildSlot
@@ -198,11 +198,6 @@ class Text(_TextRanges, PrimitiveView):
             boundaries.extend((name, offset + pos) for name, pos in line.boundaries)
             offset += sum(len(span.text) for span in line.spans) + 1
         return SourceIndex(self.text, tuple(boundaries))
-
-    def line_anchor(self, name: str, *, first_line: int, line_count: int = 1) -> Self:
-        return self.range_anchor(
-            name, TextSelection.lines(first_line, first_line + line_count - 1)
-        )
 
     def _row_slice(
         self,

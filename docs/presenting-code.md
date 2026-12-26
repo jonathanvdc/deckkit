@@ -73,6 +73,29 @@ source = CodeBlock(
 )
 ```
 
+### Share source across views
+
+Prepare a `CodeDocument` once to reuse its source, syntax spans and line
+keys. Source strings use LF line endings and retain a final newline.
+A diff ignores the final terminator when comparing rows.
+
+```python
+from deckkit.views import Code, CodeDocument, CodeEvolution, CodeSelection
+from deckkit.views.semantic import Diff
+
+before = CodeDocument.from_text("return price", language="python")
+after = CodeDocument.from_text("return price * count", language="python")
+listing = Code(after).highlight(CodeSelection.token("keyword"))
+comparison = Diff.from_documents(before, after, layout="split")
+versions = CodeEvolution(("original", before), ("scaled", after))
+focused = versions.at("scaled", focus="count")
+```
+
+`CodeSelection.token("name")` matches the scope and its descendants.
+For hand-authored `CodeLine` keys, use `CodeSelection.line("compute")`
+or `CodeSelection.within("compute", "price")`. Whole-line focus uses
+the themed focus band. Other selections receive an outline.
+
 ### Point to a source expression
 
 `Code` accepts the same [range anchors](authoring.md#anchor-a-text-range) as
@@ -85,7 +108,7 @@ from deckkit.annotations import Annotated, Anchor, Label
 from deckkit.geometry import RelativePoint
 from deckkit.views import Code
 
-listing = Code("total = price * count").range_anchor("units", "count").key("formula")
+listing = Code("total = price * count").anchor("units", "count").key("formula")
 example = Annotated(
     listing,
     Label(

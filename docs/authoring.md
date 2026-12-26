@@ -557,7 +557,7 @@ from deckkit.annotations import Anchor, Annotated, Label
 from deckkit.geometry import RelativePoint
 from deckkit.views import Text
 
-sentence = Text("Reuse the first result").range_anchor("reuse", "first").key("claim")
+sentence = Text("Reuse the first result").anchor("reuse", "first").key("claim")
 example = Annotated(
     sentence,
     Label(
@@ -568,52 +568,57 @@ example = Annotated(
 )
 ```
 
-A literal must match exactly once unless you specify a one-based
-`occurrence` counting non-overlapping matches. For computed offsets,
-import `TextRange` from `deckkit.views` and pass `TextRange(start, end)`
-instead of a literal. Use Python string indices before wrapping or tab
-expansion, with an exclusive end. Each newline counts as one character.
-Selections must be nonempty and respect grapheme boundaries. A range
-anchor needs at least one rendered character. Use `line_anchor` for
-whole lines, including blank ones.
+A string selects one exact match. Import `TextSelection` from
+`deckkit.views` to be more specific. All selections refer to the source
+before wrapping and tab expansion. Endpoints must respect grapheme boundaries.
+
+| Selection | Meaning |
+| --- | --- |
+| `TextSelection.literal("x", occurrence=2)` | Second non-overlapping match |
+| `TextSelection.literal("x", occurrence="all")` | All non-overlapping matches |
+| `TextSelection.range(2, 6)` | Python slice with an exclusive end |
+| `TextSelection.lines(2, 4)` | One-based lines 2 through 4, including blank rows |
+| `TextSelection.between("a", "b")` | Text between named `TextBoundary` positions |
 
 ### Style a range
 
-`Text.style_range` and `Code.style_range` accept the same literal,
-`occurrence` and `TextRange` selections. Set `foreground` or `background`
-to a color or theme token, and `font` to a typography value or token.
-Later calls override only the properties they specify. In a code listing
-these overrides apply on top of syntax highlighting.
+Use `SpanStyle` for authored spans, syntax rules and selection overrides.
+Later styles override only the properties they specify. For example, the
+second call here retains the first call’s font. Changing paint alone keeps
+the original wrapping and glyph advances.
 
 ```python
-from deckkit.themes import AccentColor, CodeTextStyle
+from deckkit.themes import AccentColor, CodeTextStyle, SpanStyle
 from deckkit.views import Text
 
 summary = (
     Text("Calling sum twice repeats the work.")
-    .style_range("sum", font=CodeTextStyle)
-    .style_range("sum twice", foreground=AccentColor)
+    .style("sum", SpanStyle(font=CodeTextStyle))
+    .style("sum twice", SpanStyle(foreground=AccentColor))
 )
 ```
 
+Use `weight` and `italic` for partial typography overrides. Ensure that
+the requested face is available in your font resolver.
+
 ### Highlight a range
 
-`highlight_range` uses the theme’s `HighlightColor` (18% accent mixed
+`highlight` uses the theme’s `HighlightColor` (18% accent mixed
 into the surface color) unless you specify a `background`. It preserves
 the original text colors unless you pass `foreground`. The fill follows
-each selected run across line breaks. Both `highlight_range` and
-`style_range` accept a `key` to export a single enclosing range anchor.
+each selected run across line breaks. Both `highlight` and
+`style` accept a `key` to export a single enclosing range anchor.
 The key belongs to the selection inside the view. Give the view its own
 key for `Anchor.descendant`.
 
 ```python
 from deckkit.annotations import Anchor, Annotated, Label
 from deckkit.geometry import RelativePoint
-from deckkit.views import Code
+from deckkit.views import Code, TextSelection
 
 source = (
     Code("return pow(d, 3) + pow(d, 3)")
-    .highlight_range("pow(d, 3)", occurrence=2, key="repeat")
+    .highlight(TextSelection.literal("pow(d, 3)", occurrence=2), key="repeat")
     .key("expression")
 )
 example = Annotated(
@@ -623,6 +628,26 @@ example = Annotated(
         "↑ reuse",
         alignment=RelativePoint.top,
     ),
+)
+```
+
+### Decorate selected text
+
+`decorate(selection, decoration, key=...)` works on both text and code.
+An `Underline` or `Strikethrough` follows each fragment across visual rows.
+An `Outline` or custom view uses one enclosing rectangle, even for disjoint
+matches. A `LineBand` spans the block width across the selected rows. Use
+`LineBand(content=view)` for a custom band. The optional key names the
+selection for annotations and keeps a box decoration identifiable across builds.
+
+```python
+from deckkit.themes import AccentColor
+from deckkit.views import LineBand, Text, TextSelection, Underline
+
+description = (
+    Text("Measured once\nReused across slides")
+    .decorate(TextSelection.lines(2), LineBand())
+    .decorate("once", Underline(AccentColor))
 )
 ```
 

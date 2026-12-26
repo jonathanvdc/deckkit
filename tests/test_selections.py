@@ -1,6 +1,7 @@
 import pytest
 from test_text_ranges import expanded_texts, measured_anchor
 
+from deckkit.themes import SpanStyle
 from deckkit.views import (
     Code,
     CodeLine,
@@ -25,7 +26,7 @@ def test_source_selections(compiler):
     )
     assert text.source.resolve(TextSelection.lines(2, 3)).ranges == (TextRange(7, 11),)
     assert (
-        measured_anchor(compiler, text.range_anchor("focus", TextSelection.lines(2)))[
+        measured_anchor(compiler, text.anchor("focus", TextSelection.lines(2)))[
             0
         ].height.points
         > 0
@@ -52,11 +53,11 @@ def test_disjoint_selections_follow_code_keys_and_scopes(compiler, animated):
         -1
     ] == TextRange(6, 7)
     boxes = [
-        measured_anchor(compiler, listing.range_anchor("focus", sel))[0]
+        measured_anchor(compiler, listing.anchor("focus", sel))[0]
         for sel in (names, CodeSelection.line("sum"))
     ]
     assert boxes[0] == boxes[1]
-    lines = expanded_texts(compiler, listing.highlight_range(names))
+    lines = expanded_texts(compiler, listing.highlight(names))
     assert [s.background is not None for s in lines[0].styled_lines[0].spans] == [
         True,
         False,
@@ -65,7 +66,7 @@ def test_disjoint_selections_follow_code_keys_and_scopes(compiler, animated):
 
 
 def test_indentation_highlight_does_not_change_type_in_steps(compiler):
-    from deckkit.animation import SlideTimeline, EffectKind
+    from deckkit.animation import EffectKind, SlideTimeline
     from deckkit.views import Slide
 
     class Demo(Slide):
@@ -78,8 +79,8 @@ def test_indentation_highlight_does_not_change_type_in_steps(compiler):
     code = Code("\tx\ty", animate_lines=True)
     for listing in (
         code,
-        code.highlight_range("\t", occurrence=1),
-        code.highlight_range("x"),
+        code.highlight(TextSelection.literal("\t", occurrence=1)),
+        code.highlight("x"),
     ):
         effects = compiler.compile_slide(Demo()).animation.builds[0].effects
         timings = [
@@ -92,9 +93,9 @@ def test_indentation_highlight_does_not_change_type_in_steps(compiler):
 
 def test_color_boundaries_do_not_change_shaping_or_wrap(compiler):
     from deckkit import Compiler
-    from deckkit.themes import ClarityTheme, AccentColor
+    from deckkit.drawables import DrawableRichText, DrawableText
+    from deckkit.themes import AccentColor, ClarityTheme
     from deckkit.units import pt
-    from deckkit.drawables import DrawableText, DrawableRichText
 
     compiler = Compiler(ClarityTheme())
     text = Text("To go").font(size=pt(40))
@@ -109,8 +110,10 @@ def test_color_boundaries_do_not_change_shaping_or_wrap(compiler):
     original = geometry(text)
     assert len(original.measured.lines) == 1
     for view in (
-        text.highlight_range("T"),
-        text.style_range("o", occurrence=1, foreground=AccentColor),
+        text.highlight("T"),
+        text.style(
+            TextSelection.literal("o", occurrence=1), SpanStyle(foreground=AccentColor)
+        ),
     ):
         styled = geometry(view)
         assert styled.measured.width == original.measured.width
@@ -130,12 +133,12 @@ def test_span_style_overrides_never_reset_unrelated_properties():
 
 
 def test_padded_containers_forward_content_anchors(compiler):
-    from deckkit.views.semantic import CodeBlock, Card
     from deckkit.drawables import DrawableText
+    from deckkit.views.semantic import Card, CodeBlock
 
     for view in (
-        Card(Text("result").range_anchor("focus", "result")),
-        CodeBlock(Code("result").range_anchor("focus", "result")),
+        Card(Text("result").anchor("focus", "result")),
+        CodeBlock(Code("result").anchor("focus", "result")),
     ):
         bounds, nodes = measured_anchor(compiler, view)
         text = next(n for n in nodes if isinstance(n, DrawableText))
@@ -145,10 +148,10 @@ def test_padded_containers_forward_content_anchors(compiler):
 
 
 def test_inline_rules_follow_wrapped_fragments(compiler):
-    from deckkit.themes import AccentColor
-    from deckkit.views import Underline, Strikethrough
     from deckkit.drawables import DrawableRectangle
+    from deckkit.themes import AccentColor
     from deckkit.units import pt
+    from deckkit.views import Strikethrough, Underline
 
     view = (
         Text("alpha elephant")
@@ -163,9 +166,9 @@ def test_inline_rules_follow_wrapped_fragments(compiler):
 
 @pytest.mark.parametrize("factory", [Text, Code, lambda s: Code(s, animate_lines=True)])
 def test_box_decorations_use_selected_bounds_and_forward_anchors(compiler, factory):
-    from deckkit.views import Outline, LineBand, Rectangle
     from deckkit.drawables import DrawableRectangle
     from deckkit.themes import AccentColor
+    from deckkit.views import LineBand, Outline, Rectangle
 
     content = (
         factory("whole line\nend")
