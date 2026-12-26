@@ -73,12 +73,17 @@ from deckkit.inspection import (
     LayoutNode,
     LayoutOverlay,
     LayoutSnapshot,
+    SceneInspection,
+    SlideInspection,
+    minimum_font_size,
 )
 from deckkit.layout import (
+    AnchorGeometry,
     Layout,
     LayoutChild,
     LayoutContext,
     LayoutPlan,
+    Measurement,
     Placement,
     ProposedSize,
 )
@@ -156,8 +161,12 @@ class CustomLayout:
         context: LayoutContext,
     ) -> LayoutPlan:
         child = children[0]
-        plan = child.measure(constraints)
-        return LayoutPlan.box(plan.width, plan.height, (Placement(child, plan),))
+        measured = child.measure(constraints)
+        assert_type(measured, Measurement)
+        assert_type(measured.plan, LayoutPlan)
+        return LayoutPlan.box(
+            measured.width, measured.height, (Placement(child, measured),)
+        )
 
 
 @dataclass(frozen=True, init=False)
@@ -584,6 +593,14 @@ def check_api(compiler: Compiler) -> None:
     scene = deck.inspect().slide(1).state(0)
     assert_type(scene.layout.find(key=0, hidden=False), LayoutNode)
     assert_type(scene.diagnostics.warnings, Diagnostics)
+    assert_type(compiler.compile_view(text, inspect=True).inspect(), SceneInspection)
+    assert_type(
+        compiler.compile_slide(CustomSlide(), inspect=True).inspect(), SlideInspection
+    )
+    owner = scene.layout.find(where=lambda n: n.visible)
+    assert_type(owner.anchor("term"), Optional[AnchorGeometry])
+    assert_type(scene.drawing.find_all(within=owner), tuple[Drawable, ...])
+    assert_type(report.check(minimum_font_size(pt(14))).filter(step=0), Diagnostics)
     assert_type(scene.render_svg(root=0, overlay=LayoutOverlay(keys=True)), str)
     deck.write_pptx("typed.pptx")
     assert_type(Deck([TitledSlide("Title", "Body")]).theme, Theme)

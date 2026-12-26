@@ -118,13 +118,18 @@ dimension as `None` to ask for the child's ideal size.
 
 Return `LayoutPlan.box(width, height, placements)` for a rectangular
 allocation or pass a `LayoutGeometry` to `LayoutPlan(geometry, placements)`.
-Use finite, nonnegative dimensions. Each `Placement(child, plan, x, y)`
-must use a supplied child. Negative offsets and paint outside the allocation
+Call `measured = child.measure(proposal)` to obtain a cached `Measurement`.
+It pairs the proposal with the resulting `measured.plan`. Pass it to
+`Placement(child, measured, x, y)`. A policy may measure a child repeatedly
+but may place each supplied child at most once. Repeated occurrences need
+distinct child identities. Use finite, nonnegative dimensions. Negative offsets and paint outside the allocation
 are allowed. A proposal is advisory, and clipping is explicit.
 
 The plan keeps layout decisions separate from rendering data.
 
-- `geometry` contains local allocation and fitting rectangles plus overflow.
+- `geometry` contains local allocation and fitting rectangles.
+- `violations` records local constraint failures and `overflow` summarizes
+  all fitting failures that contribute to this plan.
 - `exports` holds named anchors, alignment guides, path geometry, cutouts
   and optional graph node geometry. Pass `exports=LayoutExports(anchors=...)`
   when constructing the plan. Read exports via `plan.exports`.
@@ -174,9 +179,20 @@ origin lets a parent align the primary content within a constrained frame.
 `placement.fitting_bounds` applies translation and rotation.
 `LayoutGeometry.union(placements)` combines contributing rectangles.
 
-Use `plan.geometry.overflow_in(proposal)` to retain a constraint violation
-inside a fixed frame. Child overflow propagates unless a placement declares
-`contributes_to_fit=False`. Raise `LayoutOverflow` if no plan can be measured.
+A policy that can still place overflowing content can return
+`LayoutPlan.box(..., violations=(LayoutViolation(axes, available, required),))`.
+Use `Overflow(width=True)` for a horizontal violation. Supply both rectangles
+in local coordinates and optionally identify the source child with
+`source=child.view_identity`. A frame can compute the axes with
+`measured.geometry.exceeds(ProposedSize(width, height))`. Record a violation
+only when the policy constrains that dimension. A proposal alone is advisory.
+
+Child overflow propagates unless a placement declares
+`contributes_to_fit=False`. Sizing references can pass along violation
+evidence via `plan.reference_violations`. Raise `LayoutOverflow` if no plan
+can be measured. See [layout inspection](inspection.md) for examples of
+checking the resulting placements and drawing geometry.
+
 `LayoutPlan.wrapping(placement)` forwards the child's fitting requirements,
 guides, anchors and shadow. Pass `geometry=...` to allocate a different
 rectangle, for example to reserve extra space around the child. A custom

@@ -43,19 +43,36 @@ assert len(scene.layout.find_all(view_type=Rectangle, hidden=False)) == 1
 print(frame.proposal, frame.fitting_bounds)
 ```
 
-Use `view_type`, `layout_type`, `role`, `hidden` and `overflow` to narrow a
-search. Hidden placements keep their layout space. Rejected alternatives,
+Use `view_type`, `layout_type`, `role`, `hidden`, `overflow`, `local_overflow`
+and a `where` predicate to narrow a search. Hidden placements keep their layout space. Rejected alternatives,
 sizing references and intermediate font-fitting probes have no placement.
 
 - `geometry` and `exports` are local. The proposal describes the size offered
   during measurement. An unconstrained dimension is `None`.
-- `bounds`, `fitting_bounds`, `anchor_bounds`, `anchors`, `guides` and `path`
+- `bounds`, `fitting_bounds`, `visible_bounds`, `anchors`, `guides` and `path`
   use slide coordinates. Rectangles enclose the transformed corners. Use
   `transform` to map individual points. Baselines are line segments.
+  `node.guide(FIRST_BASELINE)` returns the segment or `None`.
+- `node.anchor()` returns the attachment geometry used by connectors.
+  Pass a name for a member, range or other export. Hidden anchors retain
+  geometry with `visible=False`. Missing or unavailable anchors return `None`.
 - `scene.drawing.find_all(text="Results")` searches exact text runs in the
   emitted drawing tree, including generated content such as chart labels.
   You can also search by `drawable_type` or string `identity`. These are
   drawing primitives with their original group transforms.
+
+Search for generated elements by their owning subtree. The owner of a text
+run or chart annotation can have a different identity from the drawable.
+
+```python
+from deckkit.drawables import DrawableRectangle
+
+paint = scene.drawing.find(within=frame, drawable_type=DrawableRectangle)
+owner = scene.owner(paint)
+assert owner is not None and owner.visible
+wide = scene.layout.find_all(where=lambda node: node.bounds.width > pt(140))
+assert bar_node in wide
+```
 
 ## Read diagnostics
 
@@ -71,23 +88,60 @@ for group in report.diagnostics.grouped():
     print(group.first.code, group.steps)
 ```
 
-Reports, slides and scenes expose `diagnostics`, `warnings`, `errors` and
-`summary()`. Findings are computed on first access. Groups combine identical
-findings on one slide across steps, including nonconsecutive steps. A change
-in the constraint, location or required bounds produces a separate group.
+Deck, slide and scene inspections expose a lazy `diagnostics` collection.
+Use `warnings`, `errors` and `filter(...)` to refine it, then call `summary()`
+or `grouped()`. Groups preserve presentation order and combine identical
+findings on one slide across steps, including nonconsecutive steps.
 
-| Warning | Meaning |
+| Default check | Evidence |
 | --- | --- |
-| `layout-overflow` | A visible placement reports a local constraint failure. Its ancestors can also have `overflow` through propagation. Use `local_overflow` to find the source. |
-| `out-of-bounds` | Drawing geometry extends beyond the slide. Use `drawable_identity` to locate the primitive inside its owning view. |
+| `check_layout` | `layout-overflow` identifies a local failure. `OverflowDetails.violation` records both rectangles and axes in the original coordinate system. `details.transform` maps them onto the slide. A sizing reference can supply evidence without having a placement. |
+| `check_boundaries` | `out-of-bounds` records the slide canvas and transformed drawing bounds in `BoundaryDetails`. Use `issue.location.drawable_identity` to locate the primitive inside its owning view. |
 
-The axes refer to the constraint's coordinate system. Available and required
-rectangles use slide coordinates. A custom layout or a sizing reference may
-report overflow without a measurable child extent, leaving `required` unset.
-Boundary checks use transformed geometric bounds, including path control
-points. They do not measure individual glyph pixels, strokes or shadows.
-Both checks produce warnings. Fatal compilation failures still raise their
-usual exceptions with slide and build context.
+Boundary checks use geometric bounds, including path control points. They
+exclude individual glyph pixels, strokes and shadows. Both default checks
+produce warnings. Fatal compilation failures still raise their usual exceptions.
+
+## Add a check
+
+Pass the checks you want to `check()`. This leaves the default collection
+unchanged. This example treats a card narrower than 130 pt as an error.
+
+```python
+from deckkit.inspection import (
+    Diagnostic,
+    Severity,
+    check_layout,
+    check_boundaries,
+    minimum_font_size,
+)
+
+
+def card_width(scene):
+    for node in scene.layout.find_all(key="card", hidden=False):
+        if node.bounds.width < pt(130):
+            yield Diagnostic(
+                "narrow-card",
+                Severity.ERROR,
+                scene.at(node),
+                "Allow at least 130 pt for the card.",
+                details=node.bounds,
+                group_key=node.bounds,
+            )
+
+
+issues = report.check(
+    check_layout, check_boundaries, minimum_font_size(pt(14)), card_width
+)
+assert len(issues.errors.filter(code="narrow-card")) == 1
+report.diagnostics.raise_for_errors()
+```
+
+`scene.at()` locates a finding on a whole scene. Pass a node or drawable for
+a more specific location. Details can hold any evidence. The grouping
+fingerprint uses the code, severity, source and message. Supply a hashable
+`group_key` to group by evidence in place of the message. In CI, call
+`issues.raise_for_errors()` to raise `DiagnosticError` with the errors.
 
 ## Choose overlay layers
 
@@ -102,13 +156,15 @@ scene.write_svg(
 
 The default overlay outlines allocations in blue and flags overflow in red.
 Shading shows excess content. For off-slide artwork a red dot marks its
-position within the viewport. Toggle `overflow` to hide warnings or
+position within the viewport. Toggle `diagnostics` to hide warnings or
 `bounds` to focus on them. Other options include dashed orange
 `fitting_bounds`, magenta `baselines`, green `anchors`, violet `paths`,
 `keys` and `hidden` placements. The root can be a unique key, a typed
 identity or a node from that scene. Depth 0 includes only that root.
 The underlying artwork always includes the entire slide.
 
+Use `LayoutOverlay(...).build(scene, root=frame)` for backend-independent
+groups of marks. Each group has a local transform and a typed identity.
 Use `scene.render_svg()` for an SVG string. All inspection SVG methods
 accept `embed_fonts=True`. Ordinary exports remain free of overlays.
 
@@ -122,3 +178,13 @@ when a state has no snapshot. The compiler's `compile_view`, `compile_slide`
 and `compile_deck` methods also accept `inspect=True`. Each resulting
 `CompiledView.layout` holds an immutable snapshot, detached from layout
 plans and measurement caches.
+
+```python
+from deckkit import Compiler
+
+compiler = Compiler(deck.theme)
+standalone = compiler.compile_view(card, inspect=True).inspect()
+assert standalone.layout.find(key="card").local_overflow.width
+slide = compiler.compile_slide(deck[0], slide_number=7, inspect=True).inspect()
+assert slide.state().location.number == 7
+```
