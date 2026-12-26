@@ -76,7 +76,10 @@ class _TextRanges:
             raise ValueError("A range anchor must have a nonempty name")
         if name in self._anchor_names():
             raise ValueError(f"Duplicate text anchor {name!r}")
-        selected = _select(self.text, selection, occurrence)
+        source = self.text
+        selected = _select(source, selection, occurrence)
+        if not source[selected.start : selected.end].strip("\n"):
+            raise ValueError("A range anchor cannot select only line breaks")
         result = copy(self)
         object.__setattr__(
             result, "_range_anchors", (*self._range_anchors, (name, selected))

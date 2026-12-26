@@ -23,11 +23,10 @@ from ..animation import (
 from ..canvas import Stroke
 from ..context import Context
 from ..drawables import Bounds
-from ..geometry import Transform
+from ..geometry import Point
 from ..identity import ViewIdentity
 from ..layout import (
     FIRST_BASELINE,
-    ExportedAnchor,
     Layout,
     LayoutChild,
     LayoutContext,
@@ -35,10 +34,10 @@ from ..layout import (
     Placement,
     ProposedSize,
 )
-from ..layouts.annotations import AnchorGeometry, AnchorTarget, collect_bounds
 from ..theme import AccentColor, CodeTextStyle, Color, ColorStyle, Typography
 from ..tokens import DesignToken
 from ..units import Length, pt, require_length
+from ._ranges import TextRange, _TextRanges
 from .build_animation import BuildAnimatedView, BuildSlot
 from .composite_view import CompositeView
 from .layout_view import LayoutView
@@ -210,7 +209,7 @@ def _resolve_code_line(
 
 
 @dataclass(frozen=True, init=False)
-class Code(CompositeView, BuildAnimatedView[tuple[str, ...]]):
+class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
     """Syntax-aware code text without block-level decoration."""
 
     lines: tuple[CodeLine, ...]
@@ -245,6 +244,12 @@ class Code(CompositeView, BuildAnimatedView[tuple[str, ...]]):
             raise ValueError(
                 "CodeLine.key values must be unique in an animated listing"
             )
+
+    @property
+    def text(self) -> str:
+        return "\n".join(
+            "".join(span.text for span in line.spans) for line in self.lines
+        )
 
     @classmethod
     def highlight(
@@ -323,6 +328,8 @@ class Code(CompositeView, BuildAnimatedView[tuple[str, ...]]):
             texts, indents = self._animated_text(lines, names)
         else:
             text = Text(lines[0], *lines[1:], flow="verbatim").font(CodeTextStyle)
+            for name, selected in self._range_anchors:
+                text = text.range_anchor(f"range:{name}", selected)
             for index, run in enumerate(runs):
                 text = text.line_anchor(
                     f"mark:{index}",
@@ -349,18 +356,45 @@ class Code(CompositeView, BuildAnimatedView[tuple[str, ...]]):
     ) -> tuple[list[Text], dict[int, View]]:
         texts: list[Text] = []
         indents: dict[int, View] = {}
+        offset = 0
         for index, (line, name) in enumerate(zip(lines, names)):
             prefix, main = _split_indent(line)
-            if prefix:
-                indents[index] = Text(TextLine(*prefix), flow="verbatim").font(
-                    CodeTextStyle
-                )
-            texts.append(
+            indent = (
+                Text(TextLine(*prefix), flow="verbatim").font(CodeTextStyle)
+                if prefix
+                else None
+            )
+            text = (
                 Text(main, flow="verbatim")
                 .font(CodeTextStyle)
                 .preserve_row_positions()
                 .key(name)
             )
+            if self._range_anchors:
+                source = "".join(span.text for span in line.spans)
+                split = len(indent.text) if indent is not None else 0
+                for key, selected in self._range_anchors:
+                    start = max(0, selected.start - offset)
+                    end = min(len(source), selected.end - offset)
+                    if start >= end:
+                        continue
+                    if indent is not None and start < split:
+                        indent = indent.range_anchor(
+                            f"range:{key}", TextRange(start, min(end, split))
+                        )
+                    if end > split:
+                        start = max(start, split)
+                        if prefix:
+                            # _split_indent expands tabs in the moving part at
+                            # their original columns, before removing the indent.
+                            column = len(source[:split].expandtabs(4))
+                            start = len(source[:start].expandtabs(4)) - column
+                            end = len(source[:end].expandtabs(4)) - column
+                        text = text.range_anchor(f"range:{key}", TextRange(start, end))
+                offset += len(source) + 1
+            if indent is not None:
+                indents[index] = indent
+            texts.append(text)
         return texts, indents
 
     def _marks(self, context: Context) -> tuple[tuple[CodeMarkRun, ...], list[View]]:
@@ -511,15 +545,25 @@ class _CodeLayout:
             plan = plans[0]
             width = plan.width
             text_placements = [Placement(texts[0], plan)]
-        anchored: dict[str, Bounds] = {}
-        if not self.animated and self.runs:
-            bounds: dict[AnchorTarget, AnchorGeometry] = {}
-            collect_bounds(texts[0], plans[0], Transform(), bounds)
-            anchored = {
-                anchor.name: geometry.bounds
-                for anchor, geometry in bounds.items()
-                if isinstance(anchor, ExportedAnchor)
-            }
+        # Indentation reserves space but is not painted. Include its geometry
+        # when a selection starts in the leading whitespace of an animated row.
+        corners: dict[str, list[Point]] = {}
+
+        def add_ranges(row: LayoutPlan, x: Length, y: Length) -> None:
+            for name, box in row.anchors.items():
+                if name.startswith("range:") and isinstance(box, Bounds):
+                    points = corners.setdefault(name.removeprefix("range:"), [])
+                    points.extend(
+                        (
+                            Point(x + box.x, y + box.y),
+                            Point(x + box.x + box.width, y + box.y + box.height),
+                        )
+                    )
+
+        for index, placed in enumerate(text_placements):
+            add_ranges(placed.plan, placed.x, placed.y)
+            if self.animated and index in indents:
+                add_ranges(indents[index], pt(0), edges[index])
 
         region_width = (
             (
@@ -539,7 +583,8 @@ class _CodeLayout:
                 )
                 height = bottom - top
             else:
-                anchor = anchored[f"mark:{index}"]
+                anchor = plans[0].anchors[f"mark:{index}"]
+                assert isinstance(anchor, Bounds)
                 top, height = anchor.y, anchor.height
             plan = child.measure(ProposedSize(region_width, height))
             mark_placements.append(
@@ -551,4 +596,7 @@ class _CodeLayout:
             width,
             edges[-1] if self.animated else plans[0].height,
             (*mark_placements, *text_placements),
+            anchors={
+                k: Bounds.enclosing(tuple(points)) for k, points in corners.items()
+            },
         )

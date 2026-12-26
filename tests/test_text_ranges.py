@@ -4,7 +4,16 @@ from deckkit.annotations import Anchor, Annotated, Label
 from deckkit.drawables import DrawableRectangle, DrawableText
 from deckkit.geometry import Bounds, RelativePoint
 from deckkit.units import pt
-from deckkit.views import Rectangle, Text, TextLine, TextRange
+from deckkit.views import (
+    Code,
+    CodeEvolution,
+    CodeLine,
+    CodeSpan,
+    Rectangle,
+    Text,
+    TextLine,
+    TextRange,
+)
 
 
 def measured_anchor(compiler, content, name="focus"):
@@ -88,3 +97,55 @@ def test_line_and_range_anchors_share_names(compiler):
         text.line_anchor("x", first_line=1).range_anchor("x", "alpha")
     with pytest.raises(ValueError, match="no rendered characters"):
         compiler.compile_view(Text(" alpha").range_anchor("space", " "))
+
+
+@pytest.mark.parametrize("selection", ["result", "\t", "result\n\n  y", "x\tresult"])
+def test_code_anchors_agree_across_animated_rows_and_indentation(compiler, selection):
+    def measure(animated):
+        code = Code(
+            CodeLine("\tx\t", CodeSpan("result", token="name"), mark="highlight"),
+            CodeLine(""),
+            CodeLine("  y"),
+            animate_lines=animated,
+        )
+        assert code.text == "\tx\tresult\n\n  y"
+        listing = code.range_anchor("mark:0", selection, occurrence=1).type_in()
+        return measured_anchor(compiler, listing.padding(pt(8)), "mark:0")[0]
+
+    static, animated = measure(False), measure(True)
+    for attr in ("x", "y", "width", "height"):
+        assert getattr(animated, attr).points == pytest.approx(
+            getattr(static, attr).points
+        )
+    assert static.width > pt(0)
+    assert static.height > pt(0)
+
+
+def test_code_evolution_anchor_follows_moved_row(compiler):
+    versions = CodeEvolution.from_text(
+        ("before", "use(x)"), ("after", "if ok:\n    use(x)")
+    )
+
+    def position(version):
+        code = versions.at(version, focus_line=1).range_anchor("focus", "x")
+        bounds, nodes = measured_anchor(compiler, code)
+        row = next(
+            n for n in nodes if isinstance(n, DrawableText) and n.text == "use(x)"
+        )
+        assert (
+            row.content_bounds.x
+            < bounds.x
+            < row.content_bounds.x + row.content_bounds.width
+        )
+        assert bounds.y == row.content_bounds.y
+        return bounds
+
+    first, last = position("before"), position("after")
+    assert last.y > first.y
+    assert last.x > first.x
+    assert last.width.points == pytest.approx(first.width.points)
+
+
+def test_line_break_has_no_geometry():
+    with pytest.raises(ValueError, match="only line breaks"):
+        Code("a\nb", animate_lines=True).range_anchor("gap", "\n")

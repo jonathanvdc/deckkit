@@ -73,6 +73,29 @@ source = CodeBlock(
 )
 ```
 
+### Point to a source expression
+
+`Code` accepts the same [range anchors](authoring.md#anchor-a-text-range) as
+`Text`. Select the original source, including indentation and unexpanded tabs.
+A selection can cross syntax tokens and lines. To follow an expression
+through edits, select it on the result of `CodeEvolution.at()` for each version.
+
+```python
+from deckkit.annotations import Annotated, Anchor, Label
+from deckkit.geometry import RelativePoint
+from deckkit.views import Code
+
+listing = Code("total = price * count").range_anchor("units", "count").key("formula")
+example = Annotated(
+    listing,
+    Label(
+        Anchor.descendant("formula", "units", RelativePoint.bottom),
+        "↑ units",
+        alignment=RelativePoint.top,
+    ),
+)
+```
+
 ### Type in a listing
 
 Call `.type_in()` on `Code` to reveal it a few characters at a time when
