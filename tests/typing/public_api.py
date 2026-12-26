@@ -107,6 +107,7 @@ from deckkit.views import (
     TextSelection,
     TextSpan,
     Underline,
+    Variants,
     View,
 )
 from deckkit.views.semantic import (
@@ -193,6 +194,9 @@ def check_api(compiler: Compiler) -> None:
     )
     assert_type(text, View)
     assert_type(Text("    code", flow="verbatim"), Text)
+    assert_type(Text("a").reserve_size("abc", Text("b"), sizing="height"), View)
+    assert_type(Variants({"a": Text("one"), "b": "two"}, selected="a"), Variants)
+    assert_type(Variants({1: Code("x")}, selected=1, sizing="width"), Variants)
     assert_type(
         Text(
             TextLine(

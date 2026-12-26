@@ -1,0 +1,104 @@
+import pytest
+from pptx import Presentation
+
+from deckkit import CompiledDeck
+from deckkit.animation import SlideTimeline
+from deckkit.annotations import Anchor, Annotated, Label
+from deckkit.backends import pptx
+from deckkit.drawables import DrawableRectangle, DrawableText
+from deckkit.geometry import RelativePoint
+from deckkit.units import pt
+from deckkit.views import Code, HStack, Rectangle, Slide, Text, Variants
+
+
+def test_changing_variant_keeps_geometry_keys_and_animation_identity(
+    compiler, tmp_path
+):
+    class Demo(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            step = context.state["step"]
+            alternatives = {
+                0: Text("short").key("value"),
+                1: Text("a wider label").key("value"),
+                2: Code("measurement only").type_in().key("value"),
+            }
+            if step:
+                alternatives = dict(reversed(alternatives.items()))
+            return HStack(
+                Variants(alternatives, selected=step).key("status"),
+                Text("neighbor").key("value"),
+            )
+
+    slide = compiler.compile_slide(Demo())
+
+    def pair(state):
+        current, neighbor = [
+            d for d in state.drawable.walk() if isinstance(d, DrawableText)
+        ]
+        assert not any(
+            "reference:" in node.identity for node in state.expanded_tree.walk()
+        )
+        return current, neighbor
+
+    (a, left), (b, right) = map(pair, slide.states)
+    assert a.identity == b.identity
+    assert left.bounds == right.bounds
+    assert a.text == "short" and b.text == "a wider label"
+    assert a.bounds.center.x.points == pytest.approx(b.bounds.center.x.points)
+
+    path = tmp_path / "variants.pptx"
+    pptx.render(CompiledDeck((slide,)), path)
+    shapes = Presentation(path).slides[0].shapes
+    assert {s.text for s in shapes if s.has_text_frame} == {
+        "short",
+        "a wider label",
+        "neighbor",
+    }
+
+
+@pytest.mark.parametrize("selected", ["a", "b"])
+def test_only_selected_anchor_follows_aligned_content(compiler, selected):
+    choices = {
+        "a": Text("a").anchor("term", "a"),
+        "b": Code("a long expression").anchor("term", "a long expression"),
+    }
+    status = Variants(
+        choices, selected=selected, alignment=RelativePoint.bottom_right
+    ).key("status")
+    view = Annotated(
+        status,
+        Label(
+            Anchor.descendant("status", "term", RelativePoint.top_left),
+            Rectangle().frame(width=pt(1), height=pt(1)),
+            alignment=RelativePoint.top_left,
+        ),
+    )
+    nodes = tuple(compiler.compile_view(view).drawable.walk())
+    (mark,) = (n for n in nodes if isinstance(n, DrawableRectangle))
+    (text,) = (n for n in nodes if isinstance(n, DrawableText))
+    assert mark.bounds.x == text.content_bounds.x
+    assert mark.bounds.y == text.content_bounds.y
+
+
+def test_variant_sizing_and_validation(compiler):
+    alternatives = {"only": "one"}
+    original = Variants(alternatives, selected="only")
+    alternatives.clear()
+    assert original.selected == "only"
+    (text,) = [
+        n
+        for n in compiler.compile_view(original).drawable.walk()
+        if isinstance(n, DrawableText)
+    ]
+    assert text.text == "one"
+    with pytest.raises(TypeError, match="mapping"):
+        Variants(["one"], selected=0)
+    with pytest.raises(ValueError, match="at least one"):
+        Variants({}, selected=0)
+    with pytest.raises(ValueError, match="Unknown variant"):
+        Variants({0: "ok"}, selected=1)
+    with pytest.raises(TypeError, match="string or a View"):
+        Variants({"a": "ok", "b": 1}, selected="a")

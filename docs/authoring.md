@@ -251,6 +251,38 @@ References are measured in their own key scopes. They can read variables and
 slide numbers. Only the displayed content updates variables, contributes
 alignment guides and anchors, or participates in builds and export.
 
+### Select a variant
+
+Use `Variants` when a build selects one of several alternatives. For example,
+the following row keeps its second label in place when the first one changes.
+
+```python
+from deckkit.geometry import RelativePoint
+from deckkit.views import HStack, Variants
+
+def progress(phase):
+    status = Variants(
+        {"start": "Starting", "run": "Processing data", "end": "Complete"},
+        selected=phase,
+        alignment=RelativePoint.left,
+    )
+    return HStack(status, "Step 1 of 3")
+```
+
+Pass a nonempty mapping of keys to strings or views. Each build selects one
+key. `Variants` uses the [same sizing options](#reserve-space-across-builds)
+as `.reserve_size()`, including the default `"largest"`. All alternatives
+must be measurable in the current state. For large collections, consider
+reserving space with just a few representative views instead.
+
+Each `Variants` has a private key scope. The selected view always occupies
+the same slot, regardless of mapping order. Use matching keys for elements
+that should persist or distinct keys to animate removal and insertion.
+Apply `.key("status")` to the wrapper to address it from outside. Named
+anchors such as `Anchor.descendant("status", "term")` follow the selected
+view, including its alignment offset. Any anchor you refer to must exist
+on the selected view.
+
 ## Compare metrics in a group
 
 Use `MetricGroup` to present related values in equal-width columns. By
