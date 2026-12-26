@@ -83,8 +83,11 @@ from deckkit.themes import (
 from deckkit.units import FractionalWidth, Length, cm, fr, inch, pt
 from deckkit.views import (
     Code,
+    CodeDocument,
+    CodeEvolution,
     CodeHighlighter,
     CodeLine,
+    CodeSelection,
     CodeSpan,
     CompositeView,
     Context,
@@ -94,12 +97,16 @@ from deckkit.views import (
     GridRow,
     HStack,
     LayoutView,
+    LineBand,
+    Outline,
     PygmentsHighlighter,
     Rectangle,
     Slide,
     Text,
     TextLine,
+    TextSelection,
     TextSpan,
+    Underline,
     View,
 )
 from deckkit.views.semantic import (
@@ -411,6 +418,21 @@ def check_api(compiler: Compiler) -> None:
         Code,
     )
     assert_type(SpanStyle(foreground=AccentColor), SpanStyle)
+    doc = CodeDocument.from_text("return x", language="python")
+    assert_type(
+        Code(doc).highlight(CodeSelection.token("keyword")).anchor("value", "x"), Code
+    )
+    assert_type(
+        Text("cost")
+        .style("cost", SpanStyle(weight="bold"))
+        .decorate("cost", Underline(AccentColor)),
+        Text,
+    )
+    assert_type(
+        Code(doc).decorate(TextSelection.lines(1), LineBand()).decorate("x", Outline()),
+        Code,
+    )
+    assert_type(CodeEvolution(("first", doc)).at("first", focus="x"), Code)
     assert_type(CodeBlock(Code("print('hello')")), CodeBlock)
     highlighter: CodeHighlighter = PygmentsHighlighter()
     assert_type(
