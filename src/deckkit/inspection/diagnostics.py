@@ -9,14 +9,18 @@ from enum import Enum
 from functools import cached_property
 
 from .._diagnostics import SlideLocation
+from ..drawables import Drawable
 from ..geometry import Bounds
 from ..identity import ViewIdentity
 from ..layout import Overflow
+from ..units import pt
+from ._artwork import artwork
 from .snapshot import LayoutSnapshot
 
 
 class DiagnosticCode(str, Enum):
     LAYOUT_OVERFLOW = "layout-overflow"
+    OUT_OF_BOUNDS = "out-of-bounds"
 
 
 class Severity(str, Enum):
@@ -37,6 +41,7 @@ class Diagnostic:
     available: Bounds
     required: Bounds | None
     severity: Severity = Severity.WARNING
+    drawable_identity: str | None = None
 
     @property
     def slide(self) -> int:
@@ -147,3 +152,30 @@ def layout_findings(
             node.bounds,
             required,
         )
+
+
+def boundary_findings(
+    snapshot: LayoutSnapshot, drawing: Drawable, location: SlideLocation, step: int
+) -> Iterator[Diagnostic]:
+    canvas = snapshot.canvas
+    # Allow for floating point roundoff after nested transforms.
+    epsilon = pt(1e-6)
+    for owner, item, bounds in artwork(drawing, snapshot.root):
+        axes = Overflow(
+            bounds.x < canvas.x - epsilon
+            or bounds.x + bounds.width > canvas.x + canvas.width + epsilon,
+            bounds.y < canvas.y - epsilon
+            or bounds.y + bounds.height > canvas.y + canvas.height + epsilon,
+        )
+        if axes:
+            yield Diagnostic(
+                DiagnosticCode.OUT_OF_BOUNDS,
+                location,
+                step,
+                owner.identity,
+                owner.key,
+                axes,
+                canvas,
+                bounds,
+                drawable_identity=item.identity,
+            )

@@ -178,7 +178,7 @@ class TooWide(Slide):
             .frame(width=pt(100), height=pt(10))
             .frame(width=pt(50))
             .key("box")
-            .padding(pt(4))
+            .padding(pt(30))
             .hidden(when=context.state["step"] == 1)
         )
 
@@ -209,3 +209,30 @@ def test_diagnostics_are_local_scoped_and_grouped_across_steps():
     assert "Slide 2 (steps 0, 2)" in report.summary()
     assert "layout-overflow" in report.summary()
     assert "100 × 10 pt" in report.summary()
+
+
+def test_boundary_checks_follow_visible_artwork_and_composed_rotations():
+    from deckkit.inspection import DiagnosticCode
+
+    class Outside(Slide):
+        def body(self, context):
+            return HStack(
+                Rectangle()
+                .key("paint")
+                .frame(width=pt(20), height=pt(10))
+                .offset(x=pt(2000))
+                .rotation(90),
+                Text("silent").offset(x=pt(-2000)).opacity(0),
+                Rectangle(fill_opacity=0).frame(width=pt(50)).offset(y=pt(-2000)),
+                Text("hidden").hidden().offset(y=pt(-2000)),
+            )
+
+    scene = Deck([Outside()]).inspect().slide(1).state()
+    (d,) = scene.diagnostics
+    assert d.code is DiagnosticCode.OUT_OF_BOUNDS
+    assert d.axes.height and not d.axes.width
+    assert d.available == scene.layout.canvas
+    node = scene.find(key="paint")
+    assert d.required == node.bounds
+    assert d.identity == node.identity
+    assert d.drawable_identity == str(node.identity)

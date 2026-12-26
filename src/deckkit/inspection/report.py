@@ -7,7 +7,12 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from .._diagnostics import SlideLocation
-from .diagnostics import Diagnostic, DiagnosticReport, layout_findings
+from .diagnostics import (
+    Diagnostic,
+    DiagnosticReport,
+    boundary_findings,
+    layout_findings,
+)
 from .queries import DrawingQuery, LayoutQuery
 from .snapshot import LayoutNode, LayoutSnapshot
 
@@ -24,6 +29,9 @@ class SceneInspection(LayoutQuery, DiagnosticReport):
 
     def _findings(self) -> Iterator[Diagnostic]:
         yield from layout_findings(self.layout, self.location, self.step)
+        yield from boundary_findings(
+            self.layout, self.drawable.root, self.location, self.step
+        )
 
     def walk(self) -> Iterator[LayoutNode]:
         return self.layout.walk()
