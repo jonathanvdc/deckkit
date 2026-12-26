@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
+from .._font_fitting import FontSize
 from ..canvas import CanvasContext, CanvasRenderer, CanvasScene, CanvasSize, scene_from
 from ..context import Environment
 from ..layout import (
@@ -70,7 +71,7 @@ class TextLayout:
         measured_text = layout_styled_text(
             context.measurer,
             context.font_resolver,
-            self._lines_at_size(context.environment.font_size),
+            self._lines_at_size(context.environment.get(FontSize)),
             proposal.width if proposal.width is not None else pt(1_000_000_000),
             self.flow,
             font_sample=self.font_sample,

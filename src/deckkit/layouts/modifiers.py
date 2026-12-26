@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from .._font_fitting import FontCandidates
+from .._font_fitting import FontCandidates, FontSize, SharedFontSize
 from ..geometry import Bounds, RelativePoint
 from ..layout import (
     Axes,
@@ -292,14 +292,14 @@ class FontParticipantLayout:
         context: LayoutContext,
     ) -> LayoutPlan:
         (child,) = children
-        size = context.environment.shared_font_size
+        size = context.environment.get(SharedFontSize)
         if size is None:
             raise ValueError(
                 "fit_font() needs an enclosing FontSizeGroup. "
                 "For independent fitting, supply minimum and maximum or sizes."
             )
         plan = child.measure(
-            proposal, environment=context.environment.with_font_size(size)
+            proposal, environment=context.environment.with_value(FontSize, size)
         )
         return LayoutPlan.wrapping(Placement(child, plan))
 
@@ -319,7 +319,10 @@ class FitFontLayout:
 
         def probe(size: Length) -> LayoutPlan:
             return child.measure(
-                proposal, environment=context.environment.font_scope(size)
+                proposal,
+                environment=context.environment.without(FontSize).with_value(
+                    SharedFontSize, size
+                ),
             )
 
         best = self.candidates.select(

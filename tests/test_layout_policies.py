@@ -506,11 +506,13 @@ def test_edge_padding_is_structural(compiler):
 
 
 def test_child_measurements_are_cached_by_proposal_and_environment(compiler):
+    from deckkit._font_fitting import FontSize
+
     class Probe:
         def measure(self, proposal, children, context):
             (child,) = children
-            small = context.environment.with_font_size(pt(12))
-            large = context.environment.with_font_size(pt(24))
+            small = context.environment.with_value(FontSize, pt(12))
+            large = context.environment.with_value(FontSize, pt(24))
             a = child.measure(proposal, environment=small)
             b = child.measure(proposal, environment=large)
             assert a is child.measure(proposal, environment=small)
@@ -525,3 +527,19 @@ def test_child_measurements_are_cached_by_proposal_and_environment(compiler):
         if isinstance(d, DrawableText)
     )
     assert text.font_size == pt(12)
+
+
+def test_measurement_values_are_typed_immutable_and_identity_scoped():
+    from deckkit.layout import MeasurementEnvironment, MeasurementKey
+
+    spacing = MeasurementKey("spacing", Length)
+    other = MeasurementKey("spacing", Length)
+    base = MeasurementEnvironment()
+    a = base.with_value(spacing, pt(4)).with_value(other, pt(8))
+    b = base.with_value(other, pt(8)).with_value(spacing, pt(4))
+    assert a.get(spacing) == pt(4) and a.get(other) == pt(8)
+    assert a == b and hash(a) == hash(b)
+    assert a.without(spacing).get(spacing) is None
+    assert base.get(spacing) is None
+    with pytest.raises(TypeError, match="spacing"):
+        base.with_value(spacing, 12)

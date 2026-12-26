@@ -7,8 +7,24 @@ from dataclasses import dataclass
 from decimal import Decimal
 from math import ceil
 
-from .layout import Axes, LayoutOverflow, LayoutPlan, ProposedSize, validate_axes
+from .layout import (
+    Axes,
+    LayoutOverflow,
+    LayoutPlan,
+    MeasurementKey,
+    ProposedSize,
+    validate_axes,
+)
 from .units import Length, pt, require_length
+
+
+def _positive(value: Length) -> None:
+    if value <= pt(0):
+        raise ValueError("Font size must be positive")
+
+
+FontSize = MeasurementKey("font-size", Length, _positive)
+SharedFontSize = MeasurementKey("shared-font-size", Length, _positive)
 
 
 @dataclass(frozen=True)

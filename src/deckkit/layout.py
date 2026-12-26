@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Mapping, Sequence
 from copy import copy
 from dataclasses import dataclass, field, replace
 from enum import Enum, auto
 from functools import cache
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Literal, Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Generic, Literal, Protocol, TypeVar, cast
 
 from .effects import ResolvedShadow
 from .fonts import FontResolver
@@ -133,22 +133,43 @@ class _SharedWidthGroup:
     __slots__ = ()
 
 
+_Value = TypeVar("_Value", bound=Hashable)
+
+
+@dataclass(frozen=True, eq=False)
+class MeasurementKey(Generic[_Value]):
+    """Identity-keyed, typed input that can vary between layout probes."""
+
+    name: str
+    value_type: type[_Value]
+    validate: Callable[[_Value], None] | None = None
+
+
 @dataclass(frozen=True)
 class MeasurementEnvironment:
-    """Immutable inputs to measurement inherited by descendant layouts."""
+    """Hashable measurement overrides, scoped to a child measurement."""
 
-    font_size: Length | None = None
-    shared_font_size: Length | None = None
+    _values: frozenset[tuple[MeasurementKey[Any], Hashable]] = frozenset()
 
-    def font_scope(self, size: Length) -> MeasurementEnvironment:
-        """Start an independent group. Only participants adopt its candidate."""
-        return replace(self, font_size=None, shared_font_size=size)
+    def get(self, key: MeasurementKey[_Value]) -> _Value | None:
+        for current, value in self._values:
+            if current is key:
+                return cast(_Value, value)
+        return None
 
-    def with_font_size(self, size: Length) -> MeasurementEnvironment:
-        require_length(size)
-        if size <= pt(0):
-            raise ValueError("Font size must be positive")
-        return replace(self, font_size=size)
+    def without(self, *keys: MeasurementKey[Any]) -> MeasurementEnvironment:
+        return MeasurementEnvironment(
+            frozenset(pair for pair in self._values if pair[0] not in keys)
+        )
+
+    def with_value(
+        self, key: MeasurementKey[_Value], value: _Value
+    ) -> MeasurementEnvironment:
+        if not isinstance(value, key.value_type):
+            raise TypeError(f"{key.name} requires {key.value_type.__name__}")
+        if key.validate is not None:
+            key.validate(value)
+        return MeasurementEnvironment(self.without(key)._values | {(key, value)})
 
 
 @dataclass(frozen=True)
