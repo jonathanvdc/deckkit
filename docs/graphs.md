@@ -112,6 +112,34 @@ Automatic routing avoids other members in the same group and bundles
 parallel edges by port pair. To connect different members of one node
 in a DAG, use `constrain=False` to exclude that edge from ranking.
 
+### Distribute ports along a side
+
+Set `distribute=True` on the endpoints that should share a side. For
+example, these arrows leave the bottom of the operator in separate slots.
+
+```python
+from deckkit.graphs import Edge, Graph, NodeGroup, Port, TreeLayout
+
+output = Port("expr", "add", side="bottom", distribute=True)
+graph = Graph(
+    {"expr": NodeGroup({"add": "Add"}), "x": "x", "y": "y"},
+    [Edge(output, "x"), Edge(output, "y")],
+    layout=TreeLayout(),
+)
+```
+
+Each side of each member or enclosure has its own slots. Incoming and
+outgoing edges share them, including hidden edges. DeckKit orders them
+by the nearest routing guide or the opposite endpoint, breaking ties in
+edge declaration order. Two links to the same target can distribute
+both ends. Explicit routes also use the assigned positions.
+
+Slots occupy the centers of equal subdivisions. Fixed side ports split
+the side into intervals, with wider intervals getting more slots. You
+can offset a distributed port perpendicular to the side. For an exact
+position along the side, use a fixed port. Distribution applies to graph
+edge endpoints only.
+
 ## Route around nodes
 
 By default, graph edges follow layout guides and take a direct segment

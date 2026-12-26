@@ -1396,3 +1396,98 @@ def test_visible_group_spans_disjoint_members_independent_of_paint_order(compile
     assert (border.bounds.width, border.bounds.height) == (pt(30), pt(76))
     assert first.bounds.y + pt(56) == last.bounds.y
     assert label.bounds.center == Point(first.bounds.x, first.bounds.center.y)
+
+
+@pytest.mark.parametrize("route", ["straight", Automatic(), "orthogonal"])
+def test_distribute_repeated_ports_at_both_ends_keeps_hidden_slots(compiler, route):
+    left = Port(0, "op", side="right", distribute=True)
+    right = Port(1, side="left", distribute=True)
+
+    def build(show):
+        graph = Graph(
+            {0: NodeGroup({"op": box(40, 48)}, padding=pt(4)), 1: box(40, 48)},
+            [
+                Edge(left, right, key=f"link-{i}", route=route, visible=show or i != 1)
+                for i in range(3)
+            ],
+            layout=Row(),
+        )
+        return [
+            d.points for d in nodes(compiler.compile_view(graph), DrawableConnector)
+        ]
+
+    full = build(True)
+    assert full == [(point(44, y), point(108, y)) for y in (14, 30, 46)]
+    assert build(False) == [full[0], full[2]]
+
+
+def test_distributed_ports_order_by_neighbor_even_for_reversed_input(compiler):
+    port = Port("center", side="bottom", distribute=True, offset_y=pt(2))
+    graph = Graph(
+        {"center": box(90), "left": box(), "right": box(), "middle": box()},
+        [
+            Edge(port, "right", route="straight"),
+            Edge("left", port, route="straight"),
+            Edge(Port("center", side="bottom"), "middle", route="straight"),
+        ],
+        layout=ExplicitLayout(
+            {
+                "center": point(100, 20),
+                "right": point(180, 120),
+                "left": point(20, 120),
+                "middle": point(100, 120),
+            }
+        ),
+    )
+    right, left, fixed = nodes(compiler.compile_view(graph), DrawableConnector)
+    assert right.points[0] == point(122.5, 32)
+    assert left.points[-1] == point(77.5, 32)
+    assert fixed.points[0] == point(100, 30)
+
+
+def test_distribution_uses_visible_enclosure_and_member_geometry(compiler):
+    target = Port("t", side="top", distribute=True)
+    graph = Graph(
+        {
+            "s": NodeGroup({"a": box(), "b": box()}),
+            "t": NodeGroup({"a": box().hidden(), "b": box()}, enclosure="visible"),
+        },
+        [
+            Edge(Port("s", name, side="bottom", distribute=True), target)
+            for name in ("b", "a")
+        ],
+        layout=ExplicitLayout({"s": point(43, 10), "t": point(43, 100)}),
+    )
+    b, a = nodes(compiler.compile_view(graph), DrawableConnector)
+    assert b.points == (point(66, 20), point(76, 90))
+    assert a.points == (point(20, 20), point(56, 90))
+
+
+def test_distributed_ports_order_by_first_guide(compiler):
+    class Guides:
+        def layout(self, context):
+            return GraphLayoutResult(
+                {"a": point(60, 20), "b": point(60, 140)},
+                {"left": (point(20, 70),), "right": (point(100, 70),)},
+            )
+
+    graph = Graph(
+        {k: box() for k in "ab"},
+        [
+            Edge(Port("a", side="bottom", distribute=True), "b", key=k)
+            for k in ("right", "left")
+        ],
+        layout=Guides(),
+    )
+    right, left = nodes(compiler.compile_view(graph), DrawableConnector)
+    assert right.points[0] == point(70, 30)
+    assert left.points[0] == point(50, 30)
+
+
+def test_distributed_ports_require_an_unambiguous_side():
+    with pytest.raises(ValueError, match="requires a side"):
+        Port("a", distribute=True)
+    with pytest.raises(ValueError, match="along its side"):
+        Port("a", side="left", distribute=True, offset_y=pt(5))
+    with pytest.raises(TypeError, match="bool"):
+        Port("a", side="left", distribute="auto")

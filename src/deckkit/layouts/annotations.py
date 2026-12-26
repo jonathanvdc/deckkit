@@ -242,7 +242,9 @@ class AnnotatedLayout:
     annotations: tuple[ResolvedAnnotation, ...]
     background_indices: frozenset[int] = frozenset()
 
-    def _annotations_for(self, main: LayoutPlan) -> tuple[ResolvedAnnotation, ...]:
+    def _annotations_for(
+        self, main: LayoutPlan, bounds: Mapping[AnchorTarget, AnchorGeometry]
+    ) -> tuple[ResolvedAnnotation, ...]:
         """Allow layouts to supply geometry after measuring the content."""
         return self.annotations
 
@@ -254,11 +256,11 @@ class AnnotatedLayout:
     ) -> LayoutPlan:
         content_child, *annotation_children = children
         main = content_child.measure(proposal)
-        annotations = self._annotations_for(main)
-        if len(annotation_children) != len(annotations):
-            raise ValueError("Annotated child and annotation counts differ")
         bounds: dict[AnchorTarget, AnchorGeometry] = {}
         collect_bounds(content_child, main, Transform(), bounds)
+        annotations = self._annotations_for(main, bounds)
+        if len(annotation_children) != len(annotations):
+            raise ValueError("Annotated child and annotation counts differ")
         container = Bounds(pt(0), pt(0), main.width, main.height)
         pending = list(enumerate(zip(annotations, annotation_children)))
 

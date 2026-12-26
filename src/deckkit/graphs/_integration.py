@@ -12,9 +12,16 @@ from ..annotations import Annotated
 from ..geometry import Bounds, Point
 from ..identity import ViewIdentity
 from ..layout import LayoutChild, LayoutContext, LayoutPlan, Placement, ProposedSize
-from ..layouts.annotations import AnnotatedLayout, ResolvedAnnotation, ResolvedConnector
+from ..layouts.annotations import (
+    AnchorGeometry,
+    AnchorTarget,
+    AnnotatedLayout,
+    ResolvedAnnotation,
+    ResolvedConnector,
+)
 from ..units import pt
 from ..views import LayoutView, View
+from ._ports import distribute_ports
 from ._routing import Automatic, GraphRouter
 from .group import _GroupPlan
 from .layout import GraphLayout, GraphLayoutContext, GraphLayoutResult, LayoutEdge, Port
@@ -133,7 +140,9 @@ def _obstacles(
 
 
 class _EdgeLayout(AnnotatedLayout):
-    def _annotations_for(self, main: LayoutPlan) -> tuple[ResolvedAnnotation, ...]:
+    def _annotations_for(
+        self, main: LayoutPlan, bounds: Mapping[AnchorTarget, AnchorGeometry]
+    ) -> tuple[ResolvedAnnotation, ...]:
         if not isinstance(main, _NodePlan):
             return self.annotations
         boxes = {}
@@ -146,16 +155,24 @@ class _EdgeLayout(AnnotatedLayout):
                     for name, b in p.plan.members.items()
                     if not p.plan.fit_visible or name not in p.plan.hidden
                 }
-        # Hidden edges also occupy a lane so builds never recenter a bundle.
+        annotations = list(self.annotations)
+        distribute_ports(main.edges, annotations, bounds, main.waypoints)
+        # Distributed ends already have separate lanes. Keep hidden links
+        # in both counts so revealing an edge does not move its neighbors.
         pairs = [
-            (link.source, link.source_port, link.target, link.target_port)
+            (
+                link.source,
+                link.source_port,
+                link.target,
+                link.target_port,
+                link.key if link.distributed else None,
+            )
             for link in main.edges
         ]
         counts = Counter(
             pair for pair, link in zip(pairs, main.edges) if link.automatic
         )
-        seen: Counter[tuple[str, Port | None, str, Port | None]] = Counter()
-        annotations = list(self.annotations)
+        seen: Counter[tuple[str, Port | None, str, Port | None, str | None]] = Counter()
         for i, link in enumerate(main.edges):
             edge = annotations[i]
             if isinstance(edge, ResolvedConnector) and isinstance(

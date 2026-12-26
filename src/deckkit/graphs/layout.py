@@ -51,6 +51,7 @@ class Port(Anchor):
     """Attach to a node or one of its members, optionally fixing a side."""
 
     side: _Side | None = None
+    distribute: bool = False
 
     def __init__(
         self,
@@ -58,11 +59,16 @@ class Port(Anchor):
         member: str | int | None = None,
         *,
         side: _Side | None = None,
+        distribute: bool = False,
         offset_x: Length = pt(0),
         offset_y: Length = pt(0),
     ) -> None:
         if side is not None and side not in _SIDES:
             raise ValueError(f"Unknown port side {side!r}")
+        if not isinstance(distribute, bool):
+            raise TypeError("Port distribute must be a bool")
+        if distribute and side is None:
+            raise ValueError("Port distribution requires a side")
         super().__init__(
             _key(node),
             _SIDES[side] if side else RelativePoint.center,
@@ -70,7 +76,11 @@ class Port(Anchor):
             offset_y,
             None if member is None else _key(member),
         )
+        tangent = offset_x if side in ("top", "bottom") else offset_y
+        if distribute and tangent != pt(0):
+            raise ValueError("A distributed port cannot have an offset along its side")
         object.__setattr__(self, "side", side)
+        object.__setattr__(self, "distribute", distribute)
 
     @property
     def node(self) -> str:
@@ -97,6 +107,12 @@ class LayoutEdge:
     constrain: bool = True
     source_port: Port | None = None
     target_port: Port | None = None
+
+    @property
+    def distributed(self) -> bool:
+        return any(
+            p is not None and p.distribute for p in (self.source_port, self.target_port)
+        )
 
 
 @dataclass(frozen=True)
