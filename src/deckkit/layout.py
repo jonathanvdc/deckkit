@@ -560,6 +560,12 @@ class LayoutGeometry:
 
 
 @dataclass(frozen=True)
+class ConnectorTargets:
+    start: ViewIdentity | ExportedAnchor
+    end: ViewIdentity | ExportedAnchor
+
+
+@dataclass(frozen=True)
 class LayoutExports:
     """Geometry made available to ancestors, annotations and graph edges."""
 
@@ -571,6 +577,7 @@ class LayoutExports:
     node: NodeGeometry | None = None
     hidden_anchors: frozenset[str] = frozenset()
     anchor_available: bool = True
+    targets: ConnectorTargets | None = None
 
     def __post_init__(self) -> None:
         if any(not name for name in self.anchors):

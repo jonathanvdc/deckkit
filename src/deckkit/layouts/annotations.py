@@ -25,6 +25,7 @@ from ..geometry import (
 from ..identity import ViewIdentity
 from ..layout import (
     AnchorGeometry,
+    ConnectorTargets,
     ExportedAnchor,
     LayoutCapabilities,
     LayoutChild,
@@ -94,6 +95,10 @@ class ResolvedConnector(ResolvedAnnotation):
     inherit_visibility: bool = True
 
     @property
+    def targets(self) -> ConnectorTargets:
+        return ConnectorTargets(self.start.target, self.end.target)
+
+    @property
     def visibility_dependencies(self) -> tuple[AnchorTarget, ...]:
         # A waypoint guides the route even when its owner is hidden.
         return self.start.target, self.end.target
@@ -134,7 +139,10 @@ class ResolvedConnector(ResolvedAnnotation):
         plan = replace(
             plan,
             exports=replace(
-                plan.exports, path=path.translated(-box.x, -box.y), anchors=anchors
+                plan.exports,
+                targets=self.targets,
+                path=path.translated(-box.x, -box.y),
+                anchors=anchors,
             ),
         )
         return Placement(child, replace(measurement, plan=plan), box.x, box.y)
@@ -329,7 +337,12 @@ class AnnotatedLayout:
                             LayoutPlan.box(
                                 pt(0),
                                 pt(0),
-                                exports=LayoutExports(anchor_available=False),
+                                exports=LayoutExports(
+                                    anchor_available=False,
+                                    targets=annotation.targets
+                                    if isinstance(annotation, ResolvedConnector)
+                                    else None,
+                                ),
                             ),
                         ),
                         hidden=True,

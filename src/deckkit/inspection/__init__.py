@@ -11,7 +11,7 @@ from .checks import (
     check_layout,
     minimum_font_size,
 )
-from .comparison import BuildComparison, PlacementChange
+from .comparison import AnchorComparison, BuildComparison, PlacementChange
 from .diagnostics import (
     Diagnostic,
     DiagnosticError,
@@ -34,6 +34,7 @@ from .stability import (
 )
 
 __all__ = [
+    "AnchorComparison",
     "BoundaryDetails",
     "BuildComparison",
     "Check",

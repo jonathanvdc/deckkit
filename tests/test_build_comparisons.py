@@ -362,3 +362,26 @@ def test_reparenting_has_no_common_local_displacement():
     assert pair.local_displacement is pair.inherited_displacement is None
     with pytest.raises(ValueError, match="different parents"):
         pair.displacement(space="parent")
+
+
+def test_connector_visibility_geometry_and_logical_targets_are_independent():
+    from deckkit.annotations import Anchor, Annotated, Connector
+    from deckkit.views import ZStack
+
+    def diagram(target, hide):
+        def box(key):
+            return Rectangle().frame(width=pt(40), height=pt(30)).key(key)
+
+        nodes = HStack(ZStack(box("a").hidden(when=hide), box("b")), box("c"))
+        return Annotated(nodes, Connector(Anchor(target), Anchor("c"), key="link"))
+
+    reveal, retarget = builds(
+        diagram("a", True), diagram("a", False), diagram("b", False)
+    ).comparisons()
+    link = reveal.before.layout.find(key="link").identity
+    p = reveal.lookup(link)
+    assert p.anchor("start").visibility_changed
+    assert not p.attachments_changed and not p.targets_changed and not p.route_changed
+    p = retarget.lookup(link)
+    assert p.targets_changed and not p.attachments_changed and not p.route_changed
+    assert p.after.exports.targets.start == retarget.after.layout.find(key="b").identity

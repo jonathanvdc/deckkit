@@ -63,13 +63,53 @@ def path_changed(
 def anchor_changed(
     a: AnchorGeometry | None, b: AnchorGeometry | None, tolerance: Length
 ) -> bool:
-    if a is None or b is None:
-        return a is not b
-    return (
-        a.visible != b.visible
-        or bounds_changed(a.bounds, b.bounds, tolerance)
-        or path_changed(a.path, b.path, tolerance)
-    )
+    return AnchorComparison(a, b, tolerance).changed
+
+
+@dataclass(frozen=True)
+class AnchorComparison:
+    before: AnchorGeometry | None
+    after: AnchorGeometry | None
+    tolerance: Length
+
+    @property
+    def inserted(self) -> bool:
+        return self.before is None and self.after is not None
+
+    @property
+    def removed(self) -> bool:
+        return self.before is not None and self.after is None
+
+    @property
+    def visibility_changed(self) -> bool:
+        return (
+            self.before is not None
+            and self.after is not None
+            and self.before.visible != self.after.visible
+        )
+
+    @property
+    def path_changed(self) -> bool:
+        return path_changed(
+            self.before.path if self.before else None,
+            self.after.path if self.after else None,
+            self.tolerance,
+        )
+
+    @property
+    def geometry_changed(self) -> bool:
+        return (
+            bounds_changed(
+                self.before.bounds if self.before else None,
+                self.after.bounds if self.after else None,
+                self.tolerance,
+            )
+            or self.path_changed
+        )
+
+    @property
+    def changed(self) -> bool:
+        return self.geometry_changed or self.visibility_changed
 
 
 @dataclass(frozen=True)
@@ -148,27 +188,37 @@ class PlacementChange(Match[ViewIdentity, LayoutNode]):
     def route_changed(self) -> bool:
         return path_changed(self.before.path, self.after.path, self.tolerance)
 
-    @property
-    def changed_anchors(self) -> tuple[str, ...]:
-        a, b = self.before.anchors, self.after.anchors
-        return tuple(
-            name
-            for name in sorted(a.keys() | b.keys())
-            if anchor_changed(a.get(name), b.get(name), self.tolerance)
+    def anchor(self, name: str | None = None) -> AnchorComparison:
+        return AnchorComparison(
+            self.before.anchor(name), self.after.anchor(name), self.tolerance
         )
+
+    @cached_property
+    def changed_anchors(self) -> tuple[str, ...]:
+        names = self.before.exports.anchors.keys() | self.after.exports.anchors.keys()
+        return tuple(name for name in sorted(names) if self.anchor(name).changed)
+
+    @property
+    def start_attachment_changed(self) -> bool:
+        return self._attachment_changed("start")
+
+    @property
+    def end_attachment_changed(self) -> bool:
+        return self._attachment_changed("end")
+
+    def _attachment_changed(self, name: str) -> bool:
+        return (
+            self.before.exports.targets is not None
+            or self.after.exports.targets is not None
+        ) and self.anchor(name).geometry_changed
 
     @property
     def attachments_changed(self) -> bool:
-        return (
-            any(
-                anchor_changed(
-                    self.before.anchor(name), self.after.anchor(name), self.tolerance
-                )
-                for name in ("start", "end")
-            )
-            if self.before.path or self.after.path
-            else False
-        )
+        return self.start_attachment_changed or self.end_attachment_changed
+
+    @property
+    def targets_changed(self) -> bool:
+        return self.before.exports.targets != self.after.exports.targets
 
     @property
     def selection_changed(self) -> bool:
