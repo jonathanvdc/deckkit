@@ -2,53 +2,23 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 
-from .._routing import Route, RoutingContext
+from .._routing import Route
 from ..annotations import (
     Anchor,
-    Annotated,
     Annotation,
     AnnotationLayer,
     Connector,
     PathAnchor,
 )
 from ..context import Context
-from ..geometry import PathGeometry
-from ..identity import ViewIdentity
-from ..layout import LayoutPlan
-from ..layouts.annotations import AnnotatedLayout, ResolvedAnnotation, ResolvedConnector
-from ..views import CompositeView, LayoutView, View
+from ..views import CompositeView, View
 from ..views.view import _as_view
-from .layout import GraphLayout, LayoutEdge, _Key, _keyed, _NodeLayout, _NodePlan
-
-
-@dataclass(frozen=True)
-class _AutomaticRoute:
-    def route(self, context: RoutingContext) -> PathGeometry:
-        return context.via(*context.waypoints)
-
-
-class _EdgeLayout(AnnotatedLayout):
-    def _annotations_for(self, main: LayoutPlan) -> tuple[ResolvedAnnotation, ...]:
-        if not isinstance(main, _NodePlan) or not main.waypoints:
-            return self.annotations
-        annotations = list(self.annotations)
-        for i, points in main.waypoints.items():
-            edge = annotations[i]
-            if isinstance(edge, ResolvedConnector) and isinstance(
-                edge.route, _AutomaticRoute
-            ):
-                annotations[i] = replace(edge, waypoints=points)
-        return tuple(annotations)
-
-
-class _Diagram(Annotated):
-    def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> AnnotatedLayout:
-        plan = super().resolve_layout(lookup)
-        return _EdgeLayout(plan.annotations, plan.background_indices)
+from ._integration import _AutomaticRoute, graph_view
+from .layout import GraphLayout, _Key, _keyed
 
 
 @dataclass(frozen=True)
@@ -73,35 +43,6 @@ class Edge(Connector):
             return str(endpoint.target if isinstance(endpoint, Anchor) else endpoint)
 
         return key(self.start), key(self.end)
-
-
-@dataclass(frozen=True, init=False)
-class _Nodes(LayoutView):
-    policy: _NodeLayout
-
-    def __init__(
-        self, nodes: Mapping[str, View], edges: tuple[Edge, ...], layout: GraphLayout
-    ) -> None:
-        super().__init__(*(view.key(key) for key, view in nodes.items()))
-        object.__setattr__(
-            self,
-            "policy",
-            _NodeLayout(
-                tuple(nodes),
-                tuple(
-                    LayoutEdge(
-                        str(edge.key),
-                        *edge.endpoints,
-                        automatic=isinstance(edge.route, _AutomaticRoute),
-                    )
-                    for edge in edges
-                ),
-                layout,
-            ),
-        )
-
-    def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> _NodeLayout:
-        return self.policy
 
 
 @dataclass(frozen=True, init=False)
@@ -159,6 +100,4 @@ class Graph(CompositeView):
         object.__setattr__(self, "annotations", extras)
 
     def body(self, context: Context) -> View:
-        return _Diagram(
-            _Nodes(self.nodes, self.edges, self.layout), *self.edges, *self.annotations
-        )
+        return graph_view(self)
