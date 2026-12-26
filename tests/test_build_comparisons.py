@@ -576,3 +576,24 @@ def test_parent_relative_stability_flags_coordinate_system_changes():
     (issue,) = slide.check(stable_position(key="x", space="parent"))
     assert issue.details.reason is StabilityFailure.CHANGED_PARENT
     assert not slide.check(stable_position(key="x", space="local"))
+
+
+def test_rich_text_compares_corresponding_runs_with_equal_size_sets():
+    from deckkit.fonts import Font
+    from deckkit.inspection import stable_font_size
+    from deckkit.themes import DesignToken, SpanStyle, Typography
+    from deckkit.views import TextLine, TextSpan
+
+    def span(size):
+        token = DesignToken[Typography](
+            f"size-{size}", lambda _: Typography(Font("Source Sans 3"), pt(size))
+        )
+        return TextSpan("word", style=SpanStyle(font=token))
+
+    def word(a, b):
+        return Text(TextLine(span(a), span(b))).key("mixed")
+
+    slide = builds(word(11, 21), word(21, 11))
+    pair = slide.compare(0, 1).find(key="mixed")
+    assert len(pair.before.fonts) == 2 and pair.font_size_changed
+    assert "11 pt to 21 pt" in slide.check(stable_font_size(key="mixed")).summary()

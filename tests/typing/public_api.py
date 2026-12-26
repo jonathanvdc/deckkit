@@ -68,18 +68,26 @@ from deckkit.graphs import (
 )
 from deckkit.identity import ViewIdentity
 from deckkit.inspection import (
+    AnchorComparison,
     BuildComparison,
+    ChangeKind,
     ComparisonOverlay,
     DeckInspection,
     Diagnostics,
     LayoutNode,
     LayoutOverlay,
+    LayoutSelector,
     LayoutSnapshot,
     PlacementComparison,
     SceneInspection,
     SlideInspection,
+    StabilityCheck,
+    for_each,
     minimum_font_size,
+    stable,
     stable_anchor,
+    stable_bounds,
+    stable_fitted_font_size,
     stable_font_size,
     stable_position,
 )
@@ -612,6 +620,28 @@ def check_api(compiler: Compiler) -> None:
     comparison = slide_report.compare(0, 0)
     assert_type(comparison, BuildComparison)
     assert_type(comparison.lookup(owner.identity), PlacementComparison)
+    selector = LayoutSelector(key="item")
+    pair = comparison.within(selector).find(selector)
+    assert_type(pair.anchor("port"), AnchorComparison)
+    assert_type(pair.displacement(RelativePoint.center, space="parent"), Point)
+    assert_type(
+        comparison.find_all(changed=ChangeKind.VARIANT, where=lambda p: p.moved),
+        tuple[PlacementComparison, ...],
+    )
+    assert_type(
+        stable(selector, measure=lambda n: n.bounds.width), StabilityCheck[Length]
+    )
+    assert_type(
+        slide_report.check(
+            for_each(
+                selector,
+                stable_bounds(when="visible", from_step=1),
+                stable_fitted_font_size(through_step=2),
+            )
+        ),
+        Diagnostics,
+    )
+    stable_bounds(key="item", when="painted")  # type: ignore[arg-type]
     assert_type(
         comparison.render_svg(root=owner, overlay=ComparisonOverlay(paths=True)), str
     )
