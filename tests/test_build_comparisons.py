@@ -566,3 +566,13 @@ def test_overlay_can_isolate_local_movement_and_annotate_displacements():
     (group,) = overlay.build(diff.within("outer"))
     assert group.marks[0].caption == "(+20, +0) pt"
     assert not ComparisonOverlay(kinds=frozenset([ChangeKind.ROTATION])).build(diff)
+
+
+def test_parent_relative_stability_flags_coordinate_system_changes():
+    from deckkit.inspection import StabilityFailure, stable_position
+
+    child = Text("text").key("x")
+    slide = builds(VStack(HStack(child), HStack()), VStack(HStack(), HStack(child)))
+    (issue,) = slide.check(stable_position(key="x", space="parent"))
+    assert issue.details.reason is StabilityFailure.CHANGED_PARENT
+    assert not slide.check(stable_position(key="x", space="local"))

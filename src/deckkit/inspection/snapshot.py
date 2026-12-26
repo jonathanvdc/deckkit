@@ -120,10 +120,13 @@ class LayoutSnapshot(LayoutQuery):
         except KeyError:
             raise LookupError(f"No placement for {identity}") from None
 
+    def parent_identity(self, node: LayoutNode) -> ViewIdentity | None:
+        self.require_member(node)
+        return self._index.parents[node.identity]
+
     def parent(self, node: LayoutNode) -> LayoutNode | None:
         """The actual enclosing placement, including when a key bypasses a wrapper."""
-        self.require_member(node)
-        identity = self._index.parents[node.identity]
+        identity = self.parent_identity(node)
         return self.lookup(identity) if identity is not None else None
 
     def require_member(self, node: LayoutNode) -> None:

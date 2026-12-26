@@ -38,6 +38,7 @@ _T_co = TypeVar("_T_co", covariant=True)
 class StabilityFailure(str, Enum):
     MISSING_PLACEMENT = "missing-placement"
     MISSING_MEASUREMENT = "missing-measurement"
+    CHANGED_PARENT = "changed-parent"
     CHANGED_IDENTITY = "changed-identity"
     CHANGED_VALUE = "changed-value"
 
@@ -53,6 +54,8 @@ class StabilityDetails(Generic[_T_co]):
 
     def message(self, name: str) -> str:
         baseline = f"step {self.baseline_step}"
+        if self.reason is StabilityFailure.CHANGED_PARENT:
+            return f"{name} is relative to a different parent than at {baseline}"
         if self.reason is StabilityFailure.CHANGED_IDENTITY:
             return f"{name} cannot be compared because the placement from {baseline} was replaced"
         if self.reason is StabilityFailure.MISSING_PLACEMENT:
@@ -158,6 +161,7 @@ class StabilityCheck(Check, Generic[_T_co]):
     when: _When
     tolerance: Length | None
     required: bool
+    parent_relative: bool = False
     many: bool = False
 
     def run(self, slide: SlideInspection) -> Iterator[Diagnostic]:
@@ -193,6 +197,10 @@ class StabilityCheck(Check, Generic[_T_co]):
                         if len(matches) == 1:
                             replacement = matches[0].identity
                             reason = StabilityFailure.CHANGED_IDENTITY
+                elif self.parent_relative and baseline.layout.parent_identity(
+                    target
+                ) != state.layout.parent_identity(node):
+                    reason = StabilityFailure.CHANGED_PARENT
                 elif after is None and self.required:
                     reason = StabilityFailure.MISSING_MEASUREMENT
                 elif _changed(before, after, self.tolerance):
@@ -248,6 +256,7 @@ def _rule(
     when: _When = "always",
     tolerance: Length | None = DEFAULT_TOLERANCE,
     required: bool = True,
+    parent_relative: bool = False,
     **filters: Unpack[_LayoutFilters],
 ) -> StabilityCheck[_T_co]:
     if tolerance is not None:
@@ -267,6 +276,7 @@ def _rule(
         when,
         tolerance,
         required,
+        parent_relative=parent_relative,
     )
 
 
@@ -314,6 +324,7 @@ def stable_position(
         DiagnosticCode.UNSTABLE_POSITION,
         "Position",
         lambda n: n.position(anchor, space=space),
+        parent_relative=space == "parent",
         **options,
     )
 
@@ -330,6 +341,7 @@ def stable_bounds(
         DiagnosticCode.UNSTABLE_BOUNDS,
         f"{kind.capitalize()} bounds",
         lambda n: n.bounds_in(space, kind=kind),
+        parent_relative=space == "parent",
         **options,
     )
 
