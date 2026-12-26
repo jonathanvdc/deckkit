@@ -10,6 +10,7 @@ from ..layout import (
     CAP_CENTER,
     FIRST_BASELINE,
     LAST_BASELINE,
+    LayoutCapabilities,
     LayoutChild,
     LayoutContext,
     LayoutExports,
@@ -37,9 +38,11 @@ class TextLayout:
 
     base_size: Length | None = None
 
-    @property
-    def monotone_font_fit(self) -> bool:
-        return self.flow == "verbatim"
+    def capabilities(self, children: Sequence[LayoutChild]) -> LayoutCapabilities:
+        keys = frozenset((FontSize,))
+        return LayoutCapabilities(
+            keys, keys if self.flow == "verbatim" else frozenset()
+        )
 
     def _lines_at_size(self, size: Length | None) -> tuple[StyledTextLine, ...]:
         if size is None or self.base_size is None or size == self.base_size:
@@ -109,6 +112,8 @@ class TextLayout:
 
 @dataclass(frozen=True)
 class ShapeLayout:
+    capabilities = staticmethod(LayoutCapabilities.preserving)
+
     def measure(
         self,
         proposal: ProposedSize,
@@ -120,6 +125,8 @@ class ShapeLayout:
 
 @dataclass(frozen=True)
 class DrawingLayout:
+    capabilities = staticmethod(LayoutCapabilities.preserving)
+
     environment: Environment
     intrinsic_size: tuple[Length, Length] | None = None
 
@@ -150,6 +157,8 @@ class DividerPayload:
 
 @dataclass(frozen=True)
 class DividerLayout:
+    capabilities = staticmethod(LayoutCapabilities.preserving)
+
     environment: Environment
     thickness: Length
     orientation: StackAxis | None
@@ -184,6 +193,8 @@ class DividerLayout:
 
 @dataclass(frozen=True)
 class SpacerLayout:
+    capabilities = staticmethod(LayoutCapabilities.preserving)
+
     length: Length | None
     minimum: Length
 
@@ -215,6 +226,8 @@ class CanvasPayload:
 
 @dataclass(frozen=True)
 class CanvasLayout:
+    capabilities = staticmethod(LayoutCapabilities.preserving)
+
     renderer: CanvasRenderer
     environment: Environment
 
@@ -239,6 +252,8 @@ class CanvasLayout:
 
 @dataclass(frozen=True)
 class ImageLayout:
+    capabilities = staticmethod(LayoutCapabilities.preserving)
+
     width: Length
     height: Length
     fit: str = "contain"

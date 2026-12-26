@@ -205,3 +205,27 @@ def test_independent_inner_group_reuses_measurements(compiler, monkeypatch):
     )
     _sizes(compiler, group.frame(width=pt(5)))
     assert calls == 1
+
+
+def test_fixed_panel_reuses_unmarked_heading_and_searches_monotone_code(
+    compiler, monkeypatch
+):
+    from collections import Counter
+
+    from deckkit.layouts.primitives import TextLayout
+
+    calls = Counter()
+    measure = TextLayout.measure
+
+    def count(self, *args):
+        calls[self.styled_lines[0].spans[0].text] += 1
+        return measure(self, *args)
+
+    monkeypatch.setattr(TextLayout, "measure", count)
+    panel = VStack(Text("Title"), Code("expression").fit_font()).frame(width=pt(90))
+    heading, listing = _sizes(
+        compiler, FontSizeGroup(HStack(panel), minimum=pt(8), maximum=pt(30))
+    )
+    assert heading != listing and pt(8) < listing < pt(30)
+    assert calls["Title"] == 1
+    assert 1 < calls["expression"] <= 10

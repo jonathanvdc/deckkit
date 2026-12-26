@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from ..geometry import RelativePoint
 from ..layout import (
+    LayoutCapabilities,
     LayoutChild,
     LayoutContext,
     LayoutGeometry,
@@ -13,6 +14,7 @@ from ..layout import (
     ProposedSize,
     StackAxis,
     VerticalAlignment,
+    resolve_vertical_alignment,
 )
 from ..units import Length, pt, require_length
 
@@ -67,6 +69,16 @@ class StackLayout:
     spacing: Length = pt(16)
     cross_alignment: float = 0.0
     vertical_alignment: VerticalAlignment | None = None
+
+    def capabilities(self, children: Sequence[LayoutChild]) -> LayoutCapabilities:
+        # Fixed slots with edge alignment preserve monotonicity. Flex shares,
+        # custom guides and cross-axis stretching can change sibling proposals.
+        if any(c.flex or c.stretches_cross_axis for c in children) or (
+            self.vertical_alignment is not None
+            and self.vertical_alignment != resolve_vertical_alignment("top")
+        ):
+            return LayoutCapabilities.combining(children)
+        return LayoutCapabilities.preserving(children)
 
     def __post_init__(self) -> None:
         if self.axis not in ("horizontal", "vertical"):
@@ -171,6 +183,8 @@ class StackLayout:
 
 @dataclass(frozen=True)
 class OverlayLayout:
+    capabilities = staticmethod(LayoutCapabilities.combining)
+
     alignment: RelativePoint = RelativePoint.center
 
     def measure(
@@ -200,7 +214,7 @@ class OverlayLayout:
 
 @dataclass(frozen=True)
 class PassthroughLayout:
-    monotone_font_fit = True
+    capabilities = staticmethod(LayoutCapabilities.preserving)
 
     def measure(
         self,

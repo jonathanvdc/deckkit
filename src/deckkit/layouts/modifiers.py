@@ -8,6 +8,7 @@ from ..geometry import Bounds, RelativePoint
 from ..layout import (
     Axes,
     FitMeasurement,
+    LayoutCapabilities,
     LayoutChild,
     LayoutContext,
     LayoutExports,
@@ -30,6 +31,8 @@ from ..views.modifier_views import (
 
 @dataclass(frozen=True)
 class LayeredLayout:
+    capabilities = staticmethod(LayoutCapabilities.combining)
+
     alignment: RelativePoint
     in_front: bool
 
@@ -64,6 +67,8 @@ class LayeredLayout:
 
 @dataclass(frozen=True)
 class PlacementLayout:
+    capabilities = staticmethod(LayoutCapabilities.combining)
+
     x: Length
     y: Length
     anchor: RelativePoint | None
@@ -128,6 +133,8 @@ def _subtract(value: Length | None, amount: Length) -> Length | None:
 
 @dataclass(frozen=True, init=False)
 class PaddingLayout:
+    capabilities = staticmethod(LayoutCapabilities.preserving)
+
     insets: EdgeInsets
 
     def __init__(
@@ -199,6 +206,8 @@ def _frame_dimension(
 
 @dataclass(frozen=True)
 class FrameLayout:
+    capabilities = staticmethod(LayoutCapabilities.preserving)
+
     spec: FrameSpec
 
     def measure(
@@ -251,6 +260,8 @@ class FrameLayout:
 
 @dataclass(frozen=True)
 class ViewThatFitsLayout:
+    capabilities = staticmethod(LayoutCapabilities.combining)
+
     axes: Axes
     measurement: FitMeasurement
 
@@ -283,7 +294,16 @@ class ViewThatFitsLayout:
 
 @dataclass(frozen=True)
 class FontParticipantLayout:
-    monotone_font_fit = True
+    def capabilities(self, children: Sequence[LayoutChild]) -> LayoutCapabilities:
+        (child,) = children
+        inner = child.capabilities
+        if inner.dependencies is None:
+            return LayoutCapabilities()
+        keys = (inner.dependencies - {FontSize}) | {SharedFontSize}
+        safe = inner.monotone - {FontSize}
+        if inner.is_monotone(FontSize) and inner.is_monotone(SharedFontSize):
+            safe |= {SharedFontSize}
+        return LayoutCapabilities(keys, safe)
 
     def measure(
         self,
@@ -309,6 +329,13 @@ class FitFontLayout:
     candidates: FontCandidates
     axes: Axes
 
+    def capabilities(self, children: Sequence[LayoutChild]) -> LayoutCapabilities:
+        (child,) = children
+        keys = child.capabilities.dependencies
+        if keys is None:
+            return LayoutCapabilities()
+        return LayoutCapabilities(keys - {FontSize, SharedFontSize})
+
     def measure(
         self,
         proposal: ProposedSize,
@@ -329,7 +356,7 @@ class FitFontLayout:
             probe,
             proposal,
             self.axes,
-            monotone=child.monotone_font_fit,
+            monotone=child.capabilities.is_monotone(SharedFontSize),
         )
         primary = Placement(child, best)
         return LayoutPlan.wrapping(primary)
@@ -337,7 +364,7 @@ class FitFontLayout:
 
 @dataclass(frozen=True)
 class ReservedSizeLayout:
-    monotone_font_fit = True
+    capabilities = staticmethod(LayoutCapabilities.preserving)
 
     axes: Axes
     alignment: RelativePoint
@@ -401,6 +428,8 @@ def _aligned(
 
 @dataclass(frozen=True)
 class RotationLayout:
+    capabilities = staticmethod(LayoutCapabilities.combining)
+
     degrees: float
 
     def measure(

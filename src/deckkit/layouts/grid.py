@@ -9,6 +9,7 @@ from typing import Union
 
 from ..geometry import RelativePoint
 from ..layout import (
+    LayoutCapabilities,
     LayoutChild,
     LayoutContext,
     LayoutOverflow,
@@ -325,6 +326,8 @@ class _GridSlot:
 
 @dataclass(frozen=True)
 class GridLayout:
+    capabilities = staticmethod(LayoutCapabilities.combining)
+
     columns: tuple[ColumnSpec, ...]
     rows: tuple[tuple[_GridSlot, ...], ...]
     horizontal_spacing: Length

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from ..canvas import Stroke
 from ..drawables.table import TableRowGeometry
 from ..layout import (
+    LayoutCapabilities,
     LayoutChild,
     LayoutContext,
     LayoutPlan,
@@ -42,6 +43,8 @@ class _RowProposal(ProposedSize):
 
 @dataclass(frozen=True)
 class TableRowLayout:
+    capabilities = staticmethod(LayoutCapabilities.combining)
+
     row: TableRowGeometry
     columns: tuple[ColumnSpec, ...]
 
@@ -98,6 +101,8 @@ class TableRowLayout:
 
 @dataclass(frozen=True)
 class TableLayout:
+    capabilities = staticmethod(LayoutCapabilities.combining)
+
     columns: tuple[ColumnSpec, ...]
     numeric: tuple[bool, ...]
     rows: tuple[TableRowGeometry, ...]

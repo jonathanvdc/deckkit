@@ -543,3 +543,38 @@ def test_measurement_values_are_typed_immutable_and_identity_scoped():
     assert base.get(spacing) is None
     with pytest.raises(TypeError, match="spacing"):
         base.with_value(spacing, 12)
+
+
+def test_custom_layout_cache_defaults_to_all_values_and_honors_dependencies(compiler):
+    from deckkit.layout import LayoutCapabilities, MeasurementKey
+
+    spacing = MeasurementKey("gap", Length)
+    unrelated = MeasurementKey("unused", Length)
+
+    class Inner:
+        def measure(self, proposal, children, context):
+            return LayoutPlan.box(context.environment.get(spacing), pt(10))
+
+    class Declared(Inner):
+        def capabilities(self, children):
+            return LayoutCapabilities(frozenset({spacing}))
+
+    class Parent:
+        def measure(self, proposal, children, context):
+            env = context.environment.with_value(spacing, pt(1))
+            for child in children:
+                a = child.measure(proposal, environment=env)
+                b = child.measure(
+                    proposal, environment=env.with_value(unrelated, pt(5))
+                )
+                assert (a is b) == (child is children[1])
+                assert child.measure(
+                    proposal, environment=env.with_value(spacing, pt(4))
+                ).width == pt(4)
+            return LayoutPlan.box(pt(10), pt(10))
+
+    compiler.compile_view(
+        CustomLayoutView(
+            Parent(), CustomLayoutView(Inner()), CustomLayoutView(Declared())
+        )
+    )

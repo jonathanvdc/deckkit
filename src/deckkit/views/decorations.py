@@ -10,6 +10,7 @@ from ..geometry import Bounds
 from ..identity import ViewIdentity
 from ..layout import (
     Layout,
+    LayoutCapabilities,
     LayoutChild,
     LayoutContext,
     LayoutExports,
@@ -75,6 +76,11 @@ class _DecorationLayout:
     trailing: Length
     fill_width: bool
 
+    def capabilities(self, children: Sequence[LayoutChild]) -> LayoutCapabilities:
+        if self.decorations:
+            return LayoutCapabilities.combining(children)
+        return LayoutCapabilities.preserving(children)
+
     def measure(
         self,
         proposal: ProposedSize,
@@ -104,7 +110,14 @@ class _DecorationLayout:
                     anchors[decoration.name] = box
             layer = child.measure(ProposedSize(box.width, box.height))
             behind.append(
-                Placement(child, layer, box.x, box.y, propagates_guides=False)
+                Placement(
+                    child,
+                    layer,
+                    box.x,
+                    box.y,
+                    propagates_guides=False,
+                    contributes_to_fit=False,
+                )
             )
         placement = Placement(primary, plan)
         return LayoutPlan.box(

@@ -8,7 +8,16 @@ from dataclasses import dataclass, field, replace
 from enum import Enum, auto
 from functools import cache
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Generic, Literal, Protocol, TypeVar, cast
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Generic,
+    Literal,
+    Protocol,
+    TypeVar,
+    cast,
+    runtime_checkable,
+)
 
 from .effects import ResolvedShadow
 from .fonts import FontResolver
@@ -157,6 +166,15 @@ class MeasurementEnvironment:
                 return cast(_Value, value)
         return None
 
+    def restricted(
+        self, keys: frozenset[MeasurementKey[Any]] | None
+    ) -> MeasurementEnvironment:
+        if keys is None or not self._values:
+            return self
+        return MeasurementEnvironment(
+            frozenset(pair for pair in self._values if pair[0] in keys)
+        )
+
     def without(self, *keys: MeasurementKey[Any]) -> MeasurementEnvironment:
         return MeasurementEnvironment(
             frozenset(pair for pair in self._values if pair[0] not in keys)
@@ -215,14 +233,58 @@ class ChildRole(Enum):
     ALTERNATIVE = auto()
 
 
+@dataclass(frozen=True)
+class LayoutCapabilities:
+    """Subtree inputs and those for which increasing a value can only worsen fit.
+
+    Undeclared policies use every input and make no search guarantees.
+    """
+
+    dependencies: frozenset[MeasurementKey[Any]] | None = None
+    monotone: frozenset[MeasurementKey[Any]] = frozenset()
+
+    def reads(self, key: MeasurementKey[Any]) -> bool:
+        return self.dependencies is None or key in self.dependencies
+
+    def is_monotone(self, key: MeasurementKey[Any]) -> bool:
+        return not self.reads(key) or key in self.monotone
+
+    @classmethod
+    def combining(cls, children: Sequence[LayoutChild]) -> LayoutCapabilities:
+        keys: set[MeasurementKey[Any]] = set()
+        for child in children:
+            if child.capabilities.dependencies is None:
+                return cls()
+            keys.update(child.capabilities.dependencies)
+        return cls(frozenset(keys))
+
+    @classmethod
+    def preserving(cls, children: Sequence[LayoutChild]) -> LayoutCapabilities:
+        combined = cls.combining(children)
+        if not combined.dependencies:
+            return combined
+        safe = frozenset(
+            k
+            for k in combined.dependencies
+            if all(c.capabilities.is_monotone(k) for c in children)
+        )
+        return cls(combined.dependencies, safe)
+
+
+@runtime_checkable
+class _DeclaresCapabilities(Protocol):
+    def capabilities(self, children: Sequence[LayoutChild]) -> LayoutCapabilities: ...
+
+
 class LayoutChild(Protocol):
     """A layout's opaque child: identity, allocation weight and cached measurement."""
 
     identity: str
     view_identity: ViewIdentity
     role: ChildRole
+    stretches_cross_axis: bool
     hidden: bool
-    monotone_font_fit: bool
+    capabilities: LayoutCapabilities
     flex: float
     flex_minimum: tuple[Length, Length] | None
 
@@ -659,10 +721,12 @@ class _Child:
         self.children = tuple(
             _Child(child, context, shared_widths) for child in node.layout_children
         )
-        # Custom and adaptive layouts conservatively use an exhaustive search.
-        self.monotone_font_fit: bool = bool(
-            getattr(node.layout, "monotone_font_fit", False)
-        ) and all(child.monotone_font_fit for child in self.children)
+        policy = node.layout
+        self.capabilities: LayoutCapabilities = (
+            policy.capabilities(self.children)
+            if isinstance(policy, _DeclaresCapabilities)
+            else LayoutCapabilities()
+        )
         if isinstance(node.layout, _SharedWidthLayout):
             (child,) = self.children
             shared_widths.setdefault(node.layout.group, []).append(child)
@@ -686,7 +750,7 @@ class _Child:
         context = self.context
         if environment is not None and environment != context.environment:
             context = replace(context, environment=environment)
-        key = (proposal, context.environment)
+        key = (proposal, context.environment.restricted(self.capabilities.dependencies))
         if key not in self._cache:
             try:
                 children = tuple(child._bound(context) for child in self.children)

@@ -26,6 +26,7 @@ from ..geometry import (
 from ..identity import ViewIdentity
 from ..layout import (
     ExportedAnchor,
+    LayoutCapabilities,
     LayoutChild,
     LayoutContext,
     LayoutPlan,
@@ -249,6 +250,8 @@ def _apply_cutouts(
 
 @dataclass(frozen=True)
 class AnnotatedLayout:
+    capabilities = staticmethod(LayoutCapabilities.combining)
+
     annotations: tuple[ResolvedAnnotation, ...]
     background_indices: frozenset[int] = frozenset()
 
@@ -389,6 +392,8 @@ class AnnotatedLayout:
 
 @dataclass(frozen=True)
 class ConnectorLayout:
+    capabilities = staticmethod(LayoutCapabilities.combining)
+
     def measure(
         self,
         proposal: ProposedSize,
