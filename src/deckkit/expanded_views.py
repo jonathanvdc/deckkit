@@ -113,15 +113,19 @@ class ExpandedView(ABC):
         """Use only decisions from the final plan, including hidden subtrees."""
         if not plan.selection or not isinstance(self, ExpandedContainer):
             return self
-        plans = {
-            p.child.view_identity: p.plan for p in plan.placements if p.plan.selection
+        decisions = {
+            p.child.view_identity: p
+            for p in plan.placements
+            if p.hidden or p.plan.selection
         }
 
         def resolve(child: ExpandedView) -> ExpandedView:
-            child_plan = plans.get(child.view_identity)
-            return (
-                child if child_plan is None else child.applying_selections(child_plan)
-            )
+            placement = decisions.get(child.view_identity)
+            if placement is None:
+                return child
+            if placement.hidden:
+                child = replace(child, metadata=replace(child.metadata, hidden=True))
+            return child.applying_selections(placement.plan)
 
         children = tuple(map(resolve, self._children))
         if isinstance(self, ExpandedLayout):

@@ -306,6 +306,12 @@ class Placement:
     rotation: float = 0
     contributes_to_fit: bool = True
     forwards_shadow: bool = False
+    hidden: bool = False
+
+    @property
+    def is_hidden(self) -> bool:
+        """A placement can suppress paint without changing the measured child."""
+        return self.hidden or self.child.hidden
 
     @property
     def transform(self) -> Transform:
@@ -363,7 +369,7 @@ class NodeGeometry:
 
 @dataclass(frozen=True)
 class LayoutSelection:
-    """Logical alternatives placed by a layout, independent of visibility."""
+    """Logical alternatives and whether descendants need layout decisions applied."""
 
     alternatives: tuple[ViewIdentity, ...] = ()
     nested: bool = False
@@ -380,7 +386,7 @@ class LayoutSelection:
                 raise ValueError("A measurement reference cannot be placed")
             if child.role is ChildRole.ALTERNATIVE:
                 active.append(child.view_identity)
-        return cls(tuple(active), any(p.plan.selection for p in placements))
+        return cls(tuple(active), any(p.hidden or p.plan.selection for p in placements))
 
 
 @dataclass(frozen=True)
@@ -791,6 +797,8 @@ class _Child:
         opacity: float = 1.0,
         shadow: ResolvedShadow | None = None,
         rotation: float = 0,
+        *,
+        hidden: bool = False,
     ) -> Drawable:
         bounds = Bounds(x, y, plan.width, plan.height)
         if rotation:
@@ -799,7 +807,7 @@ class _Child:
                 f"{self.identity}/rotation",
                 transform.bounds(bounds),
                 DrawableMetadata(grouped=True, group_rotation=rotation),
-                (self.place(plan, x, y, opacity, shadow),),
+                (self.place(plan, x, y, opacity, shadow, hidden=hidden),),
             )
         opacity *= self.node.metadata.opacity
         metadata = DrawableMetadata(
@@ -808,7 +816,7 @@ class _Child:
             self.node.animation_boundary,
             opacity,
         )
-        if self.node.metadata.hidden:
+        if hidden or self.node.metadata.hidden:
             return DrawableGroup(self.identity, bounds, metadata, ())
         shadow = shadow or self.node.metadata.shadow
         child_shadow = None
@@ -825,6 +833,7 @@ class _Child:
                 opacity,
                 child_shadow,
                 placement.rotation,
+                hidden=placement.hidden,
             )
             for placement in plan.placements
         )

@@ -578,3 +578,25 @@ def test_custom_layout_cache_defaults_to_all_values_and_honors_dependencies(comp
             Parent(), CustomLayoutView(Inner()), CustomLayoutView(Declared())
         )
     )
+
+
+def test_hidden_placement_reserves_geometry_and_updates_the_logical_tree(compiler):
+    class Suppress:
+        def measure(self, proposal, children, context):
+            (child,) = children
+            measured = child.measure(proposal)
+            placement = Placement(child, measured, hidden=True)
+            assert placement.is_hidden and not child.hidden
+            return LayoutPlan.wrapping(placement)
+
+    view = HStack(
+        CustomLayoutView(Suppress(), Text("Reserved").frame(width=pt(80)).key("slot")),
+        Text("Next"),
+        spacing=pt(10),
+    )
+    scene = compiler.compile_view(view)
+    (slot,) = (v for v in scene.expanded_tree.walk() if v.metadata.key == "slot")
+    assert slot.metadata.hidden
+    (next_text,) = (d for d in scene.drawable.walk() if isinstance(d, DrawableText))
+    assert next_text.text == "Next"
+    assert next_text.bounds.x == pt(90)

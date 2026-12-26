@@ -88,7 +88,9 @@ class _GroupLayout:
         } != {c.view_identity for c in members}:
             raise ValueError("NodeGroup layout must place each member exactly once")
         bounds = {names[p.child.view_identity]: p.bounds for p in placements}
-        hidden = frozenset(names[c.view_identity] for c in members if c.hidden)
+        hidden = frozenset(
+            names[p.child.view_identity] for p in placements if p.is_hidden
+        )
         visible = _visible_bounds(
             (b for k, b in bounds.items() if k not in hidden), pad
         )
