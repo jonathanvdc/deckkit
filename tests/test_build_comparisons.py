@@ -209,6 +209,11 @@ def test_route_changes_are_independent_of_attachment_changes():
 
     svg = move.within("edge").render_svg(overlay=ComparisonOverlay(attachments=True))
     assert 'data-layer="attachment-movement"' in svg and 'data-anchor="end"' in svg
+    assert ">end</text>" not in svg
+    annotated = move.within("edge").render_svg(
+        overlay=ComparisonOverlay(attachments=True, captions=True)
+    )
+    assert ">end (" in annotated
 
     from deckkit.inspection import stable_anchor, stable_path
 

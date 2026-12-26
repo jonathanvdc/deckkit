@@ -82,9 +82,8 @@ def _mark(group: Element, mark: OverlayMark) -> None:
             r="5" if mark.layer == "indicator" else "2",
             fill=mark.color,
         )
-    caption = mark.caption if mark.caption is not None else mark.anchor
-    if caption is not None:
-        _caption(group, at, caption, mark.color)
+    if mark.caption is not None:
+        _caption(group, at, mark.caption, mark.color)
 
 
 def render_overlay(groups: tuple[OverlayGroup, ...]) -> Element:

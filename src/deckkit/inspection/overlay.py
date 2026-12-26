@@ -139,6 +139,7 @@ class LayoutOverlay:
                         "anchor",
                         exports.anchors[name],
                         "#047857" if resolved.visible else "#64748b",
+                        caption=name,
                         anchor=name,
                     )
         if self.paths and exports.path is not None:
@@ -273,6 +274,8 @@ class ComparisonOverlay:
             if not (self.attachments if attachment else self.anchors):
                 continue
             change = pair.anchor(name)
+            if attachment and not change.geometry_changed:
+                continue
             a, b = change.before, change.after
             if (
                 a
@@ -288,9 +291,21 @@ class ComparisonOverlay:
                 )
             else:
                 if a and (a.visible or self.hidden):
-                    yield OverlayMark("before-anchor", a.bounds, "#db4b15", anchor=name)
+                    yield OverlayMark(
+                        "before-anchor",
+                        a.bounds,
+                        "#db4b15",
+                        caption=name if self.captions else None,
+                        anchor=name,
+                    )
                 if b and (b.visible or self.hidden):
-                    yield OverlayMark("after-anchor", b.bounds, "#008479", anchor=name)
+                    yield OverlayMark(
+                        "after-anchor",
+                        b.bounds,
+                        "#008479",
+                        caption=name if self.captions else None,
+                        anchor=name,
+                    )
 
     def _changes(self, pair: PlacementComparison) -> Iterator[OverlayMark]:
         a, b = pair.before, pair.after
