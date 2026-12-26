@@ -1897,3 +1897,69 @@ def test_hidden_endpoint_label_skips_an_unavailable_route(compiler):
     assert not nodes(render(False), DrawableText)
     with pytest.raises(ValueError, match="unavailable attachment"):
         render(True)
+
+
+@pytest.mark.parametrize("route", ["straight", Automatic()])
+def test_member_visibility_keeps_distributed_slots_and_dependent_labels(
+    compiler, route
+):
+    def render(show):
+        group = (
+            NodeGroup(
+                {"base": box(), "new": box().hidden(when=not show)},
+            )
+            .padding(pt(4))
+            .frame(width=pt(120))
+        )
+        target = Port("t", attachment=Distributed("left", order="declared"))
+        return compiler.compile_view(
+            Graph(
+                {"g": group, "t": box()},
+                [
+                    Edge(Port("g", name, side="right"), target, key=name, route=route)
+                    for name in ("new", "base")
+                ],
+                layout=Row(),
+                annotations=[
+                    Label(EdgeEndpoint("new", "end"), "slot"),
+                    Label(PathAnchor("new"), "path"),
+                    Label(Port("g", "new"), "member"),
+                    Label(Port("g", "new"), "forced", visible=True),
+                    Label(Port("g"), "group"),
+                ],
+            )
+        )
+
+    before, after = render(False), render(True)
+    (fixed,) = nodes(before, DrawableConnector)
+    new, unchanged = nodes(after, DrawableConnector)
+    assert fixed.points == unchanged.points
+    assert new.end != unchanged.end
+    assert {d.text for d in nodes(before, DrawableText)} == {"group", "forced"}
+    assert {d.text for d in nodes(after, DrawableText)} == {
+        "group",
+        "forced",
+        "member",
+        "slot",
+        "path",
+    }
+    assert before.drawable.children[0].bounds == after.drawable.children[0].bounds
+
+
+@pytest.mark.parametrize(
+    "group",
+    [
+        NodeGroup({"m": box().hidden()}, enclosure="visible"),
+        NodeGroup({"m": box()}).hidden().padding(pt(4)),
+        NodeGroup({"m": box()}).hidden(),
+    ],
+)
+def test_hidden_group_suppresses_member_and_whole_node_edges(compiler, group):
+    scene = compiler.compile_view(
+        Graph(
+            {"g": group, "t": box()},
+            [Edge("g", "t"), Edge(Port("g", "m"), "t"), Edge("g", "t", visible=True)],
+            layout=Row(),
+        )
+    )
+    assert len(nodes(scene, DrawableConnector)) == 1

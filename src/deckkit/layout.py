@@ -490,6 +490,7 @@ class LayoutExports:
     cutouts: Mapping[str | None, tuple[Cutout, ...]] = field(default_factory=dict)
 
     node: NodeGeometry | None = None
+    hidden_anchors: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if any(not name for name in self.anchors):
@@ -499,12 +500,18 @@ class LayoutExports:
         ):
             raise TypeError("Layout anchors must map names to Bounds or PathGeometry")
         anchors = dict(self.anchors)
+        hidden = set(self.hidden_anchors)
         if self.node is not None:
             for name, member in self.node.members.items():
                 if not name:
                     raise ValueError("Member names must not be empty")
                 if member.bounds is not None:
                     anchors.setdefault(name, member.bounds)
+                    if not member.visible:
+                        hidden.add(name)
+        if not hidden.issubset(anchors):
+            raise ValueError("Hidden anchors must refer to exported geometry")
+        object.__setattr__(self, "hidden_anchors", frozenset(hidden))
         object.__setattr__(self, "anchors", MappingProxyType(anchors))
         object.__setattr__(self, "cutouts", MappingProxyType(dict(self.cutouts)))
         for value in self.vertical_guides.values():
@@ -544,17 +551,27 @@ class LayoutExports:
             geometry = NodeGeometry(
                 bounds,
                 transform.bounds(geometry.visible)
-                if geometry.visible is not None
+                if geometry.visible is not None and not primary.is_hidden
                 else None,
                 transform.bounds(geometry.enclosure),
                 {
-                    k: replace(m, bounds=transform.bounds(m.bounds))
+                    k: replace(
+                        m,
+                        bounds=transform.bounds(m.bounds),
+                        visible=m.visible and not primary.is_hidden,
+                    )
                     if m.bounds is not None
                     else m
                     for k, m in geometry.members.items()
                 },
             )
-        return replace(self, anchors={**anchors, **self.anchors}, node=geometry)
+        hidden = frozenset(anchors) if primary.is_hidden else child.hidden_anchors
+        return replace(
+            self,
+            anchors={**anchors, **self.anchors},
+            node=geometry,
+            hidden_anchors=self.hidden_anchors | hidden.difference(self.anchors),
+        )
 
 
 @dataclass(frozen=True)
@@ -645,7 +662,9 @@ class LayoutPlan:
             return self.exports.node
         members = {
             name: MemberGeometry(
-                a.bounds if isinstance(a, PathGeometry) else a, obstacle=False
+                a.bounds if isinstance(a, PathGeometry) else a,
+                visible=name not in self.exports.hidden_anchors,
+                obstacle=False,
             )
             for name, a in self.exports.anchors.items()
         }

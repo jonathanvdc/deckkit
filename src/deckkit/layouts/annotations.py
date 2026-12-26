@@ -209,16 +209,21 @@ def collect_bounds(
         transform.path(plan.exports.path) if plan.exports.path is not None else None,
         transform=transform,
         obstacle=annotation or not plan.placements,
-        visible=visible,
+        visible=visible
+        and (plan.exports.node is None or plan.exports.node.visible is not None),
     )
     for name, anchor in plan.exports.anchors.items():
         if isinstance(anchor, PathGeometry):
             path = transform.path(anchor)
-            geometry = AnchorGeometry(path.bounds, path, transform=transform)
+            box = path.bounds
         else:
-            geometry = AnchorGeometry(transform.bounds(anchor), transform=transform)
-        result[ExportedAnchor(child.view_identity, name)] = replace(
-            geometry, visible=visible
+            path = None
+            box = transform.bounds(anchor)
+        result[ExportedAnchor(child.view_identity, name)] = AnchorGeometry(
+            box,
+            path,
+            transform=transform,
+            visible=visible and name not in plan.exports.hidden_anchors,
         )
     for placement in plan.placements:
         collect_bounds(placement, result, parent=transform, parent_visible=visible)
