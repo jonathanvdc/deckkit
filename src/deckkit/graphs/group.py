@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Literal
 
@@ -14,6 +14,8 @@ from ..layout import (
     LayoutChild,
     LayoutContext,
     LayoutPlan,
+    MemberGeometry,
+    NodeGeometry,
     Placement,
     ProposedSize,
 )
@@ -21,29 +23,11 @@ from ..layouts import StackLayout
 from ..units import Length, pt, require_length
 from ..views import LayoutView, View
 from ..views.view import _as_view
-from .layout import GroupBounds, _Key, _keyed
+from .layout import _Key, _keyed
 
 _Enclosure = Literal["reserved", "visible"]
 
 _DEFAULT_LAYOUT = StackLayout(spacing=pt(6), cross_alignment=0.5)
-
-
-@dataclass(frozen=True)
-class _GroupPlan(LayoutPlan):
-    members: Mapping[str, Bounds] = field(default_factory=dict)
-    visible: Bounds | None = None
-    fit_visible: bool = False
-    hidden: frozenset[str] = frozenset()
-
-    @property
-    def anchor_bounds(self) -> Bounds:
-        if self.fit_visible and self.visible is not None:
-            return self.visible
-        return self.bounds
-
-    @property
-    def geometry(self) -> GroupBounds:
-        return GroupBounds(self.bounds, self.visible, self.anchor_bounds, self.members)
 
 
 def _visible_bounds(boxes: Iterable[Bounds], padding: Length) -> Bounds | None:
@@ -104,23 +88,27 @@ class _GroupLayout:
             raise ValueError("NodeGroup layout must place each member exactly once")
         bounds = {names[p.child.view_identity]: p.bounds for p in placements}
         hidden = frozenset(names[c.view_identity] for c in members if c.hidden)
-        # Hidden edges still resolve even when their members have no slot.
-        center = Bounds(width / 2, height / 2, pt(0), pt(0))
-        plan = _GroupPlan(
-            width,
-            height,
-            placements,
-            anchors={name: bounds.get(name, center) for name in self.names},
-            members=MappingProxyType(bounds),
-            visible=_visible_bounds(
-                (b for k, b in bounds.items() if k not in hidden), pad
-            ),
-            hidden=hidden,
-            fit_visible=self.enclosure == "visible",
+        visible = _visible_bounds(
+            (b for k, b in bounds.items() if k not in hidden), pad
         )
-        if len(children) == len(all_members) or (
-            plan.fit_visible and plan.visible is None
-        ):
+        reserved = Bounds(pt(0), pt(0), width, height)
+        fit = self.enclosure == "visible"
+        center = Bounds(width / 2, height / 2, pt(0), pt(0))
+        geometry = NodeGeometry(
+            reserved,
+            visible,
+            visible if fit and visible else reserved,
+            {
+                name: MemberGeometry(
+                    bounds.get(name, center),
+                    name in bounds and name not in hidden,
+                    name in bounds and (not fit or name not in hidden),
+                )
+                for name in self.names
+            },
+        )
+        plan = LayoutPlan(width, height, placements, exported_geometry=geometry)
+        if len(children) == len(all_members) or (fit and visible is None):
             return plan
         background = children[-1]
         box = plan.anchor_bounds

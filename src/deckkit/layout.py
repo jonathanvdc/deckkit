@@ -178,6 +178,28 @@ class ExportedAnchor:
 
 
 @dataclass(frozen=True)
+class MemberGeometry:
+    """One named attachment rectangle in the node's local coordinates."""
+
+    bounds: Bounds
+    visible: bool = True
+    obstacle: bool = True
+
+
+@dataclass(frozen=True)
+class NodeGeometry:
+    """Space for placement, visible content and the boundary for attachments."""
+
+    reserved: Bounds
+    visible: Bounds | None
+    enclosure: Bounds
+    members: Mapping[str, MemberGeometry] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "members", MappingProxyType(dict(self.members)))
+
+
+@dataclass(frozen=True)
 class LayoutPlan:
     width: Length
     height: Length
@@ -187,6 +209,8 @@ class LayoutPlan:
     vertical_guides: Mapping[VerticalAlignment, Length] = field(default_factory=dict)
     path: PathGeometry | None = None
     cutouts: Mapping[str | None, tuple[Cutout, ...]] = field(default_factory=dict)
+
+    exported_geometry: NodeGeometry | None = None
 
     def __post_init__(self) -> None:
         require_length(self.width)
@@ -198,7 +222,15 @@ class LayoutPlan:
         ):
             raise TypeError("Layout anchors must map names to Bounds or PathGeometry")
         object.__setattr__(self, "properties", MappingProxyType(dict(self.properties)))
-        object.__setattr__(self, "anchors", MappingProxyType(dict(self.anchors)))
+        anchors = dict(self.anchors)
+        if self.exported_geometry is not None:
+            if self.exported_geometry.reserved != self.bounds:
+                raise ValueError("Reserved geometry must match the layout size")
+            for name, member in self.exported_geometry.members.items():
+                if not name:
+                    raise ValueError("Member names must not be empty")
+                anchors.setdefault(name, member.bounds)
+        object.__setattr__(self, "anchors", MappingProxyType(anchors))
         object.__setattr__(self, "cutouts", MappingProxyType(dict(self.cutouts)))
         inherited: dict[VerticalAlignment, list[Length]] = {}
         for placement in self.placements:
@@ -222,7 +254,21 @@ class LayoutPlan:
     @property
     def anchor_bounds(self) -> Bounds:
         """Local attachment rectangle for annotations targeting this view."""
-        return self.bounds
+        return (
+            self.exported_geometry.enclosure if self.exported_geometry else self.bounds
+        )
+
+    @property
+    def geometry(self) -> NodeGeometry:
+        if self.exported_geometry is not None:
+            return self.exported_geometry
+        members = {
+            name: MemberGeometry(
+                a.bounds if isinstance(a, PathGeometry) else a, obstacle=False
+            )
+            for name, a in self.anchors.items()
+        }
+        return NodeGeometry(self.bounds, self.bounds, self.anchor_bounds, members)
 
     def vertical_guide(
         self, alignment: VerticalAlignmentName | VerticalAlignment

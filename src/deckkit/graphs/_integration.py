@@ -23,7 +23,6 @@ from ..units import pt
 from ..views import LayoutView, View
 from ._ports import distribute_ports
 from ._routing import Automatic, GraphRouter
-from .group import _GroupPlan
 from .layout import GraphLayout, GraphLayoutContext, GraphLayoutResult, LayoutEdge, Port
 
 if TYPE_CHECKING:
@@ -53,26 +52,19 @@ class _NodeLayout:
             key: child.measure(ProposedSize())
             for key, child in zip(self.keys, children)
         }
-        nodes = {key: plan.bounds for key, plan in plans.items()}
+        nodes = {key: plan.geometry for key, plan in plans.items()}
         for edge in self.edges:
             for port in (edge.source_port, edge.target_port):
                 if (
                     port
                     and port.member is not None
-                    and port.member not in plans[port.node].anchors
+                    and port.member not in nodes[port.node].members
                 ):
                     raise ValueError(
                         f"Unknown member {port.member!r} on graph node {port.node!r}"
                     )
-        groups = {k: p.geometry for k, p in plans.items() if isinstance(p, _GroupPlan)}
         result = self.strategy.layout(
-            GraphLayoutContext(
-                MappingProxyType(nodes),
-                self.edges,
-                proposal,
-                MappingProxyType(groups),
-                MappingProxyType({k: p.anchors for k, p in plans.items() if p.anchors}),
-            )
+            GraphLayoutContext(MappingProxyType(nodes), self.edges, proposal)
         )
         if not isinstance(result, GraphLayoutResult):
             raise TypeError("Graph layout must return a GraphLayoutResult")
@@ -92,8 +84,11 @@ class _NodeLayout:
         # Preserve space between the authored origin and the first node.
         # Expand to the left or above it if a node extends past zero.
         frames = [
-            box.translated(centers[k].x - box.width / 2, centers[k].y - box.height / 2)
-            for k, box in nodes.items()
+            node.reserved.translated(
+                centers[k].x - node.reserved.width / 2,
+                centers[k].y - node.reserved.height / 2,
+            )
+            for k, node in nodes.items()
         ]
         left = min(pt(0), min(b.x for b in frames))
         top = min(pt(0), min(b.y for b in frames))
@@ -152,13 +147,13 @@ class _EdgeLayout(AnnotatedLayout):
         boxes = {}
         members = {}
         for key, p in zip(main.keys, main.placements):
-            boxes[key] = p.transform.bounds(p.plan.anchor_bounds)
-            if isinstance(p.plan, _GroupPlan):
-                members[key] = {
-                    name: p.transform.bounds(b)
-                    for name, b in p.plan.members.items()
-                    if not p.plan.fit_visible or name not in p.plan.hidden
-                }
+            geometry = p.plan.geometry
+            boxes[key] = p.transform.bounds(geometry.enclosure)
+            members[key] = {
+                name: p.transform.bounds(m.bounds)
+                for name, m in geometry.members.items()
+                if m.obstacle
+            }
         annotations = list(self.annotations)
         distribute_ports(main.edges, annotations, bounds, main.waypoints)
         # Distributed ends already have separate lanes. Keep hidden links

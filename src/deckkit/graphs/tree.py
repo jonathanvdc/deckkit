@@ -113,7 +113,7 @@ class TreeLayout(_Layers):
         for layer in reversed(layers):
             for key in layer:
                 outline = _pack(children[key], contours, cross, self.node_spacing)
-                box = context.nodes[key]
+                box = context.nodes[key].reserved
                 half = self._breadth(box) / 2
                 outline.levels.append((-half - outline.offset, half - outline.offset))
                 contours[key] = outline
@@ -124,4 +124,8 @@ class TreeLayout(_Layers):
         for layer in layers:
             for key in layer:
                 cross[key] += cross[parents[key]] if key in parents else start
-        return GraphLayoutResult(self._project(layers, context.nodes, cross))
+        return GraphLayoutResult(
+            self._project(
+                layers, {k: n.reserved for k, n in context.nodes.items()}, cross
+            )
+        )

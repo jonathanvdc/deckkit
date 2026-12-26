@@ -47,7 +47,7 @@ def _columns(
         if isinstance(rule, AlignPorts):
             for port in rule.ports:
                 p = context.port_position(port)
-                center = context.nodes[port.node].center
+                center = context.nodes[port.node].reserved.center
                 offsets.append(p.x - center.x if vertical else p.y - center.y)
         else:
             offsets = [pt(0)] * len(rule.keys)

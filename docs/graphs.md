@@ -76,11 +76,11 @@ Set `reserve_hidden=False` to reflow the remaining members. A removed
 member has no layout slot. Its port resolves to a point at the group
 center so hidden edges can still be measured. Hide those edges explicitly.
 
-Custom graph layouts receive the reserved size in `context.nodes[key]`.
-For a group, `context.groups[key]` is a `GroupBounds` with `reserved`,
-`visible` (`None` if empty), `enclosure`, and a `members` mapping of
-placed member keys to rectangles. All coordinates are local to the
-reserved rectangle, before placement in the graph.
+Every entry in `context.nodes` is a `NodeGeometry`. Its `reserved` bounds
+control placement, `visible` describes visible content and `enclosure`
+controls attachments. Its immutable `members` mapping contains
+`MemberGeometry` values with local bounds, visibility and obstacle status.
+Custom layouts can export these using `LayoutPlan(exported_geometry=...)`.
 
 ## Connect to ports
 
@@ -434,9 +434,10 @@ from deckkit.units import pt
 class RowLayout:
     def layout(self, context: GraphLayoutContext) -> GraphLayoutResult:
         x = pt(0)
-        y = max(box.height for box in context.nodes.values()) / 2
+        y = max(node.reserved.height for node in context.nodes.values()) / 2
         result = {}
-        for key, box in context.nodes.items():
+        for key, node in context.nodes.items():
+            box = node.reserved
             result[key] = Point(x + box.width / 2, y)
             x += box.width + pt(100)
         return GraphLayoutResult(result)

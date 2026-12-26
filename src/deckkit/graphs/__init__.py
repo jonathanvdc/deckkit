@@ -1,5 +1,6 @@
 """Graphs of measured DeckKit views joined by directed connectors."""
 
+from ..layout import MemberGeometry, NodeGeometry
 from ._routing import Automatic
 from .constraints import AlignCenters, AlignPorts, LayerGap, LayerOrder, SameLayer
 from .explicit import ExplicitLayout
@@ -10,7 +11,6 @@ from .layout import (
     GraphLayout,
     GraphLayoutContext,
     GraphLayoutResult,
-    GroupBounds,
     LayoutEdge,
     Port,
 )
@@ -26,11 +26,12 @@ __all__ = [
     "GraphLayout",
     "GraphLayoutContext",
     "GraphLayoutResult",
-    "GroupBounds",
     "LayerGap",
     "LayerOrder",
     "LayeredLayout",
     "LayoutEdge",
+    "MemberGeometry",
+    "NodeGeometry",
     "NodeGroup",
     "Port",
     "SameLayer",

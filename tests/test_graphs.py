@@ -23,11 +23,11 @@ from deckkit.graphs import (
     ExplicitLayout,
     Graph,
     GraphLayoutResult,
-    GroupBounds,
     LayeredLayout,
     LayerGap,
     LayerOrder,
     LayoutEdge,
+    NodeGeometry,
     NodeGroup,
     Port,
     SameLayer,
@@ -50,7 +50,8 @@ class Row:
     def layout(self, context):
         x = pt(0)
         result = {}
-        for key, frame in context.nodes.items():
+        for key, node in context.nodes.items():
+            frame = node.reserved
             result[key] = Point(x + frame.width / 2, pt(30))
             x += frame.width + pt(60)
         return GraphLayoutResult(result)
@@ -1280,9 +1281,10 @@ def test_reserved_layout_and_visible_enclosure_use_distinct_bounds(compiler):
 
     class Inspect(Row):
         def layout(self, context):
-            group = context.groups["g"]
-            assert isinstance(group, GroupBounds)
-            assert group.reserved == context.nodes["g"]
+            group = context.nodes["g"]
+            assert isinstance(group, NodeGeometry)
+            assert not context.nodes["start"].members
+            assert context.nodes["start"].reserved == context.nodes["start"].enclosure
             measured.append(group)
             return super().layout(context)
 
@@ -1319,7 +1321,9 @@ def test_reserved_layout_and_visible_enclosure_use_distinct_bounds(compiler):
     assert before == Bounds(pt(146), pt(20), pt(30), pt(20))
     assert after == reserved == Bounds(pt(100), pt(5), pt(76), pt(50))
     first, second, third = measured
-    assert first.members == second.members == third.members
+    assert first.members["early"].bounds == second.members["early"].bounds
+    assert not first.members["early"].visible and second.members["early"].visible
+    assert first.members["last"] == third.members["last"]
     assert first.visible == first.enclosure == third.visible
     assert third.enclosure == first.reserved == second.visible
 

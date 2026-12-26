@@ -37,7 +37,7 @@ class ExplicitLayout:
         # Keep unmatched keys for the shared layout's mismatch diagnostic.
         result = dict(self.points)
         for key in self.points.keys() & context.nodes.keys():
-            box = context.nodes[key]
+            box = context.nodes[key].reserved
             point = self.points[key]
             result[key] = Point(
                 point.x + box.width * (0.5 - self.anchor.x),

@@ -8,9 +8,9 @@ from types import MappingProxyType
 from typing import Literal, Protocol, TypeVar, Union
 
 from ..annotations import Anchor
-from ..geometry import Bounds, PathGeometry, Point, RelativePoint
+from ..geometry import Point, RelativePoint
 from ..identity import ViewIdentity
-from ..layout import ProposedSize
+from ..layout import NodeGeometry, ProposedSize
 from ..layouts.annotations import ResolvedAnchor
 from ..units import Length, pt
 
@@ -116,26 +116,12 @@ class LayoutEdge:
 
 
 @dataclass(frozen=True)
-class GroupBounds:
-    """Node-local rectangles measured before graph placement."""
-
-    reserved: Bounds
-    visible: Bounds | None
-    enclosure: Bounds
-    members: Mapping[str, Bounds]
-
-
-@dataclass(frozen=True)
 class GraphLayoutContext:
     """Intrinsic node bounds and keyed edges in declaration order."""
 
-    nodes: Mapping[str, Bounds]
+    nodes: Mapping[str, NodeGeometry]
     edges: tuple[LayoutEdge, ...]
     proposal: ProposedSize
-    groups: Mapping[str, GroupBounds] = field(default_factory=dict)
-    anchors: Mapping[str, Mapping[str, Bounds | PathGeometry]] = field(
-        default_factory=dict
-    )
 
     def port_position(self, port: Port) -> Point:
         """Return a fixed port in node-local coordinates before graph placement."""
@@ -143,17 +129,15 @@ class GraphLayoutContext:
             raise ValueError("Distributed port positions depend on graph placement")
         if port.node not in self.nodes:
             raise ValueError(f"Unknown graph node {port.node!r}")
-        group = self.groups.get(port.node)
-        box = group.enclosure if group else self.nodes[port.node]
+        node = self.nodes[port.node]
+        box = node.enclosure
         if port.member is not None:
-            anchor = self.anchors.get(port.node, {}).get(port.member)
-            if anchor is None and group:
-                anchor = group.members.get(port.member)
-            if anchor is None:
+            member = node.members.get(port.member)
+            if member is None:
                 raise ValueError(
                     f"Unknown member {port.member!r} on graph node {port.node!r}"
                 )
-            box = anchor.bounds if isinstance(anchor, PathGeometry) else anchor
+            box = member.bounds
         return Point(
             box.x + box.width * port.position.x + port.offset_x,
             box.y + box.height * port.position.y + port.offset_y,

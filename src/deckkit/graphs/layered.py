@@ -55,7 +55,8 @@ class LayeredLayout(_Layers):
             graph.reduce_crossings(orders)
         empty = Bounds(pt(0), pt(0), pt(0), pt(0))
         boxes: dict[Vertex, Bounds] = {
-            k: context.nodes[k] if isinstance(k, str) else empty for k in graph.incoming
+            k: context.nodes[k].reserved if isinstance(k, str) else empty
+            for k in graph.incoming
         }
         breadth = {k: self._breadth(b) for k, b in boxes.items()}
         cross = coordinates(
