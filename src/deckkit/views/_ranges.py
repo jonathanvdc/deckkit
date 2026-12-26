@@ -8,6 +8,8 @@ from dataclasses import dataclass, field
 from typing_extensions import Self
 
 from ..measurement import grapheme_ends
+from ..theme import Color, ColorStyle, Typography
+from ..tokens import DesignToken
 
 
 @dataclass(frozen=True)
@@ -57,8 +59,17 @@ def _select(
     return selection
 
 
+@dataclass(frozen=True)
+class _RangeStyle:
+    selection: TextRange
+    foreground: ColorStyle | None
+    background: ColorStyle | None
+    font: Typography | DesignToken[Typography] | None
+
+
 @dataclass(frozen=True, init=False)
 class _TextRanges:
+    _range_styles: tuple[_RangeStyle, ...] = field(default=(), init=False)
     _range_anchors: tuple[tuple[str, TextRange], ...] = field(default=(), init=False)
 
     @property
@@ -84,4 +95,27 @@ class _TextRanges:
         object.__setattr__(
             result, "_range_anchors", (*self._range_anchors, (name, selected))
         )
+        return result
+
+    def style_range(
+        self,
+        selection: str | TextRange,
+        *,
+        occurrence: int | None = None,
+        foreground: ColorStyle | None = None,
+        background: ColorStyle | None = None,
+        font: Typography | DesignToken[Typography] | None = None,
+    ) -> Self:
+        """Override only the specified span styles, in declaration order."""
+        if foreground is None and background is None and font is None:
+            raise ValueError("style_range requires a foreground, background or font")
+        for color in (foreground, background):
+            if color is not None and not isinstance(color, (Color, DesignToken)):
+                raise TypeError("Range colors must be Color values or design tokens")
+        if font is not None and not isinstance(font, (Typography, DesignToken)):
+            raise TypeError("Range font must be Typography or a design token")
+        selected = _select(self.text, selection, occurrence)
+        style = _RangeStyle(selected, foreground, background, font)
+        result = copy(self)
+        object.__setattr__(result, "_range_styles", (*self._range_styles, style))
         return result

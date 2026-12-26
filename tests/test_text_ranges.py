@@ -1,8 +1,19 @@
+from dataclasses import replace
+
 import pytest
 
 from deckkit.annotations import Anchor, Annotated, Label
 from deckkit.drawables import DrawableRectangle, DrawableText
+from deckkit.expanded_views import ExpandedText
 from deckkit.geometry import Bounds, RelativePoint
+from deckkit.themes import (
+    AccentColor,
+    CodeTextStyle,
+    Color,
+    MutedColor,
+    SurfaceColor,
+    TextStyle,
+)
 from deckkit.units import pt
 from deckkit.views import (
     Code,
@@ -11,8 +22,10 @@ from deckkit.views import (
     CodeSpan,
     Rectangle,
     Text,
+    TextBoundary,
     TextLine,
     TextRange,
+    TextSpan,
 )
 
 
@@ -149,3 +162,74 @@ def test_code_evolution_anchor_follows_moved_row(compiler):
 def test_line_break_has_no_geometry():
     with pytest.raises(ValueError, match="only line breaks"):
         Code("a\nb", animate_lines=True).range_anchor("gap", "\n")
+
+
+def expanded_texts(compiler, view):
+    return [
+        node
+        for node in compiler.compile_view(view).expanded_tree.walk()
+        if isinstance(node, ExpandedText)
+    ]
+
+
+def test_range_styles_overlay_individual_properties_and_preserve_boundaries(compiler):
+    original = Text(
+        TextLine(
+            TextSpan("ab", foreground_style=MutedColor),
+            TextBoundary("pause"),
+            "cd",
+            background_style=SurfaceColor,
+        ),
+        TextLine("ef"),
+    )
+    font = replace(compiler.environment[TextStyle], size=pt(26))
+    styled = (
+        original.style_range("bc", foreground=AccentColor, font=font)
+        .style_range("cd\ne", foreground=Color("#006655"), background=SurfaceColor)
+        .style_range(TextRange(4, 6), font=CodeTextStyle)
+    )
+    assert styled.lines == original.lines
+    assert styled.text == original.text == "abcd\nef"
+    (expanded,) = expanded_texts(compiler, styled)
+    assert expanded.boundaries == (("pause", 2),)
+    first, second = expanded.styled_lines
+    assert first.background == compiler.environment[SurfaceColor].hex
+    a, b, c, d = first.spans
+    assert a.color == compiler.environment[MutedColor].hex
+    assert b.color == compiler.environment[AccentColor].hex
+    assert b.size == c.size == pt(26)
+    assert c.color == d.color == second.spans[0].color == "#006655"
+    assert c.background == d.background == first.background
+    assert second.spans[0].font == compiler.environment[CodeTextStyle].font
+    assert second.spans[1].background is None
+
+
+@pytest.mark.parametrize("animated", [False, True])
+def test_styling_preserves_code_tokens_marks_and_identity(compiler, animated):
+    code = Code(
+        CodeLine(
+            CodeSpan("return", token="keyword", foreground_style=MutedColor),
+            " value",
+            key="body",
+            mark="highlight",
+        ),
+        animate_lines=animated,
+    )
+    result = code.style_range("urn val", background=SurfaceColor).style_range(
+        "value", foreground=AccentColor
+    )
+    assert result.lines == code.lines
+    (listing,) = expanded_texts(compiler, result)
+    spans = listing.styled_lines[0].spans
+    assert [s.text for s in spans] == ["ret", "urn", " ", "val", "ue"]
+    assert [s.background is not None for s in spans] == [False, True, True, True, False]
+    assert spans[1].color == compiler.environment[MutedColor].hex
+    assert spans[3].color == spans[4].color == compiler.environment[AccentColor].hex
+    assert expanded_texts(compiler, code)[0].identity == listing.identity
+
+
+def test_range_styles_require_a_valid_override():
+    with pytest.raises(ValueError, match="requires"):
+        Text("hi").style_range("hi")
+    with pytest.raises(TypeError, match="colors"):
+        Code("hi").style_range("hi", foreground="red")

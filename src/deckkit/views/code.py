@@ -42,7 +42,7 @@ from .build_animation import BuildAnimatedView, BuildSlot
 from .composite_view import CompositeView
 from .layout_view import LayoutView
 from .rectangle import Rectangle
-from .text import Text, TextLine, TextSpan
+from .text import Text, TextLine, TextSpan, _styled_lines
 from .view import View
 
 
@@ -322,6 +322,7 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
         lines = tuple(
             _resolve_code_line(line, self.language, context) for line in self.lines
         )
+        lines = _styled_lines(lines, self._range_styles)
         runs, marks = self._marks(context)
         names = self._text_names()
         if self.animate_lines:

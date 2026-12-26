@@ -577,6 +577,25 @@ Selections must be nonempty and respect grapheme boundaries. A range
 anchor needs at least one rendered character. Use `line_anchor` for
 whole lines, including blank ones.
 
+### Style a range
+
+`Text.style_range` and `Code.style_range` accept the same literal,
+`occurrence` and `TextRange` selections. Set `foreground` or `background`
+to a color or theme token, and `font` to a typography value or token.
+Later calls override only the properties they specify. In a code listing
+these overrides apply on top of syntax highlighting.
+
+```python
+from deckkit.themes import AccentColor, CodeTextStyle
+from deckkit.views import Text
+
+summary = (
+    Text("Calling sum twice repeats the work.")
+    .style_range("sum", font=CodeTextStyle)
+    .style_range("sum twice", foreground=AccentColor)
+)
+```
+
 ## Upgrade slides from 0.4 to 0.5
 
 Import `Slide`, `SlideWithMargins`, and `TitledSlide` from
