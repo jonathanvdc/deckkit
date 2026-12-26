@@ -815,11 +815,18 @@ class _Child:
                                 },
                             ),
                         )
+                placed: set[ViewIdentity] = set()
                 for placement in plan.placements:
                     if not any(placement.child is child for child in children):
                         raise ValueError(
                             f"Layout at {self.identity} placed an unrelated child"
                         )
+                    identity = placement.child.view_identity
+                    if identity in placed:
+                        raise ValueError(
+                            f"Layout at {self.identity} placed child {identity} more than once"
+                        )
+                    placed.add(identity)
                 self._cache[key] = (
                     replace(plan, _proposal=proposal) if context._inspect else plan
                 )

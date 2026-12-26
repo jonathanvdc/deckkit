@@ -600,3 +600,16 @@ def test_hidden_placement_reserves_geometry_and_updates_the_logical_tree(compile
     (next_text,) = (d for d in scene.drawable.walk() if isinstance(d, DrawableText))
     assert next_text.text == "Next"
     assert next_text.bounds.x == pt(90)
+
+
+@pytest.mark.parametrize("inspect", [False, True])
+def test_repeated_child_placement_is_ambiguous(compiler, inspect):
+    class Twice:
+        def measure(self, proposal, children, context):
+            (child,) = children
+            first = Placement(child, child.measure(proposal))
+            second = Placement(child, child.measure(ProposedSize()), pt(100))
+            return LayoutPlan.box(pt(200), pt(40), (first, second))
+
+    with pytest.raises(ValueError, match="placed child .*more than once"):
+        compiler.compile_view(CustomLayoutView(Twice(), Text("copy")), inspect=inspect)
