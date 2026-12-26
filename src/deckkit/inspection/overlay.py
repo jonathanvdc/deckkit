@@ -197,13 +197,12 @@ def overlay(
     if root is None:
         start = scene.layout.root
     elif isinstance(root, LayoutNode):
-        start = scene.lookup(root.identity)
-        if start is not root:
-            raise ValueError("Overlay root must belong to the selected scene")
+        scene.layout.require_member(root)
+        start = root
     elif isinstance(root, ViewIdentity):
-        start = scene.lookup(root)
+        start = scene.layout.lookup(root)
     else:
-        start = scene.find(key=root)
+        start = scene.layout.find(key=root)
 
     layer = Element(
         "g", {"data-deckkit-overlay": "layout", "fill": "none", "stroke-width": "0.8"}

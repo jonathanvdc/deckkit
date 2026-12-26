@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+from functools import cached_property
 from typing import TYPE_CHECKING, cast
 
 from ..geometry import Bounds
@@ -55,6 +56,20 @@ class LayoutSnapshot(LayoutQuery):
 
     def walk(self) -> Iterator[LayoutNode]:
         return self.root.walk()
+
+    @cached_property
+    def _index(self) -> dict[ViewIdentity, LayoutNode]:
+        return {n.identity: n for n in self.walk()}
+
+    def lookup(self, identity: ViewIdentity) -> LayoutNode:
+        try:
+            return self._index[identity]
+        except KeyError:
+            raise LookupError(f"No placement for {identity}") from None
+
+    def require_member(self, node: LayoutNode) -> None:
+        if self._index.get(node.identity) is not node:
+            raise ValueError("Layout node must belong to the selected scene")
 
 
 def capture(child: _Child, measurement: Measurement, canvas: Bounds) -> LayoutSnapshot:

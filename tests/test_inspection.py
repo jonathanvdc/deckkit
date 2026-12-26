@@ -106,22 +106,31 @@ def test_scoped_lookup_and_drawing_queries():
 
     report = Deck([Columns(), Reveal()]).inspect()
     scene = report.slide(1).state(0)
-    a, b = scene.find_all(key=0)
-    assert scene.find(key="A").find(key=0) is a
+    from deckkit.layout import Layout
+
+    a, b = scene.layout.find_all(key=0)
+    assert scene.layout.find_all(layout_type=Layout) == tuple(scene.layout.walk())
+    assert scene.layout.find(where=lambda n: n is b) is b
+    assert not scene.drawing.find_all(within=a, text="B")
+    assert (
+        scene.drawing.find(within=b, where=lambda d: d.identity == str(b.identity)).text
+        == "B"
+    )
+    assert scene.layout.find(key="A").find(key=0) is a
     assert scene.layout.find(key="0", scope=b.scope) is b
-    assert scene.lookup(b.identity) is b
-    assert scene.find_all(view_type=Text, layout_type=TextLayout) == (a, b)
-    assert len(scene.find_all(view_type=LayoutView)) >= 3
-    assert scene.drawable.find(text="B").identity == str(b.identity)
-    assert report.slide(2).state().find(key="label").hidden
-    assert not report.slide(2).state().drawable.find_all(text="Now")
-    assert report.slide(2).state(1).drawable.find(text="Now")
+    assert scene.layout.lookup(b.identity) is b
+    assert scene.layout.find_all(view_type=Text, layout_type=TextLayout) == (a, b)
+    assert len(scene.layout.find_all(view_type=LayoutView)) >= 3
+    assert scene.drawing.find(text="B").identity == str(b.identity)
+    assert report.slide(2).state().layout.find(key="label").hidden
+    assert not report.slide(2).state().drawing.find_all(text="Now")
+    assert report.slide(2).state(1).drawing.find(text="Now")
     assert len(tuple(report.scenes())) == 3
     assert report.compiled.inspect().slide(1).state().layout is scene.layout
     with pytest.raises(LookupError, match="found 2"):
-        scene.find(key=0)
+        scene.layout.find(key=0)
     with pytest.raises(LookupError, match="found 0"):
-        scene.find(key="absent")
+        scene.layout.find(key="absent")
     with pytest.raises(IndexError):
         report.slide(0)
     with pytest.raises(IndexError):
@@ -163,6 +172,7 @@ def test_local_overflow_is_distinct_from_rotated_and_propagated_overflow(compile
     wrapper = layout.find(key="wrapper")
     assert constraint.local_overflow == Overflow(width=True)
     assert wrapper.overflow == Overflow(height=True)
+    assert layout.find(local_overflow=True) is constraint
     assert [n.identity for n in layout.walk() if n.local_overflow] == [
         constraint.identity
     ]
@@ -193,7 +203,7 @@ def test_diagnostics_are_local_scoped_and_grouped_across_steps():
     assert len(report.warnings) == 4
     slide = report.slide(2)
     assert slide.state(1).diagnostics == ()
-    assert slide.state(1).find(key="box").local_overflow.width
+    assert slide.state(1).layout.find(key="box").local_overflow.width
     assert (
         report.filter(slide=2, code=DiagnosticCode.LAYOUT_OVERFLOW) == slide.diagnostics
     )
@@ -203,7 +213,7 @@ def test_diagnostics_are_local_scoped_and_grouped_across_steps():
     )
     (d,) = slide.state().warnings
     assert d.slide == 2 and d.step == 0 and d.key == "box"
-    assert d.identity == slide.state().find(key="box").identity
+    assert d.identity == slide.state().layout.find(key="box").identity
     assert d.axes.width and not d.axes.height
     assert d.required.width == pt(100)
     assert d.available.width == pt(50)
@@ -234,7 +244,7 @@ def test_boundary_checks_follow_visible_artwork_and_composed_rotations():
     assert d.code is DiagnosticCode.OUT_OF_BOUNDS
     assert d.axes.height and not d.axes.width
     assert d.available == scene.layout.canvas
-    node = scene.find(key="paint")
+    node = scene.layout.find(key="paint")
     assert d.required == node.bounds
     assert d.identity == node.identity
     assert d.drawable_identity == str(node.identity)
@@ -253,8 +263,8 @@ def test_svg_overlay_is_separate_scoped_and_deterministic(tmp_path):
 
     report = Deck([TooWide(), Reveal()]).inspect()
     scene = report.slide(1).state()
-    box = scene.find(key="box")
-    normal = svg.render(scene.drawable.root)
+    box = scene.layout.find(key="box")
+    normal = svg.render(scene.drawing.root)
     debug = LayoutDebug(fitting_bounds=True, keys=True, max_depth=0)
     output = report.write_svg(
         tmp_path / "overlay.svg", slide=1, root="box", debug=debug
@@ -275,7 +285,7 @@ def test_svg_overlay_is_separate_scoped_and_deterministic(tmp_path):
     assert not len(
         _overlay(scene.render_svg(debug=LayoutDebug(bounds=False, overflow=False)))
     )
-    assert svg.render(scene.drawable.root) == normal
+    assert svg.render(scene.drawing.root) == normal
     assert "data-deckkit-overlay" not in normal
     with pytest.raises(ValueError, match="selected scene"):
         report.slide(1).state(1).render_svg(root=box)
@@ -297,7 +307,7 @@ def test_svg_uses_local_anchors_and_baselines_inside_rotated_group():
             return Text("word").anchor("a&b", "word").key("<text>").rotation(90)
 
     scene = Deck([Label()]).inspect().slide(1).state()
-    label = scene.find(key="<text>")
+    label = scene.layout.find(key="<text>")
     debug = LayoutDebug(anchors=True, baselines=True, keys=True)
     (group,) = _overlay(scene.render_svg(root=label, debug=debug))
     assert "rotate(90)" in group.get("transform")
@@ -314,14 +324,14 @@ def test_evidence_survives_rotation_and_measurement_only_references():
     constrained = wide.frame(width=pt(50), height=pt(95)).key("frame")
     view = constrained.rotation(45).padding(pt(80))
     scene = Deck([Slide(view)]).inspect().slide(1).state()
-    (violation,) = scene.find(key="frame").violations
+    (violation,) = scene.layout.find(key="frame").violations
     assert violation.required.width == pt(100)
     assert violation.available.width == pt(50)
     assert len(scene.warnings) == 1
     view = Text("x").reserve_size(constrained.rotation(90), axes="height").key("slot")
     scene = Deck([Slide(view)]).inspect().slide(1).state()
-    assert not scene.find_all(key="frame")
-    (ref,) = scene.find(key="slot").violations
+    assert not scene.layout.find_all(key="frame")
+    (ref,) = scene.layout.find(key="slot").violations
     assert "key:frame:" in str(ref.source)
     assert ref.axes.width and ref.overflow.height
     assert ref.required == violation.required
@@ -364,8 +374,8 @@ def test_generated_artwork_inherits_typed_ownership():
         .slide(1)
         .state()
     )
-    run = scene.drawable.find(text="one")
-    assert scene.owner(run) is scene.find(key="words")
-    assert scene.owner(scene.drawable.root) is None
+    run = scene.drawing.find(text="one")
+    assert scene.owner(run) is scene.layout.find(key="words")
+    assert scene.owner(scene.drawing.root) is None
     with pytest.raises(LookupError):
-        scene.owner(Deck([Slide("other")]).inspect().slide(1).state().drawable.root)
+        scene.owner(Deck([Slide("other")]).inspect().slide(1).state().drawing.root)

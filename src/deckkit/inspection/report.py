@@ -17,7 +17,7 @@ from .diagnostics import (
     layout_findings,
 )
 from .overlay import LayoutDebug, OverlayRoot, overlay
-from .queries import DrawingQuery, LayoutQuery
+from .queries import DrawingQuery
 from .snapshot import LayoutNode, LayoutSnapshot
 
 if TYPE_CHECKING:
@@ -27,21 +27,20 @@ _DEFAULT_DEBUG = LayoutDebug()
 
 
 @dataclass(frozen=True)
-class SceneInspection(LayoutQuery, DiagnosticReport):
+class SceneInspection(DiagnosticReport):
     location: SlideLocation
     step: int
     layout: LayoutSnapshot
-    drawable: DrawingQuery
+    drawing: DrawingQuery
 
     def _findings(self) -> Iterator[Diagnostic]:
         yield from layout_findings(self.layout, self.location, self.step)
         yield from boundary_findings(
-            self.layout, self.drawable.root, self.location, self.step
+            self.layout, self.drawing.root, self.location, self.step
         )
 
     def owner(self, drawable: Drawable) -> LayoutNode | None:
-        identity = self.drawable.owner(drawable)
-        return self.layout.lookup(identity) if identity else None
+        return self.drawing.owner(drawable)
 
     def render_svg(
         self,
@@ -55,7 +54,7 @@ class SceneInspection(LayoutQuery, DiagnosticReport):
 
         with self.location.context(self.step):
             return svg._render(
-                self.drawable.root,
+                self.drawing.root,
                 self.layout.canvas,
                 background=True,
                 font_payloads={} if embed_fonts else None,
@@ -76,9 +75,6 @@ class SceneInspection(LayoutQuery, DiagnosticReport):
             encoding="utf-8",
         )
         return dest
-
-    def walk(self) -> Iterator[LayoutNode]:
-        return self.layout.walk()
 
 
 @dataclass(frozen=True)
@@ -144,7 +140,9 @@ def inspect_view(
 ) -> SceneInspection:
     if view.layout is None:
         raise ValueError("Layout inspection requires compiling with inspect=True")
-    return SceneInspection(location, step, view.layout, DrawingQuery(view.drawable))
+    return SceneInspection(
+        location, step, view.layout, DrawingQuery(view.drawable, view.layout)
+    )
 
 
 def inspect_deck(deck: CompiledDeck) -> DeckInspection:

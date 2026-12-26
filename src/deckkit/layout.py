@@ -889,6 +889,7 @@ class LayoutPlan:
         return value
 
 
+@runtime_checkable
 class Layout(Protocol):
     """Policies measure children and return placements; they never create layout nodes."""
 
