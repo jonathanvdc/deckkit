@@ -8,7 +8,7 @@ from deckkit.backends import pptx
 from deckkit.drawables import DrawableRectangle, DrawableText
 from deckkit.geometry import RelativePoint
 from deckkit.units import pt
-from deckkit.views import Code, HStack, Rectangle, Slide, Text, Variants
+from deckkit.views import Code, HStack, Rectangle, Slide, Spacer, Text, Variants
 
 
 def test_changing_variant_keeps_geometry_keys_and_animation_identity(
@@ -102,3 +102,24 @@ def test_variant_sizing_and_validation(compiler):
         Variants({0: "ok"}, selected=1)
     with pytest.raises(TypeError, match="string or a View"):
         Variants({"a": "ok", "b": 1}, selected="a")
+
+
+def test_stack_space_is_negotiated_by_the_slot(compiler):
+    options = {1: Text("a"), 2: Text("a longer label").flex()}
+
+    def neighbor(selected, flexible):
+        status = Variants(options, selected=selected)
+        row = HStack(
+            status.flex() if flexible else status, Text("neighbor"), Spacer()
+        ).frame(width=pt(240))
+        return next(
+            d.bounds
+            for d in compiler.compile_view(row).drawable.walk()
+            if isinstance(d, DrawableText) and d.text == "neighbor"
+        )
+
+    fixed = neighbor(1, False)
+    flexible = neighbor(1, True)
+    assert fixed == neighbor(2, False)
+    assert flexible == neighbor(2, True)
+    assert fixed.x > flexible.x
