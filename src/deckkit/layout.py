@@ -370,6 +370,19 @@ class LayoutGeometry:
             else (height - fit.height) * alignment.y - fit.y,
         )
 
+    def aligned_fit(
+        self, offset: Point, required: tuple[Length, Length], alignment: RelativePoint
+    ) -> Bounds:
+        """Expand the child's fitting rectangle about its alignment point."""
+        box = self.fitting_bounds
+        width, height = required
+        return Bounds(
+            offset.x + box.x + (box.width - width) * alignment.x,
+            offset.y + box.y + (box.height - height) * alignment.y,
+            width,
+            height,
+        )
+
     def overflow_in(self, proposal: ProposedSize) -> Overflow:
         box = self.fitting_bounds
         return self.overflow | Overflow(

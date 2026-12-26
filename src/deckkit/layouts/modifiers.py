@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from .._font_fitting import FontCandidates
-from ..geometry import RelativePoint
+from ..geometry import Bounds, RelativePoint
 from ..layout import (
     Axes,
     FitMeasurement,
@@ -79,14 +79,24 @@ class PlacementLayout:
         x, y = self.x, self.y
         width, height = plan.width, plan.height
         overflow = Overflow()
+        fit = plan.geometry.fitting_bounds
         if self.anchor is not None:
             x -= plan.width * self.anchor.x
             y -= plan.height * self.anchor.y
             width = proposal.width if proposal.width is not None else width
             height = proposal.height if proposal.height is not None else height
+            placed = fit.translated(x, y)
             overflow = Overflow(
-                proposal.width is not None and (x < pt(0) or x + plan.width > width),
-                proposal.height is not None and (y < pt(0) or y + plan.height > height),
+                proposal.width is not None
+                and (placed.x < pt(0) or placed.x + placed.width > width),
+                proposal.height is not None
+                and (placed.y < pt(0) or placed.y + placed.height > height),
+            )
+            fit = Bounds(
+                fit.x if proposal.width is None else pt(0),
+                fit.y if proposal.height is None else pt(0),
+                fit.width if proposal.width is None else width,
+                fit.height if proposal.height is None else height,
             )
         wrapper = LayoutPlan.box(
             width,
@@ -102,6 +112,7 @@ class PlacementLayout:
                 ),
             ),
             overflow=overflow,
+            fitting_bounds=fit,
             vertical_guides=plan.vertical_guides if self.anchor is None else {},
         )
         return wrapper.forwarding(wrapper.placements[0])
@@ -135,9 +146,8 @@ class PaddingLayout:
                 proposal.stack_axis,
             )
         )
-        wrapper = LayoutPlan.box(
-            plan.width + insets.horizontal,
-            plan.height + insets.vertical,
+        wrapper = LayoutPlan(
+            plan.geometry.padded(insets.horizontal, insets.vertical),
             (Placement(child, plan, insets.leading, insets.top, forwards_shadow=True),),
         )
         return wrapper.forwarding(wrapper.placements[0])
@@ -205,18 +215,34 @@ class FrameLayout:
             proposal.stack_axis,
         )
         plan = child.measure(child_proposal)
-        width = _frame_dimension(
-            proposal.width, plan.width, s.width, s.min_width, s.ideal_width, s.max_width
+
+        def dimensions(box: Bounds) -> tuple[Length, Length]:
+            return (
+                _frame_dimension(
+                    proposal.width,
+                    box.width,
+                    s.width,
+                    s.min_width,
+                    s.ideal_width,
+                    s.max_width,
+                ),
+                _frame_dimension(
+                    proposal.height,
+                    box.height,
+                    s.height,
+                    s.min_height,
+                    s.ideal_height,
+                    s.max_height,
+                ),
+            )
+
+        return _aligned(
+            child,
+            plan,
+            *dimensions(plan.bounds),
+            s.alignment,
+            required=dimensions(plan.geometry.fitting_bounds),
         )
-        height = _frame_dimension(
-            proposal.height,
-            plan.height,
-            s.height,
-            s.min_height,
-            s.ideal_height,
-            s.max_height,
-        )
-        return _aligned(child, plan, width, height, s.alignment)
 
 
 @dataclass(frozen=True)
@@ -318,8 +344,18 @@ class ReservedSizeLayout:
         # Each view sees the same proposal, including the width for wrapping.
         plans = [child.measure(proposal) for child in children]
         main = plans[0]
-        width = main.width if self.axes == "height" else max(p.width for p in plans)
-        height = main.height if self.axes == "width" else max(p.height for p in plans)
+
+        def dimensions(boxes: list[Bounds]) -> tuple[Length, Length]:
+            return (
+                boxes[0].width
+                if self.axes == "height"
+                else max(b.width for b in boxes),
+                boxes[0].height
+                if self.axes == "width"
+                else max(b.height for b in boxes),
+            )
+
+        width, height = dimensions([p.bounds for p in plans])
         overflow = Overflow()
         for ref in plans[1:]:
             overflow |= ref.overflow.on(self.axes)
@@ -329,6 +365,7 @@ class ReservedSizeLayout:
             width,
             height,
             self.alignment,
+            required=dimensions([p.geometry.fitting_bounds for p in plans]),
             reference_overflow=overflow,
         )
 
@@ -340,6 +377,7 @@ def _aligned(
     height: Length,
     alignment: RelativePoint,
     *,
+    required: tuple[Length, Length],
     reference_overflow: Overflow | None = None,
 ) -> LayoutPlan:
     offset = plan.geometry.aligned(width, height, alignment)
@@ -348,6 +386,7 @@ def _aligned(
         width,
         height,
         (primary,),
+        fitting_bounds=plan.geometry.aligned_fit(offset, required, alignment),
         overflow=(reference_overflow or Overflow())
         | plan.geometry.overflow_in(ProposedSize(width, height)),
     ).forwarding(primary)
@@ -368,17 +407,13 @@ class RotationLayout:
         (child,) = children
         plan = child.measure(proposal)
         w, h = rotated_size(plan.width, plan.height, self.degrees)
-        wrapper = content(
-            w,
-            h,
-            (
-                Placement(
-                    child,
-                    plan,
-                    (w - plan.width) / 2,
-                    (h - plan.height) / 2,
-                    rotation=self.degrees,
-                ),
-            ),
+        primary = Placement(
+            child,
+            plan,
+            (w - plan.width) / 2,
+            (h - plan.height) / 2,
+            rotation=self.degrees,
         )
-        return wrapper.forwarding(wrapper.placements[0])
+        return LayoutPlan.box(
+            w, h, (primary,), fitting_bounds=primary.fitting_bounds
+        ).forwarding(primary)

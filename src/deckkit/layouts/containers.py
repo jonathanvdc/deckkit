@@ -7,6 +7,7 @@ from ..geometry import RelativePoint
 from ..layout import (
     LayoutChild,
     LayoutContext,
+    LayoutGeometry,
     LayoutPlan,
     Placement,
     ProposedSize,
@@ -15,6 +16,15 @@ from ..layout import (
 )
 from ..units import Length, pt, require_length
 from ._content import content
+
+
+def _container(
+    width: Length, height: Length, placements: tuple[Placement, ...]
+) -> LayoutPlan:
+    fit = None
+    if any(p.plan.geometry.fitting_bounds != p.plan.bounds for p in placements):
+        fit = LayoutGeometry.union(placements)
+    return content(width, height, placements, fitting_bounds=fit)
 
 
 def _flex_shares(
@@ -157,7 +167,7 @@ class StackLayout:
             cursor += main(plan) + self.spacing
         extent = max(pt(0), cursor - self.spacing)
         width, height = (extent, other) if horizontal else (other, extent)
-        return content(width, height, tuple(placements))
+        return _container(width, height, tuple(placements))
 
 
 @dataclass(frozen=True)
@@ -186,7 +196,7 @@ class OverlayLayout:
             )
             for child, plan in zip(children, plans)
         )
-        return content(width, height, placements)
+        return _container(width, height, placements)
 
 
 @dataclass(frozen=True)

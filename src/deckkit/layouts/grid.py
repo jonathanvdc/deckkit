@@ -274,9 +274,9 @@ class _CellArea:
 
 def _cell_widths(child: LayoutChild) -> tuple[Length, Length]:
     """Measure the preferred and minimum widths before adding cell padding."""
-    ideal = child.measure(ProposedSize()).width
+    ideal = child.measure(ProposedSize()).geometry.fitting_bounds.width
     try:
-        minimum = child.measure(ProposedSize(width=pt(0))).width
+        minimum = child.measure(ProposedSize(width=pt(0))).geometry.fitting_bounds.width
     except LayoutOverflow:
         # Some views cannot answer a zero-width probe.
         minimum = ideal
@@ -292,27 +292,27 @@ def _measure_grid_row(
         inner_width = max(pt(0), area.width - area.horizontal_padding)
         plan = child.measure(ProposedSize(width=inner_width))
         outer_height = plan.height + area.vertical_padding
-        if plan.width > inner_width + _EPSILON:
+        if plan.geometry.fitting_bounds.width > inner_width + _EPSILON:
             raise LayoutOverflow(
                 child.identity,
                 (area.width, outer_height),
-                (plan.width + area.horizontal_padding, None),
+                (plan.geometry.fitting_bounds.width + area.horizontal_padding, None),
             )
         plans.append(plan)
         height = max(height, outer_height)
-    placements = tuple(
-        Placement(
-            child,
-            plan,
-            area.x
-            + area.leading
-            + (area.width - area.horizontal_padding - plan.width) * area.alignment.x,
-            area.top
-            + (height - area.vertical_padding - plan.height) * area.alignment.y,
+    placements = []
+    for child, plan, area in zip(children, plans, areas):
+        offset = plan.geometry.aligned(
+            area.width - area.horizontal_padding,
+            height - area.vertical_padding,
+            area.alignment,
         )
-        for child, area, plan in zip(children, areas, plans)
-    )
-    return LayoutPlan.box(width, height, placements)
+        placements.append(
+            Placement(
+                child, plan, area.x + area.leading + offset.x, area.top + offset.y
+            )
+        )
+    return LayoutPlan.box(width, height, tuple(placements))
 
 
 @dataclass(frozen=True)

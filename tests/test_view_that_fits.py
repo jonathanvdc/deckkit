@@ -258,3 +258,27 @@ def test_fitting_keeps_primary_centered_despite_asymmetric_annotation(
     (text,) = texts(compiler.compile_view(choice))
     assert text.text == "yes"
     assert text.bounds.center.x.points == pytest.approx(50)
+
+
+@pytest.mark.parametrize(
+    "wrap",
+    [
+        lambda v: v.padding(pt(0)),
+        lambda v: v.padding(pt(8)),
+        lambda v: v.offset(x=pt(0)),
+        lambda v: VStack(v),
+        lambda v: HStack(v),
+        lambda v: v.rotation(0),
+        lambda v: v.frame(min_width=pt(0)),
+        lambda v: v.reserve_size("abc"),
+        lambda v: Grid(GridRow(v), columns=(pt(100),)),
+    ],
+)
+def test_wrappers_preserve_fitting_origin(compiler, wrap):
+    choice = ViewThatFits(wrap(_annotated(RelativePoint.right)), "no").frame(
+        width=pt(100)
+    )
+    (text,) = texts(compiler.compile_view(choice))
+    assert text.text == "yes"
+    assert text.bounds.x >= pt(0)
+    assert text.bounds.x + text.bounds.width <= pt(100)
