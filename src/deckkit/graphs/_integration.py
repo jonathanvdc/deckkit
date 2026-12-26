@@ -8,7 +8,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 from ..annotations import Annotated
-from ..geometry import Bounds, Point
+from ..geometry import Point
 from ..identity import ViewIdentity
 from ..layout import LayoutChild, LayoutContext, LayoutPlan, Placement, ProposedSize
 from ..layouts.annotations import (
@@ -43,7 +43,7 @@ class _NodeLayout:
     keys: tuple[str, ...]
     edges: tuple[LayoutEdge, ...]
     strategy: GraphLayout
-    hidden: frozenset[str]
+    forced_visible: frozenset[str]
 
     def measure(
         self,
@@ -67,7 +67,7 @@ class _NodeLayout:
                         f"Unknown member {port.member!r} on graph node {port.node!r}"
                     )
                 if member.bounds is None:
-                    if edge.key not in self.hidden:
+                    if edge.key in self.forced_visible:
                         raise ValueError(
                             f"Unavailable member {port.member!r} on graph node {port.node!r} in visible edge {edge.key!r}"
                         )
@@ -126,25 +126,6 @@ class _NodeLayout:
         )
 
 
-class _Inactive(ResolvedAnnotation):
-    """Keep the hidden child in the view tree without inventing a route."""
-
-    available = False
-    inherit_visibility = True
-
-    @property
-    def dependencies(self) -> tuple[AnchorTarget, ...]:
-        return ()
-
-    def place(
-        self,
-        child: LayoutChild,
-        bounds: Mapping[AnchorTarget, AnchorGeometry],
-        container: Bounds,
-    ) -> Placement:
-        return Placement(child, child.measure(ProposedSize(pt(0), pt(0))))
-
-
 class _EdgeLayout(AnnotatedLayout):
     def _annotations_for(
         self, main: LayoutPlan, bounds: Mapping[AnchorTarget, AnchorGeometry]
@@ -167,7 +148,12 @@ class _EdgeLayout(AnnotatedLayout):
             routing.waypoints,
         )
         return (
-            *(routed.get(link.key, _Inactive()) for link in routing.edges),
+            # Retain the original dependencies for removed members. The ordinary
+            # annotation resolver suppresses them and any dependent labels.
+            *(
+                routed.get(link.key, original)
+                for link, original in zip(routing.edges, self.annotations)
+            ),
             *self.annotations[len(routing.edges) :],
         )
 
@@ -204,7 +190,7 @@ class _Nodes(LayoutView):
                     for edge in edges
                 ),
                 layout,
-                frozenset(str(e.key) for e in edges if e.visible is not True),
+                frozenset(str(e.key) for e in edges if e.visible is True),
             ),
         )
 

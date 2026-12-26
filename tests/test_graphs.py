@@ -1963,3 +1963,33 @@ def test_hidden_group_suppresses_member_and_whole_node_edges(compiler, group):
         )
     )
     assert len(nodes(scene, DrawableConnector)) == 1
+
+
+def test_removed_port_suppresses_inherited_annotations_without_inventing_geometry(
+    compiler,
+):
+    group = NodeGroup({"removed": box().hidden(), "m": box()}, reserve_hidden=False)
+    port = Port("g", "removed")
+
+    def diagram(*extra):
+        return Graph(
+            {"g": group, "b": box()},
+            [Edge(port, "b", key="missing")],
+            layout=Row(),
+            annotations=[
+                Label(Anchor("caption"), "follows caption"),
+                Label(PathAnchor("missing"), "caption", key="caption"),
+                Label(EdgeEndpoint("missing", "start"), "endpoint"),
+                Label(port, "direct"),
+                Connector(port, Anchor("b")),
+                *extra,
+            ],
+        )
+
+    scene = compiler.compile_view(diagram())
+    assert not nodes(scene, DrawableConnector)
+    assert not nodes(scene, DrawableText)
+    with pytest.raises(ValueError, match="unavailable attachment"):
+        compiler.compile_view(diagram(Label(port, "forced", visible=True)))
+    with pytest.raises(ValueError, match="unavailable attachment"):
+        compiler.compile_view(diagram(Label(Anchor("caption"), "forced", visible=True)))
