@@ -44,6 +44,7 @@ class AnchorGeometry:
     path: PathGeometry | None = None
     obstacle: bool = True
     transform: Transform = field(default_factory=Transform)
+    visible: bool = True
 
 
 @dataclass(frozen=True)
@@ -68,6 +69,12 @@ class ResolvedAnchor:
 
 class ResolvedAnnotation(ABC):
     available: bool = True
+    inherit_visibility: bool = False
+
+    @property
+    def visibility_dependencies(self) -> tuple[AnchorTarget, ...]:
+        """Attachments that control paint when visibility is inherited."""
+        return self.dependencies
 
     @property
     @abstractmethod
@@ -140,6 +147,7 @@ class ResolvedLabel(ResolvedAnnotation):
     alignment: RelativePoint
     placement: PathPlacement | None
     rotate: bool
+    inherit_visibility: bool = True
 
     @property
     def dependencies(self) -> tuple[AnchorTarget, ...]:
@@ -181,18 +189,22 @@ class ResolvedLabel(ResolvedAnnotation):
 
 
 def collect_bounds(
-    child: LayoutChild,
-    plan: LayoutPlan,
-    transform: Transform,
+    item: Placement,
     result: dict[AnchorTarget, AnchorGeometry],
     *,
+    parent: Transform = Transform(),
+    parent_visible: bool = True,
     annotation: bool = False,
 ) -> None:
+    child, plan = item.child, item.plan
+    transform = item.transform.then(parent)
+    visible = parent_visible and not item.is_hidden
     result[child.view_identity] = AnchorGeometry(
         transform.bounds(plan.anchor_bounds),
         transform.path(plan.exports.path) if plan.exports.path is not None else None,
         transform=transform,
         obstacle=annotation or not plan.placements,
+        visible=visible,
     )
     for name, anchor in plan.exports.anchors.items():
         if isinstance(anchor, PathGeometry):
@@ -200,11 +212,11 @@ def collect_bounds(
             geometry = AnchorGeometry(path.bounds, path, transform=transform)
         else:
             geometry = AnchorGeometry(transform.bounds(anchor), transform=transform)
-        result[ExportedAnchor(child.view_identity, name)] = geometry
-    for placement in plan.placements:
-        collect_bounds(
-            placement.child, placement.plan, placement.transform.then(transform), result
+        result[ExportedAnchor(child.view_identity, name)] = replace(
+            geometry, visible=visible
         )
+    for placement in plan.placements:
+        collect_bounds(placement, result, parent=transform, parent_visible=visible)
 
 
 def _endpoint(
@@ -270,7 +282,8 @@ class AnnotatedLayout:
         content_child, *annotation_children = children
         main = content_child.measure(proposal)
         bounds: dict[AnchorTarget, AnchorGeometry] = {}
-        collect_bounds(content_child, main, Transform(), bounds)
+        content = Placement(content_child, main)
+        collect_bounds(content, bounds)
         annotations = self._annotations_for(main, bounds)
         if len(annotation_children) != len(annotations):
             raise ValueError("Annotated child and annotation counts differ")
@@ -300,23 +313,26 @@ class AnnotatedLayout:
                     in unavailable
                     for target in annotation.dependencies
                 ):
-                    if not child.hidden:
+                    if not child.hidden and not annotation.inherit_visibility:
                         raise ValueError(
                             f"Visible annotation depends on an unavailable attachment at {child.identity}"
                         )
                     unavailable.add(child.view_identity)
                     annotation_placements[index] = Placement(
-                        child, LayoutPlan.box(pt(0), pt(0))
+                        child, LayoutPlan.box(pt(0), pt(0)), hidden=True
                     )
                     continue
                 if any(target not in bounds for target in annotation.dependencies):
                     deferred.append((index, (annotation, child)))
                     continue
                 placement = annotation.place(child, bounds, container)
+                if annotation.inherit_visibility and any(
+                    not bounds[target].visible
+                    for target in annotation.visibility_dependencies
+                ):
+                    placement = replace(placement, hidden=True)
                 annotation_placements[index] = placement
-                collect_bounds(
-                    child, placement.plan, placement.transform, bounds, annotation=True
-                )
+                collect_bounds(placement, bounds, annotation=True)
             if len(deferred) == len(pending):
                 unresolved = sorted(
                     {
@@ -340,7 +356,7 @@ class AnnotatedLayout:
             layer.append(
                 replace(annotation_placements[index], contributes_to_fit=False)
             )
-        placements = [*background, Placement(content_child, main), *foreground]
+        placements = [*background, content, *foreground]
         # Clip paint only after all dependents have sampled the complete route.
         cutouts: dict[ViewIdentity, dict[str | None, list[Cutout]]] = {}
         for index, label in enumerate(annotations):
@@ -349,7 +365,7 @@ class AnnotatedLayout:
             ):
                 continue
             item = annotation_placements[index]
-            if item.child.hidden:
+            if item.is_hidden:
                 continue
             assert isinstance(label.anchor, ResolvedPathAnchor)
             key = label.anchor.target

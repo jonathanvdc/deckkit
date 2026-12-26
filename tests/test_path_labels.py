@@ -53,7 +53,9 @@ def label_bounds(compiled, text="Tag"):
 
 @pytest.mark.parametrize("visible", [True, False])
 def test_path_anchor_uses_the_actual_route_even_when_defined_later(compiler, visible):
-    view = Annotated(boxes(), Label(PathAnchor("loop"), "Tag"), loop(visible=visible))
+    view = Annotated(
+        boxes(), Label(PathAnchor("loop"), "Tag", visible=True), loop(visible=visible)
+    )
     bounds = label_bounds(compiler.compile_view(view))
     assert bounds.x + bounds.width / 2 == pt(100)
     assert bounds.y + bounds.height / 2 == pt(90)
@@ -464,3 +466,16 @@ def test_keying_a_container_does_not_change_automatic_placement(compiler):
         return label_bounds(compiler.compile_view(diagram), "T")
 
     assert result(None) == result("group")
+
+
+def test_outer_label_inherits_nested_path_visibility(compiler):
+    def diagram(show):
+        inner = Annotated(boxes(), loop(visible=show)).padding(pt(12))
+        return Annotated(
+            inner, Label(PathAnchor("loop"), "Tag", placement=InlinePath())
+        )
+
+    before, after = [compiler.compile_view(diagram(show)) for show in (False, True)]
+    assert "Tag" not in svg.render(before.drawable)
+    assert "Tag" in svg.render(after.drawable)
+    assert before.drawable.children[0].bounds == after.drawable.children[0].bounds

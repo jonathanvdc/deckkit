@@ -148,7 +148,7 @@ def test_hidden_view_preserves_layout_and_anchors_while_building(compiler, tmp_p
                     Text("Reveal").key("reveal").hidden(when=not context.state["show"]),
                     Text("Neighbor").key("neighbor"),
                 ),
-                Label(Anchor("reveal"), Text("Label").key("label")),
+                Label(Anchor("reveal"), Text("Label").key("label"), visible=True),
             )
 
     compiled = compiler.compile_slide(Reveal())

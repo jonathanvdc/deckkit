@@ -232,3 +232,29 @@ def test_connector_renders_in_both_backends(compiler, tmp_path, custom_stroke):
         assert connector.element.xpath(".//a:ln/@cap") == ["rnd"]
         assert connector.element.xpath(".//a:ln//a:alpha/@val") == ["50000"]
         assert connector.element.xpath(".//a:ln/a:custDash/a:ds/@d") == ["200000"]
+
+
+def test_labels_follow_hidden_ancestors_and_forward_references(compiler):
+    def diagram(show):
+        return Annotated(
+            HStack(Text("Node").key("target")).hidden(when=not show),
+            Label(Anchor("first"), "Second"),
+            Label(Anchor("target"), "First", key="first"),
+            Label(Anchor("first"), "Override", visible=True),
+            Label(Anchor("target"), "Never", visible=False),
+            Label(Anchor("target"), Text("Hidden content").hidden(), visible=True),
+        )
+
+    before, after = [compiler.compile_view(diagram(show)) for show in (False, True)]
+
+    def texts(scene):
+        return {
+            d.text: d.bounds
+            for d in scene.drawable.walk()
+            if isinstance(d, DrawableText)
+        }
+
+    assert set(texts(before)) == {"Override"}
+    assert set(texts(after)) == {"Node", "First", "Second", "Override"}
+    assert texts(before)["Override"] == texts(after)["Override"]
+    assert before.drawable.children[0].bounds == after.drawable.children[0].bounds

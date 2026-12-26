@@ -214,12 +214,12 @@ AnnotationLayer = Literal["background", "foreground"]
 
 
 def _validate_annotation(
-    layer: AnnotationLayer, key: str | int | None, visible: bool
+    layer: AnnotationLayer, key: str | int | None, visible: bool | None
 ) -> None:
     if key is not None:
         _validate_key(key)
-    if not isinstance(visible, bool):
-        raise TypeError("Annotation visible must be a boolean")
+    if visible is not None and not isinstance(visible, bool):
+        raise TypeError("Annotation visible must be a boolean or None")
     if layer not in ("background", "foreground"):
         raise ValueError("Annotation layer must be 'background' or 'foreground'")
 
@@ -227,12 +227,12 @@ def _validate_annotation(
 class Annotation(ABC):
     layer: AnnotationLayer = "foreground"
     key: str | int | None = None
-    visible: bool = True
+    visible: bool | None = None
 
     def _apply_modifiers(self, view: View) -> View:
         if self.key is not None:
             view = view.key(self.key)
-        return view.hidden(when=not self.visible)
+        return view.hidden(when=self.visible is False)
 
     @property
     @abstractmethod
@@ -336,7 +336,7 @@ class Label(Annotation):
     rotation: Literal["tangent"] | None = None
     layer: AnnotationLayer = "foreground"
     key: str | int | None = None
-    visible: bool = True
+    visible: bool | None = None
 
     def __init__(
         self,
@@ -346,7 +346,7 @@ class Label(Annotation):
         *,
         layer: AnnotationLayer = "foreground",
         key: str | int | None = None,
-        visible: bool = True,
+        visible: bool | None = None,
         placement: PathPlacement | None = None,
         rotation: Literal["tangent"] | None = None,
     ) -> None:
@@ -383,6 +383,7 @@ class Label(Annotation):
             self.alignment,
             self.placement,
             self.rotation == "tangent",
+            inherit_visibility=self.visible is None,
         )
 
 

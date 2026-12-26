@@ -274,7 +274,7 @@ def test_hidden_connector_reserves_its_route_and_remains_an_anchor(compiler, tmp
                     key="loop",
                     visible=context.state["show"],
                 ),
-                Label(Anchor("loop"), "Repeat"),
+                Label(Anchor("loop"), "Repeat", visible=True),
             )
 
     compiled = compiler.compile_slide(RevealLoop())
