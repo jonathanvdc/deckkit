@@ -24,7 +24,6 @@ from ...units import Length
 from ..modifier_views import EdgeInsets, unbounded
 from ..rectangle import Rectangle
 from ..view import View, _as_view
-from ..zstack import ZStack
 from .semantic_view import StyledSemanticView
 
 
@@ -121,8 +120,6 @@ class Card(StyledSemanticView["Card.Style"]):
             fill=style.background,
             stroke=style.stroke,
         )
-        return ZStack(
-            surface.shadow(style.shadow) if style.shadow is not None else surface,
-            content,
-            alignment=style.alignment,
+        return content.background(
+            surface.shadow(style.shadow) if style.shadow is not None else surface
         )

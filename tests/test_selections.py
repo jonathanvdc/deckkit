@@ -127,3 +127,18 @@ def test_span_style_overrides_never_reset_unrelated_properties():
         foreground=MutedColor, italic=False, weight="bold"
     )
     assert Code("a").style("a", style).text == "a"
+
+
+def test_padded_containers_forward_content_anchors(compiler):
+    from deckkit.views.semantic import CodeBlock, Card
+    from deckkit.drawables import DrawableText
+
+    for view in (
+        Card(Text("result").range_anchor("focus", "result")),
+        CodeBlock(Code("result").range_anchor("focus", "result")),
+    ):
+        bounds, nodes = measured_anchor(compiler, view)
+        text = next(n for n in nodes if isinstance(n, DrawableText))
+        assert bounds.x == text.content_bounds.x
+        assert bounds.y == text.content_bounds.y
+        assert bounds.width.points == pytest.approx(text.metrics.width.points)
