@@ -174,8 +174,8 @@ class CustomSlide(Slide):
 class NamedSlide(Slide):
     phases = BuildSequence("opening", "result")
 
-    def timeline(self) -> BuildSequence:
-        return self.phases
+    def timeline(self) -> SlideTimeline:
+        return self.phases.timeline()
 
     def body(self, context: Context) -> View:
         assert_type(self.phases[0], Build)

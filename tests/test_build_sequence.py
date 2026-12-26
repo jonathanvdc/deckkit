@@ -75,12 +75,26 @@ def test_step_lookup_rejects_missing_invalid_and_out_of_range_positions():
             sequence.current(State(step=index))
 
 
-def test_named_builds_compile_as_snapshots_and_preserve_shared_inputs(compiler):
+def test_compiler_accepts_only_a_materialized_timeline(compiler):
+    class Unconverted(Slide):
+        def timeline(self):
+            return BuildSequence("first", "second")
+
+    with pytest.raises(TypeError, match="must return SlideTimeline"):
+        compiler.compile_slide(Unconverted("hello"))
+
+
+@pytest.mark.parametrize("use_named_timeline", [True, False])
+def test_named_builds_compile_as_snapshots_and_preserve_shared_inputs(
+    compiler, use_named_timeline
+):
     sequence = BuildSequence("start", "answer", "detail")
 
     class Question(Slide):
         def timeline(self):
-            return sequence
+            if use_named_timeline:
+                return sequence.timeline()
+            return SlideTimeline.steps(len(sequence))
 
         def body(self, context):
             build = sequence.current(context.state)
@@ -168,7 +182,7 @@ def test_named_timing_preserves_snapshots_triggers_and_animation(compiler):
 
     class Demo(Slide):
         def timeline(self):
-            return sequence
+            return sequence.timeline()
 
         def body(self, context):
             return Text(sequence.current(context.state).name)

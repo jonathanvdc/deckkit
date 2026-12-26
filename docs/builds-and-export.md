@@ -109,7 +109,8 @@ bar its final position and height as soon as it appears. See
 
 ## Name the phases of a build
 
-Return a `BuildSequence` from `timeline()` to give each phase a name.
+Define a `BuildSequence` to give each phase a name. Return
+`sequence.timeline()` from the slide to generate a numbered `SlideTimeline`.
 The first phase is the opening state. By default each following name introduces
 one presenter advance.
 
@@ -122,7 +123,7 @@ class Results(Slide):
     sequence = BuildSequence("prompt", "result", "explain")
 
     def timeline(self):
-        return self.sequence
+        return self.sequence.timeline()
 
     def body(self, context):
         build = self.sequence.current(context.state)
@@ -147,8 +148,10 @@ You can also use names with an existing `SlideTimeline.steps(...)` timeline.
 `sequence.current(context.state)` is shorthand for `sequence[context.state["step"]]`.
 The step must be an integer from zero through `len(sequence) - 1`.
 
-`sequence.timeline()` supplies only the zero-based `step` by default.
-Each phase can also carry your own state, including a field named `build`.
+When migrating an older slide, change `return sequence` to
+`return sequence.timeline()` and replace `context.build` with
+`sequence.current(context.state)`. The only generated field is `step`.
+Each phase can carry your own state, including a field named `build`.
 
 ### Keep a value until it changes
 
