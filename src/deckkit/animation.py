@@ -5,9 +5,11 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field, replace
-from enum import Enum
+from enum import Enum, EnumMeta, unique
 from math import isfinite
-from typing import TYPE_CHECKING, Generic, TypeVar, Union
+from typing import TYPE_CHECKING, Generic, TypeVar, Union, cast
+
+from typing_extensions import Self
 
 if TYPE_CHECKING:
     from .context import State
@@ -353,6 +355,67 @@ class NamedStep:
     def latest(self, /, **changes: _Value) -> _Value:
         """Return the last value set at or before this step in declaration order."""
         return _latest(self.steps.names, self.index, changes)
+
+
+class _StepEnumMeta(EnumMeta):
+    # On Python 3.9 and 3.10 members are populated after __init_subclass__.
+    def __init__(
+        cls,
+        name: str,
+        bases: tuple[type, ...],
+        namespace: dict[str, object],
+        **kwargs: object,
+    ) -> None:
+        super().__init__(name, bases, namespace, **kwargs)
+        unique(cast(type[Enum], cls))
+
+
+class StepEnum(Enum, metaclass=_StepEnumMeta):
+    """Slide steps ordered by declaration, independent of their enum values."""
+
+    @property
+    def index(self) -> int:
+        """The zero-based step used for snapshots and previews."""
+        return tuple(type(self)).index(self)
+
+    def __lt__(self, other: Self) -> bool:
+        if type(self) is not type(other):
+            return NotImplemented
+        return self.index < other.index
+
+    def __le__(self, other: Self) -> bool:
+        if type(self) is not type(other):
+            return NotImplemented
+        return self.index <= other.index
+
+    def __gt__(self, other: Self) -> bool:
+        if type(self) is not type(other):
+            return NotImplemented
+        return self.index > other.index
+
+    def __ge__(self, other: Self) -> bool:
+        if type(self) is not type(other):
+            return NotImplemented
+        return self.index >= other.index
+
+    @classmethod
+    def current(cls, state: State) -> Self:
+        """Resolve a numbered state to a member of this enum."""
+        return tuple(cls)[_checked_index(state["step"], len(cls))]
+
+    @classmethod
+    def timeline(
+        cls,
+        *,
+        initial: State | None = None,
+        overrides: Mapping[Self, TimelineStep] | None = None,
+    ) -> SlideTimeline:
+        """Create a numbered timeline with optional overrides keyed by member."""
+        return _step_timeline(tuple(cls), initial, overrides)
+
+    def latest(self, changes: Mapping[Self, _Value]) -> _Value:
+        """Return the last value set at or before this member in declaration order."""
+        return _latest(tuple(type(self)), self.index, changes)
 
 
 Model = TypeVar("Model")

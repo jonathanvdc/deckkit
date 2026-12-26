@@ -4,12 +4,20 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import auto
 from typing import Callable, Optional
 
 from typing_extensions import assert_type
 
 from deckkit import CompiledDeck, CompiledSlide, CompiledView, Compiler, Deck
-from deckkit.animation import Animation, NamedStep, NamedSteps, SlideTimeline
+from deckkit.animation import (
+    Animation,
+    NamedStep,
+    NamedSteps,
+    SlideTimeline,
+    StepEnum,
+    TimelineStep,
+)
 from deckkit.annotations import (
     Anchor,
     Annotated,
@@ -102,6 +110,7 @@ from deckkit.views import (
     PygmentsHighlighter,
     Rectangle,
     Slide,
+    State,
     Text,
     TextLine,
     TextSelection,
@@ -186,6 +195,23 @@ class NamedSlide(Slide):
         assert_type(step.is_at("opening", "result"), bool)
         assert_type(step.reached("result"), bool)
         assert_type(step.latest(opening=1, result=2), int)
+        return Text(step.name)
+
+
+class QuizSlide(Slide):
+    class Quiz(StepEnum):
+        QUESTION = auto()
+        ANSWER = auto()
+
+    def timeline(self) -> SlideTimeline:
+        return self.Quiz.timeline(overrides={self.Quiz.ANSWER: TimelineStep(State())})
+
+    def body(self, context: Context) -> View:
+        step = self.Quiz.current(context.state)
+        assert_type(step, QuizSlide.Quiz)
+        assert_type(step.index, int)
+        assert_type(step >= self.Quiz.ANSWER, bool)
+        assert_type(step.latest({self.Quiz.QUESTION: 1}), int)
         return Text(step.name)
 
 

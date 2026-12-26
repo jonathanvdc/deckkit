@@ -1,0 +1,129 @@
+from enum import auto
+from operator import ge, gt, le, lt
+
+import pytest
+
+from deckkit.animation import (
+    AfterPrevious,
+    Animation,
+    SlideTimeline,
+    StepEnum,
+    TimelineStep,
+)
+from deckkit.drawables import DrawableText
+from deckkit.views import Slide, State, Text
+
+
+class Reveal(StepEnum):
+    PROMPT = auto()
+    RESULT = auto()
+    EXPLAIN = auto()
+
+
+class Version(StepEnum):
+    SOURCE = "source"
+    MATCH = "match"
+    APPLY = "apply"
+
+    @property
+    def simplified(self):
+        return self >= Version.APPLY
+
+
+def test_indices_and_order_follow_declarations_independently_of_values():
+    assert Version.SOURCE.value == "source"
+    assert [s.index for s in Version] == [0, 1, 2]
+    assert Version.SOURCE < Version.MATCH <= Version.APPLY
+    assert Version.APPLY > Version.MATCH >= Version.SOURCE
+    assert Version.MATCH <= Version.MATCH and Version.MATCH >= Version.MATCH
+    assert not Version.MATCH.simplified and Version.APPLY.simplified
+    assert sorted([Version.MATCH, Version.APPLY, Version.SOURCE]) == list(Version)
+    assert Reveal.PROMPT.index == 0 and Reveal.PROMPT.value == 1
+    assert Reveal.RESULT in (Reveal.PROMPT, Reveal.RESULT)
+
+
+def test_duplicate_values_are_rejected_at_declaration():
+    with pytest.raises(ValueError, match="duplicate"):
+
+        class Ambiguous(StepEnum):
+            FIRST = "a"
+            SECOND = "a"
+
+
+def test_ordering_and_keys_are_local_to_one_enum():
+    class Other(StepEnum):
+        OPENING = auto()
+
+    assert len({Reveal.PROMPT, Other.OPENING, 1}) == 3
+    for other in (Other.OPENING, 1, "PROMPT"):
+        for compare in (lt, le, gt, ge):
+            with pytest.raises(TypeError):
+                compare(Reveal.PROMPT, other)
+        with pytest.raises(ValueError, match="Unknown step"):
+            Reveal.timeline(overrides={other: TimelineStep(State())})
+        with pytest.raises(ValueError, match="Unknown step"):
+            Reveal.PROMPT.latest({Reveal.PROMPT: 0, other: 1})
+
+
+def test_current_accepts_independent_numbered_states_and_validates_indices():
+    timeline = SlideTimeline.steps(len(Reveal))
+    assert Reveal.timeline() == timeline
+    assert Reveal.current(timeline.initial) is Reveal.PROMPT
+    assert Reveal.current(timeline.subsequent[1].state) is Reveal.EXPLAIN
+    with pytest.raises(KeyError, match="step"):
+        Reveal.current(State())
+    for invalid in (False, "1", 1.0, Reveal.PROMPT):
+        with pytest.raises(TypeError, match="integer"):
+            Reveal.current(State(step=invalid))
+    for invalid in (-1, len(Reveal)):
+        with pytest.raises(IndexError, match="index"):
+            Reveal.current(State(step=invalid))
+
+
+def test_latest_uses_member_order_and_requires_an_opening_value():
+    changes = {Reveal.EXPLAIN: None, Reveal.PROMPT: "prompt"}
+    assert Reveal.EXPLAIN.latest(changes) is None
+    assert Reveal.RESULT.latest(changes) == "prompt"
+    with pytest.raises(ValueError, match="opening step"):
+        Reveal.RESULT.latest({Reveal.RESULT: "result"})
+
+
+def test_timeline_settings_are_per_use_and_preserve_numbered_snapshots():
+    animation = Animation.smooth(0.3)
+    explain = TimelineStep(State(answer=42), AfterPrevious(0.5), animation)
+    timeline = Reveal.timeline(
+        initial=State(question=True), overrides={Reveal.EXPLAIN: explain}
+    )
+    assert dict(timeline.initial) == {"step": 0, "question": True}
+    result, detail = timeline.subsequent
+    assert dict(result.state) == {"step": 1}
+    assert dict(detail.state) == {"step": 2, "answer": 42}
+    assert detail.animation == animation and detail.trigger == explain.trigger
+    assert timeline.advance_count == 1
+    assert Reveal.timeline() == SlideTimeline.steps(3)
+    with pytest.raises(ValueError, match="opening step"):
+        Reveal.timeline(overrides={Reveal.PROMPT: explain})
+    with pytest.raises(ValueError, match="supplies"):
+        Reveal.timeline(overrides={Reveal.RESULT: TimelineStep(State(step=3))})
+
+
+def test_nested_enum_compiles_through_an_ordinary_slide_timeline(compiler):
+    class Demo(Slide):
+        class Step(StepEnum):
+            FIRST = auto()
+            SECOND = auto()
+
+        def timeline(self):
+            return self.Step.timeline()
+
+        def body(self, context):
+            step = self.Step.current(context.state)
+            return Text("before" if step is self.Step.FIRST else "after")
+
+    compiled = compiler.compile_slide(Demo())
+    assert [
+        node.text
+        for state in compiled.states
+        for node in state.drawable.walk()
+        if isinstance(node, DrawableText)
+    ] == ["before", "after"]

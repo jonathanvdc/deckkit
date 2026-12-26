@@ -109,9 +109,74 @@ bar its final position and height as soon as it appears. See
 
 ## Name the steps of a slide
 
-Use `NamedSteps` to refer to steps by name. The example below has three
-steps and two builds. It opens on the prompt, reveals the result on the
-first click and adds the explanation on the second.
+Use `StepEnum` when you know the steps while writing the slide. Use
+`NamedSteps` when names come from input data. Both create a regular
+`SlideTimeline` and read the zero-based `step` from the current state.
+You can also use either with an existing `SlideTimeline.steps(...)`.
+
+### Declare fixed steps with an enum
+
+The opening prompt, result and explanation give this slide three steps
+and two builds. Define the enum at module scope to share it across
+views, or nest it inside the slide class and use `self.Reveal`.
+
+```python
+from enum import auto
+
+from deckkit.animation import StepEnum
+from deckkit.views import Slide, Text, VStack
+
+
+class Reveal(StepEnum):
+    PROMPT = auto()
+    RESULT = auto()
+    EXPLAIN = auto()
+
+
+class Results(Slide):
+    def timeline(self):
+        return Reveal.timeline()
+
+    def body(self, context):
+        step = Reveal.current(context.state)
+        return VStack(
+            Text("How much faster?"),
+            Text("2.4×").hidden(when=step < Reveal.RESULT),
+            Text("We cached the repeated work.").hidden(when=step < Reveal.EXPLAIN),
+        )
+```
+
+`Reveal.current(...)` returns a member of `Reveal`. Use `step is Reveal.RESULT`
+for an exact match or `step >= Reveal.RESULT` to include later steps.
+Only members of the same enum can be ordered. Use `step.index` for the
+zero-based preview number. Its order follows the declarations, even if
+you assign strings such as code version names to `step.value`.
+Every member needs a distinct value. DeckKit rejects aliases.
+
+Use a mapping for values that persist and for per-step timing. Here
+the result stays visible during the automatic explanation.
+
+```python
+from deckkit.animation import AfterPrevious, TimelineStep
+from deckkit.context import State
+
+timed = Reveal.timeline(
+    overrides={Reveal.EXPLAIN: TimelineStep(State(), AfterPrevious(0.5))}
+)
+assert timed.advance_count == 1
+caption = {Reveal.PROMPT: "Question", Reveal.RESULT: "2.4×"}
+assert Reveal.EXPLAIN.latest(caption) == "2.4×"
+```
+
+`latest()` requires a value for the opening step and uses declaration
+order regardless of mapping order. You can also define properties on
+your enum to encapsulate choices shared by multiple views.
+
+### Derive step names from data
+
+For a list of categories or a dictionary of code versions, pass the
+names directly with `NamedSteps(*versions)`. Here the same reveal uses
+three string names.
 
 ```python
 from deckkit.animation import NamedSteps
