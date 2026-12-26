@@ -26,6 +26,7 @@ from ..measurement import (
     TextFlow,
     layout_styled_text,
 )
+from ..selection import ResolvedSelection
 from ..units import Length, pt
 from ._content import content
 
@@ -67,8 +68,7 @@ class TextLayout:
     styled_lines: tuple[StyledTextLine, ...]
     flow: TextFlow = "wrapped"
     font_sample: str = ""
-    line_anchors: tuple[tuple[str, int, int], ...] = ()
-    range_anchors: tuple[tuple[str, int, int], ...] = ()
+    range_anchors: tuple[tuple[str, ResolvedSelection], ...] = ()
 
     def measure(
         self,
@@ -102,20 +102,35 @@ class TextLayout:
                 if cap_height is not None
                 else first.height / 2,
             }
-        anchors = {
-            name: _range_bounds(measured_text, name, start, end, context)
-            for name, start, end in self.range_anchors
-        }
-        if self.line_anchors:
-            edges = tuple(
-                accumulate((line.height for line in measured_text.lines), initial=pt(0))
-            )
-            starts = measured_text.logical_line_starts
-            for name, first_line, count in self.line_anchors:
-                start, end = starts[first_line - 1], starts[first_line - 1 + count]
+        anchors = {}
+        for name, selected in self.range_anchors:
+            if selected.lines:
+                first_line, last_line = selected.lines
+                edges = tuple(
+                    accumulate(
+                        (line.height for line in measured_text.lines), initial=pt(0)
+                    )
+                )
+                starts = measured_text.logical_line_starts
+                start, end = starts[first_line - 1], starts[last_line]
                 width = max(line.width for line in measured_text.lines[start:end])
                 anchors[name] = Bounds(
                     pt(0), edges[start], width, edges[end] - edges[start]
+                )
+            else:
+                boxes = [
+                    _range_bounds(measured_text, name, r.start, r.end, context)
+                    for r in selected.ranges
+                ]
+                anchors[name] = Bounds.enclosing(
+                    tuple(
+                        p
+                        for box in boxes
+                        for p in (
+                            Point(box.x, box.y),
+                            Point(box.x + box.width, box.y + box.height),
+                        )
+                    )
                 )
         return content(
             measured_text.width,

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from copy import copy
 from dataclasses import dataclass, replace
+from functools import cached_property
 from hashlib import blake2b
 from itertools import groupby
 from typing import Protocol
@@ -34,10 +35,11 @@ from ..layout import (
     Placement,
     ProposedSize,
 )
+from ..selection import ResolvedSelection, SourceIndex, TextRange
 from ..theme import AccentColor, CodeTextStyle, Color, ColorStyle, Typography
 from ..tokens import DesignToken
 from ..units import Length, pt, require_length
-from ._ranges import TextRange, _TextRanges
+from ._ranges import _TextRanges
 from .build_animation import BuildAnimatedView, BuildSlot
 from .composite_view import CompositeView
 from .layout_view import LayoutView
@@ -251,6 +253,21 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
             "".join(span.text for span in line.spans) for line in self.lines
         )
 
+    @cached_property
+    def source(self) -> SourceIndex:
+        tokens = []
+        offset = 0
+        for line in self.lines:
+            for span in line.spans:
+                end = offset + len(span.text)
+                if span.token and end > offset:
+                    tokens.append((span.token, TextRange(offset, end)))
+                offset = end
+            offset += 1
+        return SourceIndex(
+            self.text, keys=tuple(line.key for line in self.lines), tokens=tuple(tokens)
+        )
+
     @classmethod
     def highlight(
         cls,
@@ -330,7 +347,7 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
         else:
             text = Text(lines[0], *lines[1:], flow="verbatim").font(CodeTextStyle)
             for name, selected in self._range_anchors:
-                text = text.range_anchor(f"range:{name}", selected)
+                text = text._with_anchor(f"range:{name}", selected)
             for index, run in enumerate(runs):
                 text = text.line_anchor(
                     f"mark:{index}",
@@ -375,23 +392,38 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
                 source = "".join(span.text for span in line.spans)
                 split = len(indent.text) if indent is not None else 0
                 for key, selected in self._range_anchors:
-                    start = max(0, selected.start - offset)
-                    end = min(len(source), selected.end - offset)
-                    if start >= end:
+                    if selected.lines:
+                        if selected.lines[0] <= index + 1 <= selected.lines[1]:
+                            text = text.line_anchor(f"range:{key}", first_line=1)
+                            if indent is not None:
+                                indent = indent.line_anchor(
+                                    f"range:{key}", first_line=1
+                                )
                         continue
-                    if indent is not None and start < split:
-                        indent = indent.range_anchor(
-                            f"range:{key}", TextRange(start, min(end, split))
+                    leading = []
+                    body = []
+                    for r in selected.ranges:
+                        start = max(0, r.start - offset)
+                        end = min(len(source), r.end - offset)
+                        if start >= end:
+                            continue
+                        if start < split:
+                            leading.append(TextRange(start, min(end, split)))
+                        if end > split:
+                            start = max(start, split)
+                            if prefix:
+                                column = len(source[:split].expandtabs(4))
+                                start = len(source[:start].expandtabs(4)) - column
+                                end = len(source[:end].expandtabs(4)) - column
+                            body.append(TextRange(start, end))
+                    if leading and indent is not None:
+                        indent = indent._with_anchor(
+                            f"range:{key}", ResolvedSelection(tuple(leading))
                         )
-                    if end > split:
-                        start = max(start, split)
-                        if prefix:
-                            # _split_indent expands tabs in the moving part at
-                            # their original columns, before removing the indent.
-                            column = len(source[:split].expandtabs(4))
-                            start = len(source[:start].expandtabs(4)) - column
-                            end = len(source[:end].expandtabs(4)) - column
-                        text = text.range_anchor(f"range:{key}", TextRange(start, end))
+                    if body:
+                        text = text._with_anchor(
+                            f"range:{key}", ResolvedSelection(tuple(body))
+                        )
                 offset += len(source) + 1
             if indent is not None:
                 indents[index] = indent

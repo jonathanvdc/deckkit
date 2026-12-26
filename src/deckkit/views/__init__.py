@@ -7,8 +7,8 @@ from ..context import (
 )
 from ..layout import VerticalAlignment
 from ..layouts.grid import ColumnWidth
+from ..selection import CodeSelection, TextRange, TextSelection
 from ..units import fr
-from ._ranges import TextRange
 from .build_animation import BuildAnimatedView, BuildSlot
 from .canvas import Canvas
 from .code import (
@@ -77,6 +77,8 @@ __all__ = [
     "TextBoundary",
     "TextLine",
     "TextRange",
+    "TextSelection",
+    "CodeSelection",
     "TextSpan",
     "VStack",
     "VerticalAlignment",

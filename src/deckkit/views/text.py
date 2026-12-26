@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from copy import copy
 from dataclasses import dataclass
+from functools import cached_property
 
 from typing_extensions import Self
 
@@ -18,6 +19,7 @@ from ..expanded_views import ExpandedMetadata, ExpandedText
 from ..layouts import TextLayout
 from ..measurement import StyledTextLine, StyledTextSpan, TextFlow
 from ..paint import LinearGradient
+from ..selection import SourceIndex, TextSelection
 from ..theme import Color, ColorStyle, ForegroundColor, TextStyle, Typography
 from ..tokens import DesignToken
 from ._ranges import _RangeStyle, _TextRanges
@@ -143,7 +145,6 @@ class Text(_TextRanges, PrimitiveView):
     lines: tuple[TextLine, ...]
     flow: TextFlow = "wrapped"
     fill: LinearGradient | None = None
-    _line_anchors: tuple[tuple[str, int, int], ...] = ()
     _preserve_rows: bool = False
 
     def __init__(
@@ -188,30 +189,19 @@ class Text(_TextRanges, PrimitiveView):
         object.__setattr__(animated, "_modifiers", self._modifiers)
         return animated
 
-    def _anchor_names(self) -> set[str]:
-        return super()._anchor_names() | {name for name, _, _ in self._line_anchors}
+    @cached_property
+    def source(self) -> SourceIndex:
+        boundaries: list[tuple[str, int]] = []
+        offset = 0
+        for line in self.lines:
+            boundaries.extend((name, offset + pos) for name, pos in line.boundaries)
+            offset += sum(len(span.text) for span in line.spans) + 1
+        return SourceIndex(self.text, tuple(boundaries))
 
     def line_anchor(self, name: str, *, first_line: int, line_count: int = 1) -> Self:
-        """Export bounds for a range of one-based authored lines, including wraps."""
-        if not isinstance(name, str) or not name:
-            raise ValueError("A line anchor must have a nonempty name")
-        if name in self._anchor_names():
-            raise ValueError(f"Duplicate text line anchor {name!r}")
-        if (
-            type(first_line) is not int
-            or type(line_count) is not int
-            or first_line < 1
-            or line_count < 1
-            or first_line + line_count - 1 > len(self.lines)
-        ):
-            raise ValueError("Text line anchor range must be within the authored lines")
-        result = copy(self)
-        object.__setattr__(
-            result,
-            "_line_anchors",
-            (*self._line_anchors, (name, first_line, line_count)),
+        return self.range_anchor(
+            name, TextSelection.lines(first_line, first_line + line_count - 1)
         )
-        return result
 
     def preserve_row_positions(self) -> Self:
         """Keep the measured positions of individual text rows during export."""
@@ -264,29 +254,18 @@ class Text(_TextRanges, PrimitiveView):
 
     def expand(self, context: Context, metadata: ExpandedMetadata) -> ExpandedText:
         resolved_lines = self._resolved_lines(context)
-        boundaries: list[tuple[str, int]] = []
-        offset = 0
-        for line in self.lines:
-            boundaries.extend(
-                (name, offset + position) for name, position in line.boundaries
-            )
-            offset += sum(len(span.text) for span in line.spans) + 1
         return ExpandedText(
             metadata,
             TextLayout(
                 resolved_lines,
                 self.flow,
-                line_anchors=self._line_anchors,
-                range_anchors=tuple(
-                    (name, r.start, r.end) for name, r in self._range_anchors
-                ),
+                range_anchors=self._range_anchors,
             ),
             self.flow,
             resolved_lines,
             self.fill.resolve(context.environment) if self.fill is not None else None,
-            boundaries=tuple(boundaries),
-            preserve_rows=self._preserve_rows
-            or bool(self._line_anchors or self._range_anchors),
+            boundaries=self.source.boundaries,
+            preserve_rows=self._preserve_rows or bool(self._range_anchors),
         )
 
 
