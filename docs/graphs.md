@@ -167,8 +167,9 @@ diagram = Graph(
 ```
 
 Each alignment group can contain only one node per layer. Overlapping
-groups combine. Groups follow a consistent order across layers, using
-declaration order to break ties. Conflicting orders raise `ValueError`.
+groups combine. DeckKit can move whole columns together to reduce crossings.
+It compares feasible orders using crossings, guide turns and estimated edge travel,
+keeping declaration order on ties. Conflicting orders raise `ValueError`.
 The layout may grow beyond the widest layer to preserve node spacing
 and routing channels. Alignment controls centers only. An edge that
 skips a layer can still bend around intervening nodes.

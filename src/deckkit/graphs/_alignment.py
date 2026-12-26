@@ -5,36 +5,91 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 from ..units import Length, pt
-from ._ordering import Vertex, ordered
+from ._ordering import LayerGraph, Vertex, ordered
 
 
-def align_orders(
+def order_columns(
+    graph: LayerGraph,
     columns: Mapping[str, str],
     rows: Mapping[str, int],
     orders: list[list[tuple[str, str]]],
 ) -> None:
-    """Give shared columns a consistent relative order across layers."""
+    """Compare consistent column orders, keeping every hard precedence."""
     groups = {key: columns.get(key, key) for key in rows}
-
-    # Include unaligned nodes here: a < b < c implies a < c even when
-    # only a and c belong to shared columns.
+    # Include precedence via unaligned nodes, e.g. a < b < c.
     pairs = [(groups[a], groups[b]) for row in orders for a, b in row]
-    priority = ordered(list(dict.fromkeys(groups.values())), pairs)
-    index = {group: i for i, group in enumerate(priority)}
-    by_row: dict[int, list[str]] = {}
-    for key in columns:
-        by_row.setdefault(rows[key], []).append(key)
-    for row, keys in by_row.items():
-        keys.sort(key=lambda k: index[columns[k]])
-        for left, right in zip(keys, keys[1:]):
-            if columns[left] == columns[right]:
-                raise ValueError(
-                    f"AlignCenters requires {left!r} and {right!r} in different layers"
-                )
-            orders[row].append((left, right))
+    declared = list(dict.fromkeys(groups.values()))
+    by_row: dict[int, dict[str, str]] = {}
+    for key, column in columns.items():
+        shared = by_row.setdefault(rows[key], {})
+        if column in shared:
+            raise ValueError(
+                f"AlignCenters requires {shared[column]!r} and {key!r} in different layers"
+            )
+        shared[column] = key
+
+    initial = graph.layers.copy()
+
+    def candidate(priority: list[str]) -> tuple[int, int, float]:
+        # Move the members of each column together, then let ordinary
+        # sweeps place unaligned vertices and routing guides around them.
+        feasible = ordered(priority, pairs)
+        index = {group: i for i, group in enumerate(feasible)}
+        fixed = [row.copy() for row in orders]
+        for row, shared in by_row.items():
+            keys = sorted(shared.values(), key=lambda k: index[columns[k]])
+            fixed[row].extend(zip(keys, keys[1:]))
+        graph.layers = initial.copy()
+        graph.reduce_crossings(fixed)
+        # Relative horizontal travel estimates edge length before sizing.
+        pos = _relative_positions(graph)
+        travel = sum(abs(pos[k] - pos[n]) for k in pos for n in graph.outgoing[k])
+        turns = sum(
+            pos[a] != pos[b]
+            for path in graph.guides.values()
+            for a, b in zip(path, path[1:])
+        )
+        return graph.crossings(), turns, travel
+
+    score = candidate(declared)
+    if all(len(shared) < 2 for shared in by_row.values()):
+        return
+    best = graph.layers
+    # Pool neighbor preferences across every occurrence of each column.
+    # Internal links never vote against moving their own column.
+    for neighbors in (graph.incoming, graph.outgoing):
+        pos = _relative_positions(graph)
+        votes: dict[str, list[float]] = {g: [] for g in declared}
+        fallback: dict[str, list[float]] = {g: [] for g in declared}
+        for key, group in groups.items():
+            fallback[group].append(pos[key])
+            votes[group].extend(
+                pos[n]
+                for n in neighbors[key]
+                if isinstance(n, int) or groups[n] != group
+            )
+        priority = sorted(
+            declared,
+            key=lambda g: (
+                sum(votes[g]) / len(votes[g])
+                if votes[g]
+                else sum(fallback[g]) / len(fallback[g])
+            ),
+        )
+        trial = candidate(priority)
+        if trial < score:
+            score = trial
+            best = graph.layers
+        graph.layers = best
 
 
-def align_centers(
+def _relative_positions(graph: LayerGraph) -> dict[Vertex, float]:
+    return {
+        key: (i + 0.5) / len(row) for row in graph.layers for i, key in enumerate(row)
+    }
+
+
+def _align_centers(
     layers: Sequence[Sequence[Vertex]],
     columns: Mapping[str, str],
     cross: dict[Vertex, Length],
@@ -78,3 +133,109 @@ def align_centers(
             cross[key] = center
         for b, distance in after[a]:
             earliest[b] = max(earliest[b], center + distance)
+
+
+def _fit_offsets(targets: list[float], room: float) -> list[float]:
+    """Fit nondecreasing offsets by pooling adjacent out-of-order blocks."""
+    blocks: list[tuple[float, int]] = []
+    for total in targets:
+        count = 1
+        while blocks and blocks[-1][0] / blocks[-1][1] > total / count:
+            previous, size = blocks.pop()
+            total += previous
+            count += size
+        blocks.append((total, count))
+    return [
+        max(0.0, min(room, total / count))
+        for total, count in blocks
+        for _ in range(count)
+    ]
+
+
+def _align(
+    graph: LayerGraph, breadth: Mapping[Vertex, Length], gap: Length
+) -> dict[Vertex, Length]:
+    """Move nodes toward their neighbors within the widest layer's span."""
+    base = {}
+    widths = []
+    for layer in graph.layers:
+        cursor = 0.0
+        for key in layer:
+            base[key] = cursor + breadth[key].points / 2
+            cursor += breadth[key].points + gap.points
+        widths.append(cursor - gap.points)
+    span = max(widths)
+    cross = {
+        k: base[k] + (span - width) / 2
+        for layer, width in zip(graph.layers, widths)
+        for k in layer
+    }
+    neighbors = {k: graph.incoming[k] + graph.outgoing[k] for k in cross}
+
+    # In a tightly packed layer, shifting a node right requires at least
+    # the same shift for every following node. Fit those shifts together.
+    rows = list(zip(graph.layers, widths))
+    for _ in range(4):
+        for layer, width in rows:
+            if width == span:
+                continue
+            targets = []
+            for key in layer:
+                adjacent = neighbors[key]
+                target = (
+                    sum(cross[n] for n in adjacent) / len(adjacent)
+                    if adjacent
+                    else cross[key]
+                )
+                targets.append(target - base[key])
+            for key, offset in zip(layer, _fit_offsets(targets, span - width)):
+                cross[key] = base[key] + offset
+        rows.reverse()
+    return {k: pt(x) for k, x in cross.items()}
+
+
+def _straighten(
+    graph: LayerGraph,
+    cross: dict[Vertex, Length],
+    breadth: Mapping[Vertex, Length],
+    gap: Length,
+) -> None:
+    """Use a single track if it clears the neighbors in every skipped layer."""
+    slots = {
+        key: (row, i)
+        for row in graph.layers
+        for i, key in enumerate(row)
+        if isinstance(key, int)
+    }
+    span = max(cross[key] + breadth[key] / 2 for key in cross)
+    for indices in graph.guides.values():
+        if len(indices) < 2:
+            continue
+        left, right = pt(0), span
+        for key in indices:
+            row, i = slots[key]
+            if i:
+                previous = row[i - 1]
+                left = max(left, cross[previous] + breadth[previous] / 2 + gap)
+            if i + 1 < len(row):
+                following = row[i + 1]
+                right = min(right, cross[following] - breadth[following] / 2 - gap)
+        if left <= right:
+            target = sum((cross[k] for k in indices), pt(0)) / len(indices)
+            for key in indices:
+                cross[key] = min(right, max(left, target))
+
+
+def coordinates(
+    graph: LayerGraph,
+    breadth: Mapping[Vertex, Length],
+    gap: Length,
+    columns: Mapping[str, str],
+) -> dict[Vertex, Length]:
+    """Fit preferences, enforce shared centers, then simplify guide tracks."""
+    cross = _align(graph, breadth, gap)
+    if columns:
+        _align_centers(graph.layers, columns, cross, breadth, gap)
+    if graph.guides:
+        _straighten(graph, cross, breadth, gap)
+    return cross

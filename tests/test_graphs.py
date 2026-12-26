@@ -860,3 +860,27 @@ def test_order_diagnostic_excludes_blocked_descendants(compiler):
     with pytest.raises(ValueError, match="'a' → 'b'|'b' → 'a'") as exc:
         compiler.compile_view(graph)
     assert "'c'" not in str(exc.value)
+
+
+@pytest.mark.parametrize("direction", ["down", "up", "right", "left"])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_column_order_moves_aligned_chains_together(compiler, direction, reverse):
+    pairs = ["ad", "bc", "ce", "df"]
+    graph = Graph(
+        {key: box() for key in "abcdef"},
+        [Edge(b, a) if reverse else Edge(a, b) for a, b in pairs],
+        layout=LayeredLayout(
+            direction=direction,
+            constraints=[
+                LayerOrder("a", "b"),
+                AlignCenters("c", "e"),
+                AlignCenters("d", "f"),
+            ],
+        ),
+    )
+    axis = "x" if direction in ("up", "down") else "y"
+    a, b, c, d, e, f = [
+        getattr(n.bounds.center, axis)
+        for n in nodes(compiler.compile_view(graph), DrawableRectangle)
+    ]
+    assert a == d == f < b == c == e
