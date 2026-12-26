@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Hashable, Mapping
 from dataclasses import dataclass
-from typing import TypeVar
+from typing import Generic, TypeVar
 
 from ..geometry import RelativePoint
 from ..layout import Axes, FitMeasurement, Layout, validate_axes
@@ -16,7 +16,7 @@ _Key = TypeVar("_Key", bound=Hashable)
 
 
 @dataclass(frozen=True, init=False)
-class Variants(LayoutView):
+class Variants(LayoutView, Generic[_Key]):
     """Display one alternative in a stable slot, with a private scope for keys.
 
     All alternatives are measured under the same proposal. Only the selected
@@ -25,7 +25,7 @@ class Variants(LayoutView):
     """
 
     _scope_children = True
-    selected: Hashable
+    selected: _Key
     _reservation: SizeReservationSpec
 
     def __init__(

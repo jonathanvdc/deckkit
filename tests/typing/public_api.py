@@ -206,7 +206,13 @@ class QuizSlide(Slide):
         assert_type(step.index, int)
         assert_type(step >= self.Quiz.ANSWER, bool)
         assert_type(step.latest({self.Quiz.QUESTION: 1}), int)
-        return Text(step.name)
+        status = Variants(
+            {self.Quiz.QUESTION: "Question", self.Quiz.ANSWER: "Answer"},
+            selected=step,
+        )
+        assert_type(status, Variants[QuizSlide.Quiz])
+        assert_type(status.selected, QuizSlide.Quiz)
+        return status
 
 
 class Summary(TitledSlide):
@@ -243,8 +249,8 @@ def check_api(compiler: Compiler) -> None:
     assert_type(FontSizeSet((pt(12), pt(10)))[0], Length)
     assert_type(Code("x").fit_font(minimum=pt(10), maximum=pt(14)), View)
     assert_type(Text("a").reserve_size("abc", Text("b"), axes="height"), View)
-    assert_type(Variants({"a": Text("one"), "b": "two"}, selected="a"), Variants)
-    assert_type(Variants({1: Code("x")}, selected=1, axes="width"), Variants)
+    assert_type(Variants({"a": Text("one"), "b": "two"}, selected="a"), Variants[str])
+    assert_type(Variants({1: Code("x")}, selected=1, axes="width"), Variants[int])
     assert_type(
         Text(
             TextLine(
