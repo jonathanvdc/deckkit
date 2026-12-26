@@ -182,8 +182,9 @@ class NamedSlide(Slide):
         step = self.steps.current(context.state)
         assert_type(step, NamedStep)
         assert_type(step.steps, NamedSteps)
+        assert_type(step.is_at("opening", "result"), bool)
         assert_type(step.reached("result"), bool)
-        assert_type(step.value(opening=1, result=2), int)
+        assert_type(step.latest(opening=1, result=2), int)
         return Text(step.name)
 
 

@@ -317,7 +317,7 @@ class NamedStep:
     def name(self) -> str:
         return self.steps.names[self.index]
 
-    def is_one_of(self, name: str, *others: str) -> bool:
+    def is_at(self, name: str, *others: str) -> bool:
         """Match one or more exact names, checking every name for typos."""
         return self.index in tuple(self.steps._index(n) for n in (name, *others))
 
@@ -331,8 +331,8 @@ class NamedStep:
     def after(self, name: str) -> bool:
         return self.index > self.steps._index(name)
 
-    def value(self, /, **changes: _Value) -> _Value:
-        """Keep the latest named value, starting with the opening step."""
+    def latest(self, /, **changes: _Value) -> _Value:
+        """Return the last value set at or before this step in declaration order."""
         # Validate future changes too, even when previewing just the first step.
         positions = {self.steps._index(name): value for name, value in changes.items()}
         if 0 not in positions:

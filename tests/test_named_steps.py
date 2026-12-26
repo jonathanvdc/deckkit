@@ -21,7 +21,8 @@ def test_named_steps_are_immutable_and_follow_declaration_order():
     assert len(steps) == 3 and steps.advances == 2
     assert match.steps is steps
     assert match == steps.at("match")
-    assert match.is_one_of("apply", "match")
+    assert match.is_at("match") and not match.is_at("apply")
+    assert match.is_at("apply", "match")
     assert start.before("match") and not match.before("match")
     assert (
         not start.reached("match") and match.reached("match") and end.reached("match")
@@ -49,7 +50,7 @@ def test_named_steps_rejects_ambiguous_and_unknown_names():
     with pytest.raises(ValueError, match="Unknown.*'typo'"):
         steps.at("typo")
     with pytest.raises(ValueError, match="Unknown.*'typo'"):
-        steps.at("start").is_one_of("start", "typo")
+        steps.at("start").is_at("start", "typo")
 
 
 def test_named_positions_work_with_an_independent_numbered_timeline():
@@ -133,27 +134,27 @@ def test_build_is_an_ordinary_state_key_in_every_step():
     assert steps.current(timeline.initial).name == "start"
 
 
-def test_values_persist_by_sequence_order_not_call_or_evaluation_order():
+def test_latest_uses_declaration_order_even_when_previewing_out_of_order():
     steps = NamedSteps("initial", "match", "expand", "pause", "add", "end")
 
     def count(step):
-        return step.value(add=2, initial=0, expand=1)
+        return step.latest(add=2, initial=0, expand=1)
 
     assert count(steps.at("pause")) == 1
     assert [count(step) for step in steps] == [0, 0, 1, 1, 2, 2]
     assert [count(step) for step in NamedSteps("initial", "expand", "add")] == [0, 1, 2]
-    assert steps.at("end").value(initial="x", match=None) is None
-    assert steps.at("match").value(initial="x", match=False) is False
+    assert steps.at("end").latest(initial="x", match=None) is None
+    assert steps.at("match").latest(initial="x", match=False) is False
     changes = {"start": 0, "apply match": 4}
-    assert NamedSteps(*changes).at("apply match").value(**changes) == 4
+    assert NamedSteps(*changes).at("apply match").latest(**changes) == 4
 
 
-def test_values_validate_the_opening_step_and_even_future_changes():
+def test_latest_validates_the_opening_step_and_even_future_changes():
     steps = NamedSteps("start", "middle", "end")
     with pytest.raises(ValueError, match="opening step 'start'"):
-        steps.at("end").value(middle="a")
+        steps.at("end").latest(middle="a")
     with pytest.raises(ValueError, match="Unknown step name 'typo'"):
-        steps.at("start").value(start=0, typo=1)
+        steps.at("start").latest(start=0, typo=1)
 
 
 def test_named_timing_preserves_snapshots_triggers_and_animation(compiler):

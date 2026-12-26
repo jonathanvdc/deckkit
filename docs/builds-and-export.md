@@ -137,7 +137,8 @@ class Results(Slide):
 zero-based `step` as `steps[context.state["step"]]`, so it also works with
 an existing `SlideTimeline.steps(len(steps))` timeline.
 
-- `step.is_one_of("result", "explain")` matches either step by name.
+- `step.is_at("result")` matches one step. Pass multiple names to match any
+  of them, as in `step.is_at("result", "explain")`.
 - `step.before("result")` matches every step before the result.
 - `step.reached("result")` includes the result and every later step.
 - `step.after("result")` matches only the steps after the result.
@@ -150,7 +151,7 @@ also iterate over `steps` in presentation order.
 
 ### Keep a value until it changes
 
-`step.value()` selects the latest change at or before the current step.
+`step.latest()` selects the latest change at or before the current step.
 Supply a value for the opening step and for each step where it changes.
 For example, this slide keeps the original code visible during the
 explanation, then retains the simplified code during the review.
@@ -160,13 +161,13 @@ from deckkit.animation import NamedSteps
 
 steps = NamedSteps("initial", "explain", "simplify", "review", "batch")
 step = steps.at("review")
-version = step.value(initial="source", simplify="simplified", batch="batched")
+version = step.latest(initial="source", simplify="simplified", batch="batched")
 assert version == "simplified"
 ```
 
 Inserting a step without a new value preserves the previous value.
 Values can include `None` to clear an earlier choice.
-For names with spaces, pass a dictionary with `step.value(**changes)`.
+For names with spaces, pass a dictionary with `step.latest(**changes)`.
 You can preview any step independently.
 
 ## Use named states and timed steps
@@ -225,7 +226,7 @@ assert quiz.advances == 1
 
 Use `initial` for the opening snapshot. Subsequent snapshots receive only
 their own state, the generated `step`, and shared inputs.
-`step.value()` can carry a choice across steps regardless of their timing.
+`step.latest()` can carry a choice across steps regardless of their timing.
 
 ### Animate a component within a build
 
