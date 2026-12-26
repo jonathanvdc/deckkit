@@ -12,6 +12,7 @@ from ..layout import (
     LayoutChild,
     LayoutContext,
     LayoutExports,
+    LayoutGeometry,
     LayoutOverflow,
     LayoutPlan,
     Overflow,
@@ -157,11 +158,10 @@ class PaddingLayout:
                 proposal.stack_axis,
             )
         )
-        wrapper = LayoutPlan(
-            plan.geometry.padded(insets.horizontal, insets.vertical),
-            (Placement(child, plan, insets.leading, insets.top, forwards_shadow=True),),
+        return LayoutPlan.wrapping(
+            Placement(child, plan, insets.leading, insets.top),
+            geometry=plan.geometry.padded(insets.horizontal, insets.vertical),
         )
-        return wrapper.forwarding(wrapper.placements[0])
 
 
 def _clamp(
@@ -421,15 +421,16 @@ def _aligned(
     reference_overflow: Overflow | None = None,
 ) -> LayoutPlan:
     offset = plan.geometry.aligned(width, height, alignment)
-    primary = Placement(child, plan, offset.x, offset.y, forwards_shadow=True)
-    return LayoutPlan.box(
+    geometry = LayoutGeometry.box(
         width,
         height,
-        (primary,),
         fitting_bounds=plan.geometry.aligned_fit(offset, required, alignment),
         overflow=(reference_overflow or Overflow())
         | plan.geometry.overflow_in(ProposedSize(width, height)),
-    ).forwarding(primary)
+    )
+    return LayoutPlan.wrapping(
+        Placement(child, plan, offset.x, offset.y), geometry=geometry
+    )
 
 
 @dataclass(frozen=True)

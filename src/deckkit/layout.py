@@ -629,11 +629,12 @@ class LayoutPlan:
         return not self.geometry.overflow_in(proposal).on(axes)
 
     @classmethod
-    def wrapping(cls, primary: Placement) -> LayoutPlan:
-        """Pass through the child's allocation, fit requirements and geometry."""
-        plan = primary.plan
+    def wrapping(
+        cls, primary: Placement, *, geometry: LayoutGeometry | None = None
+    ) -> LayoutPlan:
+        """Place one child, forwarding its exports and shadow in the wrapper's frame."""
         return cls(
-            plan.geometry,
+            primary.plan.geometry if geometry is None else geometry,
             (replace(primary, forwards_shadow=True),),
         ).forwarding(primary)
 

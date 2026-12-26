@@ -178,7 +178,9 @@ Use `plan.geometry.overflow_in(proposal)` to retain a constraint violation
 inside a fixed frame. Child overflow propagates unless a placement declares
 `contributes_to_fit=False`. Raise `LayoutOverflow` if no plan can be measured.
 `LayoutPlan.wrapping(placement)` forwards the child's fitting requirements,
-guides, anchors and shadow. A custom single-child wrapper can also set
+guides, anchors and shadow. Pass `geometry=...` to allocate a different
+rectangle, for example to reserve extra space around the child. A custom
+single-child wrapper can also set
 `forwards_shadow=True` on its placement.
 
 A `LayoutView` policy receives ordinary children, then `references`, then
