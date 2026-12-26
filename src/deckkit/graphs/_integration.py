@@ -10,9 +10,15 @@ from typing import TYPE_CHECKING
 from ..annotations import Annotated
 from ..geometry import Point
 from ..identity import ViewIdentity
-from ..layout import LayoutChild, LayoutContext, LayoutPlan, Placement, ProposedSize
-from ..layouts.annotations import (
+from ..layout import (
     AnchorGeometry,
+    LayoutChild,
+    LayoutContext,
+    LayoutPlan,
+    Placement,
+    ProposedSize,
+)
+from ..layouts.annotations import (
     AnchorTarget,
     AnnotatedLayout,
     ResolvedAnnotation,

@@ -368,6 +368,19 @@ class Placement:
     def plan(self) -> LayoutPlan:
         return self.measurement.plan
 
+    def resolve(
+        self, parent: ResolvedGeometry | None = None, *, annotation: bool = False
+    ) -> ResolvedGeometry:
+        return ResolvedGeometry(
+            self.plan.geometry,
+            self.plan.exports,
+            self.transform if parent is None else self.transform.then(parent.transform),
+            self.is_hidden or (parent is not None and parent.hidden),
+            self.plan.exports.anchor_available
+            and (parent is None or parent.anchors_available),
+            annotation or not self.plan.placements,
+        )
+
     def with_plan(self, plan: LayoutPlan) -> Placement:
         return replace(self, measurement=replace(self.measurement, plan=plan))
 
@@ -621,6 +634,109 @@ class LayoutExports:
             anchors={**anchors, **self.anchors},
             node=geometry,
             hidden_anchors=self.hidden_anchors | hidden.difference(self.anchors),
+        )
+
+
+@dataclass(frozen=True)
+class AnchorGeometry:
+    bounds: Bounds
+    path: PathGeometry | None
+    obstacle: bool
+    transform: Transform
+    visible: bool
+
+
+@dataclass(frozen=True)
+class ResolvedGeometry:
+    """Local placement data resolved in an enclosing coordinate system."""
+
+    geometry: LayoutGeometry
+    exports: LayoutExports
+    transform: Transform
+    hidden: bool
+    anchors_available: bool
+    obstacle: bool
+
+    @property
+    def bounds(self) -> Bounds:
+        return self.transform.bounds(self.geometry.bounds)
+
+    @property
+    def fitting_bounds(self) -> Bounds:
+        return self.transform.bounds(self.geometry.fitting_bounds)
+
+    @property
+    def visible(self) -> bool:
+        return not self.hidden
+
+    @property
+    def visible_bounds(self) -> Bounds | None:
+        if self.hidden:
+            return None
+        node = self.exports.node
+        box = node.visible if node else self.geometry.bounds
+        return self.transform.bounds(box) if box is not None else None
+
+    @property
+    def path(self) -> PathGeometry | None:
+        return self.transform.path(self.exports.path) if self.exports.path else None
+
+    def anchor(self, name: str | None = None) -> AnchorGeometry | None:
+        if not self.anchors_available:
+            return None
+        if name is None:
+            node = self.exports.node
+            box = node.enclosure if node else self.geometry.bounds
+            return AnchorGeometry(
+                self.transform.bounds(box),
+                self.path,
+                self.obstacle,
+                self.transform,
+                self.visible and (node is None or node.visible is not None),
+            )
+        local = self.exports.anchors.get(name)
+        if local is None:
+            return None
+        if isinstance(local, PathGeometry):
+            path = self.transform.path(local)
+            bounds = path.bounds
+        else:
+            path = None
+            bounds = self.transform.bounds(local)
+        return AnchorGeometry(
+            bounds,
+            path,
+            True,
+            self.transform,
+            self.visible and name not in self.exports.hidden_anchors,
+        )
+
+    @property
+    def anchors(self) -> Mapping[str, AnchorGeometry]:
+        return MappingProxyType(
+            {
+                name: a
+                for name in self.exports.anchors
+                if (a := self.anchor(name)) is not None
+            }
+        )
+
+    def guide(self, guide: VerticalAlignment) -> tuple[Point, Point] | None:
+        y = self.exports.vertical_guides.get(guide)
+        if y is None:
+            return None
+        return self.transform.point(Point(pt(0), y)), self.transform.point(
+            Point(self.geometry.bounds.width, y)
+        )
+
+    @property
+    def guides(self) -> Mapping[VerticalAlignment, tuple[Point, Point]]:
+        return MappingProxyType(
+            {
+                guide: line
+                for guide in self.exports.vertical_guides
+                if (line := self.guide(guide)) is not None
+            }
         )
 
 

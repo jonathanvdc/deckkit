@@ -7,8 +7,8 @@ from dataclasses import dataclass, replace
 from itertools import groupby
 
 from ..geometry import Point
+from ..layout import AnchorGeometry
 from ..layouts.annotations import (
-    AnchorGeometry,
     AnchorTarget,
     ResolvedAnchor,
     ResolvedConnector,

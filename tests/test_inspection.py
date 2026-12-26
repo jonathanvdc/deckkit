@@ -139,8 +139,10 @@ def test_rotated_anchor_and_baseline_coordinates(compiler):
     node = compiler.compile_view(view, inspect=True).layout.find(key="text")
     assert node.bounds.x == pt(8)
     assert node.bounds.width == node.geometry.bounds.height
-    assert node.anchors["term"] == node.transform.bounds(node.exports.anchors["term"])
-    left, right = node.guides[FIRST_BASELINE]
+    assert node.anchor("term").bounds == node.transform.bounds(
+        node.exports.anchors["term"]
+    )
+    left, right = node.guide(FIRST_BASELINE)
     assert left.x == right.x and left.y < right.y
 
 
@@ -324,3 +326,32 @@ def test_evidence_survives_rotation_and_measurement_only_references():
     assert ref.axes.width and ref.overflow.height
     assert ref.required == violation.required
     assert ref.transform.angle == 90
+
+
+def test_resolved_anchors_distinguish_unavailable_and_hidden_geometry(compiler):
+    from deckkit.layout import LayoutExports, LayoutPlan, Placement
+    from deckkit.views import LayoutView
+
+    class Unavailable(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            (child,) = children
+            size = child.measure(proposal)
+            return LayoutPlan.box(
+                size.width,
+                size.height,
+                (Placement(child, size),),
+                exports=LayoutExports(
+                    anchors={"unused": size.plan.bounds}, anchor_available=False
+                ),
+            )
+
+    view = Text("word").anchor("term", "word").key("word")
+    snapshot = compiler.compile_view(Unavailable(view), inspect=True).layout
+    assert not snapshot.root.anchors
+    assert snapshot.find(key="word").anchor("term") is None
+    hidden = compiler.compile_view(view.hidden(), inspect=True).layout.find(key="word")
+    assert not hidden.anchor("term").visible
+    assert hidden.visible_bounds is None

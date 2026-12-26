@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from typing import Union
 
 from .._path_labels import (
@@ -20,11 +20,11 @@ from ..geometry import (
     Point,
     RelativePoint,
     SegmentSelector,
-    Transform,
     rotated_size,
 )
 from ..identity import ViewIdentity
 from ..layout import (
+    AnchorGeometry,
     ExportedAnchor,
     LayoutCapabilities,
     LayoutChild,
@@ -34,19 +34,11 @@ from ..layout import (
     Measurement,
     Placement,
     ProposedSize,
+    ResolvedGeometry,
 )
 from ..units import Length, pt
 
 AnchorTarget = Union[ViewIdentity, ExportedAnchor]
-
-
-@dataclass(frozen=True)
-class AnchorGeometry:
-    bounds: Bounds
-    path: PathGeometry | None = None
-    obstacle: bool = True
-    transform: Transform = field(default_factory=Transform)
-    visible: bool = True
 
 
 @dataclass(frozen=True)
@@ -211,45 +203,25 @@ class _Anchors:
         self,
         item: Placement,
         *,
-        parent: Transform | None = None,
-        parent_visible: bool = True,
+        parent: ResolvedGeometry | None = None,
         annotation: bool = False,
     ) -> None:
-        child, plan = item.child, item.plan
-        if not plan.exports.anchor_available:
-            self.unavailable.add(child.view_identity)
-            return
-        transform = item.transform if parent is None else item.transform.then(parent)
-        visible = parent_visible and not item.is_hidden
-        self.bounds[child.view_identity] = AnchorGeometry(
-            transform.bounds(plan.anchor_bounds),
-            transform.path(plan.exports.path)
-            if plan.exports.path is not None
-            else None,
-            transform=transform,
-            obstacle=annotation or not plan.placements,
-            visible=visible
-            and (plan.exports.node is None or plan.exports.node.visible is not None),
-        )
-        if plan.exports.node is not None:
-            for name, member in plan.exports.node.members.items():
-                if member.bounds is None:
-                    self.unavailable.add(ExportedAnchor(child.view_identity, name))
-        for name, anchor in plan.exports.anchors.items():
-            if isinstance(anchor, PathGeometry):
-                path = transform.path(anchor)
-                box = path.bounds
-            else:
-                path = None
-                box = transform.bounds(anchor)
-            self.bounds[ExportedAnchor(child.view_identity, name)] = AnchorGeometry(
-                box,
-                path,
-                transform=transform,
-                visible=visible and name not in plan.exports.hidden_anchors,
-            )
-        for placement in plan.placements:
-            self.collect(placement, parent=transform, parent_visible=visible)
+        identity = item.child.view_identity
+        resolved = item.resolve(parent, annotation=annotation)
+        root = resolved.anchor()
+        if root is None:
+            self.unavailable.add(identity)
+        else:
+            self.bounds[identity] = root
+            node = resolved.exports.node
+            if node is not None:
+                for name, member in node.members.items():
+                    if member.bounds is None:
+                        self.unavailable.add(ExportedAnchor(identity, name))
+            for name, anchor in resolved.anchors.items():
+                self.bounds[ExportedAnchor(identity, name)] = anchor
+        for placement in item.plan.placements:
+            self.collect(placement, parent=resolved)
 
 
 def _endpoint(

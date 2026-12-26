@@ -124,11 +124,16 @@ def _placement(group: Element, node: LayoutNode, debug: LayoutDebug) -> None:
     if debug.anchors:
         if exports.node is not None and exports.node.visible is not None:
             _box(group, exports.node.visible, "visible", "#059669", dash="4 2")
-        if node.key is not None and exports.anchor_available:
+        if (
+            node.key is not None
+            and (attachment := node.anchor())
+            and (attachment.visible or debug.hidden)
+        ):
             enclosure = exports.node.enclosure if exports.node else node.geometry.bounds
             _box(group, enclosure, "attachment", "#047857")
-        for name, anchor in exports.anchors.items():
-            hidden = name in exports.hidden_anchors
+        for name, resolved in node.anchors.items():
+            anchor = exports.anchors[name]
+            hidden = not resolved.visible
             if hidden and not debug.hidden:
                 continue
             color = "#64748b" if hidden else "#047857"

@@ -2,25 +2,22 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator
 from dataclasses import dataclass
-from types import MappingProxyType
 from typing import TYPE_CHECKING, cast
 
-from ..geometry import Bounds, PathGeometry, Point, Transform
+from ..geometry import Bounds
 from ..identity import KeyScope, RootSegment, ViewIdentity
 from ..layout import (
     ChildRole,
     Layout,
-    LayoutExports,
-    LayoutGeometry,
     LayoutViolation,
     Measurement,
     Overflow,
+    Placement,
     ProposedSize,
-    VerticalAlignment,
+    ResolvedGeometry,
 )
-from ..units import pt
 from .queries import LayoutQuery
 
 if TYPE_CHECKING:
@@ -29,7 +26,7 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
-class LayoutNode(LayoutQuery):
+class LayoutNode(ResolvedGeometry, LayoutQuery):
     """One placement. Geometry and exports are local, derived bounds are on the slide."""
 
     identity: ViewIdentity
@@ -42,10 +39,6 @@ class LayoutNode(LayoutQuery):
     violations: tuple[LayoutViolation, ...]
     overflow: Overflow
     local_overflow: Overflow
-    geometry: LayoutGeometry
-    transform: Transform
-    exports: LayoutExports
-    hidden: bool
     contributes_to_fit: bool
     children: tuple[LayoutNode, ...]
 
@@ -53,53 +46,6 @@ class LayoutNode(LayoutQuery):
         yield self
         for child in self.children:
             yield from child.walk()
-
-    @property
-    def bounds(self) -> Bounds:
-        return self.transform.bounds(self.geometry.bounds)
-
-    @property
-    def fitting_bounds(self) -> Bounds:
-        return self.transform.bounds(self.geometry.fitting_bounds)
-
-    @property
-    def visible(self) -> bool:
-        return not self.hidden
-
-    @property
-    def anchor_bounds(self) -> Bounds | None:
-        if not self.exports.anchor_available:
-            return None
-        node = self.exports.node
-        return self.transform.bounds(node.enclosure) if node else self.bounds
-
-    @property
-    def anchors(self) -> Mapping[str, Bounds | PathGeometry]:
-        return MappingProxyType(
-            {
-                name: self.transform.path(anchor)
-                if isinstance(anchor, PathGeometry)
-                else self.transform.bounds(anchor)
-                for name, anchor in self.exports.anchors.items()
-            }
-        )
-
-    @property
-    def path(self) -> PathGeometry | None:
-        return self.transform.path(self.exports.path) if self.exports.path else None
-
-    @property
-    def guides(self) -> Mapping[VerticalAlignment, tuple[Point, Point]]:
-        """Represent guides by line segments so rotations remain unambiguous."""
-        return MappingProxyType(
-            {
-                guide: (
-                    self.transform.point(Point(pt(0), y)),
-                    self.transform.point(Point(self.geometry.bounds.width, y)),
-                )
-                for guide, y in self.exports.vertical_guides.items()
-            }
-        )
 
 
 @dataclass(frozen=True)
@@ -115,12 +61,12 @@ def capture(child: _Child, measurement: Measurement, canvas: Bounds) -> LayoutSn
     """Only visit placed children. Never store plans, handles or policy payloads."""
 
     def visit(
-        item: _Child,
-        measured: Measurement,
-        transform: Transform,
-        hidden: bool,
-        contributes: bool,
+        placement: Placement,
+        parent: ResolvedGeometry | None = None,
     ) -> LayoutNode:
+        item = cast("_Child", placement.child)
+        measured = placement.measurement
+        resolved = placement.resolve(parent)
         meta = item.node.metadata
         segment = item.view_identity.segments[-1]
         assert not isinstance(segment, RootSegment)
@@ -136,22 +82,13 @@ def capture(child: _Child, measurement: Measurement, canvas: Bounds) -> LayoutSn
             violations=measured.plan.violations,
             overflow=measured.plan.overflow,
             local_overflow=measured.plan.local_overflow,
-            transform=transform,
+            transform=resolved.transform,
+            anchors_available=resolved.anchors_available,
+            obstacle=resolved.obstacle,
             exports=measured.plan.exports,
-            hidden=hidden,
-            contributes_to_fit=contributes,
-            children=tuple(
-                visit(
-                    cast("_Child", p.child),
-                    p.measurement,
-                    p.transform.then(transform),
-                    hidden or p.is_hidden,
-                    p.contributes_to_fit,
-                )
-                for p in measured.plan.placements
-            ),
+            hidden=resolved.hidden,
+            contributes_to_fit=placement.contributes_to_fit,
+            children=tuple(visit(p, resolved) for p in measured.plan.placements),
         )
 
-    return LayoutSnapshot(
-        canvas, visit(child, measurement, Transform(), child.hidden, True)
-    )
+    return LayoutSnapshot(canvas, visit(Placement(child, measurement)))
