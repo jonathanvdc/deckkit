@@ -167,10 +167,10 @@ def test_selected_keys_and_fitted_sizes_are_final_decisions():
     ]
     assert fit.before.decisions.font_size == pt(24)
     assert fit.after.decisions.font_size == pt(10)
-    from deckkit.inspection import stable_font_size
+    from deckkit.inspection import stable_fitted_font_size
 
-    (size,) = slide.check(stable_font_size(key="fit"))
-    assert size.details.before == (pt(24),)
+    (size,) = slide.check(stable_fitted_font_size(key="fit"))
+    assert size.details.before == pt(24)
 
 
 def test_route_changes_are_independent_of_attachment_changes():
@@ -276,7 +276,7 @@ def test_deck_checks_keep_baselines_per_slide_and_mix_with_scene_rules():
     )
     assert calls == [1, 2]
     assert [(d.location.slide, d.location.step) for d in findings] == [(1, 1), (2, 1)]
-    assert findings[0].details.after == (pt(21),)
+    assert findings[0].details.after[0].size == pt(21)
 
 
 def test_comparison_overlay_is_directional_and_scoped(tmp_path):
@@ -464,3 +464,60 @@ def test_rendered_size_comparison_follows_text_owners():
         == distinct_font_sizes(p.after)
         == (pt(14), pt(28))
     )
+
+
+def test_stability_selects_an_inclusive_window_and_first_eligible_build():
+    from deckkit.animation import StepEnum
+    from deckkit.inspection import stable_position
+
+    class Phase(StepEnum):
+        OPEN = 0
+        FIRST = 1
+        NEXT = 2
+        LAST = 3
+
+    def view(x, hidden=False):
+        return VStack(Text("A").key("item").offset(x=pt(x)).hidden(when=hidden))
+
+    s = builds(VStack(), view(10, True), view(20), view(21))
+    (issue,) = s.check(stable_position(key="item", when="visible"))
+    assert (issue.details.baseline_step, issue.location.step) == (2, 3)
+    assert len(s.check(stable_position(key="item", when="present"))) == 2
+    (issue,) = s.check(
+        stable_position(key="item", from_step=Phase.FIRST, through_step=Phase.NEXT)
+    )
+    assert (issue.details.baseline_step, issue.location.step) == (1, 2)
+    with pytest.raises(ValueError, match="through_step"):
+        s.check(stable_position(key="item", from_step=3, through_step=2))
+
+
+def test_custom_stability_and_multi_selection_keep_independent_baselines():
+    from deckkit.inspection import LayoutSelector, for_each, stable, stable_position
+
+    def row(x):
+        return HStack(Text("A").key("a"), Text("B").key("b").offset(x=pt(x)))
+
+    s = builds(row(0), row(20))
+    (issue,) = s.check(
+        for_each(
+            LayoutSelector(view_type=Text),
+            stable_position(),
+            stable(measure=lambda n: n.bounds.width, tolerance=pt(1)),
+        )
+    )
+    assert issue.location.key == "b"
+    assert not s.check(stable(key="a", measure=lambda n: n.decisions.has_variant))
+    assert len(s.check(stable(key="b", measure=lambda n: [n.bounds.x])).grouped()) == 1
+
+
+def test_font_stability_distinguishes_per_owner_and_aggregate():
+    from deckkit.inspection import distinct_font_sizes, stable, stable_font_size
+
+    def row(a, b):
+        return HStack(
+            Text("A").key("a").font(size=pt(a)), Text("B").key("b").font(size=pt(b))
+        ).key("panel")
+
+    s = builds(row(14, 28), row(28, 14))
+    assert len(s.check(stable_font_size(key="panel"))) == 1
+    assert not s.check(stable(key="panel", measure=distinct_font_sizes))

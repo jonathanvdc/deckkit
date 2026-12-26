@@ -14,6 +14,7 @@ from ..drawables import Drawable, DrawableText
 from ..drawables.geometry import drawing_elements
 from ..identity import KeyScope, ViewIdentity
 from ..layout import ChildRole
+from ._filters import _LayoutFilters, _NodeFilters
 
 if TYPE_CHECKING:
     from .snapshot import LayoutNode, LayoutSnapshot
@@ -43,21 +44,6 @@ class Query(ABC, Generic[_T]):
                 "Use find_all() or narrow the search to a subtree."
             )
         return matches[0]
-
-
-class _NodeFilters(TypedDict, total=False):
-    key: str | int
-    scope: KeyScope
-    view_type: type[object]
-    layout_type: type[object]
-    hidden: bool
-    overflow: bool
-    local_overflow: bool
-    role: ChildRole
-
-
-class _LayoutFilters(_NodeFilters, total=False):
-    where: Callable[[LayoutNode], bool]
 
 
 @dataclass(frozen=True)

@@ -53,6 +53,8 @@ class DiagnosticCode:
     LAYOUT_OVERFLOW = "layout-overflow"
     OUT_OF_BOUNDS = "out-of-bounds"
     SMALL_FONT = "small-font"
+    UNSTABLE_VALUE = "unstable-value"
+    UNSTABLE_FITTED_FONT_SIZE = "unstable-fitted-font-size"
     UNSTABLE_POSITION = "unstable-position"
     UNSTABLE_BOUNDS = "unstable-bounds"
     UNSTABLE_FONT_SIZE = "unstable-font-size"

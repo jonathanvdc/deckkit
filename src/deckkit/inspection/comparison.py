@@ -16,9 +16,10 @@ from ..geometry import Bounds, PathGeometry, Point, RelativePoint
 from ..identity import ViewIdentity
 from ..layout import AnchorGeometry
 from ..units import Length, pt, require_length
+from ._filters import _NodeFilters
 from .changes import ChangeKind
 from .overlay import ComparisonOverlay, OverlayRoot
-from .queries import LayoutSelector, Query, _NodeFilters, selector_for
+from .queries import LayoutSelector, Query, selector_for
 from .snapshot import BoundsKind, LayoutNode, Space
 
 if TYPE_CHECKING:
