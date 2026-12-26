@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING, Any, TypeVar
 from .tokens import DesignToken, TokenAssignment, TokenOverrides, TokenResolver
 
 if TYPE_CHECKING:
-    from .animation import Build
     from .theme import Theme
 
 T = TypeVar("T")
@@ -69,13 +68,3 @@ class Environment:
 class Context:
     state: State
     environment: Environment
-
-    @property
-    def build(self) -> Build:
-        """Return the active named build supplied by a BuildSequence."""
-        from .animation import Build
-
-        build = self.state.get("build")
-        if not isinstance(build, Build):
-            raise TypeError("context.build requires a named BuildSequence")
-        return build

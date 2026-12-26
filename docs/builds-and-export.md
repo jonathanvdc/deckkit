@@ -119,11 +119,13 @@ from deckkit.views import Slide, Text, VStack
 
 
 class Results(Slide):
+    sequence = BuildSequence("prompt", "result", "explain")
+
     def timeline(self):
-        return BuildSequence("prompt", "result", "explain")
+        return self.sequence
 
     def body(self, context):
-        build = context.build
+        build = self.sequence.current(context.state)
         return VStack(
             Text("How much faster?"),
             Text("2.4×").hidden(when=build.before("result")),
@@ -145,9 +147,8 @@ You can also use names with an existing `SlideTimeline.steps(...)` timeline.
 `sequence.current(context.state)` is shorthand for `sequence[context.state["step"]]`.
 The step must be an integer from zero through `len(sequence) - 1`.
 
-`sequence.timeline()` produces a regular `SlideTimeline` whose local state
-supplies `build` and `step`. These fields take precedence over shared inputs.
-Use `context.build` on slides with a named sequence.
+`sequence.timeline()` supplies only the zero-based `step` by default.
+Each phase can also carry your own state, including a field named `build`.
 
 ### Keep a value until it changes
 
@@ -225,7 +226,7 @@ assert quiz.advances == 1
 ```
 
 Use `initial` for the opening snapshot. Subsequent snapshots receive only
-their own state, the generated `step` and `build`, and shared inputs.
+their own state, the generated `step`, and shared inputs.
 `build.value()` can carry a choice across phases regardless of their timing.
 
 ### Animate a component within a build

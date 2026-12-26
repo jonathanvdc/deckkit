@@ -232,23 +232,32 @@ class BuildSequence:
             raise TypeError(
                 "BuildSequence steps must map phase names to TimelineStep values"
             )
-        overrides = {} if steps is None else dict(steps)
-        for name in overrides:
-            if self._index(name) == 0:
+        overrides = {} if steps is None else steps
+
+        def snapshot(state: State, numbered: State) -> State:
+            if not isinstance(state, State):
+                raise TypeError("Each build snapshot must be a State")
+            if "step" in state:
+                raise ValueError("BuildSequence supplies the 'step' field")
+            return state.merging(numbered)
+
+        numbered = SlideTimeline.steps(len(names))
+        subsequent = list(numbered.subsequent)
+        for name, step in overrides.items():
+            if not isinstance(step, TimelineStep):
+                raise TypeError("BuildSequence steps must be TimelineStep values")
+            i = self._index(name) - 1
+            if i < 0:
                 raise ValueError(
                     "The opening phase takes initial state and has no trigger"
                 )
-        default = TimelineStep(State())
-        timeline = SlideTimeline(
-            State() if initial is None else initial,
-            tuple(overrides.get(name, default) for name in names[1:]),
+            subsequent[i] = replace(
+                step, state=snapshot(step.state, subsequent[i].state)
+            )
+        opening = (
+            numbered.initial if initial is None else snapshot(initial, numbered.initial)
         )
-        for state in (timeline.initial, *(step.state for step in timeline.subsequent)):
-            if not isinstance(state, State):
-                raise TypeError("Each build snapshot must be a State")
-            if "build" in state or "step" in state:
-                raise ValueError("BuildSequence supplies the 'build' and 'step' fields")
-        object.__setattr__(self, "_timeline", timeline)
+        object.__setattr__(self, "_timeline", SlideTimeline(opening, tuple(subsequent)))
 
     def __len__(self) -> int:
         return len(self.names)
@@ -284,19 +293,8 @@ class BuildSequence:
         return self[self._index(name)]
 
     def timeline(self) -> SlideTimeline:
-        """Produce ordinary slide states for compilation and preview."""
-        from .context import State
-
-        def snapshot(state: State, index: int) -> State:
-            return state.merging(State(build=Build(self, index), step=index))
-
-        return SlideTimeline(
-            snapshot(self._timeline.initial, 0),
-            tuple(
-                replace(step, state=snapshot(step.state, i))
-                for i, step in enumerate(self._timeline.subsequent, start=1)
-            ),
-        )
+        """Return the numbered timeline with any per-phase overrides."""
+        return self._timeline
 
 
 _Value = TypeVar("_Value")

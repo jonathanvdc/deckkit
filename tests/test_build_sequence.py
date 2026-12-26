@@ -83,7 +83,8 @@ def test_named_builds_compile_as_snapshots_and_preserve_shared_inputs(compiler):
             return sequence
 
         def body(self, context):
-            build = context.build
+            build = sequence.current(context.state)
+            assert context.state["build"] == "other"
             assert context.state["step"] == build.index
             return VStack(
                 Text(context.state["question"]),
@@ -92,7 +93,7 @@ def test_named_builds_compile_as_snapshots_and_preserve_shared_inputs(compiler):
 
     timeline = sequence.timeline()
     assert isinstance(timeline, SlideTimeline)
-    assert timeline.initial["build"] == sequence.at("start")
+    assert timeline == SlideTimeline.steps(len(sequence))
     assert all(isinstance(s.trigger, OnAdvance) for s in timeline.subsequent)
     compiled = compiler.compile_slide(
         Question(), State(question="Why?", step=99, build="other")
@@ -104,13 +105,17 @@ def test_named_builds_compile_as_snapshots_and_preserve_shared_inputs(compiler):
     assert len(compiled.animation.builds) == sequence.advances
 
 
-def test_build_access_reports_missing_named_sequence(compiler):
-    class Plain(Slide):
-        def body(self, context):
-            return Text(context.build.name)
-
-    with pytest.raises(TypeError, match="BuildSequence"):
-        compiler.compile_slide(Plain())
+def test_build_is_an_ordinary_state_key_in_every_phase():
+    sequence = BuildSequence(
+        "start",
+        "answer",
+        initial=State(build="source"),
+        steps={"answer": TimelineStep(State(build="binary"))},
+    )
+    timeline = sequence.timeline()
+    assert dict(timeline.initial) == {"step": 0, "build": "source"}
+    assert dict(timeline.subsequent[0].state) == {"step": 1, "build": "binary"}
+    assert sequence.current(timeline.initial).name == "start"
 
 
 def test_values_persist_by_sequence_order_not_call_or_evaluation_order():
@@ -158,7 +163,7 @@ def test_named_timing_preserves_snapshots_triggers_and_animation(compiler):
     assert "question" not in answer.state
     assert explain.animation == timing and explain.state["note"] == "because"
     assert compare.state["other"] == 2 and "note" not in compare.state
-    assert end.state["step"] == 4 and end.state["build"].name == "end"
+    assert end.state["step"] == 4 and sequence.current(end.state).name == "end"
     assert sequence.advances == 2
 
     class Demo(Slide):
@@ -166,7 +171,7 @@ def test_named_timing_preserves_snapshots_triggers_and_animation(compiler):
             return sequence
 
         def body(self, context):
-            return Text(context.build.name)
+            return Text(sequence.current(context.state).name)
 
     compiled = compiler.compile_slide(Demo())
     assert [b.trigger for b in compiled.animation.builds] == [
@@ -187,4 +192,4 @@ def test_named_timing_rejects_invalid_overrides():
     with pytest.raises(ValueError, match="supplies"):
         BuildSequence("a", initial=State(step=2))
     with pytest.raises(ValueError, match="supplies"):
-        BuildSequence("a", "b", steps={"b": TimelineStep(State(build="other"))})
+        BuildSequence("a", "b", steps={"b": TimelineStep(State(step=2))})
