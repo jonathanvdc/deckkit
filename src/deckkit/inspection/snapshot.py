@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import TYPE_CHECKING, cast
 
+from .._matching import TreeIndex
 from ..geometry import Bounds
 from ..identity import KeyScope, RootSegment, ViewIdentity
 from ..layout import (
@@ -58,17 +59,23 @@ class LayoutSnapshot(LayoutQuery):
         return self.root.walk()
 
     @cached_property
-    def _index(self) -> dict[ViewIdentity, LayoutNode]:
-        return {n.identity: n for n in self.walk()}
+    def _index(self) -> TreeIndex[ViewIdentity, LayoutNode]:
+        return TreeIndex(self.root, lambda n: n.identity, lambda n: n.children)
 
     def lookup(self, identity: ViewIdentity) -> LayoutNode:
         try:
-            return self._index[identity]
+            return self._index.nodes[identity]
         except KeyError:
             raise LookupError(f"No placement for {identity}") from None
 
+    def parent(self, node: LayoutNode) -> LayoutNode | None:
+        """The actual enclosing placement, including when a key bypasses a wrapper."""
+        self.require_member(node)
+        identity = self._index.parents[node.identity]
+        return self.lookup(identity) if identity is not None else None
+
     def require_member(self, node: LayoutNode) -> None:
-        if self._index.get(node.identity) is not node:
+        if self._index.nodes.get(node.identity) is not node:
             raise ValueError("Layout node must belong to the selected scene")
 
 

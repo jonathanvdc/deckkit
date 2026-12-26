@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, fields
-from typing import Any, Literal, TypeVar
+from typing import Any, Literal
 
+from ._matching import TreeIndex
 from .animation import Animation, Transition
 from .drawables import Bounds, Drawable
 from .expanded_views import ExpandedView
+from .identity import ViewIdentity
 
 
 @dataclass(frozen=True)
@@ -19,9 +21,6 @@ class Change:
     after: Mapping[str, Any] | Bounds | str | None = None
     animation: Animation | None = None
     transition: Transition | None = None
-
-
-TreeT = TypeVar("TreeT", ExpandedView, Drawable)
 
 
 def _properties(node: ExpandedView) -> dict[str, Any]:
@@ -40,26 +39,19 @@ def _properties(node: ExpandedView) -> dict[str, Any]:
     return tracked
 
 
-def _index(root: TreeT) -> tuple[dict[str, TreeT], dict[str, str | None]]:
-    nodes: dict[str, TreeT] = {}
-    parents: dict[str, str | None] = {}
+def _logical(root: ExpandedView) -> TreeIndex[ViewIdentity, ExpandedView]:
+    return TreeIndex(root, lambda n: n.view_identity, lambda n: n.children)
 
-    def visit(node: TreeT, parent: str | None) -> None:
-        nodes[node.identity] = node
-        parents[node.identity] = parent
-        for ch in node.children:
-            visit(ch, node.identity)
 
-    visit(root, None)
-    return nodes, parents
+def _drawing(root: Drawable) -> TreeIndex[str, Drawable]:
+    return TreeIndex(root, lambda n: n.identity, lambda n: n.children)
 
 
 def reconcile(before: ExpandedView, after: ExpandedView) -> tuple[Change, ...]:
-    old, op = _index(before)
-    new, np = _index(after)
+    old, new = _logical(before), _logical(after)
     changes = []
-    for key in sorted(old.keys() | new.keys()):
-        a, b = old.get(key), new.get(key)
+    for identity, a, b in sorted(old.match(new), key=lambda pair: str(pair[0])):
+        key = str(identity)
         if a is None:
             assert b is not None
             changes.append(
@@ -94,26 +86,27 @@ def reconcile(before: ExpandedView, after: ExpandedView) -> tuple[Change, ...]:
                         b.animation,
                     )
                 )
-            if op[key] != np[key]:
-                changes.append(Change(key, "reparent", op[key], np[key]))
+            left, right = old.parents[identity], new.parents[identity]
+            if left != right:
+                changes.append(
+                    Change(
+                        key,
+                        "reparent",
+                        str(left) if left else None,
+                        str(right) if right else None,
+                    )
+                )
     return tuple(changes)
 
 
 def with_geometry(
     changes: Sequence[Change], before: Drawable, after: Drawable
 ) -> tuple[Change, ...]:
-    old, _ = _index(before)
-    new, _ = _index(after)
+    old, new = _drawing(before), _drawing(after)
     result = list(changes)
-    for key in sorted(old.keys() & new.keys()):
-        if old[key].bounds != new[key].bounds:
+    for key, a, b in sorted(old.match(new), key=lambda pair: pair[0]):
+        if a is not None and b is not None and a.bounds != b.bounds:
             result.append(
-                Change(
-                    key,
-                    "bounds",
-                    old[key].bounds,
-                    new[key].bounds,
-                    new[key].metadata.animation,
-                )
+                Change(key, "bounds", a.bounds, b.bounds, b.metadata.animation)
             )
     return tuple(result)
