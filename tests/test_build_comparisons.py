@@ -155,3 +155,35 @@ def test_selected_keys_and_fitted_sizes_are_final_decisions():
     (fit,) = [p for p in diff.font_size_changed if p.before.key == "fit"]
     assert fit.before.fitted_font_size == pt(24)
     assert fit.after.fitted_font_size == pt(10)
+
+
+def test_route_changes_are_independent_of_attachment_changes():
+    from deckkit.annotations import Anchor, Annotated, Connector, Polyline
+    from deckkit.geometry import RelativePoint, Point
+
+    def diagram(x, gap):
+        boxes = HStack(
+            *(
+                Rectangle().frame(width=pt(40), height=pt(20)).key(name)
+                for name in ("a", "b")
+            ),
+            spacing=pt(gap),
+        )
+        return Annotated(
+            boxes,
+            Connector(
+                Anchor("a", RelativePoint.bottom),
+                Anchor("b", RelativePoint.bottom),
+                key="edge",
+                route=Polyline(Point(pt(x), pt(40))),
+            ),
+        )
+
+    slide = builds(diagram(50, 40), diagram(70, 40), diagram(70, 60))
+    reroute, move = slide.comparisons()
+    (edge,) = reroute.routes_changed
+    assert edge.before.key == "edge" and not edge.bounds_changed
+    assert not reroute.attachments_changed
+    (end,) = move.attachments_changed
+    assert end.route_changed and end.changed_anchors == ("end",)
+    assert move.anchors_changed == (end,)

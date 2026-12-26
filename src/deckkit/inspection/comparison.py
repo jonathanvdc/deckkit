@@ -5,8 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from ..geometry import Bounds, Point
+from ..geometry import Bounds, PathGeometry, Point
 from ..identity import ViewIdentity
+from ..layout import AnchorGeometry
 from ..units import Length, pt, require_length
 from .snapshot import LayoutNode
 
@@ -40,6 +41,29 @@ def bounds_changed(a: Bounds | None, b: Bounds | None, tolerance: Length) -> boo
     if a is None or b is None:
         return a is not b
     return position_changed(a, b, tolerance) or size_changed(a, b, tolerance)
+
+
+def path_changed(
+    a: PathGeometry | None, b: PathGeometry | None, tolerance: Length
+) -> bool:
+    if a is None or b is None:
+        return a is not b
+    return len(a.points) != len(b.points) or any(
+        differs(p.x, q.x, tolerance) or differs(p.y, q.y, tolerance)
+        for p, q in zip(a.points, b.points)
+    )
+
+
+def anchor_changed(
+    a: AnchorGeometry | None, b: AnchorGeometry | None, tolerance: Length
+) -> bool:
+    if a is None or b is None:
+        return a is not b
+    return (
+        a.visible != b.visible
+        or bounds_changed(a.bounds, b.bounds, tolerance)
+        or path_changed(a.path, b.path, tolerance)
+    )
 
 
 @dataclass(frozen=True)
@@ -101,6 +125,32 @@ class PlacementChange:
                 - 180
             )
             > 1e-9
+        )
+
+    @property
+    def route_changed(self) -> bool:
+        return path_changed(self.before.path, self.after.path, self.tolerance)
+
+    @property
+    def changed_anchors(self) -> tuple[str, ...]:
+        a, b = self.before.anchors, self.after.anchors
+        return tuple(
+            name
+            for name in sorted(a.keys() | b.keys())
+            if anchor_changed(a.get(name), b.get(name), self.tolerance)
+        )
+
+    @property
+    def attachments_changed(self) -> bool:
+        return (
+            any(
+                anchor_changed(
+                    self.before.anchor(name), self.after.anchor(name), self.tolerance
+                )
+                for name in ("start", "end")
+            )
+            if self.before.path or self.after.path
+            else False
         )
 
     @property
@@ -189,6 +239,18 @@ class BuildComparison:
     @property
     def rotated(self) -> tuple[PlacementChange, ...]:
         return tuple(pair for pair in self.matched if pair.rotated)
+
+    @property
+    def routes_changed(self) -> tuple[PlacementChange, ...]:
+        return tuple(pair for pair in self.matched if pair.route_changed)
+
+    @property
+    def attachments_changed(self) -> tuple[PlacementChange, ...]:
+        return tuple(pair for pair in self.matched if pair.attachments_changed)
+
+    @property
+    def anchors_changed(self) -> tuple[PlacementChange, ...]:
+        return tuple(pair for pair in self.matched if pair.changed_anchors)
 
     @property
     def selection_changed(self) -> tuple[PlacementChange, ...]:
