@@ -171,24 +171,24 @@ class Text(_TextRanges, PrimitiveView):
         )
 
     def _presentation(self) -> View:
-        if not self._decorations:
-            return self
-        content = copy(self)
-        object.__setattr__(content, "_decorations", ())
-        object.__setattr__(content, "_modifiers", ())
-        decorated = DecoratedText(content, self._decorations)
-        object.__setattr__(decorated, "_modifiers", self._modifiers)
-        return decorated
+        return self._present(None) if self._decorations else self
 
     def type_in(self, typing: Typing = _DEFAULT_TYPING) -> View:
         """Type this text when it first becomes visible during a build."""
         if not isinstance(typing, Typing):
             raise TypeError("type_in requires a Typing value")
+        return self._present(typing)
+
+    def _present(self, typing: Typing | None) -> View:
+        # Keep block decorations outside the single-text typing slot.
         content = copy(self)
+        object.__setattr__(content, "_decorations", ())
         object.__setattr__(content, "_modifiers", ())
-        animated = _TypedText(content, typing)
-        object.__setattr__(animated, "_modifiers", self._modifiers)
-        return animated
+        primary: View = _TypedText(content, typing) if typing is not None else content
+        if self._decorations:
+            primary = DecoratedText(primary, self._decorations)
+        object.__setattr__(primary, "_modifiers", self._modifiers)
+        return primary
 
     @cached_property
     def source(self) -> SourceIndex:

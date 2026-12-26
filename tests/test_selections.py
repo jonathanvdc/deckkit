@@ -184,3 +184,23 @@ def test_box_decorations_use_selected_bounds_and_forward_anchors(compiler, facto
     assert outline.width.points == pytest.approx(bounds.width.points)
     assert custom.y < outline.y
     assert band.y == outline.y
+
+
+def test_box_decorations_stay_outside_the_typing_slot(compiler):
+    from deckkit.animation import EffectKind, SlideTimeline
+    from deckkit.views import LineBand, Slide
+
+    class Demo(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            return (
+                Text("abcd")
+                .decorate("bc", LineBand())
+                .type_in()
+                .hidden(when=context.state["step"] == 0)
+            )
+
+    effects = compiler.compile_slide(Demo()).animation.builds[0].effects
+    assert sum(bool(e.local_slot) and e.kind == EffectKind.INSERT for e in effects) == 4
