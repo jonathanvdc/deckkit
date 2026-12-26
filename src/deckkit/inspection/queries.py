@@ -57,37 +57,61 @@ class _LayoutFilters(TypedDict, total=False):
     where: Callable[[LayoutNode], bool]
 
 
-class LayoutQuery(Query["LayoutNode"]):
-    def find_all(
-        self,
-        *,
-        key: str | int | None = None,
-        scope: KeyScope | None = None,
-        view_type: type[object] | None = None,
-        layout_type: type[object] | None = None,
-        hidden: bool | None = None,
-        overflow: bool | None = None,
-        local_overflow: bool | None = None,
-        role: ChildRole | None = None,
-        where: Callable[[LayoutNode], bool] | None = None,
-    ) -> tuple[LayoutNode, ...]:
-        """Search all descendant scopes, or specify an exact lexical scope."""
-        return self._select(
-            lambda n: (
-                (key is None or n.key == str(key))
-                and (scope is None or n.scope == scope)
-                and (view_type is None or issubclass(n.view_type, view_type))
-                and (layout_type is None or issubclass(n.layout_type, layout_type))
-                and (hidden is None or n.hidden == hidden)
-                and (overflow is None or bool(n.overflow) == overflow)
-                and (local_overflow is None or bool(n.local_overflow) == local_overflow)
-                and (role is None or n.role is role)
-            ),
-            where,
+@dataclass(frozen=True)
+class LayoutSelector:
+    """Select placements by their authored and resolved properties."""
+
+    key: str | int | None = None
+    scope: KeyScope | None = None
+    view_type: type[object] | None = None
+    layout_type: type[object] | None = None
+    hidden: bool | None = None
+    overflow: bool | None = None
+    local_overflow: bool | None = None
+    role: ChildRole | None = None
+    where: Callable[[LayoutNode], bool] | None = None
+
+    def matches(self, node: LayoutNode) -> bool:
+        return (
+            (self.key is None or node.key == str(self.key))
+            and (self.scope is None or node.scope == self.scope)
+            and (self.view_type is None or issubclass(node.view_type, self.view_type))
+            and (
+                self.layout_type is None
+                or issubclass(node.layout_type, self.layout_type)
+            )
+            and (self.hidden is None or node.hidden == self.hidden)
+            and (self.overflow is None or bool(node.overflow) == self.overflow)
+            and (
+                self.local_overflow is None
+                or bool(node.local_overflow) == self.local_overflow
+            )
+            and (self.role is None or node.role is self.role)
+            and (self.where is None or self.where(node))
         )
 
-    def find(self, **filters: Unpack[_LayoutFilters]) -> LayoutNode:
-        return self._one(self.find_all(**filters), filters)
+
+def selector_for(
+    selector: LayoutSelector | None, filters: _LayoutFilters
+) -> LayoutSelector:
+    if selector is None:
+        return LayoutSelector(**filters)
+    if filters:
+        raise TypeError("Use either a LayoutSelector or keyword filters")
+    return selector
+
+
+class LayoutQuery(Query["LayoutNode"]):
+    def find_all(
+        self, selector: LayoutSelector | None = None, **filters: Unpack[_LayoutFilters]
+    ) -> tuple[LayoutNode, ...]:
+        """Search all descendant scopes, or specify an exact lexical scope."""
+        return self._select(selector_for(selector, filters).matches)
+
+    def find(
+        self, selector: LayoutSelector | None = None, **filters: Unpack[_LayoutFilters]
+    ) -> LayoutNode:
+        return self._one(self.find_all(selector, **filters), selector or filters)
 
     def lookup(self, identity: ViewIdentity) -> LayoutNode:
         return self._one(self._select(lambda node: node.identity == identity), identity)

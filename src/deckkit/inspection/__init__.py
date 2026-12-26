@@ -21,7 +21,7 @@ from .diagnostics import (
     Severity,
 )
 from .overlay import ComparisonOverlay, LayoutOverlay, OverlayGroup, OverlayMark
-from .queries import DrawingQuery
+from .queries import DrawingQuery, LayoutSelector
 from .report import DeckInspection, SceneInspection, SlideInspection
 from .snapshot import LayoutNode, LayoutSnapshot
 from .stability import (
@@ -49,6 +49,7 @@ __all__ = [
     "FontSizeDetails",
     "LayoutNode",
     "LayoutOverlay",
+    "LayoutSelector",
     "LayoutSnapshot",
     "OverflowDetails",
     "OverlayGroup",

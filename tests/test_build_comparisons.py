@@ -314,3 +314,14 @@ def test_comparison_overlay_shows_only_the_present_side():
     for key, layer in [("x", "before"), ("gone", "before"), ("new", "after")]:
         (group,) = ComparisonOverlay().build(diff, root=key)
         assert [mark.layer for mark in group.marks] == [layer]
+
+
+def test_layout_selector_reuse_and_composition():
+    from deckkit.inspection import LayoutSelector
+
+    title = LayoutSelector(key="a", view_type=Text)
+    scene = builds(VStack(Text("hello").key("a"))).state()
+    assert scene.layout.find(title) is scene.layout.root.find(title)
+    assert scene.layout.find_all(title) == (scene.layout.find(key="a"),)
+    with pytest.raises(TypeError, match="either"):
+        scene.layout.find(title, key="a")
