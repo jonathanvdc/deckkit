@@ -110,7 +110,7 @@ bar its final position and height as soon as it appears. See
 ## Name the phases of a build
 
 Return a `BuildSequence` from `timeline()` to give each phase a name.
-The first phase is the opening state. Each following name introduces
+The first phase is the opening state. By default each following name introduces
 one presenter advance.
 
 ```python
@@ -196,6 +196,32 @@ seconds. Treat each step as a snapshot and include all the fields your
 slide needs. A shared state passed to `Deck.compile()` or a deck export method
 supplies inputs to every slide, and the slide's snapshot takes precedence
 for keys it defines.
+
+### Customize a named phase
+
+Use `steps` to assign a `TimelineStep` to a phase by name. For example, the
+explanation below follows the answer automatically after half a second.
+
+```python
+from deckkit.animation import AfterPrevious, BuildSequence, TimelineStep
+from deckkit.context import State
+
+quiz = BuildSequence(
+    "question",
+    "answer",
+    "explanation",
+    initial=State(prompt="How much faster?"),
+    steps={
+        "explanation": TimelineStep(State(detail="Cache hit"), AfterPrevious(0.5)),
+    },
+)
+assert len(quiz) == 3
+assert quiz.advances == 1
+```
+
+Use `initial` for the opening snapshot. Subsequent snapshots receive only
+their own state, the generated `step` and `build`, and shared inputs.
+`build.value()` can carry a choice across phases regardless of their timing.
 
 ### Animate a component within a build
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from math import isfinite
@@ -204,8 +204,16 @@ class BuildSequence:
     """An opening phase followed by named builds, in presentation order."""
 
     names: tuple[str, ...]
+    _timeline: SlideTimeline = field(repr=False)
 
-    def __init__(self, *names: str) -> None:
+    def __init__(
+        self,
+        *names: str,
+        initial: State | None = None,
+        steps: Mapping[str, TimelineStep] | None = None,
+    ) -> None:
+        from .context import State
+
         if not names:
             raise ValueError("BuildSequence needs an opening phase")
         seen = set()
@@ -220,6 +228,27 @@ class BuildSequence:
                 raise ValueError(f"Duplicate build name {name!r}")
             seen.add(name)
         object.__setattr__(self, "names", names)
+        if steps is not None and not isinstance(steps, Mapping):
+            raise TypeError(
+                "BuildSequence steps must map phase names to TimelineStep values"
+            )
+        overrides = {} if steps is None else dict(steps)
+        for name in overrides:
+            if self._index(name) == 0:
+                raise ValueError(
+                    "The opening phase takes initial state and has no trigger"
+                )
+        default = TimelineStep(State())
+        timeline = SlideTimeline(
+            State() if initial is None else initial,
+            tuple(overrides.get(name, default) for name in names[1:]),
+        )
+        for state in (timeline.initial, *(step.state for step in timeline.subsequent)):
+            if not isinstance(state, State):
+                raise TypeError("Each build snapshot must be a State")
+            if "build" in state or "step" in state:
+                raise ValueError("BuildSequence supplies the 'build' and 'step' fields")
+        object.__setattr__(self, "_timeline", timeline)
 
     def __len__(self) -> int:
         return len(self.names)
@@ -230,7 +259,9 @@ class BuildSequence:
     @property
     def advances(self) -> int:
         """Number of presenter advances, excluding the opening phase."""
-        return len(self) - 1
+        return sum(
+            isinstance(step.trigger, OnAdvance) for step in self._timeline.subsequent
+        )
 
     def _index(self, name: str) -> int:
         try:
@@ -248,8 +279,15 @@ class BuildSequence:
         """Produce ordinary slide states for compilation and preview."""
         from .context import State
 
-        return SlideTimeline.advance_through(
-            *(State(build=build, step=build.index) for build in self)
+        def snapshot(state: State, index: int) -> State:
+            return state.merging(State(build=Build(self, index), step=index))
+
+        return SlideTimeline(
+            snapshot(self._timeline.initial, 0),
+            tuple(
+                replace(step, state=snapshot(step.state, i))
+                for i, step in enumerate(self._timeline.subsequent, start=1)
+            ),
         )
 
 

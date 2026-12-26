@@ -1,6 +1,15 @@
 import pytest
 
-from deckkit.animation import Build, BuildSequence, OnAdvance, SlideTimeline
+from deckkit.animation import (
+    AfterPrevious,
+    Animation,
+    Build,
+    BuildSequence,
+    OnAdvance,
+    SlideTimeline,
+    TimelineStep,
+    WithPrevious,
+)
 from deckkit.drawables import DrawableText
 from deckkit.views import Slide, State, Text, VStack
 
@@ -101,3 +110,57 @@ def test_values_validate_the_opening_phase_and_even_future_changes():
         sequence.at("end").value(middle="a")
     with pytest.raises(ValueError, match="Unknown build name 'typo'"):
         sequence.at("start").value(start=0, typo=1)
+
+
+def test_named_timing_preserves_snapshots_triggers_and_animation(compiler):
+    timing = Animation.discrete(delay=0.25)
+    options = {
+        "compare": TimelineStep(State(other=2), WithPrevious(0.1)),
+        "explain": TimelineStep(State(note="because"), AfterPrevious(0.5), timing),
+    }
+    sequence = BuildSequence(
+        "start",
+        "answer",
+        "explain",
+        "compare",
+        "end",
+        initial=State(question="why"),
+        steps=options,
+    )
+    options.clear()
+    timeline = sequence.timeline()
+    assert timeline.initial["question"] == "why"
+    answer, explain, compare, end = timeline.subsequent
+    assert "question" not in answer.state
+    assert explain.animation == timing and explain.state["note"] == "because"
+    assert compare.state["other"] == 2 and "note" not in compare.state
+    assert end.state["step"] == 4 and end.state["build"].name == "end"
+    assert sequence.advances == 2
+
+    class Demo(Slide):
+        def timeline(self):
+            return sequence
+
+        def body(self, context):
+            return Text(context.build.name)
+
+    compiled = compiler.compile_slide(Demo())
+    assert [b.trigger for b in compiled.animation.builds] == [
+        OnAdvance(),
+        AfterPrevious(0.5),
+        WithPrevious(0.1),
+        OnAdvance(),
+    ]
+
+
+def test_named_timing_rejects_invalid_overrides():
+    with pytest.raises(ValueError, match="opening phase"):
+        BuildSequence("a", steps={"a": TimelineStep(State())})
+    with pytest.raises(ValueError, match="Unknown build name"):
+        BuildSequence("a", steps={"typo": TimelineStep(State())})
+    with pytest.raises(TypeError, match="TimelineStep"):
+        BuildSequence("a", "b", steps={"b": AfterPrevious()})
+    with pytest.raises(ValueError, match="supplies"):
+        BuildSequence("a", initial=State(step=2))
+    with pytest.raises(ValueError, match="supplies"):
+        BuildSequence("a", "b", steps={"b": TimelineStep(State(build="other"))})
