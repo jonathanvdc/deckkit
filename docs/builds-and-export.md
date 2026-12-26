@@ -144,6 +144,27 @@ over the sequence to visit all positions. `sequence.advances` counts clicks.
 supplies `build` and `step`. These fields take precedence over shared inputs.
 Use `context.build` on slides with a named sequence.
 
+### Keep a value until it changes
+
+`build.value()` selects the latest change at or before the current phase.
+Supply a value for the opening phase and for each phase where it changes.
+For example, this sequence keeps the original code visible during the
+explanation, then retains the simplified code during the review.
+
+```python
+from deckkit.animation import BuildSequence
+
+steps = BuildSequence("initial", "explain", "simplify", "review", "batch")
+build = steps.at("review")
+version = build.value(initial="source", simplify="simplified", batch="batched")
+assert version == "simplified"
+```
+
+The sequence determines the order, so inserting another phase keeps the
+previous value. Values can include `None` to clear an earlier choice.
+For names with spaces, pass a dictionary with `build.value(**changes)`.
+No earlier build has to run for the lookup to work.
+
 ## Use named states and timed steps
 
 When a number is awkward to read in the slide body, give the state fields

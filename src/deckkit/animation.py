@@ -253,6 +253,9 @@ class BuildSequence:
         )
 
 
+_Value = TypeVar("_Value")
+
+
 @dataclass(frozen=True)
 class Build:
     """A slide's immutable position within a named sequence."""
@@ -283,6 +286,18 @@ class Build:
 
     def after(self, name: str) -> bool:
         return self.index > self.sequence._index(name)
+
+    def value(self, /, **changes: _Value) -> _Value:
+        """Keep the latest named value, starting with the opening phase."""
+        # Validate future changes too, even when previewing just the first phase.
+        positions = {
+            self.sequence._index(name): value for name, value in changes.items()
+        }
+        if 0 not in positions:
+            raise ValueError(
+                f"Missing value for opening build {self.sequence.names[0]!r}"
+            )
+        return positions[max(i for i in positions if i <= self.index)]
 
 
 Model = TypeVar("Model")

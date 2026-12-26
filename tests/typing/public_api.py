@@ -178,6 +178,7 @@ class NamedSlide(Slide):
     def body(self, context: Context) -> View:
         assert_type(context.build, Build)
         assert_type(context.build.reached("result"), bool)
+        assert_type(context.build.value(opening=1, result=2), int)
         return Text(context.build.name)
 
 

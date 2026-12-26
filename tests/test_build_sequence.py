@@ -78,3 +78,26 @@ def test_build_access_reports_missing_named_sequence(compiler):
 
     with pytest.raises(TypeError, match="BuildSequence"):
         compiler.compile_slide(Plain())
+
+
+def test_values_persist_by_sequence_order_not_call_or_evaluation_order():
+    sequence = BuildSequence("initial", "match", "expand", "pause", "add", "end")
+
+    def phase(build):
+        return build.value(add=2, initial=0, expand=1)
+
+    assert phase(sequence.at("pause")) == 1
+    assert [phase(b) for b in sequence] == [0, 0, 1, 1, 2, 2]
+    assert [phase(b) for b in BuildSequence("initial", "expand", "add")] == [0, 1, 2]
+    assert sequence.at("end").value(initial="x", match=None) is None
+    assert sequence.at("match").value(initial="x", match=False) is False
+    changes = {"start": 0, "apply match": 4}
+    assert BuildSequence(*changes).at("apply match").value(**changes) == 4
+
+
+def test_values_validate_the_opening_phase_and_even_future_changes():
+    sequence = BuildSequence("start", "middle", "end")
+    with pytest.raises(ValueError, match="opening build 'start'"):
+        sequence.at("end").value(middle="a")
+    with pytest.raises(ValueError, match="Unknown build name 'typo'"):
+        sequence.at("start").value(start=0, typo=1)
