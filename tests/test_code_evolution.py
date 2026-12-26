@@ -116,10 +116,8 @@ def test_layered_marks_keep_contiguous_bands_independent_of_row_marks(compiler):
     )
 
 
-@pytest.mark.parametrize("sizing", ["current", "largest"])
-def test_evolution_exports_motion_and_independent_band_fades(
-    compiler, tmp_path, sizing
-):
+@pytest.mark.parametrize("axes", [None, "both"])
+def test_evolution_exports_motion_and_independent_band_fades(compiler, tmp_path, axes):
     evolution = CodeEvolution.from_text(
         (
             "initial",
@@ -151,7 +149,7 @@ def test_evolution_exports_motion_and_independent_band_fades(
                     context.state["version"],
                     focus=context.state["focus"],
                     show_changes=context.state["changes"],
-                    sizing=sizing,
+                    axes=axes,
                 ),
                 width=pt(500),
                 height=pt(180),
@@ -248,29 +246,29 @@ def test_evolution_reserves_independent_maxima_for_styled_listings(compiler):
     wide = measure("wide").bounds.width
     tall = measure("tall").bounds.height
     for name in ("empty", "short", "tall", "wide"):
-        reserved = measure(name, sizing="largest").bounds
+        reserved = measure(name, axes="both").bounds
         assert reserved.width == wide and reserved.height == tall
     single = measure("short")
     assert single.bounds.width < wide and single.bounds.height < tall
-    assert measure("short", sizing="height").bounds.width == single.bounds.width
-    assert measure("short", sizing="width").bounds.height == single.bounds.height
-    aligned = measure("short", sizing="largest", alignment=RelativePoint.bottom_right)
+    assert measure("short", axes="height").bounds.width == single.bounds.width
+    assert measure("short", axes="width").bounds.height == single.bounds.height
+    aligned = measure("short", axes="both", alignment=RelativePoint.bottom_right)
     (text,) = (d for d in aligned.walk() if isinstance(d, DrawableText))
     assert text.bounds.x + text.bounds.width == wide
     assert text.bounds.y + text.bounds.height == tall
-    with pytest.raises(ValueError, match="sizing"):
-        versions.at("short", sizing="smallest")
+    with pytest.raises(ValueError, match="axes"):
+        versions.at("short", axes="smallest")
     with pytest.raises(TypeError, match="alignment"):
-        versions.at("short", sizing="largest", alignment="top")
+        versions.at("short", axes="both", alignment="top")
 
 
-@pytest.mark.parametrize("sizing", ["width", "largest"])
-def test_focus_band_spans_reserved_listing_even_when_right_aligned(compiler, sizing):
+@pytest.mark.parametrize("axes", ["width", "both"])
+def test_focus_band_spans_reserved_listing_even_when_right_aligned(compiler, axes):
     from deckkit.geometry import RelativePoint
 
     versions = CodeEvolution.from_text(("short", "x"), ("long", "longer listing\nx"))
     listing = versions.at(
-        "short", sizing=sizing, alignment=RelativePoint.bottom_right, focus=1
+        "short", axes=axes, alignment=RelativePoint.bottom_right, focus=1
     )
     root = compiler.compile_view(listing).drawable.children[0]
     (band,) = [d.bounds for d in root.walk() if isinstance(d, DrawableRectangle)]

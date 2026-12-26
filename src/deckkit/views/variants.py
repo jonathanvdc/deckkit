@@ -8,11 +8,11 @@ from typing import TypeVar
 
 from ..context import Context
 from ..geometry import RelativePoint
-from ..layout import Layout
+from ..layout import Axes, Layout
 from .composite_view import CompositeView
 from .layout_view import LayoutView
 from .modifier_views import ReservedSize, SizeReservationSpec
-from .view import SizeReservation, View, _as_view
+from .view import View, _as_view
 
 _Key = TypeVar("_Key", bound=Hashable)
 
@@ -34,7 +34,7 @@ class Variants(CompositeView):
         alternatives: Mapping[_Key, str | View],
         *,
         selected: _Key,
-        sizing: SizeReservation = "largest",
+        axes: Axes = "both",
         alignment: RelativePoint = RelativePoint.center,
     ) -> None:
         if not isinstance(alternatives, Mapping):
@@ -47,7 +47,7 @@ class Variants(CompositeView):
         content = _as_view(options.pop(selected), "Selected variant")
         object.__setattr__(self, "selected", selected)
         references = tuple(_as_view(v, "Variant") for v in options.values())
-        spec = SizeReservationSpec(references, sizing, alignment)
+        spec = SizeReservationSpec(references, axes, alignment)
         object.__setattr__(self, "_slot", ReservedSize(content, spec))
 
     def body(self, context: Context) -> View:

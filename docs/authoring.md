@@ -313,12 +313,12 @@ from deckkit.geometry import RelativePoint
 from deckkit.views import Text
 
 status = Text("Queued").reserve_size(
-    "Processing data", "Complete", sizing="width", alignment=RelativePoint.left
+    "Processing data", "Complete", axes="width", alignment=RelativePoint.left
 )
 ```
 
 DeckKit measures the content and each reference with the same parent proposal.
-The default `sizing="largest"` takes the maximum width and height independently.
+The default `axes="both"` takes the maximum width and height independently.
 Choose `"width"` or `"height"` to reserve one dimension. The content keeps its
 own size and defaults to center alignment. Apply shared font and theme modifiers
 **after** `.reserve_size()` so the references inherit them too.
@@ -348,7 +348,7 @@ def progress(phase):
 
 Pass a nonempty mapping of keys to strings or views. Each build selects one
 key. `Variants` uses the [same sizing options](#reserve-space-across-builds)
-as `.reserve_size()`, including the default `"largest"`. All alternatives
+as `.reserve_size()`, including the default `"both"`. All alternatives
 must be measurable in the current state. For large collections, consider
 reserving space with just a few representative views instead.
 

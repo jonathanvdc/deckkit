@@ -233,9 +233,9 @@ def check_api(compiler: Compiler) -> None:
     assert_type(ViewThatFits(Code("x"), "short"), ViewThatFits)
     assert_type(FontSizeGroup("x", minimum=pt(10), maximum=pt(14)), FontSizeGroup)
     assert_type(Code("x").fit_font(minimum=pt(10), maximum=pt(14)), View)
-    assert_type(Text("a").reserve_size("abc", Text("b"), sizing="height"), View)
+    assert_type(Text("a").reserve_size("abc", Text("b"), axes="height"), View)
     assert_type(Variants({"a": Text("one"), "b": "two"}, selected="a"), Variants)
-    assert_type(Variants({1: Code("x")}, selected=1, sizing="width"), Variants)
+    assert_type(Variants({1: Code("x")}, selected=1, axes="width"), Variants)
     assert_type(
         Text(
             TextLine(
@@ -477,7 +477,7 @@ def check_api(compiler: Compiler) -> None:
     )
     assert_type(CodeEvolution(("first", doc)).at("first", focus="x"), Code)
     assert_type(
-        CodeEvolution(("first", doc)).at("first", sizing="largest").anchor("term", "x"),
+        CodeEvolution(("first", doc)).at("first", axes="both").anchor("term", "x"),
         Code,
     )
     assert_type(CodeBlock(Code("print('hello')")), CodeBlock)

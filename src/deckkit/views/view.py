@@ -30,12 +30,12 @@ from ..units import Length, pt
 if TYPE_CHECKING:
     from ..fonts import Font
     from ..geometry import RelativePoint
-    from ..layout import LayoutPlan, VerticalAlignment, VerticalAlignmentName
+    from ..layout import Axes, LayoutPlan, VerticalAlignment, VerticalAlignmentName
     from ..variables import Occurrence
     from .modifier_views import EdgeInsets, EdgeSet, FrameMaximum
 
 T = TypeVar("T")
-SizeReservation = Literal["largest", "width", "height"]
+
 
 # Tagged tuples preserve the relationship between modifier names and payloads.
 Modifier = Union[
@@ -270,7 +270,7 @@ class View:
     def reserve_size(
         self,
         *references: str | View,
-        sizing: SizeReservation = "largest",
+        axes: Axes = "both",
         alignment: RelativePoint | None = None,
     ) -> View:
         """Reserve at least the measured width, height or both of other views."""
@@ -281,7 +281,7 @@ class View:
             raise ValueError("reserve_size requires at least one reference")
         spec = SizeReservationSpec(
             tuple(_as_view(v, "Size reference") for v in references),
-            sizing,
+            axes,
             RelativePoint.center if alignment is None else alignment,
         )
         return ReservedSize(self, spec)

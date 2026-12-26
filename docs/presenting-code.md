@@ -212,11 +212,11 @@ To clear the edit fills, keep the current version and set
 because each has its own identity.
 
 By default, `.at()` sizes the listing to the current version. Use
-`evolution.at("initial", sizing="largest")` to keep the surrounding panel
+`evolution.at("initial", axes="both")` to keep the surrounding panel
 steady as lines appear, disappear or change length. The listing occupies
 the maximum width and height of all versions and aligns to the top left.
 Line bands, including focus and edit marks, span the reserved width even
-when the current version is shorter. Use `sizing="height"` or `"width"` for just one dimension, or pass another
+when the current version is shorter. Use `axes="height"` or `"width"` for just one dimension, or pass another
 `RelativePoint` as `alignment`. The result is still a `Code` view, so
 selections, typing and `CodeBlock` work as usual. Shared typography applies
 to all versions. If each version needs different size-changing modifiers,

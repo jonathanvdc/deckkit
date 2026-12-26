@@ -12,14 +12,14 @@ def box(width, height):
 
 
 @pytest.mark.parametrize(
-    "sizing, width, height",
-    [("largest", 60, 70), ("width", 60, 20), ("height", 10, 70)],
+    "axes, width, height",
+    [("both", 60, 70), ("width", 60, 20), ("height", 10, 70)],
 )
 def test_reservation_uses_independent_maxima_and_places_only_content(
-    compiler, sizing, width, height
+    compiler, axes, width, height
 ):
     view = box(10, 20).reserve_size(
-        box(60, 5), box(5, 70), sizing=sizing, alignment=RelativePoint.bottom_right
+        box(60, 5), box(5, 70), axes=axes, alignment=RelativePoint.bottom_right
     )
     result = compiler.compile_view(view)
     bounds = result.drawable.children[0].bounds
@@ -83,9 +83,25 @@ def test_only_primary_guide_is_forwarded(compiler):
 def test_invalid_size_reservations():
     with pytest.raises(ValueError, match="reference"):
         Text("x").reserve_size()
-    with pytest.raises(ValueError, match="sizing"):
-        Text("x").reserve_size("a", sizing="both")
+    with pytest.raises(ValueError, match="axes"):
+        Text("x").reserve_size("a", axes="bogus")
     with pytest.raises(TypeError, match="RelativePoint"):
         Text("x").reserve_size("a", alignment="left")
     with pytest.raises(TypeError, match="string or a View"):
         Text("x").reserve_size(5)
+
+
+@pytest.mark.parametrize(
+    ("axes", "expected"),
+    [("width", "ok"), ("height", "fallback"), ("both", "fallback")],
+)
+def test_only_reserved_axes_contribute_reference_overflow(compiler, axes, expected):
+    from deckkit.views import ViewThatFits
+
+    reference = Text("reference").frame(height=pt(1))
+    choice = ViewThatFits(Text("ok").reserve_size(reference, axes=axes), "fallback")
+    assert [
+        d.text
+        for d in compiler.compile_view(choice).drawable.walk()
+        if isinstance(d, DrawableText)
+    ] == [expected]

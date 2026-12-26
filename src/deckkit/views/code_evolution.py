@@ -11,12 +11,12 @@ from typing import Literal
 
 from ..animation import Animation, FallbackPolicy, Transition
 from ..geometry import RelativePoint
+from ..layout import Axes
 from ..selection import Selection, TextSelection
 from .code import Code
 from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark, _scope
 from .decorations import Outline
 from .modifier_views import SizeReservationSpec
-from .view import SizeReservation
 
 _Change = Literal["added", "edited"]
 
@@ -120,14 +120,14 @@ class CodeEvolution:
         *,
         focus: Selection | int | None = None,
         show_changes: bool = True,
-        sizing: SizeReservation | Literal["current"] = "current",
+        axes: Axes | None = None,
         alignment: RelativePoint = RelativePoint.top_left,
     ) -> Code:
         """Select a version and optionally emphasize a selection or one-based line.
 
         Changes are relative to the preceding declared version. The focus band
         follows its own identity across builds and can overlap an edit band.
-        Set sizing to "largest", "width" or "height" to reserve space for
+        Set axes to "both", "width" or "height" to reserve space for
         all versions while keeping the listing aligned to the top left.
         """
         if not isinstance(alignment, RelativePoint):
@@ -169,7 +169,7 @@ class CodeEvolution:
             .animation(Animation.smooth(fallback=FallbackPolicy.CROSSFADE))
             .transition(Transition.fade())
         )
-        if sizing != "current":
+        if axes is not None:
             references = tuple(
                 Code(
                     other.document
@@ -181,7 +181,7 @@ class CodeEvolution:
                 if other is not selected
             )
             listing = listing._reserving(
-                SizeReservationSpec(references, sizing, alignment)
+                SizeReservationSpec(references, axes, alignment)
             )
         if selection is not None and focus_rows is None:
             return listing.decorate(selection, Outline(), key="evolution:focus")

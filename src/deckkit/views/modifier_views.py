@@ -7,10 +7,10 @@ from enum import Enum
 from typing import ClassVar, Union
 
 from ..geometry import RelativePoint
-from ..layout import Layout
+from ..layout import Axes, Layout, validate_axes
 from ..units import Length, pt, require_length
 from .layout_view import LayoutView
-from .view import SizeReservation, View, _as_view
+from .view import View, _as_view
 
 
 class _Unbounded:
@@ -66,12 +66,11 @@ class FontSizeGroup(_ContentModifier):
 @dataclass(frozen=True)
 class SizeReservationSpec:
     references: tuple[View, ...]
-    sizing: SizeReservation
+    axes: Axes
     alignment: RelativePoint
 
     def __post_init__(self) -> None:
-        if self.sizing not in ("largest", "width", "height"):
-            raise ValueError("sizing must be 'largest', 'width' or 'height'")
+        validate_axes(self.axes)
         if not isinstance(self.alignment, RelativePoint):
             raise TypeError("Size reservation alignment must be a RelativePoint")
 
@@ -89,7 +88,7 @@ class ReservedSize(_ContentModifier):
     def resolve_layout(self, lookup: object) -> Layout:
         from ..layouts.modifiers import ReservedSizeLayout
 
-        return ReservedSizeLayout(self.spec.sizing, self.spec.alignment)
+        return ReservedSizeLayout(self.spec.axes, self.spec.alignment)
 
 
 @dataclass(frozen=True, init=False)

@@ -6,10 +6,12 @@ from math import ceil
 
 from ..geometry import RelativePoint
 from ..layout import (
+    Axes,
     LayoutChild,
     LayoutContext,
     LayoutOverflow,
     LayoutPlan,
+    Overflow,
     Placement,
     ProposedSize,
 )
@@ -22,7 +24,6 @@ from ..views.modifier_views import (
     _padding_insets,
     unbounded,
 )
-from ..views.view import SizeReservation
 from ._content import content
 
 
@@ -268,7 +269,7 @@ class FitFontLayout:
 
 @dataclass(frozen=True)
 class ReservedSizeLayout:
-    sizing: SizeReservation
+    axes: Axes
     alignment: RelativePoint
 
     def measure(
@@ -280,15 +281,18 @@ class ReservedSizeLayout:
         # Each view sees the same proposal, including the width for wrapping.
         plans = [child.measure(proposal) for child in children]
         main = plans[0]
-        width = main.width if self.sizing == "height" else max(p.width for p in plans)
-        height = main.height if self.sizing == "width" else max(p.height for p in plans)
+        width = main.width if self.axes == "height" else max(p.width for p in plans)
+        height = main.height if self.axes == "width" else max(p.height for p in plans)
+        overflow = Overflow()
+        for ref in plans[1:]:
+            overflow |= ref.overflow.on(self.axes)
         return _aligned(
             children[0],
             main,
             width,
             height,
             self.alignment,
-            reference_overflow=any(p.overflows for p in plans[1:]),
+            reference_overflow=overflow,
         )
 
 
@@ -299,7 +303,7 @@ def _aligned(
     height: Length,
     alignment: RelativePoint,
     *,
-    reference_overflow: bool = False,
+    reference_overflow: Overflow | None = None,
 ) -> LayoutPlan:
     x = (width - plan.width) * alignment.x
     y = (height - plan.height) * alignment.y
@@ -312,7 +316,8 @@ def _aligned(
             "content_offset": (x, y),
             "content_size": (plan.width, plan.height),
         },
-        overflows=reference_overflow or plan.width > width or plan.height > height,
+        overflow=(reference_overflow or Overflow())
+        | Overflow(plan.width > width, plan.height > height),
     ).forwarding(primary)
 
 

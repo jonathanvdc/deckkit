@@ -25,6 +25,33 @@ from .drawables import (
     DrawableMetadata,
 )
 
+Axes = Literal["width", "height", "both"]
+
+
+def validate_axes(axes: Axes) -> None:
+    if axes not in ("width", "height", "both"):
+        raise ValueError("axes must be 'width', 'height' or 'both'")
+
+
+@dataclass(frozen=True)
+class Overflow:
+    """Unsatisfied constraints inside a layout, independent of its outer size."""
+
+    width: bool = False
+    height: bool = False
+
+    def on(self, axes: Axes) -> Overflow:
+        return Overflow(
+            self.width and axes != "height", self.height and axes != "width"
+        )
+
+    def __or__(self, other: Overflow) -> Overflow:
+        return Overflow(self.width or other.width, self.height or other.height)
+
+    def __bool__(self) -> bool:
+        return self.width or self.height
+
+
 StackAxis = Literal["horizontal", "vertical"]
 VerticalAlignmentName = Literal[
     "top", "center", "bottom", "first_baseline", "last_baseline", "cap_center"
@@ -222,14 +249,15 @@ class LayoutPlan:
     exported_geometry: NodeGeometry | None = None
     # Fixed frames may conceal oversized content from an ancestor measuring
     # the whole composition. Preserve that fact without changing placement.
-    overflows: bool = False
+    overflow: Overflow = Overflow()
 
-    def fits(self, proposal: ProposedSize) -> bool:
-        return (
-            not self.overflows
-            and (proposal.width is None or self.width <= proposal.width)
-            and (proposal.height is None or self.height <= proposal.height)
+    def fits(self, proposal: ProposedSize, axes: Axes = "both") -> bool:
+        validate_axes(axes)
+        outside = Overflow(
+            proposal.width is not None and self.width > proposal.width,
+            proposal.height is not None and self.height > proposal.height,
         )
+        return not (self.overflow | outside).on(axes)
 
     def __post_init__(self) -> None:
         require_length(self.width)
@@ -254,8 +282,10 @@ class LayoutPlan:
         object.__setattr__(self, "cutouts", MappingProxyType(dict(self.cutouts)))
         inherited: dict[VerticalAlignment, list[Length]] = {}
         for placement in self.placements:
-            if placement.plan.overflows:
-                object.__setattr__(self, "overflows", True)
+            if placement.plan.overflow:
+                object.__setattr__(
+                    self, "overflow", self.overflow | placement.plan.overflow
+                )
             if placement.propagates_guides and not placement.rotation:
                 for guide, value in placement.plan.vertical_guides.items():
                     inherited.setdefault(guide, []).append(placement.y + value)

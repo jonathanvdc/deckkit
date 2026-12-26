@@ -147,14 +147,14 @@ def test_code_anchors_agree_across_animated_rows_and_indentation(compiler, selec
     assert static.height > pt(0)
 
 
-@pytest.mark.parametrize("sizing", ["current", "largest"])
-def test_code_evolution_anchor_follows_moved_row(compiler, sizing):
+@pytest.mark.parametrize("axes", [None, "both"])
+def test_code_evolution_anchor_follows_moved_row(compiler, axes):
     versions = CodeEvolution.from_text(
         ("before", "use(x)"), ("after", "if ok:\n    use(x)")
     )
 
     def position(version):
-        code = versions.at(version, focus=1, sizing=sizing).anchor("focus", "x")
+        code = versions.at(version, focus=1, axes=axes).anchor("focus", "x")
         bounds, nodes = measured_anchor(compiler, code)
         row = next(
             n for n in nodes if isinstance(n, DrawableText) and n.text == "use(x)"
