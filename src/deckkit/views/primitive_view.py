@@ -10,6 +10,10 @@ from .view import View
 class PrimitiveView(View, ABC):
     """A rendering leaf that resolves to a typed expanded view."""
 
+    def _presentation(self) -> View:
+        """Optionally supply layout children for a decorated primitive."""
+        return self
+
     @abstractmethod
     def expand(self, context: Context, metadata: ExpandedMetadata) -> ExpandedPrimitive:
         """Resolve this leaf into rendering properties and a layout policy."""

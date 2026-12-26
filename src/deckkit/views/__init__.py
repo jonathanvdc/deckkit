@@ -22,6 +22,7 @@ from .code import (
 )
 from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark, CodeSpan
 from .code_evolution import CodeEvolution
+from .decorations import LineBand, Outline
 from .divider import Divider
 from .ellipse import Ellipse
 from .grid import Grid, GridCell, GridRow
@@ -63,7 +64,9 @@ __all__ = [
     "Image",
     "LayoutView",
     "Line",
+    "LineBand",
     "Modifier",
+    "Outline",
     "Path",
     "Rectangle",
     "SectionNumber",

@@ -23,6 +23,8 @@ from ..theme import (
     Underline,
 )
 from ..tokens import DesignToken
+from .decorations import LineBand, Outline, _Decoration
+from .view import View
 
 
 @dataclass(frozen=True)
@@ -33,6 +35,7 @@ class _RangeStyle:
 
 @dataclass(frozen=True, init=False)
 class _TextRanges:
+    _decorations: tuple[_Decoration, ...] = field(default=(), init=False)
     _range_styles: tuple[_RangeStyle, ...] = field(default=(), init=False)
     _range_anchors: tuple[tuple[str, ResolvedSelection], ...] = field(
         default=(), init=False
@@ -118,7 +121,7 @@ class _TextRanges:
     def decorate(
         self,
         selection: Selection,
-        decoration: Underline | Strikethrough,
+        decoration: Underline | Strikethrough | LineBand | Outline | View,
         *,
         key: str | None = None,
     ) -> Self:
@@ -126,7 +129,11 @@ class _TextRanges:
             return self.style(selection, SpanStyle(underline=decoration), key=key)
         if isinstance(decoration, Strikethrough):
             return self.style(selection, SpanStyle(strikethrough=decoration), key=key)
-        raise TypeError("Expected a text decoration")
+        name = key if key is not None else f"decoration:{len(self._decorations)}"
+        result = self.range_anchor(name, selection)
+        item = _Decoration.make(name, decoration)
+        object.__setattr__(result, "_decorations", (*self._decorations, item))
+        return result
 
     def highlight_range(
         self,

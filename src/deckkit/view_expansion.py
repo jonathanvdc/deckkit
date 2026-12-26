@@ -85,6 +85,8 @@ def expand_view(
     ) -> ExpandedView:
         if depth > 100:
             raise ValueError("Composite body recursion exceeds 100 levels")
+        if isinstance(value, PrimitiveView):
+            value = value._presentation()
         record_occurrences(value)
         modifiers = tuple(
             modifier

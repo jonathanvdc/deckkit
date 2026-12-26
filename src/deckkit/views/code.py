@@ -34,7 +34,7 @@ from ..layout import (
     ProposedSize,
 )
 from ..measurement import tab_width
-from ..selection import SourceIndex
+from ..selection import SourceIndex, TextSelection
 from ..theme import AccentColor, CodeTextStyle, Color
 from ..tokens import DesignToken
 from ..units import Length, pt, require_length
@@ -42,6 +42,7 @@ from ._ranges import _TextRanges
 from .build_animation import BuildAnimatedView, BuildSlot
 from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark
 from .composite_view import CompositeView
+from .decorations import LineBand, _Decoration, place_decorations
 from .layout_view import LayoutView
 from .rectangle import Rectangle
 from .text import Text, TextLine, TextSpan, _styled_lines
@@ -208,11 +209,22 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
         )
 
     def body(self, context: Context) -> View:
+        listing = self
+        for run, key, mark in self._marks(context):
+            listing = listing.decorate(
+                TextSelection.lines(
+                    run.first_line + 1, run.first_line + run.line_count
+                ),
+                LineBand(content=mark),
+                key=key,
+            )
+        return listing._listing(context)
+
+    def _listing(self, context: Context) -> View:
         lines = tuple(
             _resolve_code_line(line, self.language, context) for line in self.lines
         )
         lines = _styled_lines(lines, self._range_styles)
-        runs, marks = self._marks(context)
         names = self._text_names()
         if self.animate_lines:
             texts, indents = self._animated_text(lines, names)
@@ -220,12 +232,6 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
             text = Text(lines[0], *lines[1:], flow="verbatim").font(CodeTextStyle)
             for name, selected in self._range_anchors:
                 text = text._with_anchor(f"range:{name}", selected)
-            for index, run in enumerate(runs):
-                text = text.line_anchor(
-                    f"mark:{index}",
-                    first_line=run.first_line + 1,
-                    line_count=run.line_count,
-                )
             texts, indents = [text], {}
         content: Sequence[View] = (
             [BuildSlot(name, text) for name, text in zip(names, texts)]
@@ -249,11 +255,13 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
                     for span in indents[i].lines[0].spans
                 )
             ),
-            runs,
+            self._decorations,
             context.environment[CodeMarkRegionStyle],
         )
         # Keep text at the same child slots when the number of marks changes.
-        return _CodeListing(layout, *content, *indents.values(), *marks)
+        return _CodeListing(
+            layout, *content, *indents.values(), *(d.content for d in self._decorations)
+        )
 
     def _animated_text(
         self, lines: Sequence[TextLine], names: Sequence[str]
@@ -279,9 +287,8 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
             )
         return texts, indents
 
-    def _marks(self, context: Context) -> tuple[tuple[CodeMarkRun, ...], list[View]]:
-        runs: list[CodeMarkRun] = []
-        marks: list[View] = []
+    def _marks(self, context: Context) -> list[tuple[CodeMarkRun, str, View]]:
+        marks: list[tuple[CodeMarkRun, str, View]] = []
         ordinals: dict[str, int] = {}
         implicit_ordinals: dict[str, int] = {}
         keys: set[str] = set()
@@ -305,8 +312,7 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
                     f"Code mark key {explicit!r} is repeated for role {role!r}"
                 )
             keys.add(key)
-            runs.append(run)
-            marks.append(_CodeMark(factory(run)).key(key))
+            marks.append((run, key, _CodeMark(factory(run))))
 
         for (role, explicit), group in groupby(
             enumerate(self.lines), key=lambda item: (item[1].mark, item[1].mark_key)
@@ -326,7 +332,7 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
                     f"Code mark {mark.key!r} for role {mark.role!r} must cover contiguous lines once"
                 )
             add(mark.role, mark.key, first, len(indices))
-        return tuple(runs), marks
+        return marks
 
 
 def _split_indent(line: TextLine) -> tuple[tuple[TextSpan, ...], TextLine]:
@@ -370,7 +376,7 @@ class _CodeLayout:
     animated: bool
     indented_lines: tuple[int, ...]
     painted_indents: tuple[int, ...]
-    runs: tuple[CodeMarkRun, ...]
+    decorations: tuple[_Decoration, ...]
     region: CodeMarkRegion
 
     def measure(
@@ -379,7 +385,7 @@ class _CodeLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
-        text_count = len(children) - len(self.indented_lines) - len(self.runs)
+        text_count = len(children) - len(self.indented_lines) - len(self.decorations)
         texts = children[:text_count]
         indent_children = children[text_count : text_count + len(self.indented_lines)]
         mark_children = children[text_count + len(self.indented_lines) :]
@@ -453,38 +459,23 @@ class _CodeLayout:
             if self.animated and index in indents:
                 add_ranges(indents[index], pt(0), edges[index])
 
-        region_width = (
-            (
-                proposal.width
-                if self.region.fill_width and proposal.width is not None
-                else width
-            )
-            + self.region.leading
-            + self.region.trailing
+        anchors = {k: Bounds.enclosing(tuple(points)) for k, points in corners.items()}
+        band_width = (
+            proposal.width
+            if self.region.fill_width and proposal.width is not None
+            else width
         )
-        mark_placements = []
-        for index, (child, run) in enumerate(zip(mark_children, self.runs)):
-            if self.animated:
-                top, bottom = (
-                    edges[run.first_line],
-                    edges[run.first_line + run.line_count],
-                )
-                height = bottom - top
-            else:
-                anchor = plans[0].anchors[f"mark:{index}"]
-                assert isinstance(anchor, Bounds)
-                top, height = anchor.y, anchor.height
-            plan = child.measure(ProposedSize(region_width, height))
-            mark_placements.append(
-                Placement(
-                    child, plan, -self.region.leading, top, propagates_guides=False
-                )
-            )
+        behind = place_decorations(
+            mark_children,
+            self.decorations,
+            anchors,
+            band_width,
+            self.region.leading,
+            self.region.trailing,
+        )
         return LayoutPlan(
             width,
             edges[-1] if self.animated else plans[0].height,
-            (*mark_placements, *indent_placements, *text_placements),
-            anchors={
-                k: Bounds.enclosing(tuple(points)) for k, points in corners.items()
-            },
+            (*behind, *indent_placements, *text_placements),
+            anchors=anchors,
         )

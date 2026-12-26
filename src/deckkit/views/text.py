@@ -24,6 +24,7 @@ from ..theme import Color, ColorStyle, ForegroundColor, SpanStyle, TextStyle
 from ._ranges import _RangeStyle, _TextRanges
 from .build_animation import BuildAnimatedView, BuildSlot
 from .composite_view import CompositeView
+from .decorations import DecoratedText
 from .primitive_view import PrimitiveView
 from .view import View
 
@@ -168,6 +169,16 @@ class Text(_TextRanges, PrimitiveView):
         return "\n".join(
             "".join(span.text for span in line.spans) for line in self.lines
         )
+
+    def _presentation(self) -> View:
+        if not self._decorations:
+            return self
+        content = copy(self)
+        object.__setattr__(content, "_decorations", ())
+        object.__setattr__(content, "_modifiers", ())
+        decorated = DecoratedText(content, self._decorations)
+        object.__setattr__(decorated, "_modifiers", self._modifiers)
+        return decorated
 
     def type_in(self, typing: Typing = _DEFAULT_TYPING) -> View:
         """Type this text when it first becomes visible during a build."""

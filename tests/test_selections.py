@@ -159,3 +159,25 @@ def test_inline_rules_follow_wrapped_fragments(compiler):
     nodes = list(compiler.compile_view(view.frame(width=pt(85))).drawable.walk())
     a, b, c = [n.bounds for n in nodes if isinstance(n, DrawableRectangle)]
     assert a.y < c.y < b.y and b.width == c.width
+
+
+@pytest.mark.parametrize("factory", [Text, Code, lambda s: Code(s, animate_lines=True)])
+def test_box_decorations_use_selected_bounds_and_forward_anchors(compiler, factory):
+    from deckkit.views import Outline, LineBand, Rectangle
+    from deckkit.drawables import DrawableRectangle
+    from deckkit.themes import AccentColor
+
+    content = (
+        factory("whole line\nend")
+        .decorate(TextSelection.lines(2), LineBand(fill=AccentColor))
+        .decorate("end", Outline(), key="focus")
+        .decorate("whole", Rectangle(fill=AccentColor))
+    )
+    bounds, nodes = measured_anchor(compiler, content)
+    band, outline, custom, *_ = [
+        n.bounds for n in nodes if isinstance(n, DrawableRectangle)
+    ]
+    assert band.width > outline.width
+    assert outline.width.points == pytest.approx(bounds.width.points)
+    assert custom.y < outline.y
+    assert band.y == outline.y
