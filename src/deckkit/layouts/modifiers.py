@@ -230,8 +230,7 @@ class ViewThatFitsLayout:
             # Preserve the fallback's actual bounds and overflow diagnostics.
             child = children[-1]
             plan = child.measure(proposal)
-        primary = Placement(child, plan)
-        return LayoutPlan.wrapping(primary)
+        return LayoutPlan.wrapping(Placement(child, plan), select=True)
 
 
 @dataclass(frozen=True)

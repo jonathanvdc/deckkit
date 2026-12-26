@@ -39,12 +39,11 @@ from .drawables import (
     DrawableText,
 )
 from .drawables._text_reveal import TextReveal
-from .expanded_views import ExpandedComponent, ExpandedContainer, ExpandedView
+from .expanded_views import ExpandedComponent, ExpandedView
 from .fonts import FontResolver, _cache_file_font_paths
 from .geometry import Point
 from .identity import ViewIdentity
 from .layout import LayoutContext, LayoutEngine, ProposedSize
-from .layouts.modifiers import ViewThatFitsLayout
 from .measurement import PillowMeasurer, TextMeasurer
 from .reconcile import Change, reconcile, with_geometry
 from .theme import Theme
@@ -307,28 +306,6 @@ class _BuildSlotEndpoint:
                 self.node, Animation.discrete()
             ).items()
         }
-
-
-def _selected_content(tree: ExpandedView, drawable: Drawable) -> ExpandedView:
-    """Reconcile only the alternatives that were actually placed."""
-    if not any(isinstance(n.layout, ViewThatFitsLayout) for n in tree.walk()):
-        return tree
-    drawn = {d.identity for d in drawable.walk()}
-
-    def select(node: ExpandedView) -> ExpandedView:
-        if not isinstance(node, ExpandedContainer):
-            return node
-        choosing = isinstance(node.layout, ViewThatFitsLayout)
-        children = tuple(
-            select(child)
-            for child in node.children
-            if not choosing or child.identity in drawn
-        )
-        if choosing or any(a is not b for a, b in zip(children, node.children)):
-            return replace(node, _children=children)
-        return node
-
-    return select(tree)
 
 
 def _build_participants(
@@ -862,10 +839,10 @@ class Compiler:
         self, evaluation: VariableEvaluation, build: VariableBuild
     ) -> CompiledView:
         expanded_tree = evaluation.resolve(build)
-        drawable = self.layout_engine.layout_view(
+        result = self.layout_engine.layout_result(
             expanded_tree, self.width, self.height
         )
-        return CompiledView(_selected_content(expanded_tree, drawable), drawable)
+        return CompiledView(result.expanded_tree, result.drawable)
 
     @_cache_file_font_paths()
     def compile_slide(

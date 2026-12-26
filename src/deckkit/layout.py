@@ -270,6 +270,8 @@ class LayoutPlan:
     overflow: Overflow = Overflow()
 
     fit_size: tuple[Length, Length] | None = None
+    selected_child: ViewIdentity | None = None
+    has_selections: bool = field(init=False, default=False)
 
     @property
     def required_size(self) -> tuple[Length, Length]:
@@ -287,11 +289,15 @@ class LayoutPlan:
         return not self.overflow_in(proposal).on(axes)
 
     @classmethod
-    def wrapping(cls, primary: Placement) -> LayoutPlan:
+    def wrapping(cls, primary: Placement, *, select: bool = False) -> LayoutPlan:
         """Pass through the child's allocation, fit requirements and geometry."""
         plan = primary.plan
         return cls(
-            plan.width, plan.height, (primary,), fit_size=plan.fit_size
+            plan.width,
+            plan.height,
+            (primary,),
+            fit_size=plan.fit_size,
+            selected_child=primary.child.view_identity if select else None,
         ).forwarding(primary)
 
     def __post_init__(self) -> None:
@@ -315,8 +321,16 @@ class LayoutPlan:
                     anchors.setdefault(name, member.bounds)
         object.__setattr__(self, "anchors", MappingProxyType(anchors))
         object.__setattr__(self, "cutouts", MappingProxyType(dict(self.cutouts)))
+        if self.selected_child is not None:
+            if not any(
+                p.child.view_identity == self.selected_child for p in self.placements
+            ):
+                raise ValueError("Selected child must have a placement")
+            object.__setattr__(self, "has_selections", True)
         inherited: dict[VerticalAlignment, list[Length]] = {}
         for placement in self.placements:
+            if placement.plan.has_selections:
+                object.__setattr__(self, "has_selections", True)
             if placement.contributes_to_fit and placement.plan.overflow:
                 overflow = placement.plan.overflow
                 if placement.rotation % 180 == 90:
@@ -636,6 +650,12 @@ def _measure_tree(
         shared_width.cache_clear()
 
 
+@dataclass(frozen=True)
+class LayoutResult:
+    expanded_tree: ExpandedView
+    drawable: Drawable
+
+
 class LayoutEngine:
     """Coordinate measurement, validate plans, then materialize the layout once."""
 
@@ -657,11 +677,17 @@ class LayoutEngine:
     def layout_view(
         self, node: ExpandedView, width: Length = pt(960), height: Length = pt(540)
     ) -> Drawable:
-        require_length(width)
-        require_length(height)
-        return DrawableGroup(
+        return self.layout_result(node, width, height).drawable
+
+    def layout_result(
+        self, node: ExpandedView, width: Length, height: Length
+    ) -> LayoutResult:
+        child, plan = _measure_tree(node, ProposedSize(width, height), self.context)
+        selected = node.applying_selections(plan)
+        canvas = DrawableGroup(
             "canvas",
             Bounds(pt(0), pt(0), width, height),
             DrawableMetadata(),
-            (self.measure(node, ProposedSize(width, height)),),
+            (child.place(plan),),
         )
+        return LayoutResult(selected, canvas)

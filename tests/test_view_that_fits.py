@@ -127,3 +127,14 @@ def test_position_checks_allocated_region_but_offset_is_visual(compiler):
     ):
         choice = ViewThatFits(v, "no").frame(width=pt(100), height=pt(60))
         assert texts(compiler.compile_view(choice))[0].text == expected
+
+
+def test_hidden_choice_is_selected_and_can_be_measured_again(compiler):
+    view = ViewThatFits(Code("preferred"), Code("x"))
+    hidden = compiler.compile_view(view.hidden())
+    assert not texts(hidden)
+    assert len(hidden.expanded_tree.children) == 1
+    assert len(hidden.expanded_tree.layout_children) == 2
+    narrow = compiler.layout_engine.layout_result(hidden.expanded_tree, pt(30), pt(100))
+    assert narrow.expanded_tree.children == hidden.expanded_tree.layout_children[1:]
+    assert len(narrow.expanded_tree.layout_children) == 2

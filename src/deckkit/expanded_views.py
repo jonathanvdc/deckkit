@@ -106,6 +106,25 @@ class ExpandedView(ABC):
         """Include sizing references only during layout, never in reconciliation."""
         return self.children
 
+    def applying_selections(self, plan: LayoutPlan) -> ExpandedView:
+        """Use only decisions from the final plan, including hidden subtrees."""
+        if not plan.has_selections or not isinstance(self, ExpandedContainer):
+            return self
+        plans = {
+            p.child.view_identity: p.plan
+            for p in plan.placements
+            if p.plan.has_selections
+        }
+        children = tuple(
+            child.applying_selections(plans[child.view_identity])
+            if child.view_identity in plans
+            else child
+            for child in self._children
+        )
+        if isinstance(self, ExpandedLayout):
+            return replace(self, _children=children, selected_child=plan.selected_child)
+        return replace(self, _children=children)
+
     def walk(self) -> Iterator[ExpandedView]:
         yield self
         for child in self.children:
@@ -260,9 +279,19 @@ class ExpandedLayout(ExpandedContainer):
     spacing: Length | None = tracked_field()
     size_references: tuple[ExpandedView, ...] = ()
 
+    selected_child: ViewIdentity | None = None
+
+    @property
+    def children(self) -> tuple[ExpandedView, ...]:
+        if self.selected_child is None:
+            return self._children
+        return tuple(
+            c for c in self._children if c.view_identity == self.selected_child
+        )
+
     @property
     def layout_children(self) -> tuple[ExpandedView, ...]:
-        return self.children + self.size_references
+        return self._children + self.size_references
 
 
 @dataclass(frozen=True)
