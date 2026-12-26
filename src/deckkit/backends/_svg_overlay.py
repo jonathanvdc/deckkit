@@ -11,6 +11,9 @@ if TYPE_CHECKING:
     from ..inspection.overlay import OverlayGroup, OverlayMark
 
 
+_ARROWS = {"movement", "anchor-movement", "attachment-movement"}
+
+
 def _caption(group: Element, at: Point, text: str, color: str) -> None:
     SubElement(
         group,
@@ -38,12 +41,12 @@ def _mark(group: Element, mark: OverlayMark) -> None:
         "fitting-bounds": "5 3",
         "visible": "4 2",
         "required": "5 3",
-        "before": "5 3",
-        "before-path": "5 3",
     }.get(mark.layer)
-    if mark.layer == "movement":
+    if mark.layer.startswith(("before", "concealed", "removed")):
+        dash = "5 3"
+    if mark.layer in _ARROWS:
         attrs["marker-end"] = "url(#deckkit-displacement)"
-    if mark.layer in ("movement", "before-path", "after-path"):
+    if mark.layer in _ARROWS or mark.layer.endswith("-path"):
         attrs["stroke-width"] = "1.5"
     if dash:
         attrs["stroke-dasharray"] = dash
@@ -88,7 +91,7 @@ def render_overlay(groups: tuple[OverlayGroup, ...]) -> Element:
     layer = Element(
         "g", {"data-deckkit-overlay": "layout", "fill": "none", "stroke-width": "0.8"}
     )
-    if any(m.layer == "movement" for item in groups for m in item.marks):
+    if any(m.layer in _ARROWS for item in groups for m in item.marks):
         marker = SubElement(
             layer,
             "marker",

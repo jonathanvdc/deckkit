@@ -205,6 +205,10 @@ def test_route_changes_are_independent_of_attachment_changes():
     (end,) = move.find_all(changed=ChangeKind.ATTACHMENT)
     assert end.route_changed and end.changed_anchors == ("end",)
     assert move.find_all(changed=ChangeKind.ANCHOR) == (end,)
+    from deckkit.inspection import ComparisonOverlay
+
+    svg = move.within("edge").render_svg(overlay=ComparisonOverlay(attachments=True))
+    assert 'data-layer="attachment-movement"' in svg and 'data-anchor="end"' in svg
 
     from deckkit.inspection import stable_anchor, stable_path
 
@@ -322,7 +326,7 @@ def test_comparison_overlay_shows_only_the_present_side():
     diff = builds(
         VStack(a, Text("gone").key("gone")), VStack(a.hidden(), Rectangle().key("new"))
     ).compare(0, 1)
-    for key, layer in [("x", "before"), ("gone", "before"), ("new", "after")]:
+    for key, layer in [("x", "concealed"), ("gone", "removed"), ("new", "inserted")]:
         (group,) = ComparisonOverlay().build(diff, root=key)
         assert [mark.layer for mark in group.marks] == [layer]
 
@@ -543,3 +547,22 @@ def test_diagnostics_distinguish_missing_measurements_replacements_and_drift():
     s = builds(item.offset(x=pt(0)), item.offset(x=pt(12), y=pt(-4)))
     summary = s.check(stable_position(key="label", tolerance=pt(0.5))).summary()
     assert "12 pt right and 4 pt up" in summary and "0.5 pt" in summary
+
+
+def test_overlay_can_isolate_local_movement_and_annotate_displacements():
+    from deckkit.inspection import ComparisonOverlay
+
+    def stack(x):
+        return HStack(Text("A").key("inner")).key("outer").offset(x=pt(x))
+
+    diff = builds(stack(0), stack(20)).compare(0, 1)
+    overlay = ComparisonOverlay(
+        bounds=False,
+        inherited=False,
+        captions=True,
+        kinds=frozenset([ChangeKind.POSITION]),
+    )
+    assert not overlay.build(diff.within("inner"))
+    (group,) = overlay.build(diff.within("outer"))
+    assert group.marks[0].caption == "(+20, +0) pt"
+    assert not ComparisonOverlay(kinds=frozenset([ChangeKind.ROTATION])).build(diff)

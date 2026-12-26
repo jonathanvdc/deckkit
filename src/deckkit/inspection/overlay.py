@@ -10,6 +10,7 @@ from ..geometry import Bounds, PathGeometry, Point, Transform
 from ..identity import ViewIdentity
 from ..layout import FIRST_BASELINE, LAST_BASELINE
 from ..units import pt
+from .changes import ChangeKind
 from .checks import BoundaryDetails, OverflowDetails
 from .diagnostics import Diagnostic
 from .snapshot import LayoutNode
@@ -188,12 +189,20 @@ def _warning(identity: ViewIdentity, finding: Diagnostic) -> OverlayGroup | None
 
 @dataclass(frozen=True)
 class ComparisonOverlay:
-    """Show old and new geometry over the destination slide."""
+    """Show selected changes over the destination. Kinds filter matched pairs."""
 
     bounds: bool = True
     movement: bool = True
     paths: bool = True
     hidden: bool = False
+    inherited: bool = True
+    insertions: bool = True
+    removals: bool = True
+    visibility: bool = True
+    anchors: bool = False
+    attachments: bool = False
+    captions: bool = False
+    kinds: frozenset[ChangeKind] | None = None
 
     def build(
         self, diff: BuildComparison, *, root: OverlayRoot | None = None
@@ -201,16 +210,29 @@ class ComparisonOverlay:
         if root is not None:
             diff = diff.within(root)
         groups = []
-        for node in diff.removed + diff.inserted:
-            if node.hidden and not self.hidden:
-                continue
-            old = diff.before.layout.get(node.identity) is not None
-            marks = tuple(self._endpoint(node, old))
-            if marks:
-                groups.append(
-                    OverlayGroup(node.identity, Transform(), marks, node.hidden)
-                )
-        for pair in diff.matched:
+        if self.kinds is None:
+            for nodes, layer, enabled in (
+                (diff.removed, "removed", self.removals),
+                (diff.inserted, "inserted", self.insertions),
+            ):
+                if enabled:
+                    for node in nodes:
+                        if node.hidden and not self.hidden:
+                            continue
+                        marks = tuple(self._endpoint(node, layer))
+                        if marks:
+                            groups.append(
+                                OverlayGroup(
+                                    node.identity, Transform(), marks, node.hidden
+                                )
+                            )
+        kinds = self.kinds
+        pairs = (
+            diff.matched
+            if kinds is None
+            else diff.find_all(where=lambda p: not kinds.isdisjoint(p.kinds))
+        )
+        for pair in pairs:
             hidden = pair.before.hidden and pair.after.hidden
             if hidden and not self.hidden:
                 continue
@@ -220,25 +242,75 @@ class ComparisonOverlay:
         return tuple(groups)
 
     def _endpoint(
-        self, node: LayoutNode, old: bool, *, bounds: bool = True, path: bool = True
+        self, node: LayoutNode, layer: str, *, bounds: bool = True, path: bool = True
     ) -> Iterator[OverlayMark]:
-        color = "#db4b15" if old else "#008479"
-        if self.bounds and bounds:
-            yield OverlayMark("before" if old else "after", node.bounds, color)
+        color = "#db4b15" if layer in ("before", "removed", "concealed") else "#008479"
         if self.paths and path and node.path is not None:
-            yield OverlayMark("before-path" if old else "after-path", node.path, color)
+            yield OverlayMark(layer + "-path", node.path, color)
+        elif self.bounds and bounds:
+            yield OverlayMark(layer, node.bounds, color)
+
+    def _arrow(
+        self, start: Point, end: Point, layer: str, anchor: str | None = None
+    ) -> OverlayMark:
+        caption = None
+        if self.captions:
+            dx, dy = end.x - start.x, end.y - start.y
+            caption = f"({dx.points:+g}, {dy.points:+g}) pt"
+            if anchor is not None:
+                caption = f"{anchor} {caption}"
+        return OverlayMark(
+            layer, PathGeometry((start, end)), "#7131ae", caption=caption, anchor=anchor
+        )
+
+    def _anchors(self, pair: PlacementComparison) -> Iterator[OverlayMark]:
+        for name in pair.changed_anchors:
+            attachment = (
+                name in ("start", "end")
+                and (pair.before.exports.targets or pair.after.exports.targets)
+                is not None
+            )
+            if not (self.attachments if attachment else self.anchors):
+                continue
+            change = pair.anchor(name)
+            a, b = change.before, change.after
+            if (
+                a
+                and b
+                and change.geometry_changed
+                and a.bounds.center != b.bounds.center
+            ):
+                yield self._arrow(
+                    a.bounds.center,
+                    b.bounds.center,
+                    "attachment-movement" if attachment else "anchor-movement",
+                    name,
+                )
+            else:
+                if a and (a.visible or self.hidden):
+                    yield OverlayMark("before-anchor", a.bounds, "#db4b15", anchor=name)
+                if b and (b.visible or self.hidden):
+                    yield OverlayMark("after-anchor", b.bounds, "#008479", anchor=name)
 
     def _changes(self, pair: PlacementComparison) -> Iterator[OverlayMark]:
         a, b = pair.before, pair.after
-        if pair.visibility_changed:
-            yield from self._endpoint(b, False) if a.hidden else self._endpoint(a, True)
+        if self.anchors or self.attachments:
+            yield from self._anchors(pair)
+        if pair.visibility_changed and self.visibility:
+            yield from (
+                self._endpoint(b, "revealed")
+                if a.hidden
+                else self._endpoint(a, "concealed")
+            )
             return
         bounds = self.bounds and pair.bounds_changed()
         path = self.paths and pair.route_changed
         if bounds or path:
-            yield from self._endpoint(a, True, bounds=bounds, path=path)
-            yield from self._endpoint(b, False, bounds=bounds, path=path)
-        if self.movement and pair.moved:
-            start = Point(a.bounds.x, a.bounds.y)
-            end = Point(b.bounds.x, b.bounds.y)
-            yield OverlayMark("movement", PathGeometry((start, end)), "#7131ae")
+            yield from self._endpoint(a, "before", bounds=bounds, path=path)
+            yield from self._endpoint(b, "after", bounds=bounds, path=path)
+        if (
+            self.movement
+            and pair.moved
+            and (self.inherited or pair.moved_locally or pair.reparented)
+        ):
+            yield self._arrow(a.position(), b.position(), "movement")
