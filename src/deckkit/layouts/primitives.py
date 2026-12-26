@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import accumulate
@@ -7,6 +8,7 @@ from itertools import accumulate
 from ..canvas import CanvasContext, CanvasRenderer, CanvasSize, scene_from
 from ..context import Environment
 from ..drawables import Bounds
+from ..geometry import Point
 from ..layout import (
     CAP_CENTER,
     FIRST_BASELINE,
@@ -17,9 +19,47 @@ from ..layout import (
     ProposedSize,
     StackAxis,
 )
-from ..measurement import StyledTextLine, TextFlow, layout_styled_text
+from ..measurement import (
+    MeasuredRichText,
+    MeasuredTextLine,
+    StyledTextLine,
+    TextFlow,
+    layout_styled_text,
+)
 from ..units import Length, pt
 from ._content import content
+
+
+def _caret(line: MeasuredTextLine, index: int, context: LayoutContext) -> Length:
+    # Keep shaping and wrapping independent of which anchors were requested.
+    for run in line.runs:
+        if index == 0:
+            return run.x
+        if index < len(run.text):
+            prefix = context.measurer.measure(
+                run.text[:index], run.font, run.font_size, run.width, 1.0, "verbatim"
+            )
+            return run.x + prefix.width
+        index -= len(run.text)
+    return line.width
+
+
+def _range_bounds(
+    text: MeasuredRichText, name: str, start: int, end: int, context: LayoutContext
+) -> Bounds:
+    corners = []
+    top = pt(0)
+    for line, offsets in zip(text.lines, text.source_offsets):
+        # Offsets give the source end of each rendered character. Tabs repeat
+        # an offset, and wrapping can discard whitespace altogether.
+        first, last = bisect_right(offsets, start), bisect_right(offsets, end)
+        if first < last:
+            corners.append(Point(_caret(line, first, context), top))
+            corners.append(Point(_caret(line, last, context), top + line.height))
+        top += line.height
+    if not corners:
+        raise ValueError(f"Range anchor {name!r} contains no rendered characters")
+    return Bounds.enclosing(tuple(corners))
 
 
 @dataclass(frozen=True)
@@ -28,6 +68,7 @@ class TextLayout:
     flow: TextFlow = "wrapped"
     font_sample: str = ""
     line_anchors: tuple[tuple[str, int, int], ...] = ()
+    range_anchors: tuple[tuple[str, int, int], ...] = ()
 
     def measure(
         self,
@@ -61,7 +102,10 @@ class TextLayout:
                 if cap_height is not None
                 else first.height / 2,
             }
-        anchors = {}
+        anchors = {
+            name: _range_bounds(measured_text, name, start, end, context)
+            for name, start, end in self.range_anchors
+        }
         if self.line_anchors:
             edges = tuple(
                 accumulate((line.height for line in measured_text.lines), initial=pt(0))

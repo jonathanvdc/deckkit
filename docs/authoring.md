@@ -546,6 +546,37 @@ explicitly.
 See [Present source code and terminal output](presenting-code.md) for syntax
 highlighting, code marks, diffs, and animated walkthroughs.
 
+### Anchor a text range
+
+Use a named range to point at words inside a keyed view. The anchor follows
+the text through wrapping, padding and placement. Its rectangle encloses
+the selected parts of all rendered rows, including their line heights.
+
+```python
+from deckkit.annotations import Anchor, Annotated, Label
+from deckkit.geometry import RelativePoint
+from deckkit.views import Text
+
+sentence = Text("Reuse the first result").range_anchor("reuse", "first").key("claim")
+example = Annotated(
+    sentence,
+    Label(
+        Anchor.descendant("claim", "reuse", RelativePoint.bottom),
+        Text("↑"),
+        alignment=RelativePoint.top,
+    ),
+)
+```
+
+A literal must match exactly once unless you specify a one-based
+`occurrence` counting non-overlapping matches. For computed offsets,
+import `TextRange` from `deckkit.views` and pass `TextRange(start, end)`
+instead of a literal. Use Python string indices before wrapping or tab
+expansion, with an exclusive end. Each newline counts as one character.
+Selections must be nonempty and respect grapheme boundaries. A range
+anchor needs at least one rendered character. Use `line_anchor` for
+whole lines, including blank ones.
+
 ## Upgrade slides from 0.4 to 0.5
 
 Import `Slide`, `SlideWithMargins`, and `TitledSlide` from

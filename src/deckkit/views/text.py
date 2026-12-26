@@ -20,6 +20,7 @@ from ..measurement import StyledTextLine, StyledTextSpan, TextFlow
 from ..paint import LinearGradient
 from ..theme import Color, ColorStyle, ForegroundColor, TextStyle, Typography
 from ..tokens import DesignToken
+from ._ranges import _TextRanges
 from .build_animation import BuildAnimatedView, BuildSlot
 from .composite_view import CompositeView
 from .primitive_view import PrimitiveView
@@ -90,7 +91,7 @@ class TextLine:
 
 
 @dataclass(frozen=True, init=False)
-class Text(PrimitiveView):
+class Text(_TextRanges, PrimitiveView):
     lines: tuple[TextLine, ...]
     flow: TextFlow = "wrapped"
     fill: LinearGradient | None = None
@@ -139,11 +140,14 @@ class Text(PrimitiveView):
         object.__setattr__(animated, "_modifiers", self._modifiers)
         return animated
 
+    def _anchor_names(self) -> set[str]:
+        return super()._anchor_names() | {name for name, _, _ in self._line_anchors}
+
     def line_anchor(self, name: str, *, first_line: int, line_count: int = 1) -> Self:
         """Export bounds for a range of one-based authored lines, including wraps."""
         if not isinstance(name, str) or not name:
             raise ValueError("A line anchor must have a nonempty name")
-        if name in {anchor for anchor, _, _ in self._line_anchors}:
+        if name in self._anchor_names():
             raise ValueError(f"Duplicate text line anchor {name!r}")
         if (
             type(first_line) is not int
@@ -220,12 +224,20 @@ class Text(PrimitiveView):
             offset += sum(len(span.text) for span in line.spans) + 1
         return ExpandedText(
             metadata,
-            TextLayout(resolved_lines, self.flow, line_anchors=self._line_anchors),
+            TextLayout(
+                resolved_lines,
+                self.flow,
+                line_anchors=self._line_anchors,
+                range_anchors=tuple(
+                    (name, r.start, r.end) for name, r in self._range_anchors
+                ),
+            ),
             self.flow,
             resolved_lines,
             self.fill.resolve(context.environment) if self.fill is not None else None,
             boundaries=tuple(boundaries),
-            preserve_rows=self._preserve_rows or bool(self._line_anchors),
+            preserve_rows=self._preserve_rows
+            or bool(self._line_anchors or self._range_anchors),
         )
 
 
