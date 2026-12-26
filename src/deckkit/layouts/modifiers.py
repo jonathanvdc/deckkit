@@ -201,12 +201,6 @@ class FrameLayout:
         return _aligned(child, plan, width, height, s.alignment)
 
 
-def _fits(plan: LayoutPlan, proposal: ProposedSize) -> bool:
-    return (proposal.width is None or plan.width <= proposal.width) and (
-        proposal.height is None or plan.height <= proposal.height
-    )
-
-
 @dataclass(frozen=True)
 class FitFontLayout:
     minimum: Length
@@ -228,14 +222,14 @@ class FitFontLayout:
                 plan = probe(size)
             except LayoutOverflow:
                 return None
-            return plan if _fits(plan, proposal) else None
+            return plan if plan.fits(proposal) else None
 
         best = candidate(self.maximum) if self.maximum != self.minimum else None
         if best is None:
             # Keep the minimum's real bounds (or its original overflow) so
             # the parent can decide how to handle insufficient space.
             best = probe(self.minimum)
-            if _fits(best, proposal):
+            if best.fits(proposal):
                 low, high = 0, ceil((self.maximum - self.minimum).points * 10)
                 while high - low > 1:
                     mid = (low + high) // 2
@@ -265,7 +259,14 @@ class ReservedSizeLayout:
         main = plans[0]
         width = main.width if self.sizing == "height" else max(p.width for p in plans)
         height = main.height if self.sizing == "width" else max(p.height for p in plans)
-        return _aligned(children[0], main, width, height, self.alignment)
+        return _aligned(
+            children[0],
+            main,
+            width,
+            height,
+            self.alignment,
+            reference_overflow=any(p.overflows for p in plans[1:]),
+        )
 
 
 def _aligned(
@@ -274,6 +275,8 @@ def _aligned(
     width: Length,
     height: Length,
     alignment: RelativePoint,
+    *,
+    reference_overflow: bool = False,
 ) -> LayoutPlan:
     x = (width - plan.width) * alignment.x
     y = (height - plan.height) * alignment.y
@@ -286,6 +289,7 @@ def _aligned(
             "content_offset": (x, y),
             "content_size": (plan.width, plan.height),
         },
+        overflows=reference_overflow or plan.width > width or plan.height > height,
     ).forwarding(primary)
 
 

@@ -4,7 +4,7 @@ from deckkit.annotations import Anchor, Annotated, Label
 from deckkit.drawables import DrawableRectangle, DrawableText
 from deckkit.geometry import RelativePoint
 from deckkit.units import pt
-from deckkit.views import Code, Rectangle, Text, Variants
+from deckkit.views import Code, FontSizeGroup, HStack, Rectangle, Text, Variants, VStack
 
 
 def _text(compiler, view):
@@ -76,3 +76,52 @@ def test_fit_font_rejects_invalid_bounds(low, high):
         Text("a").fit_font(minimum=pt(low), maximum=pt(high))
     with pytest.raises(TypeError, match="Length"):
         Text("a").fit_font(minimum=low, maximum=pt(high))
+
+
+def _sizes(compiler, view):
+    return [
+        d.font_size
+        for d in compiler.compile_view(view).drawable.walk()
+        if isinstance(d, DrawableText)
+    ]
+
+
+def test_group_fits_the_tightest_frame_and_respects_nested_scopes(compiler):
+    a = Code("x").frame(width=pt(120))
+    b = Code("longer name").frame(width=pt(120))
+    fit = {"minimum": pt(8), "maximum": pt(26)}
+    expected = _text(
+        compiler, Code("longer name").fit_font(**fit).frame(width=pt(120))
+    ).font_size
+    assert pt(8) < expected < pt(26)
+    group = FontSizeGroup(
+        HStack(a, b, Text("title").fit_font(minimum=pt(14), maximum=pt(14))), **fit
+    )
+    assert _sizes(compiler, VStack(group, Text("caption").font(size=pt(11)))) == [
+        expected,
+        expected,
+        pt(14),
+        pt(11),
+    ]
+
+
+def test_group_accounts_for_height_and_fixed_spacing(compiler):
+    line = Text("one").font(size=pt(20), line_height=pt(30))
+    group = FontSizeGroup(
+        VStack(line, line, spacing=pt(12)), minimum=pt(8), maximum=pt(20)
+    )
+    assert _sizes(compiler, group.frame(height=pt(54))) == [pt(14), pt(14)]
+
+
+def test_group_fits_frames_inside_inactive_variants(compiler):
+    choices = {s: Code(s).frame(width=pt(120)) for s in ("x", "longer name")}
+
+    def size(selected):
+        return _text(
+            compiler,
+            FontSizeGroup(
+                Variants(choices, selected=selected), minimum=pt(8), maximum=pt(26)
+            ),
+        ).font_size
+
+    assert pt(8) < size("x") == size("longer name") < pt(26)

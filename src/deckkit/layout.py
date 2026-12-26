@@ -220,6 +220,16 @@ class LayoutPlan:
     cutouts: Mapping[str | None, tuple[Cutout, ...]] = field(default_factory=dict)
 
     exported_geometry: NodeGeometry | None = None
+    # Fixed frames may conceal oversized content from an ancestor measuring
+    # the whole composition. Preserve that fact without changing placement.
+    overflows: bool = False
+
+    def fits(self, proposal: ProposedSize) -> bool:
+        return (
+            not self.overflows
+            and (proposal.width is None or self.width <= proposal.width)
+            and (proposal.height is None or self.height <= proposal.height)
+        )
 
     def __post_init__(self) -> None:
         require_length(self.width)
@@ -244,6 +254,8 @@ class LayoutPlan:
         object.__setattr__(self, "cutouts", MappingProxyType(dict(self.cutouts)))
         inherited: dict[VerticalAlignment, list[Length]] = {}
         for placement in self.placements:
+            if placement.plan.overflows:
+                object.__setattr__(self, "overflows", True)
             if placement.propagates_guides and not placement.rotation:
                 for guide, value in placement.plan.vertical_guides.items():
                     inherited.setdefault(guide, []).append(placement.y + value)

@@ -249,6 +249,31 @@ overflows, the content keeps that size and the usual overflow behavior.
 For a stable size across builds, apply fitting **after** `.reserve_size()`
 or to the whole `Variants` view so all references participate.
 
+### Share a font size across a layout
+
+Wrap the composition in a `FontSizeGroup`. Both columns below use the
+largest common base size that fits the row and each individual frame.
+
+```python
+from deckkit.units import pt
+from deckkit.views import Code, FontSizeGroup, HStack
+
+comparison = FontSizeGroup(
+    HStack(
+        Code("return x").frame(width=pt(180)),
+        Code("return normalize(x)").frame(width=pt(180)),
+    ),
+    minimum=pt(12),
+    maximum=pt(20),
+)
+```
+
+`view.fit_font(...)` is shorthand for wrapping that view in a group.
+Every descendant text or code listing takes the common base size. Styled
+spans retain their proportions. Spacing and padding stay fixed. Keep
+headings outside the group or give them a nested group for independent
+sizing. Use equal bounds for a fixed size.
+
 ### Reserve space across builds
 
 Use `.reserve_size()` when you know what else should fit in a slot. For

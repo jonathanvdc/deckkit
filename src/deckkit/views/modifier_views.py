@@ -40,16 +40,20 @@ class _ContentModifier(LayoutView):
 
 
 @dataclass(frozen=True, init=False)
-class FittedFont(_ContentModifier):
+class FontSizeGroup(_ContentModifier):
+    """Fit one base font size across a composition, including nested frames."""
+
     minimum: Length
     maximum: Length
 
-    def __init__(self, content: View, *, minimum: Length, maximum: Length) -> None:
+    def __init__(
+        self, content: str | View, *, minimum: Length, maximum: Length
+    ) -> None:
         require_length(minimum)
         require_length(maximum)
         if not pt(0) < minimum <= maximum:
             raise ValueError("Font fitting requires 0 < minimum <= maximum")
-        super().__init__(content)
+        super().__init__(_as_view(content, "FontSizeGroup content"))
         object.__setattr__(self, "minimum", minimum)
         object.__setattr__(self, "maximum", maximum)
 

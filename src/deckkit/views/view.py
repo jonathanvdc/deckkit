@@ -263,9 +263,9 @@ class View:
 
     def fit_font(self, *, minimum: Length, maximum: Length) -> View:
         """Remeasure text at the largest base size that fits the proposal."""
-        from .modifier_views import FittedFont
+        from .modifier_views import FontSizeGroup
 
-        return FittedFont(self, minimum=minimum, maximum=maximum)
+        return FontSizeGroup(self, minimum=minimum, maximum=maximum)
 
     def reserve_size(
         self,
