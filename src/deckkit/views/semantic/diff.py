@@ -32,9 +32,8 @@ from ...theme import (
 )
 from ...tokens import DesignToken, TokenResolver
 from ...units import Length, pt, require_length
-from .._code_source import _code_text, _highlight_lines, _source_lines
 from ..code import _resolve_code_line
-from ..code_document import CodeHighlighter, CodeLine, _scope
+from ..code_document import CodeDocument, CodeHighlighter, CodeLine, _scope
 from ..layout_view import LayoutView
 from ..modifier_views import FrameMaximum, unbounded
 from ..rectangle import Rectangle
@@ -82,7 +81,7 @@ class DiffLine:
         if self.old_content is not None and (
             self.role != "context"
             or not isinstance(self.old_content, CodeLine)
-            or _code_text(self.old_content) != self.text
+            or self.old_content.text != self.text
         ):
             raise ValueError(
                 "old_content requires a context CodeLine with matching text"
@@ -91,11 +90,7 @@ class DiffLine:
     @property
     def text(self) -> str:
         """The source text shared by all renderings of the line."""
-        return (
-            _code_text(self.content)
-            if isinstance(self.content, CodeLine)
-            else self.content
-        )
+        return self.content.text if isinstance(self.content, CodeLine) else self.content
 
 
 def _check_keys(keys: Sequence[str | int | None], name: str) -> None:
@@ -260,20 +255,40 @@ class Diff(StyledSemanticView["Diff.Style"]):
         Use None for context_lines to keep all unchanged lines around changes.
         A final line terminator does not create an extra displayed line.
         """
+        return cls.from_documents(
+            CodeDocument.from_text(before, language=language, highlighter=highlighter),
+            CodeDocument.from_text(after, language=language, highlighter=highlighter),
+            context_lines=context_lines,
+            layout=layout,
+            width=width,
+        )
+
+    @classmethod
+    def from_documents(
+        cls,
+        before: CodeDocument,
+        after: CodeDocument,
+        *,
+        context_lines: int | None = 3,
+        layout: DiffLayout = "unified",
+        width: FrameMaximum | None = None,
+    ) -> Diff:
+        """Compare prepared sources without rerunning the lexer."""
         if context_lines is not None and (
             type(context_lines) is not int or context_lines < 0
         ):
             raise ValueError("context_lines must be a nonnegative integer or None")
-        if highlighter is not None and language is None:
-            raise ValueError("A highlighter requires a language")
-        _scope(language, "Diff.language")
-        before, old_text = _source_lines(before)
-        after, new_text = _source_lines(after)
-        if old_text == new_text:
-            return cls(language=language, layout=layout, width=width)
+        language = before.language
+        if after.language != language:
+            raise ValueError("Both documents must use the same language")
 
-        old = _highlight_lines(before, old_text, language, highlighter)
-        new = _highlight_lines(after, new_text, language, highlighter)
+        def rows(doc: CodeDocument) -> tuple[CodeLine, ...]:
+            # A final line terminator does not add a row to a diff.
+            return doc.lines[:-1] if not doc.lines[-1].text else doc.lines
+
+        old, new = rows(before), rows(after)
+        old_text = tuple(line.text for line in old)
+        new_text = tuple(line.text for line in new)
         matcher = SequenceMatcher(None, old_text, new_text, autojunk=False)
         context = max(len(old), len(new)) if context_lines is None else context_lines
         hunks = []
@@ -289,9 +304,7 @@ class Diff(StyledSemanticView["Diff.Style"]):
                                 new[b],
                                 old_number=a + 1,
                                 new_number=b + 1,
-                                old_content=old_line
-                                if isinstance(old_line, CodeLine)
-                                else None,
+                                old_content=old_line,
                             )
                         )
                     continue

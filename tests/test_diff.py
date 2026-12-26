@@ -12,7 +12,7 @@ from deckkit.layout import LayoutOverflow
 from deckkit.theme import Color, semantic_renderer
 from deckkit.themes import ClarityTheme
 from deckkit.units import pt
-from deckkit.views import HStack, Rectangle, Slide, State, Text, unbounded
+from deckkit.views import CodeLine, HStack, Rectangle, Slide, State, Text, unbounded
 from deckkit.views.semantic import Diff, DiffHunk, DiffLine
 
 
@@ -45,7 +45,7 @@ def test_from_text_compares_lines_without_inventing_a_trailing_blank():
     assert not Diff.from_text("x\r\n", "x").hunks
     insertion = Diff.from_text("", "\n").hunks[0]
     assert insertion.header == "@@ -0,0 +1 @@"
-    assert insertion.lines == (DiffLine("added", "", new_number=1),)
+    assert insertion.lines == (DiffLine("added", CodeLine(""), new_number=1),)
 
 
 def test_highlighting_retains_lexical_context_on_each_side(compiler):

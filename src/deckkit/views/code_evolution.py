@@ -10,9 +10,8 @@ from types import MappingProxyType
 from typing import Literal
 
 from ..animation import Animation, FallbackPolicy, Transition
-from ._code_source import _code_text, _highlight_lines, _source_lines
 from .code import Code
-from .code_document import CodeHighlighter, CodeLine, CodeMark, _scope
+from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark, _scope
 
 _Change = Literal["added", "edited"]
 
@@ -43,7 +42,7 @@ class CodeEvolution:
 
     def __init__(
         self,
-        *versions: tuple[str, Sequence[CodeLine]],
+        *versions: tuple[str, CodeDocument | Sequence[CodeLine]],
         language: str | None = None,
     ) -> None:
         _scope(language, "CodeEvolution.language")
@@ -57,9 +56,16 @@ class CodeEvolution:
                 raise ValueError(
                     "CodeEvolution version names must be nonempty and unique"
                 )
-            lines = tuple(source)
-            if not all(isinstance(line, CodeLine) for line in lines):
-                raise TypeError("CodeEvolution versions must contain CodeLine values")
+            document = (
+                source
+                if isinstance(source, CodeDocument)
+                else CodeDocument(tuple(source) or (CodeLine(),), language)
+            )
+            if document.language is not None:
+                if language is not None and language != document.language:
+                    raise ValueError("All versions must use the same language")
+                language = document.language
+            lines = document.lines if document.text else ()
             keys = _explicit_keys(lines)
             matches = _match_lines(tuple(line.source for line in previous), lines, keys)
             current = []
@@ -68,9 +74,7 @@ class CodeEvolution:
                 change: _Change | None = None
                 if prior is None:
                     key = (
-                        f"explicit:{line.key}"
-                        if line.key is not None
-                        else f"auto:{index}:{position}"
+                        line.key if line.key is not None else f"auto:{index}:{position}"
                     )
                     if index:
                         change = "added"
@@ -92,23 +96,17 @@ class CodeEvolution:
         highlighter: CodeHighlighter | None = None,
     ) -> CodeEvolution:
         """Prepare source versions, optionally highlighting each complete snippet."""
-        if highlighter is not None and language is None:
-            raise ValueError("A highlighter requires a language")
-        _scope(language, "CodeEvolution.language")
-        structured = []
-        for name, source in versions:
-            normalized, text = _source_lines(source)
-            lines = _highlight_lines(normalized, text, language, highlighter)
-            structured.append(
+        return cls(
+            *(
                 (
                     name,
-                    tuple(
-                        CodeLine(line) if isinstance(line, str) else line
-                        for line in lines
+                    CodeDocument.from_text(
+                        source, language=language, highlighter=highlighter
                     ),
                 )
+                for name, source in versions
             )
-        return cls(*structured, language=language)
+        )
 
     def at(
         self,
@@ -163,7 +161,7 @@ class CodeEvolution:
 
 
 def _body(line: CodeLine) -> str:
-    return _code_text(line).lstrip(" \t")
+    return line.text.lstrip(" \t")
 
 
 def _explicit_keys(lines: Sequence[CodeLine]) -> dict[str, int]:

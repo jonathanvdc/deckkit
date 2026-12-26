@@ -90,7 +90,7 @@ def test_complete_source_is_highlighted_and_empty_versions_are_supported():
     )
     assert _text(evolution.at("empty").lines) == [""]
     after = evolution.at("source").lines
-    assert _text(after) == ['value = """', "multiline", '"""']
+    assert _text(after) == ['value = """', "multiline", '"""', ""]
     assert after[1].spans[0].token == "literal.string.double"
     with pytest.raises(ValueError, match="one-based"):
         evolution.at("empty", focus_line=1)
@@ -184,3 +184,18 @@ def test_evolution_exports_motion_and_independent_band_fades(compiler, tmp_path)
         shape.has_text_frame and shape.text == "save(result)"
         for shape in exported.shapes
     )
+
+
+def test_documents_are_reusable_in_listings_diffs_and_evolution():
+    from deckkit.views import CodeDocument, CodeSelection
+    from deckkit.views.semantic import Diff
+
+    first = CodeDocument((CodeLine("before", key="operation"),))
+    second = CodeDocument((CodeLine("after", key="operation"),))
+    changed = CodeEvolution(("a", first), ("b", second)).at("b")
+    assert changed.source.resolve(CodeSelection.line("operation")).lines == (1, 1)
+    assert (
+        Diff.from_documents(first, second).hunks[0].lines[1].content is second.lines[0]
+    )
+    source = "x\r\ny\r\n"
+    assert CodeEvolution.from_text(("v", source)).at("v").text == Code(source).text
