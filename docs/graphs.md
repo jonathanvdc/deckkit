@@ -354,7 +354,7 @@ diagram = Graph(
 )
 ```
 
-Each alignment group can contain only one node per layer. Overlapping
+Nodes with the same center must occupy different layers. Overlapping
 groups combine. DeckKit can move whole columns together to reduce crossings.
 It compares feasible orders using crossings, guide turns and estimated edge travel,
 keeping declaration order on ties. Conflicting orders raise `ValueError`.
@@ -391,9 +391,9 @@ You can combine overlapping center and port alignments, including
 different ports on an intermediate node. The layout accounts for the
 reserved size of each node and preserves spacing and routing channels.
 For example, two separate `Align` rules can put two children
-under different members of a shared parent. These children form a
-contiguous block. The ports must be far enough apart to fit both
-children and the requested spacing. Contradictory alignments raise
+under different members of a shared parent. `LayerOrder("x", "z", "y")`
+can put a third node between aligned children `x` and `y` when there
+is space for its measured width and the required gaps. Contradictory alignments raise
 `ValueError`. Align fixed ports only. Distributed positions depend
 on the layout and are assigned afterward.
 

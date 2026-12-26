@@ -8,15 +8,24 @@ from ..units import Length, pt
 from ._ordering import LayerGraph, Vertex, ordered
 
 
-def order_columns(
+def _order_columns(
     graph: LayerGraph,
     columns: Mapping[str, str],
     shifts: Mapping[str, Length],
     rows: Mapping[str, int],
     orders: list[list[tuple[str, str]]],
+    *,
+    compact: bool,
 ) -> None:
     """Compare consistent column orders, keeping every hard precedence."""
-    groups = {key: columns.get(key, key) for key in rows}
+    # Only equal coordinates are the same column for ordering. Ports at
+    # different offsets can straddle another node or a routing channel.
+    groups = {key: key for key in rows}
+    representatives: dict[tuple[str, Length], str] = {}
+    for key, column in columns.items():
+        groups[key] = representatives.setdefault(
+            (column, pt(0) if compact else shifts[key]), key
+        )
     # Include precedence via unaligned nodes, e.g. a < b < c.
     pairs = [
         (groups[a], groups[b])
@@ -31,8 +40,21 @@ def order_columns(
     repeated = {
         row
         for row, keys in by_row.items()
-        if len({columns[k] for k in keys}) < len(keys)
+        if len({groups[k] for k in keys}) < len(keys)
     }
+
+    if not compact:
+        for keys in by_row.values():
+            siblings: dict[str, list[str]] = {}
+            for k in keys:
+                siblings.setdefault(columns[k], []).append(k)
+            for peers in siblings.values():
+                peers.sort(key=shifts.__getitem__)
+                pairs.extend(
+                    (groups[a], groups[b])
+                    for a, b in zip(peers, peers[1:])
+                    if groups[a] != groups[b]
+                )
 
     initial = graph.layers.copy()
 
@@ -43,7 +65,7 @@ def order_columns(
         index = {group: i for i, group in enumerate(feasible)}
         fixed = [row.copy() for row in orders]
         for row, shared in by_row.items():
-            keys = sorted(shared, key=lambda k: (index[columns[k]], shifts[k]))
+            keys = sorted(shared, key=lambda k: (index[groups[k]], shifts[k]))
             fixed[row].extend(zip(keys, keys[1:]))
         graph.layers = initial.copy()
         graph.reduce_crossings(fixed)
@@ -108,6 +130,23 @@ def _relative_positions(graph: LayerGraph) -> dict[Vertex, float]:
     }
 
 
+def _relax(
+    lower: dict[Vertex, Length], after: Mapping[Vertex, list[tuple[Vertex, Length]]]
+) -> None:
+    """Longest-path lower bounds with signed separations (Bellman-Ford)."""
+    for _ in range(len(lower)):
+        changed = False
+        for a, links in after.items():
+            for b, distance in links:
+                candidate = lower[a] + distance
+                if (candidate - lower[b]).points > 1e-8:
+                    lower[b] = candidate
+                    changed = True
+        if not changed:
+            return
+    raise ValueError("Conflicting order or insufficient spacing between aligned nodes")
+
+
 def _place_columns(
     layers: Sequence[Sequence[Vertex]],
     columns: Mapping[str, str],
@@ -145,9 +184,24 @@ def _place_columns(
                 continue
             after[a].append((b, distance))
             pairs.append((a, b))
-    sequence = ordered(list(members), pairs)
     earliest = {k: max(before[v] for v in nodes) for k, nodes in members.items()}
     extent = {k: max(beyond[v] for v in nodes) for k, nodes in members.items()}
+    try:
+        sequence = ordered(list(members), pairs)
+    except ValueError:
+        # Interleaving creates cycles in the collapsed order. Their signed
+        # distances, rather than their existence, determine feasibility.
+        _relax(earliest, after)
+        span = max(earliest[k] + extent[k] for k in members)
+        reverse: dict[Vertex, list[tuple[Vertex, Length]]] = {k: [] for k in members}
+        for a, links in after.items():
+            for b, d in links:
+                reverse[b].append((a, d))
+        _relax(extent, reverse)
+        # Both extremes satisfy the inequalities, as does their midpoint.
+        for key, column in group.items():
+            cross[key] = (earliest[column] + span - extent[column]) / 2 + shift[key]
+        return
     for a in sequence:
         for b, distance in after[a]:
             earliest[b] = max(earliest[b], earliest[a] + distance)
@@ -265,11 +319,34 @@ def coordinates(
     gap: Length,
     columns: Mapping[str, str],
     shifts: Mapping[str, Length],
+    rows: Mapping[str, int],
+    orders: list[list[tuple[str, str]]],
 ) -> dict[Vertex, Length]:
-    """Fit preferences, enforce alignments, then simplify guide tracks."""
-    cross = _align(graph, breadth, gap)
+    """Order and fit measured rows, then straighten available guide tracks."""
     if columns:
-        _place_columns(graph.layers, columns, shifts, cross, breadth, gap)
+        initial = graph.layers.copy()
+
+        def fit(compact: bool) -> dict[Vertex, Length]:
+            graph.layers = initial.copy()
+            _order_columns(graph, columns, shifts, rows, orders, compact=compact)
+            preferred = _align(graph, breadth, gap)
+            _place_columns(graph.layers, columns, shifts, preferred, breadth, gap)
+            return preferred
+
+        try:
+            cross = fit(False)
+        except ValueError as error:
+            if not any(v != pt(0) for v in shifts.values()):
+                raise
+            # A movable guide or unrelated sibling may be too wide to fit
+            # between the pins. Try it outside, honoring every authored order.
+            try:
+                cross = fit(True)
+            except ValueError:
+                raise error from None
+    else:
+        graph.reduce_crossings(orders)
+        cross = _align(graph, breadth, gap)
     if graph.guides:
         _straighten(graph, cross, breadth, gap)
     return cross

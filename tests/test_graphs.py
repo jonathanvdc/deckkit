@@ -1809,3 +1809,38 @@ def test_align_keys_choose_reserved_centers_and_ports_choose_enclosures(compiler
         r.bounds for r in nodes(compiler.compile_view(graph), DrawableRectangle)
     ]
     assert last.center.x == border.center.x == first.center.x + pt(23)
+
+
+@pytest.mark.parametrize("direction", ["right", "down", "up", "left"])
+def test_interleaved_sibling_between_fixed_ports(compiler, direction):
+    vertical = direction in ("down", "up")
+
+    def build(size):
+        parent = NodeGroup(
+            {"a": box(120, 120), "b": box(120, 120)},
+            layout=StackLayout("horizontal" if vertical else "vertical", spacing=pt(6)),
+        )
+        return compiler.compile_view(
+            Graph(
+                {"p": parent, "x": box(20, 20), "y": box(20, 20), "z": box(size, size)},
+                [Edge("p", k) for k in "xyz"],
+                layout=LayeredLayout(
+                    direction=direction,
+                    node_spacing=pt(10),
+                    constraints=[
+                        Align(Port("p", "a"), "x"),
+                        Align(Port("p", "b"), "y"),
+                        LayerOrder("x", "z", "y"),
+                    ],
+                ),
+            )
+        )
+
+    a, b, x, y, z = [
+        getattr(d.bounds.center, "x" if vertical else "y")
+        for d in nodes(build(86), DrawableRectangle)
+    ]
+    assert a == x < z < y == b
+    assert z - x == y - z == pt(63)
+    with pytest.raises(ValueError, match="spacing"):
+        build(87)

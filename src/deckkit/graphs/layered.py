@@ -9,7 +9,7 @@ from typing import Literal
 
 from ..geometry import Bounds, Point
 from ..units import Length, pt
-from ._alignment import coordinates, order_columns
+from ._alignment import coordinates
 from ._constraints import Constraint, Constraints
 from ._layers import _Layers
 from ._ordering import LayerGraph, Vertex
@@ -47,10 +47,6 @@ class LayeredLayout(_Layers):
         graph = LayerGraph.build(rows, context.topology)
         orders = constraints.layer_orders(rows, self.ordering == "declared")
         columns = constraints.columns
-        if columns:
-            order_columns(graph, columns, constraints.shifts, rows, orders)
-        else:
-            graph.reduce_crossings(orders)
         empty = Bounds(pt(0), pt(0), pt(0), pt(0))
         boxes: dict[Vertex, Bounds] = {
             k: context.nodes[k].reserved if isinstance(k, str) else empty
@@ -58,7 +54,7 @@ class LayeredLayout(_Layers):
         }
         breadth = {k: self._breadth(b) for k, b in boxes.items()}
         cross = coordinates(
-            graph, breadth, self.node_spacing, columns, constraints.shifts
+            graph, breadth, self.node_spacing, columns, constraints.shifts, rows, orders
         )
         points = self._project(graph.layers, boxes, cross, occupied)
         centers = {k: points[k] for k in context.nodes}
