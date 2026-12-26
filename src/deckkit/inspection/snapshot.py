@@ -63,6 +63,10 @@ class LayoutNode(LayoutQuery):
         return self.geometry.overflow
 
     @property
+    def local_overflow(self) -> Overflow:
+        return self.geometry.local_overflow
+
+    @property
     def visible(self) -> bool:
         return not self.hidden
 

@@ -398,6 +398,12 @@ class LayoutGeometry:
     bounds: Bounds
     fitting_bounds: Bounds
     overflow: Overflow = Overflow()
+    # Save the original flags only when folding child constraints adds an axis.
+    _local_overflow: Overflow | None = field(default=None, repr=False)
+
+    @property
+    def local_overflow(self) -> Overflow:
+        return self.overflow if self._local_overflow is None else self._local_overflow
 
     @classmethod
     def box(
@@ -426,7 +432,7 @@ class LayoutGeometry:
         )
 
     def including_overflow(self, placements: Sequence[Placement]) -> LayoutGeometry:
-        combined = self.overflow
+        combined = self.local_overflow
         for p in placements:
             if p.contributes_to_fit and p.plan.overflow:
                 overflow = p.plan.overflow
@@ -435,7 +441,9 @@ class LayoutGeometry:
                 elif p.rotation % 180:
                     overflow = Overflow(True, True)
                 combined |= overflow
-        return self if combined == self.overflow else replace(self, overflow=combined)
+        if combined == self.overflow:
+            return self
+        return replace(self, overflow=combined, _local_overflow=self.local_overflow)
 
     def padded(self, horizontal: Length, vertical: Length) -> LayoutGeometry:
         fit = self.fitting_bounds
@@ -445,7 +453,6 @@ class LayoutGeometry:
             fitting_bounds=Bounds(
                 fit.x, fit.y, fit.width + horizontal, fit.height + vertical
             ),
-            overflow=self.overflow,
         )
 
     def aligned(self, width: Length, height: Length, alignment: RelativePoint) -> Point:
@@ -475,8 +482,12 @@ class LayoutGeometry:
         )
 
     def overflow_in(self, proposal: ProposedSize) -> Overflow:
+        return self.overflow | self.exceeds(proposal)
+
+    def exceeds(self, proposal: ProposedSize) -> Overflow:
+        """Compare just this fitting rectangle to the proposal."""
         box = self.fitting_bounds
-        return self.overflow | Overflow(
+        return Overflow(
             proposal.width is not None and box.width > proposal.width,
             proposal.height is not None and box.height > proposal.height,
         )
@@ -639,7 +650,10 @@ class LayoutPlan:
     ) -> LayoutPlan:
         """Place one child, forwarding its exports and shadow in the wrapper's frame."""
         return cls(
-            primary.plan.geometry if geometry is None else geometry,
+            geometry
+            or LayoutGeometry(
+                primary.plan.bounds, primary.plan.geometry.fitting_bounds
+            ),
             (replace(primary, forwards_shadow=True),),
         ).forwarding(primary)
 

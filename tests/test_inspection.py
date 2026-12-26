@@ -142,3 +142,27 @@ def test_rotated_anchor_and_baseline_coordinates(compiler):
     assert node.anchors["term"] == node.transform.bounds(node.exports.anchors["term"])
     left, right = node.guides[FIRST_BASELINE]
     assert left.x == right.x and left.y < right.y
+
+
+def test_local_overflow_is_distinct_from_rotated_and_propagated_overflow(compiler):
+    from deckkit.layout import Overflow
+
+    view = (
+        Rectangle()
+        .frame(width=pt(80), height=pt(20))
+        .frame(width=pt(40))
+        .key("constraint")
+        .padding(pt(4))
+        .rotation(90)
+        .key("wrapper")
+    )
+    layout = compiler.compile_view(view, inspect=True).layout
+    constraint = layout.find(key="constraint")
+    wrapper = layout.find(key="wrapper")
+    assert constraint.local_overflow == Overflow(width=True)
+    assert wrapper.overflow == Overflow(height=True)
+    assert [n.identity for n in layout.walk() if n.local_overflow] == [
+        constraint.identity
+    ]
+    nested = compiler.compile_view(view.frame(height=pt(10)), inspect=True).layout
+    assert len([n for n in nested.walk() if n.local_overflow]) == 2

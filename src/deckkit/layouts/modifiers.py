@@ -426,7 +426,7 @@ def _aligned(
         height,
         fitting_bounds=plan.geometry.aligned_fit(offset, required, alignment),
         overflow=(reference_overflow or Overflow())
-        | plan.geometry.overflow_in(ProposedSize(width, height)),
+        | plan.geometry.exceeds(ProposedSize(width, height)),
     )
     return LayoutPlan.wrapping(
         Placement(child, plan, offset.x, offset.y), geometry=geometry
