@@ -42,6 +42,28 @@ def test_indices_and_order_follow_declarations_independently_of_values():
     assert Reveal.RESULT in (Reveal.PROMPT, Reveal.RESULT)
 
 
+def test_position_lookups_do_not_iterate_over_the_enum(monkeypatch):
+    def unexpected_iteration(cls):
+        pytest.fail("Step order should already be known")
+
+    monkeypatch.setattr(type(Reveal), "__iter__", unexpected_iteration)
+    step = Reveal.current(State(step=1))
+    assert step is Reveal.RESULT and step.index == 1
+    assert Reveal.PROMPT < step < Reveal.EXPLAIN
+    assert step.latest({Reveal.PROMPT: 1}) == 1
+    assert Reveal.timeline() == SlideTimeline.steps(3)
+    with pytest.raises(AttributeError):
+        step.index = 0
+
+
+def test_functional_enum_declarations_also_cache_positions_and_reject_aliases():
+    Steps = StepEnum("Steps", ["A", "B"])
+    assert Steps.current(State(step=1)) is Steps.B
+    assert Steps.B.index == 1
+    with pytest.raises(ValueError, match="duplicate"):
+        StepEnum("Ambiguous", {"A": 1, "B": 1})
+
+
 def test_duplicate_values_are_rejected_at_declaration():
     with pytest.raises(ValueError, match="duplicate"):
 

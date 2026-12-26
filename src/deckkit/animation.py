@@ -7,7 +7,7 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from enum import Enum, EnumMeta, unique
 from math import isfinite
-from typing import TYPE_CHECKING, Generic, TypeVar, Union, cast
+from typing import TYPE_CHECKING, Any, Generic, TypeVar, Union, cast
 
 from typing_extensions import Self
 
@@ -358,25 +358,32 @@ class NamedStep:
 
 
 class _StepEnumMeta(EnumMeta):
-    # On Python 3.9 and 3.10 members are populated after __init_subclass__.
-    def __init__(
-        cls,
+    # The functional enum API calls __new__ directly, skipping __init__.
+    def __new__(
+        mcls,
         name: str,
         bases: tuple[type, ...],
-        namespace: dict[str, object],
+        namespace: Any,
         **kwargs: object,
-    ) -> None:
-        super().__init__(name, bases, namespace, **kwargs)
-        unique(cast(type[Enum], cls))
+    ) -> _StepEnumMeta:
+        cls = super().__new__(mcls, name, bases, namespace, **kwargs)
+        steps = unique(cast("type[StepEnum]", cls))
+        steps._ordered_steps = tuple(steps)
+        for index, member in enumerate(steps._ordered_steps):
+            member._step_index = index
+        return cls
 
 
 class StepEnum(Enum, metaclass=_StepEnumMeta):
     """Slide steps ordered by declaration, independent of their enum values."""
 
+    _ordered_steps: tuple[Self, ...]
+    _step_index: int
+
     @property
     def index(self) -> int:
         """The zero-based step used for snapshots and previews."""
-        return tuple(type(self)).index(self)
+        return self._step_index
 
     def __lt__(self, other: Self) -> bool:
         if type(self) is not type(other):
@@ -401,7 +408,7 @@ class StepEnum(Enum, metaclass=_StepEnumMeta):
     @classmethod
     def current(cls, state: State) -> Self:
         """Resolve a numbered state to a member of this enum."""
-        return tuple(cls)[_checked_index(state["step"], len(cls))]
+        return cls._ordered_steps[_checked_index(state["step"], len(cls))]
 
     @classmethod
     def timeline(
@@ -411,11 +418,11 @@ class StepEnum(Enum, metaclass=_StepEnumMeta):
         overrides: Mapping[Self, TimelineStep] | None = None,
     ) -> SlideTimeline:
         """Create a numbered timeline with optional overrides keyed by member."""
-        return _step_timeline(tuple(cls), initial, overrides)
+        return _step_timeline(cls._ordered_steps, initial, overrides)
 
     def latest(self, changes: Mapping[Self, _Value]) -> _Value:
         """Return the last value set at or before this member in declaration order."""
-        return _latest(tuple(type(self)), self.index, changes)
+        return _latest(type(self)._ordered_steps, self.index, changes)
 
 
 Model = TypeVar("Model")
