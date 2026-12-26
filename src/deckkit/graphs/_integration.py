@@ -130,6 +130,7 @@ class _Inactive(ResolvedAnnotation):
     """Keep the hidden child in the view tree without inventing a route."""
 
     available = False
+    inherit_visibility = True
 
     @property
     def dependencies(self) -> tuple[AnchorTarget, ...]:
@@ -203,7 +204,7 @@ class _Nodes(LayoutView):
                     for edge in edges
                 ),
                 layout,
-                frozenset(str(e.key) for e in edges if not e.visible),
+                frozenset(str(e.key) for e in edges if e.visible is not True),
             ),
         )
 

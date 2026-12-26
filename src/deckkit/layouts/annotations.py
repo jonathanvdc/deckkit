@@ -98,12 +98,17 @@ class ResolvedConnector(ResolvedAnnotation):
     route: ConnectorRoute
     gap: Length
     waypoints: tuple[Point | ResolvedAnchor | ResolvedPathAnchor, ...]
+    inherit_visibility: bool = True
+
+    @property
+    def visibility_dependencies(self) -> tuple[AnchorTarget, ...]:
+        # A waypoint guides the route even when its owner is hidden.
+        return self.start.target, self.end.target
 
     @property
     def dependencies(self) -> tuple[AnchorTarget, ...]:
         return (
-            self.start.target,
-            self.end.target,
+            *self.visibility_dependencies,
             *(p.target for p in self.waypoints if not isinstance(p, Point)),
         )
 
@@ -192,12 +197,12 @@ def collect_bounds(
     item: Placement,
     result: dict[AnchorTarget, AnchorGeometry],
     *,
-    parent: Transform = Transform(),
+    parent: Transform | None = None,
     parent_visible: bool = True,
     annotation: bool = False,
 ) -> None:
     child, plan = item.child, item.plan
-    transform = item.transform.then(parent)
+    transform = item.transform if parent is None else item.transform.then(parent)
     visible = parent_visible and not item.is_hidden
     result[child.view_identity] = AnchorGeometry(
         transform.bounds(plan.anchor_bounds),
@@ -308,7 +313,7 @@ class AnnotatedLayout:
                     # Retry forward references unlocked by this pass first.
                     deferred.extend(pending[position:])
                     break
-                if unavailable and any(
+                if not annotation.available or any(
                     (target.owner if isinstance(target, ExportedAnchor) else target)
                     in unavailable
                     for target in annotation.dependencies

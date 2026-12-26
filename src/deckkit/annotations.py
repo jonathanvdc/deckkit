@@ -279,7 +279,7 @@ class Connector(Annotation):
     route: Route = "straight"
     gap: Length = pt(0)
     key: str | int | None = None
-    visible: bool = True
+    visible: bool | None = None
     layer: AnnotationLayer = "foreground"
 
     def __post_init__(self) -> None:
@@ -324,6 +324,7 @@ class Connector(Annotation):
             strategy,
             self.gap,
             tuple(p if isinstance(p, Point) else p.resolve(lookup) for p in waypoints),
+            inherit_visibility=self.visible is None,
         )
 
 

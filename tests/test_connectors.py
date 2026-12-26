@@ -8,8 +8,10 @@ from deckkit.annotations import (
     Anchor,
     Annotated,
     Connector,
+    EdgeEndpoint,
     Label,
     Orthogonal,
+    PathAnchor,
     Polyline,
 )
 from deckkit.backends import pptx, svg
@@ -490,7 +492,7 @@ def test_integer_endpoints_and_hidden_label_keys(compiler):
         nodes,
         Connector(0, 1, key=2),
         Label(Anchor(2), "Hidden", key=3, visible=False),
-        Connector(Anchor(3), Anchor(0)),
+        Connector(Anchor(3), Anchor(0), visible=True),
     )
     scene = compiler.compile_view(diagram)
     first, second = (
@@ -504,3 +506,83 @@ def test_integer_endpoints_and_hidden_label_keys(compiler):
         Connector(0, 1, end_marker="invalid")
     with pytest.raises(TypeError, match="visible"):
         Label(Anchor(0), "label", visible=1)
+
+
+@pytest.mark.parametrize("hidden", ["a", "b"])
+def test_endpoint_visibility_drives_chained_annotations_and_pptx(
+    compiler, tmp_path, hidden
+):
+    from pptx import Presentation
+
+    class Reveal(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            return Annotated(
+                HStack(
+                    *(
+                        Rectangle()
+                        .frame(width=pt(40), height=pt(20))
+                        .key(key)
+                        .hidden(when=key == hidden and context.state["step"] == 0)
+                        for key in ("a", "b")
+                    ),
+                    spacing=pt(80),
+                ),
+                Label(PathAnchor("line"), "Tag", key="tag"),
+                Label(EdgeEndpoint("line", "start"), "Dot", key="dot"),
+                Connector("a", "b", key="line", layer="background"),
+            )
+
+    compiled = compiler.compile_slide(Reveal())
+    before, after = compiled.states
+    for key in ("line", "tag", "dot"):
+
+        def lookup(scene, key=key):
+            (node,) = (v for v in scene.expanded_tree.walk() if v.metadata.key == key)
+            (drawn,) = (d for d in scene.drawable.walk() if d.identity == node.identity)
+            return node.metadata.hidden, drawn.bounds
+
+        assert lookup(before) == (True, lookup(after)[1])
+        assert not lookup(after)[0]
+    assert not any(isinstance(d, DrawableConnector) for d in before.drawable.walk())
+    assert "Tag" not in svg.render(before.drawable)
+    assert "Tag" in svg.render(after.drawable)
+
+    output = tmp_path / "together.pptx"
+    pptx.render(CompiledDeck((compiled,)), output)
+    slide = Presentation(output).slides[0]
+    assert len(slide.element.xpath('.//*[@nodeType="clickEffect"]')) == 1
+    assert len(slide.shapes) == 5
+    for key in ("line", "tag", "dot"):
+        (shape,) = (s for s in slide.shapes if f"key:{key}:" in s.name)
+        assert shape.name.endswith("#build-1")
+
+
+def test_hidden_waypoint_guides_route_without_controlling_visibility(compiler):
+    scene = compiler.compile_view(
+        Annotated(
+            boxes(),
+            Label(Anchor("a", offset_y=pt(50)), "Guide", key="guide", visible=False),
+            Connector("a", "b", route=Polyline(Anchor("guide"))),
+        )
+    )
+    box = next(d for d in scene.drawable.walk() if isinstance(d, DrawableRectangle))
+    assert (
+        Point(box.bounds.center.x, box.bounds.center.y + pt(50))
+        in connector(scene).points
+    )
+    assert "Guide" not in svg.render(scene.drawable)
+
+
+def test_connector_inherits_visibility_from_paths_and_edge_endpoints(compiler):
+    scene = compiler.compile_view(
+        Annotated(
+            boxes(),
+            Connector(PathAnchor("line"), "a"),
+            Connector("b", EdgeEndpoint("line", "start")),
+            Connector("a", "b", key="line", visible=False),
+        )
+    )
+    assert not any(isinstance(d, DrawableConnector) for d in scene.drawable.walk())
