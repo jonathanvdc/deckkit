@@ -12,7 +12,7 @@ def ranks(context: GraphLayoutContext, constraints: Constraints) -> dict[str, in
     groups = constraints.ranks
     children: dict[str, list[tuple[str, int]]] = {k: [] for k in groups.values()}
     incoming = dict.fromkeys(children, 0)
-    links = [(edge.source, edge.target, 1) for edge in context.edges]
+    links = [(edge.source, edge.target, 1) for edge in context.topology]
     links.extend(constraints.distances)
     for a, b, distance in links:
         parent, child = groups[a], groups[b]
@@ -56,5 +56,5 @@ def _conflict(
     path = " → ".join(repr(x) for x in chain)
     return ValueError(
         f"LayeredLayout found a cycle {path}. Check LayerGap constraints "
-        "or move feedback edges to Graph annotations"
+        "or set constrain=False on feedback edges"
     )

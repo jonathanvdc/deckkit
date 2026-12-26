@@ -967,3 +967,35 @@ def test_unusable_guide_falls_back_to_a_clear_path(compiler):
         blocker.bounds.clip_interval(a, b) is None
         for a, b in zip(edge.points, edge.points[1:])
     )
+
+
+@pytest.mark.parametrize("layout", [TreeLayout(), LayeredLayout()])
+def test_feedback_routes_and_labels_without_affecting_topology(compiler, layout):
+    class Inspect:
+        def layout(self, ctx):
+            assert ctx.edges[-1] == LayoutEdge("again", "c", "a", constrain=False)
+            assert ctx.topology == ctx.edges[:2]
+            return layout.layout(ctx)
+
+    graph = Graph(
+        {k: box() for k in "abc"},
+        [Edge("a", "b"), Edge("b", "c"), Edge("c", "a", key="again", constrain=False)],
+        layout=Inspect(),
+        annotations=[Label(PathAnchor("again"), "Retry")],
+    )
+    scene = compiler.compile_view(graph)
+    a, b, c = [n.bounds for n in nodes(scene, DrawableRectangle)]
+    assert a.x == b.x == c.x
+    assert c.y - b.y == b.y - a.y == pt(56)
+    link = nodes(scene, DrawableConnector)[-1]
+    assert all(
+        b.clip_interval(p, q) is None for p, q in zip(link.points, link.points[1:])
+    )
+    assert nodes(scene, DrawableText)[0].text == "Retry"
+
+
+def test_nonconstraining_edges_still_validate(compiler):
+    with pytest.raises(TypeError, match="constrain"):
+        Edge("a", "b", constrain=0)
+    with pytest.raises(ValueError, match="Unknown graph node"):
+        Graph({"a": box()}, [Edge("a", "b", constrain=False)], layout=TreeLayout())

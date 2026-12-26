@@ -67,8 +67,8 @@ the gap between those layers.
 
 Keep nodes and edges in the graph across builds and use `.hidden()` on
 nodes and `visible=False` on edges to reserve their space. A tree must
-be acyclic with at most one incoming edge per node. Use an additional
-`Connector` in `annotations` for a feedback arrow, or choose
+be acyclic with at most one incoming edge per node. Set `constrain=False` on
+a feedback edge, or choose
 `LayeredLayout` if the graph itself has shared children.
 
 ## Arrange a directed acyclic graph
@@ -110,8 +110,26 @@ gaps account for node boxes in the skipped layers. They do not reserve
 space for labels or guarantee that every edge is free of intersections.
 
 Disconnected components, isolated nodes and parallel edges are allowed.
-Hidden nodes and edges still participate in placement. To draw a feedback
-arrow without introducing a cycle, pass a `Connector` in `annotations`.
+Hidden nodes and edges still participate in placement. To draw a feedback arrow
+without introducing a cycle, include it in `edges` with `constrain=False`.
+
+```python
+from deckkit.graphs import Edge, Graph, LayeredLayout
+
+diagram = Graph(
+    {"a": "Parse", "b": "Check", "c": "Run"},
+    [
+        Edge("a", "b"),
+        Edge("b", "c"),
+        Edge("c", "a", key="retry", constrain=False),
+    ],
+    layout=LayeredLayout(direction="right"),
+)
+```
+
+The retry edge still has a key, supports path labels, and routes around
+nodes. It has no influence on ranking, ordering or node placement. Its
+path can increase the diagram's overall size.
 
 ## Constrain the layers
 
@@ -225,7 +243,9 @@ edges.
 A `GraphLayout` implements `layout(context)`. The context supplies
 intrinsic node bounds by normalized string key, a tuple of `LayoutEdge` values
 in input order and the parent's size proposal. Each edge has a stable
-string `key`, a `source` and `target` node key and an `automatic` flag.
+string `key`, a `source` and `target` node key and flags for `automatic` routing
+and `constrain`. Use `context.topology` for placement and `context.edges`
+to see all connections.
 An authored route still affects ranking but reserves no automatic channel.
 
 Return a `GraphLayoutResult` with a center for each node. Its optional

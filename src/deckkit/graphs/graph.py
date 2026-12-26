@@ -30,9 +30,12 @@ class Edge(Connector):
     end: str | int | Anchor
     layer: AnnotationLayer = "background"
     route: Route = field(default_factory=Automatic)
+    constrain: bool = True
 
     def __post_init__(self) -> None:
         super().__post_init__()
+        if not isinstance(self.constrain, bool):
+            raise TypeError("Edge constrain must be a bool")
         if isinstance(self.start, PathAnchor) or isinstance(self.end, PathAnchor):
             raise TypeError(
                 "Graph edges join nodes. Use a Connector annotation for a PathAnchor"
@@ -48,7 +51,7 @@ class Edge(Connector):
 
 @dataclass(frozen=True, init=False)
 class Graph(CompositeView):
-    """A graph has its own key scope. Only edges participate in node layout."""
+    """A graph has its own key scope. Only constraining edges participate in node layout."""
 
     nodes: Mapping[str, View]
     edges: tuple[Edge, ...]

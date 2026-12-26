@@ -42,7 +42,7 @@ class LayeredLayout(_Layers):
         occupied = sorted(set(ranks.values()))
         indices = {rank: i for i, rank in enumerate(occupied)}
         rows = {k: indices[v] for k, v in ranks.items()}
-        graph = LayerGraph.build(rows, context.edges)
+        graph = LayerGraph.build(rows, context.topology)
         orders = constraints.layer_orders(rows, self.ordering == "declared")
         columns = constraints.columns
         if columns:

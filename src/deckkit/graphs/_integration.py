@@ -138,6 +138,7 @@ class _Nodes(LayoutView):
                         str(edge.key),
                         *edge.endpoints,
                         automatic=isinstance(edge.route, Automatic),
+                        constrain=edge.constrain,
                     )
                     for edge in edges
                 ),

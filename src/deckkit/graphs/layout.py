@@ -41,6 +41,7 @@ class LayoutEdge:
     source: str
     target: str
     automatic: bool = True
+    constrain: bool = True
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,11 @@ class GraphLayoutContext:
     nodes: Mapping[str, Bounds]
     edges: tuple[LayoutEdge, ...]
     proposal: ProposedSize
+
+    @property
+    def topology(self) -> tuple[LayoutEdge, ...]:
+        """Edges that participate in placement, including hidden ones."""
+        return tuple(edge for edge in self.edges if edge.constrain)
 
 
 @dataclass(frozen=True)

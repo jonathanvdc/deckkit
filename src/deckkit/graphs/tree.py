@@ -80,7 +80,7 @@ class TreeLayout(_Layers):
     def layout(self, context: GraphLayoutContext) -> GraphLayoutResult:
         children: dict[str, list[str]] = {key: [] for key in context.nodes}
         parents: dict[str, str] = {}
-        for edge in context.edges:
+        for edge in context.topology:
             parent, child = edge.source, edge.target
             if child in parents:
                 raise ValueError(
