@@ -4,6 +4,7 @@ from ._routing import Automatic
 from .constraints import AlignCenters, LayerGap, LayerOrder, SameLayer
 from .explicit import ExplicitLayout
 from .graph import Edge, Graph
+from .group import NodeGroup
 from .layered import LayeredLayout
 from .layout import GraphLayout, GraphLayoutContext, GraphLayoutResult, LayoutEdge
 from .tree import TreeLayout
@@ -21,6 +22,7 @@ __all__ = [
     "LayerOrder",
     "LayeredLayout",
     "LayoutEdge",
+    "NodeGroup",
     "SameLayer",
     "TreeLayout",
 ]

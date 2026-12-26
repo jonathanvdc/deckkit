@@ -26,9 +26,11 @@ from deckkit.graphs import (
     LayerGap,
     LayerOrder,
     LayoutEdge,
+    NodeGroup,
     SameLayer,
     TreeLayout,
 )
+from deckkit.layouts import StackLayout
 from deckkit.units import pt
 from deckkit.views import HStack, Rectangle
 
@@ -1164,3 +1166,46 @@ def test_automatic_side_detour_removes_unnecessary_diagonal_legs(compiler):
             rect.bounds.clip_interval(a, b) is None
             for rect in nodes(scene, DrawableRectangle)
         )
+
+
+def test_group_measures_members_locally_and_exports_their_frames(compiler):
+    members = {0: box(10, 10), "last": box(20, 20)}
+    group = NodeGroup(
+        members,
+        layout=StackLayout("vertical", spacing=pt(4)),
+        padding=pt(3),
+        background=Rectangle(),
+    )
+    members.clear()
+    graph = Graph(
+        {"a": group, "b": group},
+        [
+            Edge(
+                Anchor.descendant("a", "last"),
+                Anchor.descendant("b", "0"),
+                route="straight",
+            )
+        ],
+        layout=Row(),
+    )
+    scene = compiler.compile_view(graph)
+    background, first, last, other, target, _ = nodes(scene, DrawableRectangle)
+    assert (background.bounds.width, background.bounds.height) == (pt(26), pt(40))
+    assert first.bounds.center == point(8, 18)
+    assert last.bounds.center == point(13, 37)
+    assert other.bounds.center == point(99, 30)
+    assert nodes(scene, DrawableConnector)[0].points == (
+        last.bounds.center,
+        target.bounds.center,
+    )
+
+
+def test_group_checks_names_and_layout():
+    with pytest.raises(ValueError, match="at least one"):
+        NodeGroup({})
+    with pytest.raises(ValueError, match="Duplicate graph key"):
+        NodeGroup({"0": "a", 0: "b"})
+    with pytest.raises(ValueError, match="padding"):
+        NodeGroup({"a": "x"}, padding=pt(-1))
+    with pytest.raises(TypeError, match="layout"):
+        NodeGroup({"a": "x"}, layout=TreeLayout())

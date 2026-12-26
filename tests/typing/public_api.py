@@ -52,6 +52,7 @@ from deckkit.graphs import (
     LayerGap,
     LayerOrder,
     LayoutEdge,
+    NodeGroup,
     SameLayer,
     TreeLayout,
 )
@@ -509,6 +510,7 @@ def check_lengths() -> None:
 
 
 def check_graph(layout: GraphLayout, context: GraphLayoutContext) -> None:
+    assert_type(NodeGroup({0: "op", 1: Text("arg")}, padding=pt(4)), NodeGroup)
     assert_type(context.topology, tuple[LayoutEdge, ...])
     assert_type(Edge("b", "a", constrain=False), Edge)
     assert_type(layout.layout(context), GraphLayoutResult)

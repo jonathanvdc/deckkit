@@ -21,6 +21,32 @@ have no effect on node placement. Give an edge a key to attach a label
 to its route. Unkeyed edges get stable keys from their endpoint pair and
 occurrence. Supply distinct keys when reordering parallel edges.
 
+## Compose a node from named members
+
+`NodeGroup` presents one node to a graph layout. Its members are ordinary
+views or strings with keys local to the group. By default they form a
+centered row with 6 pt spacing. Pass a DeckKit layout policy to arrange
+them differently. The policy must place every member exactly once.
+The optional background receives the padded size and paints first.
+
+```python
+from deckkit.graphs import Graph, NodeGroup, TreeLayout
+from deckkit.layouts import StackLayout
+from deckkit.units import pt
+from deckkit.views import Rectangle
+
+pair = NodeGroup(
+    {"op": "Add", "type": "Int"},
+    layout=StackLayout(axis="vertical", spacing=pt(3)),
+    padding=pt(5),
+    background=Rectangle(),
+)
+graph = Graph({"expr": pair}, layout=TreeLayout())
+```
+
+Each member exports its bounds under its key. A label can use
+`Anchor.descendant("expr", "type")` to address the second row.
+
 ## Route around nodes
 
 By default, graph edges follow layout guides and take a direct segment
