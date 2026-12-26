@@ -122,13 +122,11 @@ def test_named_steps_compile_as_snapshots_and_preserve_shared_inputs(
 
 
 def test_build_is_an_ordinary_state_key_in_every_step():
-    steps = NamedSteps(
-        "start",
-        "answer",
+    steps = NamedSteps("start", "answer")
+    timeline = steps.timeline(
         initial=State(build="source"),
         overrides={"answer": TimelineStep(State(build="binary"))},
     )
-    timeline = steps.timeline()
     assert dict(timeline.initial) == {"step": 0, "build": "source"}
     assert dict(timeline.subsequent[0].state) == {"step": 1, "build": "binary"}
     assert steps.current(timeline.initial).name == "start"
@@ -153,7 +151,7 @@ def test_latest_validates_the_opening_step_and_even_future_changes():
     steps = NamedSteps("start", "middle", "end")
     with pytest.raises(ValueError, match="opening step 'start'"):
         steps.at("end").latest(middle="a")
-    with pytest.raises(ValueError, match="Unknown step name 'typo'"):
+    with pytest.raises(ValueError, match="Unknown step 'typo'"):
         steps.at("start").latest(start=0, typo=1)
 
 
@@ -163,17 +161,10 @@ def test_named_timing_preserves_snapshots_triggers_and_animation(compiler):
         "compare": TimelineStep(State(other=2), WithPrevious(0.1)),
         "explain": TimelineStep(State(note="because"), AfterPrevious(0.5), timing),
     }
-    steps = NamedSteps(
-        "start",
-        "answer",
-        "explain",
-        "compare",
-        "end",
-        initial=State(question="why"),
-        overrides=options,
-    )
+    steps = NamedSteps("start", "answer", "explain", "compare", "end")
+    timeline = steps.timeline(initial=State(question="why"), overrides=options)
     options.clear()
-    timeline = steps.timeline()
+    assert steps.timeline() == SlideTimeline.steps(5)
     assert timeline.initial["question"] == "why"
     answer, explain, compare, end = timeline.subsequent
     assert "question" not in answer.state
@@ -184,7 +175,7 @@ def test_named_timing_preserves_snapshots_triggers_and_animation(compiler):
 
     class Demo(Slide):
         def timeline(self):
-            return steps.timeline()
+            return timeline
 
         def body(self, context):
             return Text(steps.current(context.state).name)
@@ -200,14 +191,14 @@ def test_named_timing_preserves_snapshots_triggers_and_animation(compiler):
 
 def test_named_timing_rejects_invalid_overrides():
     with pytest.raises(TypeError, match="overrides"):
-        NamedSteps("a", overrides=[])
+        NamedSteps("a").timeline(overrides=[])
     with pytest.raises(ValueError, match="opening step"):
-        NamedSteps("a", overrides={"a": TimelineStep(State())})
-    with pytest.raises(ValueError, match="Unknown step name"):
-        NamedSteps("a", overrides={"typo": TimelineStep(State())})
+        NamedSteps("a").timeline(overrides={"a": TimelineStep(State())})
+    with pytest.raises(ValueError, match="Unknown step"):
+        NamedSteps("a").timeline(overrides={"typo": TimelineStep(State())})
     with pytest.raises(TypeError, match="TimelineStep"):
-        NamedSteps("a", "b", overrides={"b": AfterPrevious()})
+        NamedSteps("a", "b").timeline(overrides={"b": AfterPrevious()})
     with pytest.raises(ValueError, match="supplies"):
-        NamedSteps("a", initial=State(step=2))
+        NamedSteps("a").timeline(initial=State(step=2))
     with pytest.raises(ValueError, match="supplies"):
-        NamedSteps("a", "b", overrides={"b": TimelineStep(State(step=2))})
+        NamedSteps("a", "b").timeline(overrides={"b": TimelineStep(State(step=2))})

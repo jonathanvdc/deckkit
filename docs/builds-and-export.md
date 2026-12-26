@@ -205,24 +205,24 @@ for keys it defines.
 ### Customize a named step
 
 By default each step after the opening waits for a presenter advance.
-Use `overrides` to customize a step’s state, trigger or animation by name.
+Pass `overrides` to `timeline()` to customize a step’s state, trigger or
+animation by name. You can reuse the same names with different timings.
 Here the explanation follows the answer automatically after half a second.
 
 ```python
 from deckkit.animation import AfterPrevious, NamedSteps, TimelineStep
 from deckkit.context import State
 
-quiz = NamedSteps(
-    "question",
-    "answer",
-    "explanation",
+quiz = NamedSteps("question", "answer", "explanation")
+timeline = quiz.timeline(
     initial=State(prompt="How much faster?"),
     overrides={
         "explanation": TimelineStep(State(detail="Cache hit"), AfterPrevious(0.5)),
     },
 )
 assert len(quiz) == 3
-assert quiz.timeline().advance_count == 1
+assert timeline.advance_count == 1
+assert quiz.timeline().advance_count == 2
 ```
 
 `len(quiz)` counts all steps, including the opening state. Of the two
