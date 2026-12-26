@@ -166,3 +166,46 @@ def test_local_overflow_is_distinct_from_rotated_and_propagated_overflow(compile
     ]
     nested = compiler.compile_view(view.frame(height=pt(10)), inspect=True).layout
     assert len([n for n in nested.walk() if n.local_overflow]) == 2
+
+
+class TooWide(Slide):
+    def timeline(self):
+        return SlideTimeline.steps(3)
+
+    def body(self, context):
+        return (
+            Rectangle()
+            .frame(width=pt(100), height=pt(10))
+            .frame(width=pt(50))
+            .key("box")
+            .padding(pt(4))
+            .hidden(when=context.state["step"] == 1)
+        )
+
+
+def test_diagnostics_are_local_scoped_and_grouped_across_steps():
+    from deckkit.inspection import DiagnosticCode, Severity
+
+    report = Deck([TooWide(), TooWide()]).inspect()
+    assert report.errors == ()
+    assert len(report.warnings) == 4
+    slide = report.slide(2)
+    assert slide.state(1).diagnostics == ()
+    assert slide.state(1).find(key="box").local_overflow.width
+    assert (
+        report.filter(slide=2, code=DiagnosticCode.LAYOUT_OVERFLOW) == slide.diagnostics
+    )
+    assert (
+        report.filter(step=0, severity=Severity.WARNING, slide=2)
+        == slide.state().diagnostics
+    )
+    (d,) = slide.state().warnings
+    assert d.slide == 2 and d.step == 0 and d.key == "box"
+    assert d.identity == slide.state().find(key="box").identity
+    assert d.axes.width and not d.axes.height
+    assert d.required.width == pt(100)
+    assert d.available.width == pt(50)
+    assert [g.steps for g in report.grouped_diagnostics()] == [(0, 2), (0, 2)]
+    assert "Slide 2 (steps 0, 2)" in report.summary()
+    assert "layout-overflow" in report.summary()
+    assert "100 × 10 pt" in report.summary()

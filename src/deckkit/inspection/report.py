@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from .._diagnostics import SlideLocation
+from .diagnostics import Diagnostic, DiagnosticReport, layout_findings
 from .queries import DrawingQuery, LayoutQuery
 from .snapshot import LayoutNode, LayoutSnapshot
 
@@ -15,20 +16,27 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
-class SceneInspection(LayoutQuery):
+class SceneInspection(LayoutQuery, DiagnosticReport):
     location: SlideLocation
     step: int
     layout: LayoutSnapshot
     drawable: DrawingQuery
+
+    def _findings(self) -> Iterator[Diagnostic]:
+        yield from layout_findings(self.layout, self.location, self.step)
 
     def walk(self) -> Iterator[LayoutNode]:
         return self.layout.walk()
 
 
 @dataclass(frozen=True)
-class SlideInspection:
+class SlideInspection(DiagnosticReport):
     location: SlideLocation
     states: tuple[SceneInspection, ...]
+
+    def _findings(self) -> Iterator[Diagnostic]:
+        for state in self.states:
+            yield from state.diagnostics
 
     def state(self, step: int = 0) -> SceneInspection:
         if type(step) is not int:
@@ -41,9 +49,13 @@ class SlideInspection:
 
 
 @dataclass(frozen=True)
-class DeckInspection:
+class DeckInspection(DiagnosticReport):
     compiled: CompiledDeck
     slides: tuple[SlideInspection, ...]
+
+    def _findings(self) -> Iterator[Diagnostic]:
+        for slide in self.slides:
+            yield from slide.diagnostics
 
     def slide(self, number: int) -> SlideInspection:
         if type(number) is not int:
