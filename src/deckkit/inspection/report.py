@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .._diagnostics import SlideLocation
+from .._selection import slide_at, state_at
 from ..drawables import Drawable
 from .diagnostics import (
     Diagnostic,
@@ -21,7 +22,7 @@ from .queries import DrawingQuery
 from .snapshot import LayoutNode, LayoutSnapshot
 
 if TYPE_CHECKING:
-    from ..compiler import CompiledDeck, CompiledView
+    from ..compiler import CompiledDeck, CompiledSlide, CompiledView
 
 _DEFAULT_DEBUG = LayoutDebug()
 
@@ -87,13 +88,7 @@ class SlideInspection(DiagnosticReport):
             yield from state.diagnostics
 
     def state(self, step: int = 0) -> SceneInspection:
-        if type(step) is not int:
-            raise TypeError("Build step must be an integer")
-        if not 0 <= step < len(self.states):
-            raise IndexError(
-                f"Build step {step} is out of range for slide {self.location.number}"
-            )
-        return self.states[step]
+        return state_at(self.states, self.location.number, step)
 
 
 @dataclass(frozen=True)
@@ -106,13 +101,7 @@ class DeckInspection(DiagnosticReport):
             yield from slide.diagnostics
 
     def slide(self, number: int) -> SlideInspection:
-        if type(number) is not int:
-            raise TypeError("Slide number must be an integer")
-        if not 1 <= number <= len(self.slides):
-            raise IndexError(
-                f"Slide {number} is out of range for a {len(self.slides)}-slide deck"
-            )
-        return self.slides[number - 1]
+        return slide_at(self.slides, number)
 
     def write_svg(
         self,
@@ -145,12 +134,18 @@ def inspect_view(
     )
 
 
+def inspect_slide(slide: CompiledSlide, number: int) -> SlideInspection:
+    location = SlideLocation(number, slide.label)
+    states = tuple(
+        inspect_view(view, location, step) for step, view in enumerate(slide.states)
+    )
+    return SlideInspection(location, states)
+
+
 def inspect_deck(deck: CompiledDeck) -> DeckInspection:
-    slides = []
-    for number, slide in enumerate(deck.slides, 1):
-        location = SlideLocation(number, slide.label)
-        states = tuple(
-            inspect_view(view, location, step) for step, view in enumerate(slide.states)
-        )
-        slides.append(SlideInspection(location, states))
-    return DeckInspection(deck, tuple(slides))
+    return DeckInspection(
+        deck,
+        tuple(
+            inspect_slide(slide, number) for number, slide in enumerate(deck.slides, 1)
+        ),
+    )

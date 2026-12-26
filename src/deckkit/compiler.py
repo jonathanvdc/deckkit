@@ -53,7 +53,12 @@ from .views import Context, Environment, Slide, State, View
 
 if TYPE_CHECKING:
     from ._variable_evaluation import VariableBuild, VariableEvaluation
-    from .inspection import DeckInspection, LayoutSnapshot
+    from .inspection import (
+        DeckInspection,
+        LayoutSnapshot,
+        SceneInspection,
+        SlideInspection,
+    )
     from .variables import Variable
 
 
@@ -70,6 +75,15 @@ class CompiledView:
     expanded_tree: ExpandedView
     drawable: Drawable
     layout: LayoutSnapshot | None = field(default=None, compare=False, repr=False)
+    location: SlideLocation = field(
+        default_factory=lambda: SlideLocation(1), compare=False, repr=False
+    )
+    step: int = field(default=0, compare=False, repr=False)
+
+    def inspect(self) -> SceneInspection:
+        from .inspection.report import inspect_view
+
+        return inspect_view(self, self.location, self.step)
 
 
 @dataclass(frozen=True)
@@ -122,6 +136,11 @@ class CompiledSlide:
     @property
     def is_animated(self) -> bool:
         return bool(self.animation.builds)
+
+    def inspect(self) -> SlideInspection:
+        from .inspection.report import inspect_slide
+
+        return inspect_slide(self, self.initial.location.number)
 
     def expanding_steps(self) -> tuple[CompiledSlide, ...]:
         """Represent every endpoint as an independent static logical slide."""
@@ -834,7 +853,14 @@ class Compiler:
             build = evaluation.expand(
                 view, Context(state if state is not None else State(), self.environment)
             )
-            return self._layout_build(evaluation, build, inspect=inspect)
+            step = state.get("step", 0) if state is not None else 0
+            return self._layout_build(
+                evaluation,
+                build,
+                location or SlideLocation(slide_number),
+                step if type(step) is int else 0,
+                inspect=inspect,
+            )
 
     @staticmethod
     def _variable_evaluation(
@@ -849,13 +875,21 @@ class Compiler:
         return VariableEvaluation(variables, first_slide_number=slide_number)
 
     def _layout_build(
-        self, evaluation: VariableEvaluation, build: VariableBuild, *, inspect: bool
+        self,
+        evaluation: VariableEvaluation,
+        build: VariableBuild,
+        location: SlideLocation,
+        step: int,
+        *,
+        inspect: bool,
     ) -> CompiledView:
         expanded_tree = evaluation.resolve(build)
         result = self.layout_engine.layout_result(
             expanded_tree, self.width, self.height, inspect=inspect
         )
-        return CompiledView(result.expanded_tree, result.drawable, result.layout)
+        return CompiledView(
+            result.expanded_tree, result.drawable, result.layout, location, step
+        )
 
     @_cache_file_font_paths()
     def compile_slide(
@@ -914,7 +948,11 @@ class Compiler:
         layouts = []
         for index, build in enumerate(builds):
             with location.context(index):
-                layouts.append(self._layout_build(evaluation, build, inspect=inspect))
+                layouts.append(
+                    self._layout_build(
+                        evaluation, build, location, index, inspect=inspect
+                    )
+                )
         with location.context():
             states = _preserve_text_placement(layouts)
         participants = [_build_participants(state) for state in states]

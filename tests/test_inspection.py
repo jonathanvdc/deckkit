@@ -379,3 +379,18 @@ def test_generated_artwork_inherits_typed_ownership():
     assert scene.owner(scene.drawing.root) is None
     with pytest.raises(LookupError):
         scene.owner(Deck([Slide("other")]).inspect().slide(1).state().drawing.root)
+
+
+def test_standalone_reports_keep_compiler_locations_and_allow_repackaging(compiler):
+    from deckkit import CompiledDeck
+
+    view = compiler.compile_view(Text("A").key("a"), slide_number=7, inspect=True)
+    assert view.inspect().layout.find(key="a").visible
+    assert view.inspect().location.number == 7
+    slide = compiler.compile_slide(TooWide(), slide_number=12, inspect=True)
+    assert slide.inspect().location.number == 12
+    assert slide.states[2].inspect().step == 2
+    assert slide.inspect().state(2).warnings[0].slide == 12
+    assert CompiledDeck.from_views(view).inspect().slide(1).location.number == 1
+    with pytest.raises(ValueError, match="inspect=True"):
+        compiler.compile_slide(Reveal()).inspect()

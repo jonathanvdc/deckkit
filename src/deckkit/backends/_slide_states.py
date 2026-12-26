@@ -7,27 +7,18 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .._diagnostics import SlideLocation
+from .._selection import slide_at, state_at
 
 if TYPE_CHECKING:
     from ..compiler import CompiledDeck, CompiledSlide, CompiledView
 
 
 def select_slide(deck: CompiledDeck, number: int) -> CompiledSlide:
-    if isinstance(number, bool) or not isinstance(number, int):
-        raise TypeError("Slide number must be an integer")
-    if not 1 <= number <= len(deck.slides):
-        raise IndexError(
-            f"Slide {number} is out of range for a {len(deck.slides)}-slide deck"
-        )
-    return deck.slides[number - 1]
+    return slide_at(deck.slides, number)
 
 
 def select_state(slide: CompiledSlide, number: int, step: int) -> CompiledView:
-    if isinstance(step, bool) or not isinstance(step, int):
-        raise TypeError("Build step must be an integer")
-    if not 0 <= step < len(slide.states):
-        raise IndexError(f"Build step {step} is out of range for slide {number}")
-    return slide.states[step]
+    return state_at(slide.states, number, step)
 
 
 def state_paths(
