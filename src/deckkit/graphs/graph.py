@@ -2,32 +2,37 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 
 from .._routing import Route
 from ..annotations import (
     Anchor,
+    AnchorReference,
     Annotation,
     AnnotationLayer,
     Connector,
     PathAnchor,
 )
 from ..context import Context
+from ..identity import ViewIdentity
+from ..layouts.annotations import ResolvedAnchor, ResolvedPathAnchor
 from ..views import CompositeView, View
 from ..views.view import _as_view
 from ._integration import graph_view
+from ._keys import _Key, _keyed
 from ._routing import Automatic
-from .layout import GraphLayout, Port, _Key, _keyed
+from .layout import GraphLayout
+from .port import Port, as_port
 
 
 @dataclass(frozen=True)
 class Edge(Connector):
     """A directed connection between graph nodes, painted behind them by default."""
 
-    start: str | int | Anchor
-    end: str | int | Anchor
+    start: str | int | Anchor | Port
+    end: str | int | Anchor | Port
     layer: AnnotationLayer = "background"
     route: Route = field(default_factory=Automatic)
     constrain: bool = True
@@ -36,14 +41,27 @@ class Edge(Connector):
         super().__post_init__()
         if not isinstance(self.constrain, bool):
             raise TypeError("Edge constrain must be a bool")
-        if isinstance(self.start, PathAnchor) or isinstance(self.end, PathAnchor):
+        if not all(
+            isinstance(e, (str, int, Anchor, Port)) for e in (self.start, self.end)
+        ):
             raise TypeError(
                 "Graph edges join nodes. Use a Connector annotation for a PathAnchor"
             )
 
+    def _resolve_endpoint(
+        self,
+        endpoint: AnchorReference | PathAnchor | str | int,
+        lookup: Callable[[str], ViewIdentity],
+    ) -> ResolvedAnchor | ResolvedPathAnchor:
+        if isinstance(endpoint, Port):
+            return endpoint.resolve_edge(lookup)
+        return super()._resolve_endpoint(endpoint, lookup)
+
     @property
     def endpoints(self) -> tuple[str, str]:
-        def key(endpoint: str | int | Anchor) -> str:
+        def key(endpoint: str | int | Anchor | Port) -> str:
+            if isinstance(endpoint, Port):
+                return endpoint.node
             return str(endpoint.target if isinstance(endpoint, Anchor) else endpoint)
 
         return key(self.start), key(self.end)
@@ -91,8 +109,8 @@ class Graph(CompositeView):
             if edge.key is None:
                 base = f"edge:{edge.endpoints!r}"
                 members = tuple(
-                    p.member if isinstance(p, Port) else None
-                    for p in (edge.start, edge.end)
+                    p.member if p else None
+                    for p in (as_port(edge.start), as_port(edge.end))
                 )
                 if any(members):
                     base += f":{members!r}"

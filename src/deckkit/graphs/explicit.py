@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 from ..geometry import Point, RelativePoint
-from .layout import GraphLayoutContext, GraphLayoutResult, _Key, _keyed
+from ._keys import _Key, _keyed
+from .layout import GraphLayoutContext, GraphLayoutResult
 
 
 @dataclass(frozen=True, init=False)

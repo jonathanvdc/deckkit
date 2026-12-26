@@ -46,6 +46,7 @@ from .views.view import View, _as_view
 
 __all__ = [
     "Anchor",
+    "AnchorReference",
     "Annotated",
     "Annotation",
     "AnnotationLayer",
@@ -71,8 +72,15 @@ def _validate_key(key: str | int) -> None:
         raise ValueError("Annotation key must not be empty")
 
 
+class AnchorReference(ABC):
+    """An attachment resolved against the local annotation scope."""
+
+    @abstractmethod
+    def resolve(self, lookup: Callable[[str], ViewIdentity]) -> ResolvedAnchor: ...
+
+
 @dataclass(frozen=True)
-class Anchor:
+class Anchor(AnchorReference):
     target: str | int
     position: RelativePoint = RelativePoint.center
     offset_x: Length = pt(0)
@@ -154,19 +162,21 @@ class WaypointRoute(ConnectorRoute, Protocol):
     """A router that declares additional dependencies for layout to resolve."""
 
     @property
-    def waypoints(self) -> tuple[Point | Anchor | PathAnchor, ...]: ...
+    def waypoints(self) -> tuple[Point | AnchorReference | PathAnchor, ...]: ...
 
 
 @dataclass(frozen=True, init=False)
 class Polyline:
     """Travel via content-relative points or measured anchors in order."""
 
-    waypoints: tuple[Point | Anchor | PathAnchor, ...]
+    waypoints: tuple[Point | AnchorReference | PathAnchor, ...]
 
-    def __init__(self, *waypoints: Point | Anchor | PathAnchor) -> None:
+    def __init__(self, *waypoints: Point | AnchorReference | PathAnchor) -> None:
         if not waypoints:
             raise ValueError("Polyline requires at least one waypoint")
-        if not all(isinstance(p, (Point, Anchor, PathAnchor)) for p in waypoints):
+        if not all(
+            isinstance(p, (Point, AnchorReference, PathAnchor)) for p in waypoints
+        ):
             raise TypeError("Polyline waypoints must be Points, Anchors or PathAnchors")
         object.__setattr__(self, "waypoints", waypoints)
 
@@ -235,8 +245,8 @@ class _Connector(PrimitiveView):
 class Connector(Annotation):
     """An anchor-to-anchor line. An explicit stroke overrides the default 2 pt style."""
 
-    start: Anchor | PathAnchor | str | int
-    end: Anchor | PathAnchor | str | int
+    start: AnchorReference | PathAnchor | str | int
+    end: AnchorReference | PathAnchor | str | int
     start_marker: Literal["none", "arrow"] = "none"
     end_marker: Literal["none", "arrow"] = "arrow"
     stroke: Stroke | ColorStyle = PrimaryColor
@@ -254,7 +264,7 @@ class Connector(Annotation):
             if marker not in ("none", "arrow"):
                 raise ValueError("Unknown connector marker")
         for endpoint in (self.start, self.end):
-            if not isinstance(endpoint, (Anchor, PathAnchor)):
+            if not isinstance(endpoint, (AnchorReference, PathAnchor)):
                 _validate_key(endpoint)
         require_length(self.gap)
         if self.gap < pt(0):
@@ -270,19 +280,21 @@ class Connector(Annotation):
             _Connector(self.start_marker, self.end_marker, stroke)
         )
 
-    def resolve(self, lookup: Callable[[str], ViewIdentity]) -> ResolvedConnector:
-        def resolve_endpoint(
-            endpoint: Anchor | PathAnchor | str | int,
-        ) -> ResolvedAnchor | ResolvedPathAnchor:
-            if isinstance(endpoint, (str, int)):
-                return ResolvedAnchor(lookup(str(endpoint)), None, pt(0), pt(0))
-            return endpoint.resolve(lookup)
+    def _resolve_endpoint(
+        self,
+        endpoint: AnchorReference | PathAnchor | str | int,
+        lookup: Callable[[str], ViewIdentity],
+    ) -> ResolvedAnchor | ResolvedPathAnchor:
+        if isinstance(endpoint, (str, int)):
+            return ResolvedAnchor(lookup(str(endpoint)), None, pt(0), pt(0))
+        return endpoint.resolve(lookup)
 
+    def resolve(self, lookup: Callable[[str], ViewIdentity]) -> ResolvedConnector:
         strategy = router(self.route)
         waypoints = strategy.waypoints if isinstance(strategy, WaypointRoute) else ()
         return ResolvedConnector(
-            resolve_endpoint(self.start),
-            resolve_endpoint(self.end),
+            self._resolve_endpoint(self.start, lookup),
+            self._resolve_endpoint(self.end, lookup),
             strategy,
             self.gap,
             tuple(p if isinstance(p, Point) else p.resolve(lookup) for p in waypoints),
@@ -291,7 +303,7 @@ class Connector(Annotation):
 
 @dataclass(frozen=True, init=False)
 class Label(Annotation):
-    anchor: Anchor | PathAnchor
+    anchor: AnchorReference | PathAnchor
     content: View
     alignment: RelativePoint = RelativePoint.center
     placement: PathPlacement | None = None
@@ -302,7 +314,7 @@ class Label(Annotation):
 
     def __init__(
         self,
-        anchor: Anchor | PathAnchor,
+        anchor: AnchorReference | PathAnchor,
         content: str | View,
         alignment: RelativePoint = RelativePoint.center,
         *,

@@ -43,6 +43,7 @@ from deckkit.graphs import (
     AlignCenters,
     AlignPorts,
     Automatic,
+    Distributed,
     Edge,
     ExplicitLayout,
     Graph,
@@ -514,7 +515,7 @@ def check_lengths() -> None:
 
 def check_graph(layout: GraphLayout, context: GraphLayoutContext) -> None:
     assert_type(NodeGroup({0: "op", 1: Text("arg")}, padding=pt(4)), NodeGroup)
-    assert_type(Edge(Port(0, "op", side="bottom", distribute=True), Port(1)), Edge)
+    assert_type(Edge(Port(0, "op", attachment=Distributed("bottom")), Port(1)), Edge)
     assert_type(context.nodes["node"], NodeGeometry)
     assert_type(context.topology, tuple[LayoutEdge, ...])
     assert_type(Edge("b", "a", constrain=False), Edge)

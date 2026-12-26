@@ -23,7 +23,8 @@ from ..units import pt
 from ..views import LayoutView, View
 from ._ports import distribute_ports
 from ._routing import Automatic, GraphRouter
-from .layout import GraphLayout, GraphLayoutContext, GraphLayoutResult, LayoutEdge, Port
+from .layout import GraphLayout, GraphLayoutContext, GraphLayoutResult, LayoutEdge
+from .port import Port, as_port
 
 if TYPE_CHECKING:
     from .graph import Edge, Graph
@@ -252,10 +253,8 @@ class _Nodes(LayoutView):
                         *edge.endpoints,
                         automatic=isinstance(edge.route, Automatic),
                         constrain=edge.constrain,
-                        source_port=edge.start
-                        if isinstance(edge.start, Port)
-                        else None,
-                        target_port=edge.end if isinstance(edge.end, Port) else None,
+                        source_port=as_port(edge.start),
+                        target_port=as_port(edge.end),
                     )
                     for edge in edges
                 ),

@@ -2,98 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field, replace
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Literal, Protocol, TypeVar, Union
+from typing import Protocol
 
-from ..annotations import Anchor
-from ..geometry import Point, RelativePoint
-from ..identity import ViewIdentity
+from ..geometry import Point
 from ..layout import NodeGeometry, ProposedSize
-from ..layouts.annotations import ResolvedAnchor
-from ..units import Length, pt
-
-_Key = TypeVar("_Key", bound=Union[str, int])
-_T = TypeVar("_T")
-
-
-def _key(key: str | int) -> str:
-    if not isinstance(key, (str, int)):
-        raise TypeError("Graph keys must be strings or integers")
-    if key == "":
-        raise ValueError("Graph keys must not be empty")
-    return str(key)
-
-
-def _keyed(values: Mapping[_Key, _T]) -> dict[str, _T]:
-    """Match View.key's string namespace, including integer zero."""
-    result: dict[str, _T] = {}
-    for key, value in values.items():
-        name = _key(key)
-        if name in result:
-            raise ValueError(f"Duplicate graph key {name!r}")
-        result[name] = value
-    return result
-
-
-_Side = Literal["left", "right", "top", "bottom"]
-_SIDES = {
-    "left": RelativePoint.left,
-    "right": RelativePoint.right,
-    "top": RelativePoint.top,
-    "bottom": RelativePoint.bottom,
-}
-
-
-@dataclass(frozen=True, init=False)
-class Port(Anchor):
-    """Attach to a node or one of its members, optionally fixing a side."""
-
-    side: _Side | None = None
-    distribute: bool = False
-
-    def __init__(
-        self,
-        node: str | int,
-        member: str | int | None = None,
-        *,
-        side: _Side | None = None,
-        distribute: bool = False,
-        offset_x: Length = pt(0),
-        offset_y: Length = pt(0),
-    ) -> None:
-        if side is not None and side not in _SIDES:
-            raise ValueError(f"Unknown port side {side!r}")
-        if not isinstance(distribute, bool):
-            raise TypeError("Port distribute must be a bool")
-        if distribute and side is None:
-            raise ValueError("Port distribution requires a side")
-        super().__init__(
-            _key(node),
-            _SIDES[side] if side else RelativePoint.center,
-            offset_x,
-            offset_y,
-            None if member is None else _key(member),
-        )
-        tangent = offset_x if side in ("top", "bottom") else offset_y
-        if distribute and tangent != pt(0):
-            raise ValueError("A distributed port cannot have an offset along its side")
-        object.__setattr__(self, "side", side)
-        object.__setattr__(self, "distribute", distribute)
-
-    @property
-    def node(self) -> str:
-        return str(self.target)
-
-    @property
-    def member(self) -> str | None:
-        return self.exported
-
-    def resolve(self, lookup: Callable[[str], ViewIdentity]) -> ResolvedAnchor:
-        anchor = super().resolve(lookup)
-        # A bare port clips to the boundary along the incident edge.
-        return anchor if self.side else replace(anchor, position=None)
+from ._keys import _keyed
+from .port import Port
 
 
 @dataclass(frozen=True)

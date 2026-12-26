@@ -19,6 +19,8 @@ from deckkit.graphs import (
     AlignCenters,
     AlignPorts,
     Automatic,
+    Boundary,
+    Distributed,
     Edge,
     ExplicitLayout,
     Graph,
@@ -31,6 +33,7 @@ from deckkit.graphs import (
     NodeGroup,
     Port,
     SameLayer,
+    Side,
     TreeLayout,
 )
 from deckkit.layouts import StackLayout
@@ -1405,8 +1408,8 @@ def test_visible_group_spans_disjoint_members_independent_of_paint_order(compile
 
 @pytest.mark.parametrize("route", ["straight", Automatic(), "orthogonal"])
 def test_distribute_repeated_ports_at_both_ends_keeps_hidden_slots(compiler, route):
-    left = Port(0, "op", side="right", distribute=True)
-    right = Port(1, side="left", distribute=True)
+    left = Port(0, "op", attachment=Distributed("right"))
+    right = Port(1, attachment=Distributed("left"))
 
     def build(show):
         graph = Graph(
@@ -1427,7 +1430,7 @@ def test_distribute_repeated_ports_at_both_ends_keeps_hidden_slots(compiler, rou
 
 
 def test_distributed_ports_order_by_neighbor_even_for_reversed_input(compiler):
-    port = Port("center", side="bottom", distribute=True, offset_y=pt(2))
+    port = Port("center", attachment=Distributed("bottom"), offset_y=pt(2))
     graph = Graph(
         {"center": box(90), "left": box(), "right": box(), "middle": box()},
         [
@@ -1451,14 +1454,14 @@ def test_distributed_ports_order_by_neighbor_even_for_reversed_input(compiler):
 
 
 def test_distribution_uses_visible_enclosure_and_member_geometry(compiler):
-    target = Port("t", side="top", distribute=True)
+    target = Port("t", attachment=Distributed("top"))
     graph = Graph(
         {
             "s": NodeGroup({"a": box(), "b": box()}),
             "t": NodeGroup({"a": box().hidden(), "b": box()}, enclosure="visible"),
         },
         [
-            Edge(Port("s", name, side="bottom", distribute=True), target)
+            Edge(Port("s", name, attachment=Distributed("bottom")), target)
             for name in ("b", "a")
         ],
         layout=ExplicitLayout({"s": point(43, 10), "t": point(43, 100)}),
@@ -1479,7 +1482,7 @@ def test_distributed_ports_order_by_first_guide(compiler):
     graph = Graph(
         {k: box() for k in "ab"},
         [
-            Edge(Port("a", side="bottom", distribute=True), "b", key=k)
+            Edge(Port("a", attachment=Distributed("bottom")), "b", key=k)
             for k in ("right", "left")
         ],
         layout=Guides(),
@@ -1490,12 +1493,12 @@ def test_distributed_ports_order_by_first_guide(compiler):
 
 
 def test_distributed_ports_require_an_unambiguous_side():
-    with pytest.raises(ValueError, match="requires a side"):
-        Port("a", distribute=True)
+    with pytest.raises(ValueError, match="either"):
+        Port("a", attachment=Boundary(), side="left")
     with pytest.raises(ValueError, match="along its side"):
-        Port("a", side="left", distribute=True, offset_y=pt(5))
-    with pytest.raises(TypeError, match="bool"):
-        Port("a", side="left", distribute="auto")
+        Port("a", attachment=Distributed("left"), offset_y=pt(5))
+    with pytest.raises(ValueError, match="between"):
+        Side("top", at=1.1)
 
 
 @pytest.mark.parametrize("direction", ["down", "up", "left", "right"])
@@ -1570,7 +1573,7 @@ def test_align_ports_reports_invalid_references_and_conflicts(compiler):
     with pytest.raises(ValueError, match="distinct"):
         AlignPorts(0, Port("0", "x"))
     with pytest.raises(ValueError, match="fixed ports"):
-        AlignPorts(Port("a", side="bottom", distribute=True), "b")
+        AlignPorts(Port("a", attachment=Distributed("bottom")), "b")
     for rules, reason in [
         ([AlignPorts("a", "bad")], "unknown node"),
         ([AlignPorts(Port("a", "bad"), "b")], "Unknown member"),
@@ -1677,3 +1680,25 @@ def test_removed_member_is_unavailable_for_visible_links_or_alignment(compiler, 
     )
     with pytest.raises(ValueError, match="Unavailable member 'removed'.*'g'"):
         compiler.compile_view(graph)
+
+
+def test_port_policies_are_replaceable_and_shared_with_fixed_anchors(compiler):
+    from dataclasses import replace
+
+    port = replace(Port("a"), attachment=Side("right", at=0.25))
+    graph = Graph({"a": box(), "b": box()}, [Edge(port, "b")], layout=Row())
+    assert nodes(compiler.compile_view(graph), DrawableConnector)[0].points[0] == point(
+        40, 25
+    )
+    p = Port("a", attachment=Distributed("right"))
+    graph = Graph(
+        graph.nodes,
+        [Edge(p, "b"), Edge(Anchor("a", RelativePoint.right), "b")],
+        layout=Row(),
+    )
+    a, b = nodes(compiler.compile_view(graph), DrawableConnector)
+    assert a.points[0] != b.points[0]
+    with pytest.raises(ValueError, match="graph edge endpoint"):
+        compiler.compile_view(
+            Graph(graph.nodes, layout=Row(), annotations=[Label(p, "tag")])
+        )

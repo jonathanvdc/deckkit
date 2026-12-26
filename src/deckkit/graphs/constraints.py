@@ -5,7 +5,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-from .layout import Port, _key
+from ._keys import _key
+from .port import Port
 
 
 @dataclass(frozen=True, init=False)

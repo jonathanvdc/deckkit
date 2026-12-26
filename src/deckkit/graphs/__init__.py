@@ -7,19 +7,17 @@ from .explicit import ExplicitLayout
 from .graph import Edge, Graph
 from .group import NodeGroup
 from .layered import LayeredLayout
-from .layout import (
-    GraphLayout,
-    GraphLayoutContext,
-    GraphLayoutResult,
-    LayoutEdge,
-    Port,
-)
+from .layout import GraphLayout, GraphLayoutContext, GraphLayoutResult, LayoutEdge
+from .port import Attachment, Boundary, Distributed, Port, Side
 from .tree import TreeLayout
 
 __all__ = [
     "AlignCenters",
     "AlignPorts",
+    "Attachment",
     "Automatic",
+    "Boundary",
+    "Distributed",
     "Edge",
     "ExplicitLayout",
     "Graph",
@@ -35,5 +33,6 @@ __all__ = [
     "NodeGroup",
     "Port",
     "SameLayer",
+    "Side",
     "TreeLayout",
 ]

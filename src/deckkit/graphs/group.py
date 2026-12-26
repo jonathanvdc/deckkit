@@ -23,7 +23,7 @@ from ..layouts import StackLayout
 from ..units import Length, pt, require_length
 from ..views import LayoutView, View
 from ..views.view import _as_view
-from .layout import _Key, _keyed
+from ._keys import _Key, _keyed
 
 _Enclosure = Literal["reserved", "visible"]
 

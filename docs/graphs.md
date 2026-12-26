@@ -109,7 +109,11 @@ graph = Graph(
 `Port(node, member)` clips the line to the member boundary.
 Omit the member to target the whole node. Specify `side` to pin the
 endpoint to the midpoint of `"left"`, `"right"`, `"top"` or `"bottom"`.
-Offsets move this point in slide coordinates. A port also works as a
+The default attachment is `Boundary()`. The shorthand `side="bottom"`
+means `attachment=Side("bottom")`. Import policies from `deckkit.graphs`.
+Use `Side("bottom", at=0.25)` for a quarter of the way from the left.
+Vertical sides measure from the top. A `RelativePoint` selects any fixed
+point. Offsets move the attachment in slide coordinates. A port also works as a
 label anchor.
 
 Layouts still see the enclosing node keys as `source` and `target`.
@@ -120,13 +124,13 @@ in a DAG, use `constrain=False` to exclude that edge from ranking.
 
 ### Distribute ports along a side
 
-Set `distribute=True` on the endpoints that should share a side. For
+Set `attachment=Distributed("bottom")` on the endpoints that should share a side. For
 example, these arrows leave the bottom of the operator in separate slots.
 
 ```python
-from deckkit.graphs import Edge, Graph, NodeGroup, Port, TreeLayout
+from deckkit.graphs import Distributed, Edge, Graph, NodeGroup, Port, TreeLayout
 
-output = Port("expr", "add", side="bottom", distribute=True)
+output = Port("expr", "add", attachment=Distributed("bottom"))
 graph = Graph(
     {"expr": NodeGroup({"add": "Add"}), "x": "x", "y": "y"},
     [Edge(output, "x"), Edge(output, "y")],
