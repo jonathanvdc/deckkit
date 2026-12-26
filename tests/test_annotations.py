@@ -258,3 +258,26 @@ def test_labels_follow_hidden_ancestors_and_forward_references(compiler):
     assert set(texts(after)) == {"Node", "First", "Second", "Override"}
     assert texts(before)["Override"] == texts(after)["Override"]
     assert before.drawable.children[0].bounds == after.drawable.children[0].bounds
+
+
+def test_hidden_text_range_visibility_is_forwarded_through_wrappers(compiler):
+    def render(show):
+        source = Text("call(x)").anchor("arg", "x").hidden(when=not show)
+        anchor = Anchor.descendant("source", "arg")
+        scene = compiler.compile_view(
+            Annotated(
+                source.padding(pt(10)).frame(width=pt(160)).key("source"),
+                Label(anchor, "Argument"),
+                Label(anchor, "Always", visible=True),
+            )
+        )
+        return {
+            d.text: d.bounds
+            for d in scene.drawable.walk()
+            if isinstance(d, DrawableText)
+        }
+
+    before, after = render(False), render(True)
+    assert set(before) == {"Always"}
+    assert "Argument" in after
+    assert before["Always"] == after["Always"]

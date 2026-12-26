@@ -29,6 +29,7 @@ from ..layout import (
     LayoutCapabilities,
     LayoutChild,
     LayoutContext,
+    LayoutExports,
     LayoutPlan,
     Placement,
     ProposedSize,
@@ -213,6 +214,9 @@ class _Anchors:
         annotation: bool = False,
     ) -> None:
         child, plan = item.child, item.plan
+        if not plan.exports.anchor_available:
+            self.unavailable.add(child.view_identity)
+            return
         transform = item.transform if parent is None else item.transform.then(parent)
         visible = parent_visible and not item.is_hidden
         self.bounds[child.view_identity] = AnchorGeometry(
@@ -345,7 +349,11 @@ class AnnotatedLayout:
                         )
                     anchors.unavailable.add(child.view_identity)
                     annotation_placements[index] = Placement(
-                        child, LayoutPlan.box(pt(0), pt(0)), hidden=True
+                        child,
+                        LayoutPlan.box(
+                            pt(0), pt(0), exports=LayoutExports(anchor_available=False)
+                        ),
+                        hidden=True,
                     )
                     continue
                 if any(target not in bounds for target in annotation.dependencies):

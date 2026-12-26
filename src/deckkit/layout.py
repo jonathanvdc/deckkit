@@ -491,6 +491,7 @@ class LayoutExports:
 
     node: NodeGeometry | None = None
     hidden_anchors: frozenset[str] = frozenset()
+    anchor_available: bool = True
 
     def __post_init__(self) -> None:
         if any(not name for name in self.anchors):

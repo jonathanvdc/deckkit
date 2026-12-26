@@ -1993,3 +1993,18 @@ def test_removed_port_suppresses_inherited_annotations_without_inventing_geometr
         compiler.compile_view(diagram(Label(port, "forced", visible=True)))
     with pytest.raises(ValueError, match="unavailable attachment"):
         compiler.compile_view(diagram(Label(Anchor("caption"), "forced", visible=True)))
+
+
+def test_unavailable_path_in_nested_annotation_scope(compiler):
+    group = NodeGroup({"removed": box().hidden(), "m": box()}, reserve_hidden=False)
+    content = HStack(group.key("g"), box().key("b"), spacing=pt(60))
+    inner = Annotated(content, Connector(Port("g", "removed"), "b", key="line"))
+
+    def render(visible):
+        return compiler.compile_view(
+            Annotated(inner, Label(PathAnchor("line"), "caption", visible=visible))
+        )
+
+    assert not nodes(render(None), DrawableText)
+    with pytest.raises(ValueError, match="unavailable attachment"):
+        render(True)
