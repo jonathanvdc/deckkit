@@ -82,6 +82,8 @@ class TreeLayout(_Layers):
         parents: dict[str, str] = {}
         for edge in context.topology:
             parent, child = edge.source, edge.target
+            if parents.get(child) == parent:
+                continue
             if child in parents:
                 raise ValueError(
                     f"TreeLayout node {child!r} has multiple incoming edges"

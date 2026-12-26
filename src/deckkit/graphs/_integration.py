@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
@@ -95,6 +96,12 @@ class _EdgeLayout(AnnotatedLayout):
         if not isinstance(main, _NodePlan):
             return self.annotations
         boxes = {key: p.bounds for key, p in zip(main.keys, main.placements)}
+        # Hidden edges also occupy a lane so builds never recenter a bundle.
+        pairs = [(link.source, link.target) for link in main.edges]
+        counts = Counter(
+            pair for pair, link in zip(pairs, main.edges) if link.automatic
+        )
+        seen: Counter[tuple[str, str]] = Counter()
         annotations = list(self.annotations)
         for i, link in enumerate(main.edges):
             edge = annotations[i]
@@ -106,9 +113,18 @@ class _EdgeLayout(AnnotatedLayout):
                     for key, box in boxes.items()
                     if key not in (link.source, link.target)
                 )
+                pair = pairs[i]
+                route = GraphRouter(
+                    obstacles,
+                    edge.route.clearance,
+                    loop=link.source == link.target,
+                    index=seen[pair],
+                    count=counts[pair],
+                )
+                seen[pair] += 1
                 annotations[i] = replace(
                     edge,
-                    route=GraphRouter(obstacles, edge.route.clearance),
+                    route=route,
                     waypoints=main.waypoints.get(link.key, ()),
                 )
         return tuple(annotations)

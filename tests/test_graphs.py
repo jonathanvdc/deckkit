@@ -253,7 +253,6 @@ def test_hidden_nodes_and_edges_reserve_tree_space(compiler):
         ([(0, 0)], "cycle"),
         ([(1, 2), (2, 1)], "cycle"),
         ([(0, 2), (1, 2)], "multiple incoming"),
-        ([(0, 1), (0, 1)], "multiple incoming"),
     ],
 )
 def test_tree_rejects_non_forests(compiler, edges, reason):
@@ -1049,3 +1048,93 @@ def test_node_exported_anchors_remain_addressable(compiler):
     )
     (edge,) = nodes(compiler.compile_view(graph), DrawableConnector)
     assert edge.points[0] == point(37, 46.5)
+
+
+@pytest.mark.parametrize(
+    "layout",
+    [
+        TreeLayout(),
+        LayeredLayout(direction="right"),
+        ExplicitLayout({"a": point(40, 80), "b": point(190, 80)}),
+    ],
+)
+def test_parallel_edges_have_stable_separate_routes(compiler, layout):
+    def build(show):
+        graph = Graph(
+            {"a": box(), "b": box()},
+            [Edge("a", "b", key=str(i), visible=i != 1 or show) for i in range(3)],
+            layout=layout,
+        )
+        return [
+            e.points for e in nodes(compiler.compile_view(graph), DrawableConnector)
+        ]
+
+    first, middle, last = build(True)
+    assert len(middle) == 2
+    assert first != last and len(first) == len(last) == 3
+    assert build(False) == [first, last]
+
+
+def test_long_parallel_edges_have_separate_clear_channels(compiler):
+    graph = Graph(
+        {k: box() for k in "abc"},
+        [Edge("a", "b"), Edge("b", "c"), Edge("a", "c"), Edge("a", "c")],
+        layout=LayeredLayout(),
+    )
+    scene = compiler.compile_view(graph)
+    one, two = nodes(scene, DrawableConnector)[-2:]
+    assert one.points[1].x != two.points[1].x
+    middle = nodes(scene, DrawableRectangle)[1].bounds
+    for edge in (one, two):
+        assert all(
+            middle.clip_interval(a, b) is None
+            for a, b in zip(edge.points, edge.points[1:])
+        )
+
+
+@pytest.mark.parametrize(
+    "layout", [TreeLayout(), LayeredLayout(), ExplicitLayout({"x": point(50, 50)})]
+)
+def test_loops_are_editable_labelable_and_separate(compiler, layout):
+    graph = Graph(
+        {"x": box()},
+        [
+            Edge("x", "x", key=k, constrain=isinstance(layout, ExplicitLayout))
+            for k in ("one", "two")
+        ],
+        layout=layout,
+        annotations=[Label(PathAnchor("one"), "Loop")],
+    )
+    scene = compiler.compile_view(graph)
+    box_bounds = nodes(scene, DrawableRectangle)[0].bounds
+    one, two = nodes(scene, DrawableConnector)
+    assert one.points != two.points
+    for edge in (one, two):
+        assert len(edge.points) == 5
+        assert edge.points[0] != edge.points[-1]
+        assert all(
+            box_bounds.clip_interval(a, b) is None
+            for a, b in zip(edge.points, edge.points[1:])
+        )
+    assert nodes(scene, DrawableText)[0].text == "Loop"
+    assert (
+        len(
+            ElementTree.fromstring(svg.render(scene.drawable)).findall(".//{*}polyline")
+        )
+        == 2
+    )
+
+
+def test_parallel_routes_can_pass_on_opposite_sides_of_blocker(compiler):
+    graph = Graph(
+        {k: box() for k in "abc"},
+        [Edge("a", "c"), Edge("a", "c")],
+        layout=ExplicitLayout(
+            {"a": point(30, 40), "b": point(120, 40), "c": point(210, 40)}
+        ),
+    )
+    scene = compiler.compile_view(graph)
+    first, second = nodes(scene, DrawableConnector)
+    bounds = nodes(scene, DrawableRectangle)[1].bounds
+    assert min(p.y for p in first.points) < bounds.y
+    assert max(p.y for p in second.points) > bounds.y + bounds.height

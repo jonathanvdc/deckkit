@@ -93,11 +93,10 @@ class LayeredLayout(_Layers):
             return points[index].x if vertical else points[index].y
 
         waypoints = {}
-        for keys, indices in graph.guides.items():
+        for name, indices in graph.guides.items():
             bends: list[Point] = []
             for _, run in groupby(indices, coordinate):
                 aligned = list(run)
                 bends.extend((passes[aligned[0]][0], passes[aligned[-1]][1]))
-            for name in keys:
-                waypoints[name] = tuple(bends)
+            waypoints[name] = tuple(bends)
         return waypoints

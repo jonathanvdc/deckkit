@@ -36,6 +36,15 @@ a clear path. Labels and other edges are not obstacles. An authored
 route such as `"straight"`, `Orthogonal()` or `Polyline(...)` bypasses
 automatic routing.
 
+Parallel automatic edges with the same source and target fan out in input
+order. Long DAG edges get separate routing channels. Give each edge its
+own key to label it or retain its identity when reordering. Hidden edges
+keep their lanes. Opposite directions are separate bundles.
+
+A self-loop wraps around an available corner of its node. A loop is a
+cycle, so use `Edge("a", "a", constrain=False)` with `TreeLayout` or
+`LayeredLayout`. Explicit layouts accept loops directly.
+
 ## Arrange a tree
 
 `TreeLayout` arranges a tree or a forest automatically. Each edge points
@@ -72,7 +81,7 @@ the gap between those layers.
 
 Keep nodes and edges in the graph across builds and use `.hidden()` on
 nodes and `visible=False` on edges to reserve their space. A tree must
-be acyclic with at most one incoming edge per node. Set `constrain=False` on
+be acyclic with at most one distinct parent per node. Set `constrain=False` on
 a feedback edge, or choose
 `LayeredLayout` if the graph itself has shared children.
 

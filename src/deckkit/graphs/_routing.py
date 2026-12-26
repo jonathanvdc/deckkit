@@ -101,17 +101,78 @@ def _exit(endpoint: Endpoint, distance: Length) -> Point:
 class GraphRouter:
     obstacles: tuple[Bounds, ...]
     clearance: Length
+    loop: bool = False
+    index: int = 0
+    count: int = 1
 
     def route(self, context: RoutingContext) -> PathGeometry:
+        suggested = context.waypoints
+        if not suggested:
+            if self.loop:
+                suggested = self._loop(context)
+            elif self.count > 1:
+                suggested = self._lane(context)
         # Keep layout guides where possible. A narrow corridor may require
         # less clearance, or a custom guide may itself lie inside a node.
-        for guides in (context.waypoints, ()) if context.waypoints else ((),):
+        choices = (suggested, ()) if suggested and not self.loop else (suggested,)
+        for guides in choices:
             for margin in dict.fromkeys((self.clearance, pt(0))):
                 bends = self._route(context, guides, margin)
                 if bends is not None:
                     return context.via(*bends)
         # Explicit placements can overlap or enclose an endpoint completely.
-        return context.via(*context.waypoints)
+        return context.via(*suggested)
+
+    def _lane(self, context: RoutingContext) -> tuple[Point, ...]:
+        """Fan short links out about the midpoint of the exposed segment."""
+        a, b = context.via().points
+        length = _distance(a, b)
+        offset = 12 * (self.index - (self.count - 1) / 2)
+        if not offset or not length:
+            return ()
+        mid = a.interpolate(b, 0.5)
+        dx, dy = (b.x - a.x).points / length, (b.y - a.y).points / length
+        # Move the lane beyond any blocker straddling the midpoint. A
+        # blocked guide would otherwise collapse both links onto one detour.
+        nx, ny = (-dy, dx) if offset > 0 else (dy, -dx)
+        distance = abs(offset)
+        spans = []
+        for box in self.obstacles:
+            outer = _inflate(box, self.clearance)
+            radius = (abs(nx) * outer.width.points + abs(ny) * outer.height.points) / 2
+            projection = (
+                nx * (outer.center.x - mid.x).points
+                + ny * (outer.center.y - mid.y).points
+            )
+            spans.append((projection - radius, projection + radius, outer))
+        for lo, hi, outer in sorted(spans, key=lambda item: item[0]):
+            if lo <= distance <= hi:
+                probe = Point(mid.x + pt(nx * distance), mid.y + pt(ny * distance))
+                if outer.clip_interval(probe, probe) is not None:
+                    distance = hi + abs(offset)
+        return (Point(mid.x + pt(nx * distance), mid.y + pt(ny * distance)),)
+
+    def _loop(self, context: RoutingContext) -> tuple[Point, ...]:
+        """Wrap around an open corner, preferring the upper right."""
+        box = context.start.bounds
+        reach = self.clearance + context.gap + pt(12 * (1 + self.index))
+        center = box.center
+        outer = _inflate(box, reach)
+        left, top = outer.x, outer.y
+        right, bottom = left + outer.width, top + outer.height
+        options = []
+        for x, y in ((right, top), (right, bottom), (left, bottom), (left, top)):
+            points = (Point(x, center.y), Point(x, y), Point(center.x, y))
+            route = (context.start.point, *points, context.end.point)
+            collisions = sum(
+                _inflate(other, self.clearance).clip_interval(a, b) is not None
+                for other in self.obstacles
+                for a, b in zip(route, route[1:])
+            )
+            options.append((collisions, points))
+            if not collisions:
+                break
+        return min(options, key=lambda option: option[0])[1]
 
     def _route(
         self, context: RoutingContext, guides: tuple[Point, ...], margin: Length

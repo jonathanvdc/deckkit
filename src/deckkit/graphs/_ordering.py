@@ -48,7 +48,7 @@ class LayerGraph:
     layers: list[list[Vertex]]
     incoming: dict[Vertex, list[Vertex]]
     outgoing: dict[Vertex, list[Vertex]]
-    guides: dict[tuple[str, ...], list[int]]
+    guides: dict[str, list[int]]
 
     @classmethod
     def build(
@@ -59,15 +59,19 @@ class LayerGraph:
             layers[rank].append(key)
         incoming: dict[Vertex, list[Vertex]] = {k: [] for k in ranks}
         outgoing: dict[Vertex, list[Vertex]] = {k: [] for k in ranks}
-        guides: dict[tuple[str, ...], list[int]] = {}
+        guides: dict[str, list[int]] = {}
         index = 0
-        # Only automatic long edges need channels. Adjacent edges still
-        # contribute to ordering regardless of their authored route.
-        channels: dict[tuple[str, str], list[str]] = {}
+        # Adjacent parallel links count once for ordering. Long automatic
+        # links each need their own channel through the intervening rows.
+        adjacent: set[tuple[str, str]] = set()
         for edge in edges:
-            if edge.automatic or ranks[edge.target] == ranks[edge.source] + 1:
-                channels.setdefault((edge.source, edge.target), []).append(edge.key)
-        for (source, target), keys in channels.items():
+            source, target = edge.source, edge.target
+            if ranks[target] == ranks[source] + 1:
+                if (source, target) in adjacent:
+                    continue
+                adjacent.add((source, target))
+            elif not edge.automatic:
+                continue
             indices: list[int] = []
             previous: Vertex = source
             for rank in range(ranks[source] + 1, ranks[target]):
@@ -79,7 +83,7 @@ class LayerGraph:
                 previous = index
                 index += 1
             if indices:
-                guides[tuple(keys)] = indices
+                guides[edge.key] = indices
             incoming[target].append(previous)
             outgoing[previous].append(target)
         return cls(layers, incoming, outgoing, guides)
