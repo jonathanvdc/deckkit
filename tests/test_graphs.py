@@ -14,7 +14,7 @@ from deckkit.annotations import (
 )
 from deckkit.backends import pptx, svg
 from deckkit.drawables import DrawableConnector, DrawableRectangle, DrawableText
-from deckkit.geometry import Point, RelativePoint
+from deckkit.geometry import Bounds, Point, RelativePoint
 from deckkit.graphs import (
     AlignCenters,
     Automatic,
@@ -22,6 +22,7 @@ from deckkit.graphs import (
     ExplicitLayout,
     Graph,
     GraphLayoutResult,
+    GroupBounds,
     LayeredLayout,
     LayerGap,
     LayerOrder,
@@ -1038,7 +1039,6 @@ def test_node_keys_do_not_leak_to_graph_annotations(compiler):
 
 def test_node_exported_anchors_remain_addressable(compiler):
     from deckkit.canvas import Rect
-    from deckkit.geometry import Bounds
     from deckkit.views import Canvas
 
     port = Canvas(
@@ -1272,3 +1272,127 @@ def test_ports_reject_unknown_sides_and_members(compiler):
                 layout=Row(),
             )
         )
+
+
+def test_reserved_layout_and_visible_enclosure_use_distinct_bounds(compiler):
+    measured = []
+
+    class Inspect(Row):
+        def layout(self, context):
+            group = context.groups["g"]
+            assert isinstance(group, GroupBounds)
+            assert group.reserved == context.nodes["g"]
+            measured.append(group)
+            return super().layout(context)
+
+    def build(show, enclosure):
+        group = NodeGroup(
+            {"early": box(40, 40).hidden(when=not show), "last": box(20, 10)},
+            padding=pt(5),
+            background=Rectangle(),
+            enclosure=enclosure,
+        )
+        graph = Graph(
+            {"start": box(), "g": group},
+            [
+                Edge("start", "g"),
+                Edge("start", Port("g", side="top"), route="straight"),
+            ],
+            annotations=[Label(Port("g", side="right"), box(2, 2))],
+            layout=Inspect(),
+        )
+        scene = compiler.compile_view(graph)
+        straight, top = nodes(scene, DrawableConnector)
+        _, border, *_, last, label = nodes(scene, DrawableRectangle)
+        assert straight.points[-1] == Point(border.bounds.x, pt(30))
+        assert top.points[-1] == Point(border.bounds.center.x, border.bounds.y)
+        assert label.bounds.center == Point(
+            border.bounds.x + border.bounds.width, pt(30)
+        )
+        return border.bounds, last.bounds
+
+    before, last = build(False, "visible")
+    after, expanded = build(True, "visible")
+    reserved, _ = build(False, "reserved")
+    assert last == expanded
+    assert before == Bounds(pt(146), pt(20), pt(30), pt(20))
+    assert after == reserved == Bounds(pt(100), pt(5), pt(76), pt(50))
+    first, second, third = measured
+    assert first.members == second.members == third.members
+    assert first.visible == first.enclosure == third.visible
+    assert third.enclosure == first.reserved == second.visible
+
+
+def test_reflow_and_empty_groups_keep_hidden_ports_resolvable(compiler):
+    for reserve in (False, True):
+        for empty in (False, True):
+            group = NodeGroup(
+                {"a": box().hidden(), "b": box(12).hidden(when=empty)},
+                reserve_hidden=reserve,
+                enclosure="visible",
+                background=Rectangle(),
+            )
+            graph = Graph(
+                {"g": group, "t": box()},
+                [Edge(Port("g", "a"), "t", visible=False)],
+                layout=Row(),
+            )
+            scene = compiler.compile_view(graph)
+            *group_shapes, target = nodes(scene, DrawableRectangle)
+            assert len(group_shapes) == (0 if empty else 2)
+            size = 58 if reserve else 0 if empty else 12
+            assert target.bounds.x == pt(size + 60)
+            if not empty:
+                assert group_shapes[0].bounds.x == pt(size - 12)
+
+
+def test_router_uses_enclosure_for_unrelated_group_obstacles(compiler):
+    def path(enclosure):
+        group = NodeGroup(
+            {"a": box().hidden(), "b": box()},
+            layout=StackLayout("vertical", spacing=pt(20)),
+            enclosure=enclosure,
+        )
+        scene = compiler.compile_view(
+            Graph(
+                {"a": box(), "g": group, "b": box()},
+                [Edge("a", "b")],
+                layout=ExplicitLayout(
+                    {"a": point(20, 20), "g": point(100, 40), "b": point(180, 20)}
+                ),
+            )
+        )
+        return nodes(scene, DrawableConnector)[0].points
+
+    assert path("visible") == (point(40, 20), point(160, 20))
+    assert len(path("reserved")) > 2
+
+
+def test_visible_group_spans_disjoint_members_independent_of_paint_order(compiler):
+    from dataclasses import replace
+
+    class Reversed:
+        def measure(self, proposal, children, context):
+            content = StackLayout("vertical", spacing=pt(8)).measure(
+                proposal, children, context
+            )
+            return replace(content, placements=tuple(reversed(content.placements)))
+
+    group = NodeGroup(
+        {"a": box(20, 10), "b": box(60, 30).hidden(), "c": box(10, 10)},
+        layout=Reversed(),
+        enclosure="visible",
+        padding=pt(5),
+        background=Rectangle(),
+    )
+    scene = compiler.compile_view(
+        Graph(
+            {"g": group},
+            layout=Row(),
+            annotations=[Label(Port("g", "a", side="left"), box(2, 2))],
+        )
+    )
+    border, last, first, label = nodes(scene, DrawableRectangle)
+    assert (border.bounds.width, border.bounds.height) == (pt(30), pt(76))
+    assert first.bounds.y + pt(56) == last.bounds.y
+    assert label.bounds.center == Point(first.bounds.x, first.bounds.center.y)

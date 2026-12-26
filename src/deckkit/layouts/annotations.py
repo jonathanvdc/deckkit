@@ -178,7 +178,7 @@ def collect_bounds(
     annotation: bool = False,
 ) -> None:
     result[child.view_identity] = AnchorGeometry(
-        transform.bounds(plan.bounds),
+        transform.bounds(plan.anchor_bounds),
         transform.path(plan.path) if plan.path is not None else None,
         transform=transform,
         obstacle=annotation or not plan.placements,

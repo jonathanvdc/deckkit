@@ -6,7 +6,14 @@ from .explicit import ExplicitLayout
 from .graph import Edge, Graph
 from .group import NodeGroup
 from .layered import LayeredLayout
-from .layout import GraphLayout, GraphLayoutContext, GraphLayoutResult, LayoutEdge, Port
+from .layout import (
+    GraphLayout,
+    GraphLayoutContext,
+    GraphLayoutResult,
+    GroupBounds,
+    LayoutEdge,
+    Port,
+)
 from .tree import TreeLayout
 
 __all__ = [
@@ -18,6 +25,7 @@ __all__ = [
     "GraphLayout",
     "GraphLayoutContext",
     "GraphLayoutResult",
+    "GroupBounds",
     "LayerGap",
     "LayerOrder",
     "LayeredLayout",

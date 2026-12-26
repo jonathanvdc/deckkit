@@ -42,21 +42,26 @@ class _NodeLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
-        plans = [child.measure(ProposedSize()) for child in children]
-        nodes = {key: plan.bounds for key, plan in zip(self.keys, plans)}
-        by_key = dict(zip(self.keys, plans))
+        plans = {
+            key: child.measure(ProposedSize())
+            for key, child in zip(self.keys, children)
+        }
+        nodes = {key: plan.bounds for key, plan in plans.items()}
         for edge in self.edges:
             for port in (edge.source_port, edge.target_port):
                 if (
                     port
                     and port.member is not None
-                    and port.member not in by_key[port.node].anchors
+                    and port.member not in plans[port.node].anchors
                 ):
                     raise ValueError(
                         f"Unknown member {port.member!r} on graph node {port.node!r}"
                     )
+        groups = {k: p.geometry for k, p in plans.items() if isinstance(p, _GroupPlan)}
         result = self.strategy.layout(
-            GraphLayoutContext(MappingProxyType(nodes), self.edges, proposal)
+            GraphLayoutContext(
+                MappingProxyType(nodes), self.edges, proposal, MappingProxyType(groups)
+            )
         )
         if not isinstance(result, GraphLayoutResult):
             raise TypeError("Graph layout must return a GraphLayoutResult")
@@ -95,7 +100,7 @@ class _NodeLayout:
             bottom - top,
             tuple(
                 Placement(child, plan, b.x - left, b.y - top, propagates_guides=False)
-                for child, plan, b in zip(children, plans, frames)
+                for child, plan, b in zip(children, plans.values(), frames)
             ),
             edges=self.edges,
             keys=self.keys,
@@ -104,34 +109,43 @@ class _NodeLayout:
 
 
 def _obstacles(
-    placements: Mapping[str, Placement], link: LayoutEdge
+    boxes: Mapping[str, Bounds],
+    members: Mapping[str, Mapping[str, Bounds]],
+    link: LayoutEdge,
 ) -> tuple[Bounds, ...]:
     # An edge can cross the enclosure of its own node. Other members
     # inside that enclosure still obstruct the path.
-    boxes = []
-    for key, p in placements.items():
-        if key not in (link.source, link.target):
-            boxes.append(p.bounds)
-        elif isinstance(p.plan, _GroupPlan):
+    obstacles = [
+        box for key, box in boxes.items() if key not in (link.source, link.target)
+    ]
+    for key in dict.fromkeys((link.source, link.target)):
+        if key in members:
             endpoints = {
                 port.member
                 for port in (link.source_port, link.target_port)
                 if port and port.node == key and port.member is not None
             }
             if endpoints:
-                boxes.extend(
-                    p.transform.bounds(b)
-                    for name, b in p.plan.anchors.items()
-                    if name not in endpoints and isinstance(b, Bounds)
+                obstacles.extend(
+                    b for name, b in members[key].items() if name not in endpoints
                 )
-    return tuple(boxes)
+    return tuple(obstacles)
 
 
 class _EdgeLayout(AnnotatedLayout):
     def _annotations_for(self, main: LayoutPlan) -> tuple[ResolvedAnnotation, ...]:
         if not isinstance(main, _NodePlan):
             return self.annotations
-        placements = dict(zip(main.keys, main.placements))
+        boxes = {}
+        members = {}
+        for key, p in zip(main.keys, main.placements):
+            boxes[key] = p.transform.bounds(p.plan.anchor_bounds)
+            if isinstance(p.plan, _GroupPlan):
+                members[key] = {
+                    name: p.transform.bounds(b)
+                    for name, b in p.plan.members.items()
+                    if not p.plan.fit_visible or name not in p.plan.hidden
+                }
         # Hidden edges also occupy a lane so builds never recenter a bundle.
         pairs = [
             (link.source, link.source_port, link.target, link.target_port)
@@ -151,7 +165,7 @@ class _EdgeLayout(AnnotatedLayout):
                 target = link.target_port.member if link.target_port else None
                 pair = pairs[i]
                 route = GraphRouter(
-                    _obstacles(placements, link),
+                    _obstacles(boxes, members, link),
                     edge.route.clearance,
                     loop=link.source == link.target and source == target,
                     index=seen[pair],

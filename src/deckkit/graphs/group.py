@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
+from typing import Literal
 
+from ..geometry import Bounds, Point
 from ..identity import ViewIdentity
 from ..layout import (
     Layout,
@@ -19,14 +21,41 @@ from ..layouts import StackLayout
 from ..units import Length, pt, require_length
 from ..views import LayoutView, View
 from ..views.view import _as_view
-from .layout import _Key, _keyed
+from .layout import GroupBounds, _Key, _keyed
+
+_Enclosure = Literal["reserved", "visible"]
 
 _DEFAULT_LAYOUT = StackLayout(spacing=pt(6), cross_alignment=0.5)
 
 
 @dataclass(frozen=True)
 class _GroupPlan(LayoutPlan):
-    """Each exported bound represents one member."""
+    members: Mapping[str, Bounds] = field(default_factory=dict)
+    visible: Bounds | None = None
+    fit_visible: bool = False
+    hidden: frozenset[str] = frozenset()
+
+    @property
+    def anchor_bounds(self) -> Bounds:
+        if self.fit_visible and self.visible is not None:
+            return self.visible
+        return self.bounds
+
+    @property
+    def geometry(self) -> GroupBounds:
+        return GroupBounds(self.bounds, self.visible, self.anchor_bounds, self.members)
+
+
+def _visible_bounds(boxes: Iterable[Bounds], padding: Length) -> Bounds | None:
+    corners = tuple(
+        point
+        for box in boxes
+        for point in (
+            Point(box.x - padding, box.y - padding),
+            Point(box.x + box.width + padding, box.y + box.height + padding),
+        )
+    )
+    return Bounds.enclosing(corners) if corners else None
 
 
 @dataclass(frozen=True)
@@ -34,6 +63,8 @@ class _GroupLayout:
     names: tuple[str, ...]
     layout: Layout
     padding: Length
+    reserve_hidden: bool
+    enclosure: _Enclosure
 
     def measure(
         self,
@@ -46,34 +77,56 @@ class _GroupLayout:
         def inner(size: Length | None) -> Length | None:
             return None if size is None else max(pt(0), size - 2 * pad)
 
-        members = children[: len(self.names)]
-        names = {child.view_identity: name for name, child in zip(self.names, members)}
-        content = self.layout.measure(
-            ProposedSize(
-                inner(proposal.width), inner(proposal.height), proposal.stack_axis
-            ),
-            members,
-            context,
+        all_members = children[: len(self.names)]
+        members = tuple(c for c in all_members if self.reserve_hidden or not c.hidden)
+        names = {
+            child.view_identity: name for name, child in zip(self.names, all_members)
+        }
+        content = (
+            self.layout.measure(
+                ProposedSize(
+                    inner(proposal.width), inner(proposal.height), proposal.stack_axis
+                ),
+                members,
+                context,
+            )
+            if members
+            else LayoutPlan(pt(0), pt(0))
         )
         width, height = content.width + 2 * pad, content.height + 2 * pad
         placements = tuple(
             replace(p, x=p.x + pad, y=p.y + pad) for p in content.placements
         )
         # A policy can paint members in a different order from their declaration.
-        if (
-            len(placements) != len(members)
-            or {p.child.view_identity for p in placements} != names.keys()
-        ):
+        if len(placements) != len(members) or {
+            p.child.view_identity for p in placements
+        } != {c.view_identity for c in members}:
             raise ValueError("NodeGroup layout must place each member exactly once")
-        anchors = {names[p.child.view_identity]: p.bounds for p in placements}
-        if len(children) > len(members):
-            background = children[-1]
-            frame = background.measure(ProposedSize(width, height))
-            placements = (
-                Placement(background, frame, propagates_guides=False),
-                *placements,
-            )
-        return _GroupPlan(width, height, placements, anchors=anchors)
+        bounds = {names[p.child.view_identity]: p.bounds for p in placements}
+        hidden = frozenset(names[c.view_identity] for c in members if c.hidden)
+        # Hidden edges still resolve even when their members have no slot.
+        center = Bounds(width / 2, height / 2, pt(0), pt(0))
+        plan = _GroupPlan(
+            width,
+            height,
+            placements,
+            anchors={name: bounds.get(name, center) for name in self.names},
+            members=MappingProxyType(bounds),
+            visible=_visible_bounds(
+                (b for k, b in bounds.items() if k not in hidden), pad
+            ),
+            hidden=hidden,
+            fit_visible=self.enclosure == "visible",
+        )
+        if len(children) == len(all_members) or (
+            plan.fit_visible and plan.visible is None
+        ):
+            return plan
+        background = children[-1]
+        box = plan.anchor_bounds
+        frame = background.measure(ProposedSize(box.width, box.height))
+        border = Placement(background, frame, box.x, box.y, propagates_guides=False)
+        return replace(plan, placements=(border, *placements))
 
 
 @dataclass(frozen=True, init=False)
@@ -91,6 +144,8 @@ class NodeGroup(LayoutView):
         layout: Layout = _DEFAULT_LAYOUT,
         padding: Length = pt(0),
         background: View | None = None,
+        reserve_hidden: bool = True,
+        enclosure: _Enclosure = "reserved",
     ) -> None:
         views = {k: _as_view(v, "NodeGroup member") for k, v in _keyed(members).items()}
         if not views:
@@ -102,9 +157,17 @@ class NodeGroup(LayoutView):
             raise ValueError("NodeGroup padding must be nonnegative")
         if background is not None and not isinstance(background, View):
             raise TypeError("NodeGroup background must be a view")
+        if not isinstance(reserve_hidden, bool):
+            raise TypeError("NodeGroup reserve_hidden must be a bool")
+        if enclosure not in ("reserved", "visible"):
+            raise ValueError("NodeGroup enclosure must be 'reserved' or 'visible'")
         super().__init__(*(v.key(k) for k, v in views.items()), background)
         object.__setattr__(self, "members", MappingProxyType(views))
-        object.__setattr__(self, "policy", _GroupLayout(tuple(views), layout, padding))
+        object.__setattr__(
+            self,
+            "policy",
+            _GroupLayout(tuple(views), layout, padding, reserve_hidden, enclosure),
+        )
 
     def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> Layout:
         return self.policy

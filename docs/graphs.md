@@ -47,6 +47,41 @@ graph = Graph({"expr": pair}, layout=TreeLayout())
 Each member exports its bounds under its key. A label can use
 `Anchor.descendant("expr", "type")` to address the second row.
 
+### Reveal members without moving the graph
+
+```python
+from deckkit.graphs import NodeGroup
+from deckkit.units import pt
+from deckkit.views import Rectangle, Text
+
+
+def alternatives(expanded: bool):
+    return NodeGroup(
+        {"one": "Original", "two": Text("Alternative").hidden(when=not expanded)},
+        reserve_hidden=True,
+        enclosure="visible",
+        padding=pt(5),
+        background=Rectangle(),
+    )
+```
+
+By default hidden members reserve their slots and the enclosure spans
+the reserved size. Use `enclosure="visible"` for the smallest padded
+rectangle around the visible members. The background, whole-node ports,
+annotations and automatic routing follow that rectangle. With no visible
+members the visible enclosure has no background and attachments fall
+back to the reserved bounds.
+
+Set `reserve_hidden=False` to reflow the remaining members. A removed
+member has no layout slot. Its port resolves to a point at the group
+center so hidden edges can still be measured. Hide those edges explicitly.
+
+Custom graph layouts receive the reserved size in `context.nodes[key]`.
+For a group, `context.groups[key]` is a `GroupBounds` with `reserved`,
+`visible` (`None` if empty), `enclosure`, and a `members` mapping of
+placed member keys to rectangles. All coordinates are local to the
+reserved rectangle, before placement in the graph.
+
 ## Connect to ports
 
 ```python

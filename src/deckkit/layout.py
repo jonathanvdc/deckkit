@@ -219,6 +219,11 @@ class LayoutPlan:
     def bounds(self) -> Bounds:
         return Bounds(pt(0), pt(0), self.width, self.height)
 
+    @property
+    def anchor_bounds(self) -> Bounds:
+        """Local attachment rectangle for annotations targeting this view."""
+        return self.bounds
+
     def vertical_guide(
         self, alignment: VerticalAlignmentName | VerticalAlignment
     ) -> Length:

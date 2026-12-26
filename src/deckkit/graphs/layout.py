@@ -100,12 +100,23 @@ class LayoutEdge:
 
 
 @dataclass(frozen=True)
+class GroupBounds:
+    """Node-local rectangles measured before graph placement."""
+
+    reserved: Bounds
+    visible: Bounds | None
+    enclosure: Bounds
+    members: Mapping[str, Bounds]
+
+
+@dataclass(frozen=True)
 class GraphLayoutContext:
     """Intrinsic node bounds and keyed edges in declaration order."""
 
     nodes: Mapping[str, Bounds]
     edges: tuple[LayoutEdge, ...]
     proposal: ProposedSize
+    groups: Mapping[str, GroupBounds] = field(default_factory=dict)
 
     @property
     def topology(self) -> tuple[LayoutEdge, ...]:
