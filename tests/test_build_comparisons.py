@@ -442,3 +442,25 @@ def test_check_scopes_run_in_requested_order():
     slide = builds(Text("A"), Text("B"))
     assert not slide.check(per_slide, per_scene)
     assert calls == ["all", 0, 1]
+
+
+def test_rendered_size_comparison_follows_text_owners():
+    from deckkit.inspection import distinct_font_sizes
+
+    def panel(a, b):
+        return VStack(
+            Text("A").font(size=pt(a)).key("a"), Text("B").font(size=pt(b)).key("b")
+        ).key("panel")
+
+    diff = builds(panel(14, 28), panel(28, 14)).compare(0, 1)
+    assert {p.after.key for p in diff.find_all(changed=ChangeKind.FONT_SIZE)} == {
+        "a",
+        "b",
+    }
+    assert not diff.find_all(changed=ChangeKind.FITTED_FONT_SIZE)
+    p = diff.find(key="panel")
+    assert (
+        distinct_font_sizes(p.before)
+        == distinct_font_sizes(p.after)
+        == (pt(14), pt(28))
+    )

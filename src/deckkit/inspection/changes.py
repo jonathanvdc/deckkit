@@ -18,6 +18,7 @@ class ChangeKind(str, Enum):
     ANCHOR = "anchor"
     VARIANT = "variant"
     ALTERNATIVES = "alternatives"
+    FONT_SIZE = "font-size"
     FITTED_FONT_SIZE = "fitted-font-size"
     LOCAL_POSITION = "local-position"
     INHERITED_POSITION = "inherited-position"

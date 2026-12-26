@@ -142,6 +142,7 @@ class PlacementComparison(Match[ViewIdentity, LayoutNode]):
                 (ChangeKind.ANCHOR, self.changed_anchors),
                 (ChangeKind.VARIANT, self.variant_changed),
                 (ChangeKind.ALTERNATIVES, self.alternatives_changed),
+                (ChangeKind.FONT_SIZE, self.font_size_changed),
                 (ChangeKind.FITTED_FONT_SIZE, self.fitted_font_size_changed),
                 (ChangeKind.LOCAL_POSITION, self.moved_locally),
                 (ChangeKind.INHERITED_POSITION, self.inherited_movement),
@@ -262,6 +263,17 @@ class PlacementComparison(Match[ViewIdentity, LayoutNode]):
     @property
     def alternatives_changed(self) -> bool:
         return self.before.decisions.alternatives != self.after.decisions.alternatives
+
+    @property
+    def font_size_changed(self) -> bool:
+        """Compare corresponding emitted text components of this owner."""
+        if not self.before.fonts or not self.after.fonts:
+            return False
+        old = {f.identity: f.size for f in self.before.fonts}
+        return any(
+            f.identity in old and differs(old[f.identity], f.size, self.tolerance)
+            for f in self.after.fonts
+        )
 
     @property
     def fitted_font_size_changed(self) -> bool:

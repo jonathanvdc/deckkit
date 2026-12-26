@@ -1203,5 +1203,5 @@ class LayoutEngine:
         if inspect:
             from .inspection.snapshot import capture
 
-            snapshot = capture(child, measurement, canvas.bounds)
+            snapshot = capture(child, measurement, canvas)
         return LayoutResult(selected, canvas, snapshot)

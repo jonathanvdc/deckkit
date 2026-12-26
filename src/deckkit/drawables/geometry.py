@@ -28,6 +28,7 @@ class DrawingElement:
     drawable: Drawable
     owner: ViewIdentity | None
     transform: Transform
+    visible: bool
     include_in_bounds: bool
 
     @property
@@ -45,20 +46,25 @@ def drawing_elements(root: Drawable) -> Iterator[DrawingElement]:
     """Include fallback runs for queries while counting rich text bounds once."""
 
     def visit(
-        item: Drawable, owner: ViewIdentity | None, transform: Transform, visible: bool
+        item: Drawable,
+        owner: ViewIdentity | None,
+        transform: Transform,
+        visible: bool,
+        fallback: bool = False,
     ) -> Iterator[DrawingElement]:
         owner = item.metadata.owner or owner
         visible = visible and bool(item.metadata.opacity)
         angle = item.metadata.group_rotation
         if item.metadata.grouped and angle:
             transform = Transform.rotation(angle, item.bounds.center).then(transform)
-        yield DrawingElement(item, owner, transform, visible)
+        yield DrawingElement(item, owner, transform, visible, visible and not fallback)
         for child in item.children:
             yield from visit(
                 child,
                 owner,
                 transform,
-                visible and not isinstance(item, DrawableRichText),
+                visible,
+                fallback or isinstance(item, DrawableRichText),
             )
 
     yield from visit(root, None, Transform(), True)

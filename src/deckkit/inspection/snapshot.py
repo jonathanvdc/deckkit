@@ -8,8 +8,10 @@ from functools import cached_property
 from typing import TYPE_CHECKING, Literal, cast
 
 from .._matching import TreeIndex
+from ..drawables import Drawable, DrawableText
+from ..drawables.geometry import drawing_elements
 from ..geometry import Bounds, Point, RelativePoint, Transform
-from ..identity import KeyScope, RootSegment, ViewIdentity
+from ..identity import DrawableIdentity, KeyScope, RootSegment, ViewIdentity
 from ..layout import (
     ChildRole,
     Layout,
@@ -21,6 +23,7 @@ from ..layout import (
     ProposedSize,
     ResolvedGeometry,
 )
+from ..units import Length
 from .queries import LayoutQuery
 
 if TYPE_CHECKING:
@@ -30,6 +33,12 @@ if TYPE_CHECKING:
 
 Space = Literal["slide", "parent", "local"]
 BoundsKind = Literal["allocation", "visible", "fitting"]
+
+
+@dataclass(frozen=True)
+class FontSample:
+    identity: DrawableIdentity
+    size: Length
 
 
 @dataclass(frozen=True)
@@ -45,6 +54,7 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
     proposal: ProposedSize | None
     local_transform: Transform
     decisions: LayoutDecisions
+    fonts: tuple[FontSample, ...]
     violations: tuple[LayoutViolation, ...]
     overflow: Overflow
     local_overflow: Overflow
@@ -121,8 +131,23 @@ class LayoutSnapshot(LayoutQuery):
             raise ValueError("Layout node must belong to the selected scene")
 
 
-def capture(child: _Child, measurement: Measurement, canvas: Bounds) -> LayoutSnapshot:
+def capture(
+    child: _Child, measurement: Measurement, canvas: Drawable
+) -> LayoutSnapshot:
     """Only visit placed children. Never store plans, handles or policy payloads."""
+
+    fonts: dict[ViewIdentity, list[FontSample]] = {}
+    for element in drawing_elements(canvas):
+        d = element.drawable
+        if (
+            element.visible
+            and element.owner is not None
+            and isinstance(d, DrawableText)
+            and d.text.strip()
+        ):
+            fonts.setdefault(element.owner, []).append(
+                FontSample(element.identity, d.font_size)
+            )
 
     def visit(
         placement: Placement,
@@ -144,6 +169,7 @@ def capture(child: _Child, measurement: Measurement, canvas: Bounds) -> LayoutSn
             proposal=measured.proposal,
             local_transform=placement.transform,
             decisions=measured.plan.decisions,
+            fonts=tuple(fonts.get(item.view_identity, ())),
             geometry=measured.geometry,
             violations=measured.plan.violations,
             overflow=measured.plan.overflow,
@@ -157,4 +183,9 @@ def capture(child: _Child, measurement: Measurement, canvas: Bounds) -> LayoutSn
             children=tuple(visit(p, resolved) for p in measured.plan.placements),
         )
 
-    return LayoutSnapshot(canvas, visit(Placement(child, measurement)))
+    return LayoutSnapshot(canvas.bounds, visit(Placement(child, measurement)))
+
+
+def distinct_font_sizes(node: LayoutNode) -> tuple[Length, ...]:
+    """An explicit aggregate, insensitive to which run uses which size."""
+    return tuple(sorted({font.size for n in node.walk() for font in n.fonts}))

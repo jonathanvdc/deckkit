@@ -25,7 +25,7 @@ from .diagnostics import (
 from .overlay import ComparisonOverlay, LayoutOverlay, OverlayGroup, OverlayMark
 from .queries import DrawingQuery, LayoutSelector
 from .report import DeckInspection, SceneInspection, SlideInspection
-from .snapshot import LayoutNode, LayoutSnapshot
+from .snapshot import FontSample, LayoutNode, LayoutSnapshot, distinct_font_sizes
 from .stability import (
     StabilityDetails,
     stable_anchor,
@@ -50,6 +50,7 @@ __all__ = [
     "DiagnosticLocation",
     "Diagnostics",
     "DrawingQuery",
+    "FontSample",
     "FontSizeDetails",
     "LayoutNode",
     "LayoutOverlay",
@@ -67,6 +68,7 @@ __all__ = [
     "StabilityDetails",
     "check_boundaries",
     "check_layout",
+    "distinct_font_sizes",
     "minimum_font_size",
     "stable_anchor",
     "stable_bounds",
