@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import reprlib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from enum import Enum
@@ -49,6 +50,79 @@ class StabilityDetails(Generic[_T_co]):
     reason: StabilityFailure
     tolerance: Length | None
     replacement: ViewIdentity | None = None
+
+    def message(self, name: str) -> str:
+        baseline = f"step {self.baseline_step}"
+        if self.reason is StabilityFailure.CHANGED_IDENTITY:
+            return f"{name} cannot be compared because the placement from {baseline} was replaced"
+        if self.reason is StabilityFailure.MISSING_PLACEMENT:
+            return f"The placement measured for {name} at {baseline} is missing"
+        if self.reason is StabilityFailure.MISSING_MEASUREMENT:
+            return f"{name} was available at {baseline} and is now unavailable"
+        change = _describe(self.before, self.after, self.tolerance)
+        result = f"{name} {change} relative to {baseline}."
+        if self.tolerance is not None:
+            result += f" Allowed deviation is {self.tolerance.points:g} pt."
+        return result
+
+    def grouping(self, name: str) -> tuple[str, object]:
+        try:
+            hash(self)
+        except TypeError:
+            # User measurements may be arbitrary, unhashable objects.
+            return (name, repr(self))
+        return (name, self)
+
+
+def _describe(a: object, b: object, tolerance: Length | None) -> str:
+    if isinstance(a, Point) and isinstance(b, Point):
+        distances = []
+        for d, positive, negative in (
+            (b.x - a.x, "right", "left"),
+            (b.y - a.y, "down", "up"),
+        ):
+            if abs(d.points) > (tolerance.points if tolerance else 0):
+                distances.append(
+                    f"{abs(d.points):g} pt {positive if d.points > 0 else negative}"
+                )
+        return "moved " + " and ".join(distances)
+    if isinstance(a, Length) and isinstance(b, Length):
+        return f"changed from {a.points:g} pt to {b.points:g} pt"
+    if isinstance(a, Bounds) and isinstance(b, Bounds):
+
+        def box(value: Bounds) -> str:
+            return f"{value.width.points:g} × {value.height.points:g} pt at ({value.x.points:g}, {value.y.points:g})"
+
+        return f"changed from {box(a)} to {box(b)}"
+    if isinstance(a, AnchorGeometry) and isinstance(b, AnchorGeometry):
+        if a.visible != b.visible:
+            return "became visible" if b.visible else "became hidden"
+        if a.path and b.path:
+            return _describe(a.path, b.path, tolerance)
+        if a.bounds != b.bounds:
+            return _describe(a.bounds, b.bounds, tolerance)
+    if isinstance(a, PathGeometry) and isinstance(b, PathGeometry):
+        if len(a.points) != len(b.points):
+            return f"changed from {len(a.points)} to {len(b.points)} vertices"
+        for i, (old, new) in enumerate(zip(a.points, b.points), 1):
+            if _changed(old, new, tolerance):
+                return f"vertex {i} " + _describe(old, new, tolerance)
+    if (
+        isinstance(a, tuple)
+        and isinstance(b, tuple)
+        and a
+        and isinstance(a[0], FontSample)
+        and b
+        and isinstance(b[0], FontSample)
+    ):
+        current = {f.identity: f.size for f in b}
+        for f in a:
+            if f.identity in current and _changed(
+                f.size, current[f.identity], tolerance
+            ):
+                return _describe(f.size, current[f.identity], tolerance)
+        return "has a different set of text runs"
+    return f"changed from {reprlib.repr(a)} to {reprlib.repr(b)}"
 
 
 def _changed(a: object, b: object, tolerance: Length | None) -> bool:
@@ -132,9 +206,9 @@ class StabilityCheck(Check, Generic[_T_co]):
                     self.code,
                     Severity.WARNING,
                     replace(baseline.at(target), step=state.step),
-                    f"{self.name} {reason.value} relative to step {baseline.step}",
+                    details.message(self.name),
                     details,
-                    group_key=(self.name, repr(details)),
+                    group_key=details.grouping(self.name),
                 )
 
     def _baselines(

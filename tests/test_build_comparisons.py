@@ -521,3 +521,25 @@ def test_font_stability_distinguishes_per_owner_and_aggregate():
     s = builds(row(14, 28), row(28, 14))
     assert len(s.check(stable_font_size(key="panel"))) == 1
     assert not s.check(stable(key="panel", measure=distinct_font_sizes))
+
+
+def test_diagnostics_distinguish_missing_measurements_replacements_and_drift():
+    from deckkit.inspection import StabilityFailure, stable_bounds, stable_position
+
+    item = Text("x").key("label")
+    slide = builds(
+        VStack(item), VStack(item.hidden()), VStack(), VStack(Rectangle().key("label"))
+    )
+    findings = slide.check(stable_bounds(key="label", kind="visible"))
+    assert [f.details.reason for f in findings] == [
+        StabilityFailure.MISSING_MEASUREMENT,
+        StabilityFailure.MISSING_PLACEMENT,
+        StabilityFailure.CHANGED_IDENTITY,
+    ]
+    assert (
+        findings[-1].details.replacement
+        == slide.state(3).layout.find(key="label").identity
+    )
+    s = builds(item.offset(x=pt(0)), item.offset(x=pt(12), y=pt(-4)))
+    summary = s.check(stable_position(key="label", tolerance=pt(0.5))).summary()
+    assert "12 pt right and 4 pt up" in summary and "0.5 pt" in summary
