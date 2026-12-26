@@ -70,8 +70,8 @@ from deckkit.identity import ViewIdentity
 from deckkit.inspection import (
     DeckInspection,
     Diagnostics,
-    LayoutDebug,
     LayoutNode,
+    LayoutOverlay,
     LayoutSnapshot,
 )
 from deckkit.layout import (
@@ -584,7 +584,7 @@ def check_api(compiler: Compiler) -> None:
     scene = deck.inspect().slide(1).state(0)
     assert_type(scene.layout.find(key=0, hidden=False), LayoutNode)
     assert_type(scene.diagnostics.warnings, Diagnostics)
-    assert_type(scene.render_svg(root=0, debug=LayoutDebug(keys=True)), str)
+    assert_type(scene.render_svg(root=0, overlay=LayoutOverlay(keys=True)), str)
     deck.write_pptx("typed.pptx")
     assert_type(Deck([TitledSlide("Title", "Body")]).theme, Theme)
     assert_type(Slide("Ready"), Slide)

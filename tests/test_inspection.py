@@ -261,19 +261,19 @@ def _overlay(xml):
 
 
 def test_svg_overlay_is_separate_scoped_and_deterministic(tmp_path):
-    from deckkit.inspection import LayoutDebug
+    from deckkit.inspection import LayoutOverlay
 
     report = Deck([TooWide(), Reveal()]).inspect()
     scene = report.slide(1).state()
     box = scene.layout.find(key="box")
     normal = svg.render(scene.drawing.root)
-    debug = LayoutDebug(fitting_bounds=True, keys=True, max_depth=0)
+    overlay = LayoutOverlay(fitting_bounds=True, keys=True, max_depth=0)
     output = report.write_svg(
-        tmp_path / "overlay.svg", slide=1, root="box", debug=debug
+        tmp_path / "overlay.svg", slide=1, root="box", overlay=overlay
     )
     xml = output.read_text(encoding="utf-8")
-    assert xml == scene.render_svg(root=box, debug=debug)
-    assert xml == scene.render_svg(root=box.identity, debug=debug)
+    assert xml == scene.render_svg(root=box, overlay=overlay)
+    assert xml == scene.render_svg(root=box.identity, overlay=overlay)
     layout, warning = _overlay(xml)
     assert layout.get("data-identity") == str(box.identity)
     assert [element.get("data-layer") for element in layout] == [
@@ -283,25 +283,28 @@ def test_svg_overlay_is_separate_scoped_and_deterministic(tmp_path):
     ]
     assert layout[-1].text == "box"
     assert warning.get("data-diagnostic") == "layout-overflow"
-    assert warning[-1].get("fill-rule") == "evenodd"
+    assert warning[-1].get("data-layer") == "excess"
+    assert warning[-1].get("width") == "25"
     assert not len(
-        _overlay(scene.render_svg(debug=LayoutDebug(bounds=False, overflow=False)))
+        _overlay(
+            scene.render_svg(overlay=LayoutOverlay(bounds=False, diagnostics=False))
+        )
     )
     assert svg.render(scene.drawing.root) == normal
     assert "data-deckkit-overlay" not in normal
     with pytest.raises(ValueError, match="selected scene"):
         report.slide(1).state(1).render_svg(root=box)
     with pytest.raises(ValueError, match="max_depth"):
-        LayoutDebug(max_depth=-1)
+        LayoutOverlay(max_depth=-1)
     hidden = report.slide(2).state()
     assert not len(_overlay(hidden.render_svg(root="label")))
     assert len(
-        _overlay(hidden.render_svg(root="label", debug=LayoutDebug(hidden=True)))
+        _overlay(hidden.render_svg(root="label", overlay=LayoutOverlay(hidden=True)))
     )
 
 
 def test_svg_uses_local_anchors_and_baselines_inside_rotated_group():
-    from deckkit.inspection import LayoutDebug
+    from deckkit.inspection import LayoutOverlay
     from deckkit.layout import FIRST_BASELINE
 
     class Label(Slide):
@@ -310,8 +313,8 @@ def test_svg_uses_local_anchors_and_baselines_inside_rotated_group():
 
     scene = Deck([Label()]).inspect().slide(1).state()
     label = scene.layout.find(key="<text>")
-    debug = LayoutDebug(anchors=True, baselines=True, keys=True)
-    (group,) = _overlay(scene.render_svg(root=label, debug=debug))
+    overlay = LayoutOverlay(anchors=True, baselines=True, keys=True)
+    (group,) = _overlay(scene.render_svg(root=label, overlay=overlay))
     assert "rotate(90)" in group.get("transform")
     assert group[-1].text == "<text>"
     assert group.find("./*[@data-anchor='a&b']") is not None
@@ -330,6 +333,18 @@ def test_evidence_survives_rotation_and_measurement_only_references():
     assert violation.required.width == pt(100)
     assert violation.available.width == pt(50)
     assert len(scene.diagnostics.warnings) == 1
+    from deckkit.inspection import LayoutOverlay
+
+    overlay = LayoutOverlay(bounds=False)
+    (group,) = overlay.build(scene)
+    assert group.transform.angle == 45
+    assert [m.shape.width for m in group.marks if m.layer == "excess"] == [
+        pt(25),
+        pt(25),
+    ]
+    assert "rotate(45)" in _overlay(scene.render_svg(overlay=overlay))[0].get(
+        "transform"
+    )
     view = Text("x").reserve_size(constrained.rotation(90), axes="height").key("slot")
     scene = Deck([Slide(view)]).inspect().slide(1).state()
     assert not scene.layout.find_all(key="frame")

@@ -1,0 +1,104 @@
+"""Paint the layout overlay as a separate group above the slide artwork."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+from xml.etree.ElementTree import Element, SubElement
+
+from ..geometry import Bounds, PathGeometry, Point
+
+if TYPE_CHECKING:
+    from ..inspection.overlay import OverlayGroup, OverlayMark
+
+
+def _caption(group: Element, at: Point, text: str, color: str) -> None:
+    SubElement(
+        group,
+        "text",
+        {
+            "x": f"{at.x.points + 2:g}",
+            "y": f"{at.y.points + 10:g}",
+            "fill": color,
+            "font-size": "10",
+            "font-family": "monospace",
+            "stroke": "white",
+            "stroke-width": "2.5",
+            "paint-order": "stroke",
+        },
+    ).text = text
+
+
+def _mark(group: Element, mark: OverlayMark) -> None:
+    shape = mark.shape
+    if mark.anchor is not None:
+        group = SubElement(group, "g", {"data-anchor": mark.anchor})
+    attrs = {"data-layer": mark.layer, "stroke": mark.color}
+    dash = {
+        "anchor": "2 2",
+        "fitting-bounds": "5 3",
+        "visible": "4 2",
+        "required": "5 3",
+    }.get(mark.layer)
+    if dash:
+        attrs["stroke-dasharray"] = dash
+    if isinstance(shape, Bounds):
+        if mark.layer == "excess":
+            attrs.update({"stroke": "none", "fill": mark.color, "fill-opacity": "0.2"})
+        SubElement(
+            group,
+            "rect",
+            attrs,
+            x=f"{shape.x.points:g}",
+            y=f"{shape.y.points:g}",
+            width=f"{shape.width.points:g}",
+            height=f"{shape.height.points:g}",
+        )
+        at = shape.center
+    elif isinstance(shape, PathGeometry):
+        SubElement(
+            group,
+            "polyline",
+            attrs,
+            points=" ".join(f"{p.x.points:g},{p.y.points:g}" for p in shape.points),
+        )
+        at = shape.points[0]
+    else:
+        at = shape
+    if mark.anchor is not None or mark.layer == "indicator":
+        SubElement(
+            group,
+            "circle",
+            cx=f"{at.x.points:g}",
+            cy=f"{at.y.points:g}",
+            r="5" if mark.layer == "indicator" else "2",
+            fill=mark.color,
+        )
+    caption = mark.caption if mark.caption is not None else mark.anchor
+    if caption is not None:
+        _caption(group, at, caption, mark.color)
+
+
+def render_overlay(groups: tuple[OverlayGroup, ...]) -> Element:
+    layer = Element(
+        "g", {"data-deckkit-overlay": "layout", "fill": "none", "stroke-width": "0.8"}
+    )
+    for item in groups:
+        t = item.transform
+        group = SubElement(
+            layer,
+            "g",
+            {
+                "data-identity": str(item.identity),
+                "transform": f"translate({t.x.points:g} {t.y.points:g}) rotate({t.angle:g})",
+            },
+        )
+        if item.hidden:
+            group.set("opacity", "0.5")
+            group.set("stroke-dasharray", "2 3")
+        if item.diagnostic:
+            group.set("data-diagnostic", item.diagnostic.code)
+            group.set("stroke-width", "1.6")
+            SubElement(group, "title").text = item.diagnostic.message
+        for mark in item.marks:
+            _mark(group, mark)
+    return layer

@@ -38,6 +38,7 @@ from ._slide_states import select_slide, select_state, state_paths
 if TYPE_CHECKING:
     from .._playback import Frame, Placement
     from ..compiler import CompiledDeck
+    from ..inspection.overlay import OverlayGroup
 
 
 def _font_weight(face: ResolvedFont) -> str:
@@ -84,16 +85,26 @@ def _embed_fonts(
     return aliases
 
 
-def render(layout: Drawable, *, embed_fonts: bool = False) -> str:
+def render(
+    layout: Drawable,
+    *,
+    embed_fonts: bool = False,
+    overlay: tuple[OverlayGroup, ...] | None = None,
+) -> str:
     """Render a scene, optionally including the faces used to measure its text."""
-    return _render_scene(layout, {} if embed_fonts else None)
+    return _render_scene(layout, {} if embed_fonts else None, overlay=overlay)
 
 
 def _render_scene(
-    layout: Drawable, font_payloads: dict[tuple[str, int], str] | None
+    layout: Drawable,
+    font_payloads: dict[tuple[str, int], str] | None,
+    *,
+    overlay: tuple[OverlayGroup, ...] | None = None,
 ) -> str:
     viewport = Bounds(pt(0), pt(0), layout.bounds.width, layout.bounds.height)
-    return _render(layout, viewport, font_payloads=font_payloads, background=True)
+    return _render(
+        layout, viewport, font_payloads=font_payloads, background=True, overlay=overlay
+    )
 
 
 def _render_frame(frame: Frame) -> str:
@@ -150,7 +161,7 @@ def _render(
     background: bool = False,
     shadow_only: bool = False,
     placements: Mapping[str, Placement] | None = None,
-    overlay: Element | None = None,
+    overlay: tuple[OverlayGroup, ...] | None = None,
 ) -> str:
     root = Element(
         "svg",
@@ -552,7 +563,9 @@ def _render(
 
     visit(layout, root)
     if overlay is not None:
-        root.append(overlay)
+        from ._svg_overlay import render_overlay
+
+        root.append(render_overlay(overlay))
     return tostring(root, encoding="unicode")
 
 

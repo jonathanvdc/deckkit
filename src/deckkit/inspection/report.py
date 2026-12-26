@@ -14,14 +14,14 @@ from .._selection import slide_at, state_at
 from ..drawables import Drawable
 from .checks import Check, check_boundaries, check_layout
 from .diagnostics import DiagnosticLocation, Diagnostics
-from .overlay import LayoutDebug, OverlayRoot, overlay
+from .overlay import LayoutOverlay, OverlayRoot
 from .queries import DrawingQuery
 from .snapshot import LayoutNode, LayoutSnapshot
 
 if TYPE_CHECKING:
     from ..compiler import CompiledDeck, CompiledSlide, CompiledView
 
-_DEFAULT_DEBUG = LayoutDebug()
+_DEFAULT_OVERLAY = LayoutOverlay()
 
 
 @dataclass(frozen=True)
@@ -62,19 +62,17 @@ class SceneInspection:
         self,
         *,
         root: OverlayRoot | None = None,
-        debug: LayoutDebug = _DEFAULT_DEBUG,
+        overlay: LayoutOverlay = _DEFAULT_OVERLAY,
         embed_fonts: bool = False,
     ) -> str:
         """Render this state with a separate, optionally scoped layout overlay."""
         from ..backends import svg
 
         with self.location.context(self.step):
-            return svg._render(
+            return svg.render(
                 self.drawing.root,
-                self.layout.canvas,
-                background=True,
-                font_payloads={} if embed_fonts else None,
-                overlay=overlay(self, root, debug),
+                embed_fonts=embed_fonts,
+                overlay=overlay.build(self, root=root),
             )
 
     def write_svg(
@@ -82,12 +80,12 @@ class SceneInspection:
         path: str | PathLike[str],
         *,
         root: OverlayRoot | None = None,
-        debug: LayoutDebug = _DEFAULT_DEBUG,
+        overlay: LayoutOverlay = _DEFAULT_OVERLAY,
         embed_fonts: bool = False,
     ) -> Path:
         dest = Path(path)
         dest.write_text(
-            self.render_svg(root=root, debug=debug, embed_fonts=embed_fonts),
+            self.render_svg(root=root, overlay=overlay, embed_fonts=embed_fonts),
             encoding="utf-8",
         )
         return dest
@@ -131,13 +129,13 @@ class DeckInspection:
         slide: int = 1,
         step: int = 0,
         root: OverlayRoot | None = None,
-        debug: LayoutDebug = _DEFAULT_DEBUG,
+        overlay: LayoutOverlay = _DEFAULT_OVERLAY,
         embed_fonts: bool = False,
     ) -> Path:
         return (
             self.slide(slide)
             .state(step)
-            .write_svg(path, root=root, debug=debug, embed_fonts=embed_fonts)
+            .write_svg(path, root=root, overlay=overlay, embed_fonts=embed_fonts)
         )
 
     def scenes(self) -> Iterator[SceneInspection]:

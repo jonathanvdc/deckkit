@@ -6,7 +6,7 @@ that exceeds a constraint. The following slide gives a 160 pt rectangle a
 
 ```python
 from deckkit import Deck
-from deckkit.inspection import DiagnosticCode, LayoutDebug
+from deckkit.inspection import DiagnosticCode, LayoutOverlay
 from deckkit.units import pt
 from deckkit.views import Rectangle, Slide
 
@@ -20,7 +20,7 @@ scene = report.slide(1).state(0)
 frame = scene.layout.find(key="card")
 assert frame.bounds.width == pt(120)
 assert frame.find(key="bar").bounds.width == pt(160)
-report.write_svg("card.svg", slide=1, root=frame, debug=LayoutDebug(keys=True))
+report.write_svg("card.svg", slide=1, root=frame, overlay=LayoutOverlay(keys=True))
 ```
 
 Slide numbers start at 1. Step 0 is the opening state. Use `report.scenes()`
@@ -92,11 +92,11 @@ usual exceptions with slide and build context.
 ## Choose overlay layers
 
 ```python
-scene.write_svg("overflow.svg", debug=LayoutDebug(bounds=False))
+scene.write_svg("overflow.svg", overlay=LayoutOverlay(bounds=False))
 scene.write_svg(
     "detail.svg",
     root="card",
-    debug=LayoutDebug(fitting_bounds=True, anchors=True, max_depth=1),
+    overlay=LayoutOverlay(fitting_bounds=True, anchors=True, max_depth=1),
 )
 ```
 

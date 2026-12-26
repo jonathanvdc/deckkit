@@ -18,7 +18,7 @@ from .diagnostics import (
     Diagnostics,
     Severity,
 )
-from .overlay import LayoutDebug
+from .overlay import LayoutOverlay, OverlayGroup, OverlayMark
 from .queries import DrawingQuery
 from .report import DeckInspection, SceneInspection, SlideInspection
 from .snapshot import LayoutNode, LayoutSnapshot
@@ -35,10 +35,12 @@ __all__ = [
     "Diagnostics",
     "DrawingQuery",
     "FontSizeDetails",
-    "LayoutDebug",
     "LayoutNode",
+    "LayoutOverlay",
     "LayoutSnapshot",
     "OverflowDetails",
+    "OverlayGroup",
+    "OverlayMark",
     "SceneInspection",
     "Severity",
     "SlideInspection",
