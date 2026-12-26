@@ -199,4 +199,5 @@ class PassthroughLayout:
     ) -> LayoutPlan:
         (child,) = children
         plan = child.measure(proposal)
-        return content(plan.width, plan.height, (Placement(child, plan),))
+        primary = Placement(child, plan)
+        return content(plan.width, plan.height, (primary,)).forwarding(primary)

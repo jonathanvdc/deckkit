@@ -16,6 +16,7 @@ class LayoutView(View, ABC):
 
     # Reusable items may share their outer scope while owning private
     # descendants. Keep the item itself addressable by its original identity.
+    _scope_children: ClassVar[bool] = False
     _scope_child_contents: ClassVar[bool] = False
     children: tuple[View | None, ...]
 

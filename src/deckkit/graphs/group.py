@@ -121,6 +121,7 @@ class _GroupLayout:
 class NodeGroup(LayoutView):
     """A single graph node with a local layout and named member bounds."""
 
+    _scope_children = True
     _scope_child_contents = True
     members: Mapping[str, View]
     policy: _GroupLayout

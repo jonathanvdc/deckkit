@@ -44,6 +44,11 @@ pair = NodeGroup(
 graph = Graph({"expr": pair}, layout=TreeLayout())
 ```
 
+Modifiers such as padding, frames, offsets and rotation preserve member
+ports. The outer size reserves space and the transformed group supplies
+its attachment rectangle. Backgrounds and overlays forward the primary
+view's geometry. Custom wrappers can call `plan.forwarding(placement)`.
+
 Each member exports its bounds under its key. A label can use
 `Anchor.descendant("expr", "type")` to address the second row.
 

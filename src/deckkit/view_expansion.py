@@ -145,7 +145,11 @@ def expand_view(
         if isinstance(value, PrimitiveView):
             expanded = value.expand(local_context, metadata)
         elif isinstance(value, LayoutView):
-            child_scope = KeyScope(identity) if scope_contents else key_scope
+            child_scope = (
+                KeyScope(identity)
+                if scope_contents or value._scope_children
+                else key_scope
+            )
             children = tuple(
                 visit(
                     c,

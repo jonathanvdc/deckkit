@@ -1620,3 +1620,48 @@ def test_align_siblings_under_distinct_members_preserves_guide_clearance(compile
         assert link.points[0].x == link.points[-1].x
     with pytest.raises(ValueError, match="spacing"):
         compiler.compile_view(graph(25))
+
+
+@pytest.mark.parametrize(
+    "wrap",
+    [
+        lambda g: g.padding(pt(7)),
+        lambda g: g.frame(width=pt(140), height=pt(75)),
+        lambda g: g.offset(x=pt(11), y=pt(3)),
+        lambda g: g.overlay(box(3, 3).key("m")),
+        lambda g: g.background(box(3, 3)),
+        lambda g: g.padding(pt(4)).frame(width=pt(160)).offset(x=pt(7)),
+    ],
+)
+def test_wrappers_forward_member_and_enclosure_geometry(compiler, wrap):
+    g = NodeGroup(
+        {"m": box(32), "n": box().hidden()},
+        padding=pt(5),
+        background=Rectangle(),
+        enclosure="visible",
+    )
+    p = Port("a", "m", side="bottom")
+    graph = Graph(
+        {"a": wrap(g), "b": box()},
+        [Edge(p, Port("b", side="top"))],
+        layout=LayeredLayout(constraints=[AlignPorts(p, "b")]),
+        annotations=[Label(Port("a", side="left"), box(2, 2))],
+    )
+    scene = compiler.compile_view(graph)
+    rects = {r.bounds.width: r.bounds for r in nodes(scene, DrawableRectangle)}
+    a, b = nodes(scene, DrawableConnector)[0].points
+    assert a.x == b.x == rects[pt(32)].center.x
+    assert a.y == rects[pt(32)].y + pt(20)
+    assert rects[pt(2)].center.x == rects[pt(42)].x
+
+
+def test_rotate_member_export(compiler):
+    g = NodeGroup({"m": box(40, 20), "n": box(40, 20)}).rotation(90)
+    graph = Graph(
+        {"g": g, "t": box()},
+        [Edge(Port("g", "m", side="right"), "t", route="straight")],
+        layout=ExplicitLayout({"g": point(50, 70), "t": point(160, 47)}),
+    )
+    assert nodes(compiler.compile_view(graph), DrawableConnector)[0].points[0] == point(
+        60, 47
+    )

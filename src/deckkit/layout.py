@@ -270,6 +270,35 @@ class LayoutPlan:
         }
         return NodeGeometry(self.bounds, self.bounds, self.anchor_bounds, members)
 
+    def forwarding(self, primary: Placement) -> LayoutPlan:
+        """Export a wrapped child's named geometry in this plan's coordinates."""
+        child = primary.plan
+        geometry = child.exported_geometry
+        if geometry is None and not child.anchors:
+            return self
+        transform = primary.transform
+        anchors = {
+            name: transform.path(a)
+            if isinstance(a, PathGeometry)
+            else transform.bounds(a)
+            for name, a in child.anchors.items()
+        }
+        if geometry is not None:
+            geometry = NodeGeometry(
+                self.bounds,
+                transform.bounds(geometry.visible)
+                if geometry.visible is not None
+                else None,
+                transform.bounds(geometry.enclosure),
+                {
+                    k: replace(m, bounds=transform.bounds(m.bounds))
+                    for k, m in geometry.members.items()
+                },
+            )
+        return replace(
+            self, anchors={**anchors, **self.anchors}, exported_geometry=geometry
+        )
+
     def vertical_guide(
         self, alignment: VerticalAlignmentName | VerticalAlignment
     ) -> Length:

@@ -42,7 +42,7 @@ class LayeredLayout:
         placements = (
             (foreground, secondary) if self.in_front else (secondary, foreground)
         )
-        return content(main.width, main.height, placements)
+        return content(main.width, main.height, placements).forwarding(foreground)
 
 
 @dataclass(frozen=True)
@@ -66,13 +66,14 @@ class PlacementLayout:
             y -= plan.height * self.anchor.y
             width = proposal.width if proposal.width is not None else width
             height = proposal.height if proposal.height is not None else height
-        return LayoutPlan(
+        wrapper = LayoutPlan(
             width,
             height,
             (Placement(child, plan, x, y, propagates_guides=self.anchor is not None),),
             {"content_offset": (x, y), "content_size": (plan.width, plan.height)},
             vertical_guides=plan.vertical_guides if self.anchor is None else {},
         )
+        return wrapper.forwarding(wrapper.placements[0])
 
 
 def _subtract(value: Length | None, amount: Length) -> Length | None:
@@ -103,7 +104,7 @@ class PaddingLayout:
                 proposal.stack_axis,
             )
         )
-        return LayoutPlan(
+        wrapper = LayoutPlan(
             plan.width + insets.horizontal,
             plan.height + insets.vertical,
             (Placement(child, plan, insets.leading, insets.top),),
@@ -112,6 +113,7 @@ class PaddingLayout:
                 "content_size": (plan.width, plan.height),
             },
         )
+        return wrapper.forwarding(wrapper.placements[0])
 
 
 def _clamp(
@@ -189,7 +191,7 @@ class FrameLayout:
         )
         x = (width - plan.width) * s.alignment.x
         y = (height - plan.height) * s.alignment.y
-        return LayoutPlan(
+        wrapper = LayoutPlan(
             width,
             height,
             (Placement(child, plan, x, y),),
@@ -198,6 +200,7 @@ class FrameLayout:
                 "content_size": (plan.width, plan.height),
             },
         )
+        return wrapper.forwarding(wrapper.placements[0])
 
 
 @dataclass(frozen=True)
@@ -215,7 +218,7 @@ class RotationLayout:
         (child,) = children
         plan = child.measure(proposal)
         w, h = rotated_size(plan.width, plan.height, self.degrees)
-        return content(
+        wrapper = content(
             w,
             h,
             (
@@ -228,3 +231,4 @@ class RotationLayout:
                 ),
             ),
         )
+        return wrapper.forwarding(wrapper.placements[0])
