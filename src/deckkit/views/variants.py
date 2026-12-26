@@ -61,6 +61,10 @@ class Variants(LayoutView, Generic[_Key]):
         )
 
     @property
+    def _selected_keys(self) -> tuple[Hashable, ...]:
+        return (self.selection,)
+
+    @property
     def reserve(self) -> Axes | None:
         return self._reservation.axes if self._reservation else None
 

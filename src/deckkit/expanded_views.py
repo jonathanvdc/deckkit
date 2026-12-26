@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Hashable, Iterator
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
@@ -286,6 +286,7 @@ class ExpandedLayout(ExpandedContainer):
     alternatives: tuple[ExpandedView, ...] = ()
 
     selection: LayoutSelection = field(default_factory=LayoutSelection)
+    selected_keys: tuple[Hashable, ...] = ()
 
     @property
     def children(self) -> tuple[ExpandedView, ...]:

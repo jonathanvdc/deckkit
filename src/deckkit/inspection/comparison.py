@@ -104,6 +104,17 @@ class PlacementChange:
         )
 
     @property
+    def selection_changed(self) -> bool:
+        return self.before.selection != self.after.selection
+
+    @property
+    def font_size_changed(self) -> bool:
+        a, b = self.before.fitted_font_size, self.after.fitted_font_size
+        if a is None or b is None:
+            return a is not b
+        return differs(a, b, self.tolerance)
+
+    @property
     def visibility_changed(self) -> bool:
         return self.before.hidden != self.after.hidden
 
@@ -178,6 +189,14 @@ class BuildComparison:
     @property
     def rotated(self) -> tuple[PlacementChange, ...]:
         return tuple(pair for pair in self.matched if pair.rotated)
+
+    @property
+    def selection_changed(self) -> tuple[PlacementChange, ...]:
+        return tuple(pair for pair in self.matched if pair.selection_changed)
+
+    @property
+    def font_size_changed(self) -> tuple[PlacementChange, ...]:
+        return tuple(pair for pair in self.matched if pair.font_size_changed)
 
     @property
     def visibility_changed(self) -> tuple[PlacementChange, ...]:

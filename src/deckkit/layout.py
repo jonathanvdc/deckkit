@@ -747,6 +747,7 @@ class LayoutPlan:
     payload: object = None
     exports: LayoutExports = field(default_factory=LayoutExports)
     violations: tuple[LayoutViolation, ...] = ()
+    fitted_font_size: Length | None = None
     local_overflow: Overflow = field(init=False)
     overflow: Overflow = field(init=False)
     selection: LayoutSelection = field(init=False)
@@ -829,12 +830,14 @@ class LayoutPlan:
         *,
         geometry: LayoutGeometry | None = None,
         violations: tuple[LayoutViolation, ...] = (),
+        fitted_font_size: Length | None = None,
     ) -> LayoutPlan:
         """Place one child, forwarding its exports and shadow in the wrapper's frame."""
         return cls(
             geometry or primary.plan.geometry,
             (replace(primary, forwards_shadow=True),),
             violations=violations,
+            fitted_font_size=fitted_font_size,
         ).forwarding(primary)
 
     def __post_init__(self) -> None:

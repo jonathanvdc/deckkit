@@ -211,7 +211,12 @@ def expand_view(
                     for i, option in enumerate(options)
                 )
                 expanded = ExpandedLayout(
-                    metadata, layout, children, value._expanded_spacing, alternatives
+                    metadata,
+                    layout,
+                    children,
+                    value._expanded_spacing,
+                    alternatives,
+                    selected_keys=value._selected_keys,
                 )
         elif isinstance(value, CompositeView):
             semantic: tuple[tuple[str, Any], ...] = ()

@@ -329,7 +329,7 @@ class FontParticipantLayout:
         measured = child.measure(
             proposal, environment=context.environment.with_value(FontSize, size)
         )
-        return LayoutPlan.wrapping(Placement(child, measured))
+        return LayoutPlan.wrapping(Placement(child, measured), fitted_font_size=size)
 
 
 @dataclass(frozen=True)
@@ -365,7 +365,7 @@ class FitFontLayout:
                 ),
             )
 
-        best = select_font_plan(
+        size, best = select_font_plan(
             self.sizes,
             probe,
             proposal,
@@ -373,7 +373,7 @@ class FitFontLayout:
             monotone=child.capabilities.is_monotone(SharedFontSize),
         )
         primary = Placement(child, best)
-        return LayoutPlan.wrapping(primary)
+        return LayoutPlan.wrapping(primary, fitted_font_size=size)
 
 
 @dataclass(frozen=True)

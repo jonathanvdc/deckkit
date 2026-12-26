@@ -118,7 +118,7 @@ def select_font_plan(
     axes: Axes,
     *,
     monotone: bool,
-) -> Measurement:
+) -> tuple[Length, Measurement]:
     last = len(sizes) - 1
 
     def candidate(index: int) -> Measurement | None:
@@ -131,18 +131,19 @@ def select_font_plan(
     if last:
         largest = candidate(last)
         if largest is not None:
-            return largest
+            return sizes[last], largest
     if not monotone:
         # Wrapping, alternative selection and user layouts can create
         # multiple disjoint intervals of feasible sizes.
         for index in range(last - 1, 0, -1):
             trial = candidate(index)
             if trial is not None:
-                return trial
+                return sizes[index], trial
     # A failing minimum must retain its normal bounds or diagnostic.
-    best = probe(sizes[0])
+    low = 0
+    best = probe(sizes[low])
     if monotone and best.fits(proposal, axes):
-        low, high = 0, last
+        high = last
         while high - low > 1:
             mid = (low + high) // 2
             trial = candidate(mid)
@@ -150,4 +151,4 @@ def select_font_plan(
                 high = mid
             else:
                 low, best = mid, trial
-    return best
+    return sizes[low], best

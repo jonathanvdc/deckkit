@@ -127,3 +127,31 @@ def test_comparison_uses_scopes_and_local_allocation_under_rotation():
     assert match.rotated and match.bounds_changed and not match.resized
     assert not diff.lookup(b.identity).rotated
     assert not diff.inserted and not diff.removed
+
+
+def test_selected_keys_and_fitted_sizes_are_final_decisions():
+    from deckkit.views import Code, Variants, ViewThatFits
+
+    def view(key, width):
+        return VStack(
+            Variants({"A": "same", "B": "same"}, selection=key, reserve=None).key(
+                "variant"
+            ),
+            ViewThatFits(
+                Rectangle().frame(width=pt(130)),
+                Rectangle().frame(width=pt(20)),
+                axes="width",
+            ).key("choice"),
+            Code("0123456789").fit_font(sizes=[pt(10), pt(24)]).key("fit"),
+        ).frame(width=pt(width))
+
+    diff = builds(view("A", 190), view("B", 95)).compare(0, 1)
+    assert {p.before.key for p in diff.selection_changed} == {"variant", "choice"}
+    assert diff.before.layout.find(key="variant").selection == ("A",)
+    assert diff.after.layout.find(key="variant").selection == ("B",)
+    for scene in (diff.before, diff.after):
+        choice = scene.layout.find(key="choice")
+        assert choice.selection == (choice.children[0].identity,)
+    (fit,) = [p for p in diff.font_size_changed if p.before.key == "fit"]
+    assert fit.before.fitted_font_size == pt(24)
+    assert fit.after.fitted_font_size == pt(10)
