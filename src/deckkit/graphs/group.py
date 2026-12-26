@@ -93,14 +93,13 @@ class _GroupLayout:
         )
         reserved = Bounds(pt(0), pt(0), width, height)
         fit = self.enclosure == "visible"
-        center = Bounds(width / 2, height / 2, pt(0), pt(0))
         geometry = NodeGeometry(
             reserved,
             visible,
             visible if fit and visible else reserved,
             {
                 name: MemberGeometry(
-                    bounds.get(name, center),
+                    bounds.get(name),
                     name in bounds and name not in hidden,
                     name in bounds and (not fit or name not in hidden),
                 )

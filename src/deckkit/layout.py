@@ -181,7 +181,7 @@ class ExportedAnchor:
 class MemberGeometry:
     """One named attachment rectangle in the node's local coordinates."""
 
-    bounds: Bounds
+    bounds: Bounds | None
     visible: bool = True
     obstacle: bool = True
 
@@ -229,7 +229,8 @@ class LayoutPlan:
             for name, member in self.exported_geometry.members.items():
                 if not name:
                     raise ValueError("Member names must not be empty")
-                anchors.setdefault(name, member.bounds)
+                if member.bounds is not None:
+                    anchors.setdefault(name, member.bounds)
         object.__setattr__(self, "anchors", MappingProxyType(anchors))
         object.__setattr__(self, "cutouts", MappingProxyType(dict(self.cutouts)))
         inherited: dict[VerticalAlignment, list[Length]] = {}
@@ -292,6 +293,8 @@ class LayoutPlan:
                 transform.bounds(geometry.enclosure),
                 {
                     k: replace(m, bounds=transform.bounds(m.bounds))
+                    if m.bounds is not None
+                    else m
                     for k, m in geometry.members.items()
                 },
             )

@@ -137,6 +137,10 @@ class GraphLayoutContext:
                 raise ValueError(
                     f"Unknown member {port.member!r} on graph node {port.node!r}"
                 )
+            if member.bounds is None:
+                raise ValueError(
+                    f"Unavailable member {port.member!r} on graph node {port.node!r}"
+                )
             box = member.bounds
         return Point(
             box.x + box.width * port.position.x + port.offset_x,

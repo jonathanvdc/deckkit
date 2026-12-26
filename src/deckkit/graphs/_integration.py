@@ -33,6 +33,7 @@ if TYPE_CHECKING:
 class _NodePlan(LayoutPlan):
     edges: tuple[LayoutEdge, ...] = ()
     keys: tuple[str, ...] = ()
+    unavailable: frozenset[str] = frozenset()
     waypoints: Mapping[str, tuple[Point, ...]] = field(default_factory=dict)
 
 
@@ -41,6 +42,7 @@ class _NodeLayout:
     keys: tuple[str, ...]
     edges: tuple[LayoutEdge, ...]
     strategy: GraphLayout
+    hidden: frozenset[str]
 
     def measure(
         self,
@@ -53,16 +55,22 @@ class _NodeLayout:
             for key, child in zip(self.keys, children)
         }
         nodes = {key: plan.geometry for key, plan in plans.items()}
+        unavailable = set()
         for edge in self.edges:
             for port in (edge.source_port, edge.target_port):
-                if (
-                    port
-                    and port.member is not None
-                    and port.member not in nodes[port.node].members
-                ):
+                if port is None or port.member is None:
+                    continue
+                member = nodes[port.node].members.get(port.member)
+                if member is None:
                     raise ValueError(
                         f"Unknown member {port.member!r} on graph node {port.node!r}"
                     )
+                if member.bounds is None:
+                    if edge.key not in self.hidden:
+                        raise ValueError(
+                            f"Unavailable member {port.member!r} on graph node {port.node!r} in visible edge {edge.key!r}"
+                        )
+                    unavailable.add(edge.key)
         result = self.strategy.layout(
             GraphLayoutContext(MappingProxyType(nodes), self.edges, proposal)
         )
@@ -110,6 +118,7 @@ class _NodeLayout:
             ),
             edges=self.edges,
             keys=self.keys,
+            unavailable=frozenset(unavailable),
             waypoints=MappingProxyType(guides),
         )
 
@@ -138,6 +147,22 @@ def _obstacles(
     return tuple(obstacles)
 
 
+class _Inactive(ResolvedAnnotation):
+    """Keep the hidden child in the view tree without inventing a route."""
+
+    @property
+    def dependencies(self) -> tuple[AnchorTarget, ...]:
+        return ()
+
+    def place(
+        self,
+        child: LayoutChild,
+        bounds: Mapping[AnchorTarget, AnchorGeometry],
+        container: Bounds,
+    ) -> Placement:
+        return Placement(child, child.measure(ProposedSize(pt(0), pt(0))))
+
+
 class _EdgeLayout(AnnotatedLayout):
     def _annotations_for(
         self, main: LayoutPlan, bounds: Mapping[AnchorTarget, AnchorGeometry]
@@ -152,9 +177,12 @@ class _EdgeLayout(AnnotatedLayout):
             members[key] = {
                 name: p.transform.bounds(m.bounds)
                 for name, m in geometry.members.items()
-                if m.obstacle
+                if m.obstacle and m.bounds is not None
             }
         annotations = list(self.annotations)
+        for i, link in enumerate(main.edges):
+            if link.key in main.unavailable:
+                annotations[i] = _Inactive()
         distribute_ports(main.edges, annotations, bounds, main.waypoints)
         # Distributed ends already have separate lanes. Keep hidden links
         # in both counts so revealing an edge does not move its neighbors.
@@ -169,7 +197,9 @@ class _EdgeLayout(AnnotatedLayout):
             for link in main.edges
         ]
         counts = Counter(
-            pair for pair, link in zip(pairs, main.edges) if link.automatic
+            pair
+            for pair, link in zip(pairs, main.edges)
+            if link.automatic and link.key not in main.unavailable
         )
         seen: Counter[tuple[str, Port | None, str, Port | None, str | None]] = Counter()
         for i, link in enumerate(main.edges):
@@ -230,6 +260,7 @@ class _Nodes(LayoutView):
                     for edge in edges
                 ),
                 layout,
+                frozenset(str(e.key) for e in edges if not e.visible),
             ),
         )
 

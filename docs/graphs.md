@@ -78,8 +78,9 @@ members the visible enclosure has no background and attachments fall
 back to the reserved bounds.
 
 Set `reserve_hidden=False` to reflow the remaining members. A removed
-member has no layout slot. Its port resolves to a point at the group
-center so hidden edges can still be measured. Hide those edges explicitly.
+member has `bounds=None`. Hide its incident edges explicitly. They retain
+their topology and skip routing. Visible edges and alignments referencing
+a removed member raise a diagnostic naming that member.
 
 Every entry in `context.nodes` is a `NodeGeometry`. Its `reserved` bounds
 control placement, `visible` describes visible content and `enclosure`

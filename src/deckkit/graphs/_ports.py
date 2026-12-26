@@ -61,7 +61,8 @@ def distribute_ports(
     sides: dict[tuple[AnchorTarget, str], _Side] = {}
     for i, link in enumerate(links):
         edge = annotations[i]
-        assert isinstance(edge, ResolvedConnector)
+        if not isinstance(edge, ResolvedConnector):
+            continue
         for source, port, anchor, other in (
             (True, link.source_port, edge.start, edge.end),
             (False, link.target_port, edge.end, edge.start),

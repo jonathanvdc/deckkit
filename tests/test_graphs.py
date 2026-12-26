@@ -1665,3 +1665,15 @@ def test_rotate_member_export(compiler):
     assert nodes(compiler.compile_view(graph), DrawableConnector)[0].points[0] == point(
         60, 47
     )
+
+
+@pytest.mark.parametrize("align", [False, True])
+def test_removed_member_is_unavailable_for_visible_links_or_alignment(compiler, align):
+    port = Port("g", "removed")
+    group = NodeGroup({"a": box(), "removed": box().hidden()}, reserve_hidden=False)
+    layout = LayeredLayout(constraints=[AlignPorts(port, "b")] if align else [])
+    graph = Graph(
+        {"g": group, "b": box()}, [Edge(port, "b", visible=not align)], layout=layout
+    )
+    with pytest.raises(ValueError, match="Unavailable member 'removed'.*'g'"):
+        compiler.compile_view(graph)
