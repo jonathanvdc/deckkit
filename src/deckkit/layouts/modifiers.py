@@ -14,6 +14,7 @@ from ..views.modifier_views import (
     _padding_insets,
     unbounded,
 )
+from ..views.view import SizeReservation
 from ._content import content
 
 
@@ -189,18 +190,47 @@ class FrameLayout:
             s.ideal_height,
             s.max_height,
         )
-        x = (width - plan.width) * s.alignment.x
-        y = (height - plan.height) * s.alignment.y
-        wrapper = LayoutPlan(
-            width,
-            height,
-            (Placement(child, plan, x, y),),
-            {
-                "content_offset": (x, y),
-                "content_size": (plan.width, plan.height),
-            },
-        )
-        return wrapper.forwarding(wrapper.placements[0])
+        return _aligned(child, plan, width, height, s.alignment)
+
+
+@dataclass(frozen=True)
+class ReservedSizeLayout:
+    sizing: SizeReservation
+    alignment: RelativePoint
+
+    def measure(
+        self,
+        proposal: ProposedSize,
+        children: Sequence[LayoutChild],
+        context: LayoutContext,
+    ) -> LayoutPlan:
+        # Each view sees the same proposal, including the width for wrapping.
+        plans = [child.measure(proposal) for child in children]
+        main = plans[0]
+        width = main.width if self.sizing == "height" else max(p.width for p in plans)
+        height = main.height if self.sizing == "width" else max(p.height for p in plans)
+        return _aligned(children[0], main, width, height, self.alignment)
+
+
+def _aligned(
+    child: LayoutChild,
+    plan: LayoutPlan,
+    width: Length,
+    height: Length,
+    alignment: RelativePoint,
+) -> LayoutPlan:
+    x = (width - plan.width) * alignment.x
+    y = (height - plan.height) * alignment.y
+    primary = Placement(child, plan, x, y)
+    return LayoutPlan(
+        width,
+        height,
+        (primary,),
+        {
+            "content_offset": (x, y),
+            "content_size": (plan.width, plan.height),
+        },
+    ).forwarding(primary)
 
 
 @dataclass(frozen=True)

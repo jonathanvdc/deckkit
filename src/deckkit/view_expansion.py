@@ -25,7 +25,7 @@ from .views import (
     View,
 )
 from .views.build_animation import BuildAnimatedView, BuildSlot
-from .views.modifier_views import Layered
+from .views.modifier_views import Layered, ReservedSize
 from .views.semantic.semantic_view import SemanticView
 
 if TYPE_CHECKING:
@@ -80,6 +80,7 @@ def expand_view(
         key_scope: KeyScope,
         depth: int = 0,
         *,
+        measuring: bool = False,
         scope_contents: bool = False,
         decoration_slot: tuple[ViewIdentity, str | int, int] | None = None,
     ) -> ExpandedView:
@@ -87,7 +88,8 @@ def expand_view(
             raise ValueError("Composite body recursion exceeds 100 levels")
         if isinstance(value, PrimitiveView):
             value = value._presentation()
-        record_occurrences(value)
+        if not measuring:
+            record_occurrences(value)
         modifiers = tuple(
             modifier
             for modifier in value._modifiers
@@ -160,6 +162,7 @@ def expand_view(
                     local_context,
                     child_scope,
                     depth + 1,
+                    measuring=measuring,
                     scope_contents=value._scope_child_contents,
                     decoration_slot=content_slot if i == 0 else None,
                 )
@@ -179,8 +182,24 @@ def expand_view(
             if isinstance(layout, TableLayout):
                 expanded = ExpandedTable(metadata, layout, children)
             else:
+                references: tuple[ExpandedView, ...] = ()
+                if isinstance(value, ReservedSize):
+                    # References may repeat the active keys. Give each a private
+                    # scope and suppress variable updates throughout its subtree.
+                    references = tuple(
+                        visit(
+                            reference,
+                            identity,
+                            f"reference:{i}",
+                            local_context,
+                            KeyScope(identity.child(f"reference:{i}", type(value))),
+                            depth + 1,
+                            measuring=True,
+                        )
+                        for i, reference in enumerate(value.references)
+                    )
                 expanded = ExpandedLayout(
-                    metadata, layout, children, value._expanded_spacing
+                    metadata, layout, children, value._expanded_spacing, references
                 )
         elif isinstance(value, CompositeView):
             semantic: tuple[tuple[str, Any], ...] = ()
@@ -195,7 +214,11 @@ def expand_view(
                     if isinstance(child, View):
                         record_authored_subtree(child)
 
-            if occurrences is not None and isinstance(value, SemanticView):
+            if (
+                not measuring
+                and occurrences is not None
+                and isinstance(value, SemanticView)
+            ):
                 body = value._resolve_body(
                     local_context, on_theme_override=record_authored_slots
                 )
@@ -215,6 +238,7 @@ def expand_view(
                         local_context,
                         KeyScope(identity),
                         depth + 1,
+                        measuring=measuring,
                     ),
                 ),
                 typename,

@@ -101,6 +101,11 @@ class ExpandedView(ABC):
     def children(self) -> tuple[ExpandedView, ...]:
         return ()
 
+    @property
+    def layout_children(self) -> tuple[ExpandedView, ...]:
+        """Include sizing references only during layout, never in reconciliation."""
+        return self.children
+
     def walk(self) -> Iterator[ExpandedView]:
         yield self
         for child in self.children:
@@ -253,6 +258,11 @@ class ExpandedContainer(ExpandedView):
 @dataclass(frozen=True)
 class ExpandedLayout(ExpandedContainer):
     spacing: Length | None = tracked_field()
+    size_references: tuple[ExpandedView, ...] = ()
+
+    @property
+    def layout_children(self) -> tuple[ExpandedView, ...]:
+        return self.children + self.size_references
 
 
 @dataclass(frozen=True)

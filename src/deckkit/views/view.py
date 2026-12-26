@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     from .modifier_views import EdgeInsets, EdgeSet, FrameMaximum
 
 T = TypeVar("T")
+SizeReservation = Literal["largest", "width", "height"]
 
 # Tagged tuples preserve the relationship between modifier names and payloads.
 Modifier = Union[
@@ -258,6 +259,25 @@ class View:
                 max_height,
                 RelativePoint.center if alignment is None else alignment,
             ),
+        )
+
+    def reserve_size(
+        self,
+        *references: str | View,
+        sizing: SizeReservation = "largest",
+        alignment: RelativePoint | None = None,
+    ) -> View:
+        """Reserve at least the measured width, height or both of other views."""
+        from ..geometry import RelativePoint
+        from .modifier_views import ReservedSize
+
+        if not references:
+            raise ValueError("reserve_size requires at least one reference")
+        return ReservedSize(
+            self,
+            references,
+            sizing,
+            RelativePoint.center if alignment is None else alignment,
         )
 
     def flex(self, weight: float = 1) -> Self:

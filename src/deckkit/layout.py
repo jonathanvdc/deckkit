@@ -371,7 +371,7 @@ class _Child:
         self.flex_minimum = node.metadata.flex_minimum
         self.stretches_cross_axis = node.metadata.stretches_cross_axis
         self.children = tuple(
-            _Child(child, context, shared_widths) for child in node.children
+            _Child(child, context, shared_widths) for child in node.layout_children
         )
         if isinstance(node.layout, _SharedWidthLayout):
             (child,) = self.children
@@ -438,13 +438,24 @@ class _Child:
         child_shadow = None
         if shadow is not None and len(plan.placements) == 1:
             from .layouts.containers import PassthroughLayout
-            from .layouts.modifiers import FrameLayout, PaddingLayout, PlacementLayout
+            from .layouts.modifiers import (
+                FrameLayout,
+                PaddingLayout,
+                PlacementLayout,
+                ReservedSizeLayout,
+            )
 
             placement = plan.placements[0]
             child = cast(_Child, placement.child)
             if child.node.metadata.shadow is None and isinstance(
                 self.node.layout,
-                (FrameLayout, PaddingLayout, PlacementLayout, PassthroughLayout),
+                (
+                    FrameLayout,
+                    PaddingLayout,
+                    PlacementLayout,
+                    PassthroughLayout,
+                    ReservedSizeLayout,
+                ),
             ):
                 child_shadow, shadow = shadow, None
         dx, dy = plan.properties.get("content_offset", (pt(0), pt(0)))

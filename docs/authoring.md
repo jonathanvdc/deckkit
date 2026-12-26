@@ -227,6 +227,30 @@ more than one color. Use `.opacity(0.5)` to make a view translucent without
 changing its layout. Nested opacity values multiply and apply to individual
 paint operations, so overlapping shapes remain visible through one another.
 
+### Reserve space across builds
+
+Use `.reserve_size()` when you know what else should fit in a slot. For
+example, leave room for a longer status message throughout a build.
+
+```python
+from deckkit.geometry import RelativePoint
+from deckkit.views import Text
+
+status = Text("Queued").reserve_size(
+    "Processing data", "Complete", sizing="width", alignment=RelativePoint.left
+)
+```
+
+DeckKit measures the content and each reference with the same parent proposal.
+The default `sizing="largest"` takes the maximum width and height independently.
+Choose `"width"` or `"height"` to reserve one dimension. The content keeps its
+own size and defaults to center alignment. Apply shared font and theme modifiers
+**after** `.reserve_size()` so the references inherit them too.
+
+References are measured in their own key scopes. They can read variables and
+slide numbers. Only the displayed content updates variables, contributes
+alignment guides and anchors, or participates in builds and export.
+
 ## Compare metrics in a group
 
 Use `MetricGroup` to present related values in equal-width columns. By

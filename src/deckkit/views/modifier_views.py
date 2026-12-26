@@ -10,7 +10,7 @@ from ..geometry import RelativePoint
 from ..layout import Layout
 from ..units import Length, pt, require_length
 from .layout_view import LayoutView
-from .view import View, _as_view
+from .view import SizeReservation, View, _as_view
 
 
 class _Unbounded:
@@ -37,6 +37,38 @@ class _ContentModifier(LayoutView):
     def _layout_stretches_cross_axis(self) -> bool:
         child = self.children[0]
         return child is not None and child._layout_stretches_cross_axis
+
+
+@dataclass(frozen=True, init=False)
+class ReservedSize(_ContentModifier):
+    """Only the primary child participates in the presentation."""
+
+    references: tuple[View, ...]
+    sizing: SizeReservation
+    alignment: RelativePoint
+
+    def __init__(
+        self,
+        content: View,
+        references: tuple[str | View, ...],
+        sizing: SizeReservation,
+        alignment: RelativePoint,
+    ) -> None:
+        if sizing not in ("largest", "width", "height"):
+            raise ValueError("sizing must be 'largest', 'width' or 'height'")
+        if not isinstance(alignment, RelativePoint):
+            raise TypeError("Size reservation alignment must be a RelativePoint")
+        object.__setattr__(
+            self, "references", tuple(_as_view(v, "Size reference") for v in references)
+        )
+        object.__setattr__(self, "sizing", sizing)
+        object.__setattr__(self, "alignment", alignment)
+        super().__init__(content)
+
+    def resolve_layout(self, lookup: object) -> Layout:
+        from ..layouts.modifiers import ReservedSizeLayout
+
+        return ReservedSizeLayout(self.sizing, self.alignment)
 
 
 @dataclass(frozen=True, init=False)

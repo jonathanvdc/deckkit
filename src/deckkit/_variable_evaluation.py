@@ -7,7 +7,12 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from .context import Context
-from .expanded_views import ExpandedContainer, ExpandedDeferred, ExpandedView
+from .expanded_views import (
+    ExpandedContainer,
+    ExpandedDeferred,
+    ExpandedLayout,
+    ExpandedView,
+)
 from .variables import (
     _VARIABLE_VALUES,
     Occurrence,
@@ -74,6 +79,13 @@ class VariableEvaluation:
                 )
                 return resolve_node(
                     node.resolve(replace(node.context, environment=environment))
+                )
+            if isinstance(node, ExpandedLayout) and node.size_references:
+                node = replace(
+                    node,
+                    size_references=tuple(
+                        resolve_node(r) for r in node.size_references
+                    ),
                 )
             if isinstance(node, ExpandedContainer) and node.children:
                 children = tuple(resolve_node(child) for child in node.children)
