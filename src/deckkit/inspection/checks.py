@@ -14,9 +14,16 @@ from ..units import Length, pt, require_length
 from .diagnostics import Diagnostic, Severity
 
 if TYPE_CHECKING:
-    from .report import SceneInspection
+    from .report import SceneInspection, SlideInspection
 
 Check = Callable[["SceneInspection"], Iterable[Diagnostic]]
+
+
+@dataclass(frozen=True)
+class SlideCheck:
+    """Run an inspection rule once per logical slide, across its endpoints."""
+
+    run: Callable[[SlideInspection], Iterable[Diagnostic]]
 
 
 class DiagnosticCode:
@@ -25,6 +32,11 @@ class DiagnosticCode:
     LAYOUT_OVERFLOW = "layout-overflow"
     OUT_OF_BOUNDS = "out-of-bounds"
     SMALL_FONT = "small-font"
+    UNSTABLE_POSITION = "unstable-position"
+    UNSTABLE_BOUNDS = "unstable-bounds"
+    UNSTABLE_FONT_SIZE = "unstable-font-size"
+    UNSTABLE_PATH = "unstable-path"
+    UNSTABLE_ANCHOR = "unstable-anchor"
 
 
 @dataclass(frozen=True)

@@ -145,7 +145,8 @@ def test_selected_keys_and_fitted_sizes_are_final_decisions():
             Code("0123456789").fit_font(sizes=[pt(10), pt(24)]).key("fit"),
         ).frame(width=pt(width))
 
-    diff = builds(view("A", 190), view("B", 95)).compare(0, 1)
+    slide = builds(view("A", 190), view("B", 95))
+    diff = slide.compare(0, 1)
     assert {p.before.key for p in diff.selection_changed} == {"variant", "choice"}
     assert diff.before.layout.find(key="variant").selection == ("A",)
     assert diff.after.layout.find(key="variant").selection == ("B",)
@@ -155,11 +156,15 @@ def test_selected_keys_and_fitted_sizes_are_final_decisions():
     (fit,) = [p for p in diff.font_size_changed if p.before.key == "fit"]
     assert fit.before.fitted_font_size == pt(24)
     assert fit.after.fitted_font_size == pt(10)
+    from deckkit.inspection import stable_font_size
+
+    (size,) = slide.check(stable_font_size(key="fit"))
+    assert size.details.before == (pt(24),)
 
 
 def test_route_changes_are_independent_of_attachment_changes():
     from deckkit.annotations import Anchor, Annotated, Connector, Polyline
-    from deckkit.geometry import RelativePoint, Point
+    from deckkit.geometry import Point, RelativePoint
 
     def diagram(x, gap):
         boxes = HStack(
@@ -187,3 +192,75 @@ def test_route_changes_are_independent_of_attachment_changes():
     (end,) = move.attachments_changed
     assert end.route_changed and end.changed_anchors == ("end",)
     assert move.anchors_changed == (end,)
+
+    from deckkit.inspection import stable_anchor, stable_path
+
+    paths = slide.check(stable_path(key="edge"))
+    assert [d.location.step for d in paths] == [1, 2]
+    assert len(paths.grouped()) == 2
+    (anchor,) = slide.check(stable_anchor("end", key="edge")).grouped()
+    assert anchor.steps == (2,)
+
+
+def test_stability_compares_to_first_step_and_groups_drift():
+    from deckkit.inspection import DiagnosticCode, stable_bounds, stable_position
+
+    slide = builds(*(Text("a").key("x").offset(x=pt(x)) for x in (0, 1, 2, 2)))
+    assert all(not diff.moved for diff in slide.comparisons(tolerance=pt(1)))
+    findings = slide.check(
+        stable_position(key="x", tolerance=pt(1)),
+        stable_bounds(key="x", tolerance=pt(2)),
+    )
+    (group,) = findings.grouped()
+    assert group.steps == (2, 3)
+    assert group.first.code == DiagnosticCode.UNSTABLE_POSITION
+    evidence = group.first.details
+    assert evidence.baseline_step == 0
+    assert evidence.after.x - evidence.before.x == pt(2)
+
+
+def test_stability_requires_an_unambiguous_baseline_and_tracks_identity():
+    from deckkit.inspection import stable_bounds, stable_path
+    from deckkit.views import Variants
+
+    view = HStack(
+        *(Variants({0: Text(k).key("x")}, selection=0).key(k) for k in ("l", "r"))
+    )
+    slide = builds(view, view)
+    with pytest.raises(LookupError, match="found 2"):
+        slide.check(stable_bounds(key="x"))
+    scope = slide.state().layout.find(key="l").find(key="x").scope
+    assert not slide.check(stable_bounds(key="x", scope=scope))
+    with pytest.raises(LookupError, match="found 0"):
+        slide.check(stable_bounds(key="typo"))
+    with pytest.raises(LookupError, match="No Path"):
+        slide.check(stable_path(key="l"))
+    replacement = builds(Text("a").key("x"), Rectangle().key("x"))
+    (missing,) = replacement.check(stable_bounds(key="x"))
+    assert missing.location.step == 1 and missing.location.key == "x"
+    assert missing.details.after is None
+
+
+def test_deck_checks_keep_baselines_per_slide_and_mix_with_scene_rules():
+    from deckkit.inspection import SlideCheck, check_layout, stable_font_size
+
+    class Label(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            return Text("hello").font(size=pt(20 + context.state["step"])).key("label")
+
+    calls = []
+
+    def record(slide):
+        calls.append(slide.location.number)
+        return ()
+
+    report = Deck([Label(), Label()]).inspect()
+    findings = report.check(
+        check_layout, SlideCheck(record), stable_font_size(key="label")
+    )
+    assert calls == [1, 2]
+    assert [(d.location.slide, d.location.step) for d in findings] == [(1, 1), (2, 1)]
+    assert findings[0].details.after == (pt(21),)

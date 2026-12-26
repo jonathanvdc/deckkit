@@ -6,6 +6,7 @@ from .checks import (
     DiagnosticCode,
     FontSizeDetails,
     OverflowDetails,
+    SlideCheck,
     check_boundaries,
     check_layout,
     minimum_font_size,
@@ -23,6 +24,14 @@ from .overlay import LayoutOverlay, OverlayGroup, OverlayMark
 from .queries import DrawingQuery
 from .report import DeckInspection, SceneInspection, SlideInspection
 from .snapshot import LayoutNode, LayoutSnapshot
+from .stability import (
+    StabilityDetails,
+    stable_anchor,
+    stable_bounds,
+    stable_font_size,
+    stable_path,
+    stable_position,
+)
 
 __all__ = [
     "BoundaryDetails",
@@ -46,8 +55,15 @@ __all__ = [
     "PlacementChange",
     "SceneInspection",
     "Severity",
+    "SlideCheck",
     "SlideInspection",
+    "StabilityDetails",
     "check_boundaries",
     "check_layout",
     "minimum_font_size",
+    "stable_anchor",
+    "stable_bounds",
+    "stable_font_size",
+    "stable_path",
+    "stable_position",
 ]
