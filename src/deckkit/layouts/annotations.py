@@ -11,7 +11,7 @@ from .._path_labels import (
     automatic,
     label_center,
 )
-from .._routing import ConnectorRoute, Endpoint, RoutingContext
+from .._routing import ConnectorRoute, Endpoint, RoutingContext, attachment_point
 from ..drawables import Bounds
 from ..geometry import (
     Cutout,
@@ -67,6 +67,8 @@ class ResolvedAnchor:
 
 
 class ResolvedAnnotation(ABC):
+    available: bool = True
+
     @property
     @abstractmethod
     def dependencies(self) -> tuple[AnchorTarget, ...]:
@@ -119,7 +121,11 @@ class ResolvedConnector(ResolvedAnnotation):
             raise TypeError("Connector routes must return PathGeometry")
         box = path.bounds
         plan = child.measure(ProposedSize(box.width, box.height))
-        plan = replace(plan, path=path.translated(-box.x, -box.y))
+        anchors = {}
+        for name, endpoint in (("start", context.start), ("end", context.end)):
+            p = attachment_point(endpoint, path, start=name == "start")
+            anchors[name] = Bounds(p.x - box.x, p.y - box.y, pt(0), pt(0))
+        plan = replace(plan, path=path.translated(-box.x, -box.y), anchors=anchors)
         return Placement(child, plan, box.x, box.y)
 
 
@@ -263,6 +269,11 @@ class AnnotatedLayout:
             raise ValueError("Annotated child and annotation counts differ")
         container = Bounds(pt(0), pt(0), main.width, main.height)
         pending = list(enumerate(zip(annotations, annotation_children)))
+        unavailable = {
+            child.view_identity
+            for annotation, child in zip(annotations, annotation_children)
+            if not annotation.available
+        }
 
         # Give automatic labels all available fixed geometry before choosing a side.
         def is_auto(item: ResolvedAnnotation) -> bool:
@@ -277,6 +288,20 @@ class AnnotatedLayout:
                     # Retry forward references unlocked by this pass first.
                     deferred.extend(pending[position:])
                     break
+                if unavailable and any(
+                    (target.owner if isinstance(target, ExportedAnchor) else target)
+                    in unavailable
+                    for target in annotation.dependencies
+                ):
+                    if not child.hidden:
+                        raise ValueError(
+                            f"Visible annotation depends on an unavailable attachment at {child.identity}"
+                        )
+                    unavailable.add(child.view_identity)
+                    annotation_placements[index] = Placement(
+                        child, LayoutPlan(pt(0), pt(0))
+                    )
+                    continue
                 if any(target not in bounds for target in annotation.dependencies):
                     deferred.append((index, (annotation, child)))
                     continue

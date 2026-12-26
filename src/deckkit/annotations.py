@@ -53,6 +53,7 @@ __all__ = [
     "BesidePath",
     "Connector",
     "ConnectorRoute",
+    "EdgeEndpoint",
     "Endpoint",
     "InlinePath",
     "Label",
@@ -117,6 +118,31 @@ class Anchor(AnchorReference):
     ) -> Anchor:
         """Target named geometry exported by a keyed descendant layout."""
         return cls(owner, position, offset_x, offset_y, name)
+
+
+@dataclass(frozen=True)
+class EdgeEndpoint(AnchorReference):
+    """Select one resolved attachment of a keyed edge or connector, before its gap."""
+
+    edge: str | int
+    end: Literal["start", "end"]
+    offset_x: Length = pt(0)
+    offset_y: Length = pt(0)
+
+    def __post_init__(self) -> None:
+        _validate_key(self.edge)
+        if self.end not in ("start", "end"):
+            raise ValueError("Edge endpoint must be 'start' or 'end'")
+        require_length(self.offset_x)
+        require_length(self.offset_y)
+
+    def resolve(self, lookup: Callable[[str], ViewIdentity]) -> ResolvedAnchor:
+        return ResolvedAnchor(
+            ExportedAnchor(lookup(str(self.edge)), self.end),
+            RelativePoint.center,
+            self.offset_x,
+            self.offset_y,
+        )
 
 
 @dataclass(frozen=True)

@@ -107,6 +107,17 @@ def _inset(endpoint: Endpoint, toward: Point, gap: Length) -> float:
     return inset
 
 
+def attachment_point(endpoint: Endpoint, path: PathGeometry, *, start: bool) -> Point:
+    """Return the selected port, recovering the boundary before gap trimming."""
+    if endpoint.position is not None:
+        return endpoint.point
+    points = path.points if start else path.points[::-1]
+    for p in points:
+        if p != endpoint.point:
+            return endpoint.point.interpolate(p, _inset(endpoint, p, pt(0)))
+    return endpoint.point
+
+
 def _attach(
     start: Endpoint, end: Endpoint, via: tuple[Point, ...], gap: Length
 ) -> PathGeometry:

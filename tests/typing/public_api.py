@@ -44,6 +44,7 @@ from deckkit.graphs import (
     Automatic,
     Distributed,
     Edge,
+    EdgeEndpoint,
     ExplicitLayout,
     Graph,
     GraphLayout,
@@ -516,6 +517,7 @@ def check_graph(layout: GraphLayout, context: GraphLayoutContext) -> None:
     assert_type(NodeGroup({0: "op", 1: Text("arg")}, padding=pt(4)), NodeGroup)
     assert_type(Edge(Port(0, "op", attachment=Distributed("bottom")), Port(1)), Edge)
     assert_type(context.nodes["node"], NodeGeometry)
+    assert_type(Label(EdgeEndpoint(0, "end"), "value"), Label)
     assert_type(context.topology, tuple[LayoutEdge, ...])
     assert_type(Edge("b", "a", constrain=False), Edge)
     assert_type(layout.layout(context), GraphLayoutResult)

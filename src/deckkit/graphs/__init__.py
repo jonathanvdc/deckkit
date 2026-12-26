@@ -1,5 +1,6 @@
 """Graphs of measured DeckKit views joined by directed connectors."""
 
+from ..annotations import EdgeEndpoint
 from ..layout import MemberGeometry, NodeGeometry
 from ._routing import Automatic
 from .constraints import Align, LayerGap, LayerOrder, SameLayer
@@ -18,6 +19,7 @@ __all__ = [
     "Boundary",
     "Distributed",
     "Edge",
+    "EdgeEndpoint",
     "ExplicitLayout",
     "Graph",
     "GraphLayout",

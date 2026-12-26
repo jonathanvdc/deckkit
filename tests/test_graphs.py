@@ -21,6 +21,7 @@ from deckkit.graphs import (
     Boundary,
     Distributed,
     Edge,
+    EdgeEndpoint,
     ExplicitLayout,
     Graph,
     GraphLayoutResult,
@@ -1844,3 +1845,55 @@ def test_interleaved_sibling_between_fixed_ports(compiler, direction):
     assert z - x == y - z == pt(63)
     with pytest.raises(ValueError, match="spacing"):
         build(87)
+
+
+def test_resolved_endpoint_labels_follow_individual_slots_before_gap(compiler):
+    send = Port("a", attachment=Distributed("right"))
+    graph = Graph(
+        {"a": box(), "b": box()},
+        [Edge(send, "b", key=i, route="straight", gap=pt(3)) for i in (0, 1)],
+        layout=Row(),
+        annotations=[Label(EdgeEndpoint(i, "start"), box(2, 2)) for i in (0, 1)]
+        + [Label(EdgeEndpoint(0, "end", offset_x=pt(5)), box(2, 2))],
+    )
+    scene = compiler.compile_view(graph)
+    _, _, first, second, target = nodes(scene, DrawableRectangle)
+    assert first.bounds.center == point(40, 25)
+    assert second.bounds.center == point(40, 35)
+    assert target.bounds.center.x == pt(105)
+    assert nodes(scene, DrawableConnector)[0].points[0].x > first.bounds.center.x
+    with pytest.raises(ValueError, match="endpoint"):
+        EdgeEndpoint("edge", "middle")
+
+
+def test_connector_can_reference_later_resolved_endpoint(compiler):
+    scene = compiler.compile_view(
+        Annotated(
+            HStack(box().key("a"), box().key("b"), spacing=pt(60)),
+            Connector(EdgeEndpoint("link", "start"), EdgeEndpoint("link", "end")),
+            Connector("a", "b", gap=pt(3), key="link"),
+        )
+    )
+    first, second = nodes(scene, DrawableConnector)
+    assert first.points == (point(40, 10), point(100, 10))
+    assert second.points == (point(43, 10), point(97, 10))
+
+
+def test_hidden_endpoint_label_skips_an_unavailable_route(compiler):
+    group = NodeGroup({"removed": box().hidden(), "m": box()}, reserve_hidden=False)
+
+    def render(visible):
+        return compiler.compile_view(
+            Graph(
+                {"g": group, "b": box()},
+                [Edge(Port("g", "removed"), "b", visible=False, key="line")],
+                layout=Row(),
+                annotations=[
+                    Label(EdgeEndpoint("line", "start"), "mark", visible=visible)
+                ],
+            )
+        )
+
+    assert not nodes(render(False), DrawableText)
+    with pytest.raises(ValueError, match="unavailable attachment"):
+        render(True)

@@ -127,6 +127,8 @@ class _NodeLayout:
 class _Inactive(ResolvedAnnotation):
     """Keep the hidden child in the view tree without inventing a route."""
 
+    available = False
+
     @property
     def dependencies(self) -> tuple[AnchorTarget, ...]:
         return ()

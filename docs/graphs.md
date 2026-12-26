@@ -79,7 +79,8 @@ back to the reserved bounds.
 
 Set `reserve_hidden=False` to reflow the remaining members. A removed
 member has `bounds=None`. Hide its incident edges explicitly. They retain
-their topology and skip routing. Visible edges and alignments referencing
+their topology and skip routing. Hide their dependent annotations too.
+Visible edges and alignments referencing
 a removed member raise a diagnostic naming that member.
 
 Every entry in `context.nodes` is a `NodeGeometry`. Its `reserved` bounds
@@ -156,6 +157,29 @@ a side must request the same policy. You
 can offset a distributed port perpendicular to the side. For an exact
 position along the side, use a fixed port. Distribution applies to graph
 edge endpoints only.
+
+### Annotate an assigned slot
+
+`EdgeEndpoint(key, "start")` and `EdgeEndpoint(key, "end")` follow the
+specific occurrence of a keyed edge after distribution and boundary
+attachment. They also work for ordinary connectors. Use them for labels,
+connector ends and polyline waypoints. An endpoint is on the attachment
+before the connector gap. `PathAnchor(key, at=0)` and `PathAnchor(key, at=1)`
+follow the drawn path after the gap.
+
+```python
+from deckkit.annotations import Label
+from deckkit.graphs import Distributed, Edge, EdgeEndpoint, Graph, Port, TreeLayout
+from deckkit.units import pt
+
+output = Port("op", attachment=Distributed("bottom"))
+graph = Graph(
+    {"op": "Divide", "x": "x", "y": "y"},
+    [Edge(output, "x", key="numerator"), Edge(output, "y", key="denominator")],
+    layout=TreeLayout(),
+    annotations=[Label(EdgeEndpoint("numerator", "start", offset_x=pt(-16)), "1")],
+)
+```
 
 ## Route around nodes
 
