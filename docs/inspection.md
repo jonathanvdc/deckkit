@@ -190,12 +190,18 @@ class Reveal(Slide):
 
 builds = Deck([Reveal()]).inspect().slide(1)
 diff = builds.compare(0, 2)
-title = diff.before.layout.find(key="title")
-change = diff.lookup(title.identity)
+from deckkit.inspection import ChangeKind, LayoutSelector, ComparisonOverlay
+
+title = LayoutSelector(key="title")
+change = diff.find(title)
+assert diff.before.layout.find(title) is change.before
+assert ChangeKind.POSITION in change.kinds
 assert change.displacement().x == pt(8)
 assert change.moved_locally
 assert len(tuple(builds.comparisons())) == 2
-diff.write_svg("movement.svg", root=title)
+diff.within(title).write_svg(
+    "movement.svg", overlay=ComparisonOverlay(captions=True, inherited=False)
+)
 ```
 
 Reconciliation and inspection use the same typed identities. A key identifies
@@ -204,62 +210,142 @@ view type or scope gives a removal and insertion, even with the same key.
 Unkeyed views follow their structural positions. Give reordered items keys
 when their identity should follow the data.
 
-`inserted` and `removed` hold nodes from their respective scenes.
-`matched` holds pairs with `before` and `after` nodes, including unchanged
-placements. A pair can appear in several change lists.
+### Query changes
 
-| Lists | What changed |
+`inserted` and `removed` hold nodes from the corresponding scene.
+`matched` holds a `PlacementComparison` for every shared identity, including
+unchanged placements. `changed`, `moved` and `resized` are convenient subsets.
+A pair can have several change kinds. Changes cover placements, final layout
+decisions and the geometry of exported anchors. A text edit that leaves all
+these properties and font sizes intact can produce an empty `changed` tuple.
+
+```python
+from deckkit.geometry import RelativePoint
+
+moves = diff.find_all(
+    changed=ChangeKind.POSITION,
+    view_type=Text,
+    where=lambda p: p.displacement().x > pt(3),
+)
+assert moves == (change,)
+assert change.after.position(RelativePoint.center) == change.after.bounds.center
+assert not change.bounds_changed(space="local")
+assert diff.lookup(change.identity) is change
+```
+
+`find` expects one match. `find_all` returns all matching pairs in source
+order. Both accept a reusable `LayoutSelector` or layout keyword filters,
+applied to the destination. A selector predicate receives a node.
+The comparison's `where` predicate receives the pair. Use `diff.within(root)`
+to include descendants on either side of a reparenting or replacement.
+Pass a node from either scene, an identity, a unique key or a selector.
+You can also pass `within=root` to a comparison query.
+
+| ChangeKind | What to inspect |
 | --- | --- |
-| `moved`, `resized`, `rotated`, `reparented` | Slide-space top left, local allocation size, accumulated angle or actual parent. A move can have both `moved_locally` and `inherited_movement`. |
-| `bounds_changed`, `visible_bounds_changed`, `fitting_bounds_changed` | The corresponding rectangle in slide coordinates. |
-| `visibility_changed` | The effective hidden flag, including hidden ancestors. |
-| `selection_changed`, `font_size_changed` | A variant key or fitting alternative changed, or a font fitter chose another size. |
-| `routes_changed`, `attachments_changed`, `anchors_changed` | Path vertices, start/end attachments or any named exports. Read `pair.changed_anchors` for the names. |
+| `POSITION`, `SIZE`, `ROTATION`, `PARENT` | Slide-space top left, local allocation dimensions, accumulated angle and actual parent |
+| `LOCAL_POSITION`, `INHERITED_POSITION` | Contributions of local placement and parent motion to the final top-left displacement |
+| `BOUNDS`, `VISIBLE_BOUNDS`, `FITTING_BOUNDS` | Rectangles in slide coordinates |
+| `VISIBILITY` | The effective hidden flag, including hidden ancestors |
+| `VARIANT`, `ALTERNATIVES` | Authored variant key and selected alternative identities |
+| `FITTED_FONT_SIZE`, `FONT_SIZE` | Fitter decision and corresponding rendered text sizes |
+| `ROUTE`, `ATTACHMENT`, `TARGET` | Path vertices, attachment geometry and logical connector targets |
+| `ANCHOR` | Named geometry, including appearance, removal and visibility |
 
-The SVG shows the destination build with dashed orange outlines for previous
-geometry, teal outlines for current geometry and purple arrows for movement.
-A subtree includes descendants on either side. Use `ComparisonOverlay` from
-`deckkit.inspection` to toggle `bounds`, `movement`, `paths` and `hidden`.
-The overlay shows geometry and visibility changes only.
+`node.decisions` exposes `variant`, `alternatives` and `font_size`.
+Use `has_variant` to distinguish a selected `None` key from an absent choice.
+For connectors, `pair.anchor("start")` and `pair.anchor("end")` give
+`AnchorComparison` objects. Hiding a fixed endpoint changes
+`visibility_changed` alone. Check `geometry_changed`, `path_changed`,
+`inserted` and `removed` independently. A coincident target switch appears
+in `pair.targets_changed` and the two nodes' `exports.targets`.
+
+### Choose a coordinate space
+
+`node.bounds_in(space, kind="allocation")` and
+`pair.bounds_changed(space=..., kind=...)` also accept `kind="visible"`
+and `kind="fitting"`. A hidden node has no visible bounds.
+Use `space="local"` for the node's own frame, `"parent"` for its immediate
+container or `"slide"` for the entire slide. `position()` and `displacement()`
+accept a `RelativePoint` on the axis-aligned allocation in that space.
+
+`inherited_displacement` applies the new parent transform to the old
+placement. `local_displacement` accounts for the remainder. Both are in
+slide coordinates and may cancel. They are `None` after reparenting.
+Direct parent-space comparisons across different parents raise `ValueError`.
+
+### Compare visually
+
+The SVG shows the destination with dashed orange outlines for previous
+geometry, teal for current geometry and purple arrows for movement.
+Use `ComparisonOverlay` to toggle `bounds`, `movement`, `paths`, `hidden`,
+`visibility`, `insertions`, `removals`, `anchors`, `attachments` and
+displacement `captions`. Set `inherited=False` to omit arrows caused solely
+by an ancestor. Use `kinds=frozenset({ChangeKind.POSITION})` to restrict
+the overlay to matching pairs with any specified kind. This excludes
+insertions and removals. The overlay draws geometric evidence only.
 
 ## Check stability
 
-For invariants, check each later state against the opening build. This catches
-drift that stays within tolerance on each individual transition.
+Stability rules follow a baseline across later builds. This catches drift
+that stays within tolerance on each individual transition.
 
 ```python
-from deckkit.inspection import stable_position, stable_font_size
+from deckkit.inspection import (
+    for_each,
+    stable,
+    stable_bounds,
+    stable_font_size,
+    stable_position,
+)
 
 issues = builds.check(
-    stable_position(key="title", tolerance=pt(5)),
-    stable_font_size(key="title"),
+    stable_position(title, tolerance=pt(5)),
+    stable_font_size(title),
+    stable(title, measure=lambda node: node.bounds.width, name="Title width"),
 )
 assert len(issues) == 1
 assert issues[0].location.step == 2
 assert issues[0].details.baseline_step == 0
+
+assert not builds.check(
+    for_each(
+        LayoutSelector(view_type=Text),
+        stable_bounds(space="local"),
+        stable_position(from_step=1, through_step=2, when="visible", tolerance=pt(4)),
+    )
+)
 ```
 
-Each rule takes the same filters as `layout.find()`. Select exactly one node
-in step 0. An absent or ambiguous baseline, including a missing initial
-property, raises `LookupError`. The rule follows that identity even when it
-moves or becomes hidden. A missing placement or property later in the slide
-produces a warning. `StabilityDetails` carries both values and the tolerance.
-Both comparisons and checks allow a difference of `pt(1e-6)` per coordinate
-by default.
+A rule accepts a selector or the same filters as `layout.find()`. Without
+a selector it checks the root. `for_each` binds one or more unbound rules to
+each selected identity independently. An empty or ambiguous single baseline
+raises `LookupError`, as does an unavailable initial built-in measurement.
 
-- `stable_position` checks the top-left corner of the allocation.
-- `stable_bounds` also checks its dimensions. Use `kind="visible"` or
-  `kind="fitting"` to inspect a different rectangle.
-- `stable_font_size` checks a fitted size when present. Otherwise it compares
-  the distinct sizes of visible text in the subtree, ignoring changes to words.
-- `stable_path` checks every path vertex. `stable_anchor("port", key="node")`
-  checks one named anchor's geometry and visibility.
+- `from_step` and `through_step` delimit an inclusive build range. Use step
+  numbers or `StepEnum` members. The default covers the whole slide.
+- `when="always"` starts at the first step in the range. Missing placements
+  and replacements produce warnings. `when="present"` starts at the first
+  occurrence and skips absences. `when="visible"` also skips hidden builds.
+  A single rule keeps following the same identity after its first match.
+- `stable_position` accepts `anchor` and `space`. `stable_bounds` accepts
+  `kind` and `space`. Parent-relative checks report a change of parent.
+- `stable_path` compares every vertex. `stable_anchor("port", key="node")`
+  checks named geometry and visibility.
+- `stable_fitted_font_size` checks the size chosen by a fitter.
+  `stable_font_size` tracks the visible text components and sizes within
+  the selected subtree, including individual rich text runs. Changing the
+  set of runs also produces a warning. For an aggregate, pass
+  `measure=distinct_font_sizes` to `stable`.
+- `stable` compares custom values by equality. Pass a length tolerance for
+  lengths, geometry or tuples of those measurements. Built-in checks and
+  comparisons allow `pt(1e-6)` per coordinate by default.
 
-Slide and deck checks accept both scene rules and slide rules. Wrap a custom
-function yielding diagnostics for one slide with `SlideCheck`. Deck checks
-start fresh on each slide, so use a slide-specific check for a key that
-appears on only one slide. Stability rules are opt-in and leave the default
-diagnostics unchanged.
+`StabilityDetails` carries the baseline step, values, tolerance and failure
+reason. Use `SceneCheck` or `SlideCheck` as decorators for custom rules yielding
+diagnostics. Plain scene functions also work. Slide and deck checks run rules
+in declaration order, starting fresh on each slide. Stability rules are
+opt-in and leave the default diagnostics unchanged.
 
 ## Reuse a compilation
 

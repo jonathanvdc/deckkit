@@ -82,7 +82,13 @@ identity. Changing a keyed view's type replaces it. These identities serve
 compilation and reconciliation within a deck.
 
 `Compiler.changes(before, after)` reconciles two expanded trees and adds
-measured geometry to the change records. Build compilation compares
+measured geometry to the change records. Logical changes use a typed
+`ViewIdentity`. Drawing geometry uses a `DrawableIdentity` combining the
+owning view with the generated component identifier. Use `str(identity)`
+for display. Inspection uses the same typed tree matcher on the final placed
+nodes. See [compare builds](inspection.md#compare-builds).
+
+Build compilation compares
 adjacent drawable states to record triggers, effects, and their
 endpoints. The PowerPoint backend translates that program into native
 timing. See [Builds and export](builds-and-export.md) for the author-facing
