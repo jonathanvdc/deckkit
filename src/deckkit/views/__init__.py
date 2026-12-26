@@ -1,5 +1,6 @@
 """Author-facing views; implementations live in individual modules."""
 
+from .._font_fitting import FontSizeRange, FontSizeSet
 from ..context import (
     Context,
     Environment,
@@ -66,6 +67,8 @@ __all__ = [
     "Ellipse",
     "Environment",
     "FontSizeGroup",
+    "FontSizeRange",
+    "FontSizeSet",
     "FrameSpec",
     "Grid",
     "GridCell",

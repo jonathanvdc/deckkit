@@ -263,11 +263,11 @@ class View:
 
     def fit_font(
         self,
+        sizes: Sequence[Length] | None = None,
         *,
         minimum: Length | None = None,
         maximum: Length | None = None,
         step: Length | None = None,
-        sizes: Sequence[Length] | None = None,
         axes: Axes = "both",
     ) -> View:
         """Join the nearest FontSizeGroup, or supply sizes to fit independently."""

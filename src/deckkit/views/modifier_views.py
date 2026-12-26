@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import ClassVar, Union
 
-from .._font_fitting import FontCandidates
+from .._font_fitting import FontSizeRange, FontSizeSet, font_sizes
 from ..geometry import RelativePoint
 from ..layout import Axes, Layout, validate_axes
 from ..units import Length, pt, require_length
@@ -53,7 +53,7 @@ class FontParticipant(_ContentModifier):
 class FontSizeGroup(_ContentModifier):
     """Negotiate a common base size for descendants marked with fit_font()."""
 
-    candidates: FontCandidates
+    sizes: FontSizeRange | FontSizeSet
     axes: Axes
 
     def __init__(
@@ -66,18 +66,19 @@ class FontSizeGroup(_ContentModifier):
         sizes: Sequence[Length] | None = None,
         axes: Axes = "both",
     ) -> None:
+        validate_axes(axes)
         super().__init__(_as_view(content, "FontSizeGroup content"))
         object.__setattr__(
             self,
-            "candidates",
-            FontCandidates.resolve(minimum, maximum, step, sizes, axes),
+            "sizes",
+            font_sizes(minimum, maximum, step, sizes),
         )
         object.__setattr__(self, "axes", axes)
 
     def resolve_layout(self, lookup: object) -> Layout:
         from ..layouts.modifiers import FitFontLayout
 
-        return FitFontLayout(self.candidates, self.axes)
+        return FitFontLayout(self.sizes, self.axes)
 
 
 @dataclass(frozen=True)

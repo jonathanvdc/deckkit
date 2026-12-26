@@ -229,3 +229,33 @@ def test_fixed_panel_reuses_unmarked_heading_and_searches_monotone_code(
     assert heading != listing and pt(8) < listing < pt(30)
     assert calls["Title"] == 1
     assert 1 < calls["expression"] <= 10
+
+
+def test_reusable_candidate_sequences_are_immutable_and_include_exact_endpoints(
+    compiler,
+):
+    from deckkit.views import FontSizeRange, FontSizeSet
+
+    increments = FontSizeRange(pt(12), pt(13.1), pt(0.5))
+    assert tuple(increments) == (pt(12), pt(12.5), pt(13), pt(13.1))
+    assert increments[-1] == pt(13.1)
+    assert increments[::-2] == (pt(13.1), pt(12.5))
+    assert tuple(FontSizeRange(pt(12), pt(12.3))) == (
+        pt(12),
+        pt(12.1),
+        pt(12.2),
+        pt(12.3),
+    )
+    with pytest.raises(IndexError):
+        _ = increments[4]
+    sizes = [pt(17), pt(12), pt(17)]
+    scale = FontSizeSet(sizes)
+    sizes.clear()
+    assert scale[:] == (pt(12), pt(17))
+    for candidates in (increments, scale):
+        grouped = FontSizeGroup(Text("grouped").fit_font(), sizes=candidates)
+        assert grouped.sizes is candidates
+        assert (
+            _sizes(compiler, VStack(grouped, Code("single").fit_font(candidates)))
+            == [candidates[-1]] * 2
+        )

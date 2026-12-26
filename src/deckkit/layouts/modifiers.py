@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from .._font_fitting import FontCandidates, FontSize, SharedFontSize
+from .._font_fitting import FontSize, SharedFontSize, select_font_plan
 from ..geometry import Bounds, RelativePoint
 from ..layout import (
     Axes,
@@ -326,7 +326,7 @@ class FontParticipantLayout:
 
 @dataclass(frozen=True)
 class FitFontLayout:
-    candidates: FontCandidates
+    sizes: Sequence[Length]
     axes: Axes
 
     def capabilities(self, children: Sequence[LayoutChild]) -> LayoutCapabilities:
@@ -352,7 +352,8 @@ class FitFontLayout:
                 ),
             )
 
-        best = self.candidates.select(
+        best = select_font_plan(
+            self.sizes,
             probe,
             proposal,
             self.axes,

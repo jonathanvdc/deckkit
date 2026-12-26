@@ -99,6 +99,8 @@ from deckkit.views import (
     Context,
     EdgeInsets,
     FontSizeGroup,
+    FontSizeRange,
+    FontSizeSet,
     Grid,
     GridCell,
     GridRow,
@@ -237,6 +239,8 @@ def check_api(compiler: Compiler) -> None:
     assert_type(
         FontSizeGroup(Code("x").fit_font(), sizes=(pt(10), pt(14))), FontSizeGroup
     )
+    assert_type(Code("x").fit_font(FontSizeRange(pt(10), pt(14))), View)
+    assert_type(FontSizeSet((pt(12), pt(10)))[0], Length)
     assert_type(Code("x").fit_font(minimum=pt(10), maximum=pt(14)), View)
     assert_type(Text("a").reserve_size("abc", Text("b"), axes="height"), View)
     assert_type(Variants({"a": Text("one"), "b": "two"}, selected="a"), Variants)
