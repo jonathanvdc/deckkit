@@ -39,7 +39,7 @@ def test_changing_variant_keeps_geometry_keys_and_animation_identity(
             d for d in state.drawable.walk() if isinstance(d, DrawableText)
         ]
         assert not any(
-            "alternative:" in node.identity for node in state.expanded_tree.walk()
+            "reference:" in node.identity for node in state.expanded_tree.walk()
         )
         return current, neighbor
 

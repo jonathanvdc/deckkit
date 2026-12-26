@@ -204,3 +204,36 @@ def test_rejects_updates_in_every_adaptive_candidate(compiler, index):
     views[index] = VStack(entry.anchor(entry.label()))
     with pytest.raises(ValueError, match="figure.*ViewThatFits wrapper"):
         compiler.compile_view(ViewThatFits(*views))
+
+
+def test_layout_preserves_ordinary_children_and_all_active_alternatives(compiler):
+    from deckkit.layout import ChildRole, LayoutPlan, Placement
+    from deckkit.views import LayoutView
+
+    class Menu(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            title, ref, one, _unused, two = children
+            assert title.role is ChildRole.CONTENT
+            assert ref.role is ChildRole.REFERENCE
+            assert one.role is ChildRole.ALTERNATIVE
+            return LayoutPlan(
+                pt(200),
+                pt(120),
+                tuple(
+                    Placement(c, c.measure(proposal), y=pt(i * 40))
+                    for i, c in enumerate((title, two, one))
+                ),
+            )
+
+    menu = Menu(
+        Text("title"),
+        references=(Text("reference"),),
+        alternatives=(Text("one"), Text("unused"), Text("two")),
+    )
+    compiled = compiler.compile_view(menu)
+    assert [n.text for n in compiled.expanded_tree.children] == ["title", "two", "one"]
+    assert len(compiled.expanded_tree.layout_children) == 5
+    assert [d.text for d in texts(compiled)] == ["title", "two", "one"]

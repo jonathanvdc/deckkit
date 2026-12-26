@@ -15,6 +15,7 @@ from .expanded_views import (
     ExpandedView,
 )
 from .identity import KeyScope, ScopedKey, ViewIdentity
+from .layout import ChildRole
 from .layouts import PassthroughLayout
 from .layouts.table import TableLayout
 from .views import (
@@ -85,6 +86,7 @@ def expand_view(
         key_scope: KeyScope,
         depth: int = 0,
         *,
+        child_role: ChildRole = ChildRole.CONTENT,
         role: Literal["active", "reference", "adaptive"] = "active",
         scope_contents: bool = False,
         decoration_slot: tuple[ViewIdentity, str | int, int] | None = None,
@@ -149,6 +151,7 @@ def expand_view(
             stretches_cross_axis=value._layout_stretches_cross_axis,
             opacity=prod(m[1] for m in value._modifiers if m[0] == "opacity"),
             shadow=resolve_shadow(mods.get("shadow"), environment),
+            role=child_role,
             grouped=mods.get("grouped", False),
         )
         expanded: ExpandedView
@@ -192,15 +195,20 @@ def expand_view(
                     visit(
                         option,
                         identity,
-                        f"alternative:{i}",
+                        f"{kind.name.lower()}:{i}",
                         local_context,
-                        KeyScope(identity.child(f"alternative:{i}", view_type)),
+                        KeyScope(identity.child(f"{kind.name.lower()}:{i}", view_type)),
                         depth + 1,
+                        child_role=kind,
                         role="reference"
-                        if value._references_only or role == "reference"
+                        if kind is ChildRole.REFERENCE or role == "reference"
                         else "adaptive",
                     )
-                    for i, option in enumerate(value.alternatives)
+                    for kind, options in (
+                        (ChildRole.REFERENCE, value.references),
+                        (ChildRole.ALTERNATIVE, value.alternatives),
+                    )
+                    for i, option in enumerate(options)
                 )
                 expanded = ExpandedLayout(
                     metadata, layout, children, value._expanded_spacing, alternatives

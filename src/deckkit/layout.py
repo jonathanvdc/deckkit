@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from copy import copy
 from dataclasses import dataclass, field, replace
+from enum import Enum, auto
 from functools import cache
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, Protocol, cast
@@ -185,11 +186,18 @@ class LayoutOverflow(ValueError):
         )
 
 
+class ChildRole(Enum):
+    CONTENT = auto()
+    REFERENCE = auto()
+    ALTERNATIVE = auto()
+
+
 class LayoutChild(Protocol):
     """A layout's opaque child: identity, allocation weight and cached measurement."""
 
     identity: str
     view_identity: ViewIdentity
+    role: ChildRole
     hidden: bool
     monotone_font_fit: bool
     flex: float
@@ -264,6 +272,28 @@ class NodeGeometry:
 
 
 @dataclass(frozen=True)
+class LayoutSelection:
+    """Logical alternatives placed by a layout, independent of visibility."""
+
+    alternatives: tuple[ViewIdentity, ...] = ()
+    nested: bool = False
+
+    def __bool__(self) -> bool:
+        return bool(self.alternatives) or self.nested
+
+    @classmethod
+    def from_placements(cls, placements: tuple[Placement, ...]) -> LayoutSelection:
+        active = []
+        for placement in placements:
+            child = placement.child
+            if child.role is ChildRole.REFERENCE:
+                raise ValueError("A measurement reference cannot be placed")
+            if child.role is ChildRole.ALTERNATIVE:
+                active.append(child.view_identity)
+        return cls(tuple(active), any(p.plan.selection for p in placements))
+
+
+@dataclass(frozen=True)
 class LayoutPlan:
     width: Length
     height: Length
@@ -280,8 +310,7 @@ class LayoutPlan:
     overflow: Overflow = Overflow()
 
     fit_size: tuple[Length, Length] | None = None
-    selected_child: ViewIdentity | None = None
-    has_selections: bool = field(init=False, default=False)
+    selection: LayoutSelection = field(init=False)
 
     @property
     def required_size(self) -> tuple[Length, Length]:
@@ -299,7 +328,7 @@ class LayoutPlan:
         return not self.overflow_in(proposal).on(axes)
 
     @classmethod
-    def wrapping(cls, primary: Placement, *, select: bool = False) -> LayoutPlan:
+    def wrapping(cls, primary: Placement) -> LayoutPlan:
         """Pass through the child's allocation, fit requirements and geometry."""
         plan = primary.plan
         return cls(
@@ -307,7 +336,6 @@ class LayoutPlan:
             plan.height,
             (primary,),
             fit_size=plan.fit_size,
-            selected_child=primary.child.view_identity if select else None,
         ).forwarding(primary)
 
     def __post_init__(self) -> None:
@@ -331,16 +359,11 @@ class LayoutPlan:
                     anchors.setdefault(name, member.bounds)
         object.__setattr__(self, "anchors", MappingProxyType(anchors))
         object.__setattr__(self, "cutouts", MappingProxyType(dict(self.cutouts)))
-        if self.selected_child is not None:
-            if not any(
-                p.child.view_identity == self.selected_child for p in self.placements
-            ):
-                raise ValueError("Selected child must have a placement")
-            object.__setattr__(self, "has_selections", True)
+        object.__setattr__(
+            self, "selection", LayoutSelection.from_placements(self.placements)
+        )
         inherited: dict[VerticalAlignment, list[Length]] = {}
         for placement in self.placements:
-            if placement.plan.has_selections:
-                object.__setattr__(self, "has_selections", True)
             if placement.contributes_to_fit and placement.plan.overflow:
                 overflow = placement.plan.overflow
                 if placement.rotation % 180 == 90:
@@ -479,6 +502,7 @@ class _Child:
         self.context = context
         self.identity = node.identity
         self.view_identity = node.view_identity
+        self.role = node.metadata.role
         self.hidden = node.metadata.hidden
         self.flex = node.metadata.flex
         self.flex_minimum = node.metadata.flex_minimum

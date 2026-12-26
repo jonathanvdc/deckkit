@@ -16,20 +16,24 @@ class LayoutView(View, ABC):
 
     # Reusable items may share their outer scope while owning private
     # descendants. Keep the item itself addressable by its original identity.
-    _references_only: ClassVar[bool] = False
     _scope_children: ClassVar[bool] = False
     _scope_child_contents: ClassVar[bool] = False
     children: tuple[View | None, ...]
 
     # Alternatives are measured after the ordinary children. Each owns a
     # private key scope and participates in reconciliation only if selected.
+    references: tuple[View, ...] = field(default=(), init=False)
     alternatives: tuple[View, ...] = field(default=(), init=False)
 
     def __init__(
-        self, *children: View | None, alternatives: tuple[View, ...] = ()
+        self,
+        *children: View | None,
+        references: tuple[View, ...] = (),
+        alternatives: tuple[View, ...] = (),
     ) -> None:
         object.__setattr__(self, "children", tuple(children))
-        object.__setattr__(self, "alternatives", alternatives)
+        object.__setattr__(self, "references", tuple(references))
+        object.__setattr__(self, "alternatives", tuple(alternatives))
 
     @abstractmethod
     def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> Layout:

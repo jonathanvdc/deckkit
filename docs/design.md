@@ -149,11 +149,11 @@ first. It can use binary search if every policy in the subtree declares
 always fits whenever a larger one does. Adaptive and custom layouts default
 to a descending search because changing the font can change the composition.
 
-Pass candidates as `alternatives` to `LayoutView` to give each a private
-key scope. The policy receives these after the ordinary children. A size
-reservation measures references while placing its primary child. An
-adaptive choice returns `LayoutPlan.wrapping(placement, select=True)`
-for the chosen alternative. The final plan determines which alternative
+A `LayoutView` policy receives ordinary children, then `references`, then
+`alternatives`. Each child exposes a `ChildRole`. References and alternatives
+have private key scopes. References are measurement-only. Placing one or more
+alternatives adds them to the logical children in placement order, alongside
+the permanent content. The final plan determines which alternative
 appears in the logical tree, even when the wrapper is hidden. All candidates
 remain available through `layout_children` for later measurement.
 

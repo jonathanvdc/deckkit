@@ -31,7 +31,7 @@ from .drawables.table import DrawableTable, TableGeometry
 from .effects import ResolvedShadow, resolve_shadow
 from .geometry import ConnectorGeometry, PathGeometry, Point
 from .identity import KeyScope, ViewIdentity
-from .layout import Layout, LayoutPlan, StackAxis
+from .layout import ChildRole, Layout, LayoutPlan, LayoutSelection, StackAxis
 from .layouts.table import TableLayout
 from .measurement import MeasuredRichText, StyledTextLine, TextFlow
 from .paint import ResolvedLinearGradient
@@ -63,6 +63,7 @@ class ExpandedMetadata:
     opacity: float = field(default=1.0, metadata={"tracked": True})
     stretches_cross_axis: bool = False
     shadow: ResolvedShadow | None = field(default=None, metadata={"tracked": True})
+    role: ChildRole = ChildRole.CONTENT
     grouped: bool = field(default=False, metadata={"tracked": True})
 
 
@@ -108,12 +109,10 @@ class ExpandedView(ABC):
 
     def applying_selections(self, plan: LayoutPlan) -> ExpandedView:
         """Use only decisions from the final plan, including hidden subtrees."""
-        if not plan.has_selections or not isinstance(self, ExpandedContainer):
+        if not plan.selection or not isinstance(self, ExpandedContainer):
             return self
         plans = {
-            p.child.view_identity: p.plan
-            for p in plan.placements
-            if p.plan.has_selections
+            p.child.view_identity: p.plan for p in plan.placements if p.plan.selection
         }
 
         def resolve(child: ExpandedView) -> ExpandedView:
@@ -128,7 +127,7 @@ class ExpandedView(ABC):
                 self,
                 _children=children,
                 alternatives=tuple(map(resolve, self.alternatives)),
-                selected_child=plan.selected_child,
+                selection=plan.selection,
             )
         return replace(self, _children=children)
 
@@ -286,14 +285,15 @@ class ExpandedLayout(ExpandedContainer):
     spacing: Length | None = tracked_field()
     alternatives: tuple[ExpandedView, ...] = ()
 
-    selected_child: ViewIdentity | None = None
+    selection: LayoutSelection = field(default_factory=LayoutSelection)
 
     @property
     def children(self) -> tuple[ExpandedView, ...]:
-        if self.selected_child is None:
+        if not self.selection.alternatives:
             return self._children
-        return tuple(
-            c for c in self.layout_children if c.view_identity == self.selected_child
+        options = {c.view_identity: c for c in self.alternatives}
+        return self._children + tuple(
+            options[key] for key in self.selection.alternatives
         )
 
     @property
