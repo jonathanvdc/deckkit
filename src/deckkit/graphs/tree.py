@@ -80,7 +80,8 @@ class TreeLayout(_Layers):
     def positions(self, context: GraphLayoutContext) -> Mapping[str, Point]:
         children: dict[str, list[str]] = {key: [] for key in context.nodes}
         parents: dict[str, str] = {}
-        for parent, child in context.edges:
+        for edge in context.edges:
+            parent, child = edge.source, edge.target
             if child in parents:
                 raise ValueError(
                     f"TreeLayout node {child!r} has multiple incoming edges"

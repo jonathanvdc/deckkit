@@ -206,8 +206,10 @@ edges.
 ## Write a layout
 
 A `GraphLayout` implements `positions(context)`. The context supplies
-intrinsic node bounds by normalized string key, directed endpoint pairs
-in input order and the parent's size proposal. Return a `Point` for
+intrinsic node bounds by normalized string key, a tuple of `LayoutEdge` values
+in input order and the parent's size proposal. Each edge has a stable
+string `key`, a `source` and `target` node key and an `automatic` flag.
+An authored route still affects ranking but reserves no automatic channel. Return a `Point` for
 each node's center. This example aligns the nodes in a row.
 
 ```python

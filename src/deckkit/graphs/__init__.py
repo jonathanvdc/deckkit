@@ -4,7 +4,7 @@ from .constraints import AlignCenters, LayerGap, LayerOrder, SameLayer
 from .explicit import ExplicitLayout
 from .graph import Edge, Graph
 from .layered import LayeredLayout
-from .layout import GraphLayout, GraphLayoutContext
+from .layout import GraphLayout, GraphLayoutContext, LayoutEdge
 from .tree import TreeLayout
 
 __all__ = [
@@ -17,6 +17,7 @@ __all__ = [
     "LayerGap",
     "LayerOrder",
     "LayeredLayout",
+    "LayoutEdge",
     "SameLayer",
     "TreeLayout",
 ]

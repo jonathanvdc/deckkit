@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from heapq import heapify, heappop, heappush
 from typing import TypeVar, Union
 
+from .layout import LayoutEdge
+
 # Authored keys have already been normalized to strings. Integers denote
 # zero-size waypoints used only when an edge skips one or more layers.
 Vertex = Union[str, int]
@@ -45,30 +47,38 @@ class LayerGraph:
     layers: list[list[Vertex]]
     incoming: dict[Vertex, list[Vertex]]
     outgoing: dict[Vertex, list[Vertex]]
-    guides: dict[tuple[str, str], list[int]]
+    guides: dict[tuple[str, ...], list[int]]
 
     @classmethod
     def build(
-        cls, ranks: Mapping[str, int], edges: tuple[tuple[str, str], ...]
+        cls, ranks: Mapping[str, int], edges: tuple[LayoutEdge, ...]
     ) -> LayerGraph:
         layers: list[list[Vertex]] = [[] for _ in range(max(ranks.values()) + 1)]
         for key, rank in ranks.items():
             layers[rank].append(key)
         incoming: dict[Vertex, list[Vertex]] = {k: [] for k in ranks}
         outgoing: dict[Vertex, list[Vertex]] = {k: [] for k in ranks}
-        guides: dict[tuple[str, str], list[int]] = {}
+        guides: dict[tuple[str, ...], list[int]] = {}
         index = 0
-        # Parallel edges occupy one channel while keeping separate drawables.
-        for source, target in dict.fromkeys(edges):
+        # Only automatic long edges need channels. Adjacent edges still
+        # contribute to ordering regardless of their authored route.
+        channels: dict[tuple[str, str], list[str]] = {}
+        for edge in edges:
+            if edge.automatic or ranks[edge.target] == ranks[edge.source] + 1:
+                channels.setdefault((edge.source, edge.target), []).append(edge.key)
+        for (source, target), keys in channels.items():
+            indices: list[int] = []
             previous: Vertex = source
             for rank in range(ranks[source] + 1, ranks[target]):
                 layers[rank].append(index)
-                guides.setdefault((source, target), []).append(index)
+                indices.append(index)
                 incoming[index] = [previous]
                 outgoing[previous].append(index)
                 outgoing[index] = []
                 previous = index
                 index += 1
+            if indices:
+                guides[tuple(keys)] = indices
             incoming[target].append(previous)
             outgoing[previous].append(target)
         return cls(layers, incoming, outgoing, guides)

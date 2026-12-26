@@ -35,11 +35,21 @@ def _keyed(values: Mapping[_Key, _T]) -> dict[str, _T]:
 
 
 @dataclass(frozen=True)
+class LayoutEdge:
+    """An edge occurrence, independent of its paint and visibility."""
+
+    key: str
+    source: str
+    target: str
+    automatic: bool = True
+
+
+@dataclass(frozen=True)
 class GraphLayoutContext:
-    """Intrinsic node bounds and directed pairs in declaration order."""
+    """Intrinsic node bounds and keyed edges in declaration order."""
 
     nodes: Mapping[str, Bounds]
-    edges: tuple[tuple[str, str], ...]
+    edges: tuple[LayoutEdge, ...]
     proposal: ProposedSize
 
 
@@ -50,12 +60,12 @@ class GraphLayout(Protocol):
 
 
 class _RoutedPositions(dict[str, Point]):
-    """Node centers with suggested intermediate points for specific pairs."""
+    """Node centers with suggested intermediate points by edge key."""
 
     def __init__(
         self,
         centers: Mapping[str, Point],
-        waypoints: Mapping[tuple[str, str], tuple[Point, ...]],
+        waypoints: Mapping[str, tuple[Point, ...]],
     ) -> None:
         super().__init__(centers)
         self.waypoints = waypoints
@@ -69,7 +79,7 @@ class _NodePlan(LayoutPlan):
 @dataclass(frozen=True)
 class _NodeLayout:
     keys: tuple[str, ...]
-    edges: tuple[tuple[str, str], ...]
+    edges: tuple[LayoutEdge, ...]
     strategy: GraphLayout
 
     def measure(
@@ -104,10 +114,11 @@ class _NodeLayout:
         bottom = max(pt(0), max(b.y + b.height for b in frames))
         guides = {}
         if isinstance(centers, _RoutedPositions):
-            for i, pair in enumerate(self.edges):
-                if pair in centers.waypoints:
+            for i, edge in enumerate(self.edges):
+                if edge.automatic and edge.key in centers.waypoints:
                     guides[i] = tuple(
-                        Point(p.x - left, p.y - top) for p in centers.waypoints[pair]
+                        Point(p.x - left, p.y - top)
+                        for p in centers.waypoints[edge.key]
                     )
         return _NodePlan(
             right - left,

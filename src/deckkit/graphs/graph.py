@@ -22,7 +22,7 @@ from ..layout import LayoutPlan
 from ..layouts.annotations import AnnotatedLayout, ResolvedAnnotation, ResolvedConnector
 from ..views import CompositeView, LayoutView, View
 from ..views.view import _as_view
-from .layout import GraphLayout, _Key, _keyed, _NodeLayout, _NodePlan
+from .layout import GraphLayout, LayoutEdge, _Key, _keyed, _NodeLayout, _NodePlan
 
 
 @dataclass(frozen=True)
@@ -86,7 +86,18 @@ class _Nodes(LayoutView):
         object.__setattr__(
             self,
             "policy",
-            _NodeLayout(tuple(nodes), tuple(edge.endpoints for edge in edges), layout),
+            _NodeLayout(
+                tuple(nodes),
+                tuple(
+                    LayoutEdge(
+                        str(edge.key),
+                        *edge.endpoints,
+                        automatic=isinstance(edge.route, _AutomaticRoute),
+                    )
+                    for edge in edges
+                ),
+                layout,
+            ),
         )
 
     def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> _NodeLayout:
@@ -127,19 +138,11 @@ class Graph(CompositeView):
                     raise ValueError(
                         f"Unknown graph node {key!r} in edge {edge.endpoints!r}"
                     )
-        object.__setattr__(self, "nodes", MappingProxyType(views))
-        object.__setattr__(self, "edges", links)
-        object.__setattr__(self, "layout", layout)
-        object.__setattr__(self, "annotations", extras)
-
-    def body(self, context: Context) -> View:
         # Inserting unrelated edges on later builds must not rename existing links.
-        used = set(self.nodes)
-        used.update(
-            str(a.key) for a in (*self.edges, *self.annotations) if a.key is not None
-        )
-        links = []
-        for edge in self.edges:
+        used = set(views)
+        used.update(str(a.key) for a in (*links, *extras) if a.key is not None)
+        keyed = []
+        for edge in links:
             if edge.key is None:
                 base = f"edge:{edge.endpoints!r}"
                 key = base
@@ -149,7 +152,13 @@ class Graph(CompositeView):
                     key = f"{base}:{index}"
                 used.add(key)
                 edge = replace(edge, key=key)
-            links.append(edge)
+            keyed.append(edge)
+        object.__setattr__(self, "nodes", MappingProxyType(views))
+        object.__setattr__(self, "edges", tuple(keyed))
+        object.__setattr__(self, "layout", layout)
+        object.__setattr__(self, "annotations", extras)
+
+    def body(self, context: Context) -> View:
         return _Diagram(
-            _Nodes(self.nodes, self.edges, self.layout), *links, *self.annotations
+            _Nodes(self.nodes, self.edges, self.layout), *self.edges, *self.annotations
         )

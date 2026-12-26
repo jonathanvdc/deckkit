@@ -16,6 +16,7 @@ from deckkit.graphs import (
     LayeredLayout,
     LayerGap,
     LayerOrder,
+    LayoutEdge,
     SameLayer,
     TreeLayout,
 )
@@ -725,3 +726,35 @@ def test_impossible_alignments(compiler, rules, message):
     )
     with pytest.raises(ValueError, match=message):
         compiler.compile_view(graph)
+
+
+def test_context_keeps_edge_identity_and_routing_mode(compiler):
+    class Inspect(Row):
+        def positions(self, context):
+            first, second, third = context.edges
+            assert first == LayoutEdge("0", "a", "b", False)
+            assert second == LayoutEdge("edge:('a', 'b')", "a", "b")
+            assert third == LayoutEdge("edge:('a', 'b'):2", "a", "b")
+            return super().positions(context)
+
+    diagram = Graph(
+        {"a": box(), "b": box()},
+        [
+            Edge("a", "b", key=0, route="straight"),
+            Edge("a", "b"),
+            Edge("a", "b", visible=False),
+        ],
+        layout=Inspect(),
+    )
+    compiler.compile_view(diagram)
+
+
+def test_explicit_shortcut_does_not_reserve_an_automatic_channel(compiler):
+    diagram = Graph(
+        {k: box() for k in "abc"},
+        [Edge("a", "b"), Edge("b", "c"), Edge("a", "c", route="straight")],
+        layout=LayeredLayout(),
+    )
+    assert {
+        n.bounds.x for n in nodes(compiler.compile_view(diagram), DrawableRectangle)
+    } == {pt(0)}

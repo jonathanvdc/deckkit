@@ -37,8 +37,8 @@ def _ranks(
         children[parent].append((child, minimum))
         incoming[child] += 1
 
-    for source, target in context.edges:
-        link(source, target, 1)
+    for edge in context.edges:
+        link(edge.source, edge.target, 1)
     for rule in constraints:
         if isinstance(rule, LayerGap):
             link(rule.keys[0], rule.keys[1], rule.minimum)
@@ -220,7 +220,7 @@ class LayeredLayout(_Layers):
         graph: LayerGraph,
         points: Mapping[Vertex, Point],
         boxes: Mapping[Vertex, Bounds],
-    ) -> dict[tuple[str, str], tuple[Point, ...]]:
+    ) -> dict[str, tuple[Point, ...]]:
         # Traverse the full thickness of each skipped layer along its reserved
         # channel. Diagonal transitions happen in the gaps between layers.
         vertical = self.direction in ("up", "down")
@@ -247,10 +247,11 @@ class LayeredLayout(_Layers):
             return points[index].x if vertical else points[index].y
 
         waypoints = {}
-        for edge, indices in graph.guides.items():
+        for keys, indices in graph.guides.items():
             bends: list[Point] = []
             for _, run in groupby(indices, coordinate):
                 aligned = list(run)
                 bends.extend((passes[aligned[0]][0], passes[aligned[-1]][1]))
-            waypoints[edge] = tuple(bends)
+            for name in keys:
+                waypoints[name] = tuple(bends)
         return waypoints
