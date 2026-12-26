@@ -42,9 +42,12 @@ class _Decoration:
     name: str
     content: View
     band: bool
+    anchor_band: bool
 
     @classmethod
-    def make(cls, name: str, decoration: View | LineBand | Outline) -> _Decoration:
+    def make(
+        cls, name: str, decoration: View | LineBand | Outline, *, anchor_band: bool
+    ) -> _Decoration:
         if isinstance(decoration, LineBand):
             content = (
                 decoration.content
@@ -59,7 +62,9 @@ class _Decoration:
             content = decoration
         else:
             raise TypeError("Expected a decoration or view")
-        return cls(name, content.key(name), isinstance(decoration, LineBand))
+        return cls(
+            name, content.key(name), isinstance(decoration, LineBand), anchor_band
+        )
 
 
 @dataclass(frozen=True)
@@ -83,6 +88,7 @@ class _DecorationLayout:
             else plan.width
         )
         behind = []
+        anchors = {}
         for child, decoration in zip(rest, self.decorations):
             box = plan.anchors[decoration.name]
             assert isinstance(box, Bounds)
@@ -93,14 +99,16 @@ class _DecorationLayout:
                     width + self.leading + self.trailing,
                     box.height,
                 )
+                if decoration.anchor_band:
+                    anchors[decoration.name] = box
             layer = child.measure(ProposedSize(box.width, box.height))
             behind.append(
                 Placement(child, layer, box.x, box.y, propagates_guides=False)
             )
         placement = Placement(primary, plan)
-        return LayoutPlan(plan.width, plan.height, (*behind, placement)).forwarding(
-            placement
-        )
+        return LayoutPlan(
+            plan.width, plan.height, (*behind, placement), anchors=anchors
+        ).forwarding(placement)
 
 
 class DecoratedText(LayoutView):

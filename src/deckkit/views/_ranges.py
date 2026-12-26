@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from copy import copy
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 from typing_extensions import Self
 
@@ -32,6 +33,7 @@ class _RangeStyle:
 
 @dataclass(frozen=True, init=False)
 class _TextRanges:
+    _highlight_whole_lines: ClassVar[bool] = False
     _decorations: tuple[_Decoration, ...] = field(default=(), init=False)
     _range_styles: tuple[_RangeStyle, ...] = field(default=(), init=False)
     _range_anchors: tuple[tuple[str, ResolvedSelection], ...] = field(
@@ -77,7 +79,11 @@ class _TextRanges:
     ) -> Self:
         if not isinstance(style, SpanStyle):
             raise TypeError("Expected a SpanStyle")
-        selected = self.source.resolve(selection)
+        return self._with_style(self.source.resolve(selection), style, key)
+
+    def _with_style(
+        self, selected: ResolvedSelection, style: SpanStyle, key: str | None
+    ) -> Self:
         styles = (_RangeStyle(r, style) for r in selected.ranges)
         result = copy(self)
         object.__setattr__(result, "_range_styles", (*self._range_styles, *styles))
@@ -94,9 +100,19 @@ class _TextRanges:
             return self.style(selection, SpanStyle(underline=decoration), key=key)
         if isinstance(decoration, Strikethrough):
             return self.style(selection, SpanStyle(strikethrough=decoration), key=key)
+        return self._with_decoration(self.source.resolve(selection), decoration, key)
+
+    def _with_decoration(
+        self,
+        selected: ResolvedSelection,
+        decoration: LineBand | Outline | View,
+        key: str | None,
+        *,
+        anchor_band: bool = False,
+    ) -> Self:
         name = key if key is not None else f"decoration:{len(self._decorations)}"
-        result = self.anchor(name, selection)
-        item = _Decoration.make(name, decoration)
+        result = self._with_anchor(name, selected)
+        item = _Decoration.make(name, decoration, anchor_band=anchor_band)
         object.__setattr__(result, "_decorations", (*self._decorations, item))
         return result
 
@@ -108,7 +124,16 @@ class _TextRanges:
         foreground: ColorStyle | None = None,
         key: str | None = None,
     ) -> Self:
-        """Highlight the selected runs and optionally export their bounds by key."""
-        return self.style(
-            selection, SpanStyle(foreground=foreground, background=background), key=key
-        )
+        """Highlight runs, or a full-width band for explicit code line selections."""
+        selected = self.source.resolve(selection)
+        style = SpanStyle(foreground=foreground, background=background)
+        if self._highlight_whole_lines and selected.lines is not None:
+            result = self._with_decoration(
+                selected, LineBand(fill=background), key, anchor_band=True
+            )
+            if foreground is not None:
+                result = result._with_style(
+                    selected, SpanStyle(foreground=foreground), None
+                )
+            return result
+        return self._with_style(selected, style, key)

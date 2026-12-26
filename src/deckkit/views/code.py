@@ -112,6 +112,7 @@ def _resolve_code_line(
 class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
     """Syntax-aware code text without block-level decoration."""
 
+    _highlight_whole_lines = True
     document: CodeDocument
     animate_lines: bool
     _typing: Typing | None

@@ -666,10 +666,19 @@ the requested face is available in your font resolver.
 `highlight` uses the theme’s `HighlightColor` (18% accent mixed
 into the surface color) unless you specify a `background`. It preserves
 the original text colors unless you pass `foreground`. The fill follows
-each selected run across line breaks. Both `highlight` and
-`style` accept a `key` to export a single enclosing range anchor.
-The key belongs to the selection inside the view. Give the view its own
-key for `Anchor.descendant`.
+each selected run across line breaks.
+
+On `Code`, use `.highlight(TextSelection.lines(2, 4))` or
+`.highlight(CodeSelection.line("result"))` to draw one band across the
+full listing width, including indentation and blank lines. The band spans
+the reserved width of a `CodeEvolution` listing and extends through the
+padding of a `CodeBlock`. Literal, token and character selections stay
+tight to the text, even when a match occupies an entire line.
+
+Both `highlight` and `style` accept a `key` for annotations. A line
+highlight exports the band bounds, so a callout can follow its outer edge.
+Use `.anchor()` separately to target the text itself. Give the view its
+own key for `Anchor.descendant`.
 
 ```python
 from deckkit.annotations import Anchor, Annotated, Label

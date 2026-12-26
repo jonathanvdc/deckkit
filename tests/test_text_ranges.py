@@ -300,3 +300,99 @@ def test_highlight_across_rows_exports_editable_text_and_fills(compiler, tmp_pat
         )
         == 2
     )
+
+
+@pytest.mark.parametrize("animated", [False, True])
+@pytest.mark.parametrize("first,last", [(2, 2), (3, 3), (2, 4)])
+def test_whole_code_lines_highlight_one_full_width_band(
+    compiler, animated, first, last
+):
+    from deckkit.views import CodeSelection
+
+    listing = Code(
+        CodeLine("the longest line"),
+        CodeLine("    short", key="body"),
+        CodeLine(""),
+        CodeLine("end"),
+        animate_lines=animated,
+    )
+    selection = (
+        CodeSelection.line("body")
+        if first == last == 2
+        else TextSelection.lines(first, last)
+    )
+    fill = Color("#FFAABB")
+    view = listing.highlight(
+        selection, background=fill, foreground=AccentColor, key="focus"
+    )
+    anchor, nodes = measured_anchor(compiler, view)
+    (band,) = [
+        d.bounds
+        for d in nodes
+        if isinstance(d, DrawableRectangle) and d.color == fill.hex
+    ]
+    longest = next(
+        d
+        for d in nodes
+        if isinstance(d, DrawableText) and d.text.startswith("the longest")
+    )
+    assert band.x == longest.content_bounds.x
+    assert band.width == longest.content_bounds.width
+    assert band.height.points == pytest.approx(
+        longest.metrics.line_height.points * (last - first + 1)
+    )
+    assert anchor.width == band.width
+    assert anchor.height.points == pytest.approx(band.height.points)
+    assert anchor.y == band.y
+    if first == 2:
+        assert any(
+            isinstance(d, DrawableText)
+            and d.text.strip() == "short"
+            and d.color == compiler.environment[AccentColor].hex
+            for d in nodes
+        )
+
+
+def test_code_line_highlight_extends_through_code_block_padding(compiler, tmp_path):
+    from pptx import Presentation
+
+    from deckkit.views.semantic import CodeBlock
+
+    listing = Code("x\nlonger").highlight(
+        TextSelection.lines(1), key="focus", background=Color("#FFCC88")
+    )
+    view = CodeBlock(listing).frame(width=pt(300))
+    anchor, nodes = measured_anchor(compiler, view)
+    (band,) = [
+        d.bounds
+        for d in nodes
+        if isinstance(d, DrawableRectangle) and d.color == "#FFCC88"
+    ]
+    assert anchor.width == band.width == pt(300)
+    assert anchor.x == band.x
+    path = tmp_path / "line.pptx"
+    pptx.render(CompiledDeck.from_views(compiler.compile_view(view)), path)
+    (shape,) = [
+        s
+        for s in Presentation(path).slides[0].shapes
+        if s.element.xpath(".//a:solidFill/a:srgbClr[@val='FFCC88']")
+    ]
+    assert shape.width.pt == pytest.approx(300)
+
+
+def test_line_matching_literal_and_prose_highlights_stay_inline(compiler):
+    for view in (
+        Code("x\nlonger").highlight("x", key="focus"),
+        Text("x\nlonger").highlight(TextSelection.lines(1), key="focus"),
+    ):
+        anchor, nodes = measured_anchor(compiler, view)
+        (band,) = [
+            d.bounds
+            for d in nodes
+            if isinstance(d, DrawableRectangle)
+            and d.color == compiler.environment[HighlightColor].hex
+        ]
+        longer = next(
+            d for d in nodes if isinstance(d, DrawableText) and d.text == "longer"
+        )
+        assert anchor.width == band.width < longer.content_bounds.width
