@@ -150,6 +150,7 @@ def _render(
     background: bool = False,
     shadow_only: bool = False,
     placements: Mapping[str, Placement] | None = None,
+    overlay: Element | None = None,
 ) -> str:
     root = Element(
         "svg",
@@ -550,6 +551,8 @@ def _render(
             visit(child, group, text_fill)
 
     visit(layout, root)
+    if overlay is not None:
+        root.append(overlay)
     return tostring(root, encoding="unicode")
 
 

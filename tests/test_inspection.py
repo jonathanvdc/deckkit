@@ -236,3 +236,72 @@ def test_boundary_checks_follow_visible_artwork_and_composed_rotations():
     assert d.required == node.bounds
     assert d.identity == node.identity
     assert d.drawable_identity == str(node.identity)
+
+
+def _overlay(xml):
+    from xml.etree import ElementTree
+
+    layer = ElementTree.fromstring(xml)[-1]
+    assert layer.get("data-deckkit-overlay") == "layout"
+    return layer
+
+
+def test_svg_overlay_is_separate_scoped_and_deterministic(tmp_path):
+    from deckkit.inspection import LayoutDebug
+
+    report = Deck([TooWide(), Reveal()]).inspect()
+    scene = report.slide(1).state()
+    box = scene.find(key="box")
+    normal = svg.render(scene.drawable.root)
+    debug = LayoutDebug(fitting_bounds=True, keys=True, max_depth=0)
+    output = report.write_svg(
+        tmp_path / "overlay.svg", slide=1, root="box", debug=debug
+    )
+    xml = output.read_text(encoding="utf-8")
+    assert xml == scene.render_svg(root=box, debug=debug)
+    assert xml == scene.render_svg(root=box.identity, debug=debug)
+    layout, warning = _overlay(xml)
+    assert layout.get("data-identity") == str(box.identity)
+    assert [element.get("data-layer") for element in layout] == [
+        "bounds",
+        "fitting-bounds",
+        None,
+    ]
+    assert layout[-1].text == "box"
+    assert warning.get("data-diagnostic") == "layout-overflow"
+    assert warning[-1].get("fill-rule") == "evenodd"
+    assert not len(
+        _overlay(scene.render_svg(debug=LayoutDebug(bounds=False, overflow=False)))
+    )
+    assert svg.render(scene.drawable.root) == normal
+    assert "data-deckkit-overlay" not in normal
+    with pytest.raises(ValueError, match="selected scene"):
+        report.slide(1).state(1).render_svg(root=box)
+    with pytest.raises(ValueError, match="max_depth"):
+        LayoutDebug(max_depth=-1)
+    hidden = report.slide(2).state()
+    assert not len(_overlay(hidden.render_svg(root="label")))
+    assert len(
+        _overlay(hidden.render_svg(root="label", debug=LayoutDebug(hidden=True)))
+    )
+
+
+def test_svg_uses_local_anchors_and_baselines_inside_rotated_group():
+    from deckkit.inspection import LayoutDebug
+    from deckkit.layout import FIRST_BASELINE
+
+    class Label(Slide):
+        def body(self, context):
+            return Text("word").anchor("a&b", "word").key("<text>").rotation(90)
+
+    scene = Deck([Label()]).inspect().slide(1).state()
+    label = scene.find(key="<text>")
+    debug = LayoutDebug(anchors=True, baselines=True, keys=True)
+    (group,) = _overlay(scene.render_svg(root=label, debug=debug))
+    assert "rotate(90)" in group.get("transform")
+    assert group[-1].text == "<text>"
+    assert group.find("./*[@data-anchor='a&b']") is not None
+    baseline = group.find("./*[@data-layer='baseline']")
+    assert baseline.get("points").startswith(
+        f"0,{label.exports.vertical_guides[FIRST_BASELINE].points:g} "
+    )
