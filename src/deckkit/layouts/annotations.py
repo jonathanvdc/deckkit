@@ -330,7 +330,9 @@ class AnnotatedLayout:
         foreground: list[Placement] = []
         for index in range(len(annotations)):
             layer = background if index in self.background_indices else foreground
-            layer.append(annotation_placements[index])
+            layer.append(
+                replace(annotation_placements[index], contributes_to_fit=False)
+            )
         placements = [*background, Placement(content_child, main), *foreground]
         # Clip paint only after all dependents have sampled the complete route.
         cutouts: dict[ViewIdentity, dict[str | None, list[Cutout]]] = {}
@@ -373,7 +375,9 @@ class AnnotatedLayout:
             )
             for placement in placements
         )
-        return content(max_x - min_x, max_y - min_y, shifted)
+        return content(
+            max_x - min_x, max_y - min_y, shifted, fit_size=main.required_size
+        )
 
 
 @dataclass(frozen=True)

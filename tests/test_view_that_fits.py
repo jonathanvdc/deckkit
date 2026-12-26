@@ -100,3 +100,30 @@ def test_requires_at_least_one_valid_alternative():
         ViewThatFits()
     with pytest.raises(TypeError, match="Alternative"):
         ViewThatFits("a", None)
+
+
+def test_decorations_do_not_veto_primary_content(compiler):
+    for layer in ("background", "overlay"):
+        v = getattr(Text("yes"), layer)(Text("decoration").frame(width=pt(1)))
+        assert "yes" in [
+            d.text for d in texts(compiler.compile_view(ViewThatFits(v, "no")))
+        ]
+    annotated = Annotated(
+        Text("yes").anchor("term", "yes").key("main"),
+        Label(
+            Anchor.descendant("main", "term", RelativePoint.right),
+            Rectangle().frame(width=pt(600), height=pt(10)),
+        ),
+    )
+    choice = ViewThatFits(annotated, "no").frame(width=pt(100))
+    assert texts(compiler.compile_view(choice))[0].text == "yes"
+
+
+def test_position_checks_allocated_region_but_offset_is_visual(compiler):
+    box = Text("ok")
+    for v, expected in (
+        (box.position(x=pt(98), y=pt(30)), "no"),
+        (box.offset(x=pt(98)), "ok"),
+    ):
+        choice = ViewThatFits(v, "no").frame(width=pt(100), height=pt(60))
+        assert texts(compiler.compile_view(choice))[0].text == expected

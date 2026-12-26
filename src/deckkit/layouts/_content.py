@@ -15,6 +15,7 @@ def content(
     *,
     anchors: Mapping[str, Bounds | PathGeometry] | None = None,
     vertical_guides: Mapping[VerticalAlignment, Length] | None = None,
+    fit_size: tuple[Length, Length] | None = None,
     **properties: Any,
 ) -> LayoutPlan:
     return LayoutPlan(
@@ -24,4 +25,5 @@ def content(
         dict(properties, content_size=(width, height)),
         anchors or {},
         vertical_guides or {},
+        fit_size=fit_size,
     )

@@ -48,11 +48,14 @@ class LayeredLayout:
             (main.width - layer.width) * self.alignment.x,
             (main.height - layer.height) * self.alignment.y,
             propagates_guides=False,
+            contributes_to_fit=False,
         )
         placements = (
             (foreground, secondary) if self.in_front else (secondary, foreground)
         )
-        return content(main.width, main.height, placements).forwarding(foreground)
+        return content(
+            main.width, main.height, placements, fit_size=main.fit_size
+        ).forwarding(foreground)
 
 
 @dataclass(frozen=True)
@@ -71,16 +74,22 @@ class PlacementLayout:
         plan = child.measure(proposal)
         x, y = self.x, self.y
         width, height = plan.width, plan.height
+        overflow = Overflow()
         if self.anchor is not None:
             x -= plan.width * self.anchor.x
             y -= plan.height * self.anchor.y
             width = proposal.width if proposal.width is not None else width
             height = proposal.height if proposal.height is not None else height
+            overflow = Overflow(
+                proposal.width is not None and (x < pt(0) or x + plan.width > width),
+                proposal.height is not None and (y < pt(0) or y + plan.height > height),
+            )
         wrapper = LayoutPlan(
             width,
             height,
             (Placement(child, plan, x, y, propagates_guides=self.anchor is not None),),
             {"content_offset": (x, y), "content_size": (plan.width, plan.height)},
+            overflow=overflow,
             vertical_guides=plan.vertical_guides if self.anchor is None else {},
         )
         return wrapper.forwarding(wrapper.placements[0])
@@ -222,7 +231,7 @@ class ViewThatFitsLayout:
             child = children[-1]
             plan = child.measure(proposal)
         primary = Placement(child, plan)
-        return LayoutPlan(plan.width, plan.height, (primary,)).forwarding(primary)
+        return LayoutPlan.wrapping(primary)
 
 
 @dataclass(frozen=True)
@@ -264,7 +273,7 @@ class FitFontLayout:
                         low, best = mid, trial
 
         primary = Placement(child, best)
-        return LayoutPlan(best.width, best.height, (primary,)).forwarding(primary)
+        return LayoutPlan.wrapping(primary)
 
 
 @dataclass(frozen=True)
@@ -317,7 +326,7 @@ def _aligned(
             "content_size": (plan.width, plan.height),
         },
         overflow=(reference_overflow or Overflow())
-        | Overflow(plan.width > width, plan.height > height),
+        | plan.overflow_in(ProposedSize(width, height)),
     ).forwarding(primary)
 
 

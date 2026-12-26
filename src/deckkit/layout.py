@@ -184,6 +184,7 @@ class Placement:
     y: Length = pt(0)
     propagates_guides: bool = True
     rotation: float = 0
+    contributes_to_fit: bool = True
 
     @property
     def transform(self) -> Transform:
@@ -251,13 +252,30 @@ class LayoutPlan:
     # the whole composition. Preserve that fact without changing placement.
     overflow: Overflow = Overflow()
 
+    fit_size: tuple[Length, Length] | None = None
+
+    @property
+    def required_size(self) -> tuple[Length, Length]:
+        return self.fit_size or (self.width, self.height)
+
+    def overflow_in(self, proposal: ProposedSize) -> Overflow:
+        width, height = self.required_size
+        return self.overflow | Overflow(
+            proposal.width is not None and width > proposal.width,
+            proposal.height is not None and height > proposal.height,
+        )
+
     def fits(self, proposal: ProposedSize, axes: Axes = "both") -> bool:
         validate_axes(axes)
-        outside = Overflow(
-            proposal.width is not None and self.width > proposal.width,
-            proposal.height is not None and self.height > proposal.height,
-        )
-        return not (self.overflow | outside).on(axes)
+        return not self.overflow_in(proposal).on(axes)
+
+    @classmethod
+    def wrapping(cls, primary: Placement) -> LayoutPlan:
+        """Pass through the child's allocation, fit requirements and geometry."""
+        plan = primary.plan
+        return cls(
+            plan.width, plan.height, (primary,), fit_size=plan.fit_size
+        ).forwarding(primary)
 
     def __post_init__(self) -> None:
         require_length(self.width)
@@ -282,10 +300,13 @@ class LayoutPlan:
         object.__setattr__(self, "cutouts", MappingProxyType(dict(self.cutouts)))
         inherited: dict[VerticalAlignment, list[Length]] = {}
         for placement in self.placements:
-            if placement.plan.overflow:
-                object.__setattr__(
-                    self, "overflow", self.overflow | placement.plan.overflow
-                )
+            if placement.contributes_to_fit and placement.plan.overflow:
+                overflow = placement.plan.overflow
+                if placement.rotation % 180 == 90:
+                    overflow = Overflow(overflow.height, overflow.width)
+                elif placement.rotation % 180:
+                    overflow = Overflow(True, True)
+                object.__setattr__(self, "overflow", self.overflow | overflow)
             if placement.propagates_guides and not placement.rotation:
                 for guide, value in placement.plan.vertical_guides.items():
                     inherited.setdefault(guide, []).append(placement.y + value)
