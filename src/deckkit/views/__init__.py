@@ -46,7 +46,7 @@ from .slide_number import SlideNumber
 from .spacer import Spacer
 from .stack import Stack
 from .text import Text, TextBoundary, TextLine, TextSpan
-from .variants import Variants
+from .variants import Variants, ViewThatFits
 from .view import Modifier, View
 from .vstack import VStack
 from .zstack import ZStack
@@ -96,6 +96,7 @@ __all__ = [
     "Variants",
     "VerticalAlignment",
     "View",
+    "ViewThatFits",
     "ZStack",
     "fr",
     "unbounded",

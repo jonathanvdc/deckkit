@@ -23,6 +23,7 @@ from .views import (
     LayoutView,
     PrimitiveView,
     View,
+    ViewThatFits,
 )
 from .views.build_animation import BuildAnimatedView, BuildSlot
 from .views.modifier_views import Layered, ReservedSize
@@ -62,7 +63,7 @@ def expand_view(
 
     def record_authored_subtree(value: View) -> None:
         record_occurrences(value)
-        if isinstance(value, LayoutView):
+        if isinstance(value, LayoutView) and not isinstance(value, ViewThatFits):
             for child in value.children:
                 if child is not None:
                     record_authored_subtree(child)
@@ -154,15 +155,20 @@ def expand_view(
                 if scope_contents or value._scope_children
                 else key_scope
             )
+            # Selection happens only once space is known, after variable
+            # evaluation. Alternatives can read values but never advance them.
+            choosing = isinstance(value, ViewThatFits)
             children = tuple(
                 visit(
                     c,
                     identity,
                     i,
                     local_context,
-                    child_scope,
+                    KeyScope(identity.child(f"alternative:{i}", view_type))
+                    if choosing
+                    else child_scope,
                     depth + 1,
-                    measuring=measuring,
+                    measuring=measuring or choosing,
                     scope_contents=value._scope_child_contents,
                     decoration_slot=content_slot if i == 0 else None,
                 )

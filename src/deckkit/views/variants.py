@@ -8,7 +8,9 @@ from typing import TypeVar
 
 from ..context import Context
 from ..geometry import RelativePoint
+from ..layout import Layout
 from .composite_view import CompositeView
+from .layout_view import LayoutView
 from .modifier_views import ReservedSize, SizeReservationSpec
 from .view import SizeReservation, View, _as_view
 
@@ -52,3 +54,22 @@ class Variants(CompositeView):
         # The outer stack negotiates with the slot, independent of which
         # alternative happens to carry flex or cross-axis modifiers.
         return self._slot
+
+
+@dataclass(frozen=True, init=False)
+class ViewThatFits(LayoutView):
+    """Choose the first alternative that fits, falling back to the last.
+
+    All alternatives expand in private scopes before layout. Attach variable
+    occurrences to this wrapper so they are independent of the available space.
+    """
+
+    def __init__(self, *alternatives: str | View) -> None:
+        if not alternatives:
+            raise ValueError("ViewThatFits requires at least one alternative")
+        super().__init__(*(_as_view(v, "Alternative") for v in alternatives))
+
+    def resolve_layout(self, lookup: object) -> Layout:
+        from ..layouts.modifiers import ViewThatFitsLayout
+
+        return ViewThatFitsLayout()

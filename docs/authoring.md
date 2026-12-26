@@ -274,6 +274,35 @@ spans retain their proportions. Spacing and padding stay fixed. Keep
 headings outside the group or give them a nested group for independent
 sizing. Use equal bounds for a fixed size.
 
+### Choose a layout that fits
+
+`ViewThatFits` tries alternatives in order under the same proposal.
+The first one that fits both available dimensions wins. For example,
+switch from side by side to stacked when space is tight.
+
+```python
+from deckkit.units import pt
+from deckkit.views import Code, HStack, VStack, ViewThatFits
+
+before = Code("return x + 0")
+after = Code("return x")
+rewrite = ViewThatFits(
+    HStack(before, after),
+    VStack(before, after),
+).frame(width=pt(190))
+```
+
+Normal wrapping and font fitting apply during measurement. Use
+`Text(..., flow="verbatim")` for a single-line candidate. A dimension
+without a proposal is unrestricted. If nothing fits, the last alternative
+keeps its normal behavior, including any layout overflow error.
+
+Each alternative expands in a private key scope. Only the chosen one
+participates in drawing and build reconciliation. Put keys for external
+annotations and variable occurrences on the wrapper. Alternatives can
+read variables, but updates inside them are ignored because variable
+evaluation precedes layout.
+
 ### Reserve space across builds
 
 Use `.reserve_size()` when you know what else should fit in a slot. For

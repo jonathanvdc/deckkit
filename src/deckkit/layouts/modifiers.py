@@ -202,6 +202,29 @@ class FrameLayout:
 
 
 @dataclass(frozen=True)
+class ViewThatFitsLayout:
+    def measure(
+        self,
+        proposal: ProposedSize,
+        children: Sequence[LayoutChild],
+        context: LayoutContext,
+    ) -> LayoutPlan:
+        for child in children[:-1]:
+            try:
+                plan = child.measure(proposal)
+            except LayoutOverflow:
+                continue
+            if plan.fits(proposal):
+                break
+        else:
+            # Preserve the fallback's actual bounds and overflow diagnostics.
+            child = children[-1]
+            plan = child.measure(proposal)
+        primary = Placement(child, plan)
+        return LayoutPlan(plan.width, plan.height, (primary,)).forwarding(primary)
+
+
+@dataclass(frozen=True)
 class FitFontLayout:
     minimum: Length
     maximum: Length

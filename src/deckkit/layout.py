@@ -465,6 +465,7 @@ class _Child:
                 PaddingLayout,
                 PlacementLayout,
                 ReservedSizeLayout,
+                ViewThatFitsLayout,
             )
 
             placement = plan.placements[0]
@@ -478,6 +479,7 @@ class _Child:
                     PlacementLayout,
                     PassthroughLayout,
                     ReservedSizeLayout,
+                    ViewThatFitsLayout,
                 ),
             ):
                 child_shadow, shadow = shadow, None

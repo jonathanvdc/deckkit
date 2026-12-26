@@ -1,0 +1,102 @@
+import pytest
+
+from deckkit.annotations import Anchor, Annotated, Label
+from deckkit.drawables import DrawableRectangle, DrawableText
+from deckkit.geometry import RelativePoint
+from deckkit.layout import LayoutOverflow
+from deckkit.units import pt
+from deckkit.variables import Counter
+from deckkit.views import (
+    Code,
+    Grid,
+    GridRow,
+    HStack,
+    Rectangle,
+    Text,
+    ViewThatFits,
+    VStack,
+)
+
+
+def texts(compiled):
+    return [d for d in compiled.drawable.walk() if isinstance(d, DrawableText)]
+
+
+@pytest.mark.parametrize(("width", "horizontal"), [(200, True), (120, False)])
+def test_prefers_first_fitting_composition(compiler, width, horizontal):
+    a = Text("one").frame(width=pt(80))
+    b = Text("two").frame(width=pt(80))
+    choice = ViewThatFits(HStack(a, b), VStack(a, b), "fallback")
+    first, second = texts(compiler.compile_view(choice.frame(width=pt(width))))
+    assert (first.bounds.y == second.bounds.y) == horizontal
+
+
+def test_handles_unbounded_width_height_and_last_resort(compiler):
+    wide = Text("wide").frame(width=pt(1000), height=pt(60))
+    choice = ViewThatFits(wide, "short")
+    assert texts(compiler.compile_view(HStack(choice)))[0].text == "wide"
+    assert (
+        texts(compiler.compile_view(HStack(choice).frame(height=pt(45))))[0].text
+        == "short"
+    )
+    assert (
+        texts(compiler.compile_view(choice.frame(width=pt(1), height=pt(1))))[0].text
+        == "short"
+    )
+
+
+def test_considers_minimum_font_and_nested_frame_overflow(compiler):
+    fitted = Code("this is too long").fit_font(minimum=pt(10), maximum=pt(40))
+    for panel, expected in ((200, "this is too long"), (40, "x")):
+        choice = ViewThatFits(fitted.frame(width=pt(panel)), Code("x"))
+        assert texts(compiler.compile_view(choice))[0].text == expected
+
+
+def test_skips_layout_overflow_unless_final_candidate(compiler):
+    grid = Grid(GridRow(Rectangle().frame(width=pt(75))), columns=(pt(30),))
+    assert texts(compiler.compile_view(ViewThatFits(grid, "ok")))[0].text == "ok"
+    with pytest.raises(LayoutOverflow):
+        compiler.compile_view(ViewThatFits(grid))
+
+
+def test_only_chosen_alternative_is_reconciled_and_exports_anchors(compiler):
+    def option(s):
+        return Code(s).anchor("term", s).key("same")
+
+    choice = ViewThatFits(
+        option("a long expression"), ViewThatFits(option("x"), option("y"))
+    ).key("choice")
+    view = Annotated(
+        choice.frame(width=pt(60)),
+        Label(
+            Anchor.descendant("choice", "term", RelativePoint.top_left),
+            Rectangle().frame(width=pt(1), height=pt(1)),
+            alignment=RelativePoint.top_left,
+        ),
+    )
+    compiled = compiler.compile_view(view)
+    (text,) = texts(compiled)
+    assert text.text == "x"
+    (mark,) = (d for d in compiled.drawable.walk() if isinstance(d, DrawableRectangle))
+    assert mark.bounds.x == text.content_bounds.x
+    assert mark.bounds.y == text.content_bounds.y
+    assert (
+        sum(node.metadata.key == "same" for node in compiled.expanded_tree.walk()) == 1
+    )
+
+
+def test_occurrences_belong_to_the_wrapper(compiler):
+    counter = Counter()
+    chosen = counter.occurrence("chosen")
+    inactive = counter.occurrence("inactive")
+    view = chosen.anchor(ViewThatFits(chosen.label(), inactive.anchor(Text("other"))))
+    assert [
+        d.text for d in texts(compiler.compile_view(VStack(view, counter.view())))
+    ] == ["1", "1"]
+
+
+def test_requires_at_least_one_valid_alternative():
+    with pytest.raises(ValueError, match="at least one"):
+        ViewThatFits()
+    with pytest.raises(TypeError, match="Alternative"):
+        ViewThatFits("a", None)
