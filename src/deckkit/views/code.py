@@ -35,7 +35,8 @@ from ..layout import (
     Placement,
     ProposedSize,
 )
-from ..selection import ResolvedSelection, SourceIndex, TextRange
+from ..measurement import tab_width
+from ..selection import SourceIndex, TextRange
 from ..theme import AccentColor, CodeTextStyle, Color, ColorStyle, Typography
 from ..tokens import DesignToken
 from ..units import Length, pt, require_length
@@ -363,6 +364,14 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
         layout = _CodeLayout(
             self.animate_lines,
             tuple(indents),
+            tuple(
+                i
+                for i in indents
+                if any(
+                    span.background_style is not None
+                    for span in indents[i].lines[0].spans
+                )
+            ),
             runs,
             context.environment[CodeMarkRegionStyle],
         )
@@ -371,63 +380,26 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
 
     def _animated_text(
         self, lines: Sequence[TextLine], names: Sequence[str]
-    ) -> tuple[list[Text], dict[int, View]]:
+    ) -> tuple[list[Text], dict[int, Text]]:
         texts: list[Text] = []
-        indents: dict[int, View] = {}
-        offset = 0
-        for index, (line, name) in enumerate(zip(lines, names)):
+        indents: dict[int, Text] = {}
+        for i, (line, name) in enumerate(zip(lines, names)):
             prefix, main = _split_indent(line)
-            indent = (
-                Text(TextLine(*prefix), flow="verbatim").font(CodeTextStyle)
-                if prefix
-                else None
-            )
-            text = (
+            start = self.source.starts[i]
+            column = 0
+            if prefix:
+                indent = Text(TextLine(*prefix), flow="verbatim").font(CodeTextStyle)
+                indents[i] = indent._row_slice(i + 1, start, 0, self._range_anchors)
+                for char in indent.text:
+                    column += tab_width(column) if char == "\t" else 1
+                start += len(indent.text)
+            texts.append(
                 Text(main, flow="verbatim")
                 .font(CodeTextStyle)
+                ._row_slice(i + 1, start, column, self._range_anchors)
                 .preserve_row_positions()
                 .key(name)
             )
-            if self._range_anchors:
-                source = "".join(span.text for span in line.spans)
-                split = len(indent.text) if indent is not None else 0
-                for key, selected in self._range_anchors:
-                    if selected.lines:
-                        if selected.lines[0] <= index + 1 <= selected.lines[1]:
-                            text = text.line_anchor(f"range:{key}", first_line=1)
-                            if indent is not None:
-                                indent = indent.line_anchor(
-                                    f"range:{key}", first_line=1
-                                )
-                        continue
-                    leading = []
-                    body = []
-                    for r in selected.ranges:
-                        start = max(0, r.start - offset)
-                        end = min(len(source), r.end - offset)
-                        if start >= end:
-                            continue
-                        if start < split:
-                            leading.append(TextRange(start, min(end, split)))
-                        if end > split:
-                            start = max(start, split)
-                            if prefix:
-                                column = len(source[:split].expandtabs(4))
-                                start = len(source[:start].expandtabs(4)) - column
-                                end = len(source[:end].expandtabs(4)) - column
-                            body.append(TextRange(start, end))
-                    if leading and indent is not None:
-                        indent = indent._with_anchor(
-                            f"range:{key}", ResolvedSelection(tuple(leading))
-                        )
-                    if body:
-                        text = text._with_anchor(
-                            f"range:{key}", ResolvedSelection(tuple(body))
-                        )
-                offset += len(source) + 1
-            if indent is not None:
-                indents[index] = indent
-            texts.append(text)
         return texts, indents
 
     def _marks(self, context: Context) -> tuple[tuple[CodeMarkRun, ...], list[View]]:
@@ -488,21 +460,12 @@ def _split_indent(line: TextLine) -> tuple[tuple[TextSpan, ...], TextLine]:
     for index, span in enumerate(line.spans):
         text = span.text.lstrip(" \t")
         if text != span.text:
-            if span.background_style is not None:
-                return (), line
             prefix.append(replace(span, text=span.text[: len(span.text) - len(text)]))
         if text:
             if not prefix:
                 return (), line
             remaining = (replace(span, text=text), *line.spans[index + 1 :])
-            # Expand tabs at their original columns, including tabs inside the line.
-            column = len("".join(part.text for part in prefix).expandtabs(4))
-            expanded = []
-            for part in remaining:
-                value = (" " * (column % 4) + part.text).expandtabs(4)[column % 4 :]
-                column += len(value)
-                expanded.append(replace(part, text=value))
-            return tuple(prefix), TextLine(*expanded)
+            return tuple(prefix), TextLine(*remaining)
     return (), line
 
 
@@ -529,6 +492,7 @@ class _CodeListing(LayoutView):
 class _CodeLayout:
     animated: bool
     indented_lines: tuple[int, ...]
+    painted_indents: tuple[int, ...]
     runs: tuple[CodeMarkRun, ...]
     region: CodeMarkRegion
 
@@ -543,6 +507,7 @@ class _CodeLayout:
         indent_children = children[text_count : text_count + len(self.indented_lines)]
         mark_children = children[text_count + len(self.indented_lines) :]
         plans = [text.measure(proposal) for text in texts]
+        indent_placements = []
         if self.animated:
             indents = {
                 index: child.measure(proposal)
@@ -562,6 +527,19 @@ class _CodeLayout:
                     if indent is not None
                     else pt(0)
                 )
+                if indent is not None and index in self.painted_indents:
+                    child_indent = indent_children[self.indented_lines.index(index)]
+                    indent_placements.append(
+                        Placement(
+                            child_indent,
+                            indent,
+                            pt(0),
+                            edges[-1]
+                            + offset
+                            + baseline
+                            - indent.vertical_guide(FIRST_BASELINE),
+                        )
+                    )
                 text_placements.append(
                     Placement(
                         child,
@@ -628,7 +606,7 @@ class _CodeLayout:
         return LayoutPlan(
             width,
             edges[-1] if self.animated else plans[0].height,
-            (*mark_placements, *text_placements),
+            (*mark_placements, *indent_placements, *text_placements),
             anchors={
                 k: Bounds.enclosing(tuple(points)) for k, points in corners.items()
             },

@@ -582,7 +582,6 @@ def _slot_target(
         prefix = slot.text_reveal.prefix(
             content.end,
             f"{slot.endpoint.node.identity}/animation:{version}",
-            engine.context.measurer,
         )
         return (
             {prefix.identity: _visual_state(prefix, slot.space, slot.step)}

@@ -35,6 +35,7 @@ from .layout import Layout, LayoutPlan, StackAxis
 from .layouts.table import TableLayout
 from .measurement import MeasuredRichText, StyledTextLine, TextFlow
 from .paint import ResolvedLinearGradient
+from .selection import SourceIndex
 from .theme import Color
 from .units import Length, pt
 from .views.view import Modifier
@@ -415,10 +416,8 @@ class ExpandedText(ExpandedPrimitive):
             replace(
                 metadata,
                 text_source=TextSource(
-                    self.text,
-                    measured_text.source_offsets,
-                    self.boundaries,
-                    measured_text.empty_row_offsets,
+                    SourceIndex(self.text, self.boundaries),
+                    plan.properties["text_geometry"],
                 ),
             ),
             content_bounds,

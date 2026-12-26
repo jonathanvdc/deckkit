@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from bisect import bisect_right
 from dataclasses import replace
 
-from ..measurement import MeasuredTextRun, TextMeasurer
+from ..measurement import MeasuredTextRun
+from ..text_geometry import TextGeometry
 from ..units import pt
 from .drawable import TextSource
 from .rich_text import DrawableRichText, measured_text_drawable
@@ -21,18 +21,10 @@ class TextReveal:
         self.node = node
         self.source = source
 
-    def prefix(
-        self, end: int, identity: str, measurer: TextMeasurer
-    ) -> DrawableText | DrawableRichText | None:
+    def prefix(self, end: int, identity: str) -> DrawableText | DrawableRichText | None:
         if end == 0:
             return None
-        counts = [bisect_right(row, end) for row in self.source.offsets]
-        empty_rows_end = max(
-            (row + 1 for row, offset in self.source.empty_row_offsets if offset <= end),
-            default=0,
-        )
-        while len(counts) > empty_rows_end and not counts[-1]:
-            counts.pop()
+        counts = self.source.geometry.prefix_counts(end)
         if not counts:
             return None
         node = self.node
@@ -58,7 +50,7 @@ class TextReveal:
                     runs.append(run)
                     remaining -= len(run.text)
                 elif remaining or not runs:
-                    runs.append(_prefix_run(run, remaining, measurer))
+                    runs.append(_prefix_run(run, remaining, self.source.geometry))
                     break
                 else:
                     break
@@ -81,14 +73,10 @@ class TextReveal:
 
 
 def _prefix_run(
-    run: MeasuredTextRun, count: int, measurer: TextMeasurer
+    run: MeasuredTextRun, count: int, geometry: TextGeometry
 ) -> MeasuredTextRun:
     text = run.text[:count]
-    width = (
-        measurer.measure(text, run.font, run.font_size, run.width, 1, "verbatim").width
-        if text
-        else pt(0)
-    )
+    width = geometry.prefix_width(run, count)
     return replace(
         run,
         text=text,

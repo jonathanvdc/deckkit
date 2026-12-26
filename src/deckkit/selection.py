@@ -30,6 +30,21 @@ class ResolvedSelection:
     # Whole lines include empty rows, which cannot be represented by text slices.
     lines: tuple[int, int] | None = None
 
+    def project(self, row: int, offset: int, length: int) -> ResolvedSelection | None:
+        """Intersect with a piece of an authored row and rebase onto its text."""
+        if self.lines:
+            return (
+                ResolvedSelection((), (1, 1))
+                if self.lines[0] <= row <= self.lines[1]
+                else None
+            )
+        clipped = tuple(
+            TextRange(max(0, r.start - offset), min(length, r.end - offset))
+            for r in self.ranges
+            if max(offset, r.start) < min(offset + length, r.end)
+        )
+        return ResolvedSelection(clipped) if clipped else None
+
 
 @dataclass(frozen=True)
 class SourceIndex:

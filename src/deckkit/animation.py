@@ -305,7 +305,6 @@ class TypeSlot(SlotAction):
             raise ValueError("A text boundary must have a nonempty name")
 
     def _plan(self, destination: _SlotDestination) -> _SlotPlan:
-        from .measurement import grapheme_ends
 
         source = destination.text
         if source is None:
@@ -316,12 +315,12 @@ class TypeSlot(SlotAction):
         first = 0
         if self.from_boundary is not None:
             try:
-                first = dict(source.boundaries)[self.from_boundary]
-            except KeyError:
+                first = source.index.boundary(self.from_boundary)
+            except ValueError:
                 raise ValueError(
                     f"{self.slot!r} has no text boundary {self.from_boundary!r}"
                 ) from None
-        boundaries = grapheme_ends(source.text)
+        boundaries = source.index.ends
         if first and first not in boundaries:
             raise ValueError(f"Text boundary {self.from_boundary!r} splits a grapheme")
         ends = [end for end in boundaries if end > first]

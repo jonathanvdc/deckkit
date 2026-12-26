@@ -5,16 +5,15 @@ from dataclasses import dataclass, field
 
 from ..animation import Animation, Transition
 from ..effects import ResolvedShadow
+from ..selection import SourceIndex
+from ..text_geometry import TextGeometry
 from .bounds import Bounds
 
 
 @dataclass(frozen=True)
 class TextSource:
-    text: str
-    offsets: tuple[tuple[int, ...], ...]
-    boundaries: tuple[tuple[str, int], ...]
-    # Pairs of visual row index and source start for rows with no characters.
-    empty_row_offsets: tuple[tuple[int, int], ...] = ()
+    index: SourceIndex
+    geometry: TextGeometry
 
 
 @dataclass(frozen=True)

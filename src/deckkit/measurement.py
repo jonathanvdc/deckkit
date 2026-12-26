@@ -308,6 +308,7 @@ def layout_styled_text(
     flow: TextFlow,
     *,
     font_sample: str = "",
+    initial_column: int = 0,
 ) -> MeasuredRichText:
     """Shape and wrap styled logical lines into positioned visual runs."""
 
@@ -366,7 +367,7 @@ def layout_styled_text(
 
     def preserved(line: StyledTextLine, offset: int) -> list[_TextPiece]:
         result: list[_TextPiece] = []
-        column = 0
+        column = initial_column if offset == 0 else 0
         for span in line.spans:
             value = ""
             offsets = []

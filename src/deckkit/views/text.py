@@ -19,7 +19,7 @@ from ..expanded_views import ExpandedMetadata, ExpandedText
 from ..layouts import TextLayout
 from ..measurement import StyledTextLine, StyledTextSpan, TextFlow
 from ..paint import LinearGradient
-from ..selection import SourceIndex, TextSelection
+from ..selection import ResolvedSelection, SourceIndex, TextSelection
 from ..theme import Color, ColorStyle, ForegroundColor, TextStyle, Typography
 from ..tokens import DesignToken
 from ._ranges import _RangeStyle, _TextRanges
@@ -146,6 +146,7 @@ class Text(_TextRanges, PrimitiveView):
     flow: TextFlow = "wrapped"
     fill: LinearGradient | None = None
     _preserve_rows: bool = False
+    _initial_column: int = 0
 
     def __init__(
         self,
@@ -202,6 +203,26 @@ class Text(_TextRanges, PrimitiveView):
         return self.range_anchor(
             name, TextSelection.lines(first_line, first_line + line_count - 1)
         )
+
+    def _row_slice(
+        self,
+        row: int,
+        start: int,
+        initial_column: int,
+        anchors: tuple[tuple[str, ResolvedSelection], ...],
+    ) -> Self:
+        result = copy(self)
+        object.__setattr__(result, "_initial_column", initial_column)
+        object.__setattr__(
+            result,
+            "_range_anchors",
+            tuple(
+                (f"range:{name}", local)
+                for name, selection in anchors
+                if (local := selection.project(row, start, len(self.text))) is not None
+            ),
+        )
+        return result
 
     def preserve_row_positions(self) -> Self:
         """Keep the measured positions of individual text rows during export."""
@@ -260,6 +281,7 @@ class Text(_TextRanges, PrimitiveView):
                 resolved_lines,
                 self.flow,
                 range_anchors=self._range_anchors,
+                initial_column=self._initial_column,
             ),
             self.flow,
             resolved_lines,

@@ -62,3 +62,29 @@ def test_disjoint_selections_follow_code_keys_and_scopes(compiler, animated):
         False,
         True,
     ]
+
+
+def test_indentation_highlight_does_not_change_type_in_steps(compiler):
+    from deckkit.animation import SlideTimeline, EffectKind
+    from deckkit.views import Slide
+
+    class Demo(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            return listing.type_in().hidden(when=context.state["step"] == 0)
+
+    code = Code("\tx\ty", animate_lines=True)
+    for listing in (
+        code,
+        code.highlight_range("\t", occurrence=1),
+        code.highlight_range("x"),
+    ):
+        effects = compiler.compile_slide(Demo()).animation.builds[0].effects
+        timings = [
+            effect.animation.delay
+            for effect in effects
+            if effect.kind == EffectKind.INSERT and effect.local_slot
+        ]
+        assert len(timings) == 3
