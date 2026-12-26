@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .._diagnostics import SlideLocation
+from ..drawables import Drawable
 from .diagnostics import (
     Diagnostic,
     DiagnosticReport,
@@ -37,6 +38,10 @@ class SceneInspection(LayoutQuery, DiagnosticReport):
         yield from boundary_findings(
             self.layout, self.drawable.root, self.location, self.step
         )
+
+    def owner(self, drawable: Drawable) -> LayoutNode | None:
+        identity = self.drawable.owner(drawable)
+        return self.layout.lookup(identity) if identity else None
 
     def render_svg(
         self,

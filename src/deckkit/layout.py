@@ -1036,7 +1036,9 @@ class _Child:
             return DrawableGroup(
                 f"{self.identity}/rotation",
                 transform.bounds(bounds),
-                DrawableMetadata(grouped=True, group_rotation=rotation),
+                DrawableMetadata(
+                    grouped=True, group_rotation=rotation, owner=self.view_identity
+                ),
                 (self.place(plan, x, y, opacity, shadow, hidden=hidden),),
             )
         opacity *= self.node.metadata.opacity
@@ -1045,6 +1047,7 @@ class _Child:
             self.node.transition,
             self.node.animation_boundary,
             opacity,
+            owner=self.view_identity,
         )
         if hidden or self.node.metadata.hidden:
             return DrawableGroup(self.identity, bounds, metadata, ())

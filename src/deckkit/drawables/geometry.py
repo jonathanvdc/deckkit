@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import dataclass
 
-from ..drawables import (
+from ..geometry import Bounds, Point, Transform
+from ..identity import ViewIdentity
+from . import (
     Drawable,
     DrawableConnector,
     DrawableEllipse,
@@ -16,35 +19,45 @@ from ..drawables import (
     DrawableRichText,
     DrawableText,
 )
-from ..geometry import Bounds, Point, Transform
-from .snapshot import LayoutNode
 
 
-def artwork(
-    root: Drawable, owner: LayoutNode
-) -> Iterator[tuple[LayoutNode, Drawable, Bounds]]:
-    # Generated parts of charts, code listings and other composite drawings
-    # belong to the nearest enclosing placement with a matching identity.
-    nodes = {str(n.identity): n for n in owner.walk()}
+@dataclass(frozen=True)
+class DrawingElement:
+    """One element with inherited ownership and group transforms resolved."""
+
+    drawable: Drawable
+    owner: ViewIdentity | None
+    transform: Transform
+    include_in_bounds: bool
+
+    @property
+    def painted_bounds(self) -> Bounds | None:
+        if not self.include_in_bounds or isinstance(self.drawable, DrawableGroup):
+            return None
+        return _bounds(self.drawable, self.transform)
+
+
+def drawing_elements(root: Drawable) -> Iterator[DrawingElement]:
+    """Include fallback runs for queries while counting rich text bounds once."""
 
     def visit(
-        item: Drawable, parent: LayoutNode, transform: Transform
-    ) -> Iterator[tuple[LayoutNode, Drawable, Bounds]]:
-        if not item.metadata.opacity:
-            return
-        node = nodes.get(item.identity, parent)
+        item: Drawable, owner: ViewIdentity | None, transform: Transform, visible: bool
+    ) -> Iterator[DrawingElement]:
+        owner = item.metadata.owner or owner
+        visible = visible and bool(item.metadata.opacity)
         angle = item.metadata.group_rotation
         if item.metadata.grouped and angle:
             transform = Transform.rotation(angle, item.bounds.center).then(transform)
-        if isinstance(item, DrawableGroup):
-            for child in item.children:
-                yield from visit(child, node, transform)
-        else:
-            bounds = _bounds(item, transform)
-            if bounds is not None:
-                yield node, item, bounds
+        yield DrawingElement(item, owner, transform, visible)
+        for child in item.children:
+            yield from visit(
+                child,
+                owner,
+                transform,
+                visible and not isinstance(item, DrawableRichText),
+            )
 
-    yield from visit(root, owner, Transform())
+    yield from visit(root, None, Transform(), True)
 
 
 def _bounds(item: Drawable, transform: Transform) -> Bounds | None:

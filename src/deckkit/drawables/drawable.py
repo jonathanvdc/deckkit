@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 
 from ..animation import Animation, Transition
 from ..effects import ResolvedShadow
+from ..identity import ViewIdentity
 from ..selection import SourceIndex
 from ..text_geometry import TextGeometry
 from .bounds import Bounds
@@ -27,6 +28,7 @@ class DrawableMetadata:
     group_name: str | None = None
     group_rotation: float = 0.0
     shadow_clip: Bounds | None = None
+    owner: ViewIdentity | None = field(default=None, compare=False, repr=False)
     text_source: TextSource | None = field(default=None, compare=False, repr=False)
 
 

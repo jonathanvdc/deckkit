@@ -355,3 +355,17 @@ def test_resolved_anchors_distinguish_unavailable_and_hidden_geometry(compiler):
     hidden = compiler.compile_view(view.hidden(), inspect=True).layout.find(key="word")
     assert not hidden.anchor("term").visible
     assert hidden.visible_bounds is None
+
+
+def test_generated_artwork_inherits_typed_ownership():
+    scene = (
+        Deck([Slide(Text("one two").highlight("one").key("words").rotation(90))])
+        .inspect()
+        .slide(1)
+        .state()
+    )
+    run = scene.drawable.find(text="one")
+    assert scene.owner(run) is scene.find(key="words")
+    assert scene.owner(scene.drawable.root) is None
+    with pytest.raises(LookupError):
+        scene.owner(Deck([Slide("other")]).inspect().slide(1).state().drawable.root)

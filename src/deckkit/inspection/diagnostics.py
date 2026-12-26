@@ -10,11 +10,11 @@ from functools import cached_property
 
 from .._diagnostics import SlideLocation
 from ..drawables import Drawable
+from ..drawables.geometry import drawing_elements
 from ..geometry import Bounds
 from ..identity import ViewIdentity
 from ..layout import Overflow
 from ..units import pt
-from ._artwork import artwork
 from .snapshot import LayoutSnapshot
 
 
@@ -155,7 +155,10 @@ def boundary_findings(
     canvas = snapshot.canvas
     # Allow for floating point roundoff after nested transforms.
     epsilon = pt(1e-6)
-    for owner, item, bounds in artwork(drawing, snapshot.root):
+    for element in drawing_elements(drawing):
+        bounds = element.painted_bounds
+        if bounds is None:
+            continue
         axes = Overflow(
             bounds.x < canvas.x - epsilon
             or bounds.x + bounds.width > canvas.x + canvas.width + epsilon,
@@ -163,6 +166,7 @@ def boundary_findings(
             or bounds.y + bounds.height > canvas.y + canvas.height + epsilon,
         )
         if axes:
+            owner = snapshot.lookup(element.owner) if element.owner else snapshot.root
             yield Diagnostic(
                 DiagnosticCode.OUT_OF_BOUNDS,
                 location,
@@ -172,5 +176,5 @@ def boundary_findings(
                 axes,
                 canvas,
                 bounds,
-                drawable_identity=item.identity,
+                drawable_identity=element.drawable.identity,
             )
