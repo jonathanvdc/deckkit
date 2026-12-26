@@ -44,7 +44,7 @@ def test_fit_font_measures_all_variants_with_the_same_size(compiler):
     def font(selected):
         return _text(
             compiler,
-            Variants(choices, selected=selected)
+            Variants(choices, selection=selected)
             .fit_font(minimum=pt(8), maximum=pt(24))
             .frame(width=pt(120)),
         ).font_size
@@ -122,7 +122,7 @@ def test_group_fits_frames_inside_inactive_variants(compiler):
         return _text(
             compiler,
             FontSizeGroup(
-                Variants(choices, selected=selected).fit_font(),
+                Variants(choices, selection=selected).fit_font(),
                 minimum=pt(8),
                 maximum=pt(26),
             ),

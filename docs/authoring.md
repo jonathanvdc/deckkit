@@ -383,17 +383,23 @@ from deckkit.views import HStack, Variants
 def progress(phase):
     status = Variants(
         {"start": "Starting", "run": "Processing data", "end": "Complete"},
-        selected=phase,
+        selection=phase,
+        reserve="width",
         alignment=RelativePoint.left,
     )
     return HStack(status, "Step 1 of 3")
 ```
 
-Pass a nonempty mapping of keys to strings or views. Each build selects one
-key. `Variants` uses the [same sizing options](#reserve-space-across-builds)
-as `.reserve_size()`, including the default `"both"`. All alternatives
-must be measurable in the current state. For large collections, consider
-reserving space with just a few representative views instead.
+Pass a nonempty mapping of keys to strings or views. Set `selection` to
+one of the keys. The view preserves the key type, so a mapping keyed by
+a `StepEnum` can use the current member directly as its selection.
+
+By default, `reserve="both"` takes the maximum width and height independently,
+as in [size reservation](#reserve-space-across-builds). Use `reserve="width"`
+to let the height follow the selection or `reserve="height"` to let the width
+follow it. All alternatives must be measurable in the current state.
+Only the selected view updates variables, supplies anchors and participates
+in builds.
 
 Apply `.flex()` to `Variants` itself to share space with other views in a
 stack. An individual alternative's flex weight cannot change the slot's share.

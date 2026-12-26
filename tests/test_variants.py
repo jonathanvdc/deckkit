@@ -28,7 +28,7 @@ def test_changing_variant_keeps_geometry_keys_and_animation_identity(
             if step:
                 alternatives = dict(reversed(alternatives.items()))
             return HStack(
-                Variants(alternatives, selected=step).key("status"),
+                Variants(alternatives, selection=step).key("status"),
                 Text("neighbor").key("value"),
             )
 
@@ -66,7 +66,7 @@ def test_only_selected_anchor_follows_aligned_content(compiler, selected):
         "b": Code("a long expression").anchor("term", "a long expression"),
     }
     status = Variants(
-        choices, selected=selected, alignment=RelativePoint.bottom_right
+        choices, selection=selected, alignment=RelativePoint.bottom_right
     ).key("status")
     view = Annotated(
         status,
@@ -85,9 +85,9 @@ def test_only_selected_anchor_follows_aligned_content(compiler, selected):
 
 def test_variant_sizing_and_validation(compiler):
     alternatives = {"only": "one"}
-    original = Variants(alternatives, selected="only")
+    original = Variants(alternatives, selection="only")
     alternatives.clear()
-    assert original.selected == "only"
+    assert original.selection == "only"
     (text,) = [
         n
         for n in compiler.compile_view(original).drawable.walk()
@@ -95,20 +95,20 @@ def test_variant_sizing_and_validation(compiler):
     ]
     assert text.text == "one"
     with pytest.raises(TypeError, match="mapping"):
-        Variants(["one"], selected=0)
+        Variants(["one"], selection=0)
     with pytest.raises(ValueError, match="at least one"):
-        Variants({}, selected=0)
+        Variants({}, selection=0)
     with pytest.raises(ValueError, match="Unknown variant"):
-        Variants({0: "ok"}, selected=1)
+        Variants({0: "ok"}, selection=1)
     with pytest.raises(TypeError, match="string or a View"):
-        Variants({"a": "ok", "b": 1}, selected="a")
+        Variants({"a": "ok", "b": 1}, selection="a")
 
 
 def test_stack_space_is_negotiated_by_the_slot(compiler):
     options = {1: Text("a"), 2: Text("a longer label").flex()}
 
     def neighbor(selected, flexible):
-        status = Variants(options, selected=selected)
+        status = Variants(options, selection=selected)
         row = HStack(
             status.flex() if flexible else status, Text("neighbor"), Spacer()
         ).frame(width=pt(240))
@@ -133,8 +133,32 @@ def test_selected_variant_can_update_variables_while_references_only_measure(com
         n: value.set(n, key="count").anchor(value.view().key("number")) for n in (1, 22)
     }
     for n in options:
-        scene = compiler.compile_view(Variants(options, selected=n))
+        scene = compiler.compile_view(Variants(options, selection=n))
         (text,) = (d for d in scene.drawable.walk() if isinstance(d, DrawableText))
         assert text.text == str(n)
         assert len(scene.expanded_tree.children) == 1
         assert len(scene.expanded_tree.layout_children) == 2
+
+
+@pytest.mark.parametrize(
+    "reserve, width, height", [("both", 60, 70), ("width", 60, 20), ("height", 10, 70)]
+)
+def test_enum_selection_reserves_the_requested_axes(compiler, reserve, width, height):
+    from deckkit.animation import StepEnum
+
+    class Phase(StepEnum):
+        START = 10
+        NEXT = 20
+
+    view = Variants(
+        {
+            Phase.START: Rectangle().frame(width=pt(10), height=pt(20)),
+            Phase.NEXT: Rectangle().frame(width=pt(60), height=pt(70)),
+        },
+        selection=Phase.START,
+        reserve=reserve,
+    )
+    assert view.selection is Phase.START
+    assert view.reserve == reserve
+    bounds = compiler.compile_view(view).drawable.children[0].bounds
+    assert (bounds.width, bounds.height) == (pt(width), pt(height))

@@ -147,7 +147,7 @@ def test_choice_and_reserved_references_share_the_layout_protocol(compiler):
 
     view = Variants(
         {"current": option(SlideNumber()), "reference": option(Text("ref"))},
-        selected="current",
+        selection="current",
     ).frame(width=pt(80))
     compiled = compiler.compile_view(view, slide_number=5)
     assert [d.text for d in texts(compiled)] == ["5"]
