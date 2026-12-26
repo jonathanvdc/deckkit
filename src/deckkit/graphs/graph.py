@@ -17,7 +17,8 @@ from ..annotations import (
 from ..context import Context
 from ..views import CompositeView, View
 from ..views.view import _as_view
-from ._integration import _AutomaticRoute, graph_view
+from ._integration import graph_view
+from ._routing import Automatic
 from .layout import GraphLayout, _Key, _keyed
 
 
@@ -28,7 +29,7 @@ class Edge(Connector):
     start: str | int | Anchor
     end: str | int | Anchor
     layer: AnnotationLayer = "background"
-    route: Route = field(default_factory=_AutomaticRoute)
+    route: Route = field(default_factory=Automatic)
 
     def __post_init__(self) -> None:
         super().__post_init__()

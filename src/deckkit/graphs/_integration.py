@@ -7,14 +7,14 @@ from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
-from .._routing import RoutingContext
 from ..annotations import Annotated
-from ..geometry import PathGeometry, Point
+from ..geometry import Point
 from ..identity import ViewIdentity
 from ..layout import LayoutChild, LayoutContext, LayoutPlan, Placement, ProposedSize
 from ..layouts.annotations import AnnotatedLayout, ResolvedAnnotation, ResolvedConnector
 from ..units import pt
 from ..views import LayoutView, View
+from ._routing import Automatic, GraphRouter
 from .layout import GraphLayout, GraphLayoutContext, GraphLayoutResult, LayoutEdge
 
 if TYPE_CHECKING:
@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class _NodePlan(LayoutPlan):
     edges: tuple[LayoutEdge, ...] = ()
+    keys: tuple[str, ...] = ()
     waypoints: Mapping[str, tuple[Point, ...]] = field(default_factory=dict)
 
 
@@ -84,29 +85,32 @@ class _NodeLayout:
                 for child, plan, b in zip(children, plans, frames)
             ),
             edges=self.edges,
+            keys=self.keys,
             waypoints=MappingProxyType(guides),
         )
 
 
-@dataclass(frozen=True)
-class _AutomaticRoute:
-    def route(self, context: RoutingContext) -> PathGeometry:
-        return context.via(*context.waypoints)
-
-
 class _EdgeLayout(AnnotatedLayout):
     def _annotations_for(self, main: LayoutPlan) -> tuple[ResolvedAnnotation, ...]:
-        if not isinstance(main, _NodePlan) or not main.waypoints:
+        if not isinstance(main, _NodePlan):
             return self.annotations
+        boxes = {key: p.bounds for key, p in zip(main.keys, main.placements)}
         annotations = list(self.annotations)
         for i, link in enumerate(main.edges):
-            if link.key not in main.waypoints:
-                continue
             edge = annotations[i]
             if isinstance(edge, ResolvedConnector) and isinstance(
-                edge.route, _AutomaticRoute
+                edge.route, Automatic
             ):
-                annotations[i] = replace(edge, waypoints=main.waypoints[link.key])
+                obstacles = tuple(
+                    box
+                    for key, box in boxes.items()
+                    if key not in (link.source, link.target)
+                )
+                annotations[i] = replace(
+                    edge,
+                    route=GraphRouter(obstacles, edge.route.clearance),
+                    waypoints=main.waypoints.get(link.key, ()),
+                )
         return tuple(annotations)
 
 
@@ -133,7 +137,7 @@ class _Nodes(LayoutView):
                     LayoutEdge(
                         str(edge.key),
                         *edge.endpoints,
-                        automatic=isinstance(edge.route, _AutomaticRoute),
+                        automatic=isinstance(edge.route, Automatic),
                     )
                     for edge in edges
                 ),

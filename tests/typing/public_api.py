@@ -41,6 +41,7 @@ from deckkit.fonts import Font
 from deckkit.geometry import Point, RelativePoint
 from deckkit.graphs import (
     AlignCenters,
+    Automatic,
     Edge,
     ExplicitLayout,
     Graph,
@@ -509,6 +510,7 @@ def check_lengths() -> None:
 
 def check_graph(layout: GraphLayout, context: GraphLayoutContext) -> None:
     assert_type(layout.layout(context), GraphLayoutResult)
+    assert_type(Edge("a", "b", route=Automatic(clearance=pt(8))), Edge)
     assert_type(LayoutEdge("edge", "start", "end").automatic, bool)
     assert_type(
         LayeredLayout(

@@ -10,6 +10,7 @@ from deckkit.drawables import DrawableConnector, DrawableRectangle, DrawableText
 from deckkit.geometry import Point, RelativePoint
 from deckkit.graphs import (
     AlignCenters,
+    Automatic,
     Edge,
     ExplicitLayout,
     Graph,
@@ -884,3 +885,85 @@ def test_column_order_moves_aligned_chains_together(compiler, direction, reverse
         for n in nodes(compiler.compile_view(graph), DrawableRectangle)
     ]
     assert a == d == f < b == c == e
+
+
+@pytest.mark.parametrize(
+    "layout",
+    [
+        TreeLayout(),
+        LayeredLayout(),
+        TreeLayout(direction="up"),
+        LayeredLayout(direction="up"),
+    ],
+)
+def test_automatic_edges_avoid_tall_siblings(compiler, layout):
+    graph = Graph(
+        {"root": box(), "l": box(), "m": box(40, 250), "r": box()},
+        [Edge("root", k) for k in "lmr"],
+        layout=layout,
+    )
+    scene = compiler.compile_view(graph)
+    bounds = nodes(scene, DrawableRectangle)[2].bounds
+    left, middle, right = nodes(scene, DrawableConnector)
+    assert len(middle.points) == 2
+    for link in (left, right):
+        assert len(link.points) > 2
+        assert all(
+            bounds.clip_interval(a, b) is None
+            for a, b in zip(link.points, link.points[1:])
+        )
+
+
+def test_automatic_route_clearance_and_explicit_override(compiler):
+    layout = ExplicitLayout(
+        {"a": point(20, 60), "b": point(200, 60), "block": point(100, 60)}
+    )
+    graph = Graph(
+        {"a": box(), "b": box(), "block": box(40, 60)},
+        [Edge("a", "b", route=Automatic(pt(9))), Edge("a", "b", route="straight")],
+        layout=layout,
+    )
+    scene = compiler.compile_view(graph)
+    detour, direct = nodes(scene, DrawableConnector)
+    assert len(direct.points) == 2
+    assert len(detour.points) == 4
+    assert abs(detour.points[1].y.points - 60) == pytest.approx(39, abs=0.001)
+    with pytest.raises(ValueError, match="clearance"):
+        Automatic(pt(-1))
+
+
+def test_side_anchors_route_around_their_owners(compiler):
+    graph = Graph(
+        {"a": box(), "b": box()},
+        [Edge(Anchor("a", RelativePoint.left), Anchor("b", RelativePoint.right))],
+        layout=ExplicitLayout({"a": point(40, 60), "b": point(170, 60)}),
+    )
+    scene = compiler.compile_view(graph)
+    (link,) = nodes(scene, DrawableConnector)
+    assert link.points[0].x > link.points[1].x
+    assert link.points[-2].x > link.points[-1].x
+    for rect in nodes(scene, DrawableRectangle):
+        assert all(
+            rect.bounds.clip_interval(a, b) is None
+            for a, b in zip(link.points, link.points[1:])
+        )
+
+
+def test_unusable_guide_falls_back_to_a_clear_path(compiler):
+    class Blocked:
+        def layout(self, context):
+            return GraphLayoutResult(
+                {"s": point(20, 50), "m": point(110, 50), "t": point(210, 50)},
+                {"path": (point(110, 50),)},
+            )
+
+    diagram = Graph(
+        {k: box() for k in "smt"}, [Edge("s", "t", key="path")], layout=Blocked()
+    )
+    scene = compiler.compile_view(diagram)
+    _, blocker, _ = nodes(scene, DrawableRectangle)
+    (edge,) = nodes(scene, DrawableConnector)
+    assert all(
+        blocker.bounds.clip_interval(a, b) is None
+        for a, b in zip(edge.points, edge.points[1:])
+    )

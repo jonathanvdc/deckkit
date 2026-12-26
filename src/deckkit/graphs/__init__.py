@@ -1,5 +1,6 @@
 """Graphs of measured DeckKit views joined by directed connectors."""
 
+from ._routing import Automatic
 from .constraints import AlignCenters, LayerGap, LayerOrder, SameLayer
 from .explicit import ExplicitLayout
 from .graph import Edge, Graph
@@ -9,6 +10,7 @@ from .tree import TreeLayout
 
 __all__ = [
     "AlignCenters",
+    "Automatic",
     "Edge",
     "ExplicitLayout",
     "Graph",

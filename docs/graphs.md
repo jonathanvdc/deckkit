@@ -16,6 +16,21 @@ have no effect on node placement. Give an edge a key to attach a label
 to its route. Unkeyed edges get stable keys from their endpoint pair and
 occurrence. Supply distinct keys when reordering parallel edges.
 
+## Route around nodes
+
+By default, graph edges follow layout guides and take a direct segment
+where possible. If another node blocks a segment, DeckKit searches for a
+short detour around the measured boxes. This works with all graph layouts,
+including custom ones. Set `route=Automatic(clearance=pt(10))` on an
+`Edge` to change the preferred 6 pt clearance. Import `Automatic` from
+`deckkit.graphs`. The connector's `gap` still controls endpoint spacing.
+
+Hidden nodes reserve their space. The router can reduce clearance or
+discard an obstructed guide if necessary. Overlapping nodes can prevent
+a clear path. Labels and other edges are not obstacles. An authored
+route such as `"straight"`, `Orthogonal()` or `Polyline(...)` bypasses
+automatic routing.
+
 ## Arrange a tree
 
 `TreeLayout` arranges a tree or a forest automatically. Each edge points
