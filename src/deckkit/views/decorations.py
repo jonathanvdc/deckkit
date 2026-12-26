@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from ..canvas import Stroke
-from ..geometry import Bounds, PathGeometry
+from ..geometry import Bounds
 from ..identity import ViewIdentity
 from ..layout import (
     Layout,
@@ -62,28 +62,12 @@ class _Decoration:
         return cls(name, content.key(name), isinstance(decoration, LineBand))
 
 
-def place_decorations(
-    children: Sequence[LayoutChild],
-    decorations: tuple[_Decoration, ...],
-    anchors: Mapping[str, Bounds | PathGeometry],
-    width: Length,
-    leading: Length = pt(0),
-    trailing: Length = pt(0),
-) -> list[Placement]:
-    result = []
-    for child, decoration in zip(children, decorations):
-        box = anchors[decoration.name]
-        assert isinstance(box, Bounds)
-        if decoration.band:
-            box = Bounds(-leading, box.y, width + leading + trailing, box.height)
-        plan = child.measure(ProposedSize(box.width, box.height))
-        result.append(Placement(child, plan, box.x, box.y, propagates_guides=False))
-    return result
-
-
 @dataclass(frozen=True)
 class _DecorationLayout:
     decorations: tuple[_Decoration, ...]
+    leading: Length
+    trailing: Length
+    fill_width: bool
 
     def measure(
         self,
@@ -93,7 +77,26 @@ class _DecorationLayout:
     ) -> LayoutPlan:
         primary, *rest = children
         plan = primary.measure(proposal)
-        behind = place_decorations(rest, self.decorations, plan.anchors, plan.width)
+        width = (
+            proposal.width
+            if self.fill_width and proposal.width is not None
+            else plan.width
+        )
+        behind = []
+        for child, decoration in zip(rest, self.decorations):
+            box = plan.anchors[decoration.name]
+            assert isinstance(box, Bounds)
+            if decoration.band:
+                box = Bounds(
+                    -self.leading,
+                    box.y,
+                    width + self.leading + self.trailing,
+                    box.height,
+                )
+            layer = child.measure(ProposedSize(box.width, box.height))
+            behind.append(
+                Placement(child, layer, box.x, box.y, propagates_guides=False)
+            )
         placement = Placement(primary, plan)
         return LayoutPlan(plan.width, plan.height, (*behind, placement)).forwarding(
             placement
@@ -104,9 +107,21 @@ class DecoratedText(LayoutView):
     _scope_children = True
     _layout: _DecorationLayout
 
-    def __init__(self, content: View, decorations: tuple[_Decoration, ...]) -> None:
+    def __init__(
+        self,
+        content: View,
+        decorations: tuple[_Decoration, ...],
+        *,
+        leading: Length = pt(0),
+        trailing: Length = pt(0),
+        fill_width: bool = False,
+    ) -> None:
         super().__init__(content, *(d.content for d in decorations))
-        object.__setattr__(self, "_layout", _DecorationLayout(decorations))
+        object.__setattr__(
+            self,
+            "_layout",
+            _DecorationLayout(decorations, leading, trailing, fill_width),
+        )
 
     def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> Layout:
         return self._layout

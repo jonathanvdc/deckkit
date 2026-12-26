@@ -262,3 +262,20 @@ def test_evolution_reserves_independent_maxima_for_styled_listings(compiler):
         versions.at("short", sizing="smallest")
     with pytest.raises(TypeError, match="alignment"):
         versions.at("short", sizing="largest", alignment="top")
+
+
+@pytest.mark.parametrize("sizing", ["width", "largest"])
+def test_focus_band_spans_reserved_listing_even_when_right_aligned(compiler, sizing):
+    from deckkit.geometry import RelativePoint
+
+    versions = CodeEvolution.from_text(("short", "x"), ("long", "longer listing\nx"))
+    listing = versions.at(
+        "short", sizing=sizing, alignment=RelativePoint.bottom_right, focus=1
+    )
+    root = compiler.compile_view(listing).drawable.children[0]
+    (band,) = [d.bounds for d in root.walk() if isinstance(d, DrawableRectangle)]
+    (text,) = [d.bounds for d in root.walk() if isinstance(d, DrawableText)]
+    assert band.x == root.bounds.x < text.x
+    assert band.width == root.bounds.width > text.width
+    assert band.y == text.y
+    assert band.height == text.height

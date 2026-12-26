@@ -41,7 +41,7 @@ from ._ranges import _TextRanges
 from .build_animation import BuildAnimatedView, BuildSlot
 from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark
 from .composite_view import CompositeView
-from .decorations import LineBand, _Decoration, place_decorations
+from .decorations import DecoratedText, LineBand
 from .layout_view import LayoutView
 from .modifier_views import ReservedSize, SizeReservationSpec
 from .rectangle import Rectangle
@@ -228,8 +228,17 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
             )
         content = listing._listing(context)
         if self._reservation is not None:
-            return ReservedSize(content, self._reservation)
-        return content
+            content = ReservedSize(content, self._reservation)
+        # Place marks against the final listing, including space reserved
+        # for longer versions. Keep the text slot stable as marks come and go.
+        region = context.environment[CodeMarkRegionStyle]
+        return _DecoratedCode(
+            content,
+            listing._decorations,
+            leading=region.leading,
+            trailing=region.trailing,
+            fill_width=region.fill_width,
+        )
 
     def _listing(self, context: Context) -> View:
         lines = tuple(
@@ -266,13 +275,8 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
                     for span in indents[i].lines[0].spans
                 )
             ),
-            self._decorations,
-            context.environment[CodeMarkRegionStyle],
         )
-        # Keep text at the same child slots when the number of marks changes.
-        return _CodeListing(
-            layout, *content, *indents.values(), *(d.content for d in self._decorations)
-        )
+        return _CodeListing(layout, *content, *indents.values())
 
     def _animated_text(
         self, lines: Sequence[TextLine], names: Sequence[str]
@@ -348,6 +352,11 @@ class _CodeMark(CompositeView):
         return self.view
 
 
+class _DecoratedCode(DecoratedText):
+    # Code already owns a scope. Its keyed lines and typing slots belong there.
+    _scope_children = False
+
+
 class _CodeListing(LayoutView):
     def __init__(self, layout: _CodeLayout, *children: View) -> None:
         super().__init__(*children)
@@ -364,8 +373,6 @@ class _CodeLayout:
     animated: bool
     indented_lines: tuple[int, ...]
     painted_indents: tuple[int, ...]
-    decorations: tuple[_Decoration, ...]
-    region: CodeMarkRegion
 
     def measure(
         self,
@@ -373,10 +380,9 @@ class _CodeLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
-        text_count = len(children) - len(self.indented_lines) - len(self.decorations)
+        text_count = len(children) - len(self.indented_lines)
         texts = children[:text_count]
-        indent_children = children[text_count : text_count + len(self.indented_lines)]
-        mark_children = children[text_count + len(self.indented_lines) :]
+        indent_children = children[text_count:]
         plans = [text.measure(proposal) for text in texts]
         indent_placements = []
         if self.animated:
@@ -448,22 +454,9 @@ class _CodeLayout:
                 add_ranges(indents[index], pt(0), edges[index])
 
         anchors = {k: Bounds.enclosing(tuple(points)) for k, points in corners.items()}
-        band_width = (
-            proposal.width
-            if self.region.fill_width and proposal.width is not None
-            else width
-        )
-        behind = place_decorations(
-            mark_children,
-            self.decorations,
-            anchors,
-            band_width,
-            self.region.leading,
-            self.region.trailing,
-        )
         return LayoutPlan(
             width,
             edges[-1] if self.animated else plans[0].height,
-            (*behind, *indent_placements, *text_placements),
+            (*indent_placements, *text_placements),
             anchors=anchors,
         )
