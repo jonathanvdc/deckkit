@@ -239,7 +239,13 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
                 i
                 for i in indents
                 if any(
-                    span.style.background is not None
+                    any(
+                        (
+                            span.style.background,
+                            span.style.underline,
+                            span.style.strikethrough,
+                        )
+                    )
                     for span in indents[i].lines[0].spans
                 )
             ),

@@ -142,3 +142,20 @@ def test_padded_containers_forward_content_anchors(compiler):
         assert bounds.x == text.content_bounds.x
         assert bounds.y == text.content_bounds.y
         assert bounds.width.points == pytest.approx(text.metrics.width.points)
+
+
+def test_inline_rules_follow_wrapped_fragments(compiler):
+    from deckkit.themes import AccentColor
+    from deckkit.views import Underline, Strikethrough
+    from deckkit.drawables import DrawableRectangle
+    from deckkit.units import pt
+
+    view = (
+        Text("alpha elephant")
+        .font(size=pt(20))
+        .decorate("alpha elephant", Underline(AccentColor))
+        .decorate("elephant", Strikethrough(AccentColor))
+    )
+    nodes = list(compiler.compile_view(view.frame(width=pt(85))).drawable.walk())
+    a, b, c = [n.bounds for n in nodes if isinstance(n, DrawableRectangle)]
+    assert a.y < c.y < b.y and b.width == c.width

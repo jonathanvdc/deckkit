@@ -245,6 +245,18 @@ class Text(_TextRanges, PrimitiveView):
                         else None,
                         line_height=typography.line_height,
                         fallback_fonts=typography.fallback_fonts,
+                        underline=(
+                            color(span.style.underline.color),
+                            span.style.underline.width,
+                        )
+                        if span.style.underline
+                        else None,
+                        strikethrough=(
+                            color(span.style.strikethrough.color),
+                            span.style.strikethrough.width,
+                        )
+                        if span.style.strikethrough
+                        else None,
                     )
                 )
             result.append(

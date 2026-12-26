@@ -14,7 +14,14 @@ from ..selection import (
     TextRange,
     TextSelection,
 )
-from ..theme import ColorStyle, HighlightColor, SpanStyle, Typography
+from ..theme import (
+    ColorStyle,
+    HighlightColor,
+    SpanStyle,
+    Strikethrough,
+    Typography,
+    Underline,
+)
 from ..tokens import DesignToken
 
 
@@ -107,6 +114,19 @@ class _TextRanges:
         result = copy(self)
         object.__setattr__(result, "_range_styles", (*self._range_styles, *styles))
         return result._with_anchor(key, selected) if key is not None else result
+
+    def decorate(
+        self,
+        selection: Selection,
+        decoration: Underline | Strikethrough,
+        *,
+        key: str | None = None,
+    ) -> Self:
+        if isinstance(decoration, Underline):
+            return self.style(selection, SpanStyle(underline=decoration), key=key)
+        if isinstance(decoration, Strikethrough):
+            return self.style(selection, SpanStyle(strikethrough=decoration), key=key)
+        raise TypeError("Expected a text decoration")
 
     def highlight_range(
         self,

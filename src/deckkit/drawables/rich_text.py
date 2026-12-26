@@ -64,6 +64,8 @@ def measured_text_drawable(
         for line in measured_text.lines
     ) and all(
         run.background is None
+        and run.underline is None
+        and run.strikethrough is None
         and (
             run.font,
             run.requested_font,
@@ -148,6 +150,31 @@ def measured_text_drawable(
                         run.background,
                     )
                 )
+            for role, rule, dy in (
+                ("underline", run.underline, run.font_size * 0.09),
+                (
+                    "strike",
+                    run.strikethrough,
+                    -(run.metrics.cap_height or run.font_size * 0.7) / 2,
+                ),
+            ):
+                if rule and run.width.points > 0:
+                    color, thickness = rule
+                    box = Bounds(
+                        run_bounds.x,
+                        y + line.baseline + dy - thickness / 2,
+                        run.width,
+                        thickness,
+                    )
+                    drawables.append(
+                        DrawableRectangle(
+                            f"{identity}/line:{line_index}/run:{run_index}:{role}",
+                            box,
+                            metadata,
+                            box,
+                            color,
+                        )
+                    )
             drawables.append(
                 DrawableText(
                     f"{identity}/line:{line_index}/run:{run_index}",

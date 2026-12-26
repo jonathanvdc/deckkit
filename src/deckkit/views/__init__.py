@@ -8,6 +8,7 @@ from ..context import (
 from ..layout import VerticalAlignment
 from ..layouts.grid import ColumnWidth
 from ..selection import CodeSelection, TextRange, TextSelection
+from ..theme import Strikethrough, Underline
 from ..units import fr
 from .build_animation import BuildAnimatedView, BuildSlot
 from .canvas import Canvas
@@ -71,12 +72,14 @@ __all__ = [
     "Spacer",
     "Stack",
     "State",
+    "Strikethrough",
     "Text",
     "TextBoundary",
     "TextLine",
     "TextRange",
     "TextSelection",
     "TextSpan",
+    "Underline",
     "VStack",
     "VerticalAlignment",
     "View",

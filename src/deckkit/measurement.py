@@ -42,6 +42,8 @@ class StyledTextSpan:
     background: str | None = None
     line_height: Length | None = None
     fallback_fonts: tuple[Font, ...] = ()
+    underline: tuple[str, Length] | None = None
+    strikethrough: tuple[str, Length] | None = None
 
 
 @dataclass(frozen=True)
@@ -62,6 +64,8 @@ class MeasuredTextRun:
     color: str
     background: str | None
     explicit_typeface: bool = False
+    underline: tuple[str, Length] | None = None
+    strikethrough: tuple[str, Length] | None = None
 
 
 @dataclass(frozen=True)
@@ -483,6 +487,8 @@ def layout_styled_text(
                 paint.color,
                 paint.background,
                 bool(item.source.fallback_fonts),
+                paint.underline,
+                paint.strikethrough,
             )
             left = right
             start = end

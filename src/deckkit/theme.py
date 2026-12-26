@@ -160,6 +160,24 @@ ColorStyle: TypeAlias = Union[DesignToken[Color], Color]
 
 
 @dataclass(frozen=True)
+class Underline:
+    color: ColorStyle
+    width: Length = pt(1)
+
+    def __post_init__(self) -> None:
+        _positive_length(self.width)
+
+
+@dataclass(frozen=True)
+class Strikethrough:
+    color: ColorStyle
+    width: Length = pt(1)
+
+    def __post_init__(self) -> None:
+        _positive_length(self.width)
+
+
+@dataclass(frozen=True)
 class SpanStyle:
     """Partial inline typography and paint, composed from left to right."""
 
@@ -168,6 +186,8 @@ class SpanStyle:
     font: Typography | DesignToken[Typography] | None = None
     weight: Literal["regular", "bold"] | int | None = None
     italic: bool | None = None
+    underline: Underline | None = None
+    strikethrough: Strikethrough | None = None
 
     def __post_init__(self) -> None:
         for color in (self.foreground, self.background):
@@ -185,6 +205,8 @@ class SpanStyle:
             other.font or self.font,
             other.weight if other.weight is not None else self.weight,
             other.italic if other.italic is not None else self.italic,
+            other.underline or self.underline,
+            other.strikethrough or self.strikethrough,
         )
 
     def typography(self, base: Typography, values: Environment) -> Typography:
