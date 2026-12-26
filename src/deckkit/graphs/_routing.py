@@ -87,6 +87,46 @@ def _detour(a: Point, b: Point, obstacles: list[Bounds]) -> list[Point] | None:
     return None
 
 
+def _square_detour(path: list[Point], obstacles: list[Bounds]) -> list[Point]:
+    """Try the outer tracks of an existing detour between two side anchors."""
+    start, *inner, end = path
+    a, b = inner[0], inner[-1]
+    bounds = Bounds.enclosing(tuple(inner))
+    candidates = [
+        [a, Point(x, a.y), Point(x, b.y), b]
+        for x in (bounds.x, bounds.x + bounds.width)
+    ] + [
+        [a, Point(a.x, y), Point(b.x, y), b]
+        for y in (bounds.y, bounds.y + bounds.height)
+    ]
+    best = inner
+    limit = PathGeometry(tuple(path)).length * 1.1
+    for option in candidates:
+        if any(
+            box.clip_interval(p, q)
+            for p, q in zip(option, option[1:])
+            for box in obstacles
+        ):
+            continue
+        # Only merge collinear runs when the direction stays the same.
+        simplified = [start]
+        for p in (*option, end):
+            if simplified[-1] == p:
+                continue
+            if len(simplified) > 1:
+                u, v = simplified[-2:]
+                if (u.x == v.x == p.x and min(u.y, p.y) <= v.y <= max(u.y, p.y)) or (
+                    u.y == v.y == p.y and min(u.x, p.x) <= v.x <= max(u.x, p.x)
+                ):
+                    simplified.pop()
+            simplified.append(p)
+        if len(simplified) - 2 >= len(best):
+            continue
+        if PathGeometry(tuple(simplified)).length <= limit:
+            best = simplified[1:-1]
+    return best
+
+
 def _exit(endpoint: Endpoint, distance: Length) -> Point:
     """Leave an explicit side anchor along its outward normal."""
     p, pos = endpoint.point, endpoint.position
@@ -211,4 +251,6 @@ class GraphRouter:
             result.extend(extra)
             if i < len(guides) or b != end.point:
                 result.append(right)
+        if not guides and a != start.point and b != end.point and len(result) > 2:
+            return _square_detour([start.point, *result, end.point], obstacles)
         return result

@@ -1138,3 +1138,29 @@ def test_parallel_routes_can_pass_on_opposite_sides_of_blocker(compiler):
     bounds = nodes(scene, DrawableRectangle)[1].bounds
     assert min(p.y for p in first.points) < bounds.y
     assert max(p.y for p in second.points) > bounds.y + bounds.height
+
+
+def test_automatic_side_detour_removes_unnecessary_diagonal_legs(compiler):
+    graph = Graph(
+        {"a": box(160, 42), "b": box(125, 42), "c": box(190, 42)},
+        [
+            Edge(
+                Anchor("c", RelativePoint.top),
+                Anchor("b", RelativePoint.left),
+                route=Automatic(pt(16)),
+                gap=pt(2),
+            )
+        ],
+        layout=ExplicitLayout(
+            {"a": point(120, 50), "b": point(120, 121), "c": point(350, 50)}
+        ),
+    )
+    scene = compiler.compile_view(graph)
+    (edge,) = nodes(scene, DrawableConnector)
+    assert len(edge.points) == 5
+    for a, b in zip(edge.points, edge.points[1:]):
+        assert a.x == b.x or a.y == b.y
+        assert all(
+            rect.bounds.clip_interval(a, b) is None
+            for rect in nodes(scene, DrawableRectangle)
+        )
