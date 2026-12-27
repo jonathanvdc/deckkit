@@ -868,3 +868,57 @@ def test_default_fallback_rejects_unsupported_content_change(compiler):
         assert "Visual content changed" in str(error)
     else:
         raise AssertionError("unsupported content change should fail")
+
+
+def test_keyed_previews_keep_their_own_animation_slot(compiler, tmp_path):
+    from pptx import Presentation
+
+    from deckkit._playback import Playback
+    from deckkit.backends import pptx
+    from deckkit.drawables import DrawableText
+
+    class Reveal(Slide, BuildAnimatedView[int]):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def build_state(self, context):
+            return context.state["step"]
+
+        def body(self, context):
+            return VStack(BuildSlot("a", "First"), BuildSlot("b", "Second"))
+
+        def animate_build(self, change, context):
+            return LocalAnimation(
+                (
+                    LocalStep(
+                        (
+                            SetSlot("a", Text("Left").key("tmp")),
+                            SetSlot("b", Text("Right").key("tmp")),
+                        )
+                    ),
+                    LocalStep(
+                        (SetSlot("a", Endpoint.AFTER), SetSlot("b", Endpoint.AFTER)),
+                        AfterPrevious(0.3),
+                    ),
+                )
+            )
+
+    compiled = compiler.compile_slide(Reveal())
+    frame = Playback(compiled, 100).frame(200)
+    assert [
+        node.text for node in frame.drawable.walk() if isinstance(node, DrawableText)
+    ] == ["Left", "Right"]
+    output = tmp_path / "parallel.pptx"
+    pptx.render(CompiledDeck((compiled,)), output)
+    slide = Presentation(output).slides[0]
+    previews = [s for s in slide.shapes if s.text in {"Left", "Right"}]
+    assert len(previews) == 2
+    for preview in previews:
+        assert (
+            len(
+                slide.element.xpath(
+                    f'.//p:set/p:cBhvr/p:tgtEl/p:spTgt[@spid="{preview.shape_id}"]'
+                )
+            )
+            == 2
+        )

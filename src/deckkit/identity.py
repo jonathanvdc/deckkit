@@ -53,11 +53,9 @@ class ViewIdentity:
             if isinstance(segment, StructuralSegment):
                 parts.append(f"{segment.slot}:{typename}")
             else:
-                keyed = f"key:{quote(segment.key, safe='')}:{typename}"
-                if len(parts) == 1 and isinstance(self.segments[0], RootSegment):
-                    parts[0] = keyed
-                else:
-                    parts.append(keyed)
+                # A key replaces its structural slot. The enclosing root
+                # still identifies the slide or temporary animation target.
+                parts.append(f"key:{quote(segment.key, safe='')}:{typename}")
         return "/".join(parts)
 
 
