@@ -14,6 +14,7 @@ from .layout import LayoutEdge
 # Authored keys have already been normalized to strings. Integers denote
 # zero-size waypoints used only when an edge skips one or more layers.
 Vertex = Union[str, int]
+_MAX_EXACT_WIDTH = 9
 _Key = TypeVar("_Key", bound=Vertex)
 
 
@@ -191,7 +192,7 @@ def _refine_row(
         )
 
     n = len(row)
-    if n > 9:
+    if n > _MAX_EXACT_WIDTH:
         # Adjacent swaps preserve transitive precedence if no explicit
         # relation links the two neighbors. Bound the work for wide ranks.
         order = list(range(n))
@@ -202,6 +203,14 @@ def _refine_row(
         return [row[i] for i in order]
 
     costs = [[cost(i, j) for j in range(n)] for i in range(n)]
+    # No subset search is needed when every pair already contributes
+    # its smallest possible cost or is constrained to its current order.
+    if not any(
+        costs[j][i] < costs[i][j] and (i, j) not in required
+        for j in range(n)
+        for i in range(j)
+    ):
+        return row
     before = [0] * n
     for a, b in required:
         before[b] |= 1 << a

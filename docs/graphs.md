@@ -292,7 +292,12 @@ The four directions and both spacing controls work as in `TreeLayout`.
 DeckKit starts with declaration order and tries alternate orders from
 both directions. It keeps a change only when it reduces edge crossings.
 The search uses intermediate positions for edges that skip layers.
-It preserves paint order and may leave crossings in dense diagrams.
+After trying orders from either direction, DeckKit considers both neighbors
+of each layer together. For up to nine vertices, including guides, it
+chooses a minimum-crossing order for that layer with its neighbors fixed.
+For wider layers it tries adjacent swaps. The search preserves paint
+order. It can leave crossings because changing one layer may affect
+the best order for the next one.
 The widest layer sets the overall span. Within that span, nodes move
 toward their neighbors while maintaining the requested spacing.
 
