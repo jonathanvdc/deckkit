@@ -471,3 +471,28 @@ def test_opaque_candidates_and_inputs_never_keep_live_handles(compiler):
     assert selected.outcome.request.environment[0].value == selected.value
     gc.collect()
     assert refs[0]() is None
+
+
+def test_fresh_proposal_has_local_origins_even_inside_a_wrapper(compiler):
+    from deckkit.layout import LayoutPlan, Placement, ProposedSize
+    from deckkit.views import LayoutView, Rectangle
+
+    shared = ProposedSize(width=pt(123))
+
+    class Policy:
+        def measure(self, proposal, children, context):
+            child = children[0]
+            return LayoutPlan.wrapping(Placement(child, child.measure(shared)))
+
+    class Custom(LayoutView):
+        def resolve_layout(self, lookup):
+            return Policy()
+
+    view = Custom(Rectangle().key("child"))
+    for width in (900, 720):
+        layout = compiler.compile_view(view.frame(width=pt(width)), trace=True).layout
+        n = layout.find(view_type=Custom)
+        assert n.sizing.width.extent == pt(123)
+        assert n.sizing.width.label == "proposal"
+        assert n.sizing.width is n.find(key="child").proposal.width.source
+    assert "binding" not in vars(shared)

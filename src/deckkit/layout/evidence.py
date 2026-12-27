@@ -12,9 +12,7 @@ from .constraints import ConstraintFailure, FitAssessment, assess_fit
 from .geometry import LayoutGeometry
 from .measurement import ChildRole, Layout
 from .placement import LayoutDecisions
-from .proposals import (
-    ProposedSize,
-)
+from .proposals import ProposedSize
 from .provenance import SizeDerivation
 
 if TYPE_CHECKING:
@@ -91,7 +89,7 @@ class MeasurementRequest:
     proposal: ProposedSize
     environment: tuple[EnvironmentOverride, ...]
     result: MeasurementResult
-    _input: ProposedSize = field(repr=False, compare=False)
+    local_proposal: ProposedSize = field(repr=False, compare=False)
 
     @property
     def sizing(self) -> SizeDerivation | None:
@@ -117,7 +115,7 @@ class MeasurementRequest:
 
     def probe(self, proposal: ProposedSize, axes: Axes) -> FitAssessment:
         """Keep the test relative to the search's input for later reuse."""
-        return self.assess(proposal, axes, measured=self._input)
+        return self.assess(proposal, axes, measured=self.local_proposal)
 
     def assess(
         self,

@@ -101,23 +101,25 @@ class ProposedSize:
             _traced=True,
         )
 
-    def _bound(self, parent: ProposedSize | None) -> ProposedSize:
-        def resolve(d: LayoutDimension | None) -> LayoutDimension | None:
-            if d is None:
-                return None
-            if d.source and parent:
-                return replace(d, source=parent.binding.resolve(d.source))
-            if d.source:
+    def _input(self, label: str) -> ProposedSize:
+        """Give fresh lengths local origins and confine binding caches to this pass."""
+
+        def attach(d: LayoutDimension | None) -> LayoutDimension | None:
+            if d is None or d.source:
                 return d
-            return LayoutDimension.fixed(
-                d.axis,
-                d.value,
-                label="canvas" if parent is None else "proposal",
-                trace=True,
-            )
+            return LayoutDimension.fixed(d.axis, d.value, label=label, trace=True)
 
         return replace(
-            self, width=resolve(self.width), height=resolve(self.height), _traced=True
+            self, width=attach(self.width), height=attach(self.height), _traced=True
+        )
+
+    def _bound(self, parent: ProposedSize | None) -> ProposedSize:
+        if parent is None:
+            return self
+        return replace(
+            self,
+            width=parent.binding.dimension(self.width) if self.width else None,
+            height=parent.binding.dimension(self.height) if self.height else None,
         )
 
     def replacing(

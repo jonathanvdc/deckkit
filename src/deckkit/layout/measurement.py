@@ -215,12 +215,17 @@ class Measurement:
         return self.plan.height
 
     @cached_property
+    def resolved_geometry(self) -> LayoutGeometry:
+        if self._request is not None and self.proposal is not None:
+            return self.proposal.binding.geometry(self.plan.geometry)
+        return self.plan.geometry
+
+    @cached_property
     def geometry(self) -> LayoutGeometry:
         """Forward the measured result using the proposal at this call site."""
-        raw = self.plan.geometry
-        if self._request is None or self.proposal is None:
-            return raw
-        geometry = self.proposal.binding.geometry(raw)
+        geometry = self.resolved_geometry
+        if self._request is None:
+            return geometry
 
         def forward(d: LayoutDimension) -> LayoutDimension:
             source = SizeContribution(

@@ -124,7 +124,7 @@ class LayoutPlan:
                     )
                 evidence.extend(nested)
         return tuple(
-            offer.binding.violation(projected) if offer else projected
+            offer.binding.violation(projected) if offer and offer._traced else projected
             for v in evidence
             if (projected := v.projected(source, transform, axes)) is not None
         )
@@ -213,9 +213,7 @@ class LayoutPlan:
     ) -> LayoutPlan:
         """Place one child, forwarding its exports and shadow in the wrapper's frame."""
         if geometry is None:
-            geometry = primary.plan.geometry
-            if primary.measurement.proposal:
-                geometry = primary.measurement.proposal.binding.geometry(geometry)
+            geometry = primary.measurement.resolved_geometry
         return cls(
             geometry,
             (replace(primary, forwards_shadow=True),),

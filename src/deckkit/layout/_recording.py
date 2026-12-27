@@ -23,9 +23,7 @@ from .evidence import (
 )
 from .measurement import LayoutContext, LayoutOverflow
 from .plans import LayoutPlan
-from .proposals import (
-    ProposedSize,
-)
+from .proposals import ProposedSize
 
 
 def _snapshot(value: object) -> SnapshotValue:
@@ -61,7 +59,8 @@ class TraceRecorder:
         index = len(self._records)
         parent, offer = self._stack[-1][:2] if self._stack else (None, None)
         self._records.append(None)
-        self._stack.append((index, proposal._bound(offer), proposal))
+        local = proposal._input("canvas" if parent is None else "proposal")
+        self._stack.append((index, local._bound(offer), local))
         return _MeasurementRef(self._scope, index, parent)
 
     def complete(
