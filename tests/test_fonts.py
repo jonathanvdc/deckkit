@@ -149,7 +149,10 @@ def test_exports_use_resolved_family_not_file_alias(font, tmp_path):
     assert layout.children[0].requested_font == request
     assert layout.children[0].font == face
     text = ET.fromstring(svg.render(layout)).find(".//{*}text")
-    assert text.get("font-family") == f"'{face.family}'"
+    assert (
+        text.get("font-family").split(", ")[0]
+        == f"'{face.typographic_family or face.family}'"
+    )
     output = tmp_path / "fonts.pptx"
     from deckkit import CompiledDeck
 
@@ -185,7 +188,10 @@ def test_stand_in_preserves_powerpoint_typeface_without_changing_measurement(
     measured_face = fallback.resolve(fallback_font)
     assert node.metrics.family == measured_face.family
     text = ET.fromstring(svg.render(compiled.drawable)).find(".//{*}text")
-    assert text.get("font-family") == f"'{measured_face.family}'"
+    assert (
+        text.get("font-family").split(", ")[0]
+        == f"'{measured_face.typographic_family or measured_face.family}'"
+    )
 
     output = tmp_path / "stand-in.pptx"
     pptx.render(CompiledDeck.from_views(compiled), output)
