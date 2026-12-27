@@ -985,3 +985,22 @@ def attach_notes(
     assert_type(deck.with_notes(by_name), Deck)
     assert_type(deck.with_notes(by_number), Deck)
     assert_type(deck.with_notes({"slide": None, 2: "body"}), Deck)
+
+
+def presentation_metadata(deck: Deck, context: Context) -> None:
+    from deckkit.structure import (
+        CurrentOutline,
+        CurrentSlide,
+        DeckOutline,
+        SectionInfo,
+        SlideLocation,
+    )
+
+    assert_type(context.environment[CurrentSlide], SlideLocation)
+    assert_type(context.environment[CurrentOutline], Optional[DeckOutline])
+    assert_type(deck.outline.section("intro"), SectionInfo)
+    assert_type(deck.section("intro"), Deck)
+    assert_type(deck.slide("opening"), Slide)
+    assert_type(
+        CompiledDeck(reversed(deck.compile().slides)).slide("opening"), CompiledSlide
+    )

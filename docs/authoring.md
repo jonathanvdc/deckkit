@@ -156,6 +156,49 @@ from `deckkit.views` to show the active section on subsequent slides. It
 displays nothing before the first opener. See [Number and reference content](variables.md)
 for figures, build-by-build counters, and citations.
 
+### Organize the deck into sections
+
+```python
+from deckkit import Deck, Section
+from deckkit.views import Slide
+from deckkit.views.slides import SectionSlide
+
+deck = Deck(
+    [
+        Slide("Overview"),
+        Section(
+            "Results",
+            [SectionSlide("Results"), Slide("Latency").key("latency")],
+            key="results",
+        ),
+        Slide("Questions"),
+    ]
+)
+part = deck.section("results")
+location = deck.outline.slide("latency")
+```
+
+A top-level `SectionSlide` starts an implicit section running up to the
+next opener or explicit section. Its plain-text title and optional key
+identify that section. Override `section_title` to name a custom heading.
+An explicit `Section` groups exactly its children. Openers inside it display
+the same number. Loose slides outside a section have no section number.
+PowerPoint receives native sections with any intervening loose slides
+grouped as “Unsectioned”.
+
+A custom slide can read `context.environment[CurrentSlide]` and
+`context.environment[CurrentOutline]` from `deckkit.structure`. Use the
+location’s `section.title`, `section.slide_numbers` or `section.number` for
+a running heading or progress display. Check for a missing section first.
+Standalone compilation has no deck outline.
+
+Slices preserve section membership. Reordering an authored deck regenerates
+numbers and headings. Combining compiled slides leaves rendered text intact.
+Adjacent compiled pieces with the same section key and title rejoin.
+Independent anonymous sections stay separate, even with identical titles.
+Use `entries=` for the deck constructor’s sequence when passing it by name.
+`deck.entries` includes the authored groups and `deck.slides` is flat.
+
 ## Add speaker notes
 
 Pass `notes=` to any slide constructor to attach presenter cues. Notes are
