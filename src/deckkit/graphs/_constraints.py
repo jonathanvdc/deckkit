@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from graphlib import CycleError, TopologicalSorter
 from typing import TypeVar, Union
 
-from ..constraints import Below, Pin, PositionConstraint, RightOf
+from ..constraints import Below, Pin, PositionConstraint, Relation, RightOf, Term
 from ..units import Length, pt
 from .constraints import (
     Align,
@@ -86,28 +86,32 @@ class ConflictPath:
         return cls(start, previous, "".join(path), sum(d for _, _, d in steps))
 
 
-def _columns(
+def _alignments(
     context: GraphLayoutContext,
-    rules: Sequence[Align],
+    rule: Align,
     vertical: bool,
+) -> Iterable[tuple[str, str, Length]]:
+    offsets = []
+    for target in rule.targets:
+        if isinstance(target, str):
+            offsets.append(pt(0))
+        else:
+            p = context.port_position(target)
+            center = context.nodes[target.node].reserved.center
+            offsets.append(p.x - center.x if vertical else p.y - center.y)
+    for key, offset in zip(rule.keys[1:], offsets[1:]):
+        # center[key] + offset == center[first] + offsets[0]
+        yield rule.keys[0], key, offsets[0] - offset
+
+
+def _columns(
+    pairs: Sequence[tuple[str, str, Length]],
 ) -> tuple[dict[str, str], dict[str, Length]]:
     """Find the relative centers required by overlapping alignment rules."""
     neighbors: dict[str, list[tuple[str, Length]]] = {}
-    for rule in rules:
-        offsets = []
-        for target in rule.targets:
-            if isinstance(target, str):
-                offsets.append(pt(0))
-            else:
-                p = context.port_position(target)
-                center = context.nodes[target.node].reserved.center
-                offsets.append(p.x - center.x if vertical else p.y - center.y)
-        first = rule.keys[0]
-        for key, offset in zip(rule.keys[1:], offsets[1:]):
-            # center[key] + offset == center[first] + offsets[0]
-            delta = offsets[0] - offset
-            neighbors.setdefault(first, []).append((key, delta))
-            neighbors.setdefault(key, []).append((first, -delta))
+    for first, key, delta in pairs:
+        neighbors.setdefault(first, []).append((key, delta))
+        neighbors.setdefault(key, []).append((first, -delta))
 
     columns = {}
     shifts = {}
@@ -193,8 +197,19 @@ class Constraints:
             elif isinstance(rule, LayerOrder):
                 precedence.extend(rule._pairs())
             else:
-                aligned.append(rule)
-        columns, shifts = _columns(context, aligned, vertical)
+                for a, b, delta in _alignments(context, rule, vertical):
+                    if rule.strength == "required":
+                        aligned.append((a, b, delta))
+                    else:
+                        positions.append(
+                            Relation(
+                                "x" if vertical else "y",
+                                (Term(b), Term(a, -1)),
+                                value=delta,
+                                strength=rule.strength,
+                            )
+                        )
+        columns, shifts = _columns(aligned)
         return cls(
             components(nodes, same),
             distances,

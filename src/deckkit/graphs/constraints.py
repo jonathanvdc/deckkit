@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
+from ..constraints import Strength
 from ._keys import _key
 from .port import Port
 
@@ -58,13 +59,18 @@ class Align(_Group):
     """Align reserved centers or fixed attachment points across the graph."""
 
     targets: tuple[str | Port, ...]
+    strength: Strength
 
     def __init__(
         self,
         first: Port | str | int,
         second: Port | str | int,
         *others: Port | str | int,
+        strength: Strength = "required",
     ):
+        if strength not in ("required", "strong", "medium", "weak"):
+            raise ValueError(f"Unknown constraint strength {strength!r}")
+        object.__setattr__(self, "strength", strength)
         targets = tuple(
             p if isinstance(p, Port) else _key(p) for p in (first, second, *others)
         )

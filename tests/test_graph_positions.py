@@ -184,3 +184,28 @@ def test_custom_layout_cannot_report_required_or_negative_preference_errors():
     result = GraphLayoutResult({}, unmet=violations)
     violations.clear()
     assert result.unmet[0].error == pt(2)
+
+
+@pytest.mark.parametrize(
+    "direction,side,axis,offset",
+    [("down", "right", "x", 20), ("left", "bottom", "y", 10)],
+)
+def test_preferred_port_alignment_can_yield_to_required_pins(
+    direction, side, axis, offset
+):
+    from dataclasses import replace
+
+    from deckkit.graphs import Port
+
+    context = replace(_context("ab"), edges=(LayoutEdge("ab", "a", "b"),))
+    rule = Align(Port("a", side=side), "b", strength="medium")
+    result = LayeredLayout(direction, constraints=[rule]).layout(context)
+    assert not result.unmet
+    assert getattr(result.centers["b"], axis) - getattr(
+        result.centers["a"], axis
+    ) == pt(offset)
+    pins = [Pin(k, **{axis: pt(35)}) for k in "ab"]
+    result = LayeredLayout(direction, constraints=[rule, *pins]).layout(context)
+    (unmet,) = result.unmet
+    assert unmet.error == pt(offset) and unmet.relation.strength == "medium"
+    assert unmet.relation.axis == axis
