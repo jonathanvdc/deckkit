@@ -5,9 +5,9 @@ from __future__ import annotations
 from dataclasses import fields, replace
 from typing import Any
 
-from .animation import EffectKind, VisualState
-from .drawables import Drawable, DrawableLine, DrawablePath
-from .geometry import Point
+from ..drawables import Drawable, DrawableLine, DrawablePath
+from ..geometry import Point
+from . import EffectKind, VisualState
 
 
 def _visual_properties(drawable: Drawable) -> tuple[tuple[str, Any], ...]:

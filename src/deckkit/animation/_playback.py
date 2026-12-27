@@ -8,13 +8,13 @@ from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from itertools import chain
 
-from ._animation_timing import Interpolation, schedule
-from .animation import (
+from ..compiler import CompiledSlide
+from ..drawables import Drawable, DrawableGroup, DrawableMetadata
+from . import (
     OnAdvance,
     VisualState,
 )
-from .compiler import CompiledSlide
-from .drawables import Drawable, DrawableGroup, DrawableMetadata
+from ._timing import Interpolation, schedule
 
 
 @dataclass(frozen=True)

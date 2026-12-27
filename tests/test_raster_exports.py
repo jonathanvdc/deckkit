@@ -5,7 +5,6 @@ import pytest
 from PIL import Image, ImageSequence
 
 from deckkit import Deck
-from deckkit._playback import Playback
 from deckkit.animation import (
     AfterPrevious,
     Animation,
@@ -15,6 +14,7 @@ from deckkit.animation import (
     Typing,
     WithPrevious,
 )
+from deckkit.animation._playback import Playback
 from deckkit.backends import gif, svg
 from deckkit.effects import Shadow
 from deckkit.themes import ClarityTheme, Color

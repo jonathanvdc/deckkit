@@ -6,13 +6,6 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from enum import Enum
 
-from .._animation_timing import (
-    Interpolation,
-    ScheduledEffect,
-    ScheduleError,
-    same_size,
-    schedule,
-)
 from .._diagnostics import SlideLocation
 from ..animation import (
     AfterPrevious,
@@ -20,6 +13,13 @@ from ..animation import (
     EffectKind,
     OnAdvance,
     WithPrevious,
+)
+from ..animation._timing import (
+    Interpolation,
+    ScheduledEffect,
+    ScheduleError,
+    same_size,
+    schedule,
 )
 from ..compiler import CompiledSlide
 from ..drawables import Bounds, Drawable

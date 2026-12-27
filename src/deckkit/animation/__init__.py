@@ -10,14 +10,14 @@ from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeVar, Union, cast
 
 from typing_extensions import Self
 
-from .units import require_nonnegative, require_positive
+from ..units import require_nonnegative, require_positive
 
 if TYPE_CHECKING:
-    from .context import State
-    from .drawables import Bounds, Drawable
-    from .drawables.drawable import TextSource
-    from .geometry import Point
-    from .views.view import View
+    from ..context import State
+    from ..drawables import Bounds, Drawable
+    from ..drawables.drawable import TextSource
+    from ..geometry import Point
+    from ..views.view import View
 
 
 class Easing(str, Enum):
@@ -160,7 +160,7 @@ class SlideTimeline:
     subsequent: tuple[TimelineStep, ...] = ()
 
     def __post_init__(self) -> None:
-        from .context import State
+        from ..context import State
 
         if not isinstance(self.initial, State):
             raise TypeError("timeline initial value must be State")
@@ -175,7 +175,7 @@ class SlideTimeline:
     @classmethod
     def static(cls, state: State | None = None) -> SlideTimeline:
         """Create a timeline with one state and no presentation advances."""
-        from .context import State
+        from ..context import State
 
         if state is not None and not isinstance(state, State):
             raise TypeError("timeline state must be State")
@@ -184,7 +184,7 @@ class SlideTimeline:
     @classmethod
     def advance_through(cls, initial: State, *states: State) -> SlideTimeline:
         """Advance through arbitrary state snapshots on successive presenter clicks."""
-        from .context import State
+        from ..context import State
 
         if not isinstance(initial, State) or any(
             not isinstance(state, State) for state in states
@@ -195,7 +195,7 @@ class SlideTimeline:
     @classmethod
     def steps(cls, count: int) -> SlideTimeline:
         """Create ``count`` click-advanced states numbered ``step=0`` onward."""
-        from .context import State
+        from ..context import State
 
         if isinstance(count, bool) or not isinstance(count, int):
             raise TypeError("step count must be an integer")
@@ -302,7 +302,7 @@ class StepEnum(Enum, metaclass=_StepEnumMeta):
         overrides: Mapping[Self, TimelineStep] | None = None,
     ) -> SlideTimeline:
         """Create a numbered timeline with optional overrides keyed by member."""
-        from .context import State
+        from ..context import State
 
         numbered = SlideTimeline.steps(len(cls))
         if initial is None and overrides is None:
@@ -418,7 +418,7 @@ class SetSlot(SlotAction):
         content: str | View | Endpoint,
         animation: Animation = _DEFAULT_SLOT_ANIMATION,
     ) -> None:
-        from .views.view import _as_view
+        from ..views.view import _as_view
 
         super().__init__(slot)
         if not isinstance(content, Endpoint):
@@ -559,7 +559,7 @@ class MotionSpace:
     origins: tuple[Point, ...]
 
     def local_bounds(self, bounds: Bounds, step: int) -> Bounds:
-        from .units import pt
+        from ..units import pt
 
         origin = self.origins[step]
         return replace(

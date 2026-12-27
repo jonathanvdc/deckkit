@@ -36,7 +36,7 @@ from ._font_embedding import open_embeddable_font
 from ._slide_states import select_slide, select_state, state_paths
 
 if TYPE_CHECKING:
-    from .._playback import Frame, Placement
+    from ..animation._playback import Frame, Placement
     from ..compiler import CompiledDeck
     from ..inspection.overlay import OverlayGroup
 

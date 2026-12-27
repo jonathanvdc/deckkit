@@ -6,10 +6,8 @@ from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
-from ._animation_timing import resolve_timing
 from ._bundled_fonts import DefaultFontResolver
 from ._diagnostics import SlideLocation
-from ._visual_changes import effect_kind
 from .animation import (
     AfterPrevious,
     Animation,
@@ -30,6 +28,8 @@ from .animation import (
     _SlotDestination,
     _TextPrefix,
 )
+from .animation._changes import effect_kind
+from .animation._timing import resolve_timing
 from .deck import Deck
 from .drawables import (
     Bounds,

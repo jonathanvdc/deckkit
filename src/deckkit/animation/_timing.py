@@ -5,8 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from enum import Enum
 
-from ._visual_changes import effect_kind
-from .animation import (
+from ..geometry import Bounds
+from . import (
     AfterPrevious,
     Animation,
     AnimationProgram,
@@ -19,7 +19,7 @@ from .animation import (
     Trigger,
     WithPrevious,
 )
-from .geometry import Bounds
+from ._changes import effect_kind
 
 
 class Interpolation(Enum):

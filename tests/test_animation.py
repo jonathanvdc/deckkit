@@ -875,7 +875,7 @@ def test_default_fallback_rejects_unsupported_content_change(compiler):
 def test_keyed_previews_keep_their_own_animation_slot(compiler, tmp_path):
     from pptx import Presentation
 
-    from deckkit._playback import Playback
+    from deckkit.animation._playback import Playback
     from deckkit.backends import pptx
     from deckkit.drawables import DrawableText
 
@@ -927,7 +927,7 @@ def test_keyed_previews_keep_their_own_animation_slot(compiler, tmp_path):
 
 
 def test_hidden_leaf_remains_visible_during_its_exit_fade(compiler):
-    from deckkit._playback import Playback
+    from deckkit.animation._playback import Playback
     from deckkit.drawables import DrawableText
 
     class Fade(Slide):
@@ -967,7 +967,7 @@ def test_timing_is_validated_at_declaration(make, seconds):
 
 
 def test_exiting_layers_retain_their_order_among_surviving_siblings(compiler):
-    from deckkit._playback import Playback
+    from deckkit.animation._playback import Playback
     from deckkit.drawables import DrawableText
     from deckkit.views import ZStack
 
@@ -1038,7 +1038,7 @@ def test_pending_replacement_cannot_overwrite_a_later_build(
 ):
     from pptx import Presentation
 
-    from deckkit._playback import Playback
+    from deckkit.animation._playback import Playback
     from deckkit.backends import pptx
     from deckkit.drawables import DrawableText
 
@@ -1088,7 +1088,7 @@ def test_pending_replacement_cannot_overwrite_a_later_build(
 
 
 def test_active_effect_cannot_be_interrupted_by_another_build_on_same_target(compiler):
-    from deckkit._playback import Playback
+    from deckkit.animation._playback import Playback
 
     class Moving(Slide):
         def timeline(self):
@@ -1116,7 +1116,7 @@ def test_active_effect_cannot_be_interrupted_by_another_build_on_same_target(com
 
 @pytest.mark.parametrize("fallback", [FallbackPolicy.DISCRETE, FallbackPolicy.ERROR])
 def test_after_previous_uses_duration_of_resolved_move(compiler, fallback):
-    from deckkit._playback import Playback
+    from deckkit.animation._playback import Playback
 
     class Status(Slide):
         def timeline(self):

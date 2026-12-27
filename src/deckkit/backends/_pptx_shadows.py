@@ -8,8 +8,8 @@ from io import BytesIO
 from PIL import Image
 
 from .._diagnostics import SlideLocation
-from .._visual_changes import effect_kind
 from ..animation import EffectInstance, EffectKind, VisualState
+from ..animation._changes import effect_kind
 from ..compiler import CompiledSlide
 from ..drawables import (
     Bounds,

@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 from PIL import Image, ImageChops
 
 from .._diagnostics import SlideLocation
-from .._playback import Playback
+from ..animation._playback import Playback
 from . import svg
 from ._raster import Rasterizer
 from ._raster import rasterizer as _rasterizer
