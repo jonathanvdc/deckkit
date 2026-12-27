@@ -874,3 +874,19 @@ def test_stretch_consumes_its_own_revised_flexible_allocation(compiler):
     ).frame(width=pt(100))
     layout = compiler.compile_view(row, trace=True).drawable.children[0].children[0]
     assert [item.bounds.width for item in layout.children] == [pt(40), pt(10), pt(50)]
+
+
+def test_components_choose_which_static_preferences_to_forward(compiler):
+    from deckkit.layout.policies import FlexWeight
+    from deckkit.views import CompositeView
+
+    class Private(CompositeView):
+        def body(self, context):
+            return Spacer().flex(2)
+
+    class Forwarding(Private):
+        forwarded_layout_preferences = (FlexWeight,)
+
+    row = HStack(Private(), Forwarding(), Forwarding().flex(1), spacing=pt(0))
+    layout = compiler.compile_view(row).drawable.children[0]
+    assert [c.bounds.width for c in layout.children] == [pt(0), pt(640), pt(320)]

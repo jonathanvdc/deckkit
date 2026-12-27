@@ -13,10 +13,12 @@ from .. import (
     LayoutContext,
     LayoutDependencies,
     LayoutDimension,
+    LayoutOccurrence,
     LayoutOverflow,
     LayoutPlan,
     LayoutSize,
     LayoutValueKey,
+    LayoutValues,
     Measurement,
     ProposedSize,
     StackAxis,
@@ -273,7 +275,12 @@ class OverlayLayout:
 class PassthroughLayout:
     guide_exports = ()
     forwarded_values: tuple[LayoutValueKey[Any], ...] = ()
+    forwarded_preferences: tuple[LayoutValueKey[Any], ...] = ()
     dependencies = staticmethod(LayoutDependencies.preserving)
+
+    def preferences(self, children: Sequence[LayoutOccurrence]) -> LayoutValues:
+        (child,) = children
+        return child.traits.preferences.selecting(*self.forwarded_preferences)
 
     def measure(
         self,

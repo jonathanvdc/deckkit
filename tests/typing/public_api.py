@@ -279,6 +279,8 @@ CustomEnvironmentValue = DesignToken[int]("custom.environment-value", lambda val
 
 
 class CustomView(CompositeView):
+    forwarded_layout_preferences = (FlexWeight,)
+
     def body(self, context: Context) -> View:
         assert_type(context.environment.theme, Theme)
         return Text("Typed composition")

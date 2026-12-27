@@ -161,9 +161,12 @@ occurrences and returns a `LayoutValues` collection. Explicit modifiers
 override those defaults, with the last modifier winning for each key.
 
 A wrapper chooses what to forward. A policy with no declaration starts
-with empty preferences. Use `preferences_of(policy, children)` when
-delegating. Keep values that depend on the proposal in the measured
-plan's outputs instead.
+with empty preferences. For instance, a `CompositeView` can set
+`forwarded_layout_preferences = (FlexWeight,)` to expose its body's
+flex weight to a stack. Import `FlexWeight` and `StretchCrossAxis` from
+`deckkit.layout.policies`. Use `preferences_of(policy, children)` when
+delegating to another policy. Keep values that depend on the proposal
+in the measured plan's outputs instead.
 
 ### From policy to drawing
 

@@ -13,6 +13,7 @@ if TYPE_CHECKING:
 class CompositeView(View, ABC):
     """A view described by composing other views."""
 
+    forwarded_layout_preferences: ClassVar[tuple[LayoutValueKey[Any], ...]] = ()
     forwarded_layout_values: ClassVar[tuple[LayoutValueKey[Any], ...]] = ()
 
     def _resolve_body(self, context: Context) -> View:
