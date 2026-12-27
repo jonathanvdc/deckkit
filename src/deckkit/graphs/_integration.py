@@ -17,6 +17,8 @@ from ..layout import (
     LayoutContext,
     LayoutPlan,
     LayoutResult,
+    LayoutValueKey,
+    LayoutValues,
     ProposedSize,
 )
 from ..layout.policies.annotations import (
@@ -42,6 +44,9 @@ class _NodeRouting:
     keys: tuple[str, ...] = ()
     unavailable: frozenset[str] = frozenset()
     waypoints: Mapping[str, tuple[Point, ...]] = field(default_factory=dict)
+
+
+_ROUTING = LayoutValueKey("graph.routing", _NodeRouting)
 
 
 @dataclass(frozen=True)
@@ -119,11 +124,14 @@ class _NodeLayout:
         return LayoutPlan.enclosing(
             arranged.geometry.allocation.size,
             arranged.placements,
-            payload=_NodeRouting(
-                edges=self.edges,
-                keys=self.keys,
-                unavailable=frozenset(unavailable),
-                waypoints=MappingProxyType(guides),
+            values=LayoutValues().with_value(
+                _ROUTING,
+                _NodeRouting(
+                    edges=self.edges,
+                    keys=self.keys,
+                    unavailable=frozenset(unavailable),
+                    waypoints=MappingProxyType(guides),
+                ),
             ),
         )
 
@@ -132,9 +140,7 @@ class _EdgeLayout(AnnotatedLayout):
     def _annotations_for(
         self, main: LayoutResult, bounds: Mapping[AnchorTarget, AnchorGeometry]
     ) -> tuple[ResolvedAnnotation, ...]:
-        routing = main.payload
-        if not isinstance(routing, _NodeRouting):
-            return self.annotations
+        routing = main.values.require(_ROUTING)
         connections = {}
         for link, annotation in zip(routing.edges, self.annotations):
             if link.key not in routing.unavailable:
