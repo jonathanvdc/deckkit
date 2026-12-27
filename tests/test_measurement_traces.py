@@ -561,3 +561,34 @@ def test_frames_and_rotation_record_explicit_operations(compiler):
     )
     rotated = layout.find(key="rotated").measurement.result.sizing.height
     assert rotated.operation == "transform" and rotated.inputs[0].axis == "width"
+
+
+def test_compound_group_padding_is_not_charged_to_its_members(compiler):
+    from deckkit.graphs import NodeGroup
+
+    def box(height):
+        return Rectangle().frame(width=pt(10), height=pt(height))
+
+    group = NodeGroup({"a": box(20), "b": box(20)}, padding=pt(5)).key("group")
+    node = compiler.compile_view(group.frame(height=pt(25)), trace=True).layout.find(
+        key="group"
+    )
+    height = node.measurement.result.sizing.height
+    maximum, padding = height.inputs
+    assert height.extent == pt(30)
+    assert maximum.extent == pt(20) and padding.extent == pt(10)
+    assert {c.request.key for c in maximum.controlling} == {"a", "b"}
+    assert all(c.required == pt(30) for c in node.measurement.constraints)
+
+
+def test_shared_marker_columns_reference_the_same_maximum(compiler):
+    from deckkit.layout import _SharedWidthLayout
+    from deckkit.views.semantic import ItemList
+
+    scene = compiler.compile_view(
+        ItemList("one", "two", "three", ordered=True), trace=True
+    ).inspect()
+    markers = scene.layout.find_all(layout_type=_SharedWidthLayout)
+    widths = [n.measurement.result.sizing.width for n in markers]
+    assert len(widths) == 3 and all(w is widths[0] for w in widths)
+    assert widths[0].operation == "maximum" and len(widths[0].inputs) == 3

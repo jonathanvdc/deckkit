@@ -360,16 +360,30 @@ class LayoutContext:
     environment: MeasurementEnvironment = MeasurementEnvironment()
     _trace: TraceRecorder | None = field(default=None, repr=False, compare=False)
     _shared_width: (
-        Callable[[_SharedWidthGroup, MeasurementEnvironment], Length] | None
+        Callable[
+            [_SharedWidthGroup, MeasurementEnvironment],
+            tuple[Length, SizeContribution | None],
+        ]
+        | None
     ) = field(default=None, repr=False, compare=False)
 
     def sizing_of(
-        self, measurement: Measurement, *, variants: tuple[Hashable, ...] = ()
+        self,
+        measurement: Measurement,
+        *,
+        variants: tuple[Hashable, ...] = (),
+        allocation: bool = False,
     ) -> SizeDerivation:
         """Forward the measured fitting dimensions and their recorded sources."""
         request = self._trace.request_for(measurement) if self._trace else None
-        box = measurement.geometry.fitting_bounds
+        box = (
+            measurement.geometry.bounds
+            if allocation
+            else measurement.geometry.fitting_bounds
+        )
         sizing = measurement.plan.sizing
+        if allocation and measurement.geometry.fitting_bounds != box:
+            sizing = None
 
         def extent(axis: Dimension) -> SizeContribution:
             return SizeContribution(
@@ -1161,9 +1175,16 @@ class _SharedWidthLayout:
         (child,) = children
         plan = child.measure(ProposedSize())
         assert context._shared_width is not None
-        width = context._shared_width(self.group, context.environment)
+        width, source = context._shared_width(self.group, context.environment)
         return LayoutPlan.box(
-            width, plan.height, (Placement(child, plan, (width - plan.width) / 2),)
+            width,
+            plan.height,
+            (Placement(child, plan, (width - plan.width) / 2),),
+            sizing=SizeDerivation(
+                source, context.sizing_of(plan, allocation=True).height
+            )
+            if source
+            else None,
         )
 
 
@@ -1344,10 +1365,16 @@ def _measure_tree(
     @cache
     def shared_width(
         group: _SharedWidthGroup, environment: MeasurementEnvironment
-    ) -> Length:
-        return max(
-            child.measure(ProposedSize(), environment=environment).width
+    ) -> tuple[Length, SizeContribution | None]:
+        plans = [
+            child.measure(ProposedSize(), environment=environment)
             for child in shared_widths[group]
+        ]
+        extent = max(p.width for p in plans)
+        if not context.tracing:
+            return extent, None
+        return extent, SizeContribution.maximum(
+            "width", [context.sizing_of(p, allocation=True).width for p in plans]
         )
 
     context = replace(context, _shared_width=shared_width)

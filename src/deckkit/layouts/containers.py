@@ -235,7 +235,32 @@ class OverlayLayout:
             )
             for child, measured in zip(children, plans)
         )
-        return _container(width, height, placements)
+        plan = _container(width, height, placements)
+        if not context.tracing or not plans:
+            return plan
+        # Initial probes can establish a larger allocation than the final pass.
+        initial_sizes = [context.sizing_of(p, allocation=True) for p in initial]
+        final_sizes = [context.sizing_of(p, allocation=True) for p in plans]
+
+        def derive(axis: Dimension) -> SizeContribution:
+            extent = getattr(plan.geometry.fitting_bounds, axis)
+            if any(p.geometry.fitting_bounds != p.geometry.bounds for p in plans):
+                return SizeContribution(
+                    axis,
+                    extent,
+                    "transform",
+                    tuple(context.sizing_of(p).dimension(axis) for p in plans),
+                    "placed bounds",
+                )
+            items = [s.dimension(axis) for s in initial_sizes]
+            items.extend(
+                b.dimension(axis)
+                for a, b in zip(initial_sizes, final_sizes)
+                if b.dimension(axis).extent > a.dimension(axis).extent
+            )
+            return SizeContribution.maximum(axis, items)
+
+        return replace(plan, sizing=SizeDerivation(derive("width"), derive("height")))
 
 
 @dataclass(frozen=True)
