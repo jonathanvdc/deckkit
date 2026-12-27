@@ -19,11 +19,25 @@ class SizeContribution:
 
     axis: Dimension
     extent: Length
-    operation: Literal["forward", "maximum", "sum", "fixed", "clamp", "transform"]
+    operation: Literal[
+        "forward",
+        "maximum",
+        "sum",
+        "fixed",
+        "clamp",
+        "transform",
+        "minimum",
+        "multiply",
+        "divide",
+        "difference",
+        "proposal",
+    ]
     inputs: tuple[SizeContribution, ...] = ()
     label: str | None = None
     request: MeasurementRequest | None = field(default=None, repr=False)
     variants: tuple[Hashable, ...] = ()
+    factor: float | None = None
+    limits: tuple[Length | None, Length | None] | None = None
 
     @classmethod
     def maximum(
@@ -51,7 +65,7 @@ class SizeContribution:
 
     @property
     def controlling(self) -> tuple[SizeContribution, ...]:
-        if self.operation == "maximum":
+        if self.operation in ("maximum", "minimum"):
             return tuple(i for i in self.inputs if i.extent == self.extent)
         if (
             self.operation == "clamp"
@@ -66,7 +80,9 @@ class SizeContribution:
         inputs = self.controlling
         if self.operation == "sum":
             inputs = tuple(i for i in inputs if i.operation != "fixed" or not i.label)
-        if not inputs or (len(inputs) > 1 and self.operation != "maximum"):
+        if not inputs or (
+            len(inputs) > 1 and self.operation not in ("maximum", "minimum")
+        ):
             yield (self,)
         else:
             for item in inputs:
@@ -97,3 +113,172 @@ class SizeDerivation:
             yield replace(
                 cause, source=source, path=path, variants=(*cause.variants, *variants)
             )
+
+
+@dataclass(frozen=True)
+class LayoutDimension:
+    """A numeric dimension. Only traced computations carry an expression."""
+
+    axis: Dimension
+    value: Length
+    source: SizeContribution | None = field(default=None, compare=False, repr=False)
+
+    @classmethod
+    def fixed(
+        cls,
+        axis: Dimension,
+        value: Length,
+        *,
+        label: str | None = None,
+        trace: bool = False,
+    ) -> LayoutDimension:
+        return cls(
+            axis,
+            value,
+            SizeContribution(axis, value, "fixed", label=label) if trace else None,
+        )
+
+    def evidence(self) -> SizeContribution:
+        return self.source or SizeContribution(self.axis, self.value, "fixed")
+
+    def _operand(
+        self, other: LayoutDimension | Length, label: str | None = None
+    ) -> LayoutDimension:
+        if isinstance(other, LayoutDimension):
+            if self.axis != other.axis:
+                raise ValueError("Dimension arithmetic requires the same axis")
+            return other
+        return self.fixed(self.axis, other, label=label, trace=self.source is not None)
+
+    def adding(
+        self, other: LayoutDimension | Length, label: str | None = None
+    ) -> LayoutDimension:
+        return self.total(self.axis, (self, self._operand(other, label)))
+
+    def __add__(self, other: LayoutDimension | Length) -> LayoutDimension:
+        return self.adding(other)
+
+    def subtracting(
+        self, other: LayoutDimension | Length, label: str | None = None
+    ) -> LayoutDimension:
+        right = self._operand(other, label)
+        value = self.value - right.value
+        source = None
+        if self.source or right.source:
+            source = SizeContribution(
+                self.axis, value, "difference", (self.evidence(), right.evidence())
+            )
+        return LayoutDimension(self.axis, value, source)
+
+    def __sub__(self, other: LayoutDimension | Length) -> LayoutDimension:
+        return self.subtracting(other)
+
+    def _scaled(
+        self, value: Length, factor: float, operation: Literal["multiply", "divide"]
+    ) -> LayoutDimension:
+        source = None
+        if self.source:
+            source = SizeContribution(
+                self.axis, value, operation, (self.source,), factor=factor
+            )
+        return LayoutDimension(self.axis, value, source)
+
+    def __mul__(self, factor: float) -> LayoutDimension:
+        return self._scaled(self.value * factor, factor, "multiply")
+
+    def __truediv__(self, factor: float) -> LayoutDimension:
+        return self._scaled(self.value / factor, factor, "divide")
+
+    def clamped(
+        self,
+        minimum: Length | None = None,
+        maximum: Length | None = None,
+        *,
+        label: str | None = None,
+    ) -> LayoutDimension:
+        value = self.value
+        if minimum is not None:
+            value = max(minimum, value)
+        if maximum is not None:
+            value = min(maximum, value)
+        source = None
+        if self.source:
+            source = SizeContribution(
+                self.axis,
+                value,
+                "clamp",
+                (self.source,),
+                label,
+                limits=(minimum, maximum),
+            )
+        return LayoutDimension(self.axis, value, source)
+
+    @classmethod
+    def _combine(
+        cls,
+        axis: Dimension,
+        items: Sequence[LayoutDimension],
+        op: Literal["maximum", "minimum", "sum"],
+    ) -> LayoutDimension:
+        if any(i.axis != axis for i in items):
+            raise ValueError("Cannot combine different axes")
+        values = (i.value for i in items)
+        if op == "sum":
+            value = sum(values, pt(0))
+        else:
+            value = (max if op == "maximum" else min)(values, default=pt(0))
+        source = None
+        if any(i.source for i in items):
+            source = SizeContribution(
+                axis, value, op, tuple(i.evidence() for i in items)
+            )
+        return cls(axis, value, source)
+
+    @classmethod
+    def maximum(
+        cls, axis: Dimension, items: Sequence[LayoutDimension]
+    ) -> LayoutDimension:
+        return cls._combine(axis, items, "maximum")
+
+    @classmethod
+    def minimum(
+        cls, axis: Dimension, items: Sequence[LayoutDimension]
+    ) -> LayoutDimension:
+        return cls._combine(axis, items, "minimum")
+
+    @classmethod
+    def total(
+        cls, axis: Dimension, items: Sequence[LayoutDimension]
+    ) -> LayoutDimension:
+        return cls._combine(axis, items, "sum")
+
+
+@dataclass(frozen=True)
+class LayoutSize:
+    width: LayoutDimension
+    height: LayoutDimension
+
+    @property
+    def sizing(self) -> SizeDerivation | None:
+        if self.width.source is None and self.height.source is None:
+            return None
+        return SizeDerivation(self.width.evidence(), self.height.evidence())
+
+    def padded(self, horizontal: Length, vertical: Length) -> LayoutSize:
+        return LayoutSize(
+            self.width.adding(horizontal, "padding"),
+            self.height.adding(vertical, "padding"),
+        )
+
+    @classmethod
+    def maximum(
+        cls, sizes: Sequence[LayoutSize], *, width: bool = True, height: bool = True
+    ) -> LayoutSize:
+        return cls(
+            LayoutDimension.maximum("width", [s.width for s in sizes])
+            if width
+            else sizes[0].width,
+            LayoutDimension.maximum("height", [s.height for s in sizes])
+            if height
+            else sizes[0].height,
+        )
