@@ -42,7 +42,7 @@ from .drawables._text_reveal import TextReveal
 from .expanded_views import ExpandedComponent, ExpandedView
 from .fonts import FontResolver, _cache_file_font_paths
 from .geometry import Point
-from .identity import ViewIdentity
+from .identity import TypeNames, ViewIdentity
 from .layout import LayoutContext, LayoutEngine, ProposedSize
 from .measurement import PillowMeasurer, TextMeasurer
 from .reconcile import Change, reconcile, with_geometry
@@ -337,7 +337,9 @@ class _BuildSlotEndpoint:
 
 def _build_participants(
     view: CompiledView,
-) -> tuple[dict[str, ExpandedComponent], dict[tuple[str, str], _BuildSlotEndpoint]]:
+) -> tuple[
+    dict[ViewIdentity, ExpandedComponent], dict[tuple[str, str], _BuildSlotEndpoint]
+]:
     components = {}
     slots = {}
     drawn = {node.identity: node for node in view.drawable.walk()}
@@ -346,7 +348,7 @@ def _build_participants(
             continue
         if node.animate_build is not None:
             if node.identity in drawn and not node.metadata.hidden:
-                components[node.identity] = node
+                components[node.view_identity] = node
         elif node.metadata.key is not None and node.identity in drawn:
             owner = str(node.metadata.key_scope.owner)
             slots[owner, node.metadata.key] = _BuildSlotEndpoint(
@@ -356,7 +358,8 @@ def _build_participants(
 
 
 def _local_plans(
-    before: dict[str, ExpandedComponent], after: dict[str, ExpandedComponent]
+    before: dict[ViewIdentity, ExpandedComponent],
+    after: dict[ViewIdentity, ExpandedComponent],
 ) -> dict[str, LocalAnimation]:
     plans = {}
     for owner in dict.fromkeys((*before, *after)):
@@ -370,7 +373,7 @@ def _local_plans(
             component.build_context,
         )
         if plan is not None and plan.steps:
-            plans[owner] = plan
+            plans[str(owner)] = plan
     return plans
 
 
@@ -930,13 +933,16 @@ class Compiler:
                 raise TypeError("Slide.timeline() must return SlideTimeline")
             evaluation.begin_slide(slide)
         builds = []
+        names = TypeNames()
         for index, local in enumerate(
             (timeline.initial, *(step.state for step in timeline.subsequent))
         ):
             with location.context(index):
                 builds.append(
                     evaluation.expand(
-                        slide, Context(shared.merging(local), self.environment)
+                        slide,
+                        Context(shared.merging(local), self.environment),
+                        names=names,
                     )
                 )
         return timeline, tuple(builds)

@@ -13,7 +13,7 @@ from .expanded_views import (
     ExpandedMetadata,
     ExpandedView,
 )
-from .identity import KeyScope, ScopedKey, ViewIdentity
+from .identity import KeyScope, ScopedKey, TypeNames, ViewIdentity, qualified_name
 from .layout import ChildRole
 from .layout.policies import PassthroughLayout
 from .views import (
@@ -47,9 +47,11 @@ def expand_view(
     *,
     occurrences: list[Occurrence[Any]] | None = None,
     root: ViewIdentity | None = None,
+    names: TypeNames | None = None,
 ) -> ExpandedView:
     """Expand composite bodies, select theme styles and attach layout policies."""
     keys: dict[ScopedKey, ViewIdentity] = {}
+    type_names = names or TypeNames()
 
     def record_occurrences(value: View, adaptive: bool) -> None:
         for modifier in value._modifiers:
@@ -103,7 +105,8 @@ def expand_view(
         )
         mods: dict[str, Any] = dict(modifiers)
         view_type = type(value)
-        typename = view_type.__module__ + "." + view_type.__qualname__
+        typename = qualified_name(view_type)
+        ordinal = type_names.ordinal(view_type)
         key: str | None = None
         content_slot = None
         if "key" in mods:
@@ -111,7 +114,7 @@ def expand_view(
             reference = ScopedKey(key_scope, key)
             if reference in keys:
                 raise ValueError(f"Duplicate key {key!r} in scope {key_scope.owner}")
-            identity = key_scope.owner.keyed(key, view_type)
+            identity = key_scope.owner.keyed(key, view_type, ordinal=ordinal)
             keys[reference] = identity
         else:
             structural_parent, structural_slot, layers = decoration_slot or (
@@ -119,13 +122,17 @@ def expand_view(
                 slot,
                 0,
             )
-            identity = structural_parent.child(structural_slot, view_type)
+            identity = structural_parent.child(
+                structural_slot, view_type, ordinal=ordinal
+            )
             if isinstance(value, Layered):
                 # Number layers from the content outward so adding an outer
                 # decoration preserves the content and existing inner layers.
                 inner_layers = layers - 1 if layers else _layer_count(value.children[0])
                 if inner_layers:
-                    identity = identity.child(f"layer:{inner_layers}", view_type)
+                    identity = identity.child(
+                        f"layer:{inner_layers}", view_type, ordinal=ordinal
+                    )
                 content_slot = (structural_parent, structural_slot, inner_layers)
         environment = context.environment
         for modifier in modifiers:
@@ -189,7 +196,11 @@ def expand_view(
                     identity,
                     f"{kind.name.lower()}:{i}",
                     local_context,
-                    KeyScope(identity.child(f"{kind.name.lower()}:{i}", view_type)),
+                    KeyScope(
+                        identity.child(
+                            f"{kind.name.lower()}:{i}", view_type, ordinal=ordinal
+                        )
+                    ),
                     depth + 1,
                     child_role=kind,
                     role="reference"

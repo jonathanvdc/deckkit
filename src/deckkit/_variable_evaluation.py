@@ -13,6 +13,7 @@ from .expanded_views import (
     ExpandedLayout,
     ExpandedView,
 )
+from .identity import TypeNames
 from .variables import (
     _VARIABLE_VALUES,
     Occurrence,
@@ -52,9 +53,11 @@ class VariableEvaluation:
                 previous = self._current.get(variable, variable.initial)
                 self._current[variable] = update(previous, slide)
 
-    def expand(self, view: View, context: Context) -> VariableBuild:
+    def expand(
+        self, view: View, context: Context, *, names: TypeNames | None = None
+    ) -> VariableBuild:
         occurrences: list[Occurrence[Any]] = []
-        tree = expand_view(view, context, occurrences=occurrences)
+        tree = expand_view(view, context, occurrences=occurrences, names=names)
         for occurrence in occurrences:
             variable = occurrence.variable
             identity = variable, occurrence.key

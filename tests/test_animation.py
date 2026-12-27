@@ -992,3 +992,39 @@ def test_exiting_layers_retain_their_order_among_surviving_siblings(compiler):
 
     assert order(0) == order(300) == "ABCDE"
     assert order(500) == "BD"
+
+
+def test_distinct_factory_classes_never_exchange_build_models(compiler):
+    from deckkit.views import CompositeView
+
+    changes = []
+
+    def make_component(value):
+        class Component(CompositeView, BuildAnimatedView[object]):
+            def body(self, context):
+                return Text(str(value))
+
+            def build_state(self, context):
+                return value
+
+            def animate_build(self, change, context):
+                changes.append((change.before, change.after))
+
+        return Component
+
+    first, second = make_component("first"), make_component(2)
+
+    class Replacement(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(3)
+
+        def body(self, context):
+            component = (first, second, first)[context.state["step"]]
+            return component().key("metric").transition(Transition.fade())
+
+    slide = compiler.compile_slide(Replacement())
+    assert changes == [("first", None), (None, 2), (2, None), (None, "first")]
+    for build in slide.animation.builds:
+        assert {e.kind for e in build.effects} == {EffectKind.INSERT, EffectKind.REMOVE}
+        assert len({e.identity for e in build.effects}) == 2
+    assert slide.states[0].drawable == slide.states[2].drawable
