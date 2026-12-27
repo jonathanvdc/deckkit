@@ -30,6 +30,7 @@ from deckkit.annotations import (
 )
 from deckkit.canvas import Stroke
 from deckkit.charts import (
+    Axis,
     BandScale,
     BandScaleSpec,
     BarMark,
@@ -42,6 +43,9 @@ from deckkit.charts import (
     LogScaleSpec,
     OrdinalScale,
     OrdinalScaleSpec,
+    PlotAnchor,
+    PlotFraction,
+    PlotPoint,
     PointMark,
     RuleMark,
     Value,
@@ -569,6 +573,15 @@ def check_api(compiler: Compiler) -> None:
     log_scale = LogScaleSpec(base=2)
     assert_type(log_scale.resolve([1, 64], (pt(0), pt(100))), LogScale)
     assert_type(Chart(bars, RuleMark(y=2), y_scale=log_scale), Chart)
+    event: PlotAnchor = PlotPoint("Parse", PlotFraction(0.5))
+    assert_type(
+        Chart(
+            bars,
+            x_axis=Axis(line=Stroke(), tick_mark=None, label_policy="none"),
+            anchors={"event": event, "data": lambda ctx: ctx.data_bounds},
+        ),
+        Chart,
+    )
     assert_type(
         PointMark(
             [Timing("Parse", 38)],

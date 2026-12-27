@@ -4,6 +4,7 @@ from deckkit.annotations import Anchor, Annotated, Label
 from deckkit.charts import (
     BandScaleSpec,
     Chart,
+    ChartInsets,
     LogScaleSpec,
     PlotFraction,
     PlotPoint,
@@ -99,3 +100,12 @@ def test_invalid_coordinates_are_errors(compiler):
         _draw(compiler, PlotPoint("bad", 0))
     with pytest.raises(ValueError, match="finite"):
         _draw(compiler, PlotPoint(0, float("nan")))
+
+
+def test_fraction_preserves_the_upper_endpoint_exactly(compiler):
+    def endpoint(ctx):
+        top = PlotPoint(PlotFraction(0), PlotFraction(1))(ctx)
+        assert top.y == ctx.y_scale.output[1] == pt(12.1)
+        return top
+
+    _draw(compiler, endpoint, plot_insets=ChartInsets(top=pt(12.1)))

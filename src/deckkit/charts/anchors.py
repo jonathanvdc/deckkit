@@ -32,7 +32,7 @@ def _coordinate(
     scale = context.x_scale if channel == "x" else context.y_scale
     if isinstance(value, PlotFraction):
         low, high = scale.output
-        return low + (high - low) * value.value
+        return low.interpolate(high, value.value)
     if not isinstance(scale, BandScale):
         if not isinstance(value, (float, int)):
             raise TypeError(f"Plot {channel} coordinate must be numeric")
