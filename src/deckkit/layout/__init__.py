@@ -19,7 +19,7 @@ from .constraints import (
     LayoutViolation,
 )
 from .dimensions import LayoutDimension, LayoutRect, LayoutSize
-from .engine import LayoutEngine, LayoutResult
+from .engine import LayoutEngine, LayoutOutput
 from .geometry import Arrangement, LayoutGeometry
 from .measurement import (
     ChildRole,
@@ -90,7 +90,7 @@ __all__ = [
     "LayoutOverflow",
     "LayoutPlan",
     "LayoutRect",
-    "LayoutResult",
+    "LayoutOutput",
     "LayoutSize",
     "LayoutTraits",
     "LayoutViolation",

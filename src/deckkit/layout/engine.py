@@ -1,4 +1,4 @@
-"""Per-scene measurement, caching and placement."""
+"""Coordinate layout and materialize the selected scene."""
 
 from __future__ import annotations
 
@@ -91,7 +91,9 @@ def _draw(
 
 
 @dataclass(frozen=True)
-class LayoutResult:
+class LayoutOutput:
+    """The selected logical tree, drawing and optional inspection snapshot."""
+
     expanded_tree: ExpandedView
     drawable: Drawable
     layout: LayoutSnapshot | None = None
@@ -129,7 +131,7 @@ class LayoutEngine:
         *,
         inspect: bool = False,
         trace: bool = False,
-    ) -> LayoutResult:
+    ) -> LayoutOutput:
         layout_pass = LayoutPass(self.context, trace=trace)
         measurement = layout_pass.run(node, ProposedSize(width, height))
         recorder = layout_pass.recorder
@@ -151,4 +153,4 @@ class LayoutEngine:
                 canvas,
                 MeasurementTrace(recorder.finish()) if recorder else None,
             )
-        return LayoutResult(selected, canvas, snapshot)
+        return LayoutOutput(selected, canvas, snapshot)
