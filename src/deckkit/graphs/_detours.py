@@ -8,6 +8,7 @@ from math import hypot, inf
 
 from .._routing import Endpoint
 from ..geometry import Bounds, OrientedBounds, PathGeometry, Point
+from ..spatial import interior_interval
 from ..units import POINT_TOLERANCE, Length, pt
 
 NUDGE = POINT_TOLERANCE * 10
@@ -46,6 +47,7 @@ def detour(
     # Nearby candidate legs tend to hit the same blocker. Test it first
     # without changing vertex order, which breaks ties in the search.
     checks = obstacles.copy()
+    endpoints = tuple(r for r in (start_region, end_region) if r is not None)
 
     def clear(start: Point, end: Point) -> bool:
         if start_region is not None and start == a:
@@ -62,7 +64,9 @@ def detour(
             if box.clip_interval(start, end) is not None:
                 checks[0], checks[i] = box, checks[0]
                 return False
-        return True
+        return not any(
+            interior_interval(region, start, end) is not None for region in endpoints
+        )
 
     if clear(a, b):
         return []
@@ -82,6 +86,13 @@ def detour(
             for x in (outer.x, outer.x + outer.width)
             for y in (outer.y, outer.y + outer.height)
         )
+    # A caption can overhang an endpoint, hiding all its own corners
+    # from the center. Offer bends just outside the attachment boundary.
+    for region in endpoints:
+        if any(region.bounds.intersection(box) is not None for box in obstacles):
+            vertices.extend(
+                OrientedBounds(region.box.expanded(NUDGE), region.angle).corners
+            )
     remaining = [distance(v, b) for v in vertices]
     costs = [inf] * len(vertices)
     costs[0] = 0

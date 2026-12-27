@@ -519,3 +519,29 @@ def test_automatic_feedback_can_turn_before_reaching_its_outer_track(compiler, r
         no_overlap("feedback", "upper"), no_overlap("feedback", "lower")
     )
     assert scene.layout.find(key="feedback").path.length > pt(40)
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+def test_overhanging_label_can_force_departure_from_another_side(compiler, reverse):
+    graph = Graph(
+        {"a": box(), "b": box()},
+        [
+            Edge(
+                *(("b", "a") if reverse else ("a", "b")),
+                key="link",
+                route=Automatic(avoid_labels=True),
+            )
+        ],
+        layout=ExplicitLayout(
+            {"a": Point(pt(50), pt(50)), "b": Point(pt(150), pt(50))}
+        ),
+        annotations=[
+            Label(
+                Anchor("a"), Rectangle().frame(width=pt(24), height=pt(12)), key="tag"
+            )
+        ],
+    )
+    scene = compiler.compile_view(graph, inspect=True).inspect()
+    assert not scene.check(no_overlap("link", "tag"), no_overlap("link", "a"))
+    path = scene.layout.find(key="link").path
+    assert len(path.points) >= 3
