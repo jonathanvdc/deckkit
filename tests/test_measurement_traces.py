@@ -48,12 +48,12 @@ def test_tracing_is_per_build_opt_in_and_detached(compiler):
     assert hit.result is actual.result and not trace.children(hit)
     from deckkit.inspection import MeasurementStats
 
-    assert trace.stats() == MeasurementStats(4, 1)
-    assert trace.stats(below=root) == MeasurementStats(3, 1)
-    assert trace.stats(below=root).computations == 2
-    assert trace.stats(below=hit) == MeasurementStats(0, 0)
-    assert "3 nested measurement requests, 1 cache hit." in scene.layout.explain()
-    assert "0 nested measurement requests, 0 cache hits." in scene.layout.explain(
+    assert trace.stats == MeasurementStats(4, 1)
+    assert trace.descendant_stats(root) == MeasurementStats(3, 1)
+    assert trace.descendant_stats(root).computations == 2
+    assert trace.descendant_stats(hit) == MeasurementStats(0, 0)
+    assert "3 nested measurement requests with 1 cache hit." in scene.layout.explain()
+    assert "0 nested measurement requests with 0 cache hits." in scene.layout.explain(
         "label"
     )
     assert plain.layout.explain("label") == plain.layout.find(key="label").explain()
@@ -1015,18 +1015,28 @@ def test_stack_preserves_fitting_evidence_at_equal_allocation(compiler):
 
 def test_trace_stats_count_actual_descendants_across_reused_plans(compiler):
     from deckkit.inspection import MeasurementStats, MeasurementTrace
-    from deckkit.views import Code, HStack
+    from deckkit.views import VStack, ZStack
 
-    view = HStack(Text("abc"), Code("hello").fit_font(sizes=[pt(12), pt(18)])).frame(
-        width=pt(72)
+    view = ZStack(
+        Rectangle(),
+        VStack(ViewThatFits(Text("one"), Text("other")).key("choice")).key("stack"),
     )
-    trace = compiler.compile_view(view, trace=True).inspect().trace
+    scene = compiler.compile_view(view, trace=True).inspect()
+    trace = scene.trace
+    stack = scene.layout.find(key="stack").measurement
+    choice = scene.layout.find(key="choice").measurement
+    assert stack.cache_hit and trace.children(trace.requests[stack.cached_from])
+    assert trace.parent(choice).index == stack.cached_from
+    assert f"Reused measurement #{stack.cached_from}" in scene.layout.explain("stack")
+    assert f"Measurement #{choice.index} issued" in scene.layout.explain("choice")
+    with pytest.raises(TypeError, match="request"):
+        trace.descendant_stats(None)
     for r in trace.requests:
         children = trace.descendants(r)
-        assert trace.stats(below=r) == MeasurementStats(
+        assert trace.descendant_stats(r) == MeasurementStats(
             len(children), sum(c.cache_hit for c in children)
         )
     foreign = compiler.compile_view(view, trace=True).inspect().trace.requests[0]
     with pytest.raises(ValueError, match="belong"):
-        trace.stats(below=foreign)
-    assert MeasurementTrace(()).stats() == MeasurementStats(0, 0)
+        trace.descendant_stats(foreign)
+    assert MeasurementTrace(()).stats == MeasurementStats(0, 0)

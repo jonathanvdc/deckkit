@@ -214,7 +214,7 @@ trace = build.trace
 assert trace is not None and node.measurement is not None
 assert trace.find(key="listing") is node.measurement
 assert trace.requests_for(node) == (node.measurement,)
-work = trace.stats(below=node.measurement)
+work = trace.descendant_stats(node.measurement)
 assert work.requests == len(trace.descendants(node.measurement))
 assert work.computations + work.cache_hits == work.requests
 for request in trace.children(node.measurement):
@@ -230,7 +230,7 @@ for request in trace.find_all(cache_hit=True):
 `parent` index identifies the calling measurement. Cache hits link back
 to the original request through `cached_from` and share its immutable
 `result`. Numeric proposals with different origins can share a computation.
-Use `trace.stats()` for totals across the build. Passing `below=request`
+Use `trace.stats` for totals across the build. `trace.descendant_stats(request)`
 counts only calls issued under that request. A cache hit therefore has
 zero nested calls, even if the original result took many measurements.
 The shared result uses symbolic proposal inputs. Read `request.sizing` to

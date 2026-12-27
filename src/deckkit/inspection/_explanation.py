@@ -329,6 +329,8 @@ def explain(node: LayoutNode, trace: MeasurementTrace | None = None) -> str:
         lines.append(
             "No measurement was requested."
             if node.proposal is None
+            else "This placement has no linked measurement request."
+            if trace is not None
             else "Use inspect(trace=True) for measurement history."
         )
     elif node.sizing:
@@ -344,9 +346,9 @@ def explain(node: LayoutNode, trace: MeasurementTrace | None = None) -> str:
         request = node.measurement
         if request.cached_from is not None:
             lines.append(f"Reused measurement #{request.cached_from}.")
-        work = trace.stats(below=request)
+        work = trace.descendant_stats(request)
         lines.append(
-            f"{_count(work.requests, 'nested measurement request')}, {_count(work.cache_hits, 'cache hit')}."
+            f"Measurement #{request.index} issued {_count(work.requests, 'nested measurement request')} with {_count(work.cache_hits, 'cache hit')}."
         )
     return "\n".join(lines)
 

@@ -914,6 +914,7 @@ def test_measurement_copy_keeps_local_binding_but_drops_request(compiler, trace,
     assert inner.bounds.width == scene.layout.root.bounds.width == pt(100)
     assert inner.measurement is None
     if trace:
+        assert "no linked measurement" in scene.layout.explain("inner")
         assert inner.sizing.width.label == ("new" if edit == "relabel" else "slot")
         assert scene.layout.root.sizing.width is inner.sizing.width
 

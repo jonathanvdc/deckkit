@@ -63,6 +63,8 @@ class MeasurementTrace(Query[MeasurementRequest]):
         return {identity: tuple(group) for identity, group in index.items()}
 
     def _require(self, request: MeasurementRequest) -> None:
+        if not isinstance(request, MeasurementRequest):
+            raise TypeError("Expected a measurement request from this trace")
         if (
             not 0 <= request.index < len(self.requests)
             or self.requests[request.index] is not request
@@ -101,16 +103,19 @@ class MeasurementTrace(Query[MeasurementRequest]):
             hits[target] += r.cache_hit + hits[r.index]
         return tuple(MeasurementStats(n, h) for n, h in zip(calls, hits))
 
-    def stats(self, *, below: MeasurementRequest | None = None) -> MeasurementStats:
-        """Count the trace or just the descendants of one request.
+    @property
+    def stats(self) -> MeasurementStats:
+        """Totals for the entire build, including top-level requests."""
+        return self._stats[-1]
 
-        Cache hits have no descendants. Counts describe actual requests
-        and never replay an earlier computation against a new proposal.
+    def descendant_stats(self, request: MeasurementRequest) -> MeasurementStats:
+        """Count only actual descendants of this request.
+
+        Cache hits have no descendants. Counts never replay an earlier
+        computation against a new proposal.
         """
-        if below is None:
-            return self._stats[-1]
-        self._require(below)
-        return self._stats[below.index]
+        self._require(request)
+        return self._stats[request.index]
 
     def requests_for(
         self, node: LayoutNode | ViewIdentity
