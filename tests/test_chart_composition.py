@@ -1061,3 +1061,17 @@ def test_legend_fits_whole_entries_within_point_tolerance(compiler, count):
     labels = of_type(tight, DrawableText)
     assert len(labels) == count
     assert len({text.bounds.y for text in labels}) == 1
+
+
+def test_right_legend_wraps_at_the_same_threshold_as_its_fit_check(compiler):
+    legend = Legend(entries=(LegendEntry("Start 40\u00a0MB", RED),))
+
+    def labels(width):
+        return of_type(
+            draw(compiler, RuleMark(y=1), legend=legend, width=width), DrawableText
+        )
+
+    (label,) = labels(800)
+    threshold = 24 + (label.content_bounds.width.points + 18) / 0.75
+    assert len(labels(threshold - 0.8e-6)) == 1
+    assert len(labels(threshold - 1.2e-6)) == 2

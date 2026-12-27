@@ -118,7 +118,7 @@ def _entry(
     canvas: CanvasContext,
     text: str,
     color: ColorStyle | None,
-    available: Length,
+    fits: Callable[[Length], bool],
     symbol: Symbol = "square",
 ) -> _Entry:
     def size(s: str) -> Bounds:
@@ -131,7 +131,7 @@ def _entry(
         if color is None
         else (pt(18) if symbol == "line" else _SWATCH) + _LABEL_GAP
     )
-    lines = _wrap(text, lambda line: not exceeds(size(line).width + sample, available))
+    lines = _wrap(text, lambda line: fits(size(line).width + sample))
     metrics = [size(line) for line in lines]
     height = max(b.height for b in metrics)
     width = max(b.width for b in metrics) + sample
@@ -203,18 +203,20 @@ def layout_legend(
     samples, title = legend.entries, legend.title
     assert samples
     horizontal = legend.position != "right"
-    available = (
-        area.width if horizontal else min(area.width * 0.75, area.width - _PLOT_GAP)
-    )
-    entries = [_entry(canvas, title, None, available)] if title else []
-    entries.extend(
-        _entry(canvas, s.label, s.color, available, s.symbol) for s in samples
-    )
 
+    def chart_width(entry: Length) -> Length:
+        # Compare in the same coordinate space as the final fit check.
+        required = entry if horizontal else max(entry / 0.75, entry + _PLOT_GAP)
+        return size.width - area.width + required
+
+    def fits(entry: Length) -> bool:
+        return not exceeds(chart_width(entry), size.width)
+
+    entries = [_entry(canvas, title, None, fits)] if title else []
+    entries.extend(_entry(canvas, s.label, s.color, fits, s.symbol) for s in samples)
     widest = max(e.width for e in entries)
-    required = widest if horizontal else max(widest / 0.75, widest + _PLOT_GAP)
     size.require(
-        width=size.width - area.width + required,
+        width=chart_width(widest),
         reason="Legend entry cannot fit the chart width",
     )
 
@@ -225,7 +227,7 @@ def layout_legend(
         if (
             not rows
             or not horizontal
-            or exceeds(rows[-1].width + _ITEM_GAP + entry.width, area.width)
+            or not fits(rows[-1].width + _ITEM_GAP + entry.width)
         ):
             rows.append(_Row())
         rows[-1].append(entry)
