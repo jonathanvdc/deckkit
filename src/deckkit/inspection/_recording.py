@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Hashable, Sequence
-from dataclasses import dataclass, field, replace
+from collections.abc import Callable, Hashable, Sequence
+from dataclasses import dataclass, replace
 
 from ..identity import RootSegment, ViewIdentity
 from ..layout import (
@@ -20,14 +20,10 @@ from ..layout import (
 from ..units import Length
 from .trace import (
     EnvironmentOverride,
-    FitCandidate,
-    FitExplanation,
     MeasurementFailure,
     MeasurementRequest,
     MeasurementResult,
     MeasurementTrace,
-    ProbePhase,
-    SearchStrategy,
     SizingInput,
 )
 
@@ -35,14 +31,9 @@ from .trace import (
 @dataclass
 class _Frame:
     index: int
-    axes: Axes = "both"
-    strategy: SearchStrategy = "first-fit"
-    minimum: Length | None = None
-    maximum: Length | None = None
     variants: tuple[Hashable, ...] = ()
     reservation: Axes | None = None
     sizing: tuple[SizingInput, ...] = ()
-    probes: list[tuple[int, ProbePhase, Length | None]] = field(default_factory=list)
 
 
 class TraceRecorder:
@@ -105,45 +96,6 @@ class TraceRecorder:
             ):
                 return self._record(origin).result.sizing
         return ()
-
-    def font_search(self, minimum: Length, maximum: Length, monotone: bool) -> None:
-        frame = self._stack[-1]
-        frame.strategy = "binary" if monotone else "descending"
-        frame.minimum, frame.maximum = minimum, maximum
-
-    def candidate(
-        self, axes: Axes, phase: ProbePhase, size: Length | None = None
-    ) -> None:
-        """Associate the next child request with this policy's fit decision."""
-        frame = self._stack[-1]
-        frame.axes = axes
-        frame.probes.append((len(self._records), phase, size))
-
-    def _fit(
-        self, frame: _Frame, result: Measurement, proposal: ProposedSize
-    ) -> FitExplanation:
-        (placed,) = result.plan.placements
-        selected = placed.measurement._trace_id
-        candidates = []
-        for index, phase, size in frame.probes:
-            attempt = self._record(index)
-            original = attempt.cached_from if attempt.cache_hit else index
-            candidates.append(
-                FitCandidate(
-                    phase,
-                    attempt,
-                    attempt.constraints_for(proposal, frame.axes),
-                    (
-                        result.plan.decisions.font_size == size
-                        if phase == "font"
-                        else phase != "ideal" and original == selected
-                    ),
-                    size,
-                )
-            )
-        return FitExplanation(
-            frame.axes, tuple(candidates), frame.strategy, frame.minimum, frame.maximum
-        )
 
     def _record(self, index: int) -> MeasurementRequest:
         attempt = self._records[index]
@@ -212,7 +164,11 @@ class TraceRecorder:
         return tuple(findings)
 
     def measure(
-        self, child: _Child, proposal: ProposedSize, context: LayoutContext
+        self,
+        child: _Child,
+        proposal: ProposedSize,
+        context: LayoutContext,
+        observe: Callable[[MeasurementRequest], None] | None,
     ) -> Measurement:
         index = len(self._records)
         parent = self._stack[-1].index if self._stack else None
@@ -230,6 +186,8 @@ class TraceRecorder:
         finally:
             self._stack.pop()
             self._complete(frame, parent, child, proposal, context, result, failure)
+            if observe is not None and (result or failure):
+                observe(self._record(index))
 
     def _complete(
         self,
@@ -287,9 +245,6 @@ class TraceRecorder:
     ) -> MeasurementResult:
         index = frame.index
         violations: tuple[ConstraintFailure, ...] = ()
-        fit = None
-        if result and frame.probes:
-            fit = self._fit(frame, result, proposal)
         if result and result.plan.overflow:
             violations = self._violations(child.view_identity, result.plan, frame)
         elif failure:
@@ -322,7 +277,7 @@ class TraceRecorder:
             result.plan.overflow if result else AxisSet(),
             failure=failure,
             violations=violations,
-            fit=fit,
+            fit=result.plan.fit if result else None,
             sizing=self._sizing(frame, result.plan) if result else (),
             decisions=result.plan.decisions if result else None,
         )

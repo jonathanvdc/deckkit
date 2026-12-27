@@ -1,7 +1,11 @@
 from __future__ import annotations
 
-from collections.abc import Hashable, Sequence
+from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ..inspection.trace import FitCandidate, MeasurementRequest, ProbePhase
 
 from .._font_fitting import FontSize, SharedFontSize, select_font_plan
 from ..geometry import Bounds, RelativePoint, Transform
@@ -272,6 +276,37 @@ class FrameLayout:
         )
 
 
+class _Search:
+    """Local to one policy invocation, including delegated policies."""
+
+    def __init__(self, proposal: ProposedSize, axes: Axes) -> None:
+        self.proposal = proposal
+        self.axes = axes
+        self.candidates: list[FitCandidate] = []
+
+    def observer(
+        self, phase: ProbePhase, size: Length | None = None
+    ) -> Callable[[MeasurementRequest], None]:
+        def record(request: MeasurementRequest) -> None:
+            from ..inspection.trace import FitCandidate
+
+            self.candidates.append(
+                FitCandidate(
+                    phase,
+                    request,
+                    request.constraints_for(self.proposal, self.axes),
+                    False,
+                    size,
+                )
+            )
+
+        return record
+
+    def select(self, index: int) -> tuple[FitCandidate, ...]:
+        self.candidates[index] = replace(self.candidates[index], selected=True)
+        return tuple(self.candidates)
+
+
 @dataclass(frozen=True)
 class ViewThatFitsLayout:
     capabilities = staticmethod(LayoutCapabilities.combining)
@@ -286,29 +321,33 @@ class ViewThatFitsLayout:
         context: LayoutContext,
     ) -> LayoutPlan:
         ideal = proposal.ideal(self.axes) if self.measurement == "ideal" else None
+        search = _Search(proposal, self.axes) if context.tracing else None
         for child in children[:-1]:
             try:
-                # Ideal size is a preference test. Placement always uses the
-                # actual proposal so flexible children can fill their slots.
                 if ideal is not None:
-                    if context._trace:
-                        context._trace.candidate(self.axes, "ideal")
-                    if not child.measure(ideal).fits(proposal, self.axes):
+                    trial = child.measure(
+                        ideal, observe=search.observer("ideal") if search else None
+                    )
+                    if not trial.fits(proposal, self.axes):
                         continue
-                if context._trace:
-                    context._trace.candidate(self.axes, "proposed")
-                measured = child.measure(proposal)
+                measured = child.measure(
+                    proposal, observe=search.observer("proposed") if search else None
+                )
             except LayoutOverflow:
                 continue
             if measured.fits(proposal, self.axes):
                 break
         else:
-            # Preserve the fallback's actual bounds and overflow diagnostics.
             child = children[-1]
-            if context._trace:
-                context._trace.candidate(self.axes, "fallback")
-            measured = child.measure(proposal)
-        return LayoutPlan.wrapping(Placement(child, measured))
+            measured = child.measure(
+                proposal, observe=search.observer("fallback") if search else None
+            )
+        fit = None
+        if search:
+            from ..inspection.trace import FitExplanation
+
+            fit = FitExplanation(self.axes, search.select(-1))
+        return LayoutPlan.wrapping(Placement(child, measured), fit=fit)
 
 
 @dataclass(frozen=True)
@@ -371,14 +410,12 @@ class FitFontLayout:
         (child,) = children
 
         monotone = child.capabilities.is_monotone(SharedFontSize)
-        if context._trace:
-            context._trace.font_search(self.sizes[0], self.sizes[-1], monotone)
+        search = _Search(proposal, self.axes) if context.tracing else None
 
         def probe(size: Length) -> Measurement:
-            if context._trace:
-                context._trace.candidate(self.axes, "font", size)
             return child.measure(
                 proposal,
+                observe=search.observer("font", size) if search else None,
                 environment=context.environment.without(FontSize).with_value(
                     SharedFontSize, size
                 ),
@@ -392,7 +429,23 @@ class FitFontLayout:
             monotone=monotone,
         )
         primary = Placement(child, best)
-        return LayoutPlan.wrapping(primary, decisions=LayoutDecisions(font_size=size))
+        fit = None
+        if search:
+            from ..inspection.trace import FitExplanation
+
+            index = next(
+                i for i, c in enumerate(search.candidates) if c.font_size == size
+            )
+            fit = FitExplanation(
+                self.axes,
+                search.select(index),
+                "binary" if monotone else "descending",
+                self.sizes[0],
+                self.sizes[-1],
+            )
+        return LayoutPlan.wrapping(
+            primary, decisions=LayoutDecisions(font_size=size), fit=fit
+        )
 
 
 @dataclass(frozen=True)

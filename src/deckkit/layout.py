@@ -29,7 +29,7 @@ from .units import Length, pt, require_length
 
 if TYPE_CHECKING:
     from .expanded_views import ExpandedView
-    from .inspection import LayoutSnapshot
+    from .inspection import FitExplanation, LayoutSnapshot, MeasurementRequest
     from .inspection._recording import TraceRecorder
     from .inspection.trace import SizingInput
 
@@ -351,6 +351,10 @@ class LayoutContext:
         Callable[[_SharedWidthGroup, MeasurementEnvironment], Length] | None
     ) = field(default=None, repr=False, compare=False)
 
+    @property
+    def tracing(self) -> bool:
+        return self._trace is not None
+
 
 class LayoutOverflow(ValueError):
     def __init__(
@@ -443,6 +447,7 @@ class LayoutChild(Protocol):
         proposal: ProposedSize,
         *,
         environment: MeasurementEnvironment | None = None,
+        observe: Callable[[MeasurementRequest], None] | None = None,
     ) -> Measurement: ...
 
 
@@ -896,6 +901,7 @@ class LayoutPlan:
     exports: LayoutExports = field(default_factory=LayoutExports)
     violations: tuple[LayoutViolation, ...] = ()
     decisions: LayoutDecisions = LayoutDecisions()
+    fit: FitExplanation | None = field(default=None, compare=False, repr=False)
     local_overflow: AxisSet = field(init=False)
     overflow: AxisSet = field(init=False)
     selection: LayoutSelection = field(init=False)
@@ -998,6 +1004,7 @@ class LayoutPlan:
         geometry: LayoutGeometry | None = None,
         violations: tuple[LayoutViolation, ...] = (),
         decisions: LayoutDecisions = LayoutDecisions(),
+        fit: FitExplanation | None = None,
     ) -> LayoutPlan:
         """Place one child, forwarding its exports and shadow in the wrapper's frame."""
         return cls(
@@ -1005,6 +1012,7 @@ class LayoutPlan:
             (replace(primary, forwards_shadow=True),),
             violations=violations,
             decisions=decisions,
+            fit=fit,
         ).forwarding(primary)
 
     def __post_init__(self) -> None:
@@ -1153,12 +1161,13 @@ class _Child:
         proposal: ProposedSize,
         *,
         environment: MeasurementEnvironment | None = None,
+        observe: Callable[[MeasurementRequest], None] | None = None,
     ) -> Measurement:
         context = self.context
         if environment is not None and environment != context.environment:
             context = replace(context, environment=environment)
         if context._trace is not None:
-            return context._trace.measure(self, proposal, context)
+            return context._trace.measure(self, proposal, context, observe)
         return self._measure(proposal, context, None)
 
     def _measure(

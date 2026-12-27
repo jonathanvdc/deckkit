@@ -415,3 +415,29 @@ def test_indexed_request_paths_and_detached_font_inputs():
         next(e.value for e in r.environment if e.name == "font-size") for r in probes
     ] == [pt(18), pt(10)]
     assert all(r in trace.children(trace.parent(r)) for r in probes)
+
+
+def test_delegated_choice_can_add_placements_without_changing_trace_semantics(compiler):
+    from dataclasses import replace
+
+    from deckkit.layouts.modifiers import ViewThatFitsLayout
+
+    class Policy:
+        def measure(self, proposal, children, context):
+            body = ViewThatFitsLayout("width", "proposed").measure(
+                proposal, children[:2], context
+            )
+            badge = children[2]
+            extra = Placement(badge, badge.measure(proposal), contributes_to_fit=False)
+            return replace(body, placements=(*body.placements, extra))
+
+    class Decorated(LayoutView):
+        def resolve_layout(self, lookup):
+            return Policy()
+
+    view = Decorated(Text("OK"), Text("short"), Text("badge"))
+    plain = compiler.compile_view(view)
+    traced = compiler.compile_view(view, trace=True)
+    assert svg.render(plain.drawable) == svg.render(traced.drawable)
+    assert len(traced.layout.root.children) == 2
+    assert len(traced.layout.root.fit.candidates) == 1
