@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Hashable, Iterable
 from dataclasses import dataclass
-from math import ceil, floor, isfinite, log, log1p
+from math import ceil, floor, isfinite, log, log1p, nextafter, ulp
 from sys import float_info
 from typing import Generic, TypeVar
 
@@ -43,8 +43,9 @@ class LinearScaleSpec:
         if self.include_zero:
             lower, upper = min(lower, 0.0), max(upper, 0.0)
         if lower == upper:
-            padding = abs(lower) * 0.05 or 0.5
-            lower, upper = lower - padding, upper + padding
+            padding = max(abs(lower) * 0.05, ulp(lower)) if lower else 0.5
+            lower = max(-float_info.max, lower - padding)
+            upper = min(float_info.max, upper + padding)
         if self.nice and self.domain is None:
             return nice_domain((lower, upper), self.tick_count)
         return lower, upper
@@ -63,12 +64,20 @@ class LinearScale:
     output: tuple[Length, Length]
 
     def __post_init__(self) -> None:
+        if _number(self.domain[0]) >= _number(self.domain[1]):
+            raise ValueError("Linear scale domain must be strictly increasing")
         require_length(self.output[0])
         require_length(self.output[1])
 
     def __call__(self, value: float) -> Length:
         lower, upper = self.domain
-        amount = (_number(value) - lower) / (upper - lower)
+        position = _number(value) - lower
+        span = upper - lower
+        # Opposite finite extremes can differ by more than a float can hold.
+        if not isfinite(position) or not isfinite(span):
+            position = value / 2 - lower / 2
+            span = upper / 2 - lower / 2
+        amount = position / span
         return self.output[0] + (self.output[1] - self.output[0]) * amount
 
 
@@ -124,6 +133,8 @@ class LogScaleSpec:
         if lower == upper:
             lower = lower / self.base or lower
             upper = min(upper * self.base, float_info.max)
+            if lower == upper:
+                upper = nextafter(upper, float("inf"))
         if self.nice:
             # Avoid adding an extra decade when a power rounds just past an integer.
             low = _power(self.base, floor(log(lower, self.base) + 1e-12))
@@ -167,9 +178,11 @@ class LogScale:
         first = ceil((start - 1e-12) / stride) * stride
         last = floor(end + 1e-12)
         powers = tuple(
-            power
-            for i in range(first, last + 1, stride)
-            if lower <= (power := _power(self.base, i)) <= upper
+            dict.fromkeys(
+                power
+                for i in range(first, last + 1, stride)
+                if lower <= (power := _power(self.base, i)) <= upper
+            )
         )
         if len(powers) >= 2:
             return powers

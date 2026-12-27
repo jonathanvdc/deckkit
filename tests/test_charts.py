@@ -1079,3 +1079,32 @@ def test_tick_counts_must_be_integers(count):
         LinearScaleSpec(tick_count=count)
     with pytest.raises(ValueError, match="tick count"):
         nice_ticks((0, 1), count)
+
+
+@pytest.mark.parametrize(
+    "observations",
+    [
+        (-1e308, 1e308),
+        (1.7976931348623157e308,),
+        (-1.7976931348623157e308,),
+        (5e-324,),
+        (5e-324, 1.5e-323),
+    ],
+)
+def test_extreme_linear_scales_map_both_limits_to_finite_endpoints(observations):
+    from math import isfinite
+
+    scale = LinearScaleSpec().resolve(observations, (pt(100), pt(0)))
+    low, high = scale.domain
+    assert isfinite(low) and isfinite(high)
+    assert low <= min(observations) <= max(observations) <= high
+    assert scale(low) == pt(100) and scale(high) == pt(0)
+    assert all(low <= tick <= high for tick in nice_ticks(scale.domain))
+
+
+def test_subnormal_log_domain_expands_even_when_base_rounds_to_the_same_value():
+    scale = LogScaleSpec(base=1.0000000000000002, nice=False).resolve(
+        [5e-324], (pt(0), pt(1))
+    )
+    assert scale.domain[0] < scale.domain[1]
+    assert len(scale.ticks()) == 2

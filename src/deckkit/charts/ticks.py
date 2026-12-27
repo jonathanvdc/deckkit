@@ -41,6 +41,8 @@ def _grid(domain: tuple[float, float], count: int) -> tuple[Decimal, Decimal, De
     # Decimal indices preserve authored decimal boundaries such as 0.6 / 0.1.
     # Use more than the round-trip precision of a double, even when the
     # application has changed the global decimal precision.
+    if not all(isfinite(v) for v in domain):
+        raise ValueError("Tick domain must be finite")
     lo, hi = (Decimal(str(v)) for v in domain)
     step = _step(hi - lo, count)
     return lo / step, hi / step, step
