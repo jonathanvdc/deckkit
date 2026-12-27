@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Literal, TypeVar
 from ..geometry import Bounds, Cutout, PathGeometry, Point, Transform
 from ..identity import ViewIdentity
 from ..units import Length, pt, require_length
+from .anchors import AnchorGeometry, ExportedAnchor, LocalAnchor
 from .dimensions import LayoutRect
 from .geometry import LayoutGeometry
 from .measurement import LayoutChild, LayoutOccurrence, Measurement
@@ -177,18 +178,6 @@ class Placement:
 
 
 @dataclass(frozen=True)
-class ExportedAnchor:
-    """The identity of named geometry exported by a layout node."""
-
-    owner: ViewIdentity
-    name: str
-
-    def __post_init__(self) -> None:
-        if not self.name:
-            raise ValueError("Exported anchor names must not be empty")
-
-
-@dataclass(frozen=True)
 class MemberGeometry:
     """One named attachment rectangle in the node's local coordinates."""
 
@@ -237,49 +226,27 @@ class ConnectorTargets:
 class LayoutExports:
     """Geometry made available to ancestors, annotations and graph edges."""
 
-    # None denotes a known name with no usable attachment in this layout.
-    anchors: Mapping[str, Bounds | PathGeometry | None] = field(default_factory=dict)
+    anchors: Mapping[str, LocalAnchor] = field(default_factory=dict)
     vertical_guides: Mapping[VerticalAlignment, Length] = field(default_factory=dict)
     path: PathGeometry | None = None
     cutouts: Mapping[str | None, tuple[Cutout, ...]] = field(default_factory=dict)
 
     node: NodeGeometry | None = None
-    hidden_anchors: frozenset[str] = frozenset()
     anchor_available: bool = True
     targets: ConnectorTargets | None = None
-    # Forwarding transforms the sample geometry, but ownership of the paint
-    # stays with the original named path.
-    path_origins: Mapping[str, ExportedAnchor] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        if any(not name for name in self.anchors):
-            raise ValueError("Layout anchor names must not be empty")
-        if not all(
-            value is None or isinstance(value, (Bounds, PathGeometry))
-            for value in self.anchors.values()
-        ):
-            raise TypeError("Layout anchors must map names to Bounds or PathGeometry")
         anchors = dict(self.anchors)
-        hidden = set(self.hidden_anchors)
         if self.node is not None:
             for name, member in self.node.members.items():
-                if not name:
-                    raise ValueError("Member names must not be empty")
-                anchors.setdefault(name, member.bounds)
-                if member.bounds is not None and not member.visible:
-                    hidden.add(name)
-        if not hidden.issubset(anchors):
-            raise ValueError("Hidden anchors must refer to exported geometry")
-        object.__setattr__(self, "hidden_anchors", frozenset(hidden))
+                anchors.setdefault(
+                    name, LocalAnchor(member.bounds, member.visible, member.obstacle)
+                )
+        if any(not name for name in anchors):
+            raise ValueError("Layout anchor names must not be empty")
+        if any(not isinstance(a, LocalAnchor) for a in anchors.values()):
+            raise TypeError("Layout anchors must map names to LocalAnchor values")
         object.__setattr__(self, "anchors", MappingProxyType(anchors))
-        if any(
-            not isinstance(anchors.get(name), PathGeometry)
-            for name in self.path_origins
-        ):
-            raise ValueError("Path origins require a named path")
-        object.__setattr__(
-            self, "path_origins", MappingProxyType(dict(self.path_origins))
-        )
         object.__setattr__(self, "cutouts", MappingProxyType(dict(self.cutouts)))
         for value in self.vertical_guides.values():
             require_length(value)
@@ -309,14 +276,15 @@ class LayoutExports:
             return self
         transform = primary.transform
         anchors = {
-            name: None
-            if a is None or not child.anchor_available
-            else (
-                transform.path(a)
-                if isinstance(a, PathGeometry)
-                else transform.bounds(a)
+            name: a.forwarded(
+                transform,
+                ExportedAnchor(primary.child.view_identity, name),
+                hidden=primary.is_hidden,
             )
+            if child.anchor_available
+            else LocalAnchor(None)
             for name, a in child.anchors.items()
+            if name not in self.anchors
         }
         if geometry is not None:
             geometry = NodeGeometry(
@@ -340,27 +308,14 @@ class LayoutExports:
                     for k, m in geometry.members.items()
                 },
             )
-        hidden = frozenset(anchors) if primary.is_hidden else child.hidden_anchors
-        origins = dict(self.path_origins)
-        for name, path in anchors.items():
-            if isinstance(path, PathGeometry) and name not in self.anchors:
-                origins[name] = child.path_origins.get(name) or ExportedAnchor(
-                    primary.child.view_identity, name
-                )
-        return replace(
-            self,
-            anchors={**anchors, **self.anchors},
-            path_origins=origins,
-            node=geometry,
-            hidden_anchors=self.hidden_anchors | hidden.difference(self.anchors),
-        )
+        return replace(self, anchors={**anchors, **self.anchors}, node=geometry)
 
 
 @dataclass(frozen=True)
 class PlacementDecoration:
     """Geometry and paint supplied after measurement, in the target's local space."""
 
-    anchors: Mapping[str, Bounds | PathGeometry] = field(default_factory=dict)
+    anchors: Mapping[str, LocalAnchor] = field(default_factory=dict)
     path: PathGeometry | None = None
     targets: ConnectorTargets | None = None
     cutouts: Mapping[str | None, tuple[Cutout, ...]] = field(default_factory=dict)
@@ -381,10 +336,6 @@ class PlacementDecoration:
         return replace(
             exports,
             anchors={**exports.anchors, **self.anchors},
-            hidden_anchors=exports.hidden_anchors.difference(self.anchors),
-            path_origins={
-                k: v for k, v in exports.path_origins.items() if k not in self.anchors
-            },
             path=self.path if self.path is not None else exports.path,
             targets=self.targets if self.targets is not None else exports.targets,
             cutouts=holes,
@@ -392,16 +343,6 @@ class PlacementDecoration:
             if self.anchor_available is None
             else self.anchor_available,
         )
-
-
-@dataclass(frozen=True)
-class AnchorGeometry:
-    bounds: Bounds
-    path: PathGeometry | None
-    obstacle: bool
-    transform: Transform
-    visible: bool
-    path_origin: ExportedAnchor | None = None
 
 
 @dataclass(frozen=True)
@@ -453,22 +394,7 @@ class ResolvedGeometry:
                 self.visible and (node is None or node.visible is not None),
             )
         local = self.exports.anchors.get(name)
-        if local is None:
-            return None
-        if isinstance(local, PathGeometry):
-            path = self.transform.path(local)
-            bounds = path.bounds
-        else:
-            path = None
-            bounds = self.transform.bounds(local)
-        return AnchorGeometry(
-            bounds,
-            path,
-            True,
-            self.transform,
-            self.visible and name not in self.exports.hidden_anchors,
-            self.exports.path_origins.get(name),
-        )
+        return local.resolve(self.transform, hidden=self.hidden) if local else None
 
     @property
     def anchors(self) -> Mapping[str, AnchorGeometry]:

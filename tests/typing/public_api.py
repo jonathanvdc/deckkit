@@ -111,6 +111,7 @@ from deckkit.layout import (
     LayoutContext,
     LayoutDependencies,
     LayoutDimension,
+    LayoutExports,
     LayoutOccurrence,
     LayoutPlan,
     LayoutRect,
@@ -119,6 +120,7 @@ from deckkit.layout import (
     LayoutTraits,
     LayoutValueKey,
     LayoutValues,
+    LocalAnchor,
     Measurement,
     ProposedSize,
     ResolvedPlacement,
@@ -229,6 +231,13 @@ class CustomLayout(DeclaresDependencies, DeclaresRelationships):
         assert_type(measured.values.with_value(count, 3), LayoutValues)
         assert_type(measured.values.require(count), int)
         assert_type(measured.values.get(count), Optional[int])
+        anchors = LayoutExports(
+            anchors={
+                "tag": LocalAnchor(measured.result.bounds),
+                "missing": LocalAnchor(None),
+            }
+        )
+        assert_type(anchors.anchors["tag"], LocalAnchor)
         assert_type(measured.size, LayoutSize)
         assert_type(measured.geometry.allocation, LayoutRect)
         assert_type(measured.geometry.fitting, LayoutRect)

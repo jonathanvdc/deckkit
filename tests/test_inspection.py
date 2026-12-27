@@ -149,7 +149,7 @@ def test_rotated_anchor_and_baseline_coordinates(compiler):
     assert node.bounds.x == pt(8)
     assert node.bounds.width == node.geometry.bounds.height
     assert node.anchor("term").bounds == node.transform.bounds(
-        node.exports.anchors["term"]
+        node.exports.anchors["term"].bounds
     )
     left, right = node.guide(FIRST_BASELINE)
     assert left.x == right.x and left.y < right.y
@@ -356,7 +356,7 @@ def test_evidence_survives_rotation_and_measurement_only_references():
 
 
 def test_resolved_anchors_distinguish_unavailable_and_hidden_geometry(compiler):
-    from deckkit.layout import LayoutExports, LayoutPlan
+    from deckkit.layout import LayoutExports, LayoutPlan, LocalAnchor
     from deckkit.views import LayoutView
 
     class Unavailable(LayoutView):
@@ -371,7 +371,8 @@ def test_resolved_anchors_distinguish_unavailable_and_hidden_geometry(compiler):
                 size.height,
                 (size.place(),),
                 exports=LayoutExports(
-                    anchors={"unused": size.result.bounds}, anchor_available=False
+                    anchors={"unused": LocalAnchor(size.result.bounds)},
+                    anchor_available=False,
                 ),
             )
 

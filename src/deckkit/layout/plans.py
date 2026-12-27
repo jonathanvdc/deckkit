@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
-from ..geometry import Bounds, PathGeometry, RelativePoint
+from ..geometry import Bounds, RelativePoint
 from ..identity import ViewIdentity
 from ..units import Length, pt, require_length
 from .axes import AxisSet
@@ -352,8 +352,8 @@ class LayoutResult:
             return self.exports.node
         members = {
             name: MemberGeometry(
-                a.bounds if isinstance(a, PathGeometry) else a,
-                visible=a is not None and name not in self.exports.hidden_anchors,
+                a.bounds if self.exports.anchor_available else None,
+                visible=self.exports.anchor_available and a.visible,
                 obstacle=False,
             )
             for name, a in self.exports.anchors.items()

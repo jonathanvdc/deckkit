@@ -619,3 +619,27 @@ def test_generated_cutout_fragments_cannot_collide_with_canvas_keys(compiler):
         == 3
     )
     compiler.changes(before, after)
+
+
+@pytest.mark.parametrize("angle", [30, 45, 120])
+def test_forwarding_composes_rotations_before_projecting_rectangles(compiler, angle):
+    from deckkit.geometry import Bounds
+
+    source = Bounds(pt(10), pt(20), pt(30), pt(10))
+    canvas = Canvas(lambda context, size: CanvasScene(anchors={"box": source})).key(
+        "inner"
+    )
+    group = (
+        canvas.frame(width=pt(100), height=pt(100))
+        .rotation(angle)
+        .rotation(-angle)
+        .key("outer")
+    )
+    scene = compiler.compile_view(group, inspect=True)
+    inner, outer = (
+        scene.layout.find(key=k).anchor("box").bounds for k in ("inner", "outer")
+    )
+    assert outer.width == inner.width == source.width
+    assert outer.height == inner.height == source.height
+    assert outer.x.points == pytest.approx(inner.x.points)
+    assert outer.y.points == pytest.approx(inner.y.points)

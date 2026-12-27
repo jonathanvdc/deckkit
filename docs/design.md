@@ -172,7 +172,7 @@ constraints, inherits guides, forwards named geometry and records selected
 alternatives in `result.decisions.alternatives`. For an intermediate plan
 that needs these operations, call `resolve` with its owning `ViewIdentity`.
 
-Pass local geometry via `exports=LayoutExports(anchors=...)` and local
+Pass local geometry via `exports=LayoutExports(anchors={"tag": LocalAnchor(box)})` and local
 failures via `violations=...`. Read the combined geometry from
 `measured.result.exports`. Local failures are in `measured.result.violations`.
 The `FitSummary` in `measured.result.summary` includes contributing
@@ -195,10 +195,14 @@ and its trace remain unchanged.
 A layout can set `measured.place(hidden=True)` to suppress painting while
 retaining the child’s size, identity and anchors. `placement.is_hidden`
 includes the child’s own visibility. Only the final placement updates
-the logical tree used for builds. A layout that exports named geometry
-can list hidden names in `LayoutExports.hidden_anchors`. Wrappers forward
-those names with the geometry. Use `anchors={"name": None}` for a
-known attachment that has no geometry in this state. Use `anchor_available=False` for a placeholder
+the logical tree used for builds. Use `LocalAnchor(shape)` for each named attachment.
+The shape is a rectangle or polyline in the original view’s coordinates.
+The attachment keeps that geometry and composes transforms when a wrapper
+forwards it, so rotations do not repeatedly enlarge its bounds.
+`LocalAnchor(shape, visible=False)` retains hidden geometry.
+`LocalAnchor(None)` identifies a known attachment that has no geometry
+in this state. Leave the name out entirely for an unknown attachment.
+Use `anchor_available=False` for a placeholder
 whose subtree has no attachment geometry, such as an unroutable edge
 after a member is removed. Forwarded named paths retain their original
 painting identity, so an inline label can target a wrapper and still cut

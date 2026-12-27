@@ -35,6 +35,7 @@ from .. import (
     LayoutExports,
     LayoutPlan,
     LayoutResult,
+    LocalAnchor,
     Measurement,
     Placement,
     PlacementDecoration,
@@ -137,7 +138,7 @@ class ResolvedConnector(ResolvedAnnotation):
         anchors = {}
         for name, endpoint in (("start", context.start), ("end", context.end)):
             p = attachment_point(endpoint, path, start=name == "start")
-            anchors[name] = Bounds(p.x - box.x, p.y - box.y, pt(0), pt(0))
+            anchors[name] = LocalAnchor(Bounds(p.x - box.x, p.y - box.y, pt(0), pt(0)))
         return measurement.place(box.x, box.y).decorated(
             PlacementDecoration(
                 targets=self.targets,
@@ -223,7 +224,7 @@ class _Anchors:
         else:
             self.bounds[identity] = root
             for name, local in resolved.exports.anchors.items():
-                if local is None:
+                if local.shape is None:
                     self.unavailable.add(ExportedAnchor(identity, name))
             for name, anchor in resolved.anchors.items():
                 self.bounds[ExportedAnchor(identity, name)] = anchor
@@ -373,8 +374,8 @@ class AnnotatedLayout:
             target = label.anchor.target
             # The keyed wrapper is the sampling target. Apply the cutout in
             # the original painting occurrence's local frame.
-            key = bounds[target].path_origin or target
-            local = item.transform.then(bounds[key].transform.inverse())
+            key = bounds[target].origin or target
+            local = item.transform.then(bounds[target].transform.inverse())
             center = local.point(item.result.bounds.center)
             pad = label.placement.padding
             width, height = item.result.width + pad * 2, item.result.height + pad * 2

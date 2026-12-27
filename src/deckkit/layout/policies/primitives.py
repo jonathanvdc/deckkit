@@ -26,6 +26,7 @@ from .. import (
     LayoutDimension,
     LayoutExports,
     LayoutPlan,
+    LocalAnchor,
     ProposedSize,
     StackAxis,
 )
@@ -103,7 +104,8 @@ class TextLayout:
             }
         geometry = TextGeometry(measured_text, context.measurer)
         anchors = {
-            name: geometry.bounds(selected) for name, selected in self.range_anchors
+            name: LocalAnchor(geometry.bounds(selected))
+            for name, selected in self.range_anchors
         }
         return LayoutPlan.box(
             measured_text.width,
@@ -246,7 +248,12 @@ class CanvasLayout:
         return LayoutPlan.box(
             width,
             height,
-            exports=LayoutExports(anchors=scene.measured_anchors(canvas_context)),
+            exports=LayoutExports(
+                anchors={
+                    name: LocalAnchor(value)
+                    for name, value in scene.measured_anchors(canvas_context).items()
+                }
+            ),
             presentation_data=CanvasPayload(canvas_context, scene),
         )
 

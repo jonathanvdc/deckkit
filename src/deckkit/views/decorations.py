@@ -16,6 +16,7 @@ from ..layout import (
     LayoutDependencies,
     LayoutExports,
     LayoutPlan,
+    LocalAnchor,
     ProposedSize,
 )
 from ..theme import AccentColor, ColorStyle, HighlightColor
@@ -97,7 +98,7 @@ class _DecorationLayout:
         behind = []
         anchors = {}
         for child, decoration in zip(rest, self.decorations):
-            box = measured.result.exports.anchors[decoration.name]
+            box = measured.result.exports.anchors[decoration.name].bounds
             assert isinstance(box, Bounds)
             if decoration.band:
                 box = Bounds(
@@ -107,7 +108,7 @@ class _DecorationLayout:
                     box.height,
                 )
                 if decoration.anchor_band:
-                    anchors[decoration.name] = box
+                    anchors[decoration.name] = LocalAnchor(box)
             layer = child.measure(ProposedSize(box.width, box.height))
             behind.append(
                 layer.place(

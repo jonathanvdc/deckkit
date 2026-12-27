@@ -32,6 +32,7 @@ from ..layout import (
     LayoutExports,
     LayoutPlan,
     LayoutResult,
+    LocalAnchor,
     ProposedSize,
 )
 from ..measurement import tab_width
@@ -443,7 +444,8 @@ class _CodeLayout:
         corners: dict[str, list[Point]] = {}
 
         def add_ranges(row: LayoutResult, x: Length, y: Length) -> None:
-            for name, box in row.exports.anchors.items():
+            for name, anchor in row.exports.anchors.items():
+                box = anchor.bounds
                 if name.startswith("range:") and isinstance(box, Bounds):
                     points = corners.setdefault(name.removeprefix("range:"), [])
                     points.extend(
@@ -458,7 +460,10 @@ class _CodeLayout:
             if self.animated and index in indents:
                 add_ranges(indents[index].result, pt(0), edges[index])
 
-        anchors = {k: Bounds.enclosing(tuple(points)) for k, points in corners.items()}
+        anchors = {
+            k: LocalAnchor(Bounds.enclosing(tuple(points)))
+            for k, points in corners.items()
+        }
         return LayoutPlan.box(
             width,
             edges[-1] if self.animated else plans[0].height,
