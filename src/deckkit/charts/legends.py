@@ -4,7 +4,7 @@ from collections.abc import Callable, Hashable
 from dataclasses import dataclass, field
 from typing import Literal
 
-from .._characters import grapheme_ends
+from .._characters import emergency_breaks
 from ..canvas import (
     CanvasContext,
     CanvasElement,
@@ -73,7 +73,11 @@ class _Entry:
 
 def _wrap(text: str, fits: Callable[[str], bool]) -> tuple[str, ...]:
     """Prefer words, breaking an oversized word only between graphemes."""
-    boundaries = [0, *grapheme_ends(text)]
+    boundaries = [0]
+    spaces = []
+    for end, space in emergency_breaks(text):
+        boundaries.append(end)
+        spaces.append(space)
     result: list[str] = []
     first = 0
     last = len(boundaries) - 1
@@ -98,20 +102,19 @@ def _wrap(text: str, fits: Callable[[str], bool]) -> tuple[str, ...]:
             # extent to explain a failed width constraint.
             result.append(text[boundaries[first] : boundaries[first + 1]])
             first += 1
+            while first < last and spaces[first]:
+                first += 1
             continue
         split = next(
-            (
-                i
-                for i in range(lo, first, -1)
-                if text[boundaries[i] : boundaries[i + 1]].isspace()
-            ),
+            (i for i in range(lo, first, -1) if spaces[i]),
             lo,
         )
-        result.append(text[boundaries[first] : boundaries[split]].rstrip())
+        trim = split
+        while trim > first and spaces[trim - 1]:
+            trim -= 1
+        result.append(text[boundaries[first] : boundaries[trim]])
         first = split
-        while (
-            first < last and text[boundaries[first] : boundaries[first + 1]].isspace()
-        ):
+        while first < last and spaces[first]:
             first += 1
     return tuple(result) or ("",)
 

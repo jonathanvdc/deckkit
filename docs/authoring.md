@@ -876,7 +876,10 @@ for PowerPoint shadow support.
 `Text` accepts plain strings or structured `TextLine` and `TextSpan` values.
 Use spans to style parts of a line, and a line background when the highlight
 should follow every wrapped line. The default wrapped flow uses whitespace
-breaks. Choose `flow="verbatim"` to preserve spaces and line breaks. If text
+breaks and collapses ordinary space sequences. Use a nonbreaking space
+(`"40\u00a0MB"`), a narrow nonbreaking space (`"40\u202fMB"`) or a
+figure space (`"40\u2007MB"`) to keep a value and its unit together, even
+across style changes. Choose `flow="verbatim"` to preserve spaces and line breaks. If text
 is too long for the available width, adjust the text, layout, or typography
 explicitly.
 

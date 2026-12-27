@@ -97,6 +97,10 @@ def test_real_wrapping(font):
         1.1,
     )
     assert narrow.height > wide.height
+    assert m.measure("40\u00a0MB  peak", font, pt(20), pt(15)).lines == (
+        "40\u00a0MB",
+        "peak",
+    )
     assert (
         m.measure("WWW", font, pt(20), pt(600), 1.1).width
         > m.measure("iii", font, pt(20), pt(600), 1.1).width

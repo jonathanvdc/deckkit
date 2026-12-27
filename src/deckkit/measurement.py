@@ -8,14 +8,19 @@ from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from itertools import groupby
 from pathlib import Path
-from re import finditer
 from typing import Literal, Protocol
 from warnings import warn
 
 import uharfbuzz as hb
 from PIL import ImageFont
 
-from ._characters import expand_tabs, grapheme_ends, logical_columns, span_ranges
+from ._characters import (
+    expand_tabs,
+    grapheme_ends,
+    logical_columns,
+    span_ranges,
+    word_parts,
+)
 from ._line_breaks import NO_BREAKS, BreakPoint, Breaks, RowMetrics, plan_rows
 from .fonts import Font, FontResolver, ResolvedFont
 from .units import Length, exceeds, pt, require_length
@@ -363,7 +368,10 @@ class PillowMeasurer:
             lines = []
             for paragraph in text.split("\n"):
                 line = ""
-                for word in paragraph.split():
+                for a, b, space in word_parts(paragraph):
+                    if space:
+                        continue
+                    word = paragraph[a:b]
                     candidate = f"{line} {word}" if line else word
                     if line and length(candidate) > width.points:
                         lines.append(line)
@@ -491,9 +499,9 @@ def layout_styled_text(
         pending_space: _TextPiece | None = None
         current: list[_TextPiece] = []
         for span in line.spans:
-            for match in finditer(r"\s+|\S+", span.text):
-                value = match.group()
-                if value.isspace():
+            for start, end, space in word_parts(span.text):
+                value = span.text[start:end]
+                if space:
                     if current:
                         result.append((pending_space, current))
                         current = []
@@ -502,18 +510,14 @@ def layout_styled_text(
                     # sequence crosses multiple typography spans.
                     if pending_space is None:
                         pending_space = next(
-                            measure_pieces(" ", span, (offset + match.start() + 1,))
+                            measure_pieces(" ", span, (offset + start + 1,))
                         )
                 else:
                     current.extend(
                         measure_pieces(
                             value,
                             span,
-                            tuple(
-                                range(
-                                    offset + match.start() + 1, offset + match.end() + 1
-                                )
-                            ),
+                            tuple(range(offset + start + 1, offset + end + 1)),
                         )
                     )
             offset += len(span.text)

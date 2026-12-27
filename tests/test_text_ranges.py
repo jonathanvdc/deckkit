@@ -512,3 +512,27 @@ def test_code_assigns_listing_roles_to_measured_source_before_indent_shift(
     source = next(d.metadata.text_source for d in node.walk() if d.metadata.text_source)
     assert source.roles == ("code",) * 3 + ("binding",) * 3
     assert source.measured.lines[0].runs[0].text == "   "
+
+
+@pytest.mark.parametrize("space", ["\u00a0", "\u2007", "\u202f"])
+def test_nonbreaking_space_survives_wrap_between_styles(compiler, space):
+    content = (
+        Text(
+            TextLine(
+                "before  40",
+                TextSpan(space + "MB", style=SpanStyle(font=CodeTextStyle)),
+            )
+        )
+        .font(size=pt(20))
+        .anchor("focus", space)
+        .frame(width=pt(32))
+    )
+    bounds, nodes = measured_anchor(compiler, content)
+    measured = next(
+        n.metadata.text_source.measured for n in nodes if n.metadata.text_source
+    )
+    assert ["".join(run.text for run in line.runs) for line in measured.lines] == [
+        "before",
+        "40" + space + "MB",
+    ]
+    assert bounds.width > pt(0)

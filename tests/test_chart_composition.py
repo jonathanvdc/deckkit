@@ -721,6 +721,11 @@ def test_bar_label_selection_runs_once_and_only_for_eligible_rows(compiler):
 def test_legend_breaks_oversized_words_only_at_grapheme_boundaries():
     from deckkit.charts.legends import _wrap
 
+    assert _wrap("a 40\u00a0MB b", lambda part: len(part) <= 3) == (
+        "a",
+        "40\u00a0MB",
+        "b",
+    )
     label = "é✍️👩‍💻"
     assert _wrap(label, lambda part: len(part) <= 3) == ("é", "✍️", "👩‍💻")
     assert _wrap("foo bar  baz", lambda part: len(part) <= 6) == ("foo", "bar", "baz")

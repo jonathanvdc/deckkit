@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from bisect import bisect_left
 from collections.abc import Iterable, Iterator
+from re import finditer
 
 from regex import compile as compile_regex
 
@@ -58,3 +59,40 @@ def expand_tabs(
         characters.append(" " * count if c == "\t" else c)
         ends.extend([offset + i + 1] * count)
     return "".join(characters), tuple(ends), columns[-1]
+
+
+_NONBREAKING = frozenset("\u00a0\u2007\u202f")
+
+
+def word_parts(text: str) -> Iterator[tuple[int, int, bool]]:
+    """Source ranges of alternating words and collapsible whitespace.
+
+    Keep glue spaces and graphemes with combining marks inside words.
+    """
+    if text.isascii():
+        for match in finditer(r"\s+|\S+", text):
+            yield match.start(), match.end(), text[match.start()].isspace()
+        return
+    start = 0
+    space = False
+    for cluster in _GRAPHEMES.finditer(text):
+        value = cluster.group()
+        collapsible = value.isspace() and value not in _NONBREAKING
+        if space != collapsible:
+            if cluster.start() > start:
+                yield start, cluster.start(), space
+            space = collapsible
+            start = cluster.start()
+    if start < len(text):
+        yield start, len(text), space
+
+
+def emergency_breaks(text: str) -> Iterator[tuple[int, bool]]:
+    """Grapheme ends usable for emergency wrapping and whether to trim them."""
+    for start, end, space in word_parts(text):
+        part = text[start:end]
+        if not space and not _NONBREAKING.isdisjoint(part):
+            yield end, False
+        else:
+            for stop in grapheme_ends(part):
+                yield start + stop, space
