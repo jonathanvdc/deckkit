@@ -457,3 +457,26 @@ def test_large_indent_shapes_the_first_row_before_animated_continuations(
         return tuple(anchors[k].bounds for k in ("arg", "last", "start"))
 
     assert geometry(True) == geometry(False)
+
+
+@pytest.mark.parametrize("source,highlight", [("x", None), ("f(hello, world)", ")")])
+def test_subtraction_roundoff_cannot_turn_reindentation_into_a_content_change(
+    compiler, source, highlight
+):
+    from deckkit.animation import Animation, EffectKind, SlideTimeline
+    from deckkit.views import Code, Slide
+
+    class Demo(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            listing = Code(
+                ("    " if context.state["step"] else "") + source, animate_lines=True
+            )
+            if highlight:
+                listing = listing.highlight(highlight)
+            return listing.animation(Animation.smooth())
+
+    (build,) = compiler.compile_slide(Demo()).animation.builds
+    assert build.effects and all(e.kind == EffectKind.MOVE for e in build.effects)
