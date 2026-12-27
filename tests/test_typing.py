@@ -477,7 +477,10 @@ def test_nested_reveal_waits_for_all_parallel_slots(compiler):
     assert timings["DONE"] == pytest.approx(0.6)
 
 
-def test_reveal_slot_schedules_an_ordinary_descendant_transition(compiler):
+@pytest.mark.parametrize("outgoing", [False, True])
+def test_reveal_slot_schedules_ordinary_transitions_from_both_endpoints(
+    compiler, outgoing
+):
     from deckkit.animation import Endpoint, Transition, WithPrevious
     from deckkit.backends.pptx_animation import PptxBehaviorKind, plan_slide
     from deckkit.views import VStack
@@ -493,10 +496,18 @@ def test_reveal_slot_schedules_an_ordinary_descendant_transition(compiler):
             fade = replace(
                 Transition.fade(), animation=Animation.smooth(0.5, delay=0.05)
             )
+            opening = context.state["step"] == 0
+            child = VStack(
+                Text("Old")
+                .key("old")
+                .transition(Transition.fade(0.9))
+                .hidden(when=not opening or not outgoing),
+                Text("Label").key("new").hidden(when=opening),
+            )
             return VStack(
-                BuildSlot("child", Text("Label").transition(fade)),
-                BuildSlot("done", "DONE"),
-            ).hidden(when=context.state["step"] == 0)
+                BuildSlot("child", child),
+                BuildSlot("done", "DONE").hidden(when=opening),
+            ).transition(fade)
 
         def animate_build(self, change, context):
             return LocalAnimation(
@@ -507,10 +518,14 @@ def test_reveal_slot_schedules_an_ordinary_descendant_transition(compiler):
             )
 
     slide = compiler.compile_slide(Reveal())
-    fade, done = plan_slide(slide).builds[0].behaviors
+    *exits, fade, done = plan_slide(slide).builds[0].behaviors
+    if outgoing:
+        (old,) = exits
+        assert old.kind is PptxBehaviorKind.FADE_OUT
+        assert (old.delay_ms, old.duration_ms) == (200, 900)
     assert fade.kind is PptxBehaviorKind.FADE_IN
     assert (fade.delay_ms, fade.duration_ms) == (250, 500)
-    assert done.delay_ms == 850
+    assert done.delay_ms == (1200 if outgoing else 850)
 
 
 @pytest.mark.parametrize("reveal", [True, False])

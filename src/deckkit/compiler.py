@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
-from functools import cached_property, partial
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from ._animation_timing import resolve_timing
@@ -245,22 +245,19 @@ def _visual_state(node: Drawable, space: MotionSpace | None, step: int) -> Visua
 
 
 def _compile_build(
-    before: CompiledView,
-    after: CompiledView,
     step: TimelineStep,
     local_effects: tuple[EffectInstance, ...],
     claimed: frozenset[str],
-    motion: _MotionBuild,
+    pair: _BuildPair,
 ) -> BuildProgram:
-    groups = frozenset(motion.spaces)
-    old = _animation_index(before.drawable, step.animation, groups)
-    new = _animation_index(after.drawable, step.animation, groups)
-    effects = motion.group_effects(old, new)
+    groups = pair.spaces.keys()
+    old, new = pair.before.items, pair.after.items
+    effects = pair.group_effects()
     for identity in sorted((old.keys() | new.keys()) - claimed - groups):
         a, b = old.get(identity), new.get(identity)
-        space = motion.space_for(identity)
-        left = _visual_state(a.drawable, space, motion.index - 1) if a else None
-        right = _visual_state(b.drawable, space, motion.index) if b else None
+        space = pair.space_for(identity)
+        left = _visual_state(a.drawable, space, pair.before.step) if a else None
+        right = _visual_state(b.drawable, space, pair.after.step) if b else None
         kind = effect_kind(left, right)
         if kind is None:
             continue
@@ -286,14 +283,13 @@ class _BuildSlotEndpoint:
     node: Drawable
     context: Context
 
-    @cached_property
-    def items(self) -> dict[str, _AnimatedDrawable]:
-        return _animation_index(self.node, Animation.discrete())
-
-    def artwork(self, motion: _MotionBuild, step: int) -> dict[str, VisualState]:
+    def artwork(self, pair: _BuildPair, scene: _BuildScene) -> dict[str, VisualState]:
         return {
-            identity: _visual_state(item.drawable, motion.space_for(identity), step)
-            for identity, item in self.items.items()
+            node.identity: _visual_state(
+                node, pair.space_for(node.identity), scene.step
+            )
+            for node in self.node.walk()
+            if node.identity in scene.items and node.identity not in pair.spaces
         }
 
 
@@ -434,37 +430,46 @@ def _motion_spaces(
 
 
 @dataclass(frozen=True)
-class _MotionBuild:
-    index: int
+class _BuildScene:
+    step: int
+    items: dict[str, _AnimatedDrawable]
+    parents: dict[str, str | None]
+
+
+@dataclass(frozen=True)
+class _BuildPair:
     spaces: dict[str, MotionSpace]
-    before: dict[str, str | None]
-    after: dict[str, str | None]
+    before: _BuildScene
+    after: _BuildScene
 
     def space_for(self, identity: str) -> MotionSpace | None:
-        previous, current = self.before.get(identity), self.after.get(identity)
-        if identity in self.before and identity in self.after and previous != current:
+        previous, current = (
+            self.before.parents.get(identity),
+            self.after.parents.get(identity),
+        )
+        if (
+            identity in self.before.parents
+            and identity in self.after.parents
+            and previous != current
+        ):
             raise ValueError(
                 f"{identity}: cannot move between motion spaces during a build"
             )
         owner = current or previous
         return self.spaces[owner] if owner else None
 
-    def group_effects(
-        self,
-        before: dict[str, _AnimatedDrawable],
-        after: dict[str, _AnimatedDrawable],
-    ) -> list[EffectInstance]:
+    def group_effects(self) -> list[EffectInstance]:
         effects = []
         for identity, space in self.spaces.items():
-            old, new = before.get(identity), after.get(identity)
+            old, new = self.before.items.get(identity), self.after.items.get(identity)
             if new is None:
                 continue
             parent = self.spaces.get(space.parent) if space.parent else None
-            left, right = space.origins[self.index - 1 : self.index + 1]
+            left, right = space.origins[self.before.step : self.after.step + 1]
             states = []
             for index, point, item in (
-                (self.index - 1, left, old or new),
-                (self.index, right, new),
+                (self.before.step, left, old or new),
+                (self.after.step, right, new),
             ):
                 bounds = Bounds(point.x, point.y, pt(0), pt(0))
                 if parent is not None:
@@ -492,7 +497,7 @@ class _SlotPlayback:
     current: dict[str, VisualState]
     space: MotionSpace | None
     step: int
-    motion: _MotionBuild
+    pair: _BuildPair
     start: float = -1
     end: float = 0
     text_reveal: TextReveal | None = None
@@ -508,16 +513,15 @@ class _SlotPlayback:
             if kind is None:
                 continue
             animation = timing
-            if reveal and identity in self.endpoint.items:
-                animation, transition = self.endpoint.items[identity].timing(
-                    kind, timing.delay
-                )
+            scene = self.pair.before if after is None else self.pair.after
+            if reveal and identity in scene.items:
+                animation, transition = scene.items[identity].timing(kind, timing.delay)
             elif (before is None or after is None) and not timing.is_discrete:
                 transition = Transition(
                     TransitionEffect.FADE, TransitionEffect.FADE, timing
                 )
             space = (
-                self.motion.space_for(identity)
+                self.pair.space_for(identity)
                 if identity in self.initial or identity in self.final
                 else self.space
             )
@@ -606,17 +610,17 @@ def _begin_slot_playback(
     left: _BuildSlotEndpoint | None,
     right: _BuildSlotEndpoint | None,
     claimed: set[str],
-    motion: _MotionBuild,
+    pair: _BuildPair,
     delegated: set[str],
     final: dict[str, VisualState],
 ) -> _SlotPlayback:
     endpoint = right or left
     if endpoint is None:
         raise ValueError(f"{owner}: unknown build slot {name!r}")
-    space = motion.spaces.get(endpoint.node.identity) or motion.space_for(
+    space = pair.spaces.get(endpoint.node.identity) or pair.space_for(
         endpoint.node.identity
     )
-    initial = left.artwork(motion, motion.index - 1) if left else {}
+    initial = left.artwork(pair, pair.before) if left else {}
     for identity in delegated:
         initial.pop(identity, None)
         final.pop(identity, None)
@@ -624,8 +628,8 @@ def _begin_slot_playback(
     if owned & claimed:
         raise ValueError(f"{owner}: overlapping animation slots for {name!r}")
     if initial and final and left and right:
-        before = _visual_state(left.node, space, motion.index - 1).bounds
-        after = _visual_state(right.node, space, motion.index).bounds
+        before = _visual_state(left.node, space, pair.before.step).bounds
+        after = _visual_state(right.node, space, pair.after.step).bounds
         if (before.x, before.y) != (after.x, after.y):
             raise ValueError(
                 f"{owner}: build slot {name!r} moves relative to its container during its content animation"
@@ -637,8 +641,8 @@ def _begin_slot_playback(
         final,
         initial,
         space,
-        motion.index if right else motion.index - 1,
-        motion,
+        pair.after.step if right else pair.before.step,
+        pair,
     )
 
 
@@ -647,7 +651,7 @@ def _local_effects(
     old_slots: dict[tuple[str, str], _BuildSlotEndpoint],
     new_slots: dict[tuple[str, str], _BuildSlotEndpoint],
     engine: LayoutEngine,
-    motion: _MotionBuild,
+    pair: _BuildPair,
     resolve: Callable[[ExpandedView], ExpandedView],
 ) -> tuple[tuple[EffectInstance, ...], frozenset[str]]:
     effects: list[EffectInstance] = []
@@ -708,7 +712,7 @@ def _local_effects(
                 final = (
                     slot.final
                     if slot is not None
-                    else right.artwork(motion, motion.index)
+                    else right.artwork(pair, pair.after)
                     if right is not None
                     else {}
                 )
@@ -743,7 +747,7 @@ def _local_effects(
                             left,
                             right,
                             claimed,
-                            motion,
+                            pair,
                             delegated,
                             final,
                         )
@@ -756,7 +760,7 @@ def _local_effects(
                         slot,
                         engine,
                         resolve,
-                        f"{motion.index}:{version}:{index}",
+                        f"{pair.after.step}:{version}:{index}",
                     )
                     effects.extend(
                         slot.effects(
@@ -962,18 +966,29 @@ class Compiler:
             zip(states, states[1:], timeline.subsequent), start=1
         ):
             with location.context(index):
-                motion = _MotionBuild(index, spaces, members[index - 1], members[index])
+                groups = frozenset(spaces)
+                pair = _BuildPair(
+                    spaces,
+                    _BuildScene(
+                        index - 1,
+                        _animation_index(before.drawable, step.animation, groups),
+                        members[index - 1],
+                    ),
+                    _BuildScene(
+                        index,
+                        _animation_index(after.drawable, step.animation, groups),
+                        members[index],
+                    ),
+                )
                 local, claimed = _local_effects(
                     local_plans[index - 1],
                     participants[index - 1][1],
                     participants[index][1],
                     self.layout_engine,
-                    motion,
+                    pair,
                     partial(evaluation.resolve, builds[index]),
                 )
-                programs.append(
-                    _compile_build(before, after, step, local, claimed, motion)
-                )
+                programs.append(_compile_build(step, local, claimed, pair))
         with location.context():
             return CompiledSlide(
                 states,
