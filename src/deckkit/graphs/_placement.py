@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from itertools import combinations
 from math import fsum
 
@@ -17,7 +17,7 @@ from ..constraints import (
     RightOf,
     Term,
 )
-from ..geometry import Bounds, Point
+from ..geometry import Point
 from ..units import POINT_TOLERANCE, Length, pt
 from ._constraints import Constraints
 from ._layers import LayerGeometry
@@ -83,21 +83,91 @@ def _packing(
             yield _separate(a, b, gap * (j - i), vertical, "node and guide spacing")
 
 
+@dataclass(frozen=True)
+class _RowPacking:
+    """Order constrained centers, filling remaining slots with free nodes and guides."""
+
+    geometry: LayerGeometry
+    positions: Mapping[str, Length]
+    required: frozenset[str]
+    preferred: frozenset[str]
+
+    def arrange(
+        self,
+        row: list[Vertex],
+        fixed_keys: frozenset[str],
+        *,
+        prefer_first: bool = True,
+    ) -> list[Vertex]:
+        fixed = sorted(
+            (k for k in row if isinstance(k, str) and k in fixed_keys),
+            key=lambda k: (self.positions[k], (k in self.preferred) != prefer_first),
+        )
+        if not fixed:
+            return row
+        slots: list[list[Vertex]] = [[] for _ in range(len(fixed) + 1)]
+        room = [
+            self.positions[b] - self.positions[a] - self.geometry.separation(a, b)
+            for a, b in zip(fixed, fixed[1:])
+        ]
+        # Keep free vertices in their preferred slot when possible, otherwise
+        # use the nearest one with enough space. Both outside slots are open.
+        slot = 0
+        for key in row:
+            if isinstance(key, str) and key in fixed_keys:
+                slot += 1
+                continue
+            need = self.geometry.breadth[key] + self.geometry.gap
+            for i in sorted(range(len(slots)), key=lambda i: abs(i - slot)):
+                if 0 < i < len(fixed):
+                    if room[i - 1] < need:
+                        continue
+                    room[i - 1] -= need
+                slots[i].append(key)
+                break
+        result = list(slots[0])
+        for name, free in zip(fixed, slots[1:]):
+            result.extend([name, *free])
+        return result
+
+    def order(
+        self, graph: LayerGraph, *, hard: bool = False, prefer_first: bool = True
+    ) -> LayerGraph:
+        fixed = self.required if hard else self.required | self.preferred
+        return replace(
+            graph,
+            layers=[
+                self.arrange(row, fixed, prefer_first=prefer_first)
+                for row in graph.layers
+            ],
+        )
+
+    def overlaps(
+        self, candidate: LayerGraph, separated: frozenset[frozenset[str]]
+    ) -> Iterator[tuple[str, str]]:
+        for row in candidate.layers:
+            keys = [k for k in row if isinstance(k, str) and k in self.required]
+            # A movable vertex must not hide a conflict between non-neighbors.
+            for a, b in combinations(keys, 2):
+                if frozenset((a, b)) in separated:
+                    continue
+                if self.positions[b] - self.positions[a] < self.geometry.separation(
+                    a, b
+                ):
+                    yield a, b
+
+
 def _reorder(
     graph: LayerGraph,
     problem: PositionProblem,
-    boxes: Mapping[Vertex, Bounds],
-    vertical: bool,
-    gap: Length,
+    geometry: LayerGeometry,
 ) -> tuple[LayerGraph, PositionSolution]:
     """Backtrack on overlapping pairs only, respecting every authored order."""
+    vertical, gap = geometry.axes.vertical, geometry.gap
     packing = tuple(_packing(graph, vertical, gap))
     best = problem.try_solve(packing)
     if best is not None and best.penalty <= POINT_TOLERANCE.points:
         return graph, best
-
-    def cross(point: Point) -> Length:
-        return point.x if vertical else point.y
 
     # Preference-only keys are free during a hard feasibility search.
     # Requiring a relative order for them can cause factorial work before
@@ -106,80 +176,6 @@ def _reorder(
     required = problem.targets(axis, required=True)
     preferred = problem.targets(axis, required=False)
     targets = required | preferred
-
-    def order(
-        solution: PositionSolution,
-        constrained: frozenset[str],
-        *,
-        prefer_first: bool = True,
-    ) -> LayerGraph:
-        def breadth(k: Vertex) -> Length:
-            return boxes[k].width if vertical else boxes[k].height
-
-        def arrange(row: list[Vertex]) -> list[Vertex]:
-            # Only vertices mentioned by cross-axis rules can force an
-            # infeasible interval. Keep an unconstrained vertex in its
-            # preferred slot whenever there is room, then try nearby slots.
-            fixed = sorted(
-                (k for k in row if isinstance(k, str) and k in constrained),
-                key=lambda k: (
-                    cross(solution.centers[k]),
-                    (k in preferred) != prefer_first,
-                ),
-            )
-            if not fixed:
-                return row
-            slots: list[list[Vertex]] = [[] for _ in range(len(fixed) + 1)]
-            room = [
-                cross(solution.centers[b])
-                - cross(solution.centers[a])
-                - (breadth(a) + breadth(b)) / 2
-                - gap
-                for a, b in zip(fixed, fixed[1:])
-            ]
-            slot = 0
-            for key in row:
-                if isinstance(key, str) and key in constrained:
-                    slot += 1
-                    continue
-                need = breadth(key) + gap
-                for i in sorted(range(len(slots)), key=lambda i: abs(i - slot)):
-                    if 0 < i < len(fixed):
-                        if room[i - 1] < need:
-                            continue
-                        room[i - 1] -= need
-                    slots[i].append(key)
-                    break
-            result = list(slots[0])
-            for name, free in zip(fixed, slots[1:]):
-                result.extend([name, *free])
-            return result
-
-        return replace(graph, layers=[arrange(row) for row in graph.layers])
-
-    def overlaps(
-        candidate: LayerGraph,
-        solution: PositionSolution,
-        separated: frozenset[frozenset[str]],
-    ) -> Iterator[tuple[str, str]]:
-        for row in candidate.layers:
-            keys = [k for k in row if isinstance(k, str) and k in required]
-            # A movable vertex between two incompatible pins must not
-            # hide their conflict. Compare every pair that actually
-            # overlaps, including non-neighbors.
-            for a, b in combinations(keys, 2):
-                width = (
-                    boxes[a].width + boxes[b].width
-                    if vertical
-                    else boxes[a].height + boxes[b].height
-                ) / 2
-                if frozenset((a, b)) in separated:
-                    continue
-                if (
-                    cross(solution.centers[b]) - cross(solution.centers[a])
-                    < width + gap
-                ):
-                    yield a, b
 
     failed = packing
     trials: list[tuple[tuple[PositionConstraint, ...], frozenset[frozenset[str]]]] = [
@@ -193,7 +189,13 @@ def _reorder(
             continue
         if best is not None and trial.penalty + POINT_TOLERANCE.points >= best.penalty:
             return graph, best
-        candidate = order(trial, required if rules else targets)
+        rows = _RowPacking(
+            geometry,
+            {k: geometry.axes.cross(p) for k, p in trial.centers.items()},
+            required,
+            preferred,
+        )
+        candidate = rows.order(graph, hard=bool(rules))
         packed = problem.try_solve(_packing(candidate, vertical, gap))
         # Coincident new and retained nodes can have two different legal
         # orders. Try the mirror only on a mixed tie, never permutations.
@@ -203,7 +205,7 @@ def _reorder(
             and targets != preferred
             and (packed is None or packed.unmet)
         ):
-            mirror = order(trial, targets, prefer_first=False)
+            mirror = rows.order(graph, prefer_first=False)
             if mirror.layers != candidate.layers:
                 other = problem.try_solve(_packing(mirror, vertical, gap))
                 if other is not None and (
@@ -211,7 +213,7 @@ def _reorder(
                 ):
                     candidate, packed = mirror, other
         if packed is None and best is None and not rules and targets != required:
-            candidate = order(trial, required)
+            candidate = rows.order(graph, hard=True)
             packed = problem.try_solve(_packing(candidate, vertical, gap))
         if packed is not None and (
             best is None or packed.penalty + POINT_TOLERANCE.points < best.penalty
@@ -227,7 +229,7 @@ def _reorder(
         options: list[
             tuple[tuple[PositionConstraint, ...], frozenset[frozenset[str]]]
         ] = []
-        for a, b in overlaps(candidate, trial, separated):
+        for a, b in rows.overlaps(candidate, separated):
             seen = separated | {frozenset((a, b))}
             choices = []
             for left, right in ((b, a), (a, b)):
@@ -262,7 +264,6 @@ def refine(
         for key, box in geometry.boxes.items()
         if isinstance(key, str)
     }
-    axes = geometry.axes
     rules = _invariants(graph.layers, points, geometry, orders)
     problem = PositionProblem(bounds, [*rules, *constraints.positions])
-    return _reorder(graph, problem, geometry.boxes, axes.vertical, geometry.gap)
+    return _reorder(graph, problem, geometry)
