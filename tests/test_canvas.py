@@ -33,6 +33,7 @@ from deckkit.drawables import (
     DrawableText,
     PathClose,
     PathCubic,
+    PathLine,
     PathMove,
     PathQuadratic,
 )
@@ -694,3 +695,28 @@ def test_clipping_preserves_curves_and_closures_inside_the_clip(compiler):
         node for node in compiled.drawable.walk() if isinstance(node, DrawablePath)
     ]
     assert [type(c) for c in curve.commands] == [PathMove, PathQuadratic, PathClose]
+
+
+def test_reclipping_a_path_respects_breaks_and_implicit_fill(compiler):
+    from deckkit.canvas.clipping import clip_drawable
+
+    points = (
+        MoveTo(_point(0, 20)),
+        LineTo(_point(100, 20)),
+        LineTo(_point(100, 60)),
+        LineTo(_point(0, 60)),
+    )
+    clip = Bounds(pt(0), pt(0), pt(80), pt(80))
+    compiled = compiler.compile_view(
+        Canvas(
+            lambda ctx, size: CanvasScene(
+                Path(points), Path(points, fill=AccentColor, stroke=None), clip=clip
+            )
+        ).frame(width=pt(100), height=pt(80))
+    )
+    line, filled = [
+        node for node in compiled.drawable.walk() if isinstance(node, DrawablePath)
+    ]
+    assert filled.fill and isinstance(filled.commands[-1], PathClose)
+    again = clip_drawable(line, Bounds(pt(5), pt(0), pt(80), pt(80)))
+    assert [type(c) for c in again.commands] == [PathMove, PathLine, PathMove, PathLine]

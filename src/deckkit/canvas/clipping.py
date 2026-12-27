@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import replace
 from math import cos, pi, sin
 
@@ -66,27 +66,29 @@ def clip_drawable(node: Drawable, clip: Bounds) -> Drawable:
         # commands and explicit closes intact when there is nothing to clip.
         if clip.contains(node.bounds):
             return node
-        points, closed = _flatten(node)
-        if closed and node.fill is not None:
-            return _polygon_drawable(node, _clip_polygon(points, clip))
         commands: list[DrawablePathCommand] = []
-        previous_end = None
-        for start, end in zip(points, points[1:]):
-            segment = clip_segment(start, end, clip)
-            if segment is None:
-                previous_end = None
+        for points in flatten_path(node.commands):
+            if node.fill is not None:
+                # Fill implicitly closes an open contour.
+                polygon = _clip_polygon(points, clip)
+                if len(polygon) >= 3:
+                    commands.extend(
+                        (
+                            PathMove(polygon[0]),
+                            *(PathLine(p) for p in polygon[1:]),
+                            PathClose(),
+                        )
+                    )
                 continue
-            clipped_start, clipped_end = segment
-            if previous_end != clipped_start:
-                commands.append(PathMove(clipped_start))
-            commands.append(PathLine(clipped_end))
-            previous_end = clipped_end
+            for run in clipped_runs(points, clip):
+                commands.append(PathMove(run[0]))
+                commands.extend(PathLine(point) for point in run[1:])
         if not commands:
             return _empty(node)
         bounds = Bounds.enclosing(
             tuple(p for command in commands for p in command.points)
         )
-        return replace(node, bounds=bounds, commands=tuple(commands), fill=None)
+        return replace(node, bounds=bounds, commands=tuple(commands))
     if isinstance(node, (DrawableText, DrawableRichText)):
         return node if node.bounds.intersection(clip) is not None else _empty(node)
     return node
@@ -104,15 +106,37 @@ def clip_segment(start: Point, end: Point, clip: Bounds) -> tuple[Point, Point] 
     return start.interpolate(end, lo), start.interpolate(end, hi)
 
 
-def _flatten(node: DrawablePath) -> tuple[tuple[Point, ...], bool]:
-    result = []
+def clipped_runs(
+    points: tuple[Point, ...], clip: Bounds
+) -> Iterable[tuple[Point, ...]]:
+    """Yield connected visible runs without bridging a trip outside the frame."""
+    run: list[Point] = []
+    for start, end in zip(points, points[1:]):
+        segment = clip_segment(start, end, clip)
+        if run and (segment is None or run[-1] != segment[0]):
+            yield tuple(run)
+            run = []
+        if segment is not None:
+            if not run:
+                run.append(segment[0])
+            run.append(segment[1])
+    if run:
+        yield tuple(run)
+
+
+def flatten_path(
+    commands: Iterable[DrawablePathCommand],
+) -> Iterable[tuple[Point, ...]]:
+    """Iterate the separate contours of a path as polylines."""
+    result: list[Point] = []
     current = None
     start = None
-    closed = False
-    for command in node.commands:
+    for command in commands:
         if isinstance(command, PathMove):
+            if result:
+                yield tuple(result)
             current = start = command.point
-            result.append(current)
+            result = [current]
         elif isinstance(command, PathLine) and current is not None:
             current = command.point
             result.append(current)
@@ -153,8 +177,8 @@ def _flatten(node: DrawablePath) -> tuple[tuple[Point, ...], bool]:
         elif isinstance(command, PathClose) and start is not None:
             result.append(start)
             current = start
-            closed = True
-    return tuple(result), closed
+    if result:
+        yield tuple(result)
 
 
 def _clip_polygon(points: tuple[Point, ...], clip: Bounds) -> tuple[Point, ...]:
