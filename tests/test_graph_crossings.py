@@ -40,3 +40,17 @@ def test_wide_layer_uses_only_legal_improving_transpositions():
     assert graph.orderings([orders, []])[0].crossings() == 6
     locked = graph.orderings([orders, [("x", "z"), ("z", "y")]])[0]
     assert locked.crossings() == 7
+
+
+def test_second_seed_recovers_planar_layout_for_a_shared_expression():
+    ranks = {"a": 0, "b": 3, "c": 1, "d": 3, "e": 3, "f": 2}
+    graph = LayerGraph.build(
+        ranks,
+        tuple(
+            LayoutEdge(pair, *pair)
+            for pair in ["ab", "ac", "cd", "ce", "cf", "fd", "fb"]
+        ),
+    )
+    best, *_, initial = graph.orderings([[]] * 4)
+    assert initial.layers == graph.layers
+    assert best.crossings() == 0
