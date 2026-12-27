@@ -12,7 +12,13 @@ from ..theme import AccentColor, ChartDataLabelTextStyle, ColorStyle
 from ..units import Length, pt
 from .content import ChartOverflow, DomainContribution, Value
 from .context import ChartContext
-from .keys import SeriesKeys, label_key, leader_key, missing_key
+from .keys import (
+    SeriesKeys,
+    label_key,
+    leader_key,
+    missing_key,
+    validate_observation_keys,
+)
 from .labels import LabelRequest
 
 Datum = TypeVar("Datum")
@@ -127,6 +133,8 @@ def observe(
                 key_name(key(row), "mark") if key is not None else None,
             )
         )
+    if key is not None:
+        validate_observation_keys((item.group, item.key) for item in result)
     return tuple(result)
 
 

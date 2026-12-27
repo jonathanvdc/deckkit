@@ -23,7 +23,13 @@ from .content import (
     Value,
 )
 from .context import ChartContext
-from .keys import SeriesKeys, interval_key, interval_parts, validate_series_name
+from .keys import (
+    SeriesKeys,
+    interval_key,
+    interval_parts,
+    validate_observation_keys,
+    validate_series_name,
+)
 
 Datum = TypeVar("Datum")
 _Axis = Literal["x", "y"]
@@ -112,18 +118,18 @@ class IntervalMark(ChartContent, Generic[Datum]):
 
     def prepare(self) -> PreparedChartContent:
         keys = SeriesKeys(self.series)
-        return _Intervals(
-            self,
-            tuple(
-                _Interval(
-                    keys.datum(self.key(row)) if self.key is not None else None,
-                    self.category(row),
-                    self._interval(row),
-                    self.visible is None or self.visible(row),
-                )
-                for row in self.data
-            ),
+        data = tuple(
+            _Interval(
+                keys.datum(self.key(row)) if self.key is not None else None,
+                self.category(row),
+                self._interval(row),
+                self.visible is None or self.visible(row),
+            )
+            for row in self.data
         )
+        if self.key is not None:
+            validate_observation_keys((None, item.prefix) for item in data)
+        return _Intervals(self, data)
 
 
 @dataclass(frozen=True)

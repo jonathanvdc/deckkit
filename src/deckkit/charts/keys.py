@@ -83,6 +83,16 @@ def _group_token(group: Hashable) -> str:
     return repr(group)
 
 
+def validate_observation_keys(entries: Iterable[tuple[Hashable, str | None]]) -> None:
+    """Check row names while all observations, including clipped ones, exist."""
+    seen: set[tuple[Hashable, str]] = set()
+    for group, key in entries:
+        if key is not None:
+            if (group, key) in seen:
+                raise ValueError(f"Duplicate mark key {key!r} within a series")
+            seen.add((group, key))
+
+
 def validate_groups(
     observed: Iterable[Hashable], declared: Iterable[Hashable] = ()
 ) -> None:

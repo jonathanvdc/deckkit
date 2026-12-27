@@ -158,3 +158,25 @@ def test_explicit_empty_series_names_are_rejected_consistently():
         )
     with pytest.raises(ValueError, match="series name"):
         SeriesKeys("")
+
+
+@pytest.mark.parametrize("kind", ["point", "bar", "line", "interval"])
+def test_duplicate_datum_ids_rejected_even_before_filtering(kind):
+    from deckkit.charts import BarMark, IntervalMark
+
+    options = {"key": lambda n: 1 if n == 1 else "1"}
+    if kind == "interval":
+        mark = IntervalMark(
+            [1, 2],
+            category=value("band", str),
+            estimate=value("amount", float),
+            lower=value("lower", float),
+            upper=value("upper", float),
+            **options,
+        )
+    else:
+        mark = {"point": PointMark, "bar": BarMark, "line": LineMark}[kind](
+            [1, 2], x=value("band", str), y=value("amount", float), **options
+        )
+    with pytest.raises(ValueError, match="Duplicate mark key"):
+        mark.prepare()
