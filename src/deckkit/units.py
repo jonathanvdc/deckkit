@@ -107,4 +107,4 @@ def require_weight(value: float, name: str, *, allow_zero: bool = False) -> None
         raise TypeError(f"{name} must be numeric")
     if not isfinite(value) or value < 0 or (value == 0 and not allow_zero):
         sign = "nonnegative" if allow_zero else "positive"
-        raise ValueError(f"{name} must be {sign} and finite")
+        raise ValueError(f"{name} must be a {sign} finite number")
