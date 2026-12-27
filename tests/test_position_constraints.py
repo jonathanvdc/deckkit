@@ -284,6 +284,12 @@ def test_position_problem_shares_declarations_without_sharing_trial_state():
     assert problem.solve([one]).penalty > problem.solve([two]).penalty
     assert problem.solve().penalty == 0
     assert problem.solve([one]).unmet[0].constraint is rule
+    assert problem.relations_for("x", required=False) == tuple(pref.relations())
+    assert not problem.relations_for("x", required=True)
+    assert not problem.relations_for("y")
+    assert problem.targets("x") == {"a"}
+    with pytest.raises(ValueError, match="axis"):
+        problem.relations_for("z")
     with pytest.raises(PositionConflict) as error:
         problem.solve([one, two])
     assert error.value.constraints == (one, two)

@@ -1044,6 +1044,7 @@ def position_layout_example() -> View:
     problem = PositionProblem({0: box, 1: box}, iter(rules))
     assert_type(problem.try_solve([Pin(0, y=pt(5))]), Optional[PositionSolution])
     assert_type(problem.solve().penalty, float)
+    assert_type(problem.relations_for("x", required=True), tuple[Relation, ...])
     return ConstraintLayout({0: "source", 1: Text("target")}, rules, guides=["point"])
 
 

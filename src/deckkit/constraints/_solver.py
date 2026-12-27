@@ -162,16 +162,25 @@ class PositionProblem:
         self._sizes = keyed(bounds, "layout")
         self._rules = _expanded(constraints)
 
-    def targets(self, axis: Axis, *, required: bool | None = None) -> frozenset[str]:
-        """Keys mentioned by common declarations on the requested axis."""
+    def relations_for(
+        self, axis: Axis, *, required: bool | None = None
+    ) -> tuple[Relation, ...]:
+        """Common relations on one axis, in declaration order, without re-expansion."""
         if axis not in ("x", "y"):
             raise ValueError("Expected an x or y axis")
-        return frozenset(
-            str(t.key)
+        return tuple(
+            r
             for _, rels in self._rules
             for r in rels
             if r.axis == axis
             and (required is None or (r.strength == "required") == required)
+        )
+
+    def targets(self, axis: Axis, *, required: bool | None = None) -> frozenset[str]:
+        """Keys mentioned by common declarations on the requested axis."""
+        return frozenset(
+            str(t.key)
+            for r in self.relations_for(axis, required=required)
             for t in r.terms
         )
 
