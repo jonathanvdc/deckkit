@@ -178,6 +178,14 @@ flex weight to a stack. Import `FlexWeight` and `StretchCrossAxis` from
 delegating to another policy. Keep values that depend on the proposal
 in the measured plan's outputs instead.
 
+A stack redistributes space released by capped children before acting on
+a rejected share. When a flexible child rejects the share itself, the
+stack can try the size it requested and redistribute the rest. It accepts
+that trial only if the entire split fits. A stretching child can likewise
+request a cross size before alignment. Nested failures describe local
+constraints, so a stack never assumes they give the enclosing child's
+minimum. Use a frame to declare that minimum explicitly.
+
 ### From policy to drawing
 
 Each call to `LayoutEngine.layout_result` starts a fresh

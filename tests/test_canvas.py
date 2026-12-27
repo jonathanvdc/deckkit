@@ -854,3 +854,25 @@ def test_stretch_can_negotiate_a_rejected_ideal_size(compiler, trace, horizontal
     assert (bounds.width, bounds.height) == (
         (pt(90), pt(60)) if horizontal else (pt(60), pt(90))
     )
+
+
+@pytest.mark.parametrize("trace", [False, True])
+@pytest.mark.parametrize("horizontal", [False, True])
+def test_spacer_can_yield_to_flex_child_with_a_hard_requirement(
+    compiler, trace, horizontal
+):
+    from deckkit.views import HStack, Spacer, VStack
+
+    def panel(context, size):
+        size.require(width=pt(70), height=pt(70))
+        return (Rect(Bounds(pt(0), pt(0), size.width, size.height), key="panel"),)
+
+    stack = HStack if horizontal else VStack
+    view = stack(Canvas(panel).flex(), Spacer(), spacing=pt(0))
+    nodes = compiler.compile_view(
+        view.frame(width=pt(100), height=pt(100)), trace=trace
+    ).drawable.walk()
+    bounds = next(n for n in nodes if n.identity.endswith("key:panel")).bounds
+    assert (bounds.width, bounds.height) == (
+        (pt(70), pt(100)) if horizontal else (pt(100), pt(70))
+    )

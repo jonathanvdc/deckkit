@@ -14,7 +14,6 @@ from .. import (
     LayoutDependencies,
     LayoutDimension,
     LayoutOccurrence,
-    LayoutOverflow,
     LayoutPlan,
     LayoutRejection,
     LayoutSize,
@@ -141,24 +140,34 @@ class _StackMeasurement:
         return result
 
     def flexible(
-        self, i: int, offer: LayoutDimension, stretch: LayoutDimension | None
-    ) -> Measurement:
-        try:
-            return self.measure(i, offer, stretch)
-        except LayoutOverflow as rejected:
-            # A grid may reject a finite offer below its minimum. Ask the
-            # child for its own minimum. A descendant's error uses local axes
-            # and can exclude padding or other content.
-            if offer.value == pt(0):
-                raise
-            try:
-                probe = self.measure(i, offer.constant(pt(0), "minimum"), stretch)
-            except LayoutOverflow:
-                raise rejected from None
-            minimum = probe.allocation.dimension(self.main)
-            if minimum.value <= offer.value:
-                raise
-            return self.measure(i, minimum, stretch)
+        self,
+        i: int,
+        offer: LayoutDimension,
+        stretch: LayoutDimension | None,
+        *,
+        retry: bool,
+    ) -> Measurement | LayoutRejection:
+        result = self.probe(i, offer, stretch)
+        if isinstance(result, Measurement):
+            return result
+
+        # A zero offer can reveal a grid's minimum even if it rejects a
+        # finite share. Never lift a descendant's local limit into this axis.
+        if offer.value > pt(0):
+            probe = self.probe(i, offer.constant(pt(0), "minimum"), stretch)
+            if isinstance(probe, Measurement):
+                minimum = probe.allocation.dimension(self.main)
+                if minimum.value > offer.value:
+                    return self.probe(i, minimum, stretch)
+        if (
+            retry
+            and result.owner == self.children[i].view_identity
+            and len(result.comparisons) == 1
+        ):
+            ((limit, demand),) = result.comparisons
+            if limit.axis == self.main and matches(limit.value, offer.value):
+                return self.probe(i, demand, stretch)
+        return result
 
     def allocate(self, stretch: LayoutDimension | None = None) -> None:
         available = self.proposal.dimension(self.main)
@@ -174,22 +183,45 @@ class _StackMeasurement:
             self.main, [self.proposal.fixed(self.main, gaps, "spacing"), *fixed]
         )
 
+        free = (available - used).clamped(minimum=pt(0))
+
+        results = self.split(free, stretch)
+        if isinstance(results, LayoutRejection):
+            if len(self.weights) == 1:
+                raise results.exception()
+            # Keep the real rejection unless every child accepts a new
+            # split that fits within the original budget.
+            trial = self.split(free, stretch, retry=True)
+            if isinstance(trial, LayoutRejection):
+                raise results.exception()
+            sizes = [m.allocation.dimension(self.main) for m in trial.values()]
+            if exceeds(LayoutDimension.total(self.main, sizes).value, free.value):
+                raise results.exception()
+            results = trial
+        self.plans.update(results)
+
+    def split(
+        self,
+        free: LayoutDimension,
+        stretch: LayoutDimension | None,
+        *,
+        retry: bool = False,
+    ) -> dict[int, Measurement] | LayoutRejection:
         def respond(
             i: int, offer: LayoutDimension
         ) -> tuple[LayoutDimension, Measurement | LayoutRejection]:
-            try:
-                measured = self.flexible(i, offer, stretch)
-            except LayoutOverflow as rejected:
-                # A capped sibling may still release space. Keep this child
-                # active without guessing a minimum from a nested constraint.
-                return offer, rejected.rejection
-            return measured.allocation.dimension(self.main), measured
-
-        free = (available - used).clamped(minimum=pt(0))
-        for i, result in distribute(free, self.weights, respond).items():
+            result = self.flexible(i, offer, stretch, retry=retry)
             if isinstance(result, LayoutRejection):
-                raise result.exception()
-            self.plans[i] = result
+                # Keep the child active as a capped sibling may release space.
+                return offer, result
+            return result.allocation.dimension(self.main), result
+
+        plans: dict[int, Measurement] = {}
+        for i, measured in distribute(free, self.weights, respond).items():
+            if isinstance(measured, LayoutRejection):
+                return measured
+            plans[i] = measured
+        return plans
 
     def alignment(self) -> tuple[LayoutDimension, dict[int, Length]]:
         sizes = [p.allocation.dimension(self.cross) for p in self.plans.values()]
