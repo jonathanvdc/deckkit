@@ -232,13 +232,14 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
             return None
         # Line identity controls motion, while typing follows the complete
         # source, including indentation, empty lines and newline characters.
+        starts = self.source.starts if self.animate_lines else (0,)
         actions = tuple(
             TypeSlot(
                 name,
                 self._typing,
                 preceding_graphemes=bisect_right(self.source.ends, start),
             )
-            for name, start in zip(change.after, self.source.starts)
+            for name, start in zip(change.after, starts)
         )
         return LocalAnimation((LocalStep(actions),))
 
