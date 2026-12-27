@@ -16,8 +16,10 @@ from ..identity import ViewIdentity
 from ..layout import (
     Axes,
     AxisSet,
+    Contains,
     Dimension,
     FitMeasurement,
+    FitsWithin,
     LayoutCapabilities,
     LayoutChild,
     LayoutContext,
@@ -98,51 +100,34 @@ class PlacementLayout:
         measured = child.measure(proposal)
         x, y = self.x, self.y
         width, height = measured.width, measured.height
-        violations: tuple[LayoutViolation, ...] = ()
         fit = measured.geometry.fitting_bounds
         if self.anchor is not None:
             x -= measured.width * self.anchor.x
             y -= measured.height * self.anchor.y
             width = proposal.width if proposal.width is not None else width
             height = proposal.height if proposal.height is not None else height
-            placed = fit.translated(x, y)
-            overflow = AxisSet(
-                proposal.width is not None
-                and (placed.x < pt(0) or placed.x + placed.width > width),
-                proposal.height is not None
-                and (placed.y < pt(0) or placed.y + placed.height > height),
-            )
-            if overflow:
-                violations = (
-                    LayoutViolation(
-                        overflow,
-                        Bounds(pt(0), pt(0), width, height),
-                        placed,
-                        subject=child.view_identity,
-                        sizing=measured.plan.sizing,
-                        kind="containment",
-                    ),
-                )
             fit = Bounds(
                 fit.x if proposal.width is None else pt(0),
                 fit.y if proposal.height is None else pt(0),
                 fit.width if proposal.width is None else width,
                 fit.height if proposal.height is None else height,
             )
+        placement = Placement(
+            child,
+            measured,
+            x,
+            y,
+            propagates_guides=self.anchor is not None,
+            forwards_shadow=True,
+        )
+        axes = AxisSet(proposal.width is not None, proposal.height is not None)
         wrapper = LayoutPlan.box(
             width,
             height,
-            (
-                Placement(
-                    child,
-                    measured,
-                    x,
-                    y,
-                    propagates_guides=self.anchor is not None,
-                    forwards_shadow=True,
-                ),
-            ),
-            violations=violations,
+            (placement,),
+            constraints=(Contains(placement, axes),)
+            if self.anchor is not None and axes
+            else (),
             fitting_bounds=fit,
             sizing=measured.plan.sizing if self.anchor is None else None,
             exports=LayoutExports(
@@ -536,20 +521,13 @@ def _aligned(
         height,
         fitting_bounds=measured.geometry.aligned_fit(offset, required, alignment),
     )
-    overflow = measured.geometry.exceeds(ProposedSize(width, height))
     placement = Placement(child, measured, offset.x, offset.y)
-    if overflow:
-        violations += (
-            LayoutViolation(
-                overflow,
-                geometry.bounds,
-                placement.fitting_bounds,
-                subject=child.view_identity,
-                sizing=measured.plan.sizing,
-            ),
-        )
     return LayoutPlan.wrapping(
-        placement, geometry=geometry, violations=violations, sizing=sizing
+        placement,
+        geometry=geometry,
+        violations=violations,
+        constraints=(FitsWithin(placement),),
+        sizing=sizing,
     )
 
 

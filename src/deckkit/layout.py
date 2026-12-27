@@ -1136,6 +1136,64 @@ class ResolvedGeometry:
         )
 
 
+class LayoutConstraint(Protocol):
+    """A local requirement evaluated once when a plan is built."""
+
+    def evaluate(self, available: Bounds) -> LayoutViolation | None: ...
+
+
+@dataclass(frozen=True)
+class FitsWithin:
+    """Constrain the projected extent, independently of the placement offset."""
+
+    placement: Placement
+    axes: Axes = "both"
+
+    def _excess(self, a: Bounds, b: Bounds) -> AxisSet:
+        return AxisSet(b.width > a.width, b.height > a.height)
+
+    def evaluate(self, available: Bounds) -> LayoutViolation | None:
+        p = self.placement
+        required = p.fitting_bounds
+        excess = self._excess(available, required).on(self.axes)
+        if not excess:
+            return None
+        return LayoutViolation(
+            excess,
+            available,
+            required,
+            subject=p.child.view_identity,
+            kind=self.kind,
+            sizing=p.plan.sizing if not p.rotation else None,
+        )
+
+    @property
+    def kind(self) -> Literal["extent", "containment"]:
+        return "extent"
+
+
+class Contains(FitsWithin):
+    """Require the projected fitting rectangle to stay inside the frame."""
+
+    @property
+    def kind(self) -> Literal["extent", "containment"]:
+        return "containment"
+
+    def _excess(self, a: Bounds, b: Bounds) -> AxisSet:
+        return AxisSet(
+            b.x < a.x or b.x + b.width > a.x + a.width,
+            b.y < a.y or b.y + b.height > a.y + a.height,
+        )
+
+
+def _evaluate(
+    constraints: Sequence[LayoutConstraint], available: Bounds
+) -> tuple[LayoutViolation, ...]:
+    return tuple(
+        v for rule in constraints if (v := rule.evaluate(available)) is not None
+    )
+
+
 @dataclass(frozen=True)
 class LayoutPlan:
     geometry: LayoutGeometry
@@ -1163,6 +1221,7 @@ class LayoutPlan:
         *,
         fitting_bounds: Bounds | None = None,
         violations: tuple[LayoutViolation, ...] = (),
+        constraints: Sequence[LayoutConstraint] = (),
         payload: object = None,
         exports: LayoutExports | None = None,
         sizing: SizeDerivation | None = None,
@@ -1175,7 +1234,7 @@ class LayoutPlan:
             placements,
             payload,
             exports or LayoutExports(),
-            violations,
+            violations + _evaluate(constraints, geometry.bounds),
         )
 
     @property
@@ -1265,6 +1324,7 @@ class LayoutPlan:
         *,
         geometry: LayoutGeometry | None = None,
         violations: tuple[LayoutViolation, ...] = (),
+        constraints: Sequence[LayoutConstraint] = (),
         decisions: LayoutDecisions = LayoutDecisions(),
         fit: FitDecision[object] | None = None,
         sizing: SizeDerivation | None = None,
@@ -1279,7 +1339,7 @@ class LayoutPlan:
         return cls(
             replace(geometry, sizing=sizing) if sizing else geometry,
             (replace(primary, forwards_shadow=True),),
-            violations=violations,
+            violations=violations + _evaluate(constraints, geometry.bounds),
             decisions=decisions,
             fit=fit,
         ).forwarding(primary)

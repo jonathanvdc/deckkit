@@ -87,3 +87,28 @@ def test_custom_layout_gets_padding_and_proposal_evidence_automatically(compiler
         == "difference"
     )
     assert compiler.compile_view(view, inspect=True).layout.root.sizing is None
+
+
+def test_declarative_constraints_distinguish_offset_from_extent(compiler):
+    from deckkit.layout import Contains, FitsWithin, LayoutPlan, Placement
+    from deckkit.views import LayoutView, Rectangle
+
+    class Policy:
+        def measure(self, proposal, children, context):
+            (child,) = children
+            p = Placement(child, child.measure(proposal), pt(94), pt(-5))
+            return LayoutPlan.box(
+                pt(100), pt(20), (p,), constraints=(FitsWithin(p), Contains(p, "width"))
+            )
+
+    class Custom(LayoutView):
+        def resolve_layout(self, lookup):
+            return Policy()
+
+    scene = compiler.compile_view(
+        Custom(Rectangle().frame(width=pt(10), height=pt(10))), trace=True
+    ).inspect()
+    (failure,) = scene.layout.root.constraints
+    assert failure.axis == "width" and failure.kind == "containment"
+    assert failure.offset == pt(94)
+    assert scene.layout.root.overflow.width and not scene.layout.root.overflow.height
