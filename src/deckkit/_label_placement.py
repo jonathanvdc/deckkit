@@ -13,10 +13,22 @@ from .units import Length, pt, require_length
 
 
 @dataclass(frozen=True)
+class SegmentObstacle:
+    a: Point
+    b: Point
+    radius: Length = pt(0)
+
+    def crosses(self, region: OrientedBounds) -> bool:
+        if self.radius.points:
+            region = OrientedBounds(region.box.expanded(self.radius), region.angle)
+        return interior_interval(region, self.a, self.b) is not None
+
+
+@dataclass(frozen=True)
 class Obstacles:
     boxes: tuple[OrientedBounds, ...]
-    segments: tuple[tuple[Point, Point], ...]
-    vertices: tuple[OrientedBounds, ...]
+    segments: tuple[SegmentObstacle, ...]
+    vertices: tuple[OrientedBounds, ...] = ()
     leader: Endpoint | None = None
 
     @classmethod
@@ -35,7 +47,9 @@ class Obstacles:
             for p in route.points
         )
         segments = tuple(
-            (a, b) for route in routes for a, b in zip(route.points, route.points[1:])
+            SegmentObstacle(a, b)
+            for route in routes
+            for a, b in zip(route.points, route.points[1:])
         )
         return cls(tuple(dict.fromkeys(boxes)), segments, vertices, leader)
 
@@ -52,13 +66,23 @@ class Obstacles:
             for box in self.boxes
             if not box.contains(self.leader.point)
         ) + sum(
-            proximity(line, PathGeometry(segment)).overlaps for segment in self.segments
+            proximity(line, PathGeometry((segment.a, segment.b))).overlaps
+            for segment in self.segments
+        )
+
+    def clear(self, region: OrientedBounds, *, ignore: Bounds | None = None) -> bool:
+        """Short-circuit the score for layouts that reject any conflict."""
+        return not (
+            any(region.overlap_area(b) for b in self.boxes if b.box is not ignore)
+            or any(s.crosses(region) for s in self.segments)
+            or self._leader_crossings(region)
+            or any(region.overlap_area(v) for v in self.vertices)
         )
 
     def score(self, region: OrientedBounds) -> Interference:
         return Interference(
             sum(region.overlap_area(b) for b in self.boxes),
-            sum(interior_interval(region, a, b) is not None for a, b in self.segments)
+            sum(segment.crosses(region) for segment in self.segments)
             + self._leader_crossings(region),
             sum(region.overlap_area(v) for v in self.vertices),
         )

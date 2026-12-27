@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from typing import Generic, Literal, TypeVar, Union
 
+from .._label_placement import Obstacles, SegmentObstacle
 from ..canvas import (
     CanvasContext,
     CanvasElement,
@@ -18,7 +19,7 @@ from ..canvas import (
 )
 from ..canvas.clipping import clip_segment
 from ..drawables import Bounds
-from ..geometry import Point
+from ..geometry import OrientedBounds, Point
 from ..theme import ColorStyle
 from ..units import Length, pt
 
@@ -105,16 +106,6 @@ def _contains(outer: Bounds, box: Bounds) -> bool:
     )
 
 
-def _overlap(a: Bounds, b: Bounds) -> bool:
-    gap = _GAP - _EPSILON
-    return (
-        a.x < b.x + b.width + gap
-        and b.x < a.x + a.width + gap
-        and a.y < b.y + b.height + gap
-        and b.y < a.y + a.height + gap
-    )
-
-
 def _stack(labels: list[_Label], plot: Bounds) -> dict[int, Length]:
     """Spread aligned point labels vertically without changing their order."""
     columns: dict[Length, list[int]] = {}
@@ -195,14 +186,6 @@ def _segments(element: CanvasElement) -> Iterable[tuple[Point, Point, Length]]:
             yield start, end, element.stroke.width / 2
 
 
-def _crosses(box: Bounds, start: Point, end: Point, radius: Length) -> bool:
-    pad = radius + _GAP - _EPSILON
-    expanded = Bounds(
-        box.x - pad, box.y - pad, box.width + pad * 2, box.height + pad * 2
-    )
-    return clip_segment(start, end, expanded) is not None
-
-
 def _leader(label: _Label, box: Bounds) -> Line | None:
     if (
         label.kind != "point"
@@ -237,46 +220,44 @@ def place_labels(
     ]
     if not labels:
         return
-    occupied: list[Bounds] = []
-    segments: list[tuple[Point, Point, Length]] = []
+    occupied: list[OrientedBounds] = []
+    segments: list[SegmentObstacle] = []
     for element in obstacles:
         if isinstance(element, Bounds):
-            occupied.append(element)
+            occupied.append(OrientedBounds(element))
         elif isinstance(element, (Rect, Ellipse)):
-            occupied.append(element.bounds)
+            occupied.append(OrientedBounds(element.bounds))
         elif isinstance(element, CanvasText):
-            occupied.append(element.measured_anchor_bounds(canvas))
+            occupied.append(OrientedBounds(element.measured_anchor_bounds(canvas)))
         else:
             for start, end, radius in _segments(element):
                 clipped = clip_segment(start, end, data)
                 if clipped:
-                    segments.append((*clipped, radius))
+                    segments.append(SegmentObstacle(*clipped, radius))
 
     reserved_labels: list[Bounds] = []
     tops = _stack(labels, plot)
     for i, label in enumerate(labels):
         preferred = label.preferred
         inside = label.kind == "inside"
+        collisions = Obstacles(tuple(occupied), tuple(segments))
         for box in _candidates(label, tops.get(i, preferred.y), plot):
             if not _contains(plot, box) or (inside and not _contains(label.mark, box)):
                 continue
-            if any(
-                _overlap(box, other)
-                for other in occupied
-                if not (inside and other is label.mark)
-            ):
-                continue
-            if any(_crosses(box, *segment) for segment in segments):
+            region = OrientedBounds(box.expanded(_GAP))
+            if not collisions.clear(region, ignore=label.mark if inside else None):
                 continue
             leader = _leader(label, box)
             if leader is not None:
+                line = SegmentObstacle(
+                    leader.start, leader.end, leader.stroke.width / 2 + _GAP
+                )
                 if any(
-                    _crosses(other, leader.start, leader.end, leader.stroke.width / 2)
-                    for other in reserved_labels
+                    line.crosses(OrientedBounds(other)) for other in reserved_labels
                 ):
                     continue
-                segments.extend(_segments(leader))
-            occupied.append(box)
+                segments.extend(SegmentObstacle(*s) for s in _segments(leader))
+            occupied.append(OrientedBounds(box))
             reserved_labels.append(box)
             if label.visible:
                 if leader is not None:
