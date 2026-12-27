@@ -726,3 +726,19 @@ def test_legend_breaks_oversized_words_only_at_grapheme_boundaries():
     assert _wrap("foo bar  baz", lambda part: len(part) <= 6) == ("foo", "bar", "baz")
     with pytest.raises(ValueError, match="Legend entry"):
         _wrap("é", lambda part: len(part) == 1)
+
+
+def test_ideal_probe_resolves_chart_anchors_before_final_layout(compiler):
+    from deckkit.annotations import Annotated, Label, PathAnchor
+    from deckkit.views import ViewThatFits
+
+    mark = LineMark([1, 2], x=value("x", int), y=value("y", int), series="Test")
+    annotated = Annotated(
+        Chart(mark).key("plot").frame(height=pt(180)),
+        Label(PathAnchor.descendant("plot", "series:Test/run:0"), "Label"),
+    )
+    view = ViewThatFits(annotated, "fallback", measurement="ideal").frame(
+        width=pt(400), height=pt(180)
+    )
+    nodes = compiler.compile_view(view).drawable.walk()
+    assert any(isinstance(n, DrawableText) and n.text == "Label" for n in nodes)

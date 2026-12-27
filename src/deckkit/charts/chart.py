@@ -92,7 +92,7 @@ class Chart(CompositeView):
         object.__setattr__(self, "label_policy", label_policy)
 
     def body(self, context: Context) -> View:
-        return Canvas(self._render)
+        return Canvas(self._render, ideal_size=CanvasSize(pt(320), pt(180)))
 
     def _render(self, canvas: CanvasContext, size: CanvasSize) -> CanvasScene:
         area = _plot_bounds(size, self.plot_insets)

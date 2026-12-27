@@ -111,7 +111,9 @@ categories to `y`.
 The chart infers domains from its marks. Specify `LinearScaleSpec(domain=...)`
 to compare several charts on the same range, or `BandScaleSpec(domain=...)`
 to enforce a category order. Pass `None` as `x_axis`, `y_axis`, or `legend` to
-hide that decoration. The frame includes axes and the legend, so leave enough
+hide that decoration. An unconstrained chart prefers 320 × 180 pt. A proposed dimension takes
+precedence. Use `.frame(ideal_width=..., ideal_height=...)` to provide a
+different ideal size. The frame includes axes and the legend, so leave enough
 room for their labels. For a chart that changes across build states, give
 the marks stable per-row keys, and give separate mark sets distinct series
 names when they share a chart. DeckKit exports marks as drawing elements
@@ -632,6 +634,10 @@ Return a `CanvasScene` of elements such as `Rect`, `Ellipse`, `Line`, and
 `Path` from `deckkit.canvas`. Work in physical lengths from the canvas's top
 left. DeckKit translates your geometry into slide coordinates, so calculate
 any size-dependent proportions in the renderer.
+
+Use `Canvas(renderer, ideal_size=CanvasSize(width, height))` to give a
+canvas a size for unconstrained measurements. The default is zero on
+each unconstrained dimension.
 
 Use `CanvasScene(..., clip=bounds)` to clip the scene. Pass
 `CanvasItem(element, clip=bounds)` from `deckkit.canvas` for a local clip

@@ -747,3 +747,20 @@ def test_canvas_item_anchors_follow_both_clip_regions():
     assert scene.anchors["line"] == PathGeometry((_point(20, 30), _point(60, 30)))
     assert scene.anchors["hidden"] is None
     assert scene.anchors["split"] == Bounds(pt(20), pt(30), pt(40), pt(10))
+
+
+def test_canvas_ideal_size_only_applies_to_unspecified_dimensions(compiler):
+    from deckkit.canvas import CanvasSize
+    from deckkit.layout import ProposedSize
+
+    ideal = CanvasSize(pt(80), pt(60))
+    view = Canvas(lambda context, size: (), ideal_size=ideal)
+    root = compiler.compile_view(view).expanded_tree
+
+    def measure(**kwargs):
+        bounds = compiler.layout_engine.measure(root, ProposedSize(**kwargs)).bounds
+        return CanvasSize(bounds.width, bounds.height)
+
+    assert measure() == ideal
+    assert measure(width=pt(0)) == CanvasSize(pt(0), pt(60))
+    assert measure(height=pt(20)) == CanvasSize(pt(80), pt(20))

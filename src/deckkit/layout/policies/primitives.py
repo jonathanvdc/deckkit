@@ -242,6 +242,7 @@ class CanvasLayout:
 
     renderer: CanvasRenderer
     environment: Environment
+    ideal_size: CanvasSize | None = None
 
     def measure(
         self,
@@ -249,7 +250,9 @@ class CanvasLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
-        width, height = proposal.resolved("width"), proposal.resolved("height")
+        ideal = self.ideal_size
+        width = proposal.resolved("width", ideal.width if ideal else pt(0))
+        height = proposal.resolved("height", ideal.height if ideal else pt(0))
         canvas_context = CanvasContext(
             self.environment, context.measurer, context.font_resolver
         )
