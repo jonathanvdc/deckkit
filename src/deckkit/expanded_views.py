@@ -31,7 +31,7 @@ from .drawables.table import DrawableTable, DrawableTableRow, TableGeometry
 from .effects import ResolvedShadow, resolve_shadow
 from .geometry import ConnectorGeometry, PathGeometry, Point
 from .identity import KeyScope, ViewIdentity
-from .layout import ChildRole, Layout, LayoutPlan, LayoutSelection, StackAxis
+from .layout import ChildRole, Layout, LayoutPlan, LayoutSelection, Placement, StackAxis
 from .layout.policies.primitives import CanvasPayload, DividerPayload
 from .layout.policies.table import TableLayout, TableWidths
 from .measurement import StyledTextLine, TextFlow
@@ -145,7 +145,7 @@ class ExpandedView(ABC):
     @abstractmethod
     def make_drawable(
         self,
-        plan: LayoutPlan,
+        placement: Placement,
         bounds: Bounds,
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
@@ -168,7 +168,7 @@ class ExpandedDeferred(ExpandedPrimitive):
 
     def make_drawable(
         self,
-        plan: LayoutPlan,
+        placement: Placement,
         bounds: Bounds,
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
@@ -182,23 +182,23 @@ class ExpandedCanvas(ExpandedPrimitive):
 
     def make_drawable(
         self,
-        plan: LayoutPlan,
+        placement: Placement,
         bounds: Bounds,
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        payload = plan.require_payload(CanvasPayload)
+        payload = placement.plan.require_payload(CanvasPayload)
         context, scene = payload.context, payload.scene
         origin = Point(bounds.x, bounds.y)
 
         def parts(element: CanvasElement) -> tuple[CanvasElement, ...]:
             key = element.key
-            if key is None or key not in plan.exports.cutouts:
+            if key is None or key not in placement.exports.cutouts:
                 return (element,)
             route = scene.anchors[key]
             if not isinstance(route, PathGeometry):
                 raise TypeError("InlinePath requires a line or open polyline")
-            runs = route.excluding(plan.exports.cutouts[key])
+            runs = route.excluding(placement.exports.cutouts[key])
             if isinstance(element, CanvasLine):
                 return tuple(
                     replace(
@@ -223,7 +223,7 @@ class ExpandedCanvas(ExpandedPrimitive):
                 )
             raise ValueError("InlinePath requires an unfilled line or polyline")
 
-        if plan.exports.cutouts.keys() - {e.key for e in scene.elements}:
+        if placement.exports.cutouts.keys() - {e.key for e in scene.elements}:
             raise ValueError("InlinePath requires a painted Canvas element")
 
         def draw(index: int, element: CanvasElement) -> Drawable:
@@ -272,7 +272,7 @@ class ExpandedContainer(ExpandedView):
 
     def make_drawable(
         self,
-        plan: LayoutPlan,
+        placement: Placement,
         bounds: Bounds,
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
@@ -307,12 +307,12 @@ class ExpandedTable(ExpandedContainer):
 
     def make_drawable(
         self,
-        plan: LayoutPlan,
+        placement: Placement,
         bounds: Bounds,
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        widths: tuple[Length, ...] = plan.require_payload(TableWidths).columns
+        widths: tuple[Length, ...] = placement.plan.require_payload(TableWidths).columns
         paint = DrawableMetadata(opacity=metadata.opacity)
 
         def rule(
@@ -448,12 +448,12 @@ class ExpandedText(ExpandedPrimitive):
 
     def make_drawable(
         self,
-        plan: LayoutPlan,
+        placement: Placement,
         bounds: Bounds,
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        geometry = plan.require_payload(TextGeometry)
+        geometry = placement.plan.require_payload(TextGeometry)
         return measured_text_drawable(
             self.identity,
             bounds,
@@ -495,7 +495,7 @@ class ExpandedRectangle(ExpandedPrimitive):
 
     def make_drawable(
         self,
-        plan: LayoutPlan,
+        placement: Placement,
         bounds: Bounds,
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
@@ -532,12 +532,12 @@ class ExpandedDrawing(ExpandedPrimitive):
 
     def make_drawable(
         self,
-        plan: LayoutPlan,
+        placement: Placement,
         bounds: Bounds,
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        context = plan.require_payload(CanvasContext)
+        context = placement.plan.require_payload(CanvasContext)
         element = self.element
         local = self.intrinsic_bounds
         if isinstance(element, CanvasEllipse):
@@ -565,12 +565,12 @@ class ExpandedDivider(ExpandedPrimitive):
 
     def make_drawable(
         self,
-        plan: LayoutPlan,
+        placement: Placement,
         bounds: Bounds,
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        payload = plan.require_payload(DividerPayload)
+        payload = placement.plan.require_payload(DividerPayload)
         context = payload.context
         half = self.stroke.width / 2
         zero = Length(0)
@@ -594,7 +594,7 @@ class ExpandedImage(ExpandedPrimitive):
 
     def make_drawable(
         self,
-        plan: LayoutPlan,
+        placement: Placement,
         bounds: Bounds,
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
@@ -624,16 +624,16 @@ class ExpandedConnector(ExpandedPrimitive):
 
     def make_drawable(
         self,
-        plan: LayoutPlan,
+        placement: Placement,
         bounds: Bounds,
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        if plan.exports.path is None:
+        if placement.exports.path is None:
             raise TypeError("Connector must be placed by an Annotated layout")
         collapsed = bounds.width == bounds.height == pt(0)
         geometry = ConnectorGeometry.from_route(
-            plan.exports.path, plan.exports.cutouts.get(None, ())
+            placement.exports.path, placement.exports.cutouts.get(None, ())
         )
         if not geometry.visible_paths:
             return DrawableGroup(self.identity, bounds, metadata)

@@ -75,6 +75,9 @@ class Placement:
     contributes_to_fit: bool = True
     forwards_shadow: bool = False
     hidden: bool = False
+    _decorations: tuple[Mapping[ViewIdentity, PlacementDecoration], ...] = field(
+        default=(), repr=False
+    )
 
     @property
     def child(self) -> LayoutChild:
@@ -89,10 +92,10 @@ class Placement:
     ) -> ResolvedGeometry:
         return ResolvedGeometry(
             self.plan.geometry,
-            self.plan.exports,
+            self.exports,
             self.transform if parent is None else self.transform.then(parent.transform),
             self.is_hidden or (parent is not None and parent.hidden),
-            self.plan.exports.anchor_available
+            self.exports.anchor_available
             and (parent is None or parent.anchors_available),
             annotation or not self.plan.placements,
         )
@@ -101,30 +104,33 @@ class Placement:
     def projected(self) -> LayoutRect:
         return self.measurement.geometry.fitting.transformed(self.transform)
 
-    def map_exports(
-        self,
-        transform: Callable[[ViewIdentity, LayoutExports], LayoutExports],
-        *,
-        recursive: bool = False,
+    def decorated(self, decoration: PlacementDecoration) -> Placement:
+        return self.decorating_subtree({self.child.view_identity: decoration})
+
+    def decorating_subtree(
+        self, decorations: Mapping[ViewIdentity, PlacementDecoration]
     ) -> Placement:
-        """Decorate exports without changing the measured geometry or trace."""
-        plan = self.plan
-        exports = transform(self.child.view_identity, plan.declared_exports)
-        children = plan.placements
-        if recursive and children:
-            mapped = tuple(p.map_exports(transform, recursive=True) for p in children)
-            if any(a is not b for a, b in zip(mapped, children)):
-                children = mapped
-        if children is plan.placements and exports is plan.declared_exports:
-            return self
-        updated = replace(plan, declared_exports=exports, placements=children)
-        request = self.measurement._request
-        measured = (
-            Measurement._recorded(self.child, updated, request)
-            if request
-            else Measurement(self.child, self.measurement.proposal, updated)
+        """Apply keyed changes lazily as the placed tree is traversed."""
+        layer = MappingProxyType(dict(decorations))
+        return replace(self, _decorations=(*self._decorations, layer))
+
+    @cached_property
+    def exports(self) -> LayoutExports:
+        exports = self.plan.exports
+        for layer in self._decorations:
+            decoration = layer.get(self.child.view_identity)
+            if decoration is not None:
+                exports = decoration.apply(exports)
+        return exports
+
+    @cached_property
+    def children(self) -> tuple[Placement, ...]:
+        if not self._decorations:
+            return self.plan.placements
+        return tuple(
+            replace(p, _decorations=(*p._decorations, *self._decorations))
+            for p in self.plan.placements
         )
-        return replace(self, measurement=measured)
 
     @property
     def is_hidden(self) -> bool:
@@ -288,7 +294,7 @@ class LayoutExports:
 
     def forwarding(self, primary: Placement, bounds: Bounds) -> LayoutExports:
         """Export a wrapped child's named geometry in this plan's coordinates."""
-        child = primary.plan.exports
+        child = primary.exports
         geometry = child.node
         if geometry is None and not child.anchors:
             return self
@@ -323,6 +329,40 @@ class LayoutExports:
             anchors={**anchors, **self.anchors},
             node=geometry,
             hidden_anchors=self.hidden_anchors | hidden.difference(self.anchors),
+        )
+
+
+@dataclass(frozen=True)
+class PlacementDecoration:
+    """Geometry and paint supplied after measurement, in the target's local space."""
+
+    anchors: Mapping[str, Bounds | PathGeometry] = field(default_factory=dict)
+    path: PathGeometry | None = None
+    targets: ConnectorTargets | None = None
+    cutouts: Mapping[str | None, tuple[Cutout, ...]] = field(default_factory=dict)
+    anchor_available: bool | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "anchors", MappingProxyType(dict(self.anchors)))
+        object.__setattr__(
+            self,
+            "cutouts",
+            MappingProxyType({k: tuple(v) for k, v in self.cutouts.items()}),
+        )
+
+    def apply(self, exports: LayoutExports) -> LayoutExports:
+        holes = dict(exports.cutouts)
+        for name, additions in self.cutouts.items():
+            holes[name] = (*holes.get(name, ()), *additions)
+        return replace(
+            exports,
+            anchors={**exports.anchors, **self.anchors},
+            path=self.path if self.path is not None else exports.path,
+            targets=self.targets if self.targets is not None else exports.targets,
+            cutouts=holes,
+            anchor_available=exports.anchor_available
+            if self.anchor_available is None
+            else self.anchor_available,
         )
 
 

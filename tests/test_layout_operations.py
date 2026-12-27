@@ -554,11 +554,12 @@ def test_measurement_replacement_drops_stale_evidence_but_decoration_keeps_it(
             larger = replace(original, plan=LayoutPlan.box(pt(200), pt(20)))
             assert not larger.fits(offer) and not larger.assess(offer).fits
             assert larger._request is None
-            p = original.place().map_exports(
-                lambda _, exports: replace(exports, anchor_available=False)
-            )
-            assert p.measurement._request is original._request
-            assert not p.plan.exports.anchor_available
+            from deckkit.layout import PlacementDecoration
+
+            p = original.place().decorated(PlacementDecoration(anchor_available=False))
+            assert p.measurement is original
+            assert p.plan.exports.anchor_available and not p.exports.anchor_available
+            assert p.resolve().anchors_available is False
             return LayoutPlan.wrapping(p)
 
     compiler.compile_view(Custom(Rectangle().frame(width=pt(80))), trace=trace)

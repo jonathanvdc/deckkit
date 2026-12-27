@@ -236,7 +236,12 @@ def test_inline_labels_leave_real_gaps_and_only_outer_arrowheads(compiler, tmp_p
             placement=InlinePath(padding=pt(5)),
         )
 
-    compiled = compiler.compile_view(Annotated(boxes(), edge, tag(0.25), tag(0.75)))
+    compiled = compiler.compile_view(
+        Annotated(boxes(), edge, tag(0.25), tag(0.75)), trace=True
+    )
+    placed = compiled.layout.find(key="edge")
+    assert len(placed.exports.cutouts[None]) == 2
+    assert placed.measurement.result.geometry == placed.geometry
     markup = ET.fromstring(svg.render(compiled.drawable))
     lines = markup.findall(".//{*}line")
     assert [(float(line.attrib["x1"]), float(line.attrib["x2"])) for line in lines] == [

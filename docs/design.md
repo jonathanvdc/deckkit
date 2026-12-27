@@ -155,10 +155,11 @@ The plan keeps layout decisions separate from rendering data.
 Rebuilding a plan with `dataclasses.replace` reevaluates its constraints,
 inherited guides and forwarded geometry against the current placements.
 Replacing the plan in a `Measurement` drops the original trace association.
-To decorate anchors, paths or cutouts while keeping that association, use
-`placement.map_exports(transform)`. The function receives the view identity
-and declared exports and returns updated exports. Pass `recursive=True` to
-apply the same function to descendants.
+Use `placement.decorated(PlacementDecoration(...))` for anchors, paths or
+cutouts. To target descendants, pass a mapping from view identities to
+decorations to `placement.decorating_subtree(...)`. Rendering and inspection
+walk `placement.children` and use `placement.exports`. The measured plan
+and its trace remain unchanged.
 
 A layout can set `measured.place(hidden=True)` to suppress painting while
 retaining the child’s size, identity and anchors. `placement.is_hidden`

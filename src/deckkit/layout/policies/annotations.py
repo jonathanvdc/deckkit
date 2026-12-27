@@ -35,6 +35,7 @@ from .. import (
     LayoutPlan,
     Measurement,
     Placement,
+    PlacementDecoration,
     ProposedSize,
     ResolvedGeometry,
 )
@@ -135,9 +136,8 @@ class ResolvedConnector(ResolvedAnnotation):
         for name, endpoint in (("start", context.start), ("end", context.end)):
             p = attachment_point(endpoint, path, start=name == "start")
             anchors[name] = Bounds(p.x - box.x, p.y - box.y, pt(0), pt(0))
-        return measurement.place(box.x, box.y).map_exports(
-            lambda _, exports: replace(
-                exports,
+        return measurement.place(box.x, box.y).decorated(
+            PlacementDecoration(
                 targets=self.targets,
                 path=path.translated(-box.x, -box.y),
                 anchors=anchors,
@@ -225,7 +225,7 @@ class _Anchors:
                         self.unavailable.add(ExportedAnchor(identity, name))
             for name, anchor in resolved.anchors.items():
                 self.bounds[ExportedAnchor(identity, name)] = anchor
-        for placement in item.plan.placements:
+        for placement in item.children:
             self.collect(placement, parent=resolved)
 
 
@@ -250,23 +250,6 @@ def _endpoint(
         target.y + target.height * position.y + anchor.offset_y,
     )
     return Endpoint(point, target, anchor.position)
-
-
-def _apply_cutouts(
-    placement: Placement, cutouts: Mapping[ViewIdentity, dict[str | None, list[Cutout]]]
-) -> Placement:
-    """Copy only affected plans. Paths and their cutouts both use local coordinates."""
-
-    def apply(identity: ViewIdentity, exports: LayoutExports) -> LayoutExports:
-        holes = cutouts.get(identity)
-        if not holes:
-            return exports
-        merged = dict(exports.cutouts)
-        for name, additions in holes.items():
-            merged[name] = (*merged.get(name, ()), *additions)
-        return replace(exports, cutouts=merged)
-
-    return placement.map_exports(apply, recursive=True)
 
 
 @dataclass(frozen=True)
@@ -403,7 +386,13 @@ class AnnotatedLayout:
                 Cutout(box, local.angle)
             )
         if cutouts:
-            placements = [_apply_cutouts(p, cutouts) for p in placements]
+            decorations = {
+                identity: PlacementDecoration(
+                    cutouts={key: tuple(items) for key, items in holes.items()}
+                )
+                for identity, holes in cutouts.items()
+            }
+            placements = [p.decorating_subtree(decorations) for p in placements]
         frames = [p.bounds for p in placements]
         min_x = min(b.x for b in frames)
         min_y = min(b.y for b in frames)

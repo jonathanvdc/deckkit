@@ -23,6 +23,7 @@ from .measurement import (
     MeasurementEnvironment,
     SharedWidthGroup,
 )
+from .placement import Placement
 from .plans import LayoutPlan, checked
 from .proposals import ProposedSize
 
@@ -168,81 +169,69 @@ class _Child:
             placed.add(identity)
         return plan
 
-    def place(
-        self,
-        plan: LayoutPlan,
-        x: Length = pt(0),
-        y: Length = pt(0),
-        opacity: float = 1.0,
-        shadow: ResolvedShadow | None = None,
-        rotation: float = 0,
-        *,
-        hidden: bool = False,
-    ) -> Drawable:
-        bounds = Bounds(x, y, plan.width, plan.height)
-        if rotation:
-            transform = Transform.rotation(rotation, bounds.center)
-            return DrawableGroup(
-                f"{self.identity}/rotation",
-                transform.bounds(bounds),
-                DrawableMetadata(
-                    grouped=True, group_rotation=rotation, owner=self.view_identity
-                ),
-                (self.place(plan, x, y, opacity, shadow, hidden=hidden),),
-            )
-        opacity *= self.node.metadata.opacity
-        metadata = DrawableMetadata(
-            self.node.animation,
-            self.node.transition,
-            self.node.animation_boundary,
-            opacity,
-            owner=self.view_identity,
-        )
-        if hidden or self.node.metadata.hidden:
-            return DrawableGroup(self.identity, bounds, metadata, ())
-        shadow = shadow or self.node.metadata.shadow
-        child_shadow = None
-        if shadow is not None and len(plan.placements) == 1:
-            placement = plan.placements[0]
-            child = cast(_Child, placement.child)
-            if placement.forwards_shadow and child.node.metadata.shadow is None:
-                child_shadow, shadow = shadow, None
-        children = tuple(
-            cast(_Child, placement.child).place(
-                placement.plan,
-                x + placement.x,
-                y + placement.y,
-                opacity,
-                child_shadow,
-                placement.rotation,
-                hidden=placement.hidden,
-            )
-            for placement in plan.placements
-        )
-        drawable = self.node.make_drawable(
-            plan,
-            bounds,
-            metadata,
-            children,
-        )
-        if shadow is None and not self.node.metadata.grouped:
-            return drawable
-        return replace(
-            drawable,
-            metadata=replace(
-                drawable.metadata,
-                shadow=shadow,
-                grouped=self.node.metadata.grouped,
-                group_name=self.node.metadata.key
-                if self.node.metadata.grouped
-                else None,
+
+def _draw(
+    item: Placement,
+    parent_x: Length = pt(0),
+    parent_y: Length = pt(0),
+    opacity: float = 1.0,
+    shadow: ResolvedShadow | None = None,
+) -> Drawable:
+    child = cast(_Child, item.child)
+    x, y = parent_x + item.x, parent_y + item.y
+    bounds = Bounds(x, y, item.plan.width, item.plan.height)
+    if item.rotation:
+        transform = Transform.rotation(item.rotation, bounds.center)
+        return DrawableGroup(
+            f"{child.identity}/rotation",
+            transform.bounds(bounds),
+            DrawableMetadata(
+                grouped=True, group_rotation=item.rotation, owner=child.view_identity
             ),
+            (_draw(replace(item, rotation=0), parent_x, parent_y, opacity, shadow),),
         )
+    opacity *= child.node.metadata.opacity
+    metadata = DrawableMetadata(
+        child.node.animation,
+        child.node.transition,
+        child.node.animation_boundary,
+        opacity,
+        owner=child.view_identity,
+    )
+    if item.is_hidden:
+        return DrawableGroup(child.identity, bounds, metadata, ())
+    shadow = shadow or child.node.metadata.shadow
+    child_shadow = None
+    if shadow is not None and len(item.children) == 1:
+        placement = item.children[0]
+        primary = cast(_Child, placement.child)
+        if placement.forwards_shadow and primary.node.metadata.shadow is None:
+            child_shadow, shadow = shadow, None
+    children = tuple(
+        _draw(placement, x, y, opacity, child_shadow) for placement in item.children
+    )
+    drawable = child.node.make_drawable(
+        item,
+        bounds,
+        metadata,
+        children,
+    )
+    if shadow is None and not child.node.metadata.grouped:
+        return drawable
+    return replace(
+        drawable,
+        metadata=replace(
+            drawable.metadata,
+            shadow=shadow,
+            grouped=child.node.metadata.grouped,
+            group_name=child.node.metadata.key if child.node.metadata.grouped else None,
+        ),
+    )
 
 
 def _measure_tree(
     node: ExpandedView, proposal: ProposedSize, context: LayoutContext
-) -> tuple[_Child, Measurement]:
+) -> Measurement:
     """Keep measurement caches and shared widths local to a layout pass."""
     shared_widths: dict[SharedWidthGroup, list[LayoutChild]] = {}
 
@@ -269,7 +258,7 @@ def _measure_tree(
     context = replace(context, _shared_width=shared_width)
     child = _Child(node, context, shared_widths)
     try:
-        return child, child.measure(proposal)
+        return child.measure(proposal)
     finally:
         shared_widths.clear()
         shared_width.cache_clear()
@@ -297,8 +286,8 @@ class LayoutEngine:
         y: Length = pt(0),
         opacity: float = 1.0,
     ) -> Drawable:
-        child, measured = _measure_tree(node, proposal, self.context)
-        return child.place(measured.plan, x, y, opacity)
+        measured = _measure_tree(node, proposal, self.context)
+        return _draw(measured.place(x, y), opacity=opacity)
 
     def layout_view(
         self, node: ExpandedView, width: Length = pt(960), height: Length = pt(540)
@@ -321,14 +310,14 @@ class LayoutEngine:
 
             recorder = TraceRecorder()
             context = replace(context, _trace=recorder)
-        child, measurement = _measure_tree(node, ProposedSize(width, height), context)
+        measurement = _measure_tree(node, ProposedSize(width, height), context)
         plan = measurement.plan
         selected = node.applying_selections(plan)
         canvas = DrawableGroup(
             "canvas",
             Bounds(pt(0), pt(0), width, height),
             DrawableMetadata(),
-            (child.place(plan),),
+            (_draw(measurement.place()),),
         )
         snapshot = None
         if inspect or trace:

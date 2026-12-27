@@ -221,10 +221,10 @@ def capture(
             transform=resolved.transform,
             anchors_available=resolved.anchors_available,
             obstacle=resolved.obstacle,
-            exports=measured.plan.exports,
+            exports=resolved.exports,
             hidden=resolved.hidden,
             contributes_to_fit=placement.contributes_to_fit,
-            children=tuple(visit(p, resolved, offer) for p in measured.plan.placements),
+            children=tuple(visit(p, resolved, offer) for p in placement.children),
         )
 
     return LayoutSnapshot(canvas.bounds, visit(measurement.place()), trace)
