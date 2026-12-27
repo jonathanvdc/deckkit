@@ -12,7 +12,7 @@ from ..units import Length, pt, require_length
 from ..views.canvas import Canvas
 from ..views.composite_view import CompositeView
 from ..views.view import View
-from .axes import DEFAULT_AXIS, Axis, lower_axes, required_axis_space
+from .axes import DEFAULT_AXIS, Axis, MeasuredAxis, lower_axes
 from .content import ChartContent, DomainContribution, chart_content
 from .context import ChartContext, ResolvedPositionScale
 from .labels import place_labels
@@ -111,9 +111,10 @@ class Chart(CompositeView):
         provisional_y = _resolve_scale(
             "y", contributions, self.y_scale, provisional_plot
         )
-        bottom, left = required_axis_space(
-            canvas, provisional_x, provisional_y, self.x_axis, self.y_axis
-        )
+        horizontal = MeasuredAxis.measure(canvas, provisional_x, self.x_axis)
+        vertical = MeasuredAxis.measure(canvas, provisional_y, self.y_axis)
+        bottom = horizontal.thickness("x") if horizontal else pt(0)
+        left = vertical.thickness("y") if vertical else pt(0)
         plot_bounds = Bounds(
             provisional_plot.x + left,
             provisional_plot.y,
@@ -166,12 +167,11 @@ class Chart(CompositeView):
         )
         clipped = (*marks, *(CanvasItem(e, plot_bounds) for e in labels))
         axes = lower_axes(
-            canvas,
             plot_bounds,
             chart_context.x_scale,
             chart_context.y_scale,
-            self.x_axis,
-            self.y_axis,
+            horizontal,
+            vertical,
         )
         return CanvasScene(*axes, *clipped, *legend_elements)
 

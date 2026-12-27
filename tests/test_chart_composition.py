@@ -590,3 +590,17 @@ def test_automatic_labels_avoid_curved_custom_marks(compiler):
 
     (label,) = of_type(draw(compiler, Curve()), DrawableText)
     assert not label.bounds.contains(Bounds(pt(190), pt(110), pt(0), pt(0)))
+
+
+def test_each_tick_is_formatted_once_per_render(compiler):
+    calls = []
+
+    def format_tick(n):
+        calls.append(n)
+        return str(n)
+
+    axis = Axis(ticks=(0, 1, 2), formatter=format_tick)
+    mark = PointMark([0, 1, 2], x=value("x", float), y=value("y", float))
+    for n in range(1, 3):
+        draw(compiler, mark, x_axis=axis, y_axis=axis)
+        assert calls == [0, 1, 2] * (2 * n)

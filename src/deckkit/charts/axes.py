@@ -43,48 +43,41 @@ class Axis:
 DEFAULT_AXIS = Axis()
 
 
-def required_axis_space(
-    canvas: CanvasContext,
-    x_scale: ResolvedPositionScale,
-    y_scale: ResolvedPositionScale,
-    x_axis: Axis | None,
-    y_axis: Axis | None,
-) -> tuple[Length, Length]:
-    bottom = pt(0)
-    left = pt(0)
-    # The final plot can have a different label stride once both axes fit.
-    # Reserve space for any tick that could be selected.
-    if x_axis is not None:
-        bottom = max(
-            (b.height for _, _, b in _measure_ticks(canvas, x_scale, x_axis)),
+@dataclass(frozen=True)
+class MeasuredAxis:
+    spec: Axis
+    ticks: tuple[tuple[Hashable, str, Bounds], ...]
+    title_height: Length
+
+    @classmethod
+    def measure(
+        cls, canvas: CanvasContext, scale: ResolvedPositionScale, axis: Axis | None
+    ) -> MeasuredAxis | None:
+        if axis is None:
+            return None
+        height = _measure_title(canvas, axis.title).height if axis.title else pt(0)
+        return cls(axis, _measure_ticks(canvas, scale, axis), height)
+
+    def thickness(self, channel: Literal["x", "y"]) -> Length:
+        tick = max(
+            (b.height if channel == "x" else b.width for _, _, b in self.ticks),
             default=pt(0),
         )
-        bottom += pt(8)
-        if x_axis.title:
-            bottom += _measure_title(canvas, x_axis.title).height + pt(4)
-    if y_axis is not None:
-        left = max(
-            (b.width for _, _, b in _measure_ticks(canvas, y_scale, y_axis)),
-            default=pt(0),
-        )
-        left += pt(8)
-        if y_axis.title:
-            left += _measure_title(canvas, y_axis.title).height + pt(4)
-    return bottom, left
+        return pt(8) + tick + (self.title_height + pt(4) if self.spec.title else pt(0))
 
 
 def lower_axes(
-    canvas: CanvasContext,
     plot: Bounds,
     x_scale: ResolvedPositionScale,
     y_scale: ResolvedPositionScale,
-    x_axis: Axis | None,
-    y_axis: Axis | None,
+    horizontal: MeasuredAxis | None,
+    vertical: MeasuredAxis | None,
 ) -> tuple[CanvasElement, ...]:
     result: list[CanvasElement] = []
     axis_stroke = Stroke(ChartAxisColor, pt(1))
     grid_stroke = Stroke(ChartGridColor, pt(0.5))
-    if x_axis is not None:
+    if horizontal is not None:
+        x_axis = horizontal.spec
         baseline = plot.y + plot.height
         result.append(
             Line(
@@ -93,7 +86,7 @@ def lower_axes(
                 axis_stroke,
             )
         )
-        ticks = _tick_items(canvas, x_scale, x_axis, "x")
+        ticks = _tick_items(horizontal, x_scale, "x")
         for value, label, bounds in ticks:
             x = _position(x_scale, value)
             if x_axis.grid and plot.x < x < plot.x + plot.width:
@@ -126,7 +119,8 @@ def lower_axes(
                     horizontal_alignment="center",
                 )
             )
-    if y_axis is not None:
+    if vertical is not None:
+        y_axis = vertical.spec
         result.append(
             Line(
                 Point(plot.x, plot.y),
@@ -134,7 +128,7 @@ def lower_axes(
                 axis_stroke,
             )
         )
-        ticks = _tick_items(canvas, y_scale, y_axis, "y")
+        ticks = _tick_items(vertical, y_scale, "y")
         for value, label, bounds in ticks:
             y = _position(y_scale, value)
             if y_axis.grid and plot.y < y < plot.y + plot.height:
@@ -159,10 +153,7 @@ def lower_axes(
                 CanvasText(
                     y_axis.title,
                     Point(
-                        plot.x
-                        - label_width
-                        - pt(12)
-                        - _measure_title(canvas, y_axis.title).height / 2,
+                        plot.x - label_width - pt(12) - vertical.title_height / 2,
                         plot.y + plot.height / 2,
                     ),
                     typography=ChartAxisTitleTextStyle,
@@ -225,12 +216,11 @@ def _measure_ticks(
 
 
 def _tick_items(
-    canvas: CanvasContext,
+    measured: MeasuredAxis,
     scale: ResolvedPositionScale,
-    axis: Axis,
     channel: Literal["x", "y"],
 ) -> tuple[tuple[float | Hashable, str, Bounds], ...]:
-    items = _measure_ticks(canvas, scale, axis)
+    items, axis = measured.ticks, measured.spec
     if (
         axis.ticks is not None
         or not isinstance(scale, BandScale)
