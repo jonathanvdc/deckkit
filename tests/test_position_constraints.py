@@ -240,3 +240,16 @@ def test_soft_constraints_with_fractional_geometry_do_not_create_artificial_conf
     )
     assert result.unmet
     assert (result.centers["b"].x - result.centers["a"].x).points == pytest.approx(32.9)
+
+
+def test_combined_weights_reject_near_cancellation_but_allow_constant_width():
+    with pytest.raises(ValueError, match="finite weight"):
+        solve_positions(
+            {"a": box()},
+            [Relation("x", (Term("a"), Term("a", -0.999999999)), value=pt(1e-7))],
+        )
+    assert not solve_positions(
+        {"a": box()},
+        [Relation("x", (Term("a", at=1), Term("a", -1, at=0)), value=pt(10))],
+    ).unmet
+    assert tuple(Between("a", "b", "c", "x", 0.9999999).relations())

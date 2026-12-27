@@ -12,7 +12,7 @@ import kiwisolver as kiwi
 from .._keys import K, keyed
 from ..geometry import Bounds, Point
 from ..units import POINT_TOLERANCE, Length, pt
-from ._model import Axis, PositionConstraint, Relation
+from ._model import Axis, PositionConstraint, Relation, _check_weight
 
 
 @dataclass(frozen=True)
@@ -75,15 +75,23 @@ class _Box:
 
 
 def _compile(relation: Relation, boxes: Mapping[str, _Box]) -> kiwi.Constraint:
-    terms = []
-    constant = -relation.value.points
+    weights: dict[str, list[float]] = {}
+    constants = [-relation.value.points]
     for term in relation.terms:
         key = str(term.key)
         if key not in boxes:
             raise ValueError(f"Unknown position target {key!r} in {relation!r}")
-        var, size = boxes[key].coordinate(relation.axis)
-        terms.append(kiwi.Term(var, term.coefficient))
-        constant += (term.at - 0.5) * size.points * term.coefficient
+        _, size = boxes[key].coordinate(relation.axis)
+        weights.setdefault(key, []).append(term.coefficient)
+        constants.append((term.at - 0.5) * size.points * term.coefficient)
+    terms = []
+    for key, coefficients in weights.items():
+        weight = fsum(coefficients)
+        if weight:
+            _check_weight(weight)
+            variable, _ = boxes[key].coordinate(relation.axis)
+            terms.append(kiwi.Term(variable, weight))
+    constant = fsum(constants)
     return kiwi.Constraint(
         kiwi.Expression(terms, constant), relation.op, relation.strength
     )

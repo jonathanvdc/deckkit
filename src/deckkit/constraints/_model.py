@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from math import isfinite
+from math import isclose, isfinite
 from typing import Literal, Protocol
 
 from .._keys import Key, key_name
@@ -13,6 +13,14 @@ from ..units import Length, pt, require_length
 Axis = Literal["x", "y"]
 Strength = Literal["required", "strong", "medium", "weak"]
 Comparison = Literal["==", "<=", ">="]
+
+
+def _check_weight(value: float) -> None:
+    magnitude = abs(value)
+    if not isfinite(value) or (magnitude < 1e-7 and not isclose(magnitude, 1e-7)):
+        raise ValueError(
+            "A term requires a nonzero finite weight of magnitude at least 1e-7"
+        )
 
 
 @dataclass(frozen=True)
@@ -25,14 +33,9 @@ class Term:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "key", key_name(self.key, "layout"))
-        if (
-            not isfinite(self.coefficient)
-            or abs(self.coefficient) < 1e-7
-            or not isfinite(self.at)
-        ):
-            raise ValueError(
-                "Term requires a nonzero finite weight of magnitude at least 1e-7 and a finite anchor"
-            )
+        _check_weight(self.coefficient)
+        if not isfinite(self.at):
+            raise ValueError("Term anchor must be finite")
 
 
 @dataclass(frozen=True)
