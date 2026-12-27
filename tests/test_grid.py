@@ -447,3 +447,30 @@ def test_minimum_mixed_span_solution_preserves_pinned_zero_tracks(trace):
     assert first.value == third.value == pt(0)
     assert second.value.points == pytest.approx(1)
     assert fourth.value.points == pytest.approx(3)
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_fully_fixed_span_only_proposes_its_actual_width(compiler, trace):
+    from deckkit.layout import LayoutPlan
+    from deckkit.views import LayoutView
+
+    widths = []
+
+    class Chart(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            widths.append(proposal.length("width"))
+            return LayoutPlan.box(pt(75), pt(10))
+
+    grid = Grid(
+        GridRow(GridCell(Chart().key("chart"), column_span=2)),
+        columns=(pt(30), pt(30)),
+        horizontal_spacing=pt(8),
+    )
+    with pytest.raises(LayoutOverflow, match="key:chart") as error:
+        compiler.compile_view(grid, trace=trace)
+    assert widths == [pt(68)]
+    assert error.value.available[0] == pt(68)
+    assert error.value.required[0] == pt(75)

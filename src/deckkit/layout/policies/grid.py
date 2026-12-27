@@ -54,7 +54,12 @@ class GridLayout:
         slots = (slot for row in self.rows for slot in row)
         requirements = []
         for child, slot in zip(children, slots):
-            if not slot.contributes_width:
+            # A fixed span has no sizing choice. Measure its content once
+            # at the assigned width, including all interior gaps.
+            if not slot.contributes_width or all(
+                isinstance(column, Length)
+                for column in self.columns[slot.start : slot.end]
+            ):
                 continue
             ideal, minimum = cell_widths(child)
             requirements.append(TrackRequirement(slot.start, slot.end, minimum, ideal))
