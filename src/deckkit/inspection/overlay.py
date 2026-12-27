@@ -344,6 +344,9 @@ class ComparisonOverlay:
             if attachment and not change.geometry_changed:
                 continue
             a, b = change.before, change.after
+            if not self.hidden:
+                a = a if a and a.visible else None
+                b = b if b and b.visible else None
             if (
                 a
                 and b
@@ -356,20 +359,17 @@ class ComparisonOverlay:
                     "attachment-movement" if attachment else "anchor-movement",
                     name,
                 )
-            else:
-                if a and (a.visible or self.hidden):
+                if not change.path_changed:
+                    continue
+            for endpoint, layer, color in (
+                (a, "before-anchor", "#db4b15"),
+                (b, "after-anchor", "#008479"),
+            ):
+                if endpoint is not None:
                     yield OverlayMark(
-                        "before-anchor",
-                        a.bounds,
-                        "#db4b15",
-                        caption=name if self.captions else None,
-                        anchor=name,
-                    )
-                if b and (b.visible or self.hidden):
-                    yield OverlayMark(
-                        "after-anchor",
-                        b.bounds,
-                        "#008479",
+                        layer,
+                        endpoint.path or endpoint.bounds,
+                        color,
                         caption=name if self.captions else None,
                         anchor=name,
                     )

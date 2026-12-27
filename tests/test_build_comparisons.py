@@ -708,3 +708,55 @@ def test_plural_stability_checks_skip_unrelated_slides():
         for_each(LayoutSelector(view_type=Text), stable_font_size())
     )
     assert finding.location.slide == 2
+
+
+def test_overlay_shows_changed_anchor_vertices_even_with_equal_bounds():
+    from deckkit.canvas import CanvasScene
+    from deckkit.geometry import PathGeometry, Point
+    from deckkit.inspection import ComparisonOverlay
+    from deckkit.views import Canvas
+
+    def route(x):
+        return PathGeometry(
+            (Point(pt(0), pt(0)), Point(pt(x), pt(90)), Point(pt(100), pt(0)))
+        )
+
+    def plot(x):
+        return Canvas(lambda *_: CanvasScene(anchors={"route": route(x)})).key("plot")
+
+    diff = builds(plot(10), plot(90)).compare(0, 1)
+    (group,) = ComparisonOverlay(anchors=True).build(diff, root="plot")
+    assert [m.shape for m in group.marks if m.anchor == "route"] == [
+        route(10),
+        route(90),
+    ]
+
+
+def test_overlay_omits_hidden_forwarded_anchor_movement():
+    from deckkit.canvas import CanvasScene
+    from deckkit.geometry import Bounds
+    from deckkit.inspection import ComparisonOverlay
+    from deckkit.views import Canvas
+
+    def view(x):
+        return (
+            Canvas(
+                lambda *_: CanvasScene(
+                    anchors={"box": Bounds(pt(x), pt(20), pt(30), pt(10))}
+                )
+            )
+            .hidden()
+            .padding(pt(1))
+            .key("outer")
+        )
+
+    diff = builds(view(10), view(20)).compare(0, 1)
+
+    def arrows(hidden):
+        groups = ComparisonOverlay(anchors=True, hidden=hidden).build(
+            diff, root="outer"
+        )
+        return [m for g in groups for m in g.marks if m.layer == "anchor-movement"]
+
+    assert not arrows(False)
+    assert arrows(True)
