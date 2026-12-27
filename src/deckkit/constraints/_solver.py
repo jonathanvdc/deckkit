@@ -58,15 +58,17 @@ class _Clause:
     index: int
     relation: Relation
     compiled: kiwi.Constraint
+    measured: kiwi.Expression
+    constant_ulp: float
 
     def error(self) -> float:
         """Unsigned distance outside the permitted half-space or equality."""
-        expr = self.compiled.expression()
+        expr = self.measured
         terms = [expr.constant(), *(t.value() for t in expr.terms())]
         value = fsum(terms)
         # Measure cancellation noise at this equation's scale *before*
         # strength weighting. Tiny but well-resolved errors still count.
-        if abs(value) <= 4 * max(map(ulp, terms)):
+        if abs(value) <= 4 * max(self.constant_ulp, *map(ulp, terms)):
             return 0.0
         if self.relation.op == ">=":
             return max(0.0, -value)
@@ -88,6 +90,7 @@ class _Equation:
     source: Relation
     weights: tuple[tuple[str, float], ...]
     constant: float
+    constant_ulp: float
 
     @classmethod
     def measure(cls, rule: Relation, boxes: Mapping[str, Bounds]) -> _Equation:
@@ -107,7 +110,7 @@ class _Equation:
             if weight:
                 _check_weight(weight)
                 weights.append((key, weight))
-        return cls(rule, tuple(weights), fsum(constants))
+        return cls(rule, tuple(weights), fsum(constants), max(map(ulp, constants)))
 
     def offsets(self) -> Iterator[tuple[str, str, Length]]:
         """Only exactly opposite weights give a translation-independent offset."""
@@ -135,17 +138,24 @@ class _Equation:
             return min(weights)
         return min(1.0, max(weights))
 
-    def compile(self, boxes: Mapping[str, _Box], *, downscale: bool) -> kiwi.Constraint:
+    def compile(
+        self, index: int, boxes: Mapping[str, _Box], *, downscale: bool
+    ) -> _Clause:
         rule = self.source
         terms = [
             kiwi.Term(boxes[k].x if rule.axis == "x" else boxes[k].y, weight)
             for k, weight in self.weights
         ]
-        expression = kiwi.Expression(terms, self.constant)
-        scale = self.scale
-        if scale < 1 or (downscale and scale > 1):
-            expression = expression / scale
-        return kiwi.Constraint(expression, rule.op, rule.strength)
+        # Never weaken the residual test when rescaling a solver trial.
+        # Expand small coefficients to the same precision as unit rows.
+        measured = kiwi.Expression(terms, self.constant)
+        if self.scale < 1:
+            measured = measured / self.scale
+        expression = measured / self.scale if downscale and self.scale > 1 else measured
+        compiled = kiwi.Constraint(expression, rule.op, rule.strength)
+        return _Clause(
+            index, rule, compiled, measured, self.constant_ulp / min(1.0, self.scale)
+        )
 
 
 def solve_positions(
@@ -265,10 +275,7 @@ class _Trial:
             k: _Box(kiwi.Variable(k + ".x"), kiwi.Variable(k + ".y"))
             for k in self.sizes
         }
-        clauses = [
-            _Clause(i, row.source, row.compile(boxes, downscale=downscale))
-            for i, row in self.rows
-        ]
+        clauses = [row.compile(i, boxes, downscale=downscale) for i, row in self.rows]
         solver = kiwi.Solver()
         try:
             for clause in clauses:
@@ -280,17 +287,8 @@ class _Trial:
         for clause in clauses:
             if clause.relation.strength != "required":
                 continue
-            error = clause.error()
-            if error:
-                magnitude = max(
-                    (
-                        abs(t.coefficient())
-                        for t in clause.compiled.expression().terms()
-                    ),
-                    default=1.0,
-                )
-                if error / magnitude > _FEASIBILITY_TOLERANCE:
-                    return None
+            if clause.error() > _FEASIBILITY_TOLERANCE:
+                return None
         return solution
 
     def conflict(self, rules: tuple[PositionConstraint, ...]) -> PositionConflict:

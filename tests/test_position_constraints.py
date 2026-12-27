@@ -480,14 +480,15 @@ def test_required_rows_keep_common_units_after_cancellation_or_mixed_weights(sca
 
 @pytest.mark.parametrize("reverse", [False, True])
 @pytest.mark.parametrize("center", [5, 1000])
+@pytest.mark.parametrize("weight", [100, 1000])
 def test_normalization_cannot_erase_a_required_difference_during_elimination(
-    reverse, center
+    reverse, center, weight
 ):
     from deckkit.constraints import PositionProblem
 
     rules = [
-        Relation("x", (Term("a", 100), Term("b", -100.0000005))),
-        Relation("x", (Term("a", 100), Term("b", -100))),
+        Relation("x", (Term("a", weight), Term("b", -weight - 5e-7))),
+        Relation("x", (Term("a", weight), Term("b", -weight))),
     ]
     if reverse:
         rules.reverse()
