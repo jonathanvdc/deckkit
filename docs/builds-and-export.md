@@ -507,8 +507,8 @@ calls = Table(
 ```
 
 Use the default shape export for multi-view cells, gradients, individual
-cell links, text highlights or decorations,
-fractional alignment, shape grouping, or tables that change across builds.
+cell links, live fields, highlights, text decorations, fixed text rows,
+fractional alignment, shape grouping or tables that change across builds.
 An incompatible native request raises an error. An unrelated build
 elsewhere on the slide can still run with a static native table. See
 [table authoring](authoring.md#present-exact-values-in-a-table) for the
@@ -574,7 +574,10 @@ pptx.render(compiled, "results.pptx")
 svg.write_svgs(compiled, "output/previews", all_states=True)
 ```
 
-The SVG and PowerPoint backends share measured geometry and line breaks.
+SVG and PowerPoint shapes share measured geometry and line breaks.
+Editable PowerPoint tables preserve authored paragraphs and can reflow
+when their columns or fonts change. A paragraph whose measured rows have
+different heights uses single spacing so the line height follows the type.
 Viewer font availability and rendering can still affect how the text
 appears. See [font embedding](themes-and-fonts.md#make-fonts-available-to-readers)
 for format details, and [the error guide](#find-the-slide-behind-an-error)

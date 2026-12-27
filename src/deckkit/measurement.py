@@ -102,10 +102,19 @@ class MeasuredTextLine:
     height: Length
     baseline: Length
     background: str | None
+    # A wrapped line omits the preceding inter-word space from paint and
+    # geometry. Reflowable exports still need that space with its own style.
+    wrap_space: MeasuredTextRun | None = field(default=None, repr=False, compare=False)
 
     @property
     def indent(self) -> Length:
         return self.runs[0].x if self.runs else pt(0)
+
+    def reflow_runs(self) -> Iterator[MeasuredTextRun]:
+        """Runs in source order, including the separator trimmed by wrapping."""
+        if self.wrap_space is not None:
+            yield self.wrap_space
+        yield from self.runs
 
     def glyph_runs(self) -> Iterator[MeasuredTextRun]:
         """Paint glyphs independently of highlight and decoration boundaries."""
@@ -598,6 +607,8 @@ def layout_styled_text(
         fallback: StyledTextSpan,
         line_start: int,
         indent: Length = pt(0),
+        *,
+        wrap_space: MeasuredTextRun | None = None,
     ) -> None:
         if not pieces:
             pieces = [next(measure_pieces("", fallback))]
@@ -627,7 +638,7 @@ def layout_styled_text(
             runs.extend(paint_runs(item, x))
             x += item.width
         visual_lines.append(
-            MeasuredTextLine(tuple(runs), x, height, baseline, background)
+            MeasuredTextLine(tuple(runs), x, height, baseline, background, wrap_space)
         )
         offsets = tuple(offset for piece in pieces for offset in piece.offsets)
         if not offsets:
@@ -677,6 +688,7 @@ def layout_styled_text(
             continue
         current: list[_TextPiece] = []
         current_width = pt(0)
+        wrap_space = None
         for separator, word in words(logical, line_start):
             separator_width = (
                 separator.width if separator is not None and current else pt(0)
@@ -684,8 +696,14 @@ def layout_styled_text(
             word_width = sum((item.width for item in word), pt(0))
             if current and exceeds(current_width + separator_width + word_width, width):
                 add_visual_line(
-                    current, logical.background, logical.spans[0], line_start
+                    current,
+                    logical.background,
+                    logical.spans[0],
+                    line_start,
+                    wrap_space=wrap_space,
                 )
+                assert separator is not None
+                wrap_space = next(paint_runs(separator, pt(0)))
                 current, current_width = [], pt(0)
                 separator_width = pt(0)
             if separator is not None and current:
@@ -693,7 +711,13 @@ def layout_styled_text(
                 current_width += separator_width
             current.extend(word)
             current_width += word_width
-        add_visual_line(current, logical.background, logical.spans[0], line_start)
+        add_visual_line(
+            current,
+            logical.background,
+            logical.spans[0],
+            line_start,
+            wrap_space=wrap_space,
+        )
     return MeasuredRichText(
         tuple(visual_lines),
         max((line.width for line in visual_lines), default=pt(0)),

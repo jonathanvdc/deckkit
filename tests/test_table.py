@@ -653,3 +653,48 @@ def test_cells_that_resolve_to_text_respect_intrinsic_column_minima(compiler, he
     assert measure(TableColumn(Text(title), str, width=width, cell=Text)) == measure(
         TableColumn(title, str, width=width)
     )
+
+
+def test_native_wrapped_separators_retain_their_own_style_and_validation(tmp_path):
+    from deckkit import Deck
+    from deckkit.themes import CodeFont, SpanStyle
+
+    def render(label, width):
+        table = Table(
+            ["x"],
+            columns=[TableColumn("Name", str, width=pt(width), cell=lambda _: label)],
+            pptx="native",
+        )
+        path = tmp_path / "words.pptx"
+        Deck([Slide(table)]).write_pptx(path)
+        cell = Presentation(path).slides[0].shapes[0].table.cell(1, 0)
+        return [(r.text, r.font.name) for r in cell.text_frame.paragraphs[0].runs]
+
+    label = Text("hello gemm").style("gemm", SpanStyle(face=CodeFont))
+    parts = render(label, 120)
+    assert parts == render(label, 240)
+    assert [text for text, _ in parts] == ["hello", " ", "gemm"]
+    assert parts[1][1] == parts[0][1] != parts[-1][1]
+    with pytest.raises(ValueError, match="highlights"):
+        render(label.highlight(" "), 120)
+    with pytest.raises(ValueError, match="fixed text row"):
+        render(label.anchor("word", "gemm"), 120)
+
+
+def test_native_wrapped_paragraphs_allow_mixed_line_heights(tmp_path):
+    from deckkit import Deck
+    from deckkit.fonts import Font
+    from deckkit.themes import SpanStyle, Typography
+
+    label = Text("aa bb cc dd ee ff").style(
+        "bb", SpanStyle(font=Typography(Font("Source Code Pro"), pt(52)))
+    )
+    table = Table(
+        ["x"],
+        columns=[TableColumn("Name", str, width=pt(120), cell=lambda _: label)],
+        pptx="native",
+    )
+    path = tmp_path / "mixed.pptx"
+    Deck([Slide(table)]).write_pptx(path)
+    cell = Presentation(path).slides[0].shapes[0].table.cell(1, 0)
+    assert cell.text_frame.paragraphs[0].line_spacing == 1.0

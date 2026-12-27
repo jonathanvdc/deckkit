@@ -66,19 +66,22 @@ def _cell_text(
         or node.rotation
     ):
         raise reject("uses a link, group or rotation")
-    if isinstance(node, DrawableRichText) and any(
+    source = node.metadata.text_source
+    if source is None:
+        raise reject("uses text without source geometry")
+    if any(
         line.background is not None
         or any(
             run.background is not None
             or run.underline is not None
             or run.strikethrough is not None
-            for run in line.runs
+            for run in line.reflow_runs()
         )
-        for line in node.metrics.lines
+        for line in source.measured.lines
     ):
         raise reject("uses highlights or text decorations")
-    if node.metadata.text_source is None:
-        raise reject("uses text without source geometry")
+    if node.text_placement == "rows":
+        raise reject("requires fixed text row positions")
     return node
 
 
@@ -97,32 +100,23 @@ def _write_cell_text(
     assert source is not None
     measured = source.measured
     starts = measured.logical_line_starts
-    # Text wraps only between words. Rejoin visual continuations with the
-    # collapsed space omitted at the wrap, keeping authored newlines editable.
+    # Native paragraphs reflow. Preserve the font of every word separator,
+    # even if the current wrap omitted it from both painted lines.
     for i, (a, b) in enumerate(zip(starts, starts[1:])):
         paragraph = frame.paragraphs[0] if i == 0 else frame.add_paragraph()
         paragraph.alignment = alignment
         paragraph.space_before = paragraph.space_after = Pt(0)
         lines = measured.lines[a:b]
-        paragraph.line_spacing = Pt(max(line.height for line in lines).points)
-        if isinstance(node, DrawableText):
-            paragraph.text = " ".join(
-                "".join(r.text for r in line.runs) for line in lines
-            )
-            apply_font(
-                paragraph.font,
-                node.font,
-                node.font_size,
-                node.color,
-                1,
-                None,
-                explicit_typeface=node.explicit_typeface,
-            )
-            continue
-        for j, line in enumerate(lines):
-            for k, part in enumerate(line.glyph_runs()):
+        heights = {line.height for line in lines}
+        # A fixed line height applies to the entire paragraph. Let PowerPoint
+        # follow the run sizes when the measured lines have different heights.
+        paragraph.line_spacing = (
+            Pt(lines[0].height.points) if len(heights) == 1 else 1.0
+        )
+        for line in lines:
+            for part in line.reflow_runs():
                 run = paragraph.add_run()
-                run.text = (" " if j and k == 0 else "") + part.text
+                run.text = part.text
                 apply_font(
                     run.font,
                     part.font,
