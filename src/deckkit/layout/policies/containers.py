@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ...geometry import RelativePoint
-from ...units import Length, pt, require_length, require_weight
+from ...units import Length, exceeds, matches, pt, require_length, require_weight
 from .. import (
     Dimension,
     LayoutChild,
@@ -189,10 +189,26 @@ class _StackMeasurement:
         other, offsets = self.alignment()
         # Stretching children establish their minimum before receiving the
         # resolved cross size. Preserve their original main-axis proposals.
+        changed = False
         for i in sorted(self.stretching):
-            first = self.plans[i].proposal
+            initial = self.plans[i]
+            first = initial.proposal
             assert first is not None
-            self.plans[i] = self.measure(i, first.dimension(self.main), other)
+            final = self.measure(i, first.dimension(self.main), other)
+            self.plans[i] = final
+            changed |= not matches(
+                initial.allocation.dimension(self.main).value,
+                final.allocation.dimension(self.main).value,
+            )
+            changed |= exceeds(
+                final.allocation.dimension(self.cross).value, other.value
+            )
+
+        if changed:
+            # A transform can couple the axes. Hold the agreed stretch
+            # proposal fixed for the new split to avoid circular negotiation.
+            self.allocate(stretch=other)
+            other, offsets = self.alignment()
         return self.arrange(other, offsets)
 
     def arrange(self, other: LayoutDimension, offsets: dict[int, Length]) -> LayoutPlan:

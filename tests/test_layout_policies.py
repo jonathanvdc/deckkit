@@ -837,3 +837,40 @@ def test_flex_does_not_mask_a_broken_fixed_column(compiler):
     item = Grid(GridRow(cell), columns=(pt(40),)).flex()
     with pytest.raises(LayoutOverflow, match="oversized"):
         compiler.compile_view(HStack(item, Spacer()).frame(width=pt(100)))
+
+
+@pytest.mark.parametrize("trace", [False, True])
+@pytest.mark.parametrize("stack", [HStack, VStack])
+def test_rotated_divider_releases_or_consumes_main_axis_space_after_stretch(
+    compiler, stack, trace
+):
+    shape = Rectangle().frame(width=pt(20), height=pt(20))
+    view = stack(Divider().rotation(45), shape, Spacer(), spacing=pt(0))
+    horizontal = stack is HStack
+    w, h = (100, 30) if horizontal else (30, 100)
+    scene = compiler.compile_view(
+        view.frame(width=pt(w), height=pt(h)), trace=trace, inspect=True
+    )
+    row = scene.drawable.children[0].children[0]
+    assert (
+        row.bounds.width if horizontal else row.bounds.height
+    ).points == pytest.approx(100)
+    assert not scene.layout.root.overflow
+
+
+def test_stretch_consumes_its_own_revised_flexible_allocation(compiler):
+    from deckkit.layout.policies import StretchCrossAxis
+
+    class Ratio:
+        def measure(self, proposal, children, context):
+            height = proposal.resolved("height")
+            return LayoutPlan.box(height.on_axis("width") * 2, height)
+
+    row = HStack(
+        CustomLayoutView(Ratio()).layout_preference(StretchCrossAxis, True).flex(),
+        Rectangle().frame(width=pt(10), height=pt(20)),
+        Spacer(),
+        spacing=pt(0),
+    ).frame(width=pt(100))
+    layout = compiler.compile_view(row, trace=True).drawable.children[0].children[0]
+    assert [item.bounds.width for item in layout.children] == [pt(40), pt(10), pt(50)]
