@@ -18,7 +18,7 @@ from .geometry import LayoutGeometry
 from .measurement import LayoutChild, Measurement
 
 if TYPE_CHECKING:
-    from .plans import LayoutPlan
+    from .plans import LayoutResult
 
 
 VerticalAlignmentName = Literal[
@@ -34,7 +34,7 @@ def _mean(guides: Sequence[Length]) -> Length:
 class VerticalAlignment:
     """A vertical guide with a fallback and a rule for merging child guides."""
 
-    default_value: Callable[[LayoutPlan], Length]
+    default_value: Callable[[LayoutResult], Length]
     combine: Callable[[Sequence[Length]], Length] = _mean
 
 
@@ -84,7 +84,7 @@ class Placement:
         return self.measurement.child
 
     @property
-    def plan(self) -> LayoutPlan:
+    def plan(self) -> LayoutResult:
         return self.measurement.plan
 
     def resolve(

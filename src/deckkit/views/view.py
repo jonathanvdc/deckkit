@@ -30,7 +30,7 @@ from ..units import Length, pt
 if TYPE_CHECKING:
     from ..fonts import Font
     from ..geometry import RelativePoint
-    from ..layout import Axes, LayoutPlan, VerticalAlignment, VerticalAlignmentName
+    from ..layout import Axes, LayoutResult, VerticalAlignment, VerticalAlignmentName
     from ..layout.specifications import EdgeInsets, EdgeSet, FrameMaximum
     from ..variables import Occurrence
 
@@ -52,7 +52,7 @@ Modifier = Union[
     tuple[Literal["variable_occurrence"], "Occurrence[Any]"],
     tuple[
         Literal["alignment_guide"],
-        tuple["VerticalAlignment", Callable[["LayoutPlan"], Length]],
+        tuple["VerticalAlignment", Callable[["LayoutResult"], Length]],
     ],
 ]
 
@@ -195,7 +195,7 @@ class View:
     def alignment_guide(
         self,
         alignment: VerticalAlignmentName | VerticalAlignment,
-        compute: Callable[[LayoutPlan], Length],
+        compute: Callable[[LayoutResult], Length],
     ) -> Self:
         """Set a vertical guide relative to the top of this view's measured box."""
         from ..layout import resolve_vertical_alignment

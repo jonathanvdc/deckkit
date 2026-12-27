@@ -54,7 +54,7 @@ from .placement import (
     VerticalAlignmentName,
     resolve_vertical_alignment,
 )
-from .plans import LayoutPlan
+from .plans import LayoutPlan, LayoutResult
 from .proposals import ProposedSize
 
 __all__ = [
@@ -87,10 +87,11 @@ __all__ = [
     "LayoutExports",
     "LayoutGeometry",
     "LayoutOccurrence",
+    "LayoutOutput",
     "LayoutOverflow",
     "LayoutPlan",
     "LayoutRect",
-    "LayoutOutput",
+    "LayoutResult",
     "LayoutSize",
     "LayoutTraits",
     "LayoutViolation",

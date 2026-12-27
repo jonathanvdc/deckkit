@@ -109,6 +109,7 @@ from deckkit.layout import (
     LayoutDimension,
     LayoutPlan,
     LayoutRect,
+    LayoutResult,
     LayoutSize,
     Measurement,
     ProposedSize,
@@ -195,7 +196,7 @@ class CustomLayout:
         child = children[0]
         measured = child.measure(constraints)
         assert_type(measured, Measurement)
-        assert_type(measured.plan, LayoutPlan)
+        assert_type(measured.plan, LayoutResult)
         assert_type(measured.size, LayoutSize)
         assert_type(measured.geometry.allocation, LayoutRect)
         assert_type(measured.geometry.fitting, LayoutRect)

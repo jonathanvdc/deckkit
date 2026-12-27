@@ -29,7 +29,7 @@ from .drawables.rich_text import measured_text_drawable
 from .effects import ResolvedShadow, resolve_shadow
 from .geometry import ConnectorGeometry, PathGeometry, Point
 from .identity import KeyScope, ViewIdentity
-from .layout import ChildRole, Layout, LayoutPlan, Placement, StackAxis
+from .layout import ChildRole, Layout, LayoutResult, Placement, StackAxis
 from .layout.policies.primitives import CanvasPayload, DividerPayload
 from .measurement import StyledTextLine, TextFlow
 from .paint import ResolvedLinearGradient
@@ -105,7 +105,7 @@ class ExpandedView(ABC):
         """Include sizing references only during layout, never in reconciliation."""
         return self.children
 
-    def applying_selections(self, plan: LayoutPlan) -> ExpandedView:
+    def applying_selections(self, plan: LayoutResult) -> ExpandedView:
         """Use only decisions from the final plan, including hidden subtrees."""
         if not plan._has_selections or not isinstance(self, ExpandedContainer):
             return self

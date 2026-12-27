@@ -521,15 +521,19 @@ def test_rebuilding_plan_recomputes_constraints_and_exports(compiler):
                 pt(100), pt(60), (p,), constraints=(Contains(p),)
             ).forwarding(p)
             narrow = replace(plan, geometry=LayoutPlan.box(pt(50), pt(60)).geometry)
-            assert narrow.overflow.width and len(narrow.violations) == 1
-            assert not replace(narrow, geometry=plan.geometry).violations
+            owner = child.view_identity
+            assert not narrow.violations
+            result = narrow.resolve(owner)
+            assert result.overflow.width and len(result.violations) == 1
+            assert not replace(narrow, geometry=plan.geometry).resolve(owner).violations
             moved = replace(plan, placements=(replace(p, y=pt(40)),))
+            moved = moved.resolve(owner)
             assert moved.overflow.height
-            assert moved.vertical_guide(FIRST_BASELINE) == plan.vertical_guide(
-                FIRST_BASELINE
-            ) + pt(40)
+            assert moved.vertical_guide(FIRST_BASELINE) == plan.resolve(
+                owner
+            ).vertical_guide(FIRST_BASELINE) + pt(40)
             with pytest.raises(ValueError, match="Missing placement"):
-                replace(plan, placements=())
+                replace(plan, placements=()).resolve(owner)
             return plan
 
     compiler.compile_view(Custom(Text("A").frame(width=pt(80), height=pt(40))))
@@ -553,7 +557,10 @@ def test_measurement_replacement_drops_stale_evidence_but_decoration_keeps_it(
             offer = proposal.replacing(width=pt(100))
             original = child.measure(offer)
             assert original.fits(offer)
-            larger = replace(original, plan=LayoutPlan.box(pt(200), pt(20)))
+            larger = replace(
+                original,
+                plan=LayoutPlan.box(pt(200), pt(20)).resolve(child.view_identity),
+            )
             assert not larger.fits(offer) and not larger.assess(offer).fits
             assert larger._request is None
             from deckkit.layout import PlacementDecoration

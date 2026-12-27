@@ -16,6 +16,7 @@ from ..layout import (
     LayoutChild,
     LayoutContext,
     LayoutPlan,
+    LayoutResult,
     ProposedSize,
 )
 from ..layout.policies.annotations import (
@@ -129,7 +130,7 @@ class _NodeLayout:
 
 class _EdgeLayout(AnnotatedLayout):
     def _annotations_for(
-        self, main: LayoutPlan, bounds: Mapping[AnchorTarget, AnchorGeometry]
+        self, main: LayoutResult, bounds: Mapping[AnchorTarget, AnchorGeometry]
     ) -> tuple[ResolvedAnnotation, ...]:
         routing = main.payload
         if not isinstance(routing, _NodeRouting):

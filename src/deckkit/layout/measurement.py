@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from ..views import View
     from .evidence import MeasurementRequest
     from .placement import Placement
-    from .plans import LayoutPlan
+    from .plans import LayoutPlan, LayoutResult
 
 
 class SharedWidthGroup:
@@ -296,14 +296,14 @@ class Measurement:
 
     child: LayoutChild
     proposal: ProposedSize | None
-    plan: LayoutPlan
+    plan: LayoutResult
     _request: MeasurementRequest | None = field(
         default=None, init=False, compare=False, repr=False
     )
 
     @classmethod
     def _recorded(
-        cls, child: LayoutChild, plan: LayoutPlan, request: MeasurementRequest
+        cls, child: LayoutChild, plan: LayoutResult, request: MeasurementRequest
     ) -> Measurement:
         # A structural replacement is a new measurement and drops this association.
         value = cls(child, request.local_proposal, plan)
@@ -379,10 +379,10 @@ class Measurement:
         return self.geometry.allocation.size
 
     def fits(self, proposal: ProposedSize, axes: Axes = "both") -> bool:
-        return self.plan.fits(proposal, axes)
+        return self.plan.summary.fits(proposal, axes)
 
     def assess(self, proposal: ProposedSize, axes: Axes = "both") -> FitAssessment:
-        summary = self.plan.summary(self.child.view_identity)
+        summary = self.plan.summary
         if self._request is not None:
             summary = summary.bound(self._request.proposal.binding)
         return summary.assess(proposal, axes)

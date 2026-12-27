@@ -407,7 +407,7 @@ def test_assessment_preserves_containment_geometry(compiler):
     (failure,) = assessment.constraints
     assert failure.kind == "containment"
     assert failure.offset == pt(94) and failure.required_bounds.width == pt(10)
-    plan = LayoutPlan.box(pt(120), pt(10))
+    plan = LayoutPlan.box(pt(120), pt(10)).resolve(node.identity).summary
     assert not plan.assess(node.proposal).fits and not plan.fits(node.proposal)
 
 

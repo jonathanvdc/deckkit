@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
-from ..identity import RootSegment, ViewIdentity
+from ..identity import RootSegment
 from .dimensions import LayoutDimension
 from .measurement import (
     LayoutChild,
@@ -20,7 +20,7 @@ from .measurement import (
     SharedWidth,
     SharedWidthGroup,
 )
-from .plans import LayoutPlan, checked
+from .plans import LayoutResult
 from .proposals import ProposedSize
 
 if TYPE_CHECKING:
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class _Computation:
-    plan: LayoutPlan
+    plan: LayoutResult
     evidence: MeasurementResult | None = None
 
 
@@ -289,7 +289,7 @@ class LayoutPass:
 
     def _compute(
         self, child: _Child, proposal: ProposedSize, context: LayoutContext
-    ) -> LayoutPlan:
+    ) -> LayoutResult:
         node = child.entry.node
         children = tuple(
             c
@@ -298,30 +298,23 @@ class LayoutPass:
             for c in child.entry.children
         )
         plan = node.layout.measure(proposal, children, context)
-        plan = checked(plan, child.identity)
-        for modifier in node.modifiers:
-            if modifier[0] == "alignment_guide":
-                guide, compute = modifier[1]
-                plan = replace(
-                    plan,
-                    declared_exports=replace(
-                        plan.declared_exports,
-                        vertical_guides={
-                            **plan.declared_exports.vertical_guides,
-                            guide: compute(plan),
-                        },
-                    ),
-                )
-        placed: set[ViewIdentity] = set()
         for placement in plan.placements:
-            if not any(placement.child is child for child in children):
+            if not any(placement.child is candidate for candidate in children):
                 raise ValueError(
                     f"Layout at {child.identity} placed an unrelated child"
                 )
-            identity = placement.child.view_identity
-            if identity in placed:
-                raise ValueError(
-                    f"Layout at {child.identity} placed child {identity} more than once"
+        result = plan.resolve(child.view_identity)
+        for modifier in node.modifiers:
+            if modifier[0] == "alignment_guide":
+                guide, compute = modifier[1]
+                result = replace(
+                    result,
+                    exports=replace(
+                        result.exports,
+                        vertical_guides={
+                            **result.exports.vertical_guides,
+                            guide: compute(result),
+                        },
+                    ),
                 )
-            placed.add(identity)
-        return plan
+        return result

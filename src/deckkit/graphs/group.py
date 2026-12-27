@@ -112,7 +112,7 @@ class _GroupLayout:
         if len(children) == len(all_members) or (fit and visible is None):
             return plan
         background = children[-1]
-        box = plan.anchor_bounds
+        box = geometry.enclosure
         frame = background.measure(ProposedSize(box.width, box.height))
         border = frame.place(box.x, box.y, propagates_guides=False)
         return replace(plan, placements=(border, *placements))

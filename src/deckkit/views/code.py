@@ -31,6 +31,7 @@ from ..layout import (
     LayoutDependencies,
     LayoutExports,
     LayoutPlan,
+    LayoutResult,
     ProposedSize,
 )
 from ..measurement import tab_width
@@ -441,7 +442,7 @@ class _CodeLayout:
         # when a selection starts in the leading whitespace of an animated row.
         corners: dict[str, list[Point]] = {}
 
-        def add_ranges(row: LayoutPlan, x: Length, y: Length) -> None:
+        def add_ranges(row: LayoutResult, x: Length, y: Length) -> None:
             for name, box in row.exports.anchors.items():
                 if name.startswith("range:") and isinstance(box, Bounds):
                     points = corners.setdefault(name.removeprefix("range:"), [])

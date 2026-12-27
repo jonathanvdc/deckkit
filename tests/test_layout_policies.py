@@ -15,6 +15,7 @@ from deckkit.layout import (
     LayoutContext,
     LayoutEngine,
     LayoutPlan,
+    LayoutResult,
     ProposedSize,
 )
 from deckkit.layout.policies import StackLayout
@@ -522,7 +523,7 @@ def test_child_measurements_are_cached_by_proposal_and_environment(compiler):
             a = child.measure(proposal, environment=small)
             b = child.measure(proposal, environment=large)
             assert a.proposal == proposal
-            assert isinstance(a.plan, LayoutPlan)
+            assert isinstance(a.plan, LayoutResult)
             assert a.plan is child.measure(proposal, environment=small).plan
             assert a.width < b.width
             assert a.plan is not child.measure(ProposedSize(), environment=small).plan

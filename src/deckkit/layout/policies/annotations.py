@@ -34,6 +34,7 @@ from .. import (
     LayoutDependencies,
     LayoutExports,
     LayoutPlan,
+    LayoutResult,
     Measurement,
     Placement,
     PlacementDecoration,
@@ -261,7 +262,7 @@ class AnnotatedLayout:
     background_indices: frozenset[int] = frozenset()
 
     def _annotations_for(
-        self, main: LayoutPlan, bounds: Mapping[AnchorTarget, AnchorGeometry]
+        self, main: LayoutResult, bounds: Mapping[AnchorTarget, AnchorGeometry]
     ) -> tuple[ResolvedAnnotation, ...]:
         """Allow layouts to supply geometry after measuring the content."""
         return self.annotations
@@ -322,7 +323,7 @@ class AnnotatedLayout:
                                 if isinstance(annotation, ResolvedConnector)
                                 else None,
                             ),
-                        ),
+                        ).resolve(child.view_identity),
                     ).place(hidden=True)
                     continue
                 if any(target not in bounds for target in annotation.dependencies):

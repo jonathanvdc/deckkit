@@ -116,7 +116,7 @@ class PlacementLayout:
             constraints=(Contains(placement, axes),)
             if self.anchor is not None and axes
             else (),
-            declared_exports=LayoutExports(
+            exports=LayoutExports(
                 vertical_guides=measured.plan.exports.vertical_guides
                 if self.anchor is None
                 else {}

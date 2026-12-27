@@ -19,7 +19,7 @@ from .evidence import (
     _MeasurementRef,
 )
 from .measurement import LayoutChild, LayoutContext, LayoutOverflow
-from .plans import LayoutPlan
+from .plans import LayoutResult
 from .proposals import ProposedSize
 
 
@@ -65,7 +65,7 @@ class TraceRecorder:
         reference: _MeasurementRef,
         child: LayoutChild,
         context: LayoutContext,
-        result: LayoutPlan | None,
+        result: LayoutResult | None,
         error: LayoutOverflow | None,
         cached: MeasurementResult | None,
     ) -> MeasurementRequest:
@@ -106,13 +106,13 @@ class TraceRecorder:
         self,
         index: int,
         child: LayoutChild,
-        result: LayoutPlan | None,
+        result: LayoutResult | None,
         failure: LayoutOverflow | None,
     ) -> MeasurementResult:
         owner = child.view_identity
         return MeasurementResult(
             index,
-            result.summary(owner)
+            result.summary
             if result
             else FitSummary(
                 owner, None, AxisSet(), failure.failures(owner) if failure else ()

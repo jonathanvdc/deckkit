@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
+from functools import cached_property
 from typing import TYPE_CHECKING, TypeVar
 
 from ..drawables import Bounds
@@ -12,8 +13,6 @@ from ..identity import ViewIdentity
 from ..units import Length, pt, require_length
 from .axes import Axes, AxisSet
 from .constraints import (
-    ConstraintFailure,
-    FitAssessment,
     FitSummary,
     FitsWithin,
     LayoutConstraint,
@@ -44,25 +43,18 @@ _Payload = TypeVar("_Payload")
 
 @dataclass(frozen=True)
 class LayoutPlan:
+    """A policy declaration. Constructing or editing it never evaluates constraints."""
+
     geometry: LayoutGeometry
     placements: tuple[Placement, ...] = ()
     payload: object = None
-    declared_exports: LayoutExports = field(default_factory=LayoutExports)
-    declared_violations: tuple[LayoutViolation, ...] = ()
+    exports: LayoutExports = field(default_factory=LayoutExports)
+    violations: tuple[LayoutViolation, ...] = ()
     decisions: LayoutDecisions = field(default_factory=LayoutDecisions)
     fit: FitDecision[object] | None = field(default=None, compare=False, repr=False)
 
     constraints: tuple[LayoutConstraint, ...] = ()
     forward_from: ViewIdentity | None = None
-    exports: LayoutExports = field(init=False)
-    violations: tuple[LayoutViolation, ...] = field(init=False)
-    local_overflow: AxisSet = field(init=False)
-    overflow: AxisSet = field(init=False)
-    _has_selections: bool = field(init=False, repr=False)
-
-    @property
-    def sizing(self) -> SizeDerivation | None:
-        return self.geometry.sizing
 
     @classmethod
     def box(
@@ -85,74 +77,6 @@ class LayoutPlan:
             exports or LayoutExports(),
             violations,
             constraints=tuple(constraints),
-        )
-
-    @property
-    def width(self) -> Length:
-        return self.geometry.bounds.width
-
-    @property
-    def height(self) -> Length:
-        return self.geometry.bounds.height
-
-    def reference_violations(
-        self,
-        source: ViewIdentity,
-        transform: Transform,
-        axes: Axes,
-        *,
-        offer: ProposedSize | None = None,
-    ) -> tuple[LayoutViolation, ...]:
-        """Preserve evidence from measured-only children without retaining their plans."""
-        if not self.overflow.rotated(transform.angle).on(axes):
-            return ()
-        # Project axes one placement at a time, exactly as fitting does.
-        # Two nested non-orthogonal rotations may cancel geometrically while
-        # each still propagates the constraint to both axes.
-        evidence = list(self.violations)
-        for placement in self.placements:
-            if placement.contributes_to_fit and placement.plan.overflow:
-                nested = placement.plan.reference_violations(
-                    placement.child.view_identity,
-                    placement.transform,
-                    "both",
-                    offer=placement.measurement.proposal,
-                )
-                if self.decisions.has_variant:
-                    nested = tuple(
-                        replace(v, variants=(self.decisions.variant, *v.variants))
-                        for v in nested
-                    )
-                evidence.extend(nested)
-        return tuple(
-            projected.bound(offer.binding) if offer and offer._traced else projected
-            for v in evidence
-            if (projected := v.projected(source, transform, axes)) is not None
-        )
-
-    def require_payload(self, kind: type[_Payload]) -> _Payload:
-        if not isinstance(self.payload, kind):
-            raise TypeError(
-                f"Layout requires a {kind.__name__} payload, got {type(self.payload).__name__}"
-            )
-        return self.payload
-
-    def fits(self, proposal: ProposedSize, axes: Axes = "both") -> bool:
-        return not (self.geometry.fitting.exceeds(proposal) | self.overflow).on(axes)
-
-    def assess(self, proposal: ProposedSize, axes: Axes = "both") -> FitAssessment:
-        owner = ViewIdentity.root("measurement")
-        return self.summary(owner).assess(proposal, axes)
-
-    def summary(self, owner: ViewIdentity) -> FitSummary:
-        failures = self.failures(owner) if self.overflow else ()
-        return FitSummary(owner, self.geometry, self.overflow, failures)
-
-    def failures(self, owner: ViewIdentity) -> tuple[ConstraintFailure, ...]:
-        return tuple(
-            c
-            for v in self.reference_violations(owner, Transform(), "both")
-            for c in v.failures(owner)
         )
 
     @classmethod
@@ -236,7 +160,7 @@ class LayoutPlan:
         return cls(
             geometry,
             (replace(primary, forwards_shadow=True),),
-            declared_violations=violations,
+            violations=violations,
             constraints=tuple(constraints),
             decisions=decisions or LayoutDecisions(),
             fit=fit,
@@ -252,47 +176,150 @@ class LayoutPlan:
     def projected(self, identity: ViewIdentity) -> LayoutRect:
         return self.placement_for(identity).projected
 
-    def __post_init__(self) -> None:
-        violations = tuple(
+    def forwarding(self, primary: Placement) -> LayoutPlan:
+        return replace(self, forward_from=primary.child.view_identity)
+
+    def resolve(self, owner: ViewIdentity) -> LayoutResult:
+        """Evaluate this declaration once for the occurrence that owns it."""
+        bounds = self.geometry.bounds
+        for value in (bounds.width, bounds.height):
+            require_length(value)
+            if value < pt(0):
+                raise ValueError(f"Invalid layout size at {owner}: {bounds}")
+        selected = []
+        seen = set()
+        for placement in self.placements:
+            child = placement.child
+            identity = child.view_identity
+            if identity in seen:
+                raise ValueError(
+                    f"Layout at {owner} placed child {identity} more than once"
+                )
+            seen.add(identity)
+            if child.occurrence.role is ChildRole.REFERENCE:
+                raise ValueError("A measurement reference cannot be placed")
+            if child.occurrence.role is ChildRole.ALTERNATIVE:
+                selected.append(identity)
+        decisions = self.decisions
+        if decisions.alternatives != tuple(selected):
+            decisions = replace(decisions, alternatives=tuple(selected))
+        violations = self.violations + tuple(
             v
             for rule in self.constraints
             if (v := rule.evaluate(self.geometry.allocation, self.projected))
             is not None
         )
-        object.__setattr__(self, "violations", self.declared_violations + violations)
-        combined = AxisSet()
-        for violation in self.violations:
-            combined |= violation.overflow
-        object.__setattr__(self, "local_overflow", combined)
+        local = AxisSet()
+        for violation in violations:
+            local |= violation.overflow
+        combined = local
         for p in self.placements:
             if p.contributes_to_fit and p.plan.overflow:
                 combined |= p.plan.overflow.rotated(p.rotation)
-        object.__setattr__(self, "overflow", combined)
-        exports = self.declared_exports
+        exports = self.exports
         if self.forward_from is not None:
-            exports = exports.forwarding(
-                self.placement_for(self.forward_from), self.bounds
-            )
-        if exports.node is not None and exports.node.reserved != self.bounds:
+            exports = exports.forwarding(self.placement_for(self.forward_from), bounds)
+        if exports.node is not None and exports.node.reserved != bounds:
             raise ValueError("Reserved geometry must match the layout size")
-        object.__setattr__(self, "exports", exports.inheriting(self.placements))
-        selected = []
-        for placement in self.placements:
-            child = placement.child
-            if child.occurrence.role is ChildRole.REFERENCE:
-                raise ValueError("A measurement reference cannot be placed")
-            if child.occurrence.role is ChildRole.ALTERNATIVE:
-                selected.append(child.view_identity)
-        alternatives = tuple(selected)
-        if alternatives != self.decisions.alternatives:
-            object.__setattr__(
-                self, "decisions", replace(self.decisions, alternatives=alternatives)
-            )
-        object.__setattr__(
-            self,
-            "_has_selections",
-            bool(alternatives)
+        return LayoutResult(
+            owner=owner,
+            geometry=self.geometry,
+            placements=self.placements,
+            exports=exports.inheriting(self.placements),
+            decisions=decisions,
+            violations=violations,
+            local_overflow=local,
+            overflow=combined,
+            payload=self.payload,
+            fit=self.fit,
+            _has_selections=bool(selected)
             or any(p.hidden or p.plan._has_selections for p in self.placements),
+        )
+
+
+@dataclass(frozen=True)
+class LayoutResult:
+    """A validated measurement with inherited exports and resolved decisions."""
+
+    owner: ViewIdentity
+    geometry: LayoutGeometry
+    placements: tuple[Placement, ...]
+    exports: LayoutExports
+    decisions: LayoutDecisions
+    violations: tuple[LayoutViolation, ...]
+    local_overflow: AxisSet
+    overflow: AxisSet
+    payload: object
+    fit: FitDecision[object] | None = field(compare=False, repr=False)
+    _has_selections: bool = field(repr=False)
+
+    @property
+    def sizing(self) -> SizeDerivation | None:
+        return self.geometry.sizing
+
+    @property
+    def width(self) -> Length:
+        return self.geometry.bounds.width
+
+    @property
+    def height(self) -> Length:
+        return self.geometry.bounds.height
+
+    def reference_violations(
+        self,
+        source: ViewIdentity,
+        transform: Transform,
+        axes: Axes,
+        *,
+        offer: ProposedSize | None = None,
+    ) -> tuple[LayoutViolation, ...]:
+        """Preserve evidence from measured-only children without retaining their plans."""
+        if not self.overflow.rotated(transform.angle).on(axes):
+            return ()
+        # Project axes one placement at a time, exactly as fitting does.
+        # Two nested non-orthogonal rotations may cancel geometrically while
+        # each still propagates the constraint to both axes.
+        evidence = list(self.violations)
+        for placement in self.placements:
+            if placement.contributes_to_fit and placement.plan.overflow:
+                nested = placement.plan.reference_violations(
+                    placement.child.view_identity,
+                    placement.transform,
+                    "both",
+                    offer=placement.measurement.proposal,
+                )
+                if self.decisions.has_variant:
+                    nested = tuple(
+                        replace(v, variants=(self.decisions.variant, *v.variants))
+                        for v in nested
+                    )
+                evidence.extend(nested)
+        return tuple(
+            projected.bound(offer.binding) if offer and offer._traced else projected
+            for v in evidence
+            if (projected := v.projected(source, transform, axes)) is not None
+        )
+
+    def require_payload(self, kind: type[_Payload]) -> _Payload:
+        if not isinstance(self.payload, kind):
+            raise TypeError(
+                f"Layout requires a {kind.__name__} payload, got {type(self.payload).__name__}"
+            )
+        return self.payload
+
+    @cached_property
+    def summary(self) -> FitSummary:
+        return FitSummary(
+            self.owner,
+            self.geometry,
+            self.overflow,
+            tuple(
+                c
+                for v in self.reference_violations(self.owner, Transform(), "both")
+                for c in v.failures(self.owner)
+            )
+            if self.overflow
+            else (),
         )
 
     @property
@@ -318,9 +345,6 @@ class LayoutPlan:
         }
         return NodeGeometry(self.bounds, self.bounds, self.anchor_bounds, members)
 
-    def forwarding(self, primary: Placement) -> LayoutPlan:
-        return replace(self, forward_from=primary.child.view_identity)
-
     def vertical_guide(
         self, alignment: VerticalAlignmentName | VerticalAlignment
     ) -> Length:
@@ -330,13 +354,3 @@ class LayoutPlan:
         value = guide.default_value(self)
         require_length(value)
         return value
-
-
-def checked(plan: LayoutPlan, identity: str | None) -> LayoutPlan:
-    for value in (plan.width, plan.height):
-        require_length(value)
-    if not all(v >= pt(0) for v in (plan.width, plan.height)):
-        raise ValueError(
-            f"Invalid layout size at {identity}: {(plan.width, plan.height)}"
-        )
-    return plan
