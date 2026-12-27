@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from collections.abc import Set as AbstractSet
 from dataclasses import replace
 from typing import Any
@@ -9,7 +10,7 @@ from typing import Any
 from ..compiler import CompiledSlide
 from ..drawables import Bounds, Drawable, DrawableGroup
 from ..effects import ResolvedShadow
-from ..structure import SlideLocation
+from ..structure import SlideLink
 from ..units import pt
 from ._pptx_drawing import apply_shadow, emu
 from ._pptx_order import (
@@ -25,13 +26,12 @@ from .pptx_animation import PptxBehavior, PptxBehaviorKind, PptxBuild, plan
 
 
 def render_slide(
-    prs: Any, compiled_slide: CompiledSlide, location: SlideLocation
+    slide: Any, compiled_slide: CompiledSlide, resolve: Callable[[SlideLink], Any]
 ) -> None:
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
     if compiled_slide.notes:
         notes = compiled_slide.notes.replace("\r\n", "\n").replace("\r", "\n")
         slide.notes_slide.notes_text_frame.text = notes
-    writer = _SlideWriter(slide, compiled_slide, location)
+    writer = _SlideWriter(slide, compiled_slide, resolve)
     writer.write()
 
 
@@ -39,11 +39,15 @@ class _SlideWriter:
     """Keep groups, drawing order and animation targets local to one slide."""
 
     def __init__(
-        self, slide: Any, compiled_slide: CompiledSlide, location: SlideLocation
+        self,
+        slide: Any,
+        compiled_slide: CompiledSlide,
+        resolve: Callable[[SlideLink], Any],
     ) -> None:
         self.slide = slide
         self.compiled = compiled_slide
-        self.location = location
+        self.location = compiled_slide.location
+        self.resolve = resolve
         self.spaces = {
             space.identity: space for space in compiled_slide.animation.motion_spaces
         }
@@ -185,6 +189,16 @@ class _SlideWriter:
                 parent = item.group_address
             tree = self.shape_tree(parent, anchor_step)
             shapes = add_shapes(tree, node, self.location.number, name=name)
+            link = node.metadata.link
+            if intermediate and link is None:
+                link = item.node.metadata.link
+            if link is not None:
+                target = self.resolve(link)
+                for shape in shapes:
+                    action = shape.click_action
+                    action.target_slide = target
+                    if link.tooltip:
+                        action._hlink.set("tooltip", link.tooltip)
             space = next(
                 (
                     self.spaces[key.identity]
@@ -297,9 +311,11 @@ def _regroup(
         if identity not in before:
             continue
         old = before[identity]
-        if (old.parent == new.parent and identity not in reordered) or isinstance(
-            new.node, DrawableGroup
-        ):
+        if (
+            old.parent == new.parent
+            and identity not in reordered
+            and old.node.metadata.link == new.node.metadata.link
+        ) or isinstance(new.node, DrawableGroup):
             continue
         if old.parent != new.parent and any(
             key.identity in spaces for key in (*old.parent, *new.parent)
@@ -316,7 +332,7 @@ def _regroup(
                 )
             if original.replacement is not None:
                 continue
-        # A layer change requires its own native shape even if an authored
+        # A layer or link change requires a new native shape even if an authored
         # content update was superseded and the two visible states are equal.
         replacement = PptxBehavior(
             identity, PptxBehaviorKind.DISCRETE, 0, 0, replacement=new.node

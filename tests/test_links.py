@@ -41,3 +41,44 @@ def test_invalid_targets_do_not_turn_into_numeric_links():
     for params in ({}, {"slide": 1}, {"slide": " "}, {"slide": "a", "section": "b"}):
         with pytest.raises(ValueError):
             Text("go").link_to(**params)
+
+
+def test_native_jumps_follow_forward_backward_and_section_targets(tmp_path):
+    from pptx import Presentation
+
+    path = tmp_path / "links.pptx"
+    linked_deck().write_pptx(path)
+    prs = Presentation(path)
+    one, two, three = prs.slides
+    first, second = one.shapes
+    assert first.click_action.target_slide == two
+    assert first.click_action._hlink.get("tooltip") == "Show details"
+    assert second.click_action.target_slide == three
+    assert two.shapes[0].click_action.target_slide == one
+    assert three.shapes[0].click_action.target_slide is None
+
+
+def test_missing_links_report_the_source_and_target_on_export(tmp_path):
+    deck = Deck([Slide(Text("More").link_to("absent")).key("home")])
+    with pytest.raises(ValueError, match="Slide 1 .*home.*absent"):
+        deck.write_pptx(tmp_path / "missing.pptx")
+
+
+def test_changing_only_the_target_across_builds_gets_a_new_click_action(tmp_path):
+    from pptx import Presentation
+
+    from deckkit.animation import SlideTimeline
+
+    class Next(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            return Text("Details").link_to("two" if context.state["step"] else "one")
+
+    deck = Deck([Next(), Slide("first").key("one"), Slide("second").key("two")])
+    path = tmp_path / "switch.pptx"
+    deck.write_pptx(path)
+    intro, one, two = Presentation(path).slides
+    assert [s.click_action.target_slide for s in intro.shapes] == [one, two]
+    assert intro._element.xpath("./p:timing")

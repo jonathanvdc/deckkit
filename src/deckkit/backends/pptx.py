@@ -10,6 +10,7 @@ from typing import Any
 from ..compiler import CompiledDeck
 from ..effects import ShadowFallback
 from ..fonts import EmbeddedFont
+from ..structure import SlideLink
 from ._pptx_fonts import collect_embedded_fonts, embed_font_parts
 from ._pptx_sections import write_sections
 from ._pptx_shadows import prepare as prepare_shadows
@@ -42,6 +43,12 @@ def render(
     first = deck.slides[0].initial.drawable
     prs = _new_presentation(first.bounds.width.points, first.bounds.height.points)
     locations = deck.outline.locations
+    # Allocate targets first so forward and backward jumps use the same path.
+    slides = tuple(prs.slides.add_slide(prs.slide_layouts[6]) for _ in locations)
+
+    def resolve(link: SlideLink) -> Any:
+        return slides[link.resolve(deck.outline).number - 1]
+
     for location, compiled_slide in zip(locations, deck.slides):
         with location.context():
             layout = compiled_slide.initial.drawable
@@ -52,7 +59,9 @@ def render(
                 raise ValueError("PPTX slides must share a canvas size")
             lowered = lower_native_tables(compiled_slide, location)
             render_slide(
-                prs, prepare_shadows(lowered, shadow_fallback, location), location
+                slides[location.number - 1],
+                prepare_shadows(lowered, shadow_fallback, location),
+                resolve,
             )
     write_sections(prs, deck.outline)
     endpoints = (
