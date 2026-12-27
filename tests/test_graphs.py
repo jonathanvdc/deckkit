@@ -2319,3 +2319,24 @@ def test_parallel_lanes_stay_between_staggered_endpoint_boxes(
         for p, q in zip(link.points, link.points[1:]):
             for node in nodes(scene, DrawableRectangle):
                 assert node.bounds.clip_interval(p, q) is None
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_feedback_checks_only_the_exposed_leg_at_the_enclosure(compiler, reverse):
+    group = NodeGroup({k: box() for k in "abc"}, background=Rectangle(), padding=pt(5))
+    member = Port("g", "a")
+    graph = Graph(
+        {"g": group},
+        [Edge("g", member) if reverse else Edge(member, "g")],
+        layout=ExplicitLayout({"g": point(150, 80)}),
+    )
+    scene = compiler.compile_view(graph)
+    enclosure, *members = [r.bounds for r in nodes(scene, DrawableRectangle)]
+    assert members[1].center == enclosure.center
+    pts = nodes(scene, DrawableConnector)[0].points
+    if reverse:
+        pts = pts[::-1]
+    assert enclosure.contains(Bounds(pts[-1].x, pts[-1].y, pt(0), pt(0)))
+    assert all(
+        m.clip_interval(a, b) is None for a, b in zip(pts, pts[1:]) for m in members
+    )

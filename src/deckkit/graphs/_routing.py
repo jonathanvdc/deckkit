@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from heapq import heappop, heappush
 from math import copysign, hypot, inf
@@ -39,6 +40,14 @@ def _inflate(box: Bounds, distance: Length) -> Bounds:
 
 def _distance(a: Point, b: Point) -> float:
     return hypot(a.x.points - b.x.points, a.y.points - b.y.points)
+
+
+def _blocked(path: Sequence[Point], obstacles: Sequence[Bounds]) -> bool:
+    return any(
+        box.clip_interval(p, q) is not None
+        for p, q in zip(path, path[1:])
+        for box in obstacles
+    )
 
 
 def _detour(a: Point, b: Point, obstacles: list[Bounds]) -> list[Point] | None:
@@ -103,11 +112,7 @@ def _square_detour(path: list[Point], obstacles: list[Bounds]) -> list[Point]:
     best = inner
     limit = PathGeometry(tuple(path)).length * 1.1
     for option in candidates:
-        if any(
-            box.clip_interval(p, q)
-            for p, q in zip(option, option[1:])
-            for box in obstacles
-        ):
+        if _blocked(option, obstacles):
             continue
         # Only merge collinear runs when the direction stays the same.
         simplified = [start]
@@ -270,15 +275,7 @@ class GraphRouter:
                         inner.position is None or outer.position is None
                     ):
                         continue
-                    if any(box.clip_interval(outer.point, end) for box in obstacles):
-                        continue
                     for bends in _perimeter(start, end, track):
-                        if any(
-                            box.clip_interval(a, b)
-                            for a, b in zip(bends, bends[1:])
-                            for box in obstacles
-                        ):
-                            continue
                         # A sibling may block a prescribed exit side. Detour
                         # from just outside the member to the exterior track.
                         route = list(bends)
@@ -300,6 +297,10 @@ class GraphRouter:
                                 continue
                             route = [stub, *extra, *route]
                         path = context.via(*(reversed(route) if reverse else route))
+                        # A sibling can cover the center of its enclosure.
+                        # Only the exposed leg up to the boundary is drawn.
+                        if _blocked(path.points, obstacles):
+                            continue
                         if best is None or path.length < best.length:
                             best = path
             if best is not None:
