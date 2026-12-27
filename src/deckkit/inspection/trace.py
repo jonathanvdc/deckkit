@@ -70,6 +70,7 @@ class MeasurementAttempt:
     violations: tuple[FitConstraint, ...] = ()
     width_sources: tuple[ViewIdentity, ...] = ()
     height_sources: tuple[ViewIdentity, ...] = ()
+    fit: FitExplanation | None = None
 
     @property
     def constraints(self) -> tuple[FitConstraint, ...]:
@@ -122,6 +123,44 @@ class MeasurementAttempt:
     @property
     def cache_hit(self) -> bool:
         return self.cached_from is not None
+
+
+ProbePhase = Literal["ideal", "proposed", "fallback"]
+
+
+@dataclass(frozen=True)
+class FitCandidate:
+    """A real probe tested against the fitting policy's outer proposal."""
+
+    phase: ProbePhase
+    measurement: MeasurementAttempt
+    constraints: tuple[FitConstraint, ...]
+    selected: bool
+
+    @property
+    def fits(self) -> bool:
+        return self.measurement.failure is None and not self.constraints
+
+
+@dataclass(frozen=True)
+class FitExplanation:
+    axes: Axes
+    candidates: tuple[FitCandidate, ...]
+
+    @property
+    def selected(self) -> FitCandidate:
+        return next(c for c in self.candidates if c.selected)
+
+    @property
+    def rejected(self) -> tuple[FitCandidate, ...]:
+        return tuple(c for c in self.candidates if not c.selected and not c.fits)
+
+    @property
+    def limiting_constraints(self) -> tuple[FitConstraint, ...]:
+        """Explain an overflowing fallback first, then the last rejected choice."""
+        if not self.selected.fits:
+            return self.selected.constraints
+        return self.rejected[-1].constraints if self.rejected else ()
 
 
 class _Filters(TypedDict, total=False):

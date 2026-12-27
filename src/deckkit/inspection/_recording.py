@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 
 from ..identity import RootSegment, ViewIdentity
 from ..layout import (
+    Axes,
     LayoutContext,
     LayoutOverflow,
     LayoutPlan,
@@ -15,17 +16,52 @@ from ..layout import (
     _Child,
 )
 from .trace import (
+    FitCandidate,
     FitConstraint,
+    FitExplanation,
     MeasurementAttempt,
     MeasurementFailure,
     MeasurementTrace,
+    ProbePhase,
 )
+
+
+@dataclass
+class _Frame:
+    index: int
+    axes: Axes = "both"
+    probes: list[tuple[int, ProbePhase]] = field(default_factory=list)
 
 
 class TraceRecorder:
     def __init__(self) -> None:
         self._records: list[MeasurementAttempt | None] = []
-        self._stack: list[int] = []
+        self._stack: list[_Frame] = []
+
+    def candidate(self, axes: Axes, phase: ProbePhase) -> None:
+        """Associate the next child request with this policy's fit decision."""
+        frame = self._stack[-1]
+        frame.axes = axes
+        frame.probes.append((len(self._records), phase))
+
+    def _fit(
+        self, frame: _Frame, result: Measurement, proposal: ProposedSize
+    ) -> FitExplanation:
+        (placed,) = result.plan.placements
+        selected = placed.measurement._trace_id
+        candidates = []
+        for index, phase in frame.probes:
+            attempt = self._record(index)
+            original = attempt.cached_from if attempt.cache_hit else index
+            candidates.append(
+                FitCandidate(
+                    phase,
+                    attempt,
+                    attempt.constraints_for(proposal, frame.axes),
+                    phase != "ideal" and original == selected,
+                )
+            )
+        return FitExplanation(frame.axes, tuple(candidates))
 
     def _record(self, index: int) -> MeasurementAttempt:
         attempt = self._records[index]
@@ -90,9 +126,10 @@ class TraceRecorder:
         self, child: _Child, proposal: ProposedSize, context: LayoutContext
     ) -> Measurement:
         index = len(self._records)
-        parent = self._stack[-1] if self._stack else None
+        parent = self._stack[-1].index if self._stack else None
         self._records.append(None)
-        self._stack.append(index)
+        frame = _Frame(index)
+        self._stack.append(frame)
         segment = child.view_identity.segments[-1]
         assert not isinstance(segment, RootSegment)
         result = None
@@ -107,9 +144,15 @@ class TraceRecorder:
             self._stack.pop()
             source = result._trace_id if result is not None else None
             violations: tuple[FitConstraint, ...] = ()
+            fit = None
             if source is not None and source != index:
-                violations = self._record(source).violations
-            elif result and result.plan.overflow:
+                original = self._record(source)
+                self._records[index] = replace(
+                    original, index=index, parent=parent, cached_from=source
+                )
+            elif result and frame.probes:
+                fit = self._fit(frame, result, proposal)
+            if result and result.plan.overflow:
                 violations = self._violations(child.view_identity, result.plan)
             elif failure:
                 origin = child.view_identity
@@ -135,21 +178,23 @@ class TraceRecorder:
                     for i, required in enumerate(failure.required)
                     if required is not None
                 )
-            self._records[index] = MeasurementAttempt(
-                index,
-                parent,
-                child.view_identity,
-                child.node.metadata.key,
-                segment.view_type,
-                type(child.node.layout),
-                child.role,
-                proposal,
-                result.geometry if result else None,
-                result.plan.overflow if result else Overflow(),
-                source if source != index else None,
-                failure,
-                violations,
-            )
+            if self._records[index] is None:
+                self._records[index] = MeasurementAttempt(
+                    index,
+                    parent,
+                    child.view_identity,
+                    child.node.metadata.key,
+                    segment.view_type,
+                    type(child.node.layout),
+                    child.role,
+                    proposal,
+                    result.geometry if result else None,
+                    result.plan.overflow if result else Overflow(),
+                    source if source != index else None,
+                    failure,
+                    violations,
+                    fit=fit,
+                )
 
     def finish(self) -> MeasurementTrace:
         assert not self._stack

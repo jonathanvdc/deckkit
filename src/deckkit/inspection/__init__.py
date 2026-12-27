@@ -40,7 +40,9 @@ from .stability import (
     stable_position,
 )
 from .trace import (
+    FitCandidate,
     FitConstraint,
+    FitExplanation,
     MeasurementAttempt,
     MeasurementFailure,
     MeasurementTrace,
@@ -61,7 +63,9 @@ __all__ = [
     "DiagnosticLocation",
     "Diagnostics",
     "DrawingQuery",
+    "FitCandidate",
     "FitConstraint",
+    "FitExplanation",
     "FontSample",
     "FontSizeDetails",
     "LayoutNode",

@@ -98,3 +98,62 @@ def test_decorations_do_not_contribute_constraints(compiler):
     layout = compiler.compile_view(Text("A").background(oversized), trace=True).layout
     assert layout.find(key="decoration").measurement.violations
     assert not layout.root.measurement.violations
+
+
+def test_ideal_and_placement_probes_use_the_original_constraint(compiler):
+    choice = ViewThatFits(
+        Rectangle().frame(width=pt(150)).key("a"),
+        Text("ok").key("b"),
+        Text("unused"),
+        measurement="ideal",
+        axes="width",
+    ).key("choice")
+    scene = compiler.compile_view(choice.frame(width=pt(90)), trace=True).inspect()
+    fit = scene.layout.find(key="choice").fit
+    first, second, actual = fit.candidates
+    assert [c.phase for c in fit.candidates] == ["ideal", "ideal", "proposed"]
+    assert (
+        first.measurement.proposal.width is None and not first.measurement.constraints
+    )
+    assert first.constraints[0].available == pt(90) and first.constraints[
+        0
+    ].required == pt(150)
+    assert not first.fits and second.fits and not second.selected
+    assert fit.selected is actual and actual.measurement.key == "b"
+    assert fit.limiting_constraints == first.constraints
+    assert not scene.diagnostics
+
+
+def test_fallback_can_be_selected_despite_overflow(compiler):
+    trial = ViewThatFits(
+        *(Rectangle().frame(width=pt(w)) for w in (130, 110)), axes="width"
+    ).key("choice")
+    fit = (
+        compiler.compile_view(trial.frame(width=pt(90)), trace=True)
+        .layout.find(key="choice")
+        .fit
+    )
+    assert fit.selected.phase == "fallback" and not fit.selected.fits
+    assert fit.limiting_constraints[0].required == pt(110)
+
+
+def test_caught_overflow_is_evidence_not_a_final_diagnostic(compiler):
+    from deckkit.layout import LayoutOverflow
+
+    class Fail:
+        def measure(self, proposal, children, context):
+            raise LayoutOverflow(None, (pt(40), pt(20)), (pt(65), None))
+
+    class Rigid(LayoutView):
+        def resolve_layout(self, lookup):
+            return Fail()
+
+    view = ViewThatFits(Rigid().key("rigid").padding(pt(2)), Text("OK"))
+    scene = compiler.compile_view(view, trace=True).inspect()
+    fit = scene.layout.root.fit
+    (rejected,) = fit.rejected
+    assert rejected.measurement.failure.required == (pt(65), None)
+    (failure,) = fit.limiting_constraints
+    assert failure.source == scene.trace.find(key="rigid").identity
+    assert failure.kind == "exception"
+    assert not scene.diagnostics

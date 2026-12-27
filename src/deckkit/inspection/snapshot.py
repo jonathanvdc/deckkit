@@ -25,7 +25,7 @@ from ..layout import (
 )
 from ..units import Length
 from .queries import LayoutQuery
-from .trace import MeasurementAttempt, MeasurementTrace
+from .trace import FitExplanation, MeasurementAttempt, MeasurementTrace
 
 if TYPE_CHECKING:
     from ..layout import _Child
@@ -62,6 +62,10 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
     local_overflow: Overflow
     contributes_to_fit: bool
     children: tuple[LayoutNode, ...]
+
+    @property
+    def fit(self) -> FitExplanation | None:
+        return self.measurement.fit if self.measurement else None
 
     def transform_in(self, space: Space) -> Transform:
         if space == "slide":

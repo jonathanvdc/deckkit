@@ -289,10 +289,13 @@ class ViewThatFitsLayout:
             try:
                 # Ideal size is a preference test. Placement always uses the
                 # actual proposal so flexible children can fill their slots.
-                if ideal is not None and not child.measure(ideal).fits(
-                    proposal, self.axes
-                ):
-                    continue
+                if ideal is not None:
+                    if context._trace:
+                        context._trace.candidate(self.axes, "ideal")
+                    if not child.measure(ideal).fits(proposal, self.axes):
+                        continue
+                if context._trace:
+                    context._trace.candidate(self.axes, "proposed")
                 measured = child.measure(proposal)
             except LayoutOverflow:
                 continue
@@ -301,6 +304,8 @@ class ViewThatFitsLayout:
         else:
             # Preserve the fallback's actual bounds and overflow diagnostics.
             child = children[-1]
+            if context._trace:
+                context._trace.candidate(self.axes, "fallback")
             measured = child.measure(proposal)
         return LayoutPlan.wrapping(Placement(child, measured))
 
