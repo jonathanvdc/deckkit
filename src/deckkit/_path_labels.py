@@ -115,7 +115,7 @@ def path_position(
     segment: SegmentSelector | None,
     width: Length,
     height: Length,
-    obstacles: Obstacles,
+    obstacles: Obstacles | None,
 ) -> LabelPosition:
     angle = tangent_angle(requested) if rotate else 0.0
     if policy is None or isinstance(policy, InlinePath):
@@ -123,6 +123,7 @@ def path_position(
     if policy.side != "auto":
         center, _ = _beside(requested, width, height, policy.side, policy.gap, angle)
         return LabelPosition(center, angle)
+    assert obstacles is not None
     samples = [requested]
     preferred: PathSide = policy.preferred_side or "above"
     if policy.allow_sliding:

@@ -176,3 +176,29 @@ def test_explicit_leader_attachment_is_preserved(compiler):
     )
     line, source, _ = compiler.compile_view(diagram, inspect=True).layout.root.children
     assert line.path.points[0] == source.bounds.point_at(RelativePoint.right)
+
+
+def test_sliding_can_use_narrow_openings(compiler):
+    from deckkit.views import VStack
+
+    wall = VStack(rect(40, 30), rect(40, 58), spacing=pt(12))
+    diagram = Annotated(
+        HStack(rect(40, 100).key("source"), wall, spacing=pt(4)),
+        Label(
+            Anchor("source"),
+            rect(20, 10),
+            key="note",
+            placement=Beside(alternatives=(), allow_sliding=True, fallback="error"),
+        ),
+    )
+    layout = compiler.compile_view(diagram, inspect=True).layout
+    assert pt(30) <= layout.find(key="note").bounds.y <= pt(32)
+
+
+def test_outside_label_gets_its_natural_width(compiler):
+    diagram = Annotated(
+        rect(10, 10).key("source"),
+        Label(Anchor("source"), "A short note", key="note", placement=Beside()),
+    )
+    layout = compiler.compile_view(diagram, inspect=True).layout
+    assert layout.find(key="note").bounds.width > pt(50)

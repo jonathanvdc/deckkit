@@ -138,6 +138,7 @@ class Beside:
             # Rectangle contacts are the ends of the forbidden intervals.
             # Also sample the side for clearances between slanted routes.
             centers = [a + (b - a) * t for t in (0.5, 0.25, 0.75, 0, 1)]
+            tight: list[Length] = []
             for obstacle in obstacles.boxes:
                 region = obstacle.bounds
                 near, size = (
@@ -148,7 +149,11 @@ class Beside:
                 centers.extend(
                     (near - radius - self.gap, near + size + radius + self.gap)
                 )
-            for center in dict.fromkeys(centers):
+                tight.extend((near - radius, near + size + radius))
+            # Prefer room around neighbors, but fit into a narrow opening
+            # even when only a boundary contact can avoid an overlap.
+            padded = set(centers)
+            for center in dict.fromkeys([*centers, *tight]):
                 if a <= center <= b and mid != center:
                     shift = center - mid
                     moved = (
@@ -156,7 +161,10 @@ class Beside:
                         if horizontal
                         else base.translated(shift, pt(0))
                     )
-                    yield Candidate(OrientedBounds(moved), (rank, abs(shift.points)))
+                    yield Candidate(
+                        OrientedBounds(moved),
+                        (rank, float(center not in padded), abs(shift.points)),
+                    )
 
     def place(
         self,

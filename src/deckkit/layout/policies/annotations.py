@@ -184,7 +184,11 @@ class ResolvedLabel(ResolvedAnnotation):
         bounds: Mapping[AnchorTarget, AnchorGeometry],
         container: Bounds,
     ) -> Placement:
-        plan = child.measure(ProposedSize(container.width, container.height))
+        plan = child.measure(
+            ProposedSize()
+            if isinstance(self.placement, Beside)
+            else ProposedSize(container.width, container.height)
+        )
         if isinstance(self.placement, Beside):
             assert isinstance(self.anchor, ResolvedAnchor)
             target_box = bounds[self.anchor.target].bounds.translated(
@@ -209,7 +213,7 @@ class ResolvedLabel(ResolvedAnnotation):
                 self.anchor.segment,
                 plan.width,
                 plan.height,
-                _obstacles(bounds, container),
+                _obstacles(bounds, container) if self.automatic else None,
             )
         else:
             selected = LabelPosition(_endpoint(self.anchor, bounds).point)
