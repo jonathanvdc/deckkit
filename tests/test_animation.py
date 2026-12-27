@@ -274,7 +274,7 @@ def test_visible_slot_replaces_its_content_in_a_moving_view(compiler, tmp_path):
                 return None
             return LocalAnimation(
                 (
-                    LocalStep((SetSlot("label", Text("Working")),)),
+                    LocalStep((SetSlot("label", Text("Working").named("Counter")),)),
                     LocalStep((SetSlot("label", Endpoint.AFTER),), WithPrevious(0.3)),
                 )
             )
@@ -324,6 +324,9 @@ def test_visible_slot_replaces_its_content_in_a_moving_view(compiler, tmp_path):
         "Done": b,
     }
     assert {shape.text for shape in group.shapes} == {"Ready", "Working", "Done"}
+    assert (
+        next(s.name for s in group.shapes if s.text == "Working") == "Counter · Build 1"
+    )
     assert len({(shape.left, shape.top) for shape in group.shapes}) == 1
     for container, path, duration in (
         (outer, "M 0 0 L 0 0.2 E", "600"),

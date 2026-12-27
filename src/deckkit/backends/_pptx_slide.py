@@ -129,22 +129,61 @@ class _SlideWriter:
         # python-pptx recalculates group bounds as shapes arrive. Set the
         # layout pivot last so asymmetric padding rotates about the label center.
         for address, group in self.groups.items():
-            key = address[-1]
-            if key.pivot is None:
-                continue
-            transform = group.element.grpSpPr.xfrm
-            for axis, extent, pivot in (
-                ("x", "cx", emu(key.pivot.x)),
-                ("y", "cy", emu(key.pivot.y)),
-            ):
-                start = getattr(transform.off, axis)
-                end = start + getattr(transform.ext, extent)
-                radius = max(pivot - start, end - pivot, 1)
-                for origin in (transform.off, transform.chOff):
-                    setattr(origin, axis, pivot - radius)
-                for size in (transform.ext, transform.chExt):
-                    setattr(size, extent, 2 * radius)
-            group.rotation = key.rotation
+            self._rotate_group(address, group)
+
+    @staticmethod
+    def _rotate_group(address: GroupAddress, group: Any) -> None:
+        key = address[-1]
+        if key.pivot is None:
+            return
+        transform = group.element.grpSpPr.xfrm
+        for axis, extent, pivot in (
+            ("x", "cx", emu(key.pivot.x)),
+            ("y", "cy", emu(key.pivot.y)),
+        ):
+            start = getattr(transform.off, axis)
+            end = start + getattr(transform.ext, extent)
+            radius = max(pivot - start, end - pivot, 1)
+            for origin in (transform.off, transform.chOff):
+                setattr(origin, axis, pivot - radius)
+            for size in (transform.ext, transform.chExt):
+                setattr(size, extent, 2 * radius)
+        group.rotation = key.rotation
+
+    def _add_group(self, containers: Any, item: ExportItem, build_index: int) -> Any:
+        group = containers.add_group_shape()
+        group.name = _version_name(item.node.identity, build_index)
+        self.names.assign((group,), item.node, item.name, build_index)
+        if item.node.metadata.shadow is not None:
+            apply_shadow(
+                group.element.grpSpPr,
+                item.node.metadata.shadow,
+                "a:scene3d",
+                "a:extLst",
+            )
+        return group
+
+    def _emit(
+        self,
+        tree: Any,
+        node: Drawable,
+        build_index: int,
+        name: str | None,
+        label: str | None,
+        inherited_link: SlideLink | None,
+    ) -> tuple[Any, ...]:
+        shapes = add_shapes(tree, node, self.location.number, name=name)
+        self.names.assign(shapes, node, node.metadata.name or label, build_index)
+        link = node.metadata.link or inherited_link
+        if link is not None and (target := self.resolve(link)) is not None:
+            for shape in walk_shapes(shapes):
+                if hasattr(shape, "shapes"):
+                    continue
+                action = shape.click_action
+                action.target_slide = target
+                if link.tooltip:
+                    action._hlink.set("tooltip", link.tooltip)
+        return shapes
 
     def shape_tree(self, parent: GroupAddress, build_index: int) -> Any:
         if not parent:
@@ -153,16 +192,7 @@ class _SlideWriter:
             state = self.states[build_index]
             item = state[parent[-1].identity]
             containers = self.shape_tree(item.parent, build_index)
-            group = containers.add_group_shape()
-            group.name = _version_name(item.node.identity, build_index)
-            self.names.assign((group,), item.node, item.name, build_index)
-            if item.node.metadata.shadow is not None:
-                apply_shadow(
-                    group.element.grpSpPr,
-                    item.node.metadata.shadow,
-                    "a:scene3d",
-                    "a:extLst",
-                )
+            group = self._add_group(containers, item, build_index)
             self.groups[parent] = group
             self.order.record(
                 containers, item.parent, item.node.identity, (group,), state
@@ -199,21 +229,8 @@ class _SlideWriter:
             ):
                 parent = item.group_address
             tree = self.shape_tree(parent, anchor_step)
-            shapes = add_shapes(tree, node, self.location.number, name=name)
-            self.names.assign(
-                shapes, node, node.metadata.name or item.name, build_index
-            )
-            link = node.metadata.link
-            if intermediate and link is None:
-                link = item.node.metadata.link
-            if link is not None and (target := self.resolve(link)) is not None:
-                for shape in walk_shapes(shapes):
-                    if hasattr(shape, "shapes"):
-                        continue
-                    action = shape.click_action
-                    action.target_slide = target
-                    if link.tooltip:
-                        action._hlink.set("tooltip", link.tooltip)
+            link = item.node.metadata.link if intermediate else None
+            shapes = self._emit(tree, node, build_index, name, item.name, link)
             space = next(
                 (
                     self.spaces[key.identity]
