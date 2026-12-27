@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from .._font_fitting import FontFitDecision
 from .._selection import slide_address
-from ..fitting import FitCandidate, LargestFitDecision
+from ..fitting import AlternativeFitDecision, FitCandidate, LargestFitDecision
 from ..identity import KeySegment, RootSegment, ViewIdentity
 from ..layout import DIMENSIONS, AxisSet, ConstraintFailure
 from ..layout.provenance import SizeExpression
@@ -161,7 +161,8 @@ def _trial(candidate: FitCandidate[object]) -> str:
         return _size(candidate.value)
     if not isinstance(candidate.value, ViewIdentity):
         return _value(candidate.value)
-    return f"{_name(candidate.outcome.request.identity)} ({candidate.outcome.phase})"
+    phases = " → ".join(probe.phase for probe in candidate.probes)
+    return f"{_name(candidate.value)} ({phases})"
 
 
 @dataclass(frozen=True)
@@ -305,12 +306,15 @@ def explain(node: LayoutNode, layout: LayoutSnapshot | None = None) -> str:
             if mask.width
             else "height"
         )
-        policy = f"first-fit on {axes}"
-        if isinstance(fit, LargestFitDecision):
-            policy = f"{fit.strategy} on {axes}"
+        policy = ""
+        if isinstance(fit, AlternativeFitDecision):
+            policy = " using first-fit"
+        elif isinstance(fit, LargestFitDecision):
+            policy = f" using {fit.strategy}"
+        result = f"Selected {_trial(fit.selected)}{policy} on {axes}"
         if isinstance(fit, FontFitDecision):
-            policy = f"{fit.strategy} on {axes} from {_size(fit.sizes[0])} to {_size(fit.sizes[-1])}"
-        lines.append(f"Selected {_trial(fit.selected)} using {policy}")
+            result += f" from {_size(fit.sizes[0])} to {_size(fit.sizes[-1])}"
+        lines.append(result)
         trials = []
         for c in fit.candidates:
             status = "fits" if c.fits else "rejected"

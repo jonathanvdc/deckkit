@@ -144,6 +144,7 @@ def test_ideal_and_placement_probes_use_the_original_constraint(compiler):
     assert fit.limiting_constraints == first.constraints
     summary = scene.layout.find(key="choice").explain()
     assert "Frame 'a' (ideal) rejected" in summary
+    assert "(ideal → proposed) selected" in summary
     assert "needs 150 pt of width, 90 pt available" in summary
     assert not scene.diagnostics
 
@@ -688,6 +689,7 @@ def test_custom_policy_can_record_explicit_choices_with_intervening_measurements
         Custom(Text("content"), Text("unused")), trace=True
     ).inspect()
     decision = scene.layout.root.fit
+    assert "Selected 'normal' on width" in scene.layout.explain()
     assert decision.selected.value == "normal"
     assert decision.selected.outcome.request is scene.trace.find(cache_hit=True)
     assert (
