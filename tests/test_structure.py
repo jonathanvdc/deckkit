@@ -411,3 +411,11 @@ def test_anonymous_sections_are_not_addressable_by_an_empty_key():
     for invalid in (0, 1.0, True):
         with pytest.raises(ValueError, match="positive integers"):
             SectionInfo("a", None, 1, invalid, 1)
+
+
+def test_invalid_xml_section_names_report_the_start_slide(tmp_path):
+    from deckkit import Section
+
+    deck = Deck([Slide("cover"), Section("Bad\vtitle", [Slide("a").key("start")])])
+    with pytest.raises(ValueError, match="Slide 2 .*start"):
+        deck.write_pptx(tmp_path / "bad.pptx")

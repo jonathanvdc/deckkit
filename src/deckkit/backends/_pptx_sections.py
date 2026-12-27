@@ -35,9 +35,13 @@ def write_sections(prs: Presentation, outline: DeckOutline) -> None:
         title = section.title if section else "Unsectioned"
         identity = f"key/{section.key}" if section and section.key else f"index/{index}"
         guid = uuid5(NAMESPACE_URL, "urn:deckkit:section:" + identity)
-        element = SubElement(
-            sections, f"{{{_P14}}}section", name=title, id="{" + str(guid).upper() + "}"
-        )
-        slides = SubElement(element, f"{{{_P14}}}sldIdLst")
-        for location in locations:
-            SubElement(slides, f"{{{_P14}}}sldId", id=str(ids[location.number - 1]))
+        with locations[0].context():
+            element = SubElement(
+                sections,
+                f"{{{_P14}}}section",
+                name=title,
+                id="{" + str(guid).upper() + "}",
+            )
+            slides = SubElement(element, f"{{{_P14}}}sldIdLst")
+            for location in locations:
+                SubElement(slides, f"{{{_P14}}}sldId", id=str(ids[location.number - 1]))
