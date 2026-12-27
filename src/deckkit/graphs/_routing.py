@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from math import copysign
 from typing import Literal, final
@@ -20,7 +20,7 @@ from ._detours import (
     square_detour,
 )
 from ._detours import distance as point_distance
-from ._feedback import feedback_paths, tracks
+from ._feedback import Tracks, feedback_paths, tracks
 
 Topology = Literal["link", "loop", "from_enclosure", "to_enclosure"]
 
@@ -214,32 +214,41 @@ class _RouteSearch:
                 passed = hi
         return (Point(mid.x + pt(nx * distance), mid.y + pt(ny * distance)),)
 
+    def _returns(
+        self, family: Tracks, obstacles: list[Bounds], index: int
+    ) -> Iterator[PathGeometry]:
+        candidates = feedback_paths(
+            self.context,
+            family.at(index),
+            obstacles,
+            family.margin,
+            reverse=self.topology == "from_enclosure",
+        )
+        return (p for p in candidates if self._valid(p, obstacles))
+
     def _feedback(self) -> PathGeometry:
         """Exit via a clear side and return along an exterior track."""
-        radius = self.context.gap + pt(12 * (1 + self.index))
         box = Bounds.union((self.context.start.extent, self.context.end.extent))
-        for margin, track in tracks(
-            box,
-            self.obstacles,
-            radius,
-            self.clearance,
-            fraction=(self.index + 1) / (self.count + 1),
+        fallback = None
+        for family in tracks(
+            box, self.obstacles, self.context.gap, self.clearance, self.count
         ):
-            obstacles = [b.expanded(margin) for b in self.obstacles]
-            paths = feedback_paths(
-                self.context,
-                track,
-                obstacles,
-                margin,
-                reverse=self.topology == "from_enclosure",
-            )
-            best = min(
-                (p for p in paths if self._valid(p, obstacles)),
-                key=lambda p: p.length,
-                default=None,
-            )
-            if best is not None:
+            obstacles = [b.expanded(family.margin) for b in self.obstacles]
+
+            paths = self._returns(family, obstacles, self.index)
+            best = min(paths, key=lambda p: p.length, default=None)
+            if best is None:
+                continue
+            if not obstacles or all(
+                i == self.index
+                or next(self._returns(family, obstacles, i), None) is not None
+                for i in range(self.count)
+            ):
                 return best
+            if fallback is None:
+                fallback = best
+        if fallback is not None:
+            return fallback
         raise ValueError(
             "No clear feedback route around the enclosure. Specify a Polyline route."
         )

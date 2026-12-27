@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
 
 from .._routing import Endpoint, RoutingContext
 from ..geometry import Bounds, PathGeometry, Point
@@ -75,18 +76,28 @@ def _perimeter(a: Point, b: Point, track: Bounds) -> tuple[list[Point], list[Poi
     return walk(a, b), walk(b, a)[::-1]
 
 
+@dataclass(frozen=True)
+class Tracks:
+    """One spacing choice for all return paths sharing the same ports."""
+
+    box: Bounds
+    margin: Length
+    start: Length
+    pitch: Length
+
+    def at(self, index: int) -> Bounds:
+        return self.box.expanded(self.start + self.pitch * index)
+
+
 def tracks(
-    box: Bounds,
-    obstacles: Sequence[Bounds],
-    radius: Length,
-    clearance: Length,
-    *,
-    fraction: float,
-) -> Iterator[tuple[Length, Bounds]]:
-    """Prefer local tracks, then try beyond the far sides of blockers."""
+    box: Bounds, obstacles: Sequence[Bounds], gap: Length, clearance: Length, count: int
+) -> Iterator[Tracks]:
+    """Try each track family as a unit to keep lane ordering stable."""
+    pitch = pt(12)
+    radius = gap + pitch * count
     margins = tuple(dict.fromkeys((clearance, pt(0))))
     for margin in margins:
-        yield margin, box.expanded(radius + margin)
+        yield Tracks(box, margin, gap + pitch + margin, pitch)
     # A loop may be boxed in on several sides. Try a smaller track
     # inside each closing gap, reserving separate lanes for parallel loops.
     limits = {
@@ -100,7 +111,8 @@ def tracks(
     }
     for limit in sorted(limits, reverse=True):
         if pt(0) < limit <= radius:
-            yield pt(0), box.expanded(limit * fraction)
+            spacing = limit / (count + 1)
+            yield Tracks(box, pt(0), spacing, spacing)
     for margin in margins:
         distances = {
             max(
@@ -114,7 +126,7 @@ def tracks(
         }
         for d in sorted(distances):
             if d > radius:
-                yield margin, box.expanded(d + margin)
+                yield Tracks(box, margin, d + margin, pitch)
 
 
 def feedback_paths(

@@ -112,8 +112,8 @@ def test_unusable_self_loop_guides_fall_back_to_an_exterior_route(compiler, x):
     assert path[0] != path[-1]
 
 
-@pytest.mark.parametrize("gap", [1, 7, 12])
-@pytest.mark.parametrize("count", [1, 2, 4])
+@pytest.mark.parametrize("gap", [1, 7, 12, 16, 18, 24, 30])
+@pytest.mark.parametrize("count", [1, 2, 3, 4])
 def test_feedback_fits_inside_tight_neighbors(compiler, gap, count):
     centers = {
         "a": point(100, 100),
@@ -127,6 +127,11 @@ def test_feedback_fits_inside_tight_neighbors(compiler, gap, count):
         layout=ExplicitLayout(centers),
     )
     loops = paths(compiler, graph)
+    radii = [
+        max(max(abs(p.x.points - 100), abs(p.y.points - 100)) for p in path)
+        for path in loops
+    ]
+    assert radii == sorted(set(radii))
     assert len(set(loops)) == count
     for path in loops:
         assert len(path) >= 4
