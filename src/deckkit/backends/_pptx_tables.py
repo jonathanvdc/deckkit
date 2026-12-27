@@ -89,8 +89,8 @@ def _cell_text(
     return node
 
 
-def _run_style(run: MeasuredTextRun) -> tuple[ResolvedFont, Length, str, bool]:
-    return run.font, run.font_size, run.color, run.explicit_typeface
+def _run_style(run: MeasuredTextRun) -> tuple[ResolvedFont, Length, str]:
+    return run.font, run.font_size, run.color
 
 
 def _write_cell_text(
@@ -124,10 +124,19 @@ def _write_cell_text(
         # The editor can rewrap after a resize. Merge adjacent equivalent
         # formatting regardless of where the measured line ended.
         parts = (part for line in lines for part in line.reflow_runs())
-        for (face, size, color, explicit), group in groupby(parts, _run_style):
+        for (face, size, color), group in groupby(parts, _run_style):
+            spans = tuple(group)
             run = paragraph.add_run()
-            run.text = "".join(part.text for part in group)
-            apply_font(run.font, face, size, color, 1, None, explicit_typeface=explicit)
+            run.text = "".join(part.text for part in spans)
+            apply_font(
+                run.font,
+                face,
+                size,
+                color,
+                1,
+                None,
+                explicit_typeface=any(part.explicit_typeface for part in spans),
+            )
 
 
 def add_native_table(shapes: Any, node: DrawableTable, name: str | None) -> Any:

@@ -725,3 +725,28 @@ def test_native_tables_distinguish_paragraphs_from_identically_wrapped_text(tmp_
 
     with pytest.raises(ValueError, match="changes across slide builds"):
         Deck([Changes()]).write_pptx(tmp_path / "break.pptx")
+
+
+def test_native_table_preserves_ligatures_across_equivalent_requests(tmp_path):
+    from deckkit import Deck
+    from deckkit.fonts import Font
+    from deckkit.themes import SpanStyle, Typography
+
+    def content(text):
+        primary = Typography(Font("Source Sans 3"), pt(20))
+        chain = replace(primary, fallback_fonts=(Font("Source Code Pro"),))
+        return Text(text).font(primary).style("t", SpanStyle(font=chain))
+
+    table = Table(["ft"], columns=[TableColumn("ID", str, cell=content)], pptx="native")
+    output = tmp_path / "joined.pptx"
+    Deck([Slide(table)]).write_pptx(output)
+    (run,) = (
+        Presentation(output)
+        .slides[0]
+        .shapes[0]
+        .table.cell(1, 0)
+        .text_frame.paragraphs[0]
+        .runs
+    )
+    assert run.text == "ft"
+    assert run._r.xpath("./a:rPr/a:sym/@typeface") == ["Source Sans 3"]
