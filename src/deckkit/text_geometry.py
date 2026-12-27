@@ -113,6 +113,9 @@ class TextGeometry:
         """Insertion point at the top of its row, preferring the preceding glyph."""
         for i, line in enumerate(self.measured.lines):
             offsets = line.source_offsets
+            if line.logical_start is not None and i and offset < line.logical_start:
+                # The remainder of the preceding line collapsed at a hard break.
+                return Point(self.measured.lines[i - 1].width, self.edges[i - 1])
             if (offsets and offset <= offsets[-1]) or (
                 not offsets and line.logical_start == offset
             ):

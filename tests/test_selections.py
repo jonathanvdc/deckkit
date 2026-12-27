@@ -409,3 +409,13 @@ def test_no_carets_shrinking_prefixes_keep_paint_widths_nonnegative():
     assert sum((run.width for run in row.runs), pt(0)) == pt(20)
     assert len(calls) == 3
     assert len({spacing for _, spacing in calls}) == 1
+
+
+def test_carets_on_collapsed_spaces_respect_hard_breaks(compiler):
+    node = compiler.compile_view(Text("A   \n   \n\n")).drawable
+    geometry = next(
+        n.metadata.text_source.geometry for n in node.walk() if n.metadata.text_source
+    )
+    assert [geometry.caret(i).y for i in range(11)] == [
+        geometry.edges[row] for row in (0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 3)
+    ]
