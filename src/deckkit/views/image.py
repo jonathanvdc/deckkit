@@ -9,7 +9,7 @@ from PIL import Image as PILImage
 
 from ..context import Context
 from ..expanded_views import ExpandedImage, ExpandedMetadata
-from ..layouts import ImageLayout
+from ..layout.policies import ImageLayout
 from ..units import inch
 from .primitive_view import PrimitiveView
 

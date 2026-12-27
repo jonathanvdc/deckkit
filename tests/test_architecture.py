@@ -10,7 +10,7 @@ from deckkit.drawables import DrawableText
 from deckkit.expanded_views import ExpandedLayout, ExpandedView
 from deckkit.fonts import FileFontResolver, Font
 from deckkit.geometry import RelativePoint
-from deckkit.layouts import OverlayLayout, StackLayout
+from deckkit.layout.policies import OverlayLayout, StackLayout
 from deckkit.measurement import PillowMeasurer
 from deckkit.themes import ClarityTheme
 from deckkit.units import pt

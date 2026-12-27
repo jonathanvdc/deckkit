@@ -10,7 +10,7 @@ from deckkit.expanded_views import (
     ExpandedRectangle,
     ExpandedText,
 )
-from deckkit.layouts import ShapeLayout
+from deckkit.layout.policies import ShapeLayout
 from deckkit.themes import (
     AccentColor,
     DesignToken,

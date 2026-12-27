@@ -16,7 +16,7 @@ from ..animation import (
 )
 from ..context import Context
 from ..expanded_views import ExpandedMetadata, ExpandedText
-from ..layouts import TextLayout
+from ..layout.policies import TextLayout
 from ..measurement import StyledTextLine, StyledTextSpan, TextFlow
 from ..paint import LinearGradient
 from ..selection import ResolvedSelection, SourceIndex

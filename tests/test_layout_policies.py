@@ -18,7 +18,7 @@ from deckkit.layout import (
     Placement,
     ProposedSize,
 )
-from deckkit.layouts import StackLayout
+from deckkit.layout.policies import StackLayout
 from deckkit.theme import Typography
 from deckkit.units import Length, pt
 from deckkit.view_expansion import expand_view

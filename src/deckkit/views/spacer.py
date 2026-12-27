@@ -40,6 +40,6 @@ class Spacer(LayoutView):
         return minimum, minimum
 
     def resolve_layout(self, lookup: object) -> Layout:
-        from ..layouts.primitives import SpacerLayout
+        from ..layout.policies.primitives import SpacerLayout
 
         return SpacerLayout(self.length, self.min_length)

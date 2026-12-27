@@ -6,7 +6,7 @@ from ..canvas import Stroke
 from ..canvas._geometry import validate_opacity
 from ..context import Context
 from ..expanded_views import ExpandedMetadata, ExpandedRectangle
-from ..layouts import ShapeLayout
+from ..layout.policies import ShapeLayout
 from ..paint import LinearGradient
 from ..theme import Color, ColorStyle, ForegroundColor
 from ..units import Length, pt, require_length

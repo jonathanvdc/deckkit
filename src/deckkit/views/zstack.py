@@ -24,6 +24,6 @@ class ZStack(Stack):
         super().__init__(*children, spacing=pt(0))
 
     def _make_layout(self) -> Layout:
-        from ..layouts import OverlayLayout
+        from ..layout.policies import OverlayLayout
 
         return OverlayLayout(self.alignment)

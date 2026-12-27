@@ -3,10 +3,18 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
-from .._font_fitting import FontSize
-from ..canvas import CanvasContext, CanvasRenderer, CanvasScene, CanvasSize, scene_from
-from ..context import Environment
-from ..layout import (
+from ..._font_fitting import FontSize
+from ...canvas import CanvasContext, CanvasRenderer, CanvasScene, CanvasSize, scene_from
+from ...context import Environment
+from ...measurement import (
+    StyledTextLine,
+    TextFlow,
+    layout_styled_text,
+)
+from ...selection import ResolvedSelection
+from ...text_geometry import TextGeometry
+from ...units import Length, pt
+from .. import (
     CAP_CENTER,
     FIRST_BASELINE,
     LAST_BASELINE,
@@ -20,14 +28,6 @@ from ..layout import (
     ProposedSize,
     StackAxis,
 )
-from ..measurement import (
-    StyledTextLine,
-    TextFlow,
-    layout_styled_text,
-)
-from ..selection import ResolvedSelection
-from ..text_geometry import TextGeometry
-from ..units import Length, pt
 
 
 @dataclass(frozen=True)

@@ -10,7 +10,7 @@ from ..canvas.elements import Line as CanvasLine
 from ..canvas.path import Path as CanvasPath
 from ..context import Context, Environment
 from ..expanded_views import ExpandedDrawing, ExpandedMetadata
-from ..layouts.primitives import DrawingLayout
+from ..layout.policies.primitives import DrawingLayout
 from ..theme import Color, ColorStyle
 from ..units import pt
 

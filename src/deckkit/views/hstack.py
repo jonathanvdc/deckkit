@@ -28,7 +28,7 @@ class HStack(Stack):
         super().__init__(*children, spacing=spacing)
 
     def _make_layout(self) -> Layout:
-        from ..layouts import StackLayout
+        from ..layout.policies import StackLayout
 
         box_alignment = (
             {"center": 0.5, "bottom": 1.0}.get(self.alignment, 0.0)

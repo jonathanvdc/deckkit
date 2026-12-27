@@ -36,7 +36,7 @@ from deckkit.graphs import (
     Side,
     TreeLayout,
 )
-from deckkit.layouts import StackLayout
+from deckkit.layout.policies import StackLayout
 from deckkit.units import pt
 from deckkit.views import HStack, Rectangle
 

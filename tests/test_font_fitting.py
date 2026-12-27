@@ -187,7 +187,7 @@ def test_participation_is_explicit_and_uses_nearest_group(compiler):
 
 
 def test_independent_inner_group_reuses_measurements(compiler, monkeypatch):
-    from deckkit.layouts.primitives import TextLayout
+    from deckkit.layout.policies.primitives import TextLayout
 
     calls = 0
     measure = TextLayout.measure
@@ -212,7 +212,7 @@ def test_fixed_panel_reuses_unmarked_heading_and_searches_monotone_code(
 ):
     from collections import Counter
 
-    from deckkit.layouts.primitives import TextLayout
+    from deckkit.layout.policies.primitives import TextLayout
 
     calls = Counter()
     measure = TextLayout.measure

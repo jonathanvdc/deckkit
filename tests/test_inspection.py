@@ -60,7 +60,7 @@ def test_measurement_probes_unchanged_and_no_handles_retained(compiler, monkeypa
     import weakref
 
     from deckkit.layout.engine import _Child
-    from deckkit.layouts.primitives import TextLayout
+    from deckkit.layout.policies.primitives import TextLayout
 
     calls = []
     handles = []
@@ -92,7 +92,7 @@ def test_measurement_probes_unchanged_and_no_handles_retained(compiler, monkeypa
 
 
 def test_scoped_lookup_and_drawing_queries():
-    from deckkit.layouts import TextLayout
+    from deckkit.layout.policies import TextLayout
     from deckkit.views import LayoutView
 
     class Columns(Slide):

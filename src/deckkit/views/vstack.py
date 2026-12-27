@@ -25,7 +25,7 @@ class VStack(Stack):
         super().__init__(*children, spacing=spacing)
 
     def _make_layout(self) -> Layout:
-        from ..layouts import StackLayout
+        from ..layout.policies import StackLayout
 
         alignment = {"leading": 0.0, "center": 0.5, "trailing": 1.0}[self.alignment]
         return StackLayout("vertical", self.spacing, alignment)

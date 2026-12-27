@@ -31,7 +31,7 @@ The optional background receives the padded size and paints first.
 
 ```python
 from deckkit.graphs import Graph, NodeGroup, TreeLayout
-from deckkit.layouts import StackLayout
+from deckkit.layout.policies import StackLayout
 from deckkit.units import pt
 from deckkit.views import Rectangle
 

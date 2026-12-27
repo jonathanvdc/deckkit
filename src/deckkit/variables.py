@@ -15,8 +15,8 @@ from .expanded_views import (
     ExpandedPrimitive,
     ExpandedView,
 )
-from .layouts import PassthroughLayout, TextLayout
-from .layouts.primitives import SpacerLayout
+from .layout.policies import PassthroughLayout, TextLayout
+from .layout.policies.primitives import SpacerLayout
 from .measurement import TextFlow
 from .theme import TextStyle
 from .tokens import DesignToken

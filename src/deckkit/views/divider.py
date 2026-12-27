@@ -6,7 +6,7 @@ from ..canvas import Stroke
 from ..context import Context
 from ..expanded_views import ExpandedDivider, ExpandedMetadata
 from ..layout import StackAxis
-from ..layouts.primitives import DividerLayout
+from ..layout.policies.primitives import DividerLayout
 from ._drawing import resolve_stroke
 from .primitive_view import PrimitiveView
 

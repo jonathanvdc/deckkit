@@ -9,7 +9,7 @@ from types import MappingProxyType
 
 from .context import Context
 from .expanded_views import ExpandedContainer, ExpandedDeferred, ExpandedMetadata
-from .layouts import PassthroughLayout
+from .layout.policies import PassthroughLayout
 from .theme import SpacingUnit
 from .variables import _VARIABLE_VALUES, Occurrence, Variable
 from .view_expansion import expand_view

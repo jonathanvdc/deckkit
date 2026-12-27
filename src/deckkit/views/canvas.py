@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from ..canvas import CanvasRenderer
 from ..context import Context
 from ..expanded_views import ExpandedCanvas, ExpandedMetadata
-from ..layouts import CanvasLayout
+from ..layout.policies import CanvasLayout
 from .primitive_view import PrimitiveView
 
 

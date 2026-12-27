@@ -3,8 +3,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from ..geometry import RelativePoint
-from ..layout import (
+from ...geometry import RelativePoint
+from ...units import Length, pt, require_length
+from .. import (
     Dimension,
     LayoutCapabilities,
     LayoutChild,
@@ -20,7 +21,6 @@ from ..layout import (
     VerticalAlignment,
     resolve_vertical_alignment,
 )
-from ..units import Length, pt, require_length
 
 
 def _flex_shares(

@@ -20,7 +20,7 @@ from ..layout import (
     Placement,
     ProposedSize,
 )
-from ..layouts import StackLayout
+from ..layout.policies import StackLayout
 from ..units import Length, pt, require_length
 from ..views import LayoutView, View
 from ..views.view import _as_view
