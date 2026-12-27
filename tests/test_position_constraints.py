@@ -1,6 +1,17 @@
 import pytest
 
-from deckkit.constraints import PositionConflict, Relation, Term, solve_positions
+from deckkit.constraints import (
+    AlignX,
+    AlignY,
+    Below,
+    Between,
+    Pin,
+    PositionConflict,
+    Relation,
+    RightOf,
+    Term,
+    solve_positions,
+)
 from deckkit.geometry import Bounds
 from deckkit.units import pt
 
@@ -37,3 +48,46 @@ def test_reference_validation_and_empty_solutions():
         Relation("x", (Term("a"),), strength="stronger")
     with pytest.raises(ValueError, match="nonzero"):
         Term("a", 0)
+
+
+def test_align_edges_pin_one_axis_and_space_from_measured_extent():
+    result = solve_positions(
+        {"a": box(), "b": box(40, 30), "c": box(10, 8)},
+        [
+            Pin("a", pt(30), pt(40)),
+            RightOf("b", "a", gap=pt(20)),
+            AlignY("a", "b", at=1),
+            Below("c", "b", gap=pt(9), minimum=True),
+            Pin("c", y=pt(80), strength="weak"),
+            AlignX("b", "c", at=0),
+        ],
+    )
+    assert result.centers["b"].x == pt(75)
+    assert result.centers["b"].y == pt(35)
+    assert result.centers["c"].x == pt(60)
+    assert result.centers["c"].y == pt(80)
+    assert not result.unmet
+
+
+def test_branch_center_interpolates_other_centers():
+    result = solve_positions(
+        {i: box() for i in range(3)},
+        [
+            Pin(0, y=pt(20)),
+            Pin(2, y=pt(100)),
+            Between(1, 0, 2, axis="y", fraction=0.25),
+            AlignX(0, 1, 2),
+        ],
+    )
+    assert result.centers["1"].y == pt(40)
+
+
+def test_conveniences_validate_author_inputs():
+    with pytest.raises(ValueError, match="distinct"):
+        AlignX(0, "0")
+    with pytest.raises(ValueError, match="coordinate"):
+        Pin(0)
+    with pytest.raises(ValueError, match="fraction"):
+        AlignY(1, 2, at=1.1)
+    with pytest.raises(TypeError):
+        Below(0, 1, gap=10)
