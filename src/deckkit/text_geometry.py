@@ -8,7 +8,7 @@ from functools import cached_property
 from itertools import accumulate
 
 from .geometry import Bounds, Point
-from .measurement import MeasuredRichText, MeasuredTextRun, TextMeasurer, prefix_width
+from .measurement import MeasuredRichText, MeasuredTextRun, TextMeasurer
 from .selection import ResolvedSelection
 from .units import Length, pt
 
@@ -56,9 +56,7 @@ class TextGeometry:
         return counts
 
     def prefix_width(self, run: MeasuredTextRun, count: int) -> Length:
-        return prefix_width(
-            run.text, run.font, run.font_size, run.metrics, count, self.measurer
-        )
+        return run.prefix_width(count, self.measurer)
 
     def _x(self, row: int, index: int) -> Length:
         line = self.measured.lines[row]

@@ -66,6 +66,24 @@ class MeasuredTextRun:
     explicit_typeface: bool = False
     underline: tuple[str, Length] | None = None
     strikethrough: tuple[str, Length] | None = None
+    # Only split runs need the original shaping context.
+    _piece: _TextPiece | None = field(default=None, repr=False, compare=False)
+    _start: int = field(default=0, repr=False, compare=False)
+
+    def prefix_width(self, count: int, measurer: TextMeasurer) -> Length:
+        if (
+            self._piece is not None
+            and not self.metrics.carets
+            and 0 < count < len(self.text)
+        ):
+            # A custom measurer without carets must see the original prefix,
+            # including any kerned pairs that straddle a paint boundary.
+            return self._piece.prefix_width(
+                self._start + count, measurer
+            ) - self._piece.prefix_width(self._start, measurer)
+        return _prefix_width(
+            self.text, self.font, self.font_size, self.metrics, count, measurer
+        )
 
 
 @dataclass(frozen=True)
@@ -314,7 +332,7 @@ class PillowMeasurer:
         )
 
 
-def prefix_width(
+def _prefix_width(
     text: str,
     font: ResolvedFont,
     size: Length,
@@ -346,6 +364,11 @@ class _TextPiece:
     @property
     def width(self) -> Length:
         return self.metrics.width
+
+    def prefix_width(self, count: int, measurer: TextMeasurer) -> Length:
+        return _prefix_width(
+            self.text, self.font, self.source.size, self.metrics, count, measurer
+        )
 
 
 def layout_styled_text(
@@ -462,9 +485,7 @@ def layout_styled_text(
         start = 0
         for paint, group in groupby(item.offsets, lambda end: paints[end - 1]):
             end = start + sum(1 for _ in group)
-            right = prefix_width(
-                item.text, item.font, item.source.size, item.metrics, end, measurer
-            )
+            right = item.prefix_width(end, measurer)
             value = item.text[start:end]
             metrics = item.metrics
             if start or end != len(item.text):
@@ -489,6 +510,8 @@ def layout_styled_text(
                 bool(item.source.fallback_fonts),
                 paint.underline,
                 paint.strikethrough,
+                _piece=item if metrics is not item.metrics else None,
+                _start=start,
             )
             left = right
             start = end

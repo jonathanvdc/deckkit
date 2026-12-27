@@ -243,3 +243,23 @@ def test_overlapping_styles_preserve_declaration_order_across_lines():
         first.overlay(second),
         first,
     ]
+
+
+def test_highlights_preserve_anchor_kerning_without_measurer_carets():
+    from dataclasses import replace
+
+    from deckkit import Compiler
+    from deckkit.measurement import PillowMeasurer
+    from deckkit.themes import ClarityTheme
+    from deckkit.units import pt
+
+    class NoCarets(PillowMeasurer):
+        def measure(self, *args, **kwargs):
+            return replace(super().measure(*args, **kwargs), carets=())
+
+    compiler = Compiler(ClarityTheme(), measurer=NoCarets())
+    view = Text("Tom").font(size=pt(100)).anchor("focus", "m")
+    expected, _ = measured_anchor(compiler, view)
+    marked, _ = measured_anchor(compiler, view.highlight("T"))
+    assert marked.x.points == pytest.approx(expected.x.points)
+    assert marked.width.points == pytest.approx(expected.width.points)
