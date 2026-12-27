@@ -177,6 +177,31 @@ class Strikethrough:
         _positive_length(self.width)
 
 
+def _resolve_face(
+    base: Font,
+    values: Environment | TokenResolver,
+    *,
+    face: Font | DesignToken[Font] | None = None,
+    family: str | None = None,
+    weight: Literal["regular", "bold"] | int | None = None,
+    italic: bool | None = None,
+) -> Font:
+    """Select a face before applying individual style overrides."""
+    selected = values[face] if isinstance(face, DesignToken) else face
+    if selected is not None:
+        if not isinstance(selected, Font):
+            raise TypeError("Expected a Font for face")
+        base = selected
+    if family is None and weight is None and italic is None:
+        return base
+    return replace(
+        base,
+        family=base.family if family is None else family,
+        weight=base.weight if weight is None else weight,
+        italic=base.italic if italic is None else italic,
+    )
+
+
 @dataclass(frozen=True)
 class SpanStyle:
     """Partial inline typography and paint, composed from left to right."""
@@ -188,8 +213,11 @@ class SpanStyle:
     italic: bool | None = None
     underline: Underline | None = None
     strikethrough: Strikethrough | None = None
+    face: Font | DesignToken[Font] | None = None
 
     def __post_init__(self) -> None:
+        if self.face is not None and not isinstance(self.face, (Font, DesignToken)):
+            raise TypeError("Span face must be a Font or a design token")
         for color in (self.foreground, self.background):
             if color is not None and not isinstance(color, (Color, DesignToken)):
                 raise TypeError("Span colors must be Color values or design tokens")
@@ -207,6 +235,7 @@ class SpanStyle:
             other.italic if other.italic is not None else self.italic,
             other.underline or self.underline,
             other.strikethrough or self.strikethrough,
+            other.face or self.face,
         )
 
     def typography(self, base: Typography, values: Environment) -> Typography:
@@ -215,17 +244,14 @@ class SpanStyle:
             if isinstance(self.font, DesignToken)
             else (self.font or base)
         )
-        if self.weight is None and self.italic is None:
-            return typography
-        face = typography.font
-        return replace(
-            typography,
-            font=replace(
-                face,
-                weight=face.weight if self.weight is None else self.weight,
-                italic=face.italic if self.italic is None else self.italic,
-            ),
+        face = _resolve_face(
+            typography.font,
+            values,
+            face=self.face,
+            weight=self.weight,
+            italic=self.italic,
         )
+        return typography if face is typography.font else replace(typography, font=face)
 
 
 def _positive_length(value: Length) -> None:

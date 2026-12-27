@@ -18,6 +18,7 @@ from ..theme import (
     ForegroundColor,
     TextStyle,
     Typography,
+    _resolve_face,
 )
 from ..tokens import (
     DesignToken,
@@ -88,6 +89,7 @@ class _FontChanges(TokenAssignment[Typography]):
     """Comparable across builds, even when a component recreates its body."""
 
     family: str | None = None
+    face: Font | DesignToken[Font] | None = None
     weight: Literal["regular", "bold"] | int | None = None
     italic: bool | None = None
     size: Length | None = None
@@ -97,11 +99,13 @@ class _FontChanges(TokenAssignment[Typography]):
 
     def resolve(self, values: TokenResolver) -> Typography:
         base = values.inherited(TextStyle)
-        font = replace(
+        font = _resolve_face(
             base.font,
-            family=_or_default(self.family, base.font.family),
-            weight=_or_default(self.weight, base.font.weight),
-            italic=_or_default(self.italic, base.font.italic),
+            values,
+            face=self.face,
+            family=self.family,
+            weight=self.weight,
+            italic=self.italic,
         )
         return replace(
             base,
@@ -199,6 +203,7 @@ class View:
         style: DesignToken[Typography] | Typography | None = None,
         *,
         family: str | None = None,
+        face: Font | DesignToken[Font] | None = None,
         weight: Literal["regular", "bold"] | int | None = None,
         italic: bool | None = None,
         size: Length | None = None,
@@ -209,7 +214,10 @@ class View:
         """Choose a typography role or value, then adjust only the named fields.
 
         Without a base style, derive from the typography in the active scope.
+        Use face to select a complete Font, or family to retain weight and italic.
         """
+        if family is not None and face is not None:
+            raise TypeError("Specify either family or face")
         view = self
         if style is not None:
             view = self.with_token(
@@ -217,7 +225,14 @@ class View:
                 TextStyle.alias(style) if isinstance(style, DesignToken) else style,
             )
         changes = _FontChanges(
-            family, weight, italic, size, line_spacing, line_height, fallback_fonts
+            family=family,
+            face=face,
+            weight=weight,
+            italic=italic,
+            size=size,
+            line_spacing=line_spacing,
+            line_height=line_height,
+            fallback_fonts=fallback_fonts,
         )
         if changes != _NO_FONT_CHANGES:
             return view.with_token(TextStyle, changes)

@@ -490,3 +490,40 @@ def test_partial_font_rejects_missing_or_invalid_arguments(compiler):
         compiler.compile_view(Text("Invalid").font(size=32))
     with pytest.raises(ValueError, match="weight"):
         compiler.compile_view(Text("Invalid").font(weight="heavy"))
+
+
+def test_face_overrides_preserve_role_size_spacing_and_fallbacks():
+    from deckkit.context import Environment
+    from deckkit.themes import CodeFont
+
+    env = Environment(ClarityTheme(code_font=Font("Source Code Pro", 600)))
+    role = Typography(Font("Source Sans 3"), pt(17), 1.32, pt(25), (Font("Backup"),))
+    style = SpanStyle(font=role, italic=True).overlay(SpanStyle(face=CodeFont))
+    assert style.typography(role, env) == Typography(
+        Font("Source Code Pro", 600, True), pt(17), 1.32, pt(25), (Font("Backup"),)
+    )
+    assert style.overlay(
+        SpanStyle(face=Font("Another"), weight="bold", italic=False)
+    ).typography(role, env).font == Font("Another", "bold")
+
+
+def test_view_and_range_can_share_a_face_token_and_override_its_weight():
+    from deckkit import Deck
+    from deckkit.themes import CodeFont
+    from deckkit.views import Slide
+
+    prose = (
+        Text("try sum now")
+        .font(size=pt(14))
+        .style("sum", SpanStyle(face=CodeFont, weight="bold"))
+    )
+    standalone = Text("sum").font(face=CodeFont, size=pt(14), weight="bold")
+    scene = Deck([Slide(VStack(prose, standalone))]).inspect().slide(1).state()
+    a, b, c, d = scene.layout.font_samples()
+    assert a.resolved == c.resolved and not a.resolved.fixed_pitch
+    assert b.resolved == d.resolved and b.resolved.fixed_pitch and b.resolved.bold
+    assert a.size == b.size == d.size == pt(14)
+    with pytest.raises(TypeError, match="either"):
+        standalone.font(family="Custom", face=CodeFont)
+    with pytest.raises(TypeError, match="face"):
+        SpanStyle(face=Typography(Font("Text"), pt(12)))

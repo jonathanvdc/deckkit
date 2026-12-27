@@ -951,18 +951,22 @@ second call here retains the first call’s font. Changing paint alone keeps
 the original wrapping and glyph advances.
 
 ```python
-from deckkit.themes import AccentColor, CodeTextStyle, SpanStyle
+from deckkit.themes import AccentColor, CodeFont, SpanStyle
 from deckkit.views import Text
 
 summary = (
     Text("Calling sum twice repeats the work.")
-    .style("sum", SpanStyle(font=CodeTextStyle))
+    .style("sum", SpanStyle(face=CodeFont))
     .style("sum twice", SpanStyle(foreground=AccentColor))
 )
 ```
 
-Use `weight` and `italic` for partial typography overrides. Ensure that
-the requested face is available in your font resolver.
+Use `face=CodeFont` or a concrete `Font` to retain the surrounding size,
+line spacing and fallback fonts. The same option works on a whole view,
+as in `Text("sum").font(face=CodeFont)`. A face supplies its own weight
+and italic setting. An explicit `weight` or `italic` takes precedence.
+For a complete typography role, use `SpanStyle(font=CodeTextStyle)`.
+You can combine these options to change the face of a role.
 
 ### Highlight a range
 

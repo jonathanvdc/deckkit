@@ -629,7 +629,10 @@ def check_api(compiler: Compiler) -> None:
         ),
         Code,
     )
-    assert_type(SpanStyle(foreground=AccentColor), SpanStyle)
+    from deckkit.themes import CodeFont
+
+    assert_type(SpanStyle(face=CodeFont, foreground=AccentColor), SpanStyle)
+    assert_type(Text("literal").font(face=CodeFont, weight="bold"), Text)
     doc = CodeDocument.from_text("return x", language="python")
     selection: TextSelection = TextSelection.range(0, 1)
     queries: tuple[Selection, ...] = (selection, "x", CodeSelection.line("row"))
