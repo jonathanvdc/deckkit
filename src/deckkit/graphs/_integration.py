@@ -167,6 +167,7 @@ class _EdgeLayout(AnnotatedLayout):
             routing.edges,
             assigned,
             routing.waypoints,
+            bounds,
         )
         return (
             # Retain the original dependencies for removed members. The ordinary

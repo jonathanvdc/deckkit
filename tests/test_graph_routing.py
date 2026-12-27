@@ -80,3 +80,19 @@ def test_short_facing_lanes_do_not_share_a_stub_or_backtrack(compiler, horizonta
     for path in (first, second):
         along = [p.x if horizontal else p.y for p in path]
         assert all(a < b for a, b in zip(along, along[1:]))
+
+
+def test_equivalent_side_and_offset_ports_receive_distinct_lanes(compiler):
+    from deckkit.graphs import Side
+
+    graph = Graph(
+        {"a": box(), "b": box()},
+        [
+            Edge(Port("a", side="right", offset_y=pt(5)), "b"),
+            Edge(Port("a", attachment=Side("right", at=0.75)), "b"),
+        ],
+        layout=ExplicitLayout({"a": point(50, 50), "b": point(150, 50)}),
+    )
+    first, second = paths(compiler, graph)
+    assert first[0] == second[0] == point(60, 55)
+    assert first != second

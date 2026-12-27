@@ -7,8 +7,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
 from ..geometry import Bounds, Point
-from ..layout import Placement
-from ..layout.policies.annotations import ResolvedConnector
+from ..layout import AnchorGeometry, Placement
+from ..layout.policies.annotations import (
+    AnchorTarget,
+    ResolvedAnchor,
+    ResolvedConnector,
+    ResolvedPathAnchor,
+)
 from ._routing import Automatic, GraphRouter
 from .layout import LayoutEdge, NodeGeometry
 
@@ -42,6 +47,7 @@ def route_connections(
     links: Sequence[LayoutEdge],
     connections: Mapping[str, ResolvedConnector],
     guides: Mapping[str, tuple[Point, ...]],
+    bounds: Mapping[AnchorTarget, AnchorGeometry],
 ) -> dict[str, ResolvedConnector]:
     boxes = {}
     members = {}
@@ -53,10 +59,17 @@ def route_connections(
             for name, m in geometry.members.items()
             if m.obstacle and m.bounds is not None
         }
+
     # Bundle equivalent attachments after resolution. Hidden edges with
     # measured endpoints still reserve their lane across builds.
+    def attachment(
+        anchor: ResolvedAnchor | ResolvedPathAnchor,
+    ) -> tuple[AnchorTarget, Point, tuple[float, float] | None]:
+        port = anchor.endpoint(bounds[anchor.target])
+        return anchor.target, port.point, port.departure
+
     lanes = {
-        key: (edge.start, edge.end)
+        key: (attachment(edge.start), attachment(edge.end))
         for key, edge in connections.items()
         if isinstance(edge.route, Automatic)
     }

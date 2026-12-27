@@ -49,10 +49,11 @@ def _exit(
 ) -> Point:
     """Leave an explicit side anchor along its outward normal."""
     p, pos = endpoint.point, endpoint.position
-    if pos is None:
+    direction = endpoint.departure
+    if direction is None:
         return p
-    dx = 2 * pos.x - 1 if pos.x in (0, 1) else 0
-    dy = 2 * pos.y - 1 if pos.y in (0, 1) else 0
+    assert pos is not None
+    dx, dy = direction
     if not dx and not dy:
         return p
     # An offset anchor may be inside its box. Allow the stub to reach

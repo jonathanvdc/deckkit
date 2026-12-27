@@ -146,6 +146,17 @@ class Endpoint:
         return self.region.bounds
 
     @property
+    def departure(self) -> tuple[float, float] | None:
+        """Outward direction for a fixed port, or None for boundary attachment."""
+        pos = self.position
+        if pos is None:
+            return None
+        return (
+            2 * pos.x - 1 if pos.x in (0, 1) else 0,
+            2 * pos.y - 1 if pos.y in (0, 1) else 0,
+        )
+
+    @property
     def extent(self) -> Bounds:
         """Space up to and including a port offset outside its owner."""
         return Bounds.union((self.bounds, Bounds.enclosing((self.point,))))
