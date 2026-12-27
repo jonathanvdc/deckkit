@@ -20,13 +20,6 @@ def _span(box: Bounds, axis: _Axis) -> tuple[Length, Length]:
     return box.x, box.x + box.width
 
 
-def _extent(port: Endpoint, axis: _Axis) -> tuple[Length, Length]:
-    # Offsets may move the actual connection outside the measured box.
-    low, high = _span(port.bounds, axis)
-    p = port.point.y if axis == "horizontal" else port.point.x
-    return min(low, p), max(high, p)
-
-
 def _crosses(port: Endpoint, other: Endpoint, points: tuple[Point, ...]) -> bool:
     if port.position is not None and port.region.contains(
         port.point, inset=POINT_TOLERANCE
@@ -114,7 +107,9 @@ class Channel(GroupedRoute):
             return ()
         spans = []
         for r in requests:
-            a, b = sorted((_extent(r.start, self.axis), _extent(r.end, self.axis)))
+            a, b = sorted(
+                (_span(r.start.extent, self.axis), _span(r.end.extent, self.axis))
+            )
             spans.append((a[1] + r.gap, b[0] - r.gap))
         low = max(s[0] for s in spans)
         high = min(s[1] for s in spans)
@@ -159,7 +154,7 @@ class OuterChannel(GroupedRoute):
         sign = -1 if before else 1
         sides: list[Length] = []
         for r in requests:
-            bounds = [_extent(port, axis) for port in (r.start, r.end)]
+            bounds = [_span(port.extent, axis) for port in (r.start, r.end)]
             if self.around == "container":
                 bounds.append(_span(r.container, axis))
             sides.extend((lo - r.gap if before else hi + r.gap) for lo, hi in bounds)

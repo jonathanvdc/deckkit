@@ -1,0 +1,64 @@
+"""Automatic routes on measured endpoint geometry."""
+
+import pytest
+
+from deckkit.drawables import DrawableConnector
+from deckkit.geometry import Point
+from deckkit.graphs import Edge, ExplicitLayout, Graph, NodeGroup, Port
+from deckkit.units import pt
+from deckkit.views import Rectangle
+
+
+def point(x, y):
+    return Point(pt(x), pt(y))
+
+
+def box():
+    return Rectangle().frame(width=pt(20), height=pt(20))
+
+
+def paths(compiler, graph):
+    scene = compiler.compile_view(graph)
+    return [d.points for d in scene.drawable.walk() if isinstance(d, DrawableConnector)]
+
+
+@pytest.mark.parametrize("vertical", [False, True])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_lanes_do_not_extrapolate_past_offset_ports(compiler, vertical, reverse):
+    a, b = (
+        (
+            Port("a", side="bottom", offset_y=pt(11.99999)),
+            Port("b", side="top", offset_y=pt(-8)),
+        )
+        if vertical
+        else (
+            Port("a", side="right", offset_x=pt(11.99999)),
+            Port("b", side="left", offset_x=pt(-8)),
+        )
+    )
+    graph = Graph(
+        {"a": box(), "b": box()},
+        [Edge(b, a) if reverse else Edge(a, b) for _ in range(2)],
+        layout=ExplicitLayout(
+            {"a": point(50, 50), "b": point(60, 90) if vertical else point(90, 60)}
+        ),
+    )
+    lanes = paths(compiler, graph)
+    assert all(
+        pt(0) < p.x < pt(140) and pt(0) < p.y < pt(140) for path in lanes for p in path
+    )
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_feedback_clears_a_reserved_member_outside_the_visible_enclosure(
+    compiler, reverse
+):
+    group = NodeGroup(
+        {"a": box(), "b": box().hidden()}, padding=pt(5), enclosure="visible"
+    )
+    start, end = Port("g", "b", side="right"), Port("g", side="top")
+    edge = Edge(end, start, visible=True) if reverse else Edge(start, end, visible=True)
+    graph = Graph({"g": group}, [edge], layout=ExplicitLayout({"g": point(140, 70)}))
+    (path,) = paths(compiler, graph)
+    a, b = path[::-1][:2] if reverse else path[:2]
+    assert b.x > a.x and b.y == a.y

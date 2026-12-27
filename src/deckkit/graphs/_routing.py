@@ -354,7 +354,7 @@ class GraphRouter:
         # Put the whole bundle on a line between the facing boundaries.
         # Offsetting along the segment normal can move a guide inside a
         # wide endpoint, even when the segment itself clears both boxes.
-        u, v = context.start.bounds, context.end.bounds
+        u, v = context.start.extent, context.end.extent
         x = corridor(u.x, u.width, v.x, v.width)
         y = corridor(u.y, u.height, v.y, v.height)
         if x is not None and dx and (y is None or abs(dx) >= abs(dy)):
@@ -393,7 +393,7 @@ class GraphRouter:
         # A blocker can also cover the exit itself. In that case try tracks
         # just beyond the obstructing boxes before giving up.
         radius = context.gap + pt(12 * (1 + self.index))
-        box = outer.bounds
+        box = Bounds.union((inner.extent, outer.extent))
         candidates = [
             (margin, radius + margin)
             for margin in dict.fromkeys((self.clearance, pt(0)))

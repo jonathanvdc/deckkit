@@ -145,6 +145,11 @@ class Endpoint:
     def bounds(self) -> Bounds:
         return self.region.bounds
 
+    @property
+    def extent(self) -> Bounds:
+        """Space up to and including a port offset outside its owner."""
+        return Bounds.union((self.bounds, Bounds.enclosing((self.point,))))
+
 
 def _boundary_distance(
     endpoint: Endpoint, path: PathGeometry, *, reverse: bool = False
