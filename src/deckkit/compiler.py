@@ -338,9 +338,7 @@ class Compiler:
             timeline = slide.timeline()
             if not isinstance(timeline, SlideTimeline):
                 raise TypeError("Slide.timeline() must return SlideTimeline")
-            evaluation.begin_slide(
-                slide, location.section, structured=bool(outline and outline.sections)
-            )
+            evaluation.begin_slide(slide, location.section, outline=outline)
         environment = self._slide_environment(location, outline)
         builds = []
         names = TypeNames()

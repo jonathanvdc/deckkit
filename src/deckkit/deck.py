@@ -57,6 +57,27 @@ class Section:
         object.__setattr__(self, "key", key)
 
 
+def _group_openers(entries: Iterable[Slide | Section]) -> Iterator[Slide | Section]:
+    """A top-level opener starts a section ending at the next section boundary."""
+    from .views.slides import SectionSlide
+
+    opener: SectionSlide | None = None
+    members: list[Slide] = []
+    for entry in entries:
+        if isinstance(entry, (Section, SectionSlide)) and opener is not None:
+            yield Section(opener.section_title, members, key=opener.slide_key)
+            opener = None
+            members = []
+        if isinstance(entry, SectionSlide):
+            opener = entry
+        if opener is not None and isinstance(entry, Slide):
+            members.append(entry)
+        else:
+            yield entry
+    if opener is not None:
+        yield Section(opener.section_title, members, key=opener.slide_key)
+
+
 def _flatten(
     entries: Iterable[Slide | Section],
 ) -> tuple[tuple[Slide, ...], DeckOutline]:
@@ -64,7 +85,7 @@ def _flatten(
     locations = []
     number = 0
     keys: set[str] = set()
-    for entry in entries:
+    for entry in _group_openers(entries):
         section = None
         if isinstance(entry, Section):
             if entry.key is not None:

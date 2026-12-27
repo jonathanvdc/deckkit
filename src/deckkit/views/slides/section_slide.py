@@ -86,6 +86,16 @@ class SectionSlide(SlideWithMargins, StyledSemanticView["SectionSlide.Style"]):
         """The optional supporting text below the heading."""
         return self._subtitle
 
+    @property
+    def section_title(self) -> str:
+        """Plain text for the deck outline and the PowerPoint section header."""
+        title = self.title
+        if isinstance(title, Text):
+            title = title.text
+        if isinstance(title, str) and title.strip():
+            return " ".join(title.split())
+        return self.slide_key or "Untitled section"
+
     def _diagnostic_label(self) -> str | None:
         if isinstance(self._title, Text):
             return " ".join(self._title.text.split())

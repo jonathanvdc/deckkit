@@ -305,3 +305,37 @@ def test_outline_rejects_inconsistent_section_extents():
 
     with pytest.raises(ValueError, match="Inconsistent slide range"):
         DeckOutline((SlideLocation(1, section=SectionInfo("Test", "test", 1, 1, 2)),))
+
+
+def test_implicit_and_explicit_sections_share_one_order_and_final_count():
+    from deckkit import Section
+    from deckkit.drawables import DrawableText
+    from deckkit.variables import section_count
+    from deckkit.views import SectionNumber, VStack
+    from deckkit.views.slides import SectionSlide
+
+    numbers = Slide(VStack(SectionNumber(), section_count.view(final=True)))
+    deck = Deck(
+        [
+            SectionSlide("Opening").key("start"),
+            numbers,
+            Section("Topic", [SectionSlide("Topic"), numbers]),
+            numbers,
+        ]
+    )
+    assert deck.outline.section("start").slide_numbers == range(1, 3)
+    assert deck.outline.sections[1].slide_numbers == range(3, 5)
+    compiled = deck.compile()
+
+    def labels(number):
+        return [
+            node.text
+            for node in compiled.slide(number).initial.drawable.walk()
+            if isinstance(node, DrawableText)
+        ]
+
+    assert labels(1) == ["01", "Opening"]
+    assert labels(2) == ["1", "2"]
+    assert labels(3) == ["02", "Topic"]
+    assert labels(4) == ["2", "2"]
+    assert labels(5) == ["2"]
