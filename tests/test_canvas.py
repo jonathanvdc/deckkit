@@ -1008,3 +1008,11 @@ def test_explicit_guide_and_item_share_one_attachment_contract():
     scene = CanvasScene(anchors={"caption": guide})
     assert scene.anchors["caption"] == guide.shape
     assert scene.attachments(None)["caption"] == guide
+
+
+@pytest.mark.parametrize("flag", ["visible", "obstacle"])
+def test_explicit_guide_flags_are_booleans(flag):
+    from deckkit.layout import LocalAnchor
+
+    with pytest.raises(TypeError, match="booleans"):
+        LocalAnchor(None, **{flag: "false"})

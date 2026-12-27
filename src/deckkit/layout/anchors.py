@@ -51,6 +51,8 @@ class LocalAnchor:
     origin: ExportedAnchor | None = None
 
     def __post_init__(self) -> None:
+        if not isinstance(self.visible, bool) or not isinstance(self.obstacle, bool):
+            raise TypeError("Anchor visible and obstacle flags must be booleans")
         if self.shape is None:
             object.__setattr__(self, "visible", False)
             object.__setattr__(self, "obstacle", False)

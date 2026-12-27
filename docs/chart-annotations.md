@@ -124,3 +124,17 @@ comparison = Annotated(
 - Shading allows labels over it. In a custom mark, use `MarkLayout.background`
   for this layer. In a canvas, `CanvasItem(element, obstacle=False)` keeps
   a named element available without blocking nearby automatic labels.
+
+## Control canvas attachments
+
+Pass `CanvasItem(element, visible=False)` to keep a keyed element’s shape
+available for layout without painting it. A label or connector attached to
+that element inherits its visibility. The independent `obstacle=False`
+setting allows other automatic labels to cross it.
+
+In `CanvasScene(anchors=...)`, wrap a guide in `LocalAnchor` from
+`deckkit.layout` to set its `obstacle` and `visible` flags. Chart guides are
+nonblocking by default. For custom scenes, implement `attachments(context)`
+and return a mapping of names to `LocalAnchor` values. This replaces
+`measured_anchors(context)`. Use `scene.attachments(context)[name].geometry`
+for the measured shape.
