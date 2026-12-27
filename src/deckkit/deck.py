@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
-from itertools import groupby
+from itertools import islice
 from os import PathLike
 from typing import TYPE_CHECKING, Any, Protocol, overload
 
 from .effects import ShadowFallback
-from .structure import DeckOutline, SectionInfo, SlideLocation
+from .structure import DeckOutline, SectionInfo, SlideLocation, section_runs
 from .theme import Theme
 from .units import Length, pt, require_length
 from .views.slide import Slide
@@ -63,9 +63,14 @@ def _flatten(
     items: list[Slide] = []
     locations = []
     number = 0
+    keys: set[str] = set()
     for entry in entries:
         section = None
         if isinstance(entry, Section):
+            if entry.key is not None:
+                if entry.key in keys:
+                    raise ValueError(f"Duplicate section key {entry.key!r}")
+                keys.add(entry.key)
             number += 1
             section = SectionInfo(
                 entry.title, entry.key, number, len(items) + 1, len(entry.slides)
@@ -84,8 +89,9 @@ def _flatten(
 def _entries(
     slides: tuple[Slide, ...], locations: tuple[SlideLocation, ...]
 ) -> Iterator[Slide | Section]:
-    for section, group in groupby(zip(slides, locations), lambda item: item[1].section):
-        members = (slide for slide, _ in group)
+    remaining = iter(slides)
+    for section, group in section_runs(locations):
+        members = islice(remaining, len(group))
         if section is None:
             yield from members
         else:

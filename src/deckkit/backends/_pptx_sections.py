@@ -5,11 +5,10 @@ MS-PPTX 3.3, https://learn.microsoft.com/openspecs/office_standards/ms-pptx/5bd8
 
 from __future__ import annotations
 
-from itertools import groupby
 from typing import TYPE_CHECKING
 from uuid import NAMESPACE_URL, uuid5
 
-from ..structure import DeckOutline
+from ..structure import DeckOutline, section_runs
 
 if TYPE_CHECKING:
     from pptx.presentation import Presentation
@@ -32,9 +31,7 @@ def write_sections(prs: Presentation, outline: DeckOutline) -> None:
     extension = SubElement(extensions, qn("p:ext"), uri=_EXTENSION)
     sections = SubElement(extension, f"{{{_P14}}}sectionLst", nsmap={"p14": _P14})
     ids = tuple(slide.slide_id for slide in prs.slides)
-    for index, (section, locations) in enumerate(
-        groupby(outline.locations, lambda loc: loc.section), 1
-    ):
+    for index, (section, locations) in enumerate(section_runs(outline.locations), 1):
         title = section.title if section else "Unsectioned"
         identity = f"key/{section.key}" if section and section.key else f"index/{index}"
         guid = uuid5(NAMESPACE_URL, "urn:deckkit:section:" + identity)

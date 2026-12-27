@@ -163,7 +163,10 @@ def test_powerpoint_sections_use_real_slide_ids_and_survive_reordering(tmp_path)
         deck.write_pptx(path)
         prs = Presentation(path)
         elems = prs._element.findall(
-            ".//{http://schemas.microsoft.com/office/powerpoint/2010/main}section"
+            "{http://schemas.openxmlformats.org/presentationml/2006/main}extLst/"
+            "{http://schemas.openxmlformats.org/presentationml/2006/main}ext[@uri='{521415D9-36F7-43E2-AB2F-B90AF26B5E84}']/"
+            "{http://schemas.microsoft.com/office/powerpoint/2010/main}sectionLst/"
+            "{http://schemas.microsoft.com/office/powerpoint/2010/main}section"
         )
         ids = [int(e.get("id")) for section in elems for e in section[0]]
         if elems:
@@ -278,3 +281,27 @@ def test_standalone_compilation_always_binds_both_location_tokens():
     assert (
         compiler.compile_view(slide).location == compiler.compile_slide(slide).location
     )
+
+
+def test_only_named_sections_can_be_joined_across_independent_compilations():
+    from deckkit import CompiledDeck, Section
+
+    def join(*parts):
+        return CompiledDeck(tuple(s for part in parts for s in part.compile().slides))
+
+    rows = [Slide("x"), Slide("y"), Slide("z")]
+    named = Deck([Section("Same", rows, key="a")])
+    assert join(named[:1], named[1:]).outline == named.outline
+    unnamed = Deck([Section("Same", rows[:1]), Section("Same", rows[1:2])])
+    assert join(unnamed[:1], unnamed[1:]).outline == unnamed.outline
+    with pytest.raises(ValueError, match="Conflicting titles"):
+        join(named, Deck([Section("Other", rows, key="a")]))
+    with pytest.raises(ValueError, match="Duplicate section key"):
+        join(named, unnamed, named)
+
+
+def test_outline_rejects_inconsistent_section_extents():
+    from deckkit.structure import DeckOutline, SectionInfo, SlideLocation
+
+    with pytest.raises(ValueError, match="Inconsistent slide range"):
+        DeckOutline((SlideLocation(1, section=SectionInfo("Test", "test", 1, 1, 2)),))

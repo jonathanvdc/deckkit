@@ -82,6 +82,31 @@ class _SlideContext(Exception):
     """A traceback context for exceptions that need to retain their arguments."""
 
 
+def section_runs(
+    locations: Iterable[SlideLocation],
+) -> Iterator[tuple[SectionInfo | None, tuple[SlideLocation, ...]]]:
+    """Only share an anonymous heading within the same source section.
+
+    A keyed section may span independently compiled pieces with different
+    numbering. Adjacent pieces must agree about the section title.
+    """
+
+    def identity(location: SlideLocation) -> str | int | None:
+        section = location.section
+        if section is None:
+            return None
+        return section.key if section.key is not None else id(section)
+
+    for _, group in groupby(locations, identity):
+        batch = tuple(group)
+        section = batch[0].section
+        if section is not None and any(
+            item.section and item.section.title != section.title for item in batch
+        ):
+            raise ValueError(f"Conflicting titles for section {section.key!r}")
+        yield section, batch
+
+
 @dataclass(frozen=True)
 class DeckOutline:
     """Presentation order and key lookup, independent of slide contents."""
@@ -100,17 +125,32 @@ class DeckOutline:
                     raise ValueError(f"Duplicate slide key {location.key!r}")
                 seen.add(location.key)
 
-        section_keys = [s.key for s in self.sections if s.key is not None]
-        if len(set(section_keys)) != len(section_keys):
-            raise ValueError("Duplicate section key")
+        section_keys: set[str] = set()
+        ordinal = 0
+        for section, batch in section_runs(self.locations):
+            if section is None:
+                continue
+            ordinal += 1
+            if section.key is not None:
+                if section.key in section_keys:
+                    raise ValueError(f"Duplicate section key {section.key!r}")
+                section_keys.add(section.key)
+            if (
+                section.number != ordinal
+                or section.first_slide != batch[0].number
+                or section.slide_count != len(batch)
+                or any(item.section != section for item in batch)
+            ):
+                raise ValueError(
+                    f"Inconsistent slide range for section {section.title!r}"
+                )
 
     @classmethod
     def reindex(cls, locations: Iterable[SlideLocation]) -> DeckOutline:
         """Renumber a selection or expansion, keeping contiguous sections together."""
         result: list[SlideLocation] = []
         number = 0
-        for section, group in groupby(locations, lambda loc: loc.section):
-            batch = tuple(group)
+        for section, batch in section_runs(locations):
             if section is not None:
                 number += 1
                 section = replace(
@@ -126,9 +166,9 @@ class DeckOutline:
     @cached_property
     def sections(self) -> tuple[SectionInfo, ...]:
         return tuple(
-            loc.section
-            for loc in self.locations
-            if loc.section and loc.section.first_slide == loc.number
+            section
+            for section, _ in section_runs(self.locations)
+            if section is not None
         )
 
     def section(self, key: str) -> SectionInfo:
