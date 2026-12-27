@@ -58,6 +58,8 @@ def test_native_bars_keep_domain_and_group_order_with_sparse_categories(
     assert [s.name for s in chart.series] == ["A", "B"]
     assert [c.label for c in chart.plots[0].categories] == ["β", "α"]
     assert [s.values for s in chart.series] == [(None, 3), (-1, 5)]
+    assert all(not s.invert_if_negative for s in chart.series)
+    assert chart.category_axis._element.xpath("./c:crosses/@val") == ["autoZero"]
     assert chart.value_axis.minimum_scale == -2
     assert chart.value_axis.maximum_scale == 10
     assert chart.has_legend and not chart.plots[0].has_data_labels
@@ -119,3 +121,25 @@ def test_category_names_and_suffixes_stay_literal_in_the_workbook(tmp_path):
 def test_unrepresentable_bar_features_suggest_shape_export(tmp_path, bars, reason):
     with pytest.raises(ValueError, match=f"Slide 1.*{reason}.*shapes"):
         _export(tmp_path, bars)
+
+
+def test_boolean_magnitudes_are_serialized_as_numbers(tmp_path):
+    chart = _export(tmp_path, _bars([("x", True), ("y", False)]))
+    assert chart.series[0].values == (1, 0)
+
+
+def test_all_missing_group_keeps_its_series_color_and_blank_cells(tmp_path):
+    mark = BarMark(
+        [("x", "A", 3), ("x", "B", None)],
+        x=value("x", lambda r: r[0]),
+        y=value("y", lambda r: r[2]),
+        color=value("G", lambda r: r[1]),
+        position="grouped",
+    )
+    chart = _export(tmp_path, mark, legend=Legend(title=""))
+    assert chart.has_legend and len(chart.series) == 2
+    assert chart.series[1].values == (None,)
+    assert (
+        chart.series[0].format.fill.fore_color.rgb
+        != chart.series[1].format.fill.fore_color.rgb
+    )

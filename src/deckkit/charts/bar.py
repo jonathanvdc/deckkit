@@ -348,18 +348,25 @@ class _Bars(PreparedChartContent, Generic[Datum]):
                 or not scale.domain[0] <= bar.amount <= scale.domain[1]
             ):
                 return "uses missing or clipped bar annotations"
-            table[key] = (bar.amount, context.canvas.color(bar.fill).hex)
+            table[key] = (float(bar.amount), context.canvas.color(bar.fill).hex)
         series = []
         if not table:
             return "requires at least one visible bar"
         for group in groups:
             entries = [table.get((group, k), (None, None)) for k in band.domain]
             name = str(group) if grouped else self.mark.series
-            series.append(
-                BarSeries(
-                    name, tuple(v for v, _ in entries), tuple(c for _, c in entries)
-                )
-            )
+            colors = tuple(c for _, c in entries)
+            if not any(colors) and grouped and self.mark.color is not None:
+                # An empty series still has a legend swatch. No user fill
+                # function should be called for missing observations.
+                swatches = {
+                    context.canvas.color(context.color(i.color)).hex
+                    for i in self.data
+                    if i.group == group
+                }
+                if len(swatches) == 1:
+                    colors = (swatches.pop(),) * len(entries)
+            series.append(BarSeries(name, tuple(v for v, _ in entries), colors))
         gap_ratio = len(groups) * band.padding_inner / (1 - band.padding_inner)
         return BarPlot(
             tuple(map(str, band.domain)), tuple(series), horizontal, gap_ratio, labels

@@ -14,6 +14,7 @@ from ..drawables.chart import (
     ChartText,
     DrawableChart,
     LinePlot,
+    PlotData,
 )
 from ._pptx_drawing import apply_fill, apply_font, apply_stroke, xml_element
 from ._pptx_native import incompatible
@@ -66,11 +67,17 @@ def _style(target: Any, style: ChartText) -> None:
 
 
 def _axis(target: Any, spec: ChartAxis, data: ChartData) -> None:
-    from pptx.enum.chart import XL_AXIS_CROSSES, XL_TICK_MARK
+    from pptx.enum.chart import XL_AXIS_CROSSES, XL_TICK_LABEL_POSITION, XL_TICK_MARK
 
     if spec.domain:
         target.minimum_scale, target.maximum_scale = spec.domain
-        target.crosses = XL_AXIS_CROSSES.MINIMUM
+        target.crosses = (
+            XL_AXIS_CROSSES.AUTOMATIC
+            if isinstance(data.plot, BarPlot)
+            else XL_AXIS_CROSSES.MINIMUM
+        )
+    else:
+        target.tick_label_position = XL_TICK_LABEL_POSITION.LOW
     target.visible = spec.visible
     target.has_major_gridlines = spec.grid
     if spec.interval:
@@ -102,9 +109,7 @@ def _axis(target: Any, spec: ChartAxis, data: ChartData) -> None:
         _style(frame.paragraphs[0].font, data.titles)
 
 
-def _workbook(
-    node: DrawableChart, plot: LinePlot | BarPlot
-) -> tuple[Any, _WorkbookData]:
+def _workbook(node: DrawableChart, plot: PlotData) -> tuple[Any, _WorkbookData]:
     from pptx.chart.data import CategoryChartData, XyChartData
     from pptx.enum.chart import XL_CHART_TYPE
 
@@ -159,6 +164,7 @@ def _style_bars(chart: Any, data: ChartData, plot: BarPlot) -> None:
     bars = chart.plots[0]
     bars.gap_width = min(500, round(100 * plot.gap_ratio))
     for native, series in zip(chart.series, plot.series):
+        native.invert_if_negative = False
         if series.color is not None:
             apply_fill(native.format.fill, series.color, 1)
         else:
