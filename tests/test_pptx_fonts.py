@@ -301,3 +301,31 @@ def test_native_table_embeds_the_font_of_an_interword_space_at_a_wrap(tmp_path):
             entry[0].get("typeface")
             for entry in root.findall("./{*}embeddedFontLst/{*}embeddedFont")
         }
+
+
+def test_native_chart_embeds_tick_font_even_when_every_label_is_thinned(tmp_path):
+    from deckkit.charts import Axis, BarMark, Chart, value
+    from deckkit.themes import ChartTickTextStyle
+
+    labels = ["too long" * 10, "another long name" * 10]
+    chart = (
+        Chart(
+            BarMark(labels, x=value("X", str), y=value("Y", len)),
+            pptx="native",
+            x_axis=Axis(),
+            y_axis=None,
+            legend=None,
+        )
+        .font(for_role=ChartTickTextStyle, face=CodeFont)
+        .frame(width=pt(200), height=pt(200))
+    )
+    deck = Deck([Slide(chart)])
+    assert not deck.inspect().slide(1).state().layout.font_samples()
+    output = tmp_path / "ticks.pptx"
+    deck.write_pptx(output)
+    with ZipFile(output) as archive:
+        root = ET.fromstring(archive.read("ppt/presentation.xml"))
+        assert "Source Code Pro" in {
+            entry[0].get("typeface")
+            for entry in root.findall("./{*}embeddedFontLst/{*}embeddedFont")
+        }
