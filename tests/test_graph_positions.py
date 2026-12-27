@@ -542,11 +542,12 @@ def test_disjoint_reference_does_not_trigger_refinement_or_change_guides():
     ) == base.layout(context)
 
 
-def test_incremental_positions_win_ties_with_a_new_sibling():
+@pytest.mark.parametrize("a,b", [("a", "b"), ("b", "c")])
+def test_incremental_positions_win_ties_with_a_new_sibling(a, b):
     from deckkit.graphs import KeepPositions, LayerOrder
 
     prior = LayeredLayout().layout(_context("ac"))
-    layout = LayeredLayout(constraints=[KeepPositions(prior), LayerOrder("a", "b")])
+    layout = LayeredLayout(constraints=[KeepPositions(prior), LayerOrder(a, b)])
     assert not layout.layout(_context("abc")).unmet
 
 

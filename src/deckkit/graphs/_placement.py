@@ -100,7 +100,12 @@ def _reorder(
     preferred = problem.targets(axis, required=False)
     targets = required | preferred
 
-    def order(solution: PositionSolution, constrained: frozenset[str]) -> LayerGraph:
+    def order(
+        solution: PositionSolution,
+        constrained: frozenset[str],
+        *,
+        prefer_first: bool = True,
+    ) -> LayerGraph:
         def breadth(k: Vertex) -> Length:
             return boxes[k].width if vertical else boxes[k].height
 
@@ -110,7 +115,10 @@ def _reorder(
             # preferred slot whenever there is room, then try nearby slots.
             fixed = sorted(
                 (k for k in row if isinstance(k, str) and k in constrained),
-                key=lambda k: (cross(solution.centers[k]), k not in preferred),
+                key=lambda k: (
+                    cross(solution.centers[k]),
+                    (k in preferred) != prefer_first,
+                ),
             )
             if not fixed:
                 return row
@@ -177,6 +185,21 @@ def _reorder(
             return graph, best
         candidate = order(trial, required if rules else targets)
         packed = problem.try_solve(_packing(candidate, vertical, gap))
+        # Coincident new and retained nodes can have two different legal
+        # orders. Try the mirror only on a mixed tie, never permutations.
+        if (
+            not rules
+            and preferred
+            and targets != preferred
+            and (packed is None or packed.unmet)
+        ):
+            mirror = order(trial, targets, prefer_first=False)
+            if mirror.layers != candidate.layers:
+                other = problem.try_solve(_packing(mirror, vertical, gap))
+                if other is not None and (
+                    packed is None or other.penalty < packed.penalty
+                ):
+                    candidate, packed = mirror, other
         if packed is None and best is None and not rules and targets != required:
             candidate = order(trial, required)
             packed = problem.try_solve(_packing(candidate, vertical, gap))

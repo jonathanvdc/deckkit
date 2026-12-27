@@ -476,8 +476,9 @@ Automatic order can change to accommodate pins and clearances. Use
 To prefer alignment to a fixed port, pass a strength to `Align`. For
 example, `Align(Port("input", side="left"), "parse", strength="strong")`
 asks the left edge of the input to line up with the center of the parser.
-The layout tries a second sibling order suggested by the preferences
-when that could lower their weighted cost. A feasible arrangement can
+The layout tries an order suggested by the preferences when that could
+lower their weighted cost. If new and retained nodes tie, it can also
+try placing new nodes first. A feasible arrangement can
 still have unmet preferences. `check_positions` reports these with the
 node and member names in `details.relation` and the distance in
 `details.error`. For a port alignment,
@@ -541,7 +542,8 @@ extended = Graph(
 When given a layout, `KeepPositions` runs it with the current measurements,
 the current proposal, the selected nodes in the order given, and current
 edges between them. If no keys are given it uses the full current graph.
-Include the nodes needed by the original rules. When given a `GraphLayoutResult`, it reuses the recorded
+Include the nodes needed by the original rules. Use `context.place(original)` in a graph layout to obtain a validated
+`GraphLayoutResult`. When given a result, `KeepPositions` reuses the recorded
 centers of common nodes and ignores removed keys. Explicitly selected keys
 must exist on both sides. Omit keys to select all available matches.
 Pass `axis="x"` or `axis="y"` to preserve a single coordinate. The default
