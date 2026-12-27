@@ -97,22 +97,17 @@ def _wrap(text: str, fits: Callable[[str], bool]) -> tuple[str, ...]:
                 lo = mid
             else:
                 hi = mid
-        if lo == first:
-            # Preserve the whole character. The caller needs its actual
-            # extent to explain a failed width constraint.
-            result.append(text[boundaries[first] : boundaries[first + 1]])
-            first += 1
-            while first < last and spaces[first]:
-                first += 1
-            continue
+        # If nothing fits, keep an indivisible word or grapheme intact.
+        # Its true extent lets the caller explain a failed constraint.
         split = next(
             (i for i in range(lo, first, -1) if spaces[i]),
-            lo,
+            max(lo, first + 1),
         )
         trim = split
         while trim > first and spaces[trim - 1]:
             trim -= 1
-        result.append(text[boundaries[first] : boundaries[trim]])
+        if trim > first:
+            result.append(text[boundaries[first] : boundaries[trim]])
         first = split
         while first < last and spaces[first]:
             first += 1
