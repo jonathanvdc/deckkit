@@ -106,7 +106,11 @@ def _reorder(
             layers.append([*before, *nodes, *beyond])
         return replace(graph, layers=layers)
 
-    def overlap(candidate: LayerGraph, solution: PositionSolution) -> tuple[str, str]:
+    def overlap(
+        candidate: LayerGraph,
+        solution: PositionSolution,
+        separated: frozenset[frozenset[str]],
+    ) -> tuple[str, str] | None:
         for row in candidate.layers:
             keys = [k for k in row if isinstance(k, str)]
             for a, b in zip(keys, keys[1:]):
@@ -115,19 +119,21 @@ def _reorder(
                     if vertical
                     else boxes[a].height + boxes[b].height
                 ) / 2
+                if frozenset((a, b)) in separated:
+                    continue
                 if (
-                    cross(solution.centers[b])
-                    - cross(solution.centers[a])
-                    + POINT_TOLERANCE
+                    cross(solution.centers[b]) - cross(solution.centers[a])
                     < width + gap
                 ):
                     return a, b
-        raise AssertionError("Infeasible packing without overlapping nodes")
+        return None
 
     after = RightOf if vertical else Below
-    trials: list[tuple[PositionConstraint, ...]] = [()]
+    trials: list[tuple[tuple[PositionConstraint, ...], frozenset[frozenset[str]]]] = [
+        ((), frozenset())
+    ]
     while trials:
-        rules = trials.pop()
+        rules, separated = trials.pop()
         trial = problem.try_solve(rules)
         if trial is None:
             continue
@@ -143,9 +149,13 @@ def _reorder(
         # when we still need to find a feasible arrangement.
         if best is not None:
             return graph, best
-        a, b = overlap(candidate, trial)
-        trials.append((*rules, after(a, b, gap, minimum=True)))
-        trials.append((*rules, after(b, a, gap, minimum=True)))
+        pair = overlap(candidate, trial, separated)
+        if pair is None:
+            continue
+        a, b = pair
+        seen = separated | {frozenset(pair)}
+        trials.append(((*rules, after(a, b, gap, minimum=True)), seen))
+        trials.append(((*rules, after(b, a, gap, minimum=True)), seen))
 
     # Explain the structural spacing conflict only after exhausting alternatives.
     return graph, problem.solve(packing)

@@ -341,3 +341,10 @@ def test_measured_alignment_preserves_port_names_and_original_declarations():
         isinstance(c, MeasuredAlignment) and c.source is hard
         for c in conflict.value.constraints
     )
+
+
+def test_tiny_spacing_conflict_reports_a_position_conflict():
+    with pytest.raises(PositionConflict):
+        LayeredLayout(constraints=[RightOf("b", "a", pt(20 - 1e-7))]).layout(
+            _context("ab")
+        )
