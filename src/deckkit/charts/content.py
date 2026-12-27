@@ -12,15 +12,16 @@ from .context import ChartContext
 from .labels import LabelRequest
 
 Datum = TypeVar("Datum")
+Datum_contra = TypeVar("Datum_contra", contravariant=True)
 ValueType_co = TypeVar("ValueType_co", covariant=True)
 Channel = Literal["x", "y", "color"]
 DomainKind = Literal["quantitative", "categorical"]
 
 
 @dataclass(frozen=True)
-class Value(Generic[Datum, ValueType_co]):
+class Value(Generic[Datum_contra, ValueType_co]):
     label: str
-    accessor: Callable[[Datum], ValueType_co]
+    accessor: Callable[[Datum_contra], ValueType_co]
 
     def __post_init__(self) -> None:
         if not self.label:
@@ -28,7 +29,7 @@ class Value(Generic[Datum, ValueType_co]):
         if not callable(self.accessor):
             raise TypeError("Chart value accessors must be callable")
 
-    def __call__(self, datum: Datum) -> ValueType_co:
+    def __call__(self, datum: Datum_contra) -> ValueType_co:
         return self.accessor(datum)
 
 

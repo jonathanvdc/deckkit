@@ -541,6 +541,14 @@ def check_api(compiler: Compiler) -> None:
         Chart(bars, legend=Legend(position="top", title=""), label_policy="automatic"),
         Chart,
     )
+
+    def encode_int(n: int) -> float:
+        return n * 2.0
+
+    assert_type(
+        BarMark([10, 30], x=value("category", str), y=value("amount", encode_int)),
+        BarMark[int],
+    )
     categories = BandScaleSpec(domain=("Parse",))
     palette = OrdinalScaleSpec((Color("#123456"),), domain=("Parse",))
     assert_type(Chart(bars, x_scale=categories, color_scale=palette), Chart)
