@@ -361,7 +361,12 @@ A rule takes exactly one position. Use `y=` for a horizontal line or
 `x=` for a vertical line. It inherits the axis kind, so `RuleMark(x=2024)`
 can mark the center of a year band. Rules contribute to inferred domains
 by default. Use `include_in_domain=False` to draw a reference only when
-it falls within the existing domain. Marks draw in argument order.
+it falls within the existing domain.
+
+[Shaded regions](chart-annotations.md#shade-a-band-or-rectangle) draw behind
+the axes. Other marks draw above the axes, followed by data labels. Marks
+within each layer follow argument order. See [chart annotations](chart-annotations.md)
+for schematic axes and callouts at data coordinates.
 
 Bars, points and lines accept `label=True`, a function returning text or
 `None`, or a `DataLabel`. The default text is the magnitude for bars, the
