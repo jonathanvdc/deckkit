@@ -74,11 +74,17 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
     @property
     def constraints(self) -> tuple[ConstraintFailure, ...]:
         """Failures in this placement against its actual proposal."""
-        return self.measurement.constraints if self.measurement else ()
+        return (
+            self.measurement.assess(self.proposal).constraints
+            if self.measurement and self.proposal
+            else ()
+        )
 
     @property
     def sizing(self) -> SizeDerivation | None:
-        return self.measurement.result.sizing if self.measurement else None
+        if self.measurement and self.measurement.result.sizing and self.proposal:
+            return self.measurement.result.sizing.bound(self.proposal)
+        return None
 
     def explain(self) -> str:
         """Describe local geometry and any recorded sizing and fitting decisions."""
@@ -182,9 +188,13 @@ def capture(
     def visit(
         placement: Placement,
         parent: ResolvedGeometry | None = None,
+        parent_offer: ProposedSize | None = None,
     ) -> LayoutNode:
         item = cast("_Child", placement.child)
         measured = placement.measurement
+        offer = measured.proposal
+        if trace and offer is not None:
+            offer = offer._bound(parent_offer)
         resolved = placement.resolve(parent)
         meta = item.node.metadata
         segment = item.view_identity.segments[-1]
@@ -196,8 +206,8 @@ def capture(
             view_type=segment.view_type,
             layout_type=type(item.node.layout),
             role=item.role,
-            proposal=measured.proposal,
-            measurement=trace._resolve(measured._reference) if trace else None,
+            proposal=offer,
+            measurement=measured._request if trace else None,
             local_transform=placement.transform,
             decisions=measured.plan.decisions,
             fonts=tuple(fonts.get(item.view_identity, ())),
@@ -211,7 +221,7 @@ def capture(
             exports=measured.plan.exports,
             hidden=resolved.hidden,
             contributes_to_fit=placement.contributes_to_fit,
-            children=tuple(visit(p, resolved) for p in measured.plan.placements),
+            children=tuple(visit(p, resolved, offer) for p in measured.plan.placements),
         )
 
     return LayoutSnapshot(canvas.bounds, visit(Placement(child, measurement)), trace)

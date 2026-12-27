@@ -33,7 +33,6 @@ if TYPE_CHECKING:
     from .fitting import FitDecision
     from .inspection import LayoutSnapshot, MeasurementRequest
     from .inspection._recording import TraceRecorder
-    from .inspection.trace import _MeasurementRef
 
 from .drawables import (
     Bounds,
@@ -498,7 +497,7 @@ class LayoutContext:
         allocation: bool = False,
     ) -> SizeDerivation:
         """Forward the measured fitting dimensions and their recorded sources."""
-        request = self._trace.request_for(measurement) if self._trace else None
+        request = measurement._request
         box = (
             measurement.geometry.bounds
             if allocation
@@ -626,7 +625,7 @@ class Measurement:
 
     proposal: ProposedSize | None
     plan: LayoutPlan
-    _reference: _MeasurementRef | None = field(default=None, compare=False, repr=False)
+    _request: MeasurementRequest | None = field(default=None, compare=False, repr=False)
 
     @property
     def width(self) -> Length:
@@ -1361,71 +1360,73 @@ class _Child:
         if environment is not None and environment != context.environment:
             context = replace(context, environment=environment)
         recorder = context._trace
+        key = (proposal, context.environment.restricted(self.capabilities.dependencies))
+        cached = self._cache.get(key)
         if recorder is None:
-            return self._measure(proposal, context, None)
+            if cached is None:
+                cached = Measurement(proposal, self._compute(proposal, context))
+                self._cache[key] = cached
+            return cached
         reference = recorder.begin(proposal)
-        result = None
+        result = cached
         failure = None
         try:
-            result = self._measure(proposal, context, reference)
-            return result
+            if result is None:
+                result = Measurement(
+                    proposal, self._compute(proposal._local(), context)
+                )
         except LayoutOverflow as exc:
             failure = exc
             raise
         finally:
-            request = recorder.complete(
-                reference, self, proposal, context, result, failure
-            )
+            request = recorder.complete(reference, self, context, result, failure)
             if observe is not None and (result is not None or failure is not None):
                 observe(request)
+        if cached is not None and proposal is cached.proposal:
+            return cached
+        # The plan is reusable. A distinct offer must travel with its placement.
+        measured = Measurement(proposal, result.plan, request)
+        if cached is None:
+            self._cache[key] = measured
+        return measured
 
-    def _measure(
-        self,
-        proposal: ProposedSize,
-        context: LayoutContext,
-        reference: _MeasurementRef | None,
-    ) -> Measurement:
-        key = (proposal, context.environment.restricted(self.capabilities.dependencies))
-        if key not in self._cache:
-            try:
-                children = tuple(child._bound(context) for child in self.children)
-                plan = self.node.layout.measure(
-                    proposal._local() if reference else proposal, children, context
-                )
-                plan = checked(plan, self.identity)
-                for modifier in self.node.modifiers:
-                    if modifier[0] == "alignment_guide":
-                        guide, compute = modifier[1]
-                        plan = replace(
-                            plan,
-                            exports=replace(
-                                plan.exports,
-                                vertical_guides={
-                                    **plan.exports.vertical_guides,
-                                    guide: compute(plan),
-                                },
-                            ),
-                        )
-                placed: set[ViewIdentity] = set()
-                for placement in plan.placements:
-                    if not any(placement.child is child for child in children):
-                        raise ValueError(
-                            f"Layout at {self.identity} placed an unrelated child"
-                        )
-                    identity = placement.child.view_identity
-                    if identity in placed:
-                        raise ValueError(
-                            f"Layout at {self.identity} placed child {identity} more than once"
-                        )
-                    placed.add(identity)
-                self._cache[key] = Measurement(proposal, plan, reference)
-            except LayoutOverflow as error:
-                if error.identity is not None:
-                    raise
-                raise LayoutOverflow(
-                    self.identity, error.available, error.required
-                ) from error
-        return self._cache[key]
+    def _compute(self, proposal: ProposedSize, context: LayoutContext) -> LayoutPlan:
+        try:
+            children = tuple(child._bound(context) for child in self.children)
+            plan = self.node.layout.measure(proposal, children, context)
+            plan = checked(plan, self.identity)
+            for modifier in self.node.modifiers:
+                if modifier[0] == "alignment_guide":
+                    guide, compute = modifier[1]
+                    plan = replace(
+                        plan,
+                        exports=replace(
+                            plan.exports,
+                            vertical_guides={
+                                **plan.exports.vertical_guides,
+                                guide: compute(plan),
+                            },
+                        ),
+                    )
+            placed: set[ViewIdentity] = set()
+            for placement in plan.placements:
+                if not any(placement.child is child for child in children):
+                    raise ValueError(
+                        f"Layout at {self.identity} placed an unrelated child"
+                    )
+                identity = placement.child.view_identity
+                if identity in placed:
+                    raise ValueError(
+                        f"Layout at {self.identity} placed child {identity} more than once"
+                    )
+                placed.add(identity)
+            return plan
+        except LayoutOverflow as error:
+            if error.identity is not None:
+                raise
+            raise LayoutOverflow(
+                self.identity, error.available, error.required
+            ) from error
 
     def place(
         self,

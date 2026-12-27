@@ -29,14 +29,6 @@ class TraceRecorder:
         self._stack: list[tuple[int, ProposedSize]] = []
         self._scope = object()
 
-    def request_for(self, measurement: Measurement) -> MeasurementRequest | None:
-        ref = measurement._reference
-        if ref is None:
-            return None
-        if ref.scope is not self._scope:
-            raise ValueError("Measurement belongs to a different trace")
-        return self._record(ref.index)
-
     def _record(self, index: int) -> MeasurementRequest:
         attempt = self._records[index]
         assert attempt is not None
@@ -53,7 +45,6 @@ class TraceRecorder:
         self,
         reference: _MeasurementRef,
         child: _Child,
-        proposal: ProposedSize,
         context: LayoutContext,
         result: Measurement | None,
         error: LayoutOverflow | None,
@@ -67,11 +58,7 @@ class TraceRecorder:
         )
         segment = child.view_identity.segments[-1]
         assert not isinstance(segment, RootSegment)
-        source = (
-            self.request_for(result)
-            if result and result._reference is not reference
-            else None
-        )
+        source = result._request if result else None
         environment = tuple(
             EnvironmentOverride(
                 key.name,
@@ -154,5 +141,5 @@ class TraceRecorder:
     def finish(self) -> MeasurementTrace:
         assert not self._stack
         return MeasurementTrace(
-            tuple(self._record(i) for i in range(len(self._records))), self._scope
+            tuple(self._record(i) for i in range(len(self._records)))
         )

@@ -53,6 +53,8 @@ def test_proposals_are_numeric_cache_keys_with_independent_origins(compiler):
     scene = compiler.compile_view(Custom(Text("a").key("child")), trace=True).inspect()
     a, b = scene.trace.find_all(key="child")
     assert a.result is b.result
+    placed = scene.layout.find(key="child")
+    assert placed.measurement is b and placed.proposal.source("width").label == "inner"
     assert a.proposal.source("width").inputs[0].inputs[0].label == "outer"
     assert b.proposal.source("width").label == "inner"
     assert a.proposal.source("height").label == "canvas"

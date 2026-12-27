@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import cached_property
 from typing import TYPE_CHECKING, TypedDict
 
@@ -115,7 +115,7 @@ class MeasurementRequest:
             axes,
             self.identity,
             self.result.violations,
-            self.sizing,
+            self.result.sizing.bound(proposal) if self.result.sizing else None,
         )
 
     @property
@@ -136,14 +136,6 @@ class _Filters(TypedDict, total=False):
 @dataclass(frozen=True)
 class MeasurementTrace(Query[MeasurementRequest]):
     requests: tuple[MeasurementRequest, ...]
-    _scope: object = field(default_factory=object, repr=False, compare=False)
-
-    def _resolve(self, ref: _MeasurementRef | None) -> MeasurementRequest | None:
-        if ref is None:
-            return None
-        if ref.scope is not self._scope:
-            raise ValueError("Measurement belongs to a different trace")
-        return self.requests[ref.index]
 
     def walk(self) -> Iterator[MeasurementRequest]:
         return iter(self.requests)
