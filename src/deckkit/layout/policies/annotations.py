@@ -165,9 +165,7 @@ class ResolvedLabel(ResolvedAnnotation):
 
     def leader_to(self, identity: ViewIdentity) -> ResolvedConnector:
         start = self.anchor
-        if isinstance(start, ResolvedAnchor) and (
-            isinstance(self.placement, Beside) or start.position == RelativePoint.center
-        ):
+        if isinstance(start, ResolvedAnchor) and start.position == RelativePoint.center:
             start = ResolvedAnchor(start.target, None, pt(0), pt(0))
         end = ResolvedAnchor(identity, None, pt(0), pt(0))
         return ResolvedConnector(start, end, Straight(), pt(0), ())
@@ -308,7 +306,7 @@ def _endpoint(
         target.x + target.width * position.x + anchor.offset_x,
         target.y + target.height * position.y + anchor.offset_y,
     )
-    return Endpoint(point, target, anchor.position)
+    return Endpoint(point, bounds[anchor.target].region, anchor.position)
 
 
 @dataclass(frozen=True)

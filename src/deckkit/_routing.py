@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal, Protocol, Union, runtime_checkable
 
-from .geometry import Bounds, PathGeometry, Point, RelativePoint
+from .geometry import Bounds, OrientedBounds, PathGeometry, Point, RelativePoint
 from .units import Length, pt, require_length
 
 
@@ -73,9 +73,27 @@ def router(value: Route) -> ConnectorRoute:
 @dataclass(frozen=True)
 class Endpoint:
     point: Point
-    bounds: Bounds
+    region: OrientedBounds
     # None selects automatic boundary attachment. Explicit centers stay fixed.
     position: RelativePoint | None
+
+    def __init__(
+        self,
+        point: Point,
+        region: Bounds | OrientedBounds,
+        position: RelativePoint | None,
+    ):
+        object.__setattr__(self, "point", point)
+        object.__setattr__(
+            self,
+            "region",
+            OrientedBounds(region) if isinstance(region, Bounds) else region,
+        )
+        object.__setattr__(self, "position", position)
+
+    @property
+    def bounds(self) -> Bounds:
+        return self.region.bounds
 
 
 def _boundary_distance(
@@ -90,7 +108,7 @@ def _boundary_distance(
     for a, b, length in zip(points, points[1:], lengths):
         if not length.points:
             break
-        interval = endpoint.bounds.ray_interval(a, b)
+        interval = endpoint.region.ray_interval(a, b)
         if interval is None:
             raise ValueError("Boundary attachment ray misses its bounds")
         if interval[1] <= 1:

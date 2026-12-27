@@ -543,3 +543,23 @@ def test_tangent_automatic_labels_use_rotated_geometry_for_lines_and_other_label
     assert (first.x - second.x).points ** 2 + (
         first.y - second.y
     ).points ** 2 == pytest.approx(20**2)
+
+
+@pytest.mark.parametrize("gap", [4, 40])
+def test_tangent_leaders_trim_to_oriented_label_edge(compiler, gap):
+    from deckkit.canvas import Stroke
+
+    diagram = Annotated(
+        boxes(),
+        Connector(Anchor("a"), Anchor("b", offset_y=pt(160)), key="edge"),
+        Label(
+            PathAnchor("edge"),
+            Rectangle().frame(width=pt(80), height=pt(12)),
+            rotation="tangent",
+            placement=BesidePath("left_of_path", gap=pt(gap)),
+            leader=Stroke(),
+        ),
+    )
+    scene = compiler.compile_view(diagram, inspect=True).layout
+    line = scene.root.children[0]
+    assert line.path.length.points == pytest.approx(gap)

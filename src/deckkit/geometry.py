@@ -516,6 +516,11 @@ class OrientedBounds:
             and box.y + inset <= local.y <= box.y + box.height - inset
         )
 
+    def ray_interval(self, origin: Point, toward: Point) -> tuple[float, float] | None:
+        if self.angle:
+            origin, toward = self._inverse.point(origin), self._inverse.point(toward)
+        return self.box.ray_interval(origin, toward)
+
     def interval(self, a: Point, b: Point) -> tuple[float, float] | None:
         if self.angle:
             if self.bounds.clip_interval(a, b) is None:

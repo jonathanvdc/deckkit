@@ -160,3 +160,19 @@ def test_route_along_label_border_counts_as_contact():
     route = PathGeometry((Point(pt(0), pt(20)), Point(pt(120), pt(20))))
     obstacles = Obstacles.collect([], [route])
     assert obstacles.score(OrientedBounds(Bounds(pt(20), pt(20), pt(80), pt(30)))).clear
+
+
+def test_explicit_leader_attachment_is_preserved(compiler):
+    from deckkit.canvas import Stroke
+
+    diagram = Annotated(
+        rect().key("source"),
+        Label(
+            Anchor("source", RelativePoint.right),
+            rect(),
+            placement=Beside("below"),
+            leader=Stroke(),
+        ),
+    )
+    line, source, _ = compiler.compile_view(diagram, inspect=True).layout.root.children
+    assert line.path.points[0] == source.bounds.point_at(RelativePoint.right)
