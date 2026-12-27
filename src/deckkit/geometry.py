@@ -81,18 +81,31 @@ class Bounds:
         self, a: Point, b: Point, *, include_touch: bool = False
     ) -> tuple[float, float] | None:
         """Fractions of segment AB inside the box, clipped on both axes."""
-        lo, hi = 0.0, 1.0
+        return self._clip(a, b, 1.0, include_touch)
+
+    def ray_interval(self, origin: Point, toward: Point) -> tuple[float, float] | None:
+        """Entry and exit parameters on the ray through toward, including tangency."""
+        return self._clip(origin, toward, float("inf"), True)
+
+    def _clip(
+        self, a: Point, b: Point, hi: float, include_touch: bool
+    ) -> tuple[float, float] | None:
+        # Clip the parameter interval for a + t(b-a) against both slabs.
+        lo = 0.0
         for start, end, near, size in (
-            (a.x, b.x, self.x, self.width),
-            (a.y, b.y, self.y, self.height),
+            (a.x.points, b.x.points, self.x.points, self.width.points),
+            (a.y.points, b.y.points, self.y.points, self.height.points),
         ):
             delta = end - start
-            if not delta.points:
-                if not near <= start <= near + size:
+            far = near + size
+            if not delta:
+                if not near <= start <= far:
                     return None
                 continue
-            t0, t1 = (near - start) / delta, (near + size - start) / delta
-            lo, hi = max(lo, min(t0, t1)), min(hi, max(t0, t1))
+            t0, t1 = (near - start) / delta, (far - start) / delta
+            if t0 > t1:
+                t0, t1 = t1, t0
+            lo, hi = max(lo, t0), min(hi, t1)
             if lo > hi or (not include_touch and lo == hi):
                 return None
         return lo, hi

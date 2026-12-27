@@ -6,8 +6,7 @@ from dataclasses import dataclass
 from math import hypot
 from typing import Literal, Protocol, Union, runtime_checkable
 
-from .drawables import Bounds
-from .geometry import PathGeometry, Point, RelativePoint
+from .geometry import Bounds, PathGeometry, Point, RelativePoint
 from .units import Length, pt, require_length
 
 
@@ -86,24 +85,10 @@ def _inset(endpoint: Endpoint, toward: Point, gap: Length) -> float:
         return 0
     inset = gap.points / distance
     if endpoint.position is None:
-        # Intersect the ray from the actual (possibly offset) origin with
-        # both slabs. Keep the exit fraction even if it lies beyond toward.
-        box = endpoint.bounds
-        enter, leave = 0.0, float("inf")
-        for origin, delta, low, size in (
-            (endpoint.point.x, dx, box.x, box.width),
-            (endpoint.point.y, dy, box.y, box.height),
-        ):
-            if delta == pt(0):
-                if low <= origin <= low + size:
-                    continue
-                raise ValueError("Boundary attachment ray misses its bounds")
-            a, b = (low - origin) / delta, (low + size - origin) / delta
-            enter = max(enter, min(a, b))
-            leave = min(leave, max(a, b))
-        if enter > leave:
+        interval = endpoint.bounds.ray_interval(endpoint.point, toward)
+        if interval is None:
             raise ValueError("Boundary attachment ray misses its bounds")
-        inset += leave
+        inset += interval[1]
     return inset
 
 

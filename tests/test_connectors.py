@@ -586,3 +586,20 @@ def test_connector_inherits_visibility_from_paths_and_edge_endpoints(compiler):
         )
     )
     assert not any(isinstance(d, DrawableConnector) for d in scene.drawable.walk())
+
+
+def test_boundary_ray_can_exit_after_the_segment_and_touch_a_corner():
+    from deckkit.geometry import Bounds
+
+    box = Bounds(pt(0), pt(0), pt(40), pt(20))
+    origin = point(20, 10)
+    assert box.clip_interval(origin, point(10, 10)) == (0, 1)
+    assert box.ray_interval(origin, point(10, 10)) == (0, 2)
+    assert box.ray_interval(point(-1, 3), point(-4, 3)) is None
+    assert box.ray_interval(point(-2, 2), point(2, -2)) == (0.5, 0.5)
+    assert box.clip_interval(point(-2, 2), point(2, -2)) is None
+    assert box.clip_interval(point(-2, 2), point(2, -2), include_touch=True) == (
+        0.5,
+        0.5,
+    )
+    assert box.clip_interval(origin, origin) == (0, 1)
