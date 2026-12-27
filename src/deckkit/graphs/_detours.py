@@ -6,8 +6,9 @@ from collections.abc import Sequence
 from heapq import heappop, heappush
 from math import hypot, inf
 
+from .._routing import Endpoint
 from ..geometry import Bounds, OrientedBounds, PathGeometry, Point
-from ..units import POINT_TOLERANCE
+from ..units import POINT_TOLERANCE, Length, pt
 
 NUDGE = POINT_TOLERANCE * 10
 
@@ -162,3 +163,40 @@ def retraces(points: Sequence[Point]) -> bool:
         ):
             return True
     return False
+
+
+def exit_point(
+    endpoint: Endpoint,
+    distance: Length,
+    blockers: Sequence[Bounds],
+    *,
+    guide: Point | None = None,
+) -> Point:
+    """Leave an explicit side anchor along its outward normal."""
+    p, pos = endpoint.point, endpoint.position
+    direction = endpoint.departure
+    if direction is None:
+        return p
+    assert pos is not None
+    dx, dy = direction
+    if not dx and not dy:
+        return p
+    # An offset anchor may be inside its box. Allow the stub to reach
+    # the requested side before counting clearance from that boundary.
+    boundary = endpoint.bounds.point_at(pos)
+    inset = max(pt(0), (boundary.x - p.x) * dx, (boundary.y - p.y) * dy)
+    origin = Point(p.x + inset * dx, p.y + inset * dy)
+    if guide is not None:
+        # Leave room to reach the guide without overshooting it. Two
+        # facing ports can otherwise share one stub tip and retrace a leg.
+        advance = ((guide.x - origin.x) * dx + (guide.y - origin.y) * dy) / (
+            dx * dx + dy * dy
+        )
+        if advance > pt(0):
+            distance = min(distance, advance / 2)
+    target = Point(origin.x + distance * dx, origin.y + distance * dy)
+    # Preserve the departure normal even if the full stub would end
+    # on or inside a neighbor. Trimming the gap can cross this bend.
+    hits = (box.clip_interval(origin, target, include_touch=True) for box in blockers)
+    first = min((hit[0] for hit in hits if hit and hit[0] > 0), default=None)
+    return target if first is None else origin.interpolate(target, first / 2)

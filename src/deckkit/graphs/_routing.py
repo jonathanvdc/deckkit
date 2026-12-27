@@ -7,11 +7,20 @@ from dataclasses import dataclass, replace
 from math import copysign
 from typing import Literal, final
 
-from .._routing import Endpoint, RoutingContext, corridor, crosses_endpoint
+from .._routing import RoutingContext, corridor, crosses_endpoint
 from ..geometry import Bounds, PathGeometry, Point
 from ..units import POINT_TOLERANCE, Length, pt, require_length
-from ._detours import NUDGE, blocked, detour, on_axis_segment, retraces, square_detour
+from ._detours import (
+    NUDGE,
+    blocked,
+    detour,
+    exit_point,
+    on_axis_segment,
+    retraces,
+    square_detour,
+)
 from ._detours import distance as point_distance
+from ._feedback import feedback_paths, tracks
 
 Topology = Literal["link", "loop", "from_enclosure", "to_enclosure"]
 
@@ -43,108 +52,6 @@ class Automatic:
             if blocked(direct.points, tuple(b.expanded(self.clearance) for b in boxes)):
                 return replace(router, obstacles=boxes).plan(context)
         return direct
-
-
-def _exit(
-    endpoint: Endpoint,
-    distance: Length,
-    blockers: Sequence[Bounds],
-    *,
-    guide: Point | None = None,
-) -> Point:
-    """Leave an explicit side anchor along its outward normal."""
-    p, pos = endpoint.point, endpoint.position
-    direction = endpoint.departure
-    if direction is None:
-        return p
-    assert pos is not None
-    dx, dy = direction
-    if not dx and not dy:
-        return p
-    # An offset anchor may be inside its box. Allow the stub to reach
-    # the requested side before counting clearance from that boundary.
-    boundary = endpoint.bounds.point_at(pos)
-    inset = max(pt(0), (boundary.x - p.x) * dx, (boundary.y - p.y) * dy)
-    origin = Point(p.x + inset * dx, p.y + inset * dy)
-    if guide is not None:
-        # Leave room to reach the guide without overshooting it. Two
-        # facing ports can otherwise share one stub tip and retrace a leg.
-        advance = ((guide.x - origin.x) * dx + (guide.y - origin.y) * dy) / (
-            dx * dx + dy * dy
-        )
-        if advance > pt(0):
-            distance = min(distance, advance / 2)
-    target = Point(origin.x + distance * dx, origin.y + distance * dy)
-    # Preserve the departure normal even if the full stub would end
-    # on or inside a neighbor. Trimming the gap can cross this bend.
-    hits = (box.clip_interval(origin, target, include_touch=True) for box in blockers)
-    first = min((hit[0] for hit in hits if hit and hit[0] > 0), default=None)
-    return target if first is None else origin.interpolate(target, first / 2)
-
-
-def _exits(endpoint: Endpoint, track: Bounds) -> list[Point]:
-    """Project a fixed side or each automatic candidate onto the outer track."""
-    p = endpoint.point
-    left, top = track.x, track.y
-    right, bottom = left + track.width, top + track.height
-    choices = [Point(right, p.y), Point(p.x, top), Point(left, p.y), Point(p.x, bottom)]
-    pos = endpoint.position
-    if pos is None:
-        return choices
-    fixed = [
-        q
-        for q, match in zip(choices, (pos.x == 1, pos.y == 0, pos.x == 0, pos.y == 1))
-        if match
-    ]
-    return fixed or choices
-
-
-def _approach(
-    endpoint: Endpoint,
-    exit_point: Point,
-    obstacles: list[Bounds],
-    margin: Length,
-    gap: Length,
-) -> list[Point] | None:
-    """Bends between a fixed port and its track, in outward order."""
-    if endpoint.position is None or not blocked(
-        (endpoint.point, exit_point), obstacles
-    ):
-        # Only exposed legs of automatic attachments are checked, after clipping.
-        return []
-    stub = _exit(endpoint, margin + gap + pt(1), obstacles)
-    if stub == endpoint.point or blocked((endpoint.point, stub), obstacles):
-        return None
-    extra = detour(stub, exit_point, [*obstacles, endpoint.bounds.expanded(margin)])
-    return None if extra is None else [stub, *extra]
-
-
-def _perimeter(a: Point, b: Point, track: Bounds) -> tuple[list[Point], list[Point]]:
-    """Walk either way between two ports on a rectangular track."""
-    x, y = track.x, track.y
-    r, d = x + track.width, y + track.height
-    corners = [Point(x, y), Point(r, y), Point(r, d), Point(x, d)]
-
-    def distance(p: Point) -> Length:
-        if p.y == y:
-            return p.x - x
-        if p.x == r:
-            return track.width + p.y - y
-        if p.y == d:
-            return track.width + track.height + r - p.x
-        return track.width * 2 + track.height + d - p.y
-
-    def walk(start: Point, end: Point) -> list[Point]:
-        low, high = distance(start), distance(end)
-        if low < high:
-            middle = [p for p in corners if low < distance(p) < high]
-        else:
-            middle = [p for p in corners if distance(p) > low] + [
-                p for p in corners if distance(p) < high
-            ]
-        return [start, *middle, end]
-
-    return walk(a, b), walk(b, a)[::-1]
 
 
 @dataclass(frozen=True)
@@ -293,61 +200,22 @@ class GraphRouter:
 
     def _feedback(self, context: RoutingContext) -> PathGeometry:
         """Exit via a clear side and return along an exterior track."""
-        reverse = self.topology == "from_enclosure"
-        inner, outer = (
-            (context.end, context.start) if reverse else (context.start, context.end)
-        )
-        # Prefer a local loop, with a tighter fit if neighbors are close.
-        # A blocker can also cover the exit itself. In that case try tracks
-        # just beyond the obstructing boxes before giving up.
         radius = context.gap + pt(12 * (1 + self.index))
-        box = Bounds.union((inner.extent, outer.extent))
-        candidates = [
-            (margin, radius + margin)
-            for margin in dict.fromkeys((self.clearance, pt(0)))
-        ]
-        if self.obstacles:
-            for margin in dict.fromkeys((self.clearance, pt(0))):
-                distances = {
-                    max(
-                        box.x - b.x,
-                        box.y - b.y,
-                        b.x + b.width - box.x - box.width,
-                        b.y + b.height - box.y - box.height,
-                    )
-                    + margin
-                    + pt(1)
-                    for b in self.obstacles
-                }
-                candidates.extend(
-                    (margin, d) for d in sorted(distances) if d > radius + margin
-                )
-        for margin, reach in candidates:
-            track = box.expanded(reach)
+        box = Bounds.union((context.start.extent, context.end.extent))
+        for margin, track in tracks(box, self.obstacles, radius, self.clearance):
             obstacles = [b.expanded(margin) for b in self.obstacles]
-            approaches = [
-                [
-                    (p, _approach(port, p, obstacles, margin, context.gap))
-                    for p in _exits(port, track)
-                ]
-                for port in (inner, outer)
-            ]
-            best = None
-            for start, prefix in approaches[0]:
-                for end, suffix in approaches[1]:
-                    if prefix is None or suffix is None:
-                        continue
-                    if start == end and (
-                        inner.position is None or outer.position is None
-                    ):
-                        continue
-                    for bends in _perimeter(start, end, track):
-                        route = [*prefix, *bends, *reversed(suffix)]
-                        path = context.via(*(reversed(route) if reverse else route))
-                        if not self._valid(context, path, obstacles):
-                            continue
-                        if best is None or path.length < best.length:
-                            best = path
+            paths = feedback_paths(
+                context,
+                track,
+                obstacles,
+                margin,
+                reverse=self.topology == "from_enclosure",
+            )
+            best = min(
+                (p for p in paths if self._valid(context, p, obstacles)),
+                key=lambda p: p.length,
+                default=None,
+            )
             if best is not None:
                 return best
         raise ValueError(
@@ -364,13 +232,13 @@ class GraphRouter:
         obstacles = obstacles.copy()
         start, end = context.start, context.end
         distance = margin + context.gap + pt(1)
-        a = _exit(
+        a = exit_point(
             start,
             distance,
             [*obstacles, end.bounds],
             guide=guides[0] if guides else None,
         )
-        b = _exit(
+        b = exit_point(
             end,
             distance,
             [*obstacles, start.bounds],
