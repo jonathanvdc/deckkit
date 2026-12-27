@@ -39,6 +39,45 @@ def describe_variants(values: tuple[object, ...]) -> str:
     return " / ".join(f"variant {_value(v)}" for v in values)
 
 
+def _distinct_extrema(part: SizeContribution) -> tuple[SizeContribution, ...]:
+    # A second pass over the same children can tie the first maximum.
+    winners: dict[object, SizeContribution] = {}
+    expanded = set()
+    pending = list(part.controlling)
+    while pending:
+        winner = pending.pop()
+        if winner in expanded:
+            continue
+        expanded.add(winner)
+        if winner.operation == part.operation and not winner.variants:
+            pending.extend(winner.controlling)
+        else:
+            identity = winner.request.identity if winner.request else winner
+            winners.setdefault((identity, winner.variants), winner)
+    return tuple(reversed(winners.values()))
+
+
+def _visible_term(part: SizeContribution) -> SizeContribution:
+    """Skip transparent wrappers before charging the explanation budget."""
+    while not part.variants:
+        if part.operation in ("maximum", "minimum"):
+            unique = _distinct_extrema(part)
+            if len(unique) != 1:
+                break
+            part = unique[0]
+        elif (
+            part.operation == "forward"
+            and part.request is not None
+            and part.request.key is None
+            and part.inputs
+            and part.inputs[0].operation in ("maximum", "minimum", "sum")
+        ):
+            part = part.inputs[0]
+        else:
+            break
+    return part
+
+
 def describe_size(item: SizeContribution) -> str:
     """Show a compact calculation, stopping at named views and variants."""
     budget = 32
@@ -57,6 +96,7 @@ def describe_size(item: SizeContribution) -> str:
     def term(part: SizeContribution, nested: bool = False) -> str:
         nonlocal budget
         budget -= 1
+        part = _visible_term(part)
         size = _size(part.extent)
         if budget <= 0:
             return size
@@ -64,12 +104,6 @@ def describe_size(item: SizeContribution) -> str:
         if part.variants:
             return f"{size} {describe_variants(part.variants)}"
         if op == "forward" and part.request is not None:
-            if (
-                inputs
-                and part.request.key is None
-                and inputs[0].operation in ("maximum", "minimum", "sum")
-            ):
-                return term(inputs[0], nested)
             return f"{size} {_name(part.request.identity)}"
         if op == "clamp" and inputs:
             if part.controlling:
@@ -81,23 +115,7 @@ def describe_size(item: SizeContribution) -> str:
             operator = "×" if op == "multiply" else "÷"
             formula = f"{term(inputs[0], True)} {operator} {part.factor:g}"
         elif op in ("maximum", "minimum") and inputs:
-            # A second pass over the same children can tie the first maximum.
-            winners: dict[object, SizeContribution] = {}
-            expanded = set()
-            pending = list(part.controlling)
-            while pending:
-                winner = pending.pop()
-                if winner in expanded:
-                    continue
-                expanded.add(winner)
-                if winner.operation == op and not winner.variants:
-                    pending.extend(winner.controlling)
-                else:
-                    identity = winner.request.identity if winner.request else winner
-                    winners.setdefault((identity, winner.variants), winner)
-            unique = tuple(reversed(winners.values()))
-            if len(unique) == 1:
-                return term(unique[0], nested)
+            unique = _distinct_extrema(part)
             return f"{op}({join(unique, ', ')})"
         elif op in ("sum", "difference") and inputs:
             operator = " + " if op == "sum" else " − "

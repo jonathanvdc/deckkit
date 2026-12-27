@@ -299,10 +299,10 @@ def test_overlay_attribution_shares_probes_without_expanding_all_paths(compiler)
     from deckkit.views import Rectangle, ZStack
 
     view = Rectangle().key("leaf")
-    for _ in range(10):
+    for _ in range(20):
         view = ZStack(view)
     scene = compiler.compile_view(view, trace=True).inspect()
-    assert len(scene.trace.requests) == 21
+    assert len(scene.trace.requests) == 41
     width = scene.layout.root.sizing.width
     assert len(tuple(width.paths())) == 1
     assert "Width set by 960 pt Rectangle 'leaf'" in scene.layout.root.explain()
