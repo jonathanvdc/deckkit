@@ -149,3 +149,21 @@ def test_evolution_retains_keyed_blank_lines_and_infers_one_language():
     assert first.changes[0].after.line.key == "placeholder"
     assert versions.changes("next").changes[0].kinds == {"edited"}
     assert versions.at("initial", focus=1).lines[0].key == "placeholder"
+
+
+def test_grapheme_crossing_spans_keeps_both_classified_tokens_intact():
+    from deckkit.views import CodeSpan
+
+    def doc(word):
+        return CodeDocument(
+            (
+                CodeLine(
+                    CodeSpan("za", "left"), CodeSpan("\u0301" + word, "right"), key="k"
+                ),
+            )
+        )
+
+    before, after = doc("foo"), doc("bar")
+    result = CodeComparison(before, after)
+    assert fragments(after, result.ranges()) == [after.text]
+    assert fragments(after, result.ranges(unit="grapheme")) == ["bar"]

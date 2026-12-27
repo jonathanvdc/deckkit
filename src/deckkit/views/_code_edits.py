@@ -45,8 +45,14 @@ def _tokens(line: CodeLine, unit: CodeEditUnit) -> _Tokens:
             boundaries[-1] = end
         else:
             boundaries.append(end)
+        # A grapheme may join adjacent classified spans. Its left edge
+        # belongs to the first span and its right edge to the last.
+        previous = (
+            span_at[end - 1]
+            if unit == "token" and span_at[end - 1] != span_at[i]
+            else token
+        )
         i = end
-        previous = token
     return _Tokens(
         tuple(text[a:b] for a, b in zip(boundaries, boundaries[1:])), tuple(boundaries)
     )
