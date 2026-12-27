@@ -81,7 +81,7 @@ class _DecorationLayout:
     def dependencies(self, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
         if self.decorations:
             return LayoutDependencies.combining(children)
-        return LayoutDependencies.preserving(children)
+        return LayoutDependencies.boxes(children)
 
     def measure(
         self,

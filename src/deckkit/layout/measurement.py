@@ -246,6 +246,9 @@ class LayoutDependencies:
     # A possible cache dependency (including unknown inputs or a shared width)
     # does not prove the subtree contains a participant in a sizing scope.
     required: frozenset[MeasurementKey[Any]] = frozenset()
+    # A layout can preserve fit at its own boundary while shifting its
+    # fitting rectangle inside its allocation. That is not composable.
+    simple_box: bool = False
 
     def reading(
         self, key: MeasurementKey[Any], *, required: bool = False
@@ -304,6 +307,7 @@ class LayoutDependencies:
 
     @classmethod
     def preserving(cls, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
+        """Preserve whether a child fits, with no promise about geometry."""
         combined = cls.combining(children)
         if not combined.inputs:
             return combined
@@ -313,6 +317,17 @@ class LayoutDependencies:
             if all(c.dependencies.is_monotone(k) for c in children)
         )
         return replace(combined, monotone=safe)
+
+    @classmethod
+    def boxes(cls, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
+        """Compose boxes whose allocation and fitting rectangle grow together.
+
+        Even an input-independent child can upset a placement calculation if
+        its fitting rectangle moves separately from its allocated bounds.
+        """
+        if not all(c.dependencies.simple_box for c in children):
+            return cls.combining(children)
+        return replace(cls.preserving(children), simple_box=True)
 
 
 class LayoutChildInfo(Protocol):

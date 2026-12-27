@@ -250,8 +250,13 @@ no inputs itself can use `LayoutDependencies.combining(children)`.
 The [fitting search](../src/deckkit/fitting.py) tries the largest size
 first. It uses binary search only for a key known to have monotone fitting
 behavior. A container can use `LayoutDependencies.preserving(children)` if it
-preserves that guarantee for every child. Flexible allocation and changing
-alternatives can violate it. The conservative search tests remaining sizes
+preserves that guarantee for every child. That promise describes fit at the
+policy's own boundary. For a stack to compose results, the fitting rectangle
+must also stay aligned with the allocation. A layout that preserves this
+stronger property can use `LayoutDependencies.boxes(children)`. This retains
+the optimization only when every child is a simple box, including siblings
+that are independent of the search key. Flexible allocation, annotations and
+changing alternatives can violate this property. The conservative search tests remaining sizes
 in descending order. An independent sizing scope can exclude inputs it fully
 overrides from its dependencies.
 

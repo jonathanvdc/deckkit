@@ -60,7 +60,7 @@ class StackLayout:
             for c in children
         ):
             return LayoutDependencies.combining(children)
-        return LayoutDependencies.preserving(children)
+        return LayoutDependencies.boxes(children)
 
     def __post_init__(self) -> None:
         if self.axis not in ("horizontal", "vertical"):
@@ -276,7 +276,7 @@ class PassthroughLayout:
     guide_exports = ()
     forwarded_values: tuple[LayoutValueKey[Any], ...] = ()
     forwarded_preferences: tuple[LayoutValueKey[Any], ...] = ()
-    dependencies = staticmethod(LayoutDependencies.preserving)
+    dependencies = staticmethod(LayoutDependencies.boxes)
 
     def preferences(self, children: Sequence[LayoutOccurrence]) -> LayoutValues:
         (child,) = children

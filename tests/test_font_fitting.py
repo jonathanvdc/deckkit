@@ -431,3 +431,56 @@ def test_undeclared_policy_guides_require_conservative_search(compiler, trace):
 
     with pytest.raises(ValueError, match="undeclared guide"):
         compiler.compile_view(Broken(Rectangle()))
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_sibling_annotation_can_move_the_fitting_origin_across_a_frame_limit(
+    compiler, trace
+):
+    def box(width):
+        return Rectangle().frame(width=pt(width), height=pt(10))
+
+    annotated = Annotated(
+        box(5).key("a"),
+        Label(Anchor("a", RelativePoint.right), box(55), alignment=RelativePoint.left),
+    )
+    line = Text("WW", flow="verbatim").font(size=pt(20), line_height=pt(20))
+    inner = HStack(line, annotated, spacing=pt(0)).frame(width=pt(84))
+    row = HStack(inner, box(20), spacing=pt(0))
+    view = (
+        row.fit_font(sizes=[pt(10), pt(20), pt(30)])
+        .key("fit")
+        .frame(width=pt(105), height=pt(25))
+    )
+    scene = compiler.compile_view(view, inspect=True, trace=trace)
+    assert scene.layout.find(key="fit").decisions.font_size == pt(20)
+    assert not scene.layout.root.overflow
+
+
+def test_local_fit_monotonicity_alone_does_not_compose_across_siblings(compiler):
+    from deckkit.layout import LayoutDependencies, LayoutPlan
+    from deckkit.views import LayoutView
+
+    class Badge(LayoutView):
+        guide_exports = ()
+        dependencies = staticmethod(LayoutDependencies.preserving)
+
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            text = children[0].measure(proposal)
+            allocation = LayoutPlan.box(pt(80), pt(40)).geometry.size
+            return LayoutPlan.container(allocation, (text.place(x=text.height),))
+
+    line = Text("X", flow="verbatim").font(size=pt(20), line_height=pt(20))
+    box = Rectangle().frame(width=pt(30), height=pt(20))
+    row = HStack(Badge(line), box, spacing=pt(0))
+    view = (
+        row.fit_font(sizes=[pt(10), pt(20), pt(30)])
+        .key("fit")
+        .frame(width=pt(95), height=pt(25))
+    )
+    scene = compiler.compile_view(view, inspect=True, trace=True)
+    assert scene.layout.find(key="fit").decisions.font_size == pt(20)
+    assert not scene.layout.root.overflow

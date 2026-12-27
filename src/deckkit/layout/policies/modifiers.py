@@ -140,7 +140,7 @@ class PlacementLayout:
 class PaddingLayout:
     preferences = staticmethod(_content_preferences)
     guide_exports = ()
-    dependencies = staticmethod(LayoutDependencies.preserving)
+    dependencies = staticmethod(LayoutDependencies.boxes)
 
     insets: EdgeInsets
 
@@ -210,7 +210,7 @@ class _FrameAxis:
 class FrameLayout:
     preferences = staticmethod(_content_preferences)
     guide_exports = ()
-    dependencies = staticmethod(LayoutDependencies.preserving)
+    dependencies = staticmethod(LayoutDependencies.boxes)
 
     spec: FrameSpec
 
@@ -354,7 +354,7 @@ class VariantLayout:
     """Record the selected key while using the ordinary reservation policies."""
 
     guide_exports = ()
-    dependencies = staticmethod(LayoutDependencies.preserving)
+    dependencies = staticmethod(LayoutDependencies.boxes)
     key: Hashable
     reservation: ReservedSizeLayout | None
 
@@ -380,7 +380,7 @@ class VariantLayout:
 class ReservedSizeLayout:
     preferences = staticmethod(_content_preferences)
     guide_exports = ()
-    dependencies = staticmethod(LayoutDependencies.preserving)
+    dependencies = staticmethod(LayoutDependencies.boxes)
 
     axes: Axes
     alignment: RelativePoint

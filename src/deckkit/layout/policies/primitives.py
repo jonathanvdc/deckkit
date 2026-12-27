@@ -49,7 +49,7 @@ class TextLayout:
     def dependencies(self, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
         keys = frozenset((FontSize,))
         return LayoutDependencies(
-            keys, keys if self.flow == "verbatim" else frozenset()
+            keys, keys if self.flow == "verbatim" else frozenset(), simple_box=True
         )
 
     def _lines_at_size(self, size: Length | None) -> tuple[StyledTextLine, ...]:
@@ -122,7 +122,7 @@ class TextLayout:
 @dataclass(frozen=True)
 class ShapeLayout:
     guide_exports = ()
-    dependencies = staticmethod(LayoutDependencies.preserving)
+    dependencies = staticmethod(LayoutDependencies.boxes)
 
     def measure(
         self,
@@ -136,7 +136,7 @@ class ShapeLayout:
 @dataclass(frozen=True)
 class DrawingLayout:
     guide_exports = ()
-    dependencies = staticmethod(LayoutDependencies.preserving)
+    dependencies = staticmethod(LayoutDependencies.boxes)
 
     environment: Environment
     intrinsic_size: tuple[Length, Length] | None = None
@@ -169,7 +169,7 @@ class DividerPayload:
 @dataclass(frozen=True)
 class DividerLayout:
     guide_exports = ()
-    dependencies = staticmethod(LayoutDependencies.preserving)
+    dependencies = staticmethod(LayoutDependencies.boxes)
 
     environment: Environment
     thickness: Length
@@ -209,7 +209,7 @@ class DividerLayout:
 @dataclass(frozen=True)
 class SpacerLayout:
     guide_exports = ()
-    dependencies = staticmethod(LayoutDependencies.preserving)
+    dependencies = staticmethod(LayoutDependencies.boxes)
 
     length: Length | None
     minimum: Length
@@ -244,7 +244,7 @@ class CanvasPayload:
 @dataclass(frozen=True)
 class CanvasLayout:
     guide_exports = ()
-    dependencies = staticmethod(LayoutDependencies.preserving)
+    dependencies = staticmethod(LayoutDependencies.boxes)
 
     renderer: CanvasRenderer
     environment: Environment
@@ -278,7 +278,7 @@ class CanvasLayout:
 @dataclass(frozen=True)
 class ImageLayout:
     guide_exports = ()
-    dependencies = staticmethod(LayoutDependencies.preserving)
+    dependencies = staticmethod(LayoutDependencies.boxes)
 
     width: Length
     height: Length

@@ -375,7 +375,7 @@ class _CodeListing(LayoutView):
 @dataclass(frozen=True)
 class _CodeLayout:
     guide_exports = ()
-    dependencies = staticmethod(LayoutDependencies.preserving)
+    dependencies = staticmethod(LayoutDependencies.boxes)
 
     animated: bool
     indented_lines: tuple[int, ...]
