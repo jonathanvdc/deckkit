@@ -38,3 +38,16 @@ def test_empty_sources_have_no_implicit_added_or_removed_row():
     assert not CodeComparison(empty, empty).alignment
     (removed,) = CodeComparison(CodeDocument.from_text("x"), empty).changes
     assert removed.before.number == 1 and removed.after is None
+
+
+def test_line_selections_group_adjacent_changes_and_skip_absent_sides():
+    before = CodeDocument.from_text("old\nfirst()\nlast()")
+    after = CodeDocument.from_text("first()\nx\ny\nlast()\nz")
+    comparison = CodeComparison(before, after)
+    assert [after.source.resolve(s).lines for s in comparison.lines("added")] == [
+        (2, 3),
+        (5, 5),
+    ]
+    assert not comparison.lines("removed")
+    (removed,) = comparison.lines("removed", side="before")
+    assert before.source.resolve(removed).lines == (1, 1)

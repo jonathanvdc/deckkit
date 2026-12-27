@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 from bisect import bisect_left
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Literal
+from itertools import groupby
+from typing import Literal, get_args
 
+from ..selection import TextSelection
 from ._line_matching import line_body, match_lines
 from .code_document import CodeDocument, CodeLine
 
@@ -113,3 +116,30 @@ class CodeComparison:
     def changes(self) -> tuple[LineChange, ...]:
         """Only the rows that changed."""
         return tuple(row for row in self.alignment if row.kinds)
+
+    def _selected(
+        self, kinds: tuple[CodeChangeKind, ...], side: Side
+    ) -> Iterator[tuple[LineReference, LineChange]]:
+        if side not in ("before", "after"):
+            raise ValueError("Choose the before or after side")
+        if any(k not in get_args(CodeChangeKind) for k in kinds):
+            raise ValueError(f"Unknown code change kind in {kinds!r}")
+        matches = [
+            (ref, row)
+            for row in self.changes
+            if (not kinds or row.kinds.intersection(kinds))
+            and (ref := row.on(side)) is not None
+        ]
+        yield from sorted(matches, key=lambda item: item[0].number)
+
+    def lines(
+        self, *kinds: CodeChangeKind, side: Side = "after"
+    ) -> tuple[TextSelection, ...]:
+        """A whole-line selection for each contiguous run on the requested side."""
+        numbers = (ref.number for ref, _ in self._selected(kinds, side))
+        groups = groupby(enumerate(numbers), lambda item: item[1] - item[0])
+        result = []
+        for _, group in groups:
+            rows = [n for _, n in group]
+            result.append(TextSelection.lines(rows[0], rows[-1]))
+        return tuple(result)
