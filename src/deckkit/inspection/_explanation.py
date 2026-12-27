@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import Enum
@@ -31,12 +32,11 @@ def _name(identity: ViewIdentity) -> str:
 
 
 def _scoped_name(identity: ViewIdentity) -> str:
-    """Name an anonymous contributor within its nearest authored key."""
+    """Include the enclosing key even for a repeated keyed leaf."""
     name = _name(identity)
-    if not isinstance(identity.segments[-1], KeySegment):
-        for segment in reversed(identity.segments[:-1]):
-            if isinstance(segment, KeySegment):
-                return f"{name} in {segment.key!r}"
+    for segment in reversed(identity.segments[:-1]):
+        if isinstance(segment, KeySegment):
+            return f"{name} in {segment.key!r}"
     return name
 
 
@@ -168,11 +168,15 @@ def describe_size(item: SizeExpression) -> str:
 
 def _trial(candidate: FitCandidate[object]) -> str:
     if isinstance(candidate.value, Length):
-        return _size(candidate.value)
-    if not isinstance(candidate.value, ViewIdentity):
-        return _value(candidate.value)
+        label = _size(candidate.value)
+    elif isinstance(candidate.value, ViewIdentity):
+        label = _name(candidate.value)
+    else:
+        label = _value(candidate.value)
+    if len(candidate.probes) == 1 and not isinstance(candidate.value, ViewIdentity):
+        return label
     phases = " → ".join(probe.phase for probe in candidate.probes)
-    return f"{_name(candidate.value)} ({phases})"
+    return f"{label} ({phases})"
 
 
 @dataclass(frozen=True)
@@ -330,6 +334,8 @@ def explain(node: LayoutNode, layout: LayoutSnapshot | None = None) -> str:
     box = node.geometry.bounds
     required = node.geometry.fitting_bounds
     lines = [_name(node.identity)]
+    if node.hidden:
+        lines.append("Hidden in this build.")
     if node.proposal:
         lines.append(
             f"Available {_size(node.proposal.length('width'))} × {_size(node.proposal.length('height'))}"
@@ -359,16 +365,22 @@ def explain(node: LayoutNode, layout: LayoutSnapshot | None = None) -> str:
             policy = " using first-fit"
         elif isinstance(fit, LargestFitDecision):
             policy = f" using {fit.strategy}"
-        result = f"Selected {_trial(fit.selected)}{policy} on {axes}"
+        labels = [_trial(c) for c in fit.candidates]
+        counts = Counter(labels)
+        labels = [
+            f"#{index} {label}" if counts[label] > 1 else label
+            for index, label in enumerate(labels, 1)
+        ]
+        result = f"Selected {labels[fit.selected_index]}{policy} on {axes}"
         if isinstance(fit, FontFitDecision):
             result += f" from {_size(fit.sizes[0])} to {_size(fit.sizes[-1])}"
         lines.append(result)
         trials = []
-        for c in fit.candidates:
+        for label, c in zip(labels, fit.candidates):
             status = "fits" if c.fits else "rejected"
             if c is fit.selected:
                 status = "selected" if c.fits else "selected with overflow"
-            trials.append(f"{_trial(c)} {status}")
+            trials.append(f"{label} {status}")
         lines.append("Tried " + ", ".join(trials))
         probes = sum(len(c.probes) for c in fit.candidates)
         lines.append(f"{_count(len(trials), 'candidate')}, {_count(probes, 'probe')}.")

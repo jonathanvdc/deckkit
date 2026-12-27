@@ -1192,3 +1192,49 @@ def test_selected_overflow_is_reported_once_even_with_custom_trial_limit(
     explanation = scene.layout.explain("selection")
     assert "selected with overflow" in explanation
     assert explanation.count("80 pt of width, 50 pt available") == 1
+
+
+def test_ambiguous_choices_and_hidden_placements_are_explicit(compiler):
+    def frame(width):
+        return Rectangle().frame(width=pt(width)).key("same")
+
+    view = ViewThatFits(frame(120), frame(90), "fallback", axes="width").key("choice")
+    layout = compiler.compile_view(
+        view.hidden().frame(width=pt(100)), trace=True
+    ).layout
+    text = layout.explain("choice")
+    assert "Hidden in this build." in text
+    assert "#1 Frame 'same' (proposed) rejected" in text
+    assert "#2 Frame 'same' (proposed) selected" in text
+    assert "Selected #2 Frame 'same'" in text
+
+
+def test_tied_keyed_sources_include_their_enclosing_keys():
+    from deckkit.views import Code, FontSizeGroup, Variants, VStack
+
+    def column(key):
+        return (
+            Variants(
+                {
+                    "short": Code("a").key("item"),
+                    "long": Code("0123456789").key("item"),
+                },
+                selection="short",
+            )
+            .fit_font()
+            .key(key)
+        )
+
+    group = FontSizeGroup(
+        VStack(column("left"), column("right")), sizes=[pt(15), pt(16)]
+    ).key("group")
+    layout = (
+        Deck([Slide(group.frame(width=pt(95)))])
+        .inspect(trace=True)
+        .slide(1)
+        .state()
+        .layout
+    )
+    explanation = layout.explain("group")
+    for name in ("left", "right"):
+        assert f"Variant source is Code 'item' in '{name}'" in explanation
