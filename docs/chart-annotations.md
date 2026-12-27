@@ -177,16 +177,22 @@ Use a stable, explicit `series` name to avoid depending on the axis label.
 | Data label or optional point leader | `cpu.datum(2018, part="label")` or `part="leader"` |
 | Missing-value marker on a bar | `cpu.datum(2018, part="missing")` |
 | Interval, its estimate or caps | `cpu.datum(2018, part="interval")` or `part="estimate"`, `"lower"`, `"upper"` |
+| Observation on a line | `cpu.vertex(2018)` |
 | Connected run starting in 2018 | `cpu.run(2018)` |
 | Direct line label | `cpu.end(part="label")` |
 | Endpoint marker for that label | `cpu.end()` |
 
 A line with `series` and no `key` uses the first observation’s index within
 its group for each run. `cpu.run()` selects the run starting at index zero.
-A lone observation paints a dot when its radius is positive. Use `Anchor`
-with `cpu.vertex(2018)` for the dot. Its `run` attachment is unavailable,
-so a path callout disappears automatically. Use `cpu.end()` if that dot
-carries the direct label. A zero
+Use `Anchor.descendant("chart", cpu.vertex(2018))` to follow an
+observation across style changes, including shared bends. A vertex
+appears as soon as a connected stroke or its own dot is visible.
+Missing and clipped observations suppress the callout. Coincident
+observations keep their own keys.
+
+A lone observation paints a dot when its radius is positive. Its `run`
+attachment is unavailable, so a path callout disappears automatically.
+Use `cpu.end()` for the marker carrying the direct label. A zero
 `point_radius` suppresses the marker. The label on a connected run still
 has its own attachment. A collapsed path or one clipped into disconnected
 pieces suppresses a `run` callout, since there is no continuous arc to
