@@ -6,10 +6,11 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from enum import Enum, EnumMeta, unique
-from math import isfinite
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeVar, Union, cast
 
 from typing_extensions import Self
+
+from .units import require_nonnegative, require_positive
 
 if TYPE_CHECKING:
     from .context import State
@@ -40,8 +41,8 @@ class Animation:
     fallback: FallbackPolicy = FallbackPolicy.ERROR
 
     def __post_init__(self) -> None:
-        if self.duration < 0 or self.delay < 0:
-            raise ValueError("Animation duration and delay must be nonnegative")
+        require_nonnegative(self.duration, "Animation duration")
+        require_nonnegative(self.delay, "Animation delay")
 
     @property
     def is_discrete(self) -> bool:
@@ -90,8 +91,7 @@ class Typing:
     characters_per_step: int = 1
 
     def __post_init__(self) -> None:
-        if not isfinite(self.interval) or self.interval <= 0:
-            raise ValueError("Typing interval must be finite and positive")
+        require_positive(self.interval, "Typing interval")
         if type(self.characters_per_step) is not int or self.characters_per_step < 1:
             raise ValueError("Typing characters_per_step must be a positive integer")
 
@@ -133,8 +133,7 @@ class WithPrevious:
     delay: float = 0.0
 
     def __post_init__(self) -> None:
-        if self.delay < 0:
-            raise ValueError("Trigger delay must be nonnegative")
+        require_nonnegative(self.delay, "Trigger delay")
 
 
 @dataclass(frozen=True)
@@ -142,8 +141,7 @@ class AfterPrevious:
     delay: float = 0.0
 
     def __post_init__(self) -> None:
-        if self.delay < 0:
-            raise ValueError("Trigger delay must be nonnegative")
+        require_nonnegative(self.delay, "Trigger delay")
 
 
 Trigger = Union[OnAdvance, WithPrevious, AfterPrevious]
@@ -427,10 +425,6 @@ class SetSlot(SlotAction):
             content = _as_view(content, "SetSlot.content")
         object.__setattr__(self, "content", content)
         object.__setattr__(self, "animation", animation)
-        if not all(
-            isfinite(value) for value in (self.animation.duration, self.animation.delay)
-        ):
-            raise ValueError("Slot animation timing must be finite")
 
     def _plan(self, destination: _SlotDestination) -> _SlotPlan:
         return (
@@ -513,8 +507,6 @@ class LocalStep:
     def __post_init__(self) -> None:
         if not isinstance(self.trigger, (WithPrevious, AfterPrevious)):
             raise TypeError("Local steps require WithPrevious or AfterPrevious")
-        if not isfinite(self.trigger.delay):
-            raise ValueError("Local step delay must be finite")
         if any(not isinstance(update, SlotAction) for update in self.updates):
             raise TypeError("Local step updates must be SlotAction values")
         if not self.updates or len({update.slot for update in self.updates}) != len(

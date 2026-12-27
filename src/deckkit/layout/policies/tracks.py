@@ -15,7 +15,7 @@ from ...units import (
     exceeds,
     pt,
     require_length,
-    require_weight,
+    require_nonnegative,
 )
 from .. import (
     LayoutChild,
@@ -53,7 +53,7 @@ class ColumnWidth:
             or (self.maximum is not None and self.ideal > self.maximum)
         ):
             raise ValueError("Column ideal must be within its width limits")
-        require_weight(self.weight, "Column weight", allow_zero=True)
+        require_nonnegative(self.weight, "Column weight")
 
 
 ColumnSpec = Union[Length, ColumnWidth, FractionalWidth]

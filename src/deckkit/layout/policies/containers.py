@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ...geometry import RelativePoint
-from ...units import Length, exceeds, matches, pt, require_length, require_weight
+from ...units import Length, exceeds, matches, pt, require_length, require_positive
 from .. import (
     Dimension,
     LayoutChild,
@@ -28,7 +28,7 @@ from .. import (
 from ._distribution import distribute
 
 FlexWeight = LayoutValueKey(
-    "flex weight", float, validate=lambda w: require_weight(w, "Flex weight")
+    "flex weight", float, validate=lambda w: require_positive(w, "Flex weight")
 )
 StretchCrossAxis = LayoutValueKey("stretch cross axis", bool)
 

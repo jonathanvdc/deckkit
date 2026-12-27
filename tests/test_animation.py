@@ -947,3 +947,18 @@ def test_hidden_leaf_remains_visible_during_its_exit_fade(compiler):
     assert not any(
         isinstance(n, DrawableText) for n in playback.frame(400).drawable.walk()
     )
+
+
+@pytest.mark.parametrize("seconds", [float("nan"), float("inf"), -1, True])
+@pytest.mark.parametrize(
+    "make",
+    [
+        Animation.smooth,
+        lambda seconds: Animation.discrete(delay=seconds),
+        WithPrevious,
+        AfterPrevious,
+    ],
+)
+def test_timing_is_validated_at_declaration(make, seconds):
+    with pytest.raises(TypeError if isinstance(seconds, bool) else ValueError):
+        make(seconds)

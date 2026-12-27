@@ -87,7 +87,7 @@ class FractionalWidth:
     shares: float
 
     def __post_init__(self) -> None:
-        require_weight(self.shares, "fr() share")
+        require_positive(self.shares, "fr() share")
 
 
 def fr(shares: float) -> FractionalWidth:
@@ -101,8 +101,16 @@ def require_length(value: Length) -> None:
         raise TypeError("Expected Length; use pt(...), inch(...), or cm(...)")
 
 
-def require_weight(value: float, name: str, *, allow_zero: bool = False) -> None:
-    """Validate a relative share before it enters a sizing calculation."""
+def require_nonnegative(value: float, name: str) -> None:
+    _require_scalar(value, name, allow_zero=True)
+
+
+def require_positive(value: float, name: str) -> None:
+    _require_scalar(value, name, allow_zero=False)
+
+
+def _require_scalar(value: float, name: str, *, allow_zero: bool) -> None:
+    """Validate a finite scalar before layout or scheduling."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise TypeError(f"{name} must be numeric")
     if not isfinite(value) or value < 0 or (value == 0 and not allow_zero):
