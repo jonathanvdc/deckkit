@@ -242,7 +242,9 @@ refer forward, but forming a cycle raises an error.
 `BesidePath(side="auto", preferred_side="below", allow_sliding=True)` can also move along
 the path. If you select a segment, it stays on that leg. Automatic
 placement scores measured node and label overlaps, route crossings,
-distance from the requested position and side preference. Fixed labels
+distance from the requested position and side preference. For otherwise
+equal choices, the closer label center wins. A rotated label is checked
+against lines and other labels using its actual orientation. Fixed labels
 take priority, then automatic labels take turns in declaration order.
 
 This is a best-effort search. It keeps every label even if no candidate

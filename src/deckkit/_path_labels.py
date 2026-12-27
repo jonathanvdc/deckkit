@@ -86,19 +86,24 @@ def tangent_angle(sample: PathSample) -> float:
     return (degrees(atan2(sample.tangent.y, sample.tangent.x)) + 90) % 180 - 90
 
 
-def beside_center(
-    sample: PathSample, width: Length, height: Length, policy: BesidePath, angle: float
-) -> Point:
-    if policy.side == "right_of_path":
+def _beside(
+    sample: PathSample,
+    width: Length,
+    height: Length,
+    side: PathSide,
+    gap: Length,
+    angle: float,
+) -> tuple[Point, Length]:
+    if side == "right_of_path":
         direction = sample.normal
-    elif policy.side == "left_of_path":
+    elif side == "left_of_path":
         direction = Vector(-sample.normal.x, -sample.normal.y)
     else:
-        direction = _DIRECTIONS[policy.side]
-    offset = projected_extent(width, height, direction, angle) + policy.gap
+        direction = _DIRECTIONS[side]
+    offset = projected_extent(width, height, direction, angle) + gap
     return Point(
         sample.point.x + offset * direction.x, sample.point.y + offset * direction.y
-    )
+    ), offset
 
 
 def label_center(
@@ -116,7 +121,8 @@ def label_center(
     if policy is None or isinstance(policy, InlinePath):
         return requested.point, angle
     if policy.side != "auto":
-        return beside_center(requested, width, height, policy, angle), angle
+        center, _ = _beside(requested, width, height, policy.side, policy.gap, angle)
+        return center, angle
     samples = [requested]
     preferred: PathSide = policy.preferred_side or "above"
     if policy.allow_sliding:
@@ -152,7 +158,8 @@ def label_center(
             crossings,
             proximity,
             travel,
-            float(candidate.side != preferred),
+            float(policy.preferred_side is not None and candidate.side != preferred),
+            candidate.offset.points,
         )
 
     # Keep tie breaks stable across builds and surface unresolvable overlaps on demand.
@@ -170,6 +177,7 @@ class _Candidate:
     distance: Length
     side: PathSide
     extra_gap: Length
+    offset: Length
 
 
 def _candidates(
@@ -198,7 +206,7 @@ def _candidates(
         normals: tuple[PathSide, ...] = ("left_of_path", "right_of_path")
         lanes.extend((side, clearance * 2 + extent * 2) for side in normals)
         for side, gap in lanes:
-            center = beside_center(sample, width, height, BesidePath(side, gap), angle)
+            center, offset = _beside(sample, width, height, side, gap, angle)
             separation = (center.x - sample.point.x) * normal.x + (
                 center.y - sample.point.y
             ) * normal.y
@@ -206,5 +214,9 @@ def _candidates(
                 continue
             box = Bounds(center.x - width / 2, center.y - height / 2, width, height)
             yield _Candidate(
-                OrientedBounds(box, angle), sample.distance, side, gap - clearance
+                OrientedBounds(box, angle),
+                sample.distance,
+                side,
+                gap - clearance,
+                offset,
             )

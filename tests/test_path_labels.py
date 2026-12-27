@@ -515,8 +515,9 @@ def test_forwarded_anchor_aliases_do_not_reweight_label_obstacles(compiler):
 
 
 @pytest.mark.parametrize("reverse", [True, False])
+@pytest.mark.parametrize("sides", [(None, None), ("left_of_path", "right_of_path")])
 def test_tangent_automatic_labels_use_rotated_geometry_for_lines_and_other_labels(
-    compiler, reverse
+    compiler, reverse, sides
 ):
     a, b = Anchor("a"), Anchor("b", offset_y=pt(160))
     diagram = Annotated(
@@ -529,7 +530,7 @@ def test_tangent_automatic_labels_use_rotated_geometry_for_lines_and_other_label
                 rotation="tangent",
                 placement=BesidePath("auto", preferred_side=side, fallback="error"),
             )
-            for side in ("left_of_path", "right_of_path")
+            for side in sides
         ),
     )
     compiled = compiler.compile_view(diagram)
