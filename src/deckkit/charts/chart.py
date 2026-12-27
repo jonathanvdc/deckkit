@@ -189,7 +189,7 @@ class Chart(CompositeView):
                 plot_bounds,
                 data,
                 layout.labels,
-                [*(item.element for item in marks if item.obstacle), *layout.obstacles],
+                [*marks, *layout.obstacles],
                 automatic=self.label_policy == "automatic",
             )
         )

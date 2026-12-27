@@ -10,6 +10,7 @@ from .._label_placement import Obstacles, SegmentObstacle
 from ..canvas import (
     CanvasContext,
     CanvasElement,
+    CanvasItem,
     CanvasText,
     Ellipse,
     Line,
@@ -221,7 +222,7 @@ def place_labels(
     plot: Bounds,
     data: Bounds,
     requests: Iterable[LabelRequest],
-    obstacles: Iterable[CanvasElement | Bounds],
+    obstacles: Iterable[CanvasItem | CanvasElement | Bounds],
     *,
     automatic: bool,
 ) -> Iterable[CanvasElement]:
@@ -236,16 +237,24 @@ def place_labels(
         return
     occupied: list[OrientedBounds] = []
     segments: list[SegmentObstacle] = []
-    for element in obstacles:
-        if isinstance(element, Bounds):
-            occupied.append(OrientedBounds(element))
-        elif isinstance(element, (Rect, Ellipse)):
-            occupied.append(OrientedBounds(element.bounds))
-        elif isinstance(element, CanvasText):
-            occupied.append(OrientedBounds(element.measured_anchor_bounds(canvas)))
+    for entry in obstacles:
+        if isinstance(entry, Bounds):
+            occupied.append(OrientedBounds(entry))
+            continue
+        item = entry if isinstance(entry, CanvasItem) else CanvasItem(entry)
+        if not item.obstacle:
+            continue
+        element = item.element
+        if isinstance(element, (Rect, Ellipse, CanvasText)):
+            shape = item.anchor_geometry(canvas)
+            if isinstance(shape, Bounds):
+                occupied.append(OrientedBounds(shape))
         else:
+            clip = item.clip or data
+            if not clip.width.points or not clip.height.points:
+                continue
             for start, end, radius in _segments(element):
-                clipped = clip_segment(start, end, data)
+                clipped = clip_segment(start, end, clip)
                 if clipped:
                     segments.append(SegmentObstacle(*clipped, radius))
 
