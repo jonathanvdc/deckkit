@@ -83,7 +83,7 @@ def _reorder(
     """Backtrack on overlapping pairs only, respecting every authored order."""
     packing = tuple(_packing(graph, vertical, gap))
     best = problem.try_solve(packing)
-    if best is not None and not best.unmet:
+    if best is not None and best.penalty == 0:
         return graph, best
 
     def overlap(solution: PositionSolution) -> tuple[str, str] | None:

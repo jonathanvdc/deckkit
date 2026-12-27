@@ -34,15 +34,8 @@ class PositionSolution:
     centers: Mapping[str, Point]
     unmet: tuple[PreferenceViolation, ...]
 
-    @property
-    def penalty(self) -> float:
-        """Weighted preference error for comparing feasible placements."""
-        weights = {
-            "weak": kiwi.strength.weak,
-            "medium": kiwi.strength.medium,
-            "strong": kiwi.strength.strong,
-        }
-        return fsum(i.error.points * weights[i.relation.strength] for i in self.unmet)
+    penalty: float
+    """Weighted preference error before filtering tiny diagnostic residuals."""
 
 
 class PositionConflict(ValueError):
@@ -195,7 +188,7 @@ def _finish(
         return fsum(
             c.compiled.strength() * abs(c.compiled.expression().value())
             for c in clauses
-            if c.compiled.violated()
+            if c.relation.strength != "required" and c.compiled.violated()
         )
 
     solver.updateVariables()
@@ -226,10 +219,10 @@ def _finish(
     centers = {k: Point(pt(b.x.value()), pt(b.y.value())) for k, b in boxes.items()}
     unmet = []
     for clause in clauses:
-        if clause.compiled.violated():
+        if clause.relation.strength != "required" and clause.compiled.violated():
             error = pt(abs(clause.compiled.expression().value()))
             if error > POINT_TOLERANCE:
                 unmet.append(
                     PreferenceViolation(rules[clause.index], clause.relation, error)
                 )
-    return PositionSolution(MappingProxyType(centers), tuple(unmet))
+    return PositionSolution(MappingProxyType(centers), tuple(unmet), penalty())

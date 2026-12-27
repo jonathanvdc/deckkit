@@ -288,3 +288,20 @@ def test_position_problem_shares_declarations_without_sharing_trial_state():
         problem.solve([one, two])
     assert error.value.constraints == (one, two)
     assert len(calls) == 1
+
+
+def test_position_problem_ranks_trials_by_weighted_errors_before_reporting_tolerance():
+    from deckkit.constraints import PositionProblem, Relation, Term
+
+    problem = PositionProblem(
+        {"a": box()},
+        [
+            Relation("x", (Term("a", 9e-7),), strength="strong"),
+            Pin("a", x=pt(0.7), strength="weak"),
+        ],
+    )
+    zero = problem.solve([Pin("a", x=pt(0))])
+    one = problem.solve([Pin("a", x=pt(1))])
+    assert zero.penalty < one.penalty
+    assert one.penalty == pytest.approx(1.2)
+    assert len(one.unmet) == 1
