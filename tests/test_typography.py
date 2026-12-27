@@ -644,3 +644,52 @@ def test_using_a_complete_typography_value_does_not_reconstruct_it():
             .layout.font_samples()
         )
         assert sample.size == pt(14)
+
+
+def test_font_defaults_to_the_primary_role_of_code_components():
+    from deckkit.views import Code
+    from deckkit.views.semantic import CodeBlock, Diff, Terminal, TerminalCommand
+
+    compiler = Compiler(ClarityTheme())
+    for view in (
+        Code("x"),
+        Code("x", animate_lines=True),
+        CodeBlock(Code("x")),
+        Diff.from_text("a", "b"),
+        Terminal(TerminalCommand("cmd")),
+    ):
+        layout = compiler.compile_view(view.font(size=pt(13)), inspect=True).layout
+        runs = layout.font_samples(text_role="code")
+        assert runs and all(r.size == pt(13) and r.resolved.fixed_pitch for r in runs)
+
+
+def test_code_can_use_the_enclosing_text_role_without_rebinding_it():
+    from deckkit.themes import TextStyle
+    from deckkit.views import Code
+
+    compiler = Compiler(ClarityTheme())
+    view = VStack(
+        Text("caption"),
+        Code("one").font(TextStyle, weight="bold"),
+        Code("two").font(size=pt(18)),
+    ).font(size=pt(27))
+    caption, one, two = compiler.compile_view(view, inspect=True).layout.font_samples()
+    assert caption.size == one.size == pt(27)
+    assert not one.resolved.fixed_pitch and one.resolved.bold
+    assert two.resolved.fixed_pitch and two.size == pt(18)
+
+
+def test_direct_listing_font_leaves_proportional_decoration_in_its_own_role():
+    from deckkit.themes import CodeFont, TextStyle
+    from deckkit.views import Code
+
+    compiler = Compiler(ClarityTheme())
+    view = Code("x").font(size=pt(33)).decorate("x", Text("caption"))
+    samples = compiler.compile_view(view, inspect=True).layout.font_samples()
+    by_text = {r.text: r for r in samples}
+    assert by_text["x"].size == pt(33) and by_text["x"].resolved.fixed_pitch
+    assert by_text["caption"].size == compiler.environment[TextStyle].size
+    assert not by_text["caption"].resolved.fixed_pitch
+    custom = Code("x").font(size=pt(17)).with_token(CodeFont, Font("Source Sans 3"))
+    (sample,) = compiler.compile_view(custom, inspect=True).layout.font_samples()
+    assert sample.size == pt(17) and not sample.resolved.fixed_pitch

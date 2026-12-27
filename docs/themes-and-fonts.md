@@ -140,8 +140,12 @@ override the face. Chained calls apply in order, so
 `.font(weight="bold").font(face=CodeFont)` uses the weight of `CodeFont`.
 Use `.font(face=CodeFont, weight="bold")` for a bold code face.
 
-These modifiers affect the inherited `TextStyle` by default. To adjust
-a specific role throughout a subtree, pass `for_role`. The changes apply
+These modifiers target the view's `default_font_role`. For ordinary views
+and containers the default is `TextStyle`. `Code`, `CodeBlock`, `Terminal`
+and `Diff` target `CodeTextStyle`, so `Code("return x").font(size=pt(16))`
+keeps the theme's code face and changes the listing size. A component
+style with its own explicit typography can override the inherited role.
+To adjust a specific role throughout a subtree, pass `for_role`. The changes apply
 until a descendant replaces that role. This lets a listing
 keep its theme font while changing its size. It also leaves ordinary
 text alone.
@@ -159,9 +163,9 @@ bold_listing = example.font(BodyTextStyle, for_role=CodeTextStyle, weight="bold"
 
 The first argument to `font` supplies the starting style. Here,
 `bold_listing` uses bold body typography for listings. The starting role is a live
-alias. Prefer `BodyTextStyle` here because the listing already sets
-`TextStyle` from `CodeTextStyle`. Pointing each role to the other creates
-a dependency cycle.
+alias. Pass `TextStyle` as the starting role to borrow the enclosing
+prose style. This also selects its face, so use `face=CodeFont` in the
+same modifier if you want to keep the listing monospaced.
 
 Other available fields are `size`, `line_spacing`, `line_height`, and
 `fallback_fonts`. When you change the size, DeckKit

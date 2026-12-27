@@ -667,6 +667,7 @@ def check_api(compiler: Compiler) -> None:
     )
     from deckkit.themes import CodeFont, CodeTextStyle
 
+    assert_type(Code("a").font(size=pt(20)), Code)
     assert_type(Code("a").font(for_role=CodeTextStyle, size=pt(20)), Code)
 
     assert_type(SpanStyle(face=CodeFont, foreground=AccentColor), SpanStyle)

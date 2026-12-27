@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from ...context import Context
 from ...layout.specifications import padding_insets
-from ...theme import ColorStyle
+from ...theme import CodeTextStyle, ColorStyle
 from ...tokens import DesignToken
 from ..code import Code, CodeMarkRegion, CodeMarkRegionStyle
 from ..view import View
@@ -17,6 +17,8 @@ from .semantic_view import SemanticView
 @dataclass(frozen=True)
 class CodeBlock(SemanticView):
     """Place code on a padded, theme-overridable surface."""
+
+    default_font_role = CodeTextStyle
 
     content: Code
     background_style: ColorStyle | None = None

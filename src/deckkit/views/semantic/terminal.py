@@ -126,6 +126,8 @@ class TerminalOutput:
 class Terminal(StyledSemanticView["Terminal.Style"], BuildAnimatedView[frozenset[str]]):
     """Display a plain or structured transcript on a themed terminal surface."""
 
+    default_font_role = CodeTextStyle
+
     @dataclass(frozen=True)
     class Style:
         typography: Typography

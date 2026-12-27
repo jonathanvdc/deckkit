@@ -132,6 +132,8 @@ class DiffHunk:
 class Diff(StyledSemanticView["Diff.Style"]):
     """Show source changes as one listing or two aligned columns."""
 
+    default_font_role = CodeTextStyle
+
     @dataclass(frozen=True)
     class LineStyle:
         """Control a role's marker, text, fill, and leading rule independently."""

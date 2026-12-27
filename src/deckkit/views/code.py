@@ -113,6 +113,7 @@ def _resolve_code_line(
 class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]], _SoftBreaks):
     """Syntax-aware code text without block-level decoration."""
 
+    default_font_role = CodeTextStyle
     _highlight_whole_lines = True
     document: CodeDocument
     animate_lines: bool
@@ -261,6 +262,9 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]], _Soft
             _resolve_code_line(line, self.language, context) for line in self.lines
         )
         lines = _styled_lines(lines, self._range_styles)
+        # Resolve at the listing boundary. Its typography may itself depend
+        # on the surrounding TextStyle, which the generated rows replace.
+        typography = context.environment[CodeTextStyle]
         names = self._text_names()
         if self.animate_lines:
             texts = []
@@ -269,7 +273,7 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]], _Soft
                 end = start + len(self.lines[i].text)
                 texts.append(
                     Text(line, flow="verbatim", text_role="code")
-                    .font(CodeTextStyle)
+                    .font(typography)
                     ._row_slice(
                         i + 1, start, len(self.lines[i].indent), self._range_anchors
                     )
@@ -279,7 +283,7 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]], _Soft
                 )
         else:
             text = Text(lines[0], *lines[1:], flow="verbatim", text_role="code").font(
-                CodeTextStyle
+                typography
             )
             text = text._with_breaks(self._breaks)
             for name, selected in self._range_anchors:

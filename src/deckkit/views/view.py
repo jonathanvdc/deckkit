@@ -6,7 +6,7 @@ from collections.abc import Callable, Mapping, Sequence
 from copy import copy
 from dataclasses import dataclass, replace
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal, TypeVar, Union, overload
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, TypeVar, Union, overload
 
 from typing_extensions import Self
 
@@ -139,6 +139,7 @@ class _FontChanges(TokenAssignment[Typography]):
 
 
 class View:
+    default_font_role: ClassVar[DesignToken[Typography]] = TextStyle
     _modifiers: tuple[Modifier, ...] = ()
 
     def _copy(self, *, modifiers: tuple[Modifier, ...] | None = None) -> Self:
@@ -220,7 +221,7 @@ class View:
         self,
         style: DesignToken[Typography] | Typography | None = None,
         *,
-        for_role: DesignToken[Typography] = TextStyle,
+        for_role: DesignToken[Typography] | None = None,
         family: str | None = None,
         face: Font | DesignToken[Font] | None = None,
         weight: Literal["regular", "bold"] | int | None = None,
@@ -233,11 +234,13 @@ class View:
         """Choose a typography role or value, then adjust only the named fields.
 
         Without a base style, derive from the typography in the active scope.
-        Set for_role to adjust a component role instead of ordinary TextStyle.
+        Target this view’s default_font_role unless for_role is specified.
         Use face to select a complete Font, or family to retain weight and italic.
         """
         if family is not None and face is not None:
             raise TypeError("Specify either family or face")
+        if for_role is None:
+            for_role = self.default_font_role
         if not isinstance(for_role, DesignToken):
             raise TypeError("for_role requires a typography design token")
         changes = _FontChanges(
