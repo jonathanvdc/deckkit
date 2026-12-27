@@ -273,3 +273,27 @@ def test_selection_projection_uses_exclusive_ends_and_empty_rows():
     assert selected.intersecting(1, 1) == ()
     assert selected.project(1, 2, 1) is None
     assert selected.project(1, 1, 3).ranges == (TextRange(0, 1), TextRange(2, 3))
+
+
+@pytest.mark.parametrize("lines", [(0, 1), (1, 999), (2, 1), (True, 1)])
+def test_custom_queries_validate_logical_lines(lines):
+    from deckkit.selection import ResolvedSelection
+
+    class BadSelection(TextSelection):
+        def select(self, source):
+            return ResolvedSelection((), lines)
+
+    with pytest.raises(ValueError, match="one-based lines"):
+        BadSelection().resolve(Text("a\nb").source)
+
+
+def test_custom_line_query_derives_canonical_ranges():
+    from deckkit.selection import ResolvedSelection
+
+    class LastLine(TextSelection):
+        def select(self, source):
+            n = len(source.starts)
+            return ResolvedSelection((), lines=(n, n))
+
+    for source in [Text("a\nb").source, Code("a\n").source]:
+        assert source.resolve(LastLine()) == TextSelection.lines(2).resolve(source)

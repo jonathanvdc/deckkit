@@ -44,7 +44,9 @@ class TextSelection(ABC):
         return source.resolve(self)
 
     @abstractmethod
-    def _resolve(self, source: SourceIndex) -> ResolvedSelection: ...
+    def select(self, source: SourceIndex) -> ResolvedSelection:
+        """Return proposed ranges or one inclusive line span for resolve() to check."""
+        raise NotImplementedError
 
 
 @dataclass(frozen=True)
@@ -60,7 +62,7 @@ class TextRange(TextSelection):
         if not 0 <= self.start < self.end:
             raise ValueError("TextRange requires 0 <= start < end")
 
-    def _resolve(self, source: SourceIndex) -> ResolvedSelection:
+    def select(self, source: SourceIndex) -> ResolvedSelection:
         return ResolvedSelection((self,))
 
 
@@ -135,12 +137,32 @@ class SourceIndex:
             raise ValueError(f"Expected one code line with key {key!r}")
         return self.keys.index(key) + 1
 
+    def _lines(self, first: int, last: int) -> ResolvedSelection:
+        if (
+            type(first) is not int
+            or type(last) is not int
+            or not 1 <= first <= last <= len(self.starts)
+        ):
+            raise ValueError("Expected one-based lines within the source")
+        start = self.starts[first - 1]
+        end = self.starts[last] - 1 if last < len(self.starts) else len(self.text)
+        return ResolvedSelection(
+            (TextRange(start, end),) if end > start else (), (first, last)
+        )
+
     def resolve(self, selection: Selection) -> ResolvedSelection:
         if isinstance(selection, str):
             selection = TextSelection.literal(selection)
         if not isinstance(selection, TextSelection):
             raise TypeError("Expected a string, TextRange or TextSelection")
-        result = selection._resolve(self)
+        result = selection.select(self)
+        if not isinstance(result, ResolvedSelection):
+            raise TypeError("TextSelection.select must return a ResolvedSelection")
+        if result.lines is not None:
+            whole = self._lines(*result.lines)
+            if result.ranges and result.ranges != whole.ranges:
+                raise ValueError("Selection ranges must agree with the whole lines")
+            result = whole
         if not result.ranges and not result.lines:
             raise ValueError("Selection did not match any source text")
         for r in result.ranges:
@@ -159,7 +181,7 @@ class _Literal(TextSelection):
     text: str
     occurrence: int | Literal["all"] | None
 
-    def _resolve(self, source: SourceIndex) -> ResolvedSelection:
+    def select(self, source: SourceIndex) -> ResolvedSelection:
         if not isinstance(self.text, str) or not self.text:
             raise ValueError("A text selection must not be empty")
         needle = normalize_newlines(self.text)
@@ -189,22 +211,8 @@ class _Lines(TextSelection):
     first: int
     last: int
 
-    def _resolve(self, source: SourceIndex) -> ResolvedSelection:
-        if (
-            type(self.first) is not int
-            or type(self.last) is not int
-            or not 1 <= self.first <= self.last <= len(source.starts)
-        ):
-            raise ValueError("Expected one-based lines within the source")
-        start = source.starts[self.first - 1]
-        end = (
-            source.starts[self.last] - 1
-            if self.last < len(source.starts)
-            else len(source.text)
-        )
-        return ResolvedSelection(
-            (TextRange(start, end),) if end > start else (), (self.first, self.last)
-        )
+    def select(self, source: SourceIndex) -> ResolvedSelection:
+        return ResolvedSelection((), (self.first, self.last))
 
 
 @dataclass(frozen=True)
@@ -212,7 +220,7 @@ class _Between(TextSelection):
     start: str
     end: str
 
-    def _resolve(self, source: SourceIndex) -> ResolvedSelection:
+    def select(self, source: SourceIndex) -> ResolvedSelection:
         return ResolvedSelection(
             (TextRange(source.boundary(self.start), source.boundary(self.end)),)
         )
@@ -239,7 +247,7 @@ class _InLine(TextSelection):
     key: str
     selection: Selection | None
 
-    def _resolve(self, source: SourceIndex) -> ResolvedSelection:
+    def select(self, source: SourceIndex) -> ResolvedSelection:
         row = source.line(self.key)
         line = source.resolve(TextSelection.lines(row))
         if self.selection is None:
@@ -265,7 +273,7 @@ class _InLine(TextSelection):
 class _Token(TextSelection):
     scope: str
 
-    def _resolve(self, source: SourceIndex) -> ResolvedSelection:
+    def select(self, source: SourceIndex) -> ResolvedSelection:
         return ResolvedSelection(
             tuple(
                 r

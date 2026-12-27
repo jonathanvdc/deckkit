@@ -790,6 +790,22 @@ word may render correctly while its range anchors are out of place.
 | `TextSelection.lines(2, 4)` | One-based lines 2 through 4, including blank rows |
 | `TextSelection.between("a", "b")` | Text between named `TextBoundary` positions |
 
+For a custom query, subclass `TextSelection` and implement `select(source)`.
+Move custom matching logic from older `resolve` overrides into this method.
+Use `source.resolve(query)` or `query.resolve(source)` to validate the result.
+Return ordered, disjoint text ranges or one inclusive line span. DeckKit
+derives the corresponding ranges for whole lines, including blank ones.
+
+```python
+from deckkit.selection import ResolvedSelection, SourceIndex, TextSelection
+
+
+class LastLine(TextSelection):
+    def select(self, source: SourceIndex) -> ResolvedSelection:
+        last = len(source.starts)
+        return ResolvedSelection((), lines=(last, last))
+```
+
 ### Style a range
 
 Use `SpanStyle` for authored spans, syntax rules and selection overrides.
