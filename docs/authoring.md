@@ -776,6 +776,12 @@ line endings to LF, including in literal queries. Count offsets in
 must respect grapheme boundaries. For typed helpers, `Selection` accepts a
 string or any `TextSelection`, including a `TextRange`.
 
+A style change inside a grapheme takes effect after the whole character.
+For example, a combining accent inherits the style of its base letter.
+Highlights and rules preserve glyph shaping when the text color stays
+the same. Range geometry assumes left-to-right text. A right-to-left
+word may render correctly while its range anchors are out of place.
+
 | Selection | Meaning |
 | --- | --- |
 | `TextSelection.literal("x", occurrence=2)` | Second non-overlapping match |

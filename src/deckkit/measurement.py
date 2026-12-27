@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from bisect import bisect_left
 from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
@@ -397,6 +398,27 @@ class _TextPiece:
         )
 
 
+def _align_graphemes(line: StyledTextLine) -> StyledTextLine:
+    """A style boundary inside a grapheme takes effect after that grapheme."""
+    if len(line.spans) < 2:
+        return line
+    text = "".join(span.text for span in line.spans)
+    if text.isascii():
+        return line
+    stops = grapheme_ends(text)
+    if len(stops) == len(text):
+        return line
+    spans = []
+    offset = start = 0
+    for span in line.spans:
+        offset += len(span.text)
+        if offset > start:
+            end = stops[bisect_left(stops, offset)]
+            spans.append(replace(span, text=text[start:end]))
+            start = end
+    return replace(line, spans=tuple(spans))
+
+
 def layout_styled_text(
     measurer: TextMeasurer,
     resolver: FontResolver,
@@ -602,7 +624,8 @@ def layout_styled_text(
 
     logical_starts = []
     offset = 0
-    for authored in lines:
+    for line in lines:
+        authored = _align_graphemes(line)
         for span in authored.spans:
             paints.extend([span] * len(span.text))
         paints.append(authored.spans[-1])  # logical newline

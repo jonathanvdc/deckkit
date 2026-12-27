@@ -141,11 +141,11 @@ def test_type_slot_batches_styled_graphemes_after_a_boundary(compiler):
     assert isinstance(leading, DrawableText)
     assert leading.text == "$ "
     assert leading.color == "#333333"
-    for node, suffix in ((first, "\u0301x"), (second, "\u0301xyz")):
+    for node, suffix in ((first, "x"), (second, "xyz")):
         assert isinstance(node, DrawableRichText)
         assert [(run.text, run.color) for run in node.metrics.lines[0].runs] == [
             ("$ ", "#333333"),
-            ("e", "#005588"),
+            ("e\u0301", "#005588"),
             (suffix, "#25733D"),
         ]
     assert final is next(
@@ -284,10 +284,11 @@ def test_typing_does_not_split_a_grapheme_across_styled_spans(compiler):
     slide = compiler.compile_slide(Styled())
     (delay, prefix), (_, full) = _insertions(slide.animation.builds[0])
     assert delay == pytest.approx(0.055)
-    assert isinstance(prefix, DrawableRichText) and isinstance(full, DrawableRichText)
-    assert [(run.text, run.color) for run in prefix.metrics.lines[0].runs] == [
-        (run.text.rstrip("x"), run.color) for run in full.metrics.lines[0].runs
-    ]
+    assert isinstance(prefix, DrawableText) and isinstance(full, DrawableRichText)
+    first, second = full.metrics.lines[0].runs
+    assert prefix.text == first.text == "e\u0301"
+    assert prefix.color == first.color == "#005588"
+    assert second.text == "x"
 
 
 @pytest.mark.parametrize("animate_lines", [False, True])

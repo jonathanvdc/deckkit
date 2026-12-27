@@ -449,3 +449,16 @@ def test_highlight_paints_under_unbroken_glyphs_in_svg_and_pptx(compiler, tmp_pa
         for p in s.text_frame.paragraphs
         for r in p.runs
     ] == ["Toffi"]
+
+
+@pytest.mark.parametrize("size", [None, 40])
+def test_grapheme_across_authored_spans_uses_the_base_character_style(compiler, size):
+    font = replace(compiler.environment[TextStyle], size=pt(size)) if size else None
+    accent = Color("#DDAA00")
+    styled = TextSpan("e", style=SpanStyle(foreground=accent, font=font))
+    view = Text(TextLine(styled, "\u0301x")).anchor("focus", "e\u0301")
+    bounds, nodes = measured_anchor(compiler, view)
+    first, second = [n for n in nodes if isinstance(n, DrawableText)]
+    assert (first.text, second.text) == ("e\u0301", "x")
+    assert first.color == accent.hex != second.color
+    assert bounds.width == first.content_bounds.width
