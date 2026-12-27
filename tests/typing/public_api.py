@@ -68,6 +68,7 @@ from deckkit.graphs import (
 )
 from deckkit.identity import ViewIdentity
 from deckkit.inspection import (
+    AlternativeFitDecision,
     AnchorComparison,
     BuildComparison,
     ChangeKind,
@@ -75,15 +76,19 @@ from deckkit.inspection import (
     ConstraintFailure,
     DeckInspection,
     Diagnostics,
+    FitAssessment,
     FitDecision,
+    FontFitDecision,
     LayoutNode,
     LayoutOverlay,
     LayoutSelector,
     LayoutSnapshot,
     MeasurementRequest,
+    MeasurementResult,
     MeasurementTrace,
     PlacementComparison,
     SceneInspection,
+    SizeDerivation,
     SlideInspection,
     StabilityCheck,
     for_each,
@@ -616,10 +621,22 @@ def check_api(compiler: Compiler) -> None:
     if traced.trace is not None:
         attempt = traced.trace.find(key="listing", cache_hit=False)
         assert_type(attempt, MeasurementRequest)
+        assert_type(attempt.result, MeasurementResult)
+        assert_type(attempt.assess(attempt.proposal), FitAssessment)
+        assert_type(traced.trace.parent(attempt), Optional[MeasurementRequest])
+        assert_type(traced.trace.descendants(attempt), tuple[MeasurementRequest, ...])
+        assert_type(
+            traced.trace.requests_for(attempt.identity), tuple[MeasurementRequest, ...]
+        )
         assert_type(traced.trace.children(attempt), tuple[MeasurementRequest, ...])
     node = traced.layout.find(key="listing")
     assert_type(node.measurement, Optional[MeasurementRequest])
     assert_type(node.fit, Optional[FitDecision[object]])
+    assert_type(node.sizing, Optional[SizeDerivation])
+    if isinstance(node.fit, FontFitDecision):
+        assert_type(node.fit.selected_size, Length)
+    if isinstance(node.fit, AlternativeFitDecision):
+        assert_type(node.fit.selected_alternative, ViewIdentity)
     assert_type(node.constraints, tuple[ConstraintFailure, ...])
     assert_type(node.explain(), str)
     assert_type(traced.render_svg(overlay=LayoutOverlay(constraints=True)), str)

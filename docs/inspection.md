@@ -81,6 +81,7 @@ example fits ten code characters into 95 pt. The default theme gives each
 character 9 pt at a font size of 15 pt. At 16 pt the line needs 96 pt.
 
 ```python
+from deckkit.inspection import FontFitDecision
 from deckkit.views import Code
 
 listing = (
@@ -94,9 +95,11 @@ build = traced.slide(1).state()
 node = build.layout.find(key="listing")
 print(node.explain())
 fit = node.fit
-assert fit is not None and fit.selected.font_size == pt(15)
-assert fit.limiting_candidate.font_size == pt(16)
-(limit,) = node.limiting_constraints
+assert isinstance(fit, FontFitDecision)
+assert fit.selected_size == pt(15)
+assert fit.limiting_candidate.value == pt(16)
+assert not node.constraints
+(limit,) = fit.limiting_constraints
 assert limit.axis == "width" and limit.available == pt(95)
 assert round(limit.required.points, 2) == 96
 assert not build.diagnostics
@@ -109,7 +112,12 @@ Use `node.fit` on the placement that makes the choice, such as a
 `FontSizeGroup` or `ViewThatFits`. A group's participants can report
 their applied font size through `node.decisions.font_size`.
 
-- `fit.candidates` contains actual probes in execution order. Binary search
+- `node.constraints` describes the selected placement against its own proposal.
+  `fit.limiting_constraints` explains what limited the choice. A width-only
+  search can succeed while the chosen view still exceeds its height.
+- `fit.candidates` contains the choices tested in execution order. See
+  `candidate.probes` for the request and assessment at each phase and
+  `candidate.outcome` for the final probe. Binary search
   may skip sizes. Descending search can stop at the first fit. A successful
   trial can be superseded by a larger one. A selected minimum or fallback
   can overflow.
@@ -118,19 +126,51 @@ their applied font size through `node.decisions.font_size`.
   own evidence. A winning first choice has no limiting candidate.
 - `ViewThatFits` records ideal, proposed and fallback phases as applicable.
   An ideal probe can be unconstrained on an axis. Its candidate still
-  tests the measured extent against the outer proposal.
+  tests the measured extent against the outer proposal. Use
+  `AlternativeFitDecision.selected_alternative` for the chosen identity.
+  A `FontFitDecision` preserves the full `FontSizeRange` or `FontSizeSet`
+  in `fit.sizes`, including sizes the search skipped.
 - Each constraint identifies its `owner` and the responsible `source`.
   The lengths and `axis` are local to the owner. The `contribution`
   describes the affected axes after rotation and reservation. A
-  `proposal` limit compares fitting size with available space. A
-  `violation` can come from a frame inside an otherwise fitting group.
-  An `exception` records a caught `LayoutOverflow`.
-- A constraint can identify a sizing input, including a variant or a
-  stack child that determines the cross-axis extent. Check
-  `limit.sizing.has_variant` before reading `variant` since `None`
-  can be a key. Multiple inputs can tie. A sizing reference or rejected
-  alternative may have no placement. The SVG layer annotates the final
-  owner when available and otherwise the fitting view.
+  failure of kind `extent` compares size with available space. A
+  `containment` failure retains both rectangles so the inspector can
+  identify each overflowing edge. A caught `LayoutOverflow` yields an
+  `exception` and disqualifies the entire probe, even on an ignored axis.
+- `limit.path` follows contributing sizes and `limit.variants` keeps nested
+  keys in outer-to-inner order. An empty tuple means no variant contributed.
+  Multiple sources can tie. A sizing reference or rejected alternative
+  may have no placement. The SVG layer annotates the final owner when
+  available and otherwise the fitting view.
+
+### Explain where a dimension came from
+
+`node.sizing` contains optional width and height derivations supplied by
+layout policies. Each `SizeContribution` describes the operation, measured
+extent and inputs. A maximum exposes every tie through `controlling`.
+Sums keep padding and spacing separate from the measured children.
+
+```python
+from deckkit.views import VStack
+
+column = (
+    VStack(
+        Rectangle().frame(width=pt(30), height=pt(20)),
+        Rectangle().frame(width=pt(30), height=pt(12)),
+        spacing=pt(4),
+    )
+    .key("column")
+    .padding(pt(5))
+    .key("padded")
+)
+sizes = Deck([Slide(column)]).inspect(trace=True).slide(1).state().layout
+stack = sizes.find(key="column")
+assert len(stack.sizing.width.controlling) == 2
+height = sizes.find(key="padded").sizing.height
+content, padding = height.inputs
+assert content.extent == pt(36) and padding.extent == pt(10)
+assert height.extent == pt(46)
+```
 
 ### Follow measurement requests
 
@@ -138,20 +178,25 @@ their applied font size through `node.decisions.font_size`.
 trace = build.trace
 assert trace is not None and node.measurement is not None
 assert trace.find(key="listing") is node.measurement
+assert trace.requests_for(node) == (node.measurement,)
 for request in trace.children(node.measurement):
-    print(request.index, request.proposal, request.geometry)
+    assert trace.parent(request) is node.measurement
+    print(request.index, request.proposal, request.result.geometry)
+for request in trace.descendants(node.measurement):
+    print(request.key, request.environment)
 for request in trace.find_all(cache_hit=True):
     print(request.index, request.cached_from)
 ```
 
-`trace.attempts` records requests in call order within one build. Each
+`trace.requests` records requests in call order within one build. Each
 `parent` index identifies the calling measurement. Cache hits link back
-to the original request through `cached_from`. A placement links to the
+to the original request through `cached_from` and share its immutable `result`. A placement links to the
 measurement that produced its plan. Use `trace.find_all` to search by
 identity, key, view or layout type, role, cache status or predicate.
-For an ordinary placement, `node.limiting_constraints` reports failures
-against its own proposal. Use `request.constraints_for(proposal, axes)`
-to test recorded geometry against another limit without reflowing content.
+Each `request.environment` entry records a name, type and whether the input
+affects caching. Primitive values and lengths are preserved. Opaque values
+are summarized by type. Use `request.assess(proposal, axes)` to test recorded
+geometry against another limit without reflowing content.
 
 Tracing implies inspection and retains additional data for every request.
 It observes the same compilation pass, including probes that never reach

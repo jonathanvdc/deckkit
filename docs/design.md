@@ -176,9 +176,50 @@ alternatives can violate it. The conservative search tests remaining sizes
 in descending order. An independent sizing scope can exclude inputs it fully
 overrides from its dependencies.
 
+### Record custom fitting decisions
+
+The engine observes each request and reuses the same result on a cache hit.
+A policy can associate any subset of requests with a choice by passing
+`observe=search.observe(value, phase)` to `child.measure`. The observer receives
+the exact request, including a caught overflow or cache hit. Keep the search
+local to one policy invocation. A delegated policy can return its evidence
+on the resulting plan even if the caller adds more placements.
+
+```python
+from deckkit.inspection import FitDecision, FitSearch
+from deckkit.layout import LayoutPlan, Placement
+
+
+class CompactWidth:
+    def measure(self, proposal, children, context):
+        regular, compact = children
+        search = FitSearch[str](proposal, "width") if context.tracing else None
+        for key, child in (("regular", regular), ("compact", compact)):
+            observer = search.observe(key, "proposed") if search else None
+            measured = child.measure(proposal, observe=observer)
+            if measured.fits(proposal, "width"):
+                break
+        decision = None
+        if search:
+            decision = FitDecision(search.axes, search.candidates, search.index(key))
+        return LayoutPlan.wrapping(Placement(child, measured), fit=decision)
+```
+
+Use `context.sizing_of(measured)` while tracing to forward a measured
+dimension. For a padded wrapper, pass
+`sizing=context.sizing_of(measured).padded(horizontal, vertical)` together
+with the padded geometry. `SizeContribution.maximum` and
+`SizeContribution.total` describe cross-axis and additive sizing.
+If a policy changes the geometry, supply the corresponding derivation
+or omit it. The recorder accepts a placement without sizing evidence.
+
 ### Adaptive layouts
 
-Use `plan.fits(proposal, axes)` to check a candidate. The fitting rectangle
+Use `plan.fits(proposal, axes)` to check a candidate. Use
+`measured.assess(proposal, axes)` for the verdict, limiting axes and failures.
+`AxisSet` supports union with `|`, intersection with `&` and
+`rotated(degrees)`. Authoring methods also accept `"width"`, `"height"`
+and `"both"`. The fitting rectangle
 defaults to the allocation. Pass `fitting_bounds` to `LayoutPlan.box` when
 a label or other decoration extends beyond the primary content. Its local
 origin lets a parent align the primary content within a constrained frame.
@@ -188,8 +229,8 @@ origin lets a parent align the primary content within a constrained frame.
 A policy that can still place overflowing content can return
 `LayoutPlan.box(..., violations=(LayoutViolation(axes, available, required),))`.
 Use `AxisSet(width=True)` for a horizontal violation. Supply both rectangles
-in local coordinates and optionally identify the source child with
-`source=child.view_identity`. A frame can compute the axes with
+in local coordinates and optionally identify the measured child with
+`subject=child.view_identity`. Use `kind="containment"` for positioned content. A frame can compute the axes with
 `measured.geometry.exceeds(ProposedSize(width, height))`. Record a violation
 only when the policy constrains that dimension. A proposal alone is advisory.
 
