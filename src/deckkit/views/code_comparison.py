@@ -9,7 +9,8 @@ from functools import cached_property
 from itertools import groupby
 from typing import Literal, get_args
 
-from ..selection import TextSelection
+from ..selection import TextRange, TextSelection
+from ._code_edits import EditUnit, changed_fragments
 from ._line_matching import line_body, match_lines
 from .code_document import CodeDocument, CodeLine
 
@@ -142,4 +143,40 @@ class CodeComparison:
         for _, group in groups:
             rows = [n for _, n in group]
             result.append(TextSelection.lines(rows[0], rows[-1]))
+        return tuple(result)
+
+    def ranges(
+        self, *kinds: CodeChangeKind, side: Side = "after", unit: EditUnit = "token"
+    ) -> tuple[TextRange, ...]:
+        """Select changed fragments in source order, omitting empty spans.
+
+        Edits use token or grapheme boundaries. Other changes select the
+        affected line contents, or leading whitespace for reindentations.
+        """
+        if unit not in ("token", "grapheme"):
+            raise ValueError("Choose token or grapheme edits")
+        source = (self.before if side == "before" else self.after).source
+        result: list[TextRange] = []
+        for ref, row in self._selected(kinds, side):
+            start = source.starts[ref.number - 1]
+            selected = row.kinds.intersection(kinds) if kinds else row.kinds
+            length = len(ref.line.text)
+            if "moved" in selected or row.before is None or row.after is None:
+                if length:
+                    result.append(TextRange(start, start + length))
+                continue
+            if "reindented" in selected:
+                indent = length - len(line_body(ref.line))
+                if indent:
+                    result.append(TextRange(start, start + indent))
+            if "edited" in selected:
+                result.extend(
+                    changed_fragments(
+                        row.before.line,
+                        row.after.line,
+                        unit,
+                        before=side == "before",
+                        offset=start,
+                    )
+                )
         return tuple(result)

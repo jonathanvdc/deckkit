@@ -51,3 +51,48 @@ def test_line_selections_group_adjacent_changes_and_skip_absent_sides():
     assert not comparison.lines("removed")
     (removed,) = comparison.lines("removed", side="before")
     assert before.source.resolve(removed).lines == (1, 1)
+
+
+def fragments(document, ranges):
+    return [document.text[r.start : r.end] for r in ranges]
+
+
+def test_edit_ranges_resolve_in_the_correct_source_including_changed_indentation():
+    before = document(("call", "render(file1, old)"))
+    after = document(("new", "start()"), ("call", "    render(file2, new)"))
+    comparison = CodeComparison(before, after)
+    assert fragments(before, comparison.ranges("edited", side="before")) == [
+        "file1",
+        "old",
+    ]
+    assert fragments(after, comparison.ranges("edited")) == ["file2", "new"]
+    assert fragments(after, comparison.ranges("edited", unit="grapheme")) == [
+        "2",
+        "new",
+    ]
+    assert fragments(after, comparison.ranges("reindented")) == ["    "]
+    assert fragments(after, comparison.ranges()) == ["start()", "    ", "file2", "new"]
+
+
+def test_token_edits_follow_lexical_boundaries_and_graphemes():
+    from deckkit.views import CodeSpan
+
+    def literal(value):
+        return CodeDocument(
+            (CodeLine("print(", CodeSpan(value, token="string"), ")", key="call"),)
+        )
+
+    before, after = literal("a b"), literal("a e\u0301")
+    result = CodeComparison(before, after)
+    assert fragments(after, result.ranges("edited")) == ["a e\u0301"]
+    (cluster,) = result.ranges("edited", unit="grapheme")
+    assert fragments(after, [cluster]) == ["e\u0301"]
+    assert after.source.resolve(cluster).ranges == (cluster,)
+
+
+def test_pure_deletions_have_no_synthetic_after_range():
+    before = document(("a", "return x + y"))
+    after = document(("a", "return x"))
+    change = CodeComparison(before, after)
+    assert not change.ranges()
+    assert fragments(before, change.ranges(side="before")) == [" + y"]
