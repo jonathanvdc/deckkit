@@ -52,12 +52,7 @@ def _flex_shares(
                 (i, remaining * (children[i].flex / weight)) for i in ordered[index:]
             )
             break
-        shares[child_index] = LayoutDimension.fixed(
-            remaining.axis,
-            floor,
-            label="flex minimum",
-            trace=remaining.source is not None,
-        )
+        shares[child_index] = remaining.constant(floor, "flex minimum")
         remaining = remaining.subtracting(floor, "flex minimum").clamped(minimum=pt(0))
     return shares
 

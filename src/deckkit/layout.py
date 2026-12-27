@@ -842,6 +842,9 @@ class LayoutGeometry:
         *,
         fitting_bounds: Bounds | None = None,
     ) -> LayoutGeometry:
+        if isinstance(width, Length) and isinstance(height, Length):
+            box = Bounds(pt(0), pt(0), width, height)
+            return cls(box, fitting_bounds or box)
         w = (
             width
             if isinstance(width, LayoutDimension)

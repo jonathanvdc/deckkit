@@ -493,12 +493,14 @@ def test_font_decision_preserves_discrete_domain():
 
 
 def test_size_derivation_keeps_maximum_ties_and_additive_terms():
-    from deckkit.inspection import SizeContribution
+    from deckkit.sizing import LayoutDimension
 
-    widths = tuple(SizeContribution("width", pt(w), "fixed") for w in (10, 20, 20))
-    widest = SizeContribution.maximum("width", widths)
-    assert widest.controlling == widths[1:]
-    total = widest.adding(pt(6), "padding")
+    widths = tuple(
+        LayoutDimension.fixed("width", pt(w), trace=True) for w in (10, 20, 20)
+    )
+    widest = LayoutDimension.maximum("width", widths)
+    assert widest.source.controlling == tuple(w.source for w in widths[1:])
+    total = widest.adding(pt(6), "padding").source
     assert total.extent == pt(26) and total.inputs[1].label == "padding"
     assert len(tuple(total.paths())) == 2
 

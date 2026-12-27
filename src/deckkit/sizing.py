@@ -39,23 +39,6 @@ class SizeContribution:
     factor: float | None = None
     limits: tuple[Length | None, Length | None] | None = None
 
-    @classmethod
-    def maximum(
-        cls, axis: Dimension, inputs: Sequence[SizeContribution]
-    ) -> SizeContribution:
-        return cls(
-            axis,
-            max((i.extent for i in inputs), default=pt(0)),
-            "maximum",
-            tuple(inputs),
-        )
-
-    @classmethod
-    def total(
-        cls, axis: Dimension, inputs: Sequence[SizeContribution]
-    ) -> SizeContribution:
-        return cls(axis, sum((i.extent for i in inputs), pt(0)), "sum", tuple(inputs))
-
     _has_parameter: bool = field(init=False, compare=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -63,13 +46,6 @@ class SizeContribution:
             self,
             "_has_parameter",
             self.operation == "proposal" or any(i._has_parameter for i in self.inputs),
-        )
-
-    def adding(self, amount: Length, label: str) -> SizeContribution:
-        if amount == pt(0):
-            return self
-        return self.total(
-            self.axis, (self, SizeContribution(self.axis, amount, "fixed", label=label))
         )
 
     @property
@@ -118,14 +94,11 @@ class SizeDerivation:
     def dimension(self, axis: Dimension) -> SizeContribution:
         return self.width if axis == "width" else self.height
 
-    def padded(self, horizontal: Length, vertical: Length) -> SizeDerivation:
-        return SizeDerivation(
-            self.width.adding(horizontal, "padding"),
-            self.height.adding(vertical, "padding"),
-        )
-
     def bound(self, proposal: ProposedSize) -> SizeDerivation:
-        return SizeDerivation(self.width.bound(proposal), self.height.bound(proposal))
+        width, height = self.width.bound(proposal), self.height.bound(proposal)
+        if width is self.width and height is self.height:
+            return self
+        return SizeDerivation(width, height)
 
     def attribute(self, cause: ConstraintFailure) -> Iterator[ConstraintFailure]:
         for path in self.dimension(cause.axis).paths():
@@ -161,6 +134,9 @@ class LayoutDimension:
             SizeContribution(axis, value, "fixed", label=label) if trace else None,
         )
 
+    def constant(self, value: Length, label: str | None = None) -> LayoutDimension:
+        return self.fixed(self.axis, value, label=label, trace=self.source is not None)
+
     def evidence(self) -> SizeContribution:
         return self.source or SizeContribution(self.axis, self.value, "fixed")
 
@@ -171,7 +147,7 @@ class LayoutDimension:
             if self.axis != other.axis:
                 raise ValueError("Dimension arithmetic requires the same axis")
             return other
-        return self.fixed(self.axis, other, label=label, trace=self.source is not None)
+        return self.constant(other, label)
 
     def adding(
         self, other: LayoutDimension | Length, label: str | None = None
@@ -201,6 +177,8 @@ class LayoutDimension:
         cls, axis: Dimension, items: Sequence[LayoutDimension], gap: Length
     ) -> tuple[tuple[Length, ...], LayoutDimension]:
         """Compute origins and the total with identical rounding for both."""
+        if any(i.axis != axis for i in items):
+            raise ValueError("Cannot combine different axes")
         origins = []
         cursor = pt(0)
         for part in items:
@@ -320,6 +298,10 @@ class LayoutDimension:
 class LayoutSize:
     width: LayoutDimension
     height: LayoutDimension
+
+    def __post_init__(self) -> None:
+        if self.width.axis != "width" or self.height.axis != "height":
+            raise ValueError("Invalid axes for a layout size")
 
     def dimension(self, axis: Dimension) -> LayoutDimension:
         return self.width if axis == "width" else self.height
