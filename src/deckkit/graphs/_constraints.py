@@ -164,8 +164,9 @@ class Constraints:
                     required.append(alignment)
                 else:
                     positions.append(alignment)
-        if positions:
-            positions.extend(required)
+        resolved = list(resolve_positions(context, positions))
+        if resolved:
+            resolved.extend(required)
         columns, shifts = _columns(aligned)
         return cls(
             components(nodes, same),
@@ -173,7 +174,7 @@ class Constraints:
             precedence,
             columns,
             shifts,
-            tuple(resolve_positions(context, positions)),
+            tuple(resolved),
         )
 
     def orders(

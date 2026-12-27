@@ -526,3 +526,17 @@ def test_live_reference_validates_waypoints_against_the_induced_subgraph():
 
     with pytest.raises(ValueError, match="unknown edges"):
         RelativeLayout([KeepPositions(Stale(), "a")]).layout(_context("ab"))
+
+
+def test_disjoint_reference_does_not_trigger_refinement_or_change_guides():
+    from dataclasses import replace
+
+    from deckkit.graphs import GraphLayoutResult, KeepPositions
+
+    edges = tuple(LayoutEdge(p, *p) for p in ("ab", "ae", "bc", "ce", "de"))
+    context = replace(_context("abcde"), edges=edges)
+    base = LayeredLayout(constraints=[Align("a", "b")])
+    extra = KeepPositions(GraphLayoutResult({}))
+    assert replace(base, constraints=[*base.constraints, extra]).layout(
+        context
+    ) == base.layout(context)
