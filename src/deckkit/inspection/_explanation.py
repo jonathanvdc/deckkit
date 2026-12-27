@@ -231,7 +231,13 @@ class ConstraintDescription:
             if exceeds(c.required, c.available)
             else ""
         )
-        return f"{prefix}{source} needs {_size(c.required)} of {c.axis}{detail}, {_size(c.available)} available{owner}{excess}."
+        message = f"{prefix}{source} needs {_size(c.required)} of {c.axis}{detail}, {_size(c.available)} available{owner}{excess}."
+        if c.reason:
+            message += f" {c.reason.rstrip('.')}."
+        if c.contribution and c.contribution != AxisSet.of(c.axis):
+            axes = " and ".join(axis for axis in DIMENSIONS if c.contribution.on(axis))
+            message += f" This limits {axes} in the enclosing layout."
+        return message
 
 
 def descriptions(

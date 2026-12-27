@@ -130,6 +130,7 @@ class ConstraintFailure:
     available_bounds: Bounds | None = None
     required_bounds: Bounds | None = None
     path: tuple[SizeExpression, ...] = ()
+    reason: str | None = None
     variants: tuple[Hashable, ...] = ()
     transform: Transform = field(default_factory=Transform)
 

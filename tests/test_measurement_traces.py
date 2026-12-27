@@ -857,6 +857,13 @@ def test_failed_probe_keeps_local_comparison_and_rotates_its_contribution(
     assert scene.trace.find(key="panel").result.overflow == AxisSet.of("width")
     assert failure.axis == "width" and failure.required == pt(180)
     assert failure.required_source.label == "Wide plot"
+    assert failure.reason == "Wide plot"
+    explanation = scene.layout.find(key="choice").explain()
+    assert "Wide plot" in explanation
+    if angle == 90:
+        assert "limits height" in explanation
+    if angle == 45:
+        assert "limits width and height" in explanation
     assert failure.available == pt(100 if angle == 90 else 120)
 
 

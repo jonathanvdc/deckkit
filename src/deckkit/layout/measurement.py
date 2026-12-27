@@ -177,6 +177,7 @@ class _Rejection:
                 self.projection[0 if a.axis == "width" else 1],
                 "exception",
                 variants=self.variants,
+                reason=self.reason,
             )
             for a, b in self.comparisons
         )
