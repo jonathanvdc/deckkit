@@ -26,7 +26,13 @@ from ..paint import validate_opacity
 from ..theme import ColorStyle, ForegroundColor, TextStyle, Typography
 from ..tokens import DesignToken
 from ..units import Length, pt, require_length
-from ._contours import clip_contours, clipped_runs, ellipse_contour, rectangle_contour
+from ._contours import (
+    area_overlap,
+    clip_contours,
+    clipped_runs,
+    ellipse_contour,
+    rectangle_contour,
+)
 from ._geometry import (
     point_bounds,
     translate_bounds,
@@ -112,7 +118,7 @@ class CanvasText(CanvasElement):
     def clip_anchor(self, shape: Bounds | PathGeometry, clip: Bounds) -> Bounds | None:
         # Both backends retain the entire editable text on any intersection.
         assert isinstance(shape, Bounds)
-        return shape if clip.intersection(shape) is not None else None
+        return shape if area_overlap(clip, shape) is not None else None
 
     def _measure(self, context: CanvasContext) -> MeasuredRichText:
         typography = (
@@ -211,7 +217,7 @@ class Rect(CanvasElement):
 
     def clip_anchor(self, shape: Bounds | PathGeometry, clip: Bounds) -> Bounds | None:
         if self.stroke is None and not self.corner_radius.points:
-            return self.bounds.intersection(clip)
+            return area_overlap(clip, self.bounds)
         return clip_contours(
             (rectangle_contour(self.bounds, self.corner_radius),),
             clip,

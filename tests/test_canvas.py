@@ -1273,3 +1273,61 @@ def test_negligible_leg_does_not_split_the_visible_path(compiler, delta):
     result = compiler.compile_view(Canvas(lambda *_: scene))
     (outline,) = [n for n in result.drawable.walk() if isinstance(n, DrawablePath)]
     assert [type(c) for c in outline.commands] == [PathMove, PathLine, PathLine]
+
+
+@pytest.mark.parametrize("kind", [Rect, Ellipse])
+def test_translating_a_decimal_tangency_never_activates_a_fill(compiler, kind):
+    shape = kind(Bounds(pt(0.1), pt(0), pt(30.3), pt(100)), key="shape")
+    scene = CanvasScene(shape, clip=Bounds(pt(30.4), pt(0), pt(10), pt(100)))
+    assert scene.anchors["shape"] is None
+    view = (
+        Canvas(lambda *_: scene)
+        .key("clip")
+        .frame(width=pt(200), height=pt(200))
+        .padding(pt(5))
+    )
+    label = Label(Anchor.descendant("clip", "shape"), "Empty")
+    result = compiler.compile_view(Annotated(view, label))
+    assert not any(
+        isinstance(n, (DrawableText, DrawablePath, DrawableRectangle))
+        for n in result.drawable.walk()
+    )
+
+
+@pytest.mark.parametrize("extent", [0, 10])
+def test_concave_fill_ignores_arms_tangent_to_the_crop_edge(compiler, extent):
+    shape = Path(
+        (
+            MoveTo(_point(-10, -10)),
+            *(
+                LineTo(_point(x, y))
+                for x, y in [(90, -10), (90, 0), (extent, 0), (extent, 90), (-10, 90)]
+            ),
+        ),
+        fill=AccentColor,
+        stroke=None,
+        key="L",
+    )
+    scene = CanvasScene(shape, clip=Bounds(pt(0), pt(0), pt(100), pt(100)))
+    expected = Bounds(pt(0), pt(0), pt(extent), pt(90)) if extent else None
+    assert scene.anchors["L"] == expected
+    result = compiler.compile_view(Canvas(lambda *_: scene))
+    assert [
+        n.bounds for n in result.drawable.walk() if isinstance(n, DrawablePath)
+    ] == ([expected] if expected else [])
+
+
+def test_self_intersecting_fill_with_zero_signed_area_survives_clipping():
+    bow = Path(
+        (
+            MoveTo(_point(0, 0)),
+            LineTo(_point(100, 100)),
+            LineTo(_point(0, 100)),
+            LineTo(_point(100, 0)),
+        ),
+        fill=AccentColor,
+        stroke=None,
+        key="bow",
+    )
+    clip = Bounds(pt(10), pt(10), pt(80), pt(80))
+    assert CanvasScene(bow, clip=clip).anchors["bow"] == clip

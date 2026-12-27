@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from math import cos, pi, sin
@@ -21,6 +22,14 @@ from ..units import POINT_TOLERANCE, Length
 def encloses(clip: Bounds, bounds: Bounds) -> bool:
     """A translation can change the last bit of a coincident edge."""
     return clip.contains(bounds) or clip.expanded(POINT_TOLERANCE).contains(bounds)
+
+
+def area_overlap(clip: Bounds, box: Bounds) -> Bounds | None:
+    """Reject roundoff-sized slivers at an otherwise tangent edge."""
+    overlap = clip.intersection(box)
+    if overlap is None or min(overlap.width, overlap.height) <= POINT_TOLERANCE:
+        return None
+    return overlap
 
 
 def _same_point(a: Point, b: Point) -> bool:
@@ -222,15 +231,34 @@ def _clip_polygon(points: tuple[Point, ...], clip: Bounds) -> tuple[Point, ...]:
             elif inside(previous):
                 result.append(intersection(previous, current))
             previous = current
-    # Tangency can leave three or more repeated or collinear vertices.
-    # Test for a triangle rather than signed area, which can cancel for
-    # self-intersecting paths.
-    if len(result) >= 3:
-        a = result[0]
-        b = next((p for p in result if p != a), a)
-        dx, dy = (b.x - a.x).points, (b.y - a.y).points
-        if any(dx * (p.y - a.y).points != dy * (p.x - a.x).points for p in result):
-            return tuple(result)
+    return _simplify_fill(result)
+
+
+def _straight(a: Point, b: Point, c: Point) -> bool:
+    # Discard vertices when the triangle is thinner than the coordinate
+    # tolerance. Includes duplicates and cut edges traversed in reverse.
+    dx, dy = (b.x - a.x).points, (b.y - a.y).points
+    ex, ey = (c.x - a.x).points, (c.y - a.y).points
+    return abs(dx * ey - dy * ex) <= POINT_TOLERANCE.points * max(
+        abs(dx), abs(dy), abs(ex), abs(ey)
+    )
+
+
+def _simplify_fill(points: Iterable[Point]) -> tuple[Point, ...]:
+    """Clean clipped spikes without cancelling self-intersecting lobes."""
+    ring: deque[Point] = deque()
+    for point in points:
+        while len(ring) > 1 and _straight(ring[-2], ring[-1], point):
+            ring.pop()
+        ring.append(point)
+    # Close the cycle. Removing an endpoint can expose another spike.
+    while len(ring) >= 3:
+        if _straight(ring[-2], ring[-1], ring[0]):
+            ring.pop()
+        elif _straight(ring[-1], ring[0], ring[1]):
+            ring.popleft()
+        else:
+            return tuple(ring)
     return ()
 
 

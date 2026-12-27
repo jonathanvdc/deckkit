@@ -23,6 +23,7 @@ from ..geometry import Point
 from ..units import pt
 from ._contours import (
     ClippedContours,
+    area_overlap,
     clip_contours,
     clip_segment,
     ellipse_contour,
@@ -53,7 +54,7 @@ def clip_drawable(node: Drawable, clip: Bounds) -> Drawable:
                 stroked=node.stroke is not None,
             )
             return _paint_contours(node, geometry)
-        bounds = node.content_bounds.intersection(clip)
+        bounds = area_overlap(clip, node.content_bounds)
         if bounds is None:
             return _empty(node)
         return replace(
@@ -82,7 +83,7 @@ def clip_drawable(node: Drawable, clip: Bounds) -> Drawable:
         )
         return _paint_contours(node, geometry)
     if isinstance(node, (DrawableText, DrawableRichText)):
-        return node if node.bounds.intersection(clip) is not None else _empty(node)
+        return node if area_overlap(clip, node.bounds) is not None else _empty(node)
     return node
 
 
