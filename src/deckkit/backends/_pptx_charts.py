@@ -2,12 +2,48 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from io import BytesIO
 from typing import Any
 
+from .._xml import require_xml_text
 from ..drawables.chart import ChartAxis, ChartData, ChartText, DrawableChart
 from ..units import pt
 from ._pptx_drawing import apply_font, apply_stroke
 from ._pptx_native import incompatible
+
+
+@dataclass(frozen=True)
+class _WorkbookData:
+    """Use the chart library's cell ranges while writing literal author labels."""
+
+    source: Any
+
+    def xml_bytes(self, chart_type: Any) -> bytes:
+        return bytes(self.source.xml_bytes(chart_type))
+
+    @property
+    def xlsx_blob(self) -> bytes:
+        from xlsxwriter import Workbook
+
+        stream = BytesIO()
+        with Workbook(
+            stream,
+            {
+                "in_memory": True,
+                "strings_to_formulas": False,
+                "strings_to_urls": False,
+            },
+        ) as book:
+            # Delegate layout to the writer used to compute chart references.
+            self.source._workbook_writer._populate_worksheet(book, book.add_worksheet())
+        return stream.getvalue()
+
+
+def _check_label(node: DrawableChart, value: str) -> None:
+    if len(value) > 32767:
+        raise incompatible(node, "exceeds Excel's cell text limit")
+    require_xml_text(value, "Chart label")
 
 
 def _style(target: Any, style: ChartText) -> None:
@@ -46,8 +82,7 @@ def add_native_chart(shapes: Any, node: DrawableChart, name: str | None) -> Any:
     assert data is not None
     sheet = XyChartData()  # type: ignore[no-untyped-call]
     for line in data.plot.series:
-        if line.name.startswith(("=", "{=")):
-            raise incompatible(node, "uses a formula-like series name")
+        _check_label(node, line.name)
         series = sheet.add_series(line.name)  # type: ignore[no-untyped-call]
         for x, y in line.points:
             series.add_data_point(x, y)
@@ -58,7 +93,7 @@ def add_native_chart(shapes: Any, node: DrawableChart, name: str | None) -> Any:
         Pt(box.y.points),
         Pt(box.width.points),
         Pt(box.height.points),
-        sheet,
+        _WorkbookData(sheet),
     )
     shape.name = name or node.identity
     chart = shape.chart

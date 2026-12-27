@@ -172,3 +172,26 @@ def test_editor_cannot_reassign_colors_between_groups_and_legend_entries(tmp_pat
 def test_native_chart_suggests_how_to_omit_the_color_channel_heading(tmp_path):
     with pytest.raises(ValueError, match="Set Legend"):
         Deck([Slide(Chart(_line(), pptx="native"))]).write_pptx(tmp_path / "chart.pptx")
+
+
+@pytest.mark.parametrize("label", ["=2+2", "mailto:info@example.org", "R&D <2026>"])
+def test_native_series_names_are_written_as_literal_workbook_text(tmp_path, label):
+    line = LineMark([1, 2], x=value("X", float), y=value("Y", float), series=label)
+    path = tmp_path / "literal.pptx"
+    Deck([Slide(Chart(line, pptx="native"))]).write_pptx(path)
+    assert Presentation(path).slides[0].shapes[0].chart.series[0].name == label
+    with ZipFile(path) as package:
+        (workbook,) = [n for n in package.namelist() if n.endswith(".xlsx")]
+        with ZipFile(BytesIO(package.read(workbook))) as data:
+            sheet = ElementTree.fromstring(data.read("xl/worksheets/sheet1.xml"))
+            assert not sheet.findall(".//{*}f") and not sheet.findall(".//{*}hyperlink")
+            strings = ElementTree.fromstring(data.read("xl/sharedStrings.xml"))
+            assert [t.text for t in strings.findall(".//{*}t")] == [label]
+
+
+def test_native_series_names_cannot_truncate_in_the_workbook(tmp_path):
+    line = LineMark(
+        [1, 2], x=value("X", float), y=value("Y", float), series="s" * 32768
+    )
+    with pytest.raises(ValueError, match="cell text limit"):
+        Deck([Slide(Chart(line, pptx="native"))]).write_pptx(tmp_path / "long.pptx")
