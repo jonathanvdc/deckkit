@@ -5,10 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ...context import Context
+from ...layout.specifications import padding_insets
 from ...theme import ColorStyle
 from ...tokens import DesignToken
 from ..code import Code, CodeMarkRegion, CodeMarkRegionStyle
-from ..modifier_views import _padding_insets
 from ..view import View
 from .card import Card
 from .semantic_view import SemanticView
@@ -32,7 +32,7 @@ class CodeBlock(SemanticView):
             background = context.environment[background]
         if background is not None:
             card = card.style(background=background)
-        padding = _padding_insets(context.environment[Card.style_token].padding, None)
+        padding = padding_insets(context.environment[Card.style_token].padding, None)
         return card.with_token(
             CodeMarkRegionStyle,
             CodeMarkRegion(padding.leading, padding.trailing, fill_width=True),

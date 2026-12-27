@@ -21,6 +21,7 @@ from ...layout import (
     Placement,
     ProposedSize,
 )
+from ...layout.specifications import FrameMaximum, unbounded
 from ...theme import (
     CodeTextStyle,
     Color,
@@ -36,7 +37,6 @@ from ...units import Length, pt, require_length
 from ..code import _resolve_code_line
 from ..code_document import CodeDocument, CodeHighlighter, CodeLine, _scope
 from ..layout_view import LayoutView
-from ..modifier_views import FrameMaximum, unbounded
 from ..rectangle import Rectangle
 from ..text import Text
 from ..view import View

@@ -11,7 +11,7 @@ from .group import DrawableGroup
 from .line import DrawableLine
 
 if TYPE_CHECKING:
-    from ..views.modifier_views import EdgeInsets
+    from ..layout.specifications import EdgeInsets
 
 
 @dataclass(frozen=True)

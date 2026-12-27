@@ -18,6 +18,7 @@ from ...identity import ViewIdentity
 from ...layout import Layout
 from ...layout.policies.grid import ColumnSpec, ColumnWidth
 from ...layout.policies.table import TableLayout, TableRowLayout
+from ...layout.specifications import EdgeInsets, padding_insets
 from ...theme import (
     AccentColor,
     CaptionTextStyle,
@@ -33,7 +34,6 @@ from ...tokens import DesignToken, TokenResolver
 from ...units import FractionalWidth, Length, pt, require_length
 from ..composite_view import CompositeView
 from ..layout_view import LayoutView
-from ..modifier_views import EdgeInsets, _padding_insets
 from ..text import Text
 from ..view import View
 from .semantic_view import StyledSemanticView
@@ -57,7 +57,7 @@ class CellStyle:
 
     def __post_init__(self) -> None:
         if self.padding is not None:
-            _padding_insets(self.padding, None)
+            padding_insets(self.padding, None)
         if self.alignment is not None and (
             not 0 <= self.alignment.x <= 1 or not 0 <= self.alignment.y <= 1
         ):
@@ -342,7 +342,7 @@ class Table(StyledSemanticView["Table.Style"], Generic[RowT]):
                         raise TypeError(
                             "TableColumn.style_cell must return a CellStyle"
                         )
-                padding = _padding_insets(
+                padding = padding_insets(
                     base.padding if base.padding is not None else pt(0), None
                 )
                 cells.append(
@@ -400,7 +400,7 @@ def _cell_style(
     alignment: RelativePoint,
     column_alignment: RelativePoint | None,
 ) -> CellStyle:
-    padding = _padding_insets(
+    padding = padding_insets(
         default.padding if default.padding is not None else pt(0), None
     )
     if row.vertical_padding is not None:

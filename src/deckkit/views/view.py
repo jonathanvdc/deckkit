@@ -31,8 +31,8 @@ if TYPE_CHECKING:
     from ..fonts import Font
     from ..geometry import RelativePoint
     from ..layout import Axes, LayoutPlan, VerticalAlignment, VerticalAlignmentName
+    from ..layout.specifications import EdgeInsets, EdgeSet, FrameMaximum
     from ..variables import Occurrence
-    from .modifier_views import EdgeInsets, EdgeSet, FrameMaximum
 
 T = TypeVar("T")
 
@@ -244,7 +244,8 @@ class View:
         alignment: RelativePoint | None = None,
     ) -> View:
         from ..geometry import RelativePoint
-        from .modifier_views import Frame, FrameSpec
+        from ..layout.specifications import FrameSpec
+        from .modifier_views import Frame
 
         return Frame(
             self,

@@ -15,10 +15,10 @@ from ...charts.chart import Chart, ChartInsets
 from ...charts.content import ChartContent, value
 from ...charts.scales import LinearScaleSpec
 from ...context import Context
+from ...layout.specifications import unbounded
 from ...theme import AccentColor, MutedColor, SpacingUnit
 from ...tokens import DesignToken, TokenResolver
 from ...units import Length, pt, require_length
-from ..modifier_views import unbounded
 from ..view import View
 from .semantic_view import StyledSemanticView
 

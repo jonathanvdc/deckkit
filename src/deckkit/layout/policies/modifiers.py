@@ -18,14 +18,6 @@ from ...fitting import (
 )
 from ...geometry import RelativePoint, Transform
 from ...units import Length
-from ...views.modifier_views import (
-    EdgeInsets,
-    EdgeSet,
-    FrameMaximum,
-    FrameSpec,
-    _padding_insets,
-    unbounded,
-)
 from .. import (
     Axes,
     AxisSet,
@@ -43,6 +35,14 @@ from .. import (
     LayoutViolation,
     Placement,
     ProposedSize,
+)
+from ..specifications import (
+    EdgeInsets,
+    EdgeSet,
+    FrameMaximum,
+    FrameSpec,
+    padding_insets,
+    unbounded,
 )
 
 
@@ -138,7 +138,7 @@ class PaddingLayout:
     def __init__(
         self, amount: Length | EdgeInsets, edges: EdgeSet | None = None
     ) -> None:
-        object.__setattr__(self, "insets", _padding_insets(amount, edges))
+        object.__setattr__(self, "insets", padding_insets(amount, edges))
 
     def measure(
         self,
@@ -153,16 +153,6 @@ class PaddingLayout:
             Placement(child, measured, insets.leading, insets.top),
             geometry=measured.geometry.padded(insets.horizontal, insets.vertical),
         )
-
-
-def _clamp(
-    value: Length, minimum: Length | None, maximum: FrameMaximum | None
-) -> Length:
-    if minimum is not None:
-        value = max(value, minimum)
-    if isinstance(maximum, Length):
-        value = min(value, maximum)
-    return value
 
 
 @dataclass(frozen=True)

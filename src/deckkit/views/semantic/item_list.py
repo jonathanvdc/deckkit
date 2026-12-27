@@ -14,13 +14,13 @@ from ...identity import ViewIdentity
 from ...layout import Layout
 from ...layout.engine import _SharedWidthLayout
 from ...layout.measurement import _SharedWidthGroup
+from ...layout.specifications import unbounded
 from ...theme import ForegroundColor, SpacingUnit
 from ...tokens import DesignToken, TokenResolver
 from ...units import Length, pt, require_length
 from ..ellipse import Ellipse
 from ..hstack import HStack
 from ..layout_view import LayoutView
-from ..modifier_views import unbounded
 from ..text import Text
 from ..view import View, _as_view
 from ..vstack import VStack

@@ -12,6 +12,7 @@ from ...canvas import Stroke
 from ...context import Context
 from ...effects import ShadowStyle
 from ...geometry import RelativePoint
+from ...layout.specifications import EdgeInsets, unbounded
 from ...theme import (
     Color,
     PrimaryColor,
@@ -21,7 +22,6 @@ from ...theme import (
 )
 from ...tokens import DesignToken, TokenResolver
 from ...units import Length
-from ..modifier_views import EdgeInsets, unbounded
 from ..rectangle import Rectangle
 from ..view import View, _as_view
 from .semantic_view import StyledSemanticView

@@ -32,6 +32,7 @@ from ...layout import (
     Placement,
     ProposedSize,
 )
+from ...layout.specifications import EdgeInsets, FrameMaximum, unbounded
 from ...theme import (
     CodeTextStyle,
     Color,
@@ -47,7 +48,6 @@ from ..code import Code, CodeMarkRegion, CodeMarkRegionStyle
 from ..ellipse import Ellipse
 from ..hstack import HStack
 from ..layout_view import LayoutView
-from ..modifier_views import EdgeInsets, FrameMaximum, unbounded
 from ..rectangle import Rectangle
 from ..text import Text, TextBoundary, TextLine, TextSpan
 from ..view import View

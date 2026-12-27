@@ -22,6 +22,7 @@ from ...charts.scales import LinearScale
 from ...context import Context
 from ...drawables import Bounds
 from ...geometry import Point
+from ...layout.specifications import unbounded
 from ...theme import (
     AccentColor,
     ColorStyle,
@@ -33,7 +34,6 @@ from ...theme import (
 from ...tokens import DesignToken, TokenResolver
 from ...units import Length, pt, require_length
 from ..canvas import Canvas
-from ..modifier_views import unbounded
 from ..view import View
 from .semantic_view import StyledSemanticView
 

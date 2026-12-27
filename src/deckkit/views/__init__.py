@@ -8,6 +8,13 @@ from ..context import (
 )
 from ..layout import Axes, AxisSet, VerticalAlignment
 from ..layout.policies.grid import ColumnWidth
+from ..layout.specifications import (
+    Edge,
+    EdgeInsets,
+    EdgeSet,
+    FrameSpec,
+    unbounded,
+)
 from ..selection import CodeSelection, TextRange, TextSelection
 from ..theme import Strikethrough, Underline
 from ..units import fr
@@ -31,14 +38,7 @@ from .hstack import HStack
 from .image import Image
 from .layout_view import LayoutView
 from .line import Line
-from .modifier_views import (
-    Edge,
-    EdgeInsets,
-    EdgeSet,
-    FontSizeGroup,
-    FrameSpec,
-    unbounded,
-)
+from .modifier_views import FontSizeGroup
 from .path import Path
 from .rectangle import Rectangle
 from .section_number import SectionNumber

@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from ...context import Context
+from ...layout.specifications import unbounded
 from ...theme import (
     BodyTextStyle,
     CaptionTextStyle,
@@ -14,7 +15,6 @@ from ...theme import (
 )
 from ...tokens import DesignToken, TokenResolver
 from ...units import Length
-from ..modifier_views import unbounded
 from ..section_number import SectionNumber
 from ..semantic.semantic_view import StyledSemanticView
 from ..text import Text
