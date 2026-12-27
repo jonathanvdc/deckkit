@@ -275,8 +275,28 @@ class RowPrecedence:
             right, self.parents
         )
 
+    def inclusive_intervals(
+        self, inclusive: Sequence[tuple[str, str]]
+    ) -> Iterator[tuple[str, str, set[str]]]:
+        """Direct intervals with an end that permits coincident centers.
+
+        These bounds can form cycles. Keep them out of the strict ordering.
+        """
+        seen: set[tuple[str, str]] = set()
+        for a, b in inclusive:
+            for left, right in (
+                *((a, k) for k in sorted(self.successors.get(b, ()))),
+                *((k, b) for k in sorted(self.parents.get(a, ()))),
+            ):
+                if (left, right) in seen:
+                    continue
+                seen.add((left, right))
+                interior = self.successors[left] & self.parents[right]
+                if len(interior) > 1:
+                    yield left, right, interior
+
     def branching_intervals(self) -> Iterator[tuple[str, str, set[str]]]:
-        """Chains already imply the sum of the required separations."""
+        """Find strict forks and joins, omitting transitive shortcuts."""
         keys = list(dict.fromkeys([*self.successors, *self.parents]))
         pairs = [
             (left, right)

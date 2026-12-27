@@ -820,7 +820,7 @@ def _limit_trials(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "scale,distance", [(2, 60), (0.5, 60), (1, 0), (1, 70), (1, 49.9)]
+    "scale,distance", [(2, 60), (0.5, 60), (1, 0), (1, 1), (1, 70), (1, 49.9)]
 )
 @pytest.mark.parametrize("other_layer", [False, True])
 def test_capacity_uses_measured_offsets_and_end_margins(
@@ -829,9 +829,6 @@ def test_capacity_uses_measured_offsets_and_end_margins(
     from deckkit.constraints import Relation, Term
     from deckkit.graphs import LayerGap, SameLayer
 
-    if other_layer and distance == 0:
-        # A zero offset across layers permits the two centers to coincide.
-        distance = 1
     _limit_trials(monkeypatch)
     inside = "abcdef"
     width = 5 * 60 + 2 * (distance if other_layer else max(distance, 60))
@@ -848,6 +845,8 @@ def test_capacity_uses_measured_offsets_and_end_margins(
         rules.extend([SameLayer(*inside), LayerGap("X", "a", minimum=1)])
     with pytest.raises(PositionConflict, match="layer capacity"):
         LayeredLayout(constraints=rules).layout(_context("X" + inside + "Y"))
+    rules[1] = Pin("Y", x=pt(width))
+    LayeredLayout(constraints=rules).layout(_context("X" + inside + "Y"))
 
 
 @pytest.mark.parametrize("keys", ["ac", "abc", "acb"])

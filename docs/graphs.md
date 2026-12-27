@@ -528,6 +528,11 @@ graph encloses negative positions and before any enclosing frame moves it.
 Automatic order can change to accommodate pins and clearances. Use
 `ordering="declared"` or `LayerOrder` to keep a specific order.
 
+A `PositionConflict` can include relations derived from the graph. For
+example, a layer capacity relation names the nodes that have to fit
+between two bounds. It summarizes their measured widths, minimum gaps
+and required end clearances.
+
 To prefer alignment to a fixed port, pass a strength to `Align`. For
 example, `Align(Port("input", side="left"), "parse", strength="strong")`
 asks the left edge of the input to line up with the center of the parser.

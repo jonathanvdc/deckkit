@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
 from heapq import nsmallest
+from itertools import chain
 from math import fsum
 
 from ..constraints import Axis, PositionProblem, Relation, Term
@@ -44,11 +45,18 @@ def capacity_bounds(
     # Reversing two siblings requires a full gap and their half widths.
     # Vertices in different rows can share a cross-axis coordinate.
     orders = []
+    inclusive = []
     for (a, b), distance in offsets.items():
         reverse = geometry.separation(a, b) if rows[a] == rows[b] else pt(0)
         if distance + reverse > POINT_TOLERANCE:
             orders.append((a, b))
-    for left, right, interior in RowPrecedence(orders).branching_intervals():
+        elif distance >= pt(0):
+            inclusive.append((a, b))
+    intervals = RowPrecedence(orders).branching_intervals()
+    if inclusive:
+        direct = RowPrecedence([*orders, *inclusive])
+        intervals = chain(intervals, direct.inclusive_intervals(inclusive))
+    for left, right, interior in intervals:
         groups: dict[int, list[str]] = {}
         for key in sorted(interior):
             groups.setdefault(rows[key], []).append(key)
