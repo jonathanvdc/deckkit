@@ -105,7 +105,7 @@ class CompiledDeck:
         )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class CompiledSlide:
     """One logical slide compiled at every presentation-step boundary."""
 
@@ -113,13 +113,30 @@ class CompiledSlide:
     animation: AnimationProgram
     notes: str | None = None
 
-    def __post_init__(self) -> None:
-        if not self.states:
+    def __init__(
+        self,
+        states: tuple[CompiledView, ...],
+        animation: AnimationProgram,
+        *,
+        notes: str | None = None,
+    ) -> None:
+        if not states:
             raise ValueError("A compiled slide requires an initial state")
-        if len(self.states) != len(self.animation.builds) + 1:
+        if len(states) != len(animation.builds) + 1:
             raise ValueError("Compiled slide states must match its animation steps")
-        if self.notes is not None and not isinstance(self.notes, str):
+        if notes is not None and not isinstance(notes, str):
             raise TypeError("Slide notes must be a string or None")
+        # Individual views can come from arbitrary builds and slide numbers.
+        location = states[0].location
+        normalized = tuple(
+            view
+            if view.location == location and view.step == step
+            else replace(view, location=location, step=step)
+            for step, view in enumerate(states)
+        )
+        object.__setattr__(self, "states", normalized)
+        object.__setattr__(self, "animation", animation)
+        object.__setattr__(self, "notes", notes)
 
     @property
     def initial(self) -> CompiledView:
@@ -128,10 +145,6 @@ class CompiledSlide:
     @property
     def location(self) -> SlideLocation:
         return self.initial.location
-
-    @property
-    def label(self) -> str | None:
-        return self.location.label
 
     def _at(self, location: SlideLocation) -> CompiledSlide:
         if self.location == location:
@@ -157,13 +170,9 @@ class CompiledSlide:
         return tuple(
             CompiledSlide(
                 (
-                    replace(
-                        state,
-                        step=0,
-                        location=self.location
-                        if index == 0
-                        else replace(self.location, key=None),
-                    ),
+                    state
+                    if index == 0
+                    else replace(state, location=replace(self.location, key=None)),
                 ),
                 AnimationProgram(()),
                 notes=self.notes,

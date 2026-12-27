@@ -186,3 +186,20 @@ def test_powerpoint_sections_use_real_slide_ids_and_survive_reordering(tmp_path)
     assert len({guid for _, guid, _ in first}) == 3
     assert sections(deck[1:], "second.pptx")[0] == first[1]
     assert sections(deck[:1], "none.pptx") == []
+
+
+def test_static_packaging_resets_build_numbers_and_notes_are_keyword_only(compiler):
+    from deckkit import CompiledDeck, CompiledSlide
+    from deckkit.animation import SlideTimeline
+
+    class Walk(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+    slide = compiler.compile_slide(Walk("body").key("walk"), inspect=True)
+    deck = CompiledDeck.from_views(slide.state(1))
+    assert deck.slide("walk").state().inspect().step == 0
+    assert deck.inspect().slide("walk").state().step == 0
+    assert slide.state(1).step == 1
+    with pytest.raises(TypeError):
+        CompiledSlide(slide.states, slide.animation, "internal")
