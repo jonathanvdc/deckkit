@@ -68,4 +68,6 @@ def effect_kind(
         return EffectKind.CHANGE
     if before.bounds != after.bounds:
         return EffectKind.MOVE
+    if before.drawable.metadata.link != after.drawable.metadata.link:
+        return EffectKind.ACTION
     return None

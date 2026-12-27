@@ -106,11 +106,19 @@ def _lower_effect(
         )
     else:
         kind = PptxBehaviorKind.DISCRETE
-    replace_shape = effect.kind in (EffectKind.CHANGE, EffectKind.INSERT) or (
+    replace_shape = effect.kind in (
+        EffectKind.CHANGE,
+        EffectKind.INSERT,
+        EffectKind.ACTION,
+    ) or (
         effect.kind is EffectKind.MOVE
         and effect.before is not None
         and effect.after is not None
-        and not same_size(effect.before.bounds, effect.after.bounds)
+        and (
+            not same_size(effect.before.bounds, effect.after.bounds)
+            or effect.before.drawable.metadata.link
+            != effect.after.drawable.metadata.link
+        )
     )
     return PptxBehavior(
         effect.identity,

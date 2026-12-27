@@ -311,11 +311,9 @@ def _regroup(
         if identity not in before:
             continue
         old = before[identity]
-        if (
-            old.parent == new.parent
-            and identity not in reordered
-            and old.node.metadata.link == new.node.metadata.link
-        ) or isinstance(new.node, DrawableGroup):
+        if (old.parent == new.parent and identity not in reordered) or isinstance(
+            new.node, DrawableGroup
+        ):
             continue
         if old.parent != new.parent and any(
             key.identity in spaces for key in (*old.parent, *new.parent)
@@ -332,7 +330,7 @@ def _regroup(
                 )
             if original.replacement is not None:
                 continue
-        # A layer or link change requires a new native shape even if an authored
+        # A layer change requires a new native shape even if an authored
         # content update was superseded and the two visible states are equal.
         replacement = PptxBehavior(
             identity, PptxBehaviorKind.DISCRETE, 0, 0, replacement=new.node

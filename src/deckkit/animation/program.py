@@ -19,6 +19,7 @@ class EffectKind(str, Enum):
     REMOVE = "remove"
     MOVE = "move"
     CHANGE = "change"
+    ACTION = "action"
 
 
 @dataclass(frozen=True)

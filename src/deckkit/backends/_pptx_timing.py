@@ -40,13 +40,12 @@ def _effect_targets(
 ) -> tuple[tuple[PptxBehaviorKind, ShapeTarget], ...]:
     """Advance the active shape only when the slide writer emitted a version."""
     identity, kind = behavior.identity, behavior.kind
-    if kind in (
-        PptxBehaviorKind.MOTION,
-        PptxBehaviorKind.DISAPPEAR,
-        PptxBehaviorKind.FADE_OUT,
-    ):
+    if kind in (PptxBehaviorKind.DISAPPEAR, PptxBehaviorKind.FADE_OUT):
         return ((kind, active[identity]),)
-    if kind is PptxBehaviorKind.DISCRETE and (identity, version) not in targets:
+    if (
+        kind in (PptxBehaviorKind.DISCRETE, PptxBehaviorKind.MOTION)
+        and (identity, version) not in targets
+    ):
         return ((PptxBehaviorKind.MOTION, active[identity]),)
 
     incoming = targets[identity, version]
@@ -58,12 +57,15 @@ def _effect_targets(
             (PptxBehaviorKind.FADE_OUT, previous),
             (PptxBehaviorKind.FADE_IN, incoming),
         )
-    if kind is PptxBehaviorKind.DISCRETE:
+    if kind in (PptxBehaviorKind.DISCRETE, PptxBehaviorKind.MOTION):
         assert previous is not None
-        return (
+        swap = (
             (PptxBehaviorKind.DISAPPEAR, previous),
             (PptxBehaviorKind.APPEAR, incoming),
         )
+        # A native action is fixed on its shape. Finish a move before
+        # exchanging that shape for one with the new destination.
+        return ((kind, previous), *swap) if kind is PptxBehaviorKind.MOTION else swap
     return ((kind, incoming),)
 
 
@@ -164,8 +166,14 @@ def _bind_effects(
                 if kind in (PptxBehaviorKind.APPEAR, PptxBehaviorKind.DISAPPEAR)
                 else max(behavior.duration_ms, 1)
             )
+            delay = behavior.delay_ms
+            if (
+                behavior.kind is PptxBehaviorKind.MOTION
+                and kind is not PptxBehaviorKind.MOTION
+            ):
+                delay += behavior.duration_ms
             for shape_id in target.ids:
-                yield _Effect(kind, shape_id, behavior.delay_ms, duration, path)
+                yield _Effect(kind, shape_id, delay, duration, path)
 
 
 def _effect_elements(effect: _Effect, ids: Iterator[int]) -> tuple[Any, ...]:

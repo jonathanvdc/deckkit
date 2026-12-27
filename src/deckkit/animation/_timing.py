@@ -70,7 +70,7 @@ def resolve_timing(effect: EffectInstance) -> EffectTiming:
             )
             if action is TransitionEffect.FADE and duration:
                 mode = Interpolation.DISSOLVE
-    elif duration:
+    elif duration and effect.kind is not EffectKind.ACTION:
         if effect.kind is EffectKind.MOVE:
             assert effect.before is not None and effect.after is not None
             if same_size(effect.before.bounds, effect.after.bounds):

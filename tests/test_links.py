@@ -96,3 +96,106 @@ def test_svg_series_links_point_to_opening_files_and_standalone_files_are_portab
     assert jumps[0].find("{*}title").text == "Show details"
     single = deck.write_svg(tmp_path / "standalone.svg")
     assert not ET.parse(single).findall(".//{*}a")
+
+
+def test_link_changes_respect_superseded_artwork(tmp_path):
+    from pptx import Presentation
+
+    from deckkit.animation import (
+        Animation,
+        OnAdvance,
+        SlideTimeline,
+        TimelineStep,
+        WithPrevious,
+    )
+    from deckkit.views import State
+
+    class Superseded(Slide):
+        def timeline(self):
+            return SlideTimeline(
+                State(step=0),
+                (
+                    TimelineStep(State(step=1), OnAdvance()),
+                    TimelineStep(State(step=2), WithPrevious()),
+                ),
+            )
+
+        def body(self, context):
+            i = context.state["step"]
+            return (
+                Text("never" if i == 1 else "keep")
+                .animation(Animation.discrete(delay=0.5 if i == 1 else 0))
+                .link_to("b" if i else "a")
+            )
+
+    path = tmp_path / "skip.pptx"
+    Deck([Superseded(), Slide("A").key("a"), Slide("B").key("b")]).write_pptx(path)
+    intro, a, b = Presentation(path).slides
+    assert [(s.text, s.click_action.target_slide) for s in intro.shapes] == [
+        ("keep", a),
+        ("keep", b),
+    ]
+
+
+def test_move_and_retarget_finishes_native_motion_before_swapping_actions(tmp_path):
+    from pptx import Presentation
+
+    from deckkit.animation import Animation, SlideTimeline
+    from deckkit.units import pt
+
+    class Moving(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            step = context.state["step"]
+            return (
+                Text("More")
+                .offset(x=pt(100 * step))
+                .link_to("b" if step else "a")
+                .animation(Animation.smooth(delay=0.125))
+            )
+
+    path = tmp_path / "move.pptx"
+    Deck([Moving(), Slide("A").key("a"), Slide("B").key("b")]).write_pptx(path)
+    intro, a, b = Presentation(path).slides
+    assert [s.click_action.target_slide for s in intro.shapes] == [a, b]
+    xml = intro._element
+    assert xml.xpath(".//p:animMotion/p:cBhvr/p:cTn/@dur") == ["400"]
+    assert "125" in xml.xpath(".//p:cond/@delay")
+    assert "525" in xml.xpath(".//p:cond/@delay")
+
+
+def test_local_slot_can_replace_text_and_change_the_action_at_once(tmp_path):
+    from pptx import Presentation
+
+    from deckkit.animation import (
+        Endpoint,
+        LocalAnimation,
+        LocalStep,
+        SetSlot,
+        SlideTimeline,
+    )
+    from deckkit.views import BuildAnimatedView, BuildSlot
+
+    class Step(Slide, BuildAnimatedView[int]):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def build_state(self, context):
+            return context.state["step"]
+
+        def body(self, context):
+            step = self.build_state(context)
+            return BuildSlot("msg", Text(str(step))).link_to("b" if step else "a")
+
+        def animate_build(self, change, context):
+            return LocalAnimation((LocalStep((SetSlot("msg", Endpoint.AFTER),)),))
+
+    path = tmp_path / "local.pptx"
+    Deck([Step(), Slide("A").key("a"), Slide("B").key("b")]).write_pptx(path)
+    intro, a, b = Presentation(path).slides
+    assert [(s.text, s.click_action.target_slide) for s in intro.shapes] == [
+        ("0", a),
+        ("1", b),
+    ]
