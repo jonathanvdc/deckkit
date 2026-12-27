@@ -110,7 +110,9 @@ class LayoutContext:
     def shared_width(self, group: SharedWidthGroup) -> LayoutDimension:
         """Maximum ideal width of the group's participants in this environment."""
         if self._shared_width is None:
-            raise ValueError("Shared widths require an active layout pass")
+            raise ValueError(
+                "Shared widths require an active layout pass and a declaration in relationships()"
+            )
         return self._shared_width(group, self.environment)
 
 

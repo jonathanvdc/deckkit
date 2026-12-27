@@ -231,7 +231,10 @@ A custom policy can define `relationships(self, children)`. Its arguments
 are direct child occurrences. Return `(SharedWidth(group, children[0]),)`
 to contribute the first child's ideal width or `(SharedWidth(group),)`
 to read the group without contributing. During measurement, call
-`context.shared_width(group)` to obtain a `LayoutDimension`.
+`context.shared_width(group)` to obtain a `LayoutDimension`. Each
+reader declares its own relationship so the cache accounts for the
+inputs of all participants. Child measurement and shared-width queries
+are available only during an active layout pass.
 
 The pass registers every relationship before it evaluates
 `dependencies(self, children)` once per occurrence in dependency order.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from ..identity import RootSegment
@@ -101,13 +102,12 @@ class DependencyResolver:
         self.resolved: dict[LayoutOccurrence, _ChildInfo] = {}
         self.members: dict[SharedWidthGroup, list[_Child]] = {}
         self.groups: dict[SharedWidthGroup, LayoutDependencies] = {}
-        self._reads: dict[_Child, tuple[SharedWidthGroup, ...]] = {}
+        self.reads: dict[LayoutOccurrence, tuple[SharedWidthGroup, ...]] = {}
         self._active: set[_Child] = set()
 
     def resolve(self, root: _Child) -> None:
         self._register(root)
         self._resolve(root)
-        self._reads.clear()
 
     def _register(self, child: _Child) -> None:
         policy = child.entry.node.layout
@@ -115,7 +115,7 @@ class DependencyResolver:
             declared = tuple(
                 policy.relationships(tuple(c.occurrence for c in child.entry.children))
             )
-            self._reads[child] = tuple(link.group for link in declared)
+            self.reads[child.occurrence] = tuple(link.group for link in declared)
             for link in declared:
                 if link.participant is None:
                     continue
@@ -158,7 +158,7 @@ class DependencyResolver:
             if isinstance(policy, _DeclaresDependencies)
             else LayoutDependencies()
         )
-        for group in self._reads.get(child, ()):
+        for group in self.reads.get(child.occurrence, ()):
             declared = declared.including_width(self._group_inputs(group))
         self.resolved[child.occurrence] = _ChildInfo(
             child.occurrence, child.traits, declared
@@ -188,11 +188,17 @@ class LayoutPass:
         from ._recording import TraceRecorder
 
         self.recorder = TraceRecorder() if trace else None
-        self.context = replace(context, tracing=trace, _shared_width=self.shared_width)
-        self.cache = MeasurementCache()
+        self.context = replace(context, tracing=trace, _shared_width=None)
+        self._cache: MeasurementCache | None = None
         self.resolver = DependencyResolver()
         self._active: set[SharedWidthGroup] = set()
         self.views: dict[LayoutOccurrence, ExpandedView] = {}
+
+    @property
+    def cache(self) -> MeasurementCache:
+        if self._cache is None:
+            raise RuntimeError("Measurement requires an active layout pass")
+        return self._cache
 
     def _build(self, node: ExpandedView) -> _Child:
         meta = node.metadata
@@ -223,33 +229,38 @@ class LayoutPass:
         root = self._build(node)
         try:
             self.resolver.resolve(root)
+            self._cache = MeasurementCache()
             return root.measure(proposal)
         finally:
-            self.cache.results.clear()
-            self.cache.widths.clear()
+            self._cache = None
             self.resolver.members.clear()
-            self.context = replace(self.context, _shared_width=None)
 
     def shared_width(
-        self, group: SharedWidthGroup, environment: MeasurementEnvironment
+        self,
+        declared: tuple[SharedWidthGroup, ...],
+        group: SharedWidthGroup,
+        environment: MeasurementEnvironment,
     ) -> LayoutDimension:
-        if group not in self.resolver.groups:
-            raise ValueError("No participants registered for shared width")
+        widths_cache = self.cache.widths
+        if group not in declared:
+            raise ValueError(
+                "Declare this shared width in relationships() before reading it"
+            )
         if group in self._active:
             raise ValueError("Circular shared width dependency")
         environment = environment.restricted(self.resolver.groups[group].inputs)
         key = group, environment
-        if key not in self.cache.widths:
+        if key not in widths_cache:
             self._active.add(group)
             try:
                 widths = [
                     c.measure(ProposedSize(), environment=environment).allocation.width
                     for c in self.resolver.members[group]
                 ]
-                self.cache.widths[key] = LayoutDimension.maximum("width", widths)
+                widths_cache[key] = LayoutDimension.maximum("width", widths)
             finally:
                 self._active.remove(group)
-        return self.cache.widths[key]
+        return widths_cache[key]
 
     def measure(
         self,
@@ -258,12 +269,20 @@ class LayoutPass:
         environment: MeasurementEnvironment,
         observe: Callable[[MeasurementRequest], None] | None,
     ) -> Measurement:
+        cache = self.cache
         context = self.context
-        if environment != context.environment:
-            context = replace(context, environment=environment)
+        declared = self.resolver.reads.get(child.occurrence)
+        if declared or environment != context.environment:
+            context = replace(
+                context,
+                environment=environment,
+                _shared_width=partial(self.shared_width, declared)
+                if declared
+                else None,
+            )
         recorder = self.recorder
-        key = self.cache.key(child, proposal, environment)
-        cached = self.cache.results.get(key)
+        key = cache.key(child, proposal, environment)
+        cached = cache.results.get(key)
         if recorder is None:
             if cached is None:
                 try:
@@ -272,7 +291,7 @@ class LayoutPass:
                     if error.owner is not None:
                         raise
                     raise error.propagated(child.view_identity, None) from error
-                self.cache.results[key] = cached
+                cache.results[key] = cached
             return Measurement(child, proposal, cached.result)
         reference = recorder.begin(proposal)
         result = None
@@ -298,7 +317,7 @@ class LayoutPass:
             if observe is not None and (result is not None or failure is not None):
                 observe(request)
         if cached is None:
-            self.cache.results[key] = _Computation(result, request.result)
+            cache.results[key] = _Computation(result, request.result)
         return Measurement._recorded(child, result, request)
 
     def _compute(
