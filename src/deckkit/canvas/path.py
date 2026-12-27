@@ -21,10 +21,10 @@ from ..geometry import PathGeometry, Point
 from ..paint import validate_opacity
 from ..theme import ColorStyle
 from ..units import Length, pt, require_length
-from ._contours import clip_contours, flatten_path
+from ._contours import Contour, flatten_path
 from ._geometry import translate_point, validate_key
 from .context import CanvasContext
-from .elements import CanvasElement
+from .elements import _Shape
 from .style import Stroke
 
 
@@ -191,7 +191,7 @@ class ClosePath(ResolvedPathCommand):
 
 
 @dataclass(frozen=True)
-class Path(CanvasElement):
+class Path(_Shape):
     commands: tuple[CanvasPathCommand, ...]
     fill: ColorStyle | None = None
     stroke: Stroke | None = field(default_factory=Stroke)
@@ -233,26 +233,12 @@ class Path(CanvasElement):
         origin = Point(pt(0), pt(0))
         return (c.make_drawable(origin) for c in _resolve_path_commands(self.commands))
 
-    def clip_anchor(
-        self, shape: Bounds | PathGeometry, clip: Bounds
-    ) -> Bounds | PathGeometry | None:
-        if isinstance(shape, PathGeometry):
-            return super().clip_anchor(shape, clip)
-        return clip_contours(
-            flatten_path(self._local_commands()),
-            clip,
-            filled=self.fill is not None,
-            stroked=self.stroke is not None,
-        ).bounds
+    def _contours(self) -> Iterable[Contour]:
+        return flatten_path(self._local_commands())
 
     @property
     def has_interior(self) -> bool:
         return self.fill is not None
-
-    def stroke_segments(self) -> Iterable[tuple[Point, Point, Length]]:
-        if self.stroke is not None:
-            for contour in flatten_path(self._local_commands()):
-                yield from contour.segments(self.stroke.width)
 
     def path_fragment(self, run: PathGeometry) -> Path:
         if self.fill is not None:

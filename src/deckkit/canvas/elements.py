@@ -28,8 +28,11 @@ from ..theme import ColorStyle, ForegroundColor, TextStyle, Typography
 from ..tokens import DesignToken
 from ..units import Length, pt, require_length
 from ._contours import (
+    ClippedContours,
+    Contour,
     area_overlap,
     clip_contours,
+    clip_segment,
     clipped_runs,
     ellipse_contour,
     rectangle_contour,
@@ -84,6 +87,13 @@ class CanvasElement(ABC):
     def stroke_segments(self) -> Iterable[tuple[Point, Point, Length]]:
         """Centerline segments and full widths, for measured obstacle avoidance."""
         return ()
+
+    def boundary_segments(self, within: Bounds) -> Iterable[tuple[Point, Point]]:
+        """Offer the visible outline to annotations needing a precise attachment."""
+        for start, end, _ in self.stroke_segments():
+            segment = clip_segment(start, end, within)
+            if segment is not None:
+                yield segment
 
     def path_fragment(self, run: PathGeometry) -> CanvasElement:
         """Rebuild a painted run left after cutting out inline labels."""
@@ -203,8 +213,44 @@ class CanvasText(CanvasElement):
         )
 
 
+class _Shape(CanvasElement):
+    """Share contour clipping between paint, attachments and outline queries."""
+
+    stroke: Stroke | None
+
+    @abstractmethod
+    def _contours(self) -> Iterable[Contour]:
+        raise NotImplementedError
+
+    def _clipped(self, clip: Bounds) -> ClippedContours:
+        return clip_contours(
+            self._contours(),
+            clip,
+            filled=self.has_interior,
+            stroked=self.stroke is not None,
+        )
+
+    def clip_anchor(
+        self, shape: Bounds | PathGeometry, clip: Bounds
+    ) -> Bounds | PathGeometry | None:
+        if isinstance(shape, PathGeometry):
+            return super().clip_anchor(shape, clip)
+        return self._clipped(clip).bounds
+
+    def stroke_segments(self) -> Iterable[tuple[Point, Point, Length]]:
+        if self.stroke is not None:
+            for contour in self._contours():
+                yield from contour.segments(self.stroke.width)
+
+    def boundary_segments(self, within: Bounds) -> Iterable[tuple[Point, Point]]:
+        parts = self._clipped(within)
+        for contour in (*parts.fills, *parts.strokes):
+            points = contour.outline
+            yield from zip(points, points[1:])
+
+
 @dataclass(frozen=True)
-class Rect(CanvasElement):
+class Rect(_Shape):
     bounds: Bounds
     fill: ColorStyle = ForegroundColor
     stroke: Stroke | None = None
@@ -225,21 +271,13 @@ class Rect(CanvasElement):
     def anchor_bounds(self) -> Bounds:
         return self.bounds
 
-    def stroke_segments(self) -> Iterable[tuple[Point, Point, Length]]:
-        if self.stroke is not None:
-            yield from rectangle_contour(self.bounds, self.corner_radius).segments(
-                self.stroke.width
-            )
+    def _contours(self) -> Iterable[Contour]:
+        yield rectangle_contour(self.bounds, self.corner_radius)
 
     def clip_anchor(self, shape: Bounds | PathGeometry, clip: Bounds) -> Bounds | None:
         if self.stroke is None and not self.corner_radius.points:
             return area_overlap(clip, self.bounds)
-        return clip_contours(
-            (rectangle_contour(self.bounds, self.corner_radius),),
-            clip,
-            filled=True,
-            stroked=self.stroke is not None,
-        ).bounds
+        return self._clipped(clip).bounds
 
     def make_drawable(self, identity, origin, context, metadata):  # type: ignore[no-untyped-def]
         bounds = translate_bounds(self.bounds, origin)
@@ -321,7 +359,7 @@ class Line(CanvasElement):
 
 
 @dataclass(frozen=True)
-class Ellipse(CanvasElement):
+class Ellipse(_Shape):
     bounds: Bounds
     fill: ColorStyle | None = ForegroundColor
     stroke: Stroke | None = None
@@ -342,17 +380,8 @@ class Ellipse(CanvasElement):
     def has_interior(self) -> bool:
         return self.fill is not None
 
-    def stroke_segments(self) -> Iterable[tuple[Point, Point, Length]]:
-        if self.stroke is not None:
-            yield from ellipse_contour(self.bounds).segments(self.stroke.width)
-
-    def clip_anchor(self, shape: Bounds | PathGeometry, clip: Bounds) -> Bounds | None:
-        return clip_contours(
-            (ellipse_contour(self.bounds),),
-            clip,
-            filled=self.fill is not None,
-            stroked=self.stroke is not None,
-        ).bounds
+    def _contours(self) -> Iterable[Contour]:
+        yield ellipse_contour(self.bounds)
 
     def make_drawable(
         self,
