@@ -121,7 +121,10 @@ class MeasuredAxis:
 
     @property
     def tick_length(self) -> Length:
-        return _TICK_LENGTH if self.spec.tick_mark and self.ticks else pt(0)
+        if not self.spec.tick_mark or not self.ticks:
+            return pt(0)
+        # Keep the exposed length constant when the baseline grows thicker.
+        return _TICK_LENGTH + max(pt(0), self.line_depth - AXIS_WIDTH / 2)
 
     @property
     def end_ink(self) -> Length:

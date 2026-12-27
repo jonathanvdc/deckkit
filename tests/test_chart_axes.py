@@ -132,3 +132,12 @@ def test_axis_strokes_need_space_on_both_sides_of_the_baseline(
     width, height = (180, 15) if direction == "x" else (15, 180)
     with pytest.raises(LayoutOverflow, match="no room"):
         compiler.compile_view(chart.frame(width=pt(width), height=pt(height)))
+
+
+def test_heavy_baselines_do_not_cover_the_tick_marks(compiler):
+    (line, tick), _ = _draw(
+        compiler,
+        Axis(ticks=(5,), grid=False, line=Stroke(width=pt(8)), label_policy="none"),
+        None,
+    )
+    assert tick.end.y - (line.start.y + line.width / 2) == pt(3.5)
