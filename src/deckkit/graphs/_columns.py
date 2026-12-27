@@ -31,16 +31,21 @@ def _relax(
     lower: dict[Vertex, Length], after: Mapping[Vertex, list[tuple[Vertex, Length]]]
 ) -> None:
     """Longest-path lower bounds with signed separations (Bellman-Ford)."""
+    frontier = list(after)
     for _ in range(len(lower)):
-        changed = False
-        for a, links in after.items():
-            for b, distance in links:
+        # Propagate only from origins whose bounds changed. Within a pass
+        # the updated bound is already available to later columns.
+        changed: dict[Vertex, None] = {}
+        for a in frontier:
+            changed.pop(a, None)
+            for b, distance in after[a]:
                 candidate = lower[a] + distance
-                if (candidate - lower[b]).points > 1e-8:
+                if candidate.points - lower[b].points > 1e-8:
                     lower[b] = candidate
-                    changed = True
+                    changed[b] = None
         if not changed:
             return
+        frontier = list(changed)
     raise ColumnConflict(
         "Conflicting order or insufficient spacing between aligned nodes"
     )
@@ -229,7 +234,7 @@ class Columns:
             _relax(earliest, after)
             span = max(earliest[k] + extent[k] for k in members)
             reverse: dict[Vertex, list[tuple[Vertex, Length]]] = {
-                k: [] for k in members
+                k: [] for k in reversed(members)
             }
             for a, links in after.items():
                 for b, d in links:
