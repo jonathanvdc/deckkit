@@ -110,6 +110,15 @@ def font_sizes(
 class FontFitDecision(LargestFitDecision[Length]):
     sizes: FontSizeRange | FontSizeSet
 
+    def detached(self) -> LargestFitDecision[object]:
+        if (
+            type(self) is FontFitDecision
+            and type(self.sizes) in (FontSizeRange, FontSizeSet)
+            and self._has_snapshot_values()
+        ):
+            return self
+        return super().detached()
+
     @property
     def selected_size(self) -> Length:
         return self.selected.value

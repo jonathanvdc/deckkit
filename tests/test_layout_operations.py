@@ -443,17 +443,23 @@ def test_candidate_container_does_not_determine_the_domain(compiler):
     assert fit.selected.outcome.phase == "proposed"
 
 
-def test_opaque_candidates_and_inputs_never_keep_live_handles(compiler):
+@pytest.mark.parametrize("custom", [False, True])
+def test_opaque_candidates_and_inputs_never_keep_live_handles(compiler, custom):
     import gc
     import weakref
+    from dataclasses import dataclass
 
-    from deckkit.inspection import OpaqueValue
+    from deckkit.inspection import LargestFitDecision, OpaqueValue
     from deckkit.layout import MeasurementKey
     from deckkit.layout.policies import select_largest_fitting
     from deckkit.views import LayoutView, Rectangle
 
     refs = []
     key = MeasurementKey("opaque", object)
+
+    @dataclass(frozen=True)
+    class DomainDecision(LargestFitDecision):
+        participants: tuple
 
     class Policy:
         def measure(self, proposal, children, context):
@@ -463,6 +469,18 @@ def test_opaque_candidates_and_inputs_never_keep_live_handles(compiler):
                 children[0],
                 proposal,
                 environment=lambda obj: context.environment.with_value(key, obj),
+                describe=(
+                    lambda search: DomainDecision(
+                        search.axes,
+                        search.candidates,
+                        search.selected_index,
+                        search.strategy,
+                        search.ranks,
+                        tuple(children),
+                    )
+                )
+                if custom
+                else None,
             )
             assert chosen.value is children[0]
             return chosen.wrapping()
@@ -472,6 +490,8 @@ def test_opaque_candidates_and_inputs_never_keep_live_handles(compiler):
             return Policy()
 
     n = compiler.compile_view(Custom(Rectangle()), trace=True).layout.root
+    assert type(n.fit) is LargestFitDecision
+    assert n.fit.ranks == (0,)
     selected = n.fit.selected
     assert isinstance(selected.value, OpaqueValue)
     assert selected.outcome.request.environment[0].value == selected.value

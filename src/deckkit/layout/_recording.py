@@ -2,41 +2,18 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
-from typing import cast
+from dataclasses import dataclass
 
-from ..fitting import FitDecision
-from ..identity import ViewIdentity
-from ..units import Length
 from .constraints import FitSummary
 from .evidence import (
     EnvironmentOverride,
     MeasurementRequest,
     MeasurementResult,
-    OpaqueValue,
-    SnapshotValue,
+    snapshot_value,
 )
 from .measurement import LayoutChild, LayoutContext, LayoutRejection
 from .plans import LayoutResult
 from .proposals import ProposedSize
-
-
-def _snapshot(value: object) -> SnapshotValue:
-    # A subclass of an immutable scalar can still hold arbitrary state.
-    if value is None or type(value) in (bool, int, float, str, Length, ViewIdentity):
-        return cast("SnapshotValue", value)
-    return OpaqueValue(type(value).__name__)
-
-
-def _detach(decision: FitDecision[object] | None) -> FitDecision[object] | None:
-    if decision is None:
-        return None
-    return replace(
-        decision,
-        candidates=tuple(
-            replace(c, value=_snapshot(c.value)) for c in decision.candidates
-        ),
-    )
 
 
 @dataclass(frozen=True)
@@ -86,7 +63,7 @@ class TraceRecorder:
             EnvironmentOverride(
                 key.name,
                 type(value).__name__,
-                _snapshot(value),
+                snapshot_value(value),
                 child.dependencies.reads(key),
             )
             for key, value in sorted(
@@ -120,7 +97,7 @@ class TraceRecorder:
             return MeasurementResult(
                 index,
                 result.summary,
-                fit=_detach(result.fit),
+                fit=result.fit.detached() if result.fit is not None else None,
                 decisions=result.decisions,
             )
         owner = child.view_identity

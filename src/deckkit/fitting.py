@@ -21,6 +21,7 @@ from .layout import (
     MeasurementEnvironment,
     ProposedSize,
 )
+from .layout.evidence import snapshot_value
 
 if TYPE_CHECKING:
     from .layout.evidence import MeasurementRequest
@@ -79,6 +80,21 @@ class FitDecision(Generic[_T_co]):
         if not 0 <= self.selected_index < len(self.candidates):
             raise ValueError("Selected index must refer to a tested candidate")
 
+    def _has_snapshot_values(self) -> bool:
+        return all(
+            type(c) is FitCandidate and snapshot_value(c.value) is c.value
+            for c in self.candidates
+        )
+
+    def _detached_candidates(self) -> tuple[FitCandidate[object], ...]:
+        return tuple(
+            FitCandidate(snapshot_value(c.value), c.probes) for c in self.candidates
+        )
+
+    def detached(self) -> FitDecision[object]:
+        """Project into inspection data without retaining custom policy fields."""
+        return FitDecision(self.axes, self._detached_candidates(), self.selected_index)
+
     def bound(self, binding: ProposalBinding) -> FitDecision[_T_co]:
         return replace(
             self, candidates=tuple(c.bound(binding) for c in self.candidates)
@@ -116,6 +132,11 @@ class FitDecision(Generic[_T_co]):
 class AlternativeFitDecision(FitDecision[ViewIdentity]):
     measurement: FitMeasurement
 
+    def detached(self) -> FitDecision[object]:
+        if type(self) is AlternativeFitDecision and self._has_snapshot_values():
+            return self
+        return super().detached()
+
     @property
     def selected_alternative(self) -> ViewIdentity:
         return self.selected.value
@@ -125,6 +146,15 @@ class AlternativeFitDecision(FitDecision[ViewIdentity]):
 class LargestFitDecision(FitDecision[_T_co]):
     strategy: str
     ranks: tuple[int, ...]
+
+    def detached(self) -> LargestFitDecision[object]:
+        return LargestFitDecision(
+            self.axes,
+            self._detached_candidates(),
+            self.selected_index,
+            self.strategy,
+            self.ranks,
+        )
 
     @property
     def limiting_candidate(self) -> FitCandidate[_T_co] | None:

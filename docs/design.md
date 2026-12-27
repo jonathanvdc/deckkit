@@ -510,7 +510,12 @@ the tested fallback at index zero. Repeated tests of a rank reuse the
 same trial. A probe that raises `LayoutOverflow` returns a failed fit,
 even at rank zero. Selecting that fallback re-raises its original error.
 The optional `describe` callback specializes the resulting
-decision for a domain such as font sizing.
+decision for a domain such as font sizing. When recording a trace,
+`decision.detached()` projects custom subclasses onto the standard
+decision fields. Unknown candidate values become `OpaqueValue` records.
+Override this method to preserve domain details in a snapshot. The
+returned decision must contain only immutable data independent of the
+live layout pass.
 
 For a tentative offer call `child.probe(proposal)`. This returns the
 same `Measurement` as `child.measure(proposal)` on success. A sizing

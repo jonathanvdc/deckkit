@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Union
+from typing import TYPE_CHECKING, Union, cast
 
 from ..identity import ViewIdentity
 from ..units import Length
@@ -28,6 +28,21 @@ class OpaqueValue:
 
 
 SnapshotValue = Union[bool, int, float, str, Length, ViewIdentity, None, OpaqueValue]
+
+
+def snapshot_value(value: object) -> SnapshotValue:
+    # A subclass of an immutable scalar can still hold arbitrary state.
+    if value is None or type(value) in (
+        bool,
+        int,
+        float,
+        str,
+        Length,
+        ViewIdentity,
+        OpaqueValue,
+    ):
+        return cast("SnapshotValue", value)
+    return OpaqueValue(type(value).__name__)
 
 
 @dataclass(frozen=True)
