@@ -162,7 +162,8 @@ def _style_bars(chart: Any, data: ChartData, plot: BarPlot) -> None:
     from pptx.enum.chart import XL_DATA_LABEL_POSITION
 
     bars = chart.plots[0]
-    bars.gap_width = min(500, round(100 * plot.gap_ratio))
+    bars.gap_width = min(500, round(100 * plot.group_gap))
+    bars.overlap = -round(100 * plot.bar_gap)
     for native, series in zip(chart.series, plot.series):
         native.invert_if_negative = False
         if series.color is not None:

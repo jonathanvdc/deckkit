@@ -36,6 +36,8 @@ from .context import ChartContext
 from .labels import DataLabel, LabelRequest, LabelSpec, resolve_label
 from .scales import BandScale, BandScaleSpec, LinearScale
 
+_GROUP_BANDS = BandScaleSpec[Hashable]()
+
 
 @dataclass(frozen=True)
 class BarMark(ChartContent, Generic[Datum]):
@@ -214,7 +216,7 @@ class _Bars(PreparedChartContent, Generic[Datum]):
         # Each outer band contains the same inner scale, including empty slots.
         groups = None
         if self.mark.position == "grouped":
-            groups = BandScaleSpec[Hashable]().resolve(self.groups, (pt(0), width))
+            groups = _GROUP_BANDS.resolve(self.groups, (pt(0), width))
             width = groups.bandwidth
 
         for bar in bars:
@@ -367,9 +369,18 @@ class _Bars(PreparedChartContent, Generic[Datum]):
                 if len(swatches) == 1:
                     colors = (swatches.pop(),) * len(entries)
             series.append(BarSeries(name, tuple(v for v, _ in entries), colors))
-        gap_ratio = len(groups) * band.padding_inner / (1 - band.padding_inner)
+        # Both gaps are fractions of one bar's width. The outer gap
+        # includes the half gutters of the two neighboring inner scales.
+        padding = _GROUP_BANDS.padding_inner if grouped else 0
+        inner_gap = padding / (1 - padding)
+        outer_gap = len(groups) * band.padding_inner / (1 - band.padding_inner)
         return BarPlot(
-            tuple(map(str, band.domain)), tuple(series), horizontal, gap_ratio, labels
+            categories=tuple(map(str, band.domain)),
+            series=tuple(series),
+            horizontal=horizontal,
+            group_gap=outer_gap / (1 - padding) + inner_gap,
+            bar_gap=inner_gap,
+            labels=labels,
         )
 
     def plan(self, context: ChartContext) -> MarkPlan:

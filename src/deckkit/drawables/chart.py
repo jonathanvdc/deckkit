@@ -52,7 +52,8 @@ class BarPlot:
     categories: tuple[str, ...]
     series: tuple[BarSeries, ...]
     horizontal: bool
-    gap_ratio: float
+    group_gap: float
+    bar_gap: float
     labels: BarLabels | None
 
 

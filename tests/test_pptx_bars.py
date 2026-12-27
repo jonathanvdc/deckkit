@@ -62,6 +62,7 @@ def test_native_bars_keep_domain_and_group_order_with_sparse_categories(
     assert chart.category_axis._element.xpath("./c:crosses/@val") == ["autoZero"]
     assert chart.value_axis.minimum_scale == -2
     assert chart.value_axis.maximum_scale == 10
+    assert chart.plots[0].overlap == -11 and chart.plots[0].gap_width == 36
     assert chart.has_legend and not chart.plots[0].has_data_labels
 
 
