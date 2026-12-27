@@ -203,3 +203,32 @@ def test_static_packaging_resets_build_numbers_and_notes_are_keyword_only(compil
     assert slide.state(1).step == 1
     with pytest.raises(TypeError):
         CompiledSlide(slide.states, slide.animation, "internal")
+
+
+def test_replacing_deck_settings_preserves_its_authored_sections():
+    from dataclasses import replace
+
+    from deckkit import Section
+    from deckkit.units import pt
+
+    deck = Deck([Section("A", [Slide("B").key("b")], key="a")])
+    assert replace(deck, width=pt(400)).outline == deck.outline
+
+
+def test_notes_keep_modifiers_on_slotted_slide_subclasses():
+    import sys
+    from dataclasses import dataclass
+
+    if sys.version_info < (3, 10):
+        pytest.skip("slots requires Python 3.10")
+
+    @dataclass(frozen=True, slots=True)
+    class Heading(Slide):
+        title: str
+
+        def content(self, context):
+            return self.title
+
+    s = Heading("A").key("a")
+    deck = Deck([s]).with_notes({"a": "notes"})
+    assert deck.slide("a").speaker_notes == "notes"

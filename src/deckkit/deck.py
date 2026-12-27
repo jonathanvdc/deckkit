@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass, field, replace
 from itertools import groupby
 from os import PathLike
-from typing import TYPE_CHECKING, Any, TypeVar, overload
+from typing import TYPE_CHECKING, Any, Protocol, overload
 
 from .effects import ShadowFallback
 from .structure import DeckOutline, SectionInfo, SlideLocation
@@ -14,7 +14,10 @@ from .theme import Theme
 from .units import Length, pt, require_length
 from .views.slide import Slide
 
-_Address = TypeVar("_Address", bound="int | str")
+
+class _Notes(Protocol):
+    def items(self) -> Iterable[tuple[int | str, str | None]]: ...
+
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -92,8 +95,9 @@ def _entries(
 class Deck(Sequence[Slide]):
     """An ordered presentation. Each deck defaults to its own Clarity theme."""
 
-    slides: tuple[Slide, ...]
-    outline: DeckOutline
+    entries: tuple[Slide | Section, ...]
+    slides: tuple[Slide, ...] = field(init=False, repr=False)
+    outline: DeckOutline = field(init=False, repr=False)
     theme: Theme
     width: Length
     height: Length
@@ -101,7 +105,7 @@ class Deck(Sequence[Slide]):
 
     def __init__(
         self,
-        slides: Iterable[Slide | Section],
+        entries: Iterable[Slide | Section],
         *,
         theme: Theme | None = None,
         width: Length = pt(960),
@@ -110,7 +114,9 @@ class Deck(Sequence[Slide]):
     ) -> None:
         from .variables import Variable
 
-        items, outline = _flatten(slides)
+        source = tuple(entries)
+        items, outline = _flatten(source)
+        object.__setattr__(self, "entries", source)
         if theme is None:
             from .themes import ClarityTheme
 
@@ -159,17 +165,11 @@ class Deck(Sequence[Slide]):
     def _rebuild(
         self, slides: tuple[Slide, ...], locations: tuple[SlideLocation, ...]
     ) -> Deck:
-        return Deck(
-            _entries(slides, locations),
-            theme=self.theme,
-            width=self.width,
-            height=self.height,
-            variables=self.variables,
-        )
+        return replace(self, entries=tuple(_entries(slides, locations)))
 
     def with_notes(
         self,
-        notes: Mapping[_Address, str | None],
+        notes: _Notes,
     ) -> Deck:
         """Apply sparse speaker notes by key or one-based number."""
         slides = list(self.slides)

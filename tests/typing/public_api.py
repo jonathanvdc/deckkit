@@ -977,3 +977,11 @@ assert_type(Code("draw(scene, frame)").soft_breaks("frame", align_after="("), Co
 assert_type(
     Code("x + y").soft_breaks(TextSelection.literal("+"), indent=2, grouped=True), Code
 )
+
+
+def attach_notes(
+    deck: Deck, by_name: dict[str, str], by_number: dict[int, str]
+) -> None:
+    assert_type(deck.with_notes(by_name), Deck)
+    assert_type(deck.with_notes(by_number), Deck)
+    assert_type(deck.with_notes({"slide": None, 2: "body"}), Deck)
