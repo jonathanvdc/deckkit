@@ -611,3 +611,30 @@ def test_native_table_forwards_whole_graphic_links_and_rejects_cell_only_actions
     for view, reason in ((Text("x").link_to("end"), "link"), (SlideNumber(), "field")):
         with pytest.raises(ValueError, match=f"column 'Call', row 2.*{reason}"):
             export(table(view))
+
+
+@pytest.mark.parametrize("rich", [False, True])
+def test_native_cells_preserve_authored_paragraphs_and_expand_verbatim_tabs(
+    tmp_path, rich
+):
+    from deckkit import Deck
+    from deckkit.themes import CodeFont, SpanStyle
+
+    phrase = "a b cde fg h ijk lm nop qr stuv wx yz\n\nagain"
+
+    def cell(value):
+        text = Text(phrase) if value else Text("x\ty", flow="verbatim")
+        if rich:
+            return text.style("cde" if value else "y", SpanStyle(face=CodeFont))
+        return text
+
+    table = Table(
+        [1, 0],
+        columns=[TableColumn("Word", lambda x: x, cell=cell, width=pt(135))],
+        pptx="native",
+    )
+    output = tmp_path / "words.pptx"
+    Deck([Slide(table)]).write_pptx(output)
+    native = Presentation(output).slides[0].shapes[0].table
+    assert native.cell(1, 0).text == phrase
+    assert native.cell(2, 0).text == "x   y"

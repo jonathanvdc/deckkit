@@ -6,7 +6,7 @@ from typing import Any
 
 from ..drawables import Drawable, DrawableLine, DrawableRichText, DrawableText
 from ..drawables.table import DrawableTable, DrawableTableRow
-from ._pptx_drawing import apply_font, apply_indent, apply_stroke, rgb_color
+from ._pptx_drawing import apply_font, apply_stroke, rgb_color
 from ._pptx_native import incompatible
 
 
@@ -77,6 +77,8 @@ def _cell_text(
         for line in node.metrics.lines
     ):
         raise reject("uses highlights or text decorations")
+    if node.metadata.text_source is None:
+        raise reject("uses text without source geometry")
     return node
 
 
@@ -91,13 +93,22 @@ def _write_cell_text(
     frame.auto_size = MSO_AUTO_SIZE.NONE
     frame.word_wrap = True
 
-    if isinstance(node, DrawableText):
-        for i, content in enumerate(node.text.split("\n")):
-            paragraph = frame.paragraphs[0] if i == 0 else frame.add_paragraph()
-            paragraph.alignment = alignment
-            paragraph.space_before = paragraph.space_after = Pt(0)
-            paragraph.line_spacing = Pt(node.metrics.line_height.points)
-            paragraph.text = content
+    source = node.metadata.text_source
+    assert source is not None
+    measured = source.measured
+    starts = measured.logical_line_starts
+    # Text wraps only between words. Rejoin visual continuations with the
+    # collapsed space omitted at the wrap, keeping authored newlines editable.
+    for i, (a, b) in enumerate(zip(starts, starts[1:])):
+        paragraph = frame.paragraphs[0] if i == 0 else frame.add_paragraph()
+        paragraph.alignment = alignment
+        paragraph.space_before = paragraph.space_after = Pt(0)
+        lines = measured.lines[a:b]
+        paragraph.line_spacing = Pt(max(line.height for line in lines).points)
+        if isinstance(node, DrawableText):
+            paragraph.text = " ".join(
+                "".join(r.text for r in line.runs) for line in lines
+            )
             apply_font(
                 paragraph.font,
                 node.font,
@@ -107,25 +118,19 @@ def _write_cell_text(
                 None,
                 explicit_typeface=node.explicit_typeface,
             )
-    else:
-        # Keep each shaped line editable, including inline styles and fallback.
-        for i, line in enumerate(node.metrics.lines):
-            paragraph = frame.paragraphs[0] if i == 0 else frame.add_paragraph()
-            paragraph.alignment = alignment
-            paragraph.space_before = paragraph.space_after = Pt(0)
-            paragraph.line_spacing = Pt(line.height.points)
-            apply_indent(paragraph, line.indent)
-            for measured in line.glyph_runs():
+            continue
+        for j, line in enumerate(lines):
+            for k, part in enumerate(line.glyph_runs()):
                 run = paragraph.add_run()
-                run.text = measured.text
+                run.text = (" " if j and k == 0 else "") + part.text
                 apply_font(
                     run.font,
-                    measured.font,
-                    measured.font_size,
-                    measured.color,
+                    part.font,
+                    part.font_size,
+                    part.color,
                     1,
                     None,
-                    explicit_typeface=measured.explicit_typeface,
+                    explicit_typeface=part.explicit_typeface,
                 )
 
 
