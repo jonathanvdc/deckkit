@@ -7,7 +7,7 @@ from sys import float_info
 from typing import Generic, TypeVar
 
 from ..units import Length, pt, require_length
-from .ticks import check_tick_count, nice_domain, nice_step
+from .ticks import check_tick_count, nice_domain, nice_step, nice_ticks
 
 Category = TypeVar("Category", bound=Hashable)
 Output = TypeVar("Output")
@@ -79,6 +79,11 @@ class LinearScale:
             span = upper / 2 - lower / 2
         amount = position / span
         return self.output[0] + (self.output[1] - self.output[0]) * amount
+
+    def ticks(self, tick_count: int = 5) -> tuple[float, ...]:
+        """Prefer round ticks, falling back to both limits on a sparse grid."""
+        ticks = nice_ticks(self.domain, tick_count)
+        return ticks if len(ticks) >= 2 else self.domain
 
 
 def _positive(value: float) -> float:

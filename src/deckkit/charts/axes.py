@@ -16,12 +16,8 @@ from ..theme import (
 )
 from ..units import Length, pt
 from .context import ResolvedPositionScale
-from .scales import BandScale, LogScale
-from .ticks import check_tick_count, nice_ticks
-
-
-def _format_tick(value: object) -> str:
-    return f"{value:g}" if isinstance(value, (int, float)) else str(value)
+from .scales import BandScale
+from .ticks import check_tick_count
 
 
 @dataclass(frozen=True)
@@ -29,14 +25,14 @@ class Axis:
     title: str | None = None
     tick_count: int = 5
     ticks: tuple[Hashable, ...] | None = None
-    formatter: Callable[[object], str] = _format_tick
+    formatter: Callable[[object], str] | None = None
     grid: bool = True
     label_policy: Literal["automatic", "all"] = "automatic"
     label_rotation: float = 0.0
 
     def __post_init__(self) -> None:
         check_tick_count(self.tick_count)
-        if not callable(self.formatter):
+        if self.formatter is not None and not callable(self.formatter):
             raise TypeError("Axis formatter must be callable")
         if self.label_policy not in ("automatic", "all"):
             raise ValueError("Axis label policy must be automatic or all")
@@ -192,17 +188,32 @@ def _ticks(scale: ResolvedPositionScale, axis: Axis) -> tuple[float | Hashable, 
         )
     if isinstance(scale, BandScale):
         return scale.domain
-    if isinstance(scale, LogScale):
-        return scale.ticks(axis.tick_count)
-    return nice_ticks(scale.domain, axis.tick_count)
+    return scale.ticks(axis.tick_count)
+
+
+def _labels(
+    scale: ResolvedPositionScale, axis: Axis, values: tuple[Hashable, ...]
+) -> tuple[str, ...]:
+    if axis.formatter is not None:
+        return tuple(axis.formatter(v) for v in values)
+    if isinstance(scale, BandScale):
+        return tuple(str(v) for v in values)
+    # Start compact. Raise precision for the whole axis until distinct
+    # positions have distinct labels. 17 digits round-trip binary64.
+    distinct = len(set(values))
+    for precision in range(6, 18):
+        labels = tuple(f"{v:.{precision}g}" for v in values)
+        if len(set(labels)) == distinct:
+            return labels
+    return tuple(str(v) for v in values)
 
 
 def _measure_ticks(
     canvas: CanvasContext, scale: ResolvedPositionScale, axis: Axis
 ) -> tuple[tuple[float | Hashable, str, Bounds], ...]:
     items = []
-    for value in _ticks(scale, axis):
-        label = axis.formatter(value)
+    values = _ticks(scale, axis)
+    for value, label in zip(values, _labels(scale, axis, values)):
         bounds = CanvasText(
             label,
             Point(pt(0), pt(0)),

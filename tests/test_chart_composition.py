@@ -333,3 +333,22 @@ def test_clipped_label_keeps_precision_near_limit(compiler):
     )
     (label,) = of_type(nodes, DrawableText)
     assert (label.text, label.color) == ("1.00000001", "#DD0000")
+
+
+def test_default_ticks_keep_distinct_numeric_values_and_integer_categories(compiler):
+    observations = range(1000000, 1000005)
+    points = PointMark(observations, x=value("x", int), y=value("y", int))
+
+    def labels(mark, **options):
+        nodes = draw(compiler, mark, width=800, **options)
+        return [n.text for n in of_type(nodes, DrawableText)]
+
+    assert labels(points, x_axis=Axis()) == list(map(str, observations))
+    assert labels(points, x_axis=Axis(formatter=lambda _: "tick")) == ["tick"] * 5
+    assert labels(
+        points, x_axis=Axis(tick_count=2), x_scale=LinearScaleSpec(domain=(1, 9))
+    ) == ["1", "9"]
+    bars = BarMark(
+        [20260101, 20260102], x=value("day", int), y=value("count", lambda _: 1)
+    )
+    assert labels(bars, x_axis=Axis()) == ["20260101", "20260102"]
