@@ -165,7 +165,14 @@ The first argument to `font` supplies the starting style. Here,
 `bold_listing` uses bold body typography for listings. The starting role is a live
 alias. Pass `TextStyle` as the starting role to borrow the enclosing
 prose style. This also selects its face, so use `face=CodeFont` in the
-same modifier if you want to keep the listing monospaced.
+same modifier if you want to keep the listing monospaced. Avoid pointing
+two live aliases at each other, which creates a dependency cycle.
+
+Place `.font(size=...)` directly on a listing, before `.padding()` or
+`.frame()`. Those wrappers are ordinary containers. If you apply the font
+to the wrapper, pass `for_role=CodeTextStyle`. When supplying component
+defaults, `.defaults(font=...)` sets `TextStyle`. Use
+`.with_defaults({CodeTextStyle: typography})` for a code slot.
 
 Other available fields are `size`, `line_spacing`, `line_height`, and
 `fallback_fonts`. When you change the size, DeckKit

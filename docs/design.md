@@ -33,8 +33,9 @@ During expansion, each token modifier creates a child scope. A component
 uses `.with_defaults(...)` or `.defaults(...)` to put its defaults before
 the supplied view's modifiers. This preserves the view's identity and
 layout. An ordinary `.with_tokens(...)` appends a scope. Partial font
-changes derive from the inherited `TextStyle` when the text is resolved,
-so one view can be reused in different roles. See
+changes derive from the inherited typography at the target role. A view
+can set `default_font_role` to identify the typography its body consumes.
+The caller can choose another role with `for_role`. See
 [style precedence](themes-and-fonts.md#choose-which-style-wins).
 
 Expansion also records authored variable occurrences and leaves their text
