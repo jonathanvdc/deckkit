@@ -6,11 +6,18 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from enum import Enum
 
-from .._animation_timing import Interpolation, ScheduledEffect, ScheduleError, schedule
+from .._animation_timing import (
+    Interpolation,
+    ScheduledEffect,
+    ScheduleError,
+    same_size,
+    schedule,
+)
 from .._diagnostics import SlideLocation
 from ..animation import (
     AfterPrevious,
     AnimationProgram,
+    EffectInstance,
     EffectKind,
     OnAdvance,
     WithPrevious,
@@ -43,6 +50,7 @@ class PptxBehavior:
     delay_ms: int
     before: Bounds | None = None
     after: Bounds | None = None
+    replacement: EffectInstance | None = None
 
 
 @dataclass(frozen=True)
@@ -98,6 +106,12 @@ def _lower_effect(
         )
     else:
         kind = PptxBehaviorKind.DISCRETE
+    replace_shape = effect.kind in (EffectKind.CHANGE, EffectKind.INSERT) or (
+        effect.kind is EffectKind.MOVE
+        and effect.before is not None
+        and effect.after is not None
+        and not same_size(effect.before.bounds, effect.after.bounds)
+    )
     return PptxBehavior(
         effect.identity,
         kind,
@@ -105,6 +119,7 @@ def _lower_effect(
         timing.delay_ms,
         effect.before.bounds if effect.before else None,
         effect.after.bounds if effect.after else None,
+        effect if replace_shape else None,
     ), diagnostic
 
 

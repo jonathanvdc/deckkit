@@ -6,7 +6,6 @@ from collections.abc import Set as AbstractSet
 from dataclasses import replace
 from typing import Any
 
-from .._animation_timing import same_size
 from .._diagnostics import SlideLocation
 from ..animation import BuildProgram, EffectInstance, EffectKind, VisualState
 from ..compiler import CompiledSlide
@@ -91,21 +90,14 @@ class _SlideWriter:
                     )
                 )
         animation = plan(replace(program, builds=tuple(builds)), location=self.location)
-        for step, (source, lowered) in enumerate(
-            zip(builds, animation.builds), start=1
-        ):
+        for step, lowered in enumerate(animation.builds, start=1):
             self.order.begin_build(
                 self.states[step],
-                {
-                    e.identity
-                    for e, b in zip(source.effects, lowered.behaviors)
-                    if _needs_shape(e, b)
-                },
+                {b.identity for b in lowered.behaviors if b.replacement is not None},
             )
-            for index, (effect, behavior) in enumerate(
-                zip(source.effects, lowered.behaviors)
-            ):
-                if not _needs_shape(effect, behavior):
+            for index, behavior in enumerate(lowered.behaviors):
+                effect = behavior.replacement
+                if effect is None:
                     continue
                 assert effect.after is not None
                 self.add_shape(
@@ -296,19 +288,6 @@ class _SlideWriter:
                 behaviors.append(PptxBehavior(identity, kind, 0, 0))
             result.append(replace(build, behaviors=tuple(behaviors)))
         return tuple(result)
-
-
-def _needs_shape(effect: EffectInstance, behavior: PptxBehavior) -> bool:
-    """An insertion or replacement gets its own editable shape version."""
-    if effect.kind in (EffectKind.CHANGE, EffectKind.INSERT):
-        return True
-    if behavior.kind is PptxBehaviorKind.DISCRETE:
-        return (
-            behavior.before is not None
-            and behavior.after is not None
-            and not same_size(behavior.before, behavior.after)
-        )
-    return behavior.kind is PptxBehaviorKind.CROSSFADE
 
 
 def _regroup(
