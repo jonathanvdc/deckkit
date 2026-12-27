@@ -89,6 +89,7 @@ class _FontChanges(TokenAssignment[Typography]):
     """Comparable across builds, even when a component recreates its body."""
 
     role: DesignToken[Typography]
+    style: DesignToken[Typography] | Typography | None = None
     family: str | None = None
     face: Font | DesignToken[Font] | None = None
     weight: Literal["regular", "bold"] | int | None = None
@@ -99,9 +100,16 @@ class _FontChanges(TokenAssignment[Typography]):
     fallback_fonts: tuple[Font, ...] | None = None
 
     def resolve(self, values: TokenResolver) -> Typography:
-        base = values.inherited(self.role)
+        if self.style is None:
+            base = values.inherited(self.role)
+        elif isinstance(self.style, DesignToken):
+            base = values[self.style]
+        else:
+            base = self.style
         if not isinstance(base, Typography):
-            raise TypeError(f"Expected a Typography value for {self.role.name!r}")
+            raise TypeError(
+                f"Role {self.role.name!r} requires Typography. Use face= for a Font"
+            )
         font = _resolve_face(
             base.font,
             values,
@@ -220,16 +228,11 @@ class View:
         """
         if family is not None and face is not None:
             raise TypeError("Specify either family or face")
-        view = self
         if not isinstance(for_role, DesignToken):
             raise TypeError("for_role requires a typography design token")
-        if style is not None and style is not for_role:
-            view = self.with_token(
-                for_role,
-                for_role.alias(style) if isinstance(style, DesignToken) else style,
-            )
         changes = _FontChanges(
             role=for_role,
+            style=None if style is for_role else style,
             family=family,
             face=face,
             weight=weight,
@@ -240,10 +243,10 @@ class View:
             fallback_fonts=fallback_fonts,
         )
         if changes != _FontChanges(for_role):
-            return view.with_token(for_role, changes)
+            return self.with_token(for_role, changes)
         if style is None:
             raise TypeError("font() requires a style or at least one typography field")
-        return view
+        return self
 
     def foreground_style(self, style: ColorStyle) -> Self:
         return self.with_token(

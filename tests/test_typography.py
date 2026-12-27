@@ -603,3 +603,24 @@ def test_adjust_named_role_with_base_and_overrides():
     assert original.font(TextStyle) is original
     with pytest.raises(TypeError, match="requires a style"):
         Text("x").font(for_role=CodeTextStyle)
+
+
+def test_custom_destination_validates_the_adjusted_role_atomically():
+    from deckkit.themes import ForegroundColor
+
+    def check_heading(role):
+        if role.size < pt(34):
+            raise ValueError("Heading too small")
+
+    heading = DesignToken[Typography](
+        "heading", value_type=Typography, validate=check_heading
+    )
+    compiler = Compiler(ClarityTheme())
+    text = Text("Title").font(heading)
+    good = text.font(BodyTextStyle, for_role=heading, size=pt(42))
+    (run,) = compiler.compile_view(good, inspect=True).layout.font_samples()
+    assert run.size == pt(42)
+    with pytest.raises(ValueError, match="Heading too small"):
+        compiler.compile_view(text.font(BodyTextStyle, for_role=heading, size=pt(18)))
+    with pytest.raises(TypeError, match="requires Typography"):
+        compiler.compile_view(Text("Title").font(AccentColor, for_role=ForegroundColor))
