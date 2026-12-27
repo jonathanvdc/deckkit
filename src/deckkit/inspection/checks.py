@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from ..drawables import DrawableText
 from ..drawables.geometry import drawing_elements
 from ..geometry import Bounds, Transform
-from ..layout import LayoutViolation, Overflow
+from ..layout import AxisSet, LayoutViolation
 from ..units import Length, pt, require_length
 from .diagnostics import Diagnostic, Severity
 
@@ -72,7 +72,7 @@ class OverflowDetails:
 class BoundaryDetails:
     canvas: Bounds
     bounds: Bounds
-    axes: Overflow
+    axes: AxisSet
 
 
 @dataclass(frozen=True)
@@ -124,7 +124,7 @@ def check_boundaries(scene: SceneInspection) -> Iterator[Diagnostic]:
         bounds = element.painted_bounds
         if bounds is None:
             continue
-        axes = Overflow(
+        axes = AxisSet(
             bounds.x < canvas.x - epsilon
             or bounds.x + bounds.width > canvas.x + canvas.width + epsilon,
             bounds.y < canvas.y - epsilon

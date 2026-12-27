@@ -13,12 +13,12 @@ from ..drawables.geometry import drawing_elements
 from ..geometry import Bounds, Point, RelativePoint, Transform
 from ..identity import DrawableIdentity, KeyScope, RootSegment, ViewIdentity
 from ..layout import (
+    AxisSet,
     ChildRole,
     Layout,
     LayoutDecisions,
     LayoutViolation,
     Measurement,
-    Overflow,
     Placement,
     ProposedSize,
     ResolvedGeometry,
@@ -59,8 +59,8 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
     decisions: LayoutDecisions
     fonts: tuple[FontSample, ...]
     violations: tuple[LayoutViolation, ...]
-    overflow: Overflow
-    local_overflow: Overflow
+    overflow: AxisSet
+    local_overflow: AxisSet
     contributes_to_fit: bool
     children: tuple[LayoutNode, ...]
 

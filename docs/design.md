@@ -187,7 +187,7 @@ origin lets a parent align the primary content within a constrained frame.
 
 A policy that can still place overflowing content can return
 `LayoutPlan.box(..., violations=(LayoutViolation(axes, available, required),))`.
-Use `Overflow(width=True)` for a horizontal violation. Supply both rectangles
+Use `AxisSet(width=True)` for a horizontal violation. Supply both rectangles
 in local coordinates and optionally identify the source child with
 `source=child.view_identity`. A frame can compute the axes with
 `measured.geometry.exceeds(ProposedSize(width, height))`. Record a violation

@@ -351,3 +351,25 @@ def test_descending_font_search_preserves_probes_across_nested_alternatives():
     assert [c.font_size for c in fit.candidates] == [pt(20), pt(18)]
     assert fit.selected.font_size == pt(18)
     assert scene.layout.find(view_type=ViewThatFits).fit.selected.phase == "fallback"
+
+
+def test_axis_sets_and_off_axis_measurement_failure():
+    from deckkit.views import AxisSet, Grid
+
+    width = AxisSet(width=True)
+    height = width.rotated(90)
+    assert (width | height) == AxisSet.of("both")
+    assert not width & height
+    choice = (
+        ViewThatFits(Grid(Text("hi"), columns=(pt(120),)), Text("ok"), axes=height)
+        .key("choice")
+        .frame(width=pt(90))
+    )
+    node = (
+        Deck([Slide(choice)])
+        .inspect(trace=True)
+        .slide(1)
+        .state()
+        .layout.find(key="choice")
+    )
+    assert node.fit.limiting_axes == width

@@ -156,7 +156,7 @@ def test_rotated_anchor_and_baseline_coordinates(compiler):
 
 
 def test_local_overflow_is_distinct_from_rotated_and_propagated_overflow(compiler):
-    from deckkit.layout import Overflow
+    from deckkit.layout import AxisSet
 
     view = (
         Rectangle()
@@ -170,8 +170,8 @@ def test_local_overflow_is_distinct_from_rotated_and_propagated_overflow(compile
     layout = compiler.compile_view(view, inspect=True).layout
     constraint = layout.find(key="constraint")
     wrapper = layout.find(key="wrapper")
-    assert constraint.local_overflow == Overflow(width=True)
-    assert wrapper.overflow == Overflow(height=True)
+    assert constraint.local_overflow == AxisSet(width=True)
+    assert wrapper.overflow == AxisSet(height=True)
     assert layout.find(local_overflow=True) is constraint
     assert [n.identity for n in layout.walk() if n.local_overflow] == [
         constraint.identity
@@ -461,7 +461,7 @@ def test_reference_axes_follow_fitting_through_nested_rotations(compiler):
 
 
 def test_custom_layout_can_report_multiple_constraints(compiler):
-    from deckkit.layout import LayoutPlan, LayoutViolation, Overflow, Placement
+    from deckkit.layout import AxisSet, LayoutPlan, LayoutViolation, Placement
     from deckkit.views import LayoutView
 
     class Strip(LayoutView):
@@ -473,7 +473,7 @@ def test_custom_layout_can_report_multiple_constraints(compiler):
             placements = tuple(Placement(c, c.measure(proposal)) for c in children)
             violations = tuple(
                 LayoutViolation(
-                    Overflow(width=True), slot, p.fitting_bounds, p.child.view_identity
+                    AxisSet(width=True), slot, p.fitting_bounds, p.child.view_identity
                 )
                 for p in placements
                 if p.fitting_bounds.width > slot.width

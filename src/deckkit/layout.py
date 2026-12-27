@@ -15,6 +15,7 @@ from typing import (
     Literal,
     Protocol,
     TypeVar,
+    Union,
     cast,
     runtime_checkable,
 )
@@ -40,35 +41,47 @@ from .drawables import (
 
 _Payload = TypeVar("_Payload")
 
-Axes = Literal["width", "height", "both"]
+Axes = Union[Literal["width", "height", "both"], "AxisSet"]
 
 
 def validate_axes(axes: Axes) -> None:
+    if isinstance(axes, AxisSet) and axes:
+        return
     if axes not in ("width", "height", "both"):
         raise ValueError("axes must be 'width', 'height' or 'both'")
 
 
 @dataclass(frozen=True)
-class Overflow:
-    """Unsatisfied constraints inside a layout, independent of its outer size."""
+class AxisSet:
+    """Dimensions affected by a sizing operation, constraint or transformation."""
 
     width: bool = False
     height: bool = False
 
-    def on(self, axes: Axes) -> Overflow:
-        return Overflow(
-            self.width and axes != "height", self.height and axes != "width"
+    @classmethod
+    def of(cls, axes: Axes) -> AxisSet:
+        validate_axes(axes)
+        return (
+            axes
+            if isinstance(axes, AxisSet)
+            else cls(axes != "height", axes != "width")
         )
 
-    def rotated(self, degrees: float) -> Overflow:
+    def __and__(self, other: AxisSet) -> AxisSet:
+        return AxisSet(self.width and other.width, self.height and other.height)
+
+    def on(self, axes: Axes) -> AxisSet:
+        return self & AxisSet.of(axes)
+
+    def rotated(self, degrees: float) -> AxisSet:
         if not self or not degrees % 180:
             return self
         if degrees % 180 == 90:
-            return Overflow(self.height, self.width)
-        return Overflow(True, True)
+            return AxisSet(self.height, self.width)
+        return AxisSet(True, True)
 
-    def __or__(self, other: Overflow) -> Overflow:
-        return Overflow(self.width or other.width, self.height or other.height)
+    def __or__(self, other: AxisSet) -> AxisSet:
+        return AxisSet(self.width or other.width, self.height or other.height)
 
     def __bool__(self) -> bool:
         return self.width or self.height
@@ -78,13 +91,13 @@ class Overflow:
 class LayoutViolation:
     """An unsatisfied constraint in its original coordinates, relative to its owner."""
 
-    axes: Overflow
+    axes: AxisSet
     available: Bounds
     required: Bounds
     source: ViewIdentity | None = None
     transform: Transform = field(default_factory=Transform)
     # A sizing reference can contribute on a subset of the owner's axes.
-    contribution: Overflow | None = None
+    contribution: AxisSet | None = None
     # The child whose measured extent violated this constraint, when known.
     subject: ViewIdentity | None = None
 
@@ -93,7 +106,7 @@ class LayoutViolation:
             raise ValueError("A layout violation must affect at least one axis")
 
     @property
-    def overflow(self) -> Overflow:
+    def overflow(self) -> AxisSet:
         return (
             self.contribution
             if self.contribution is not None
@@ -159,8 +172,8 @@ class ProposedSize:
         """Request ideal size only along the specified axes."""
         validate_axes(axes)
         return ProposedSize(
-            self.width if axes == "height" else None,
-            self.height if axes == "width" else None,
+            None if AxisSet.of(axes).width else self.width,
+            None if AxisSet.of(axes).height else self.height,
             self.stack_axis,
         )
 
@@ -555,10 +568,10 @@ class LayoutGeometry:
             height,
         )
 
-    def exceeds(self, proposal: ProposedSize) -> Overflow:
+    def exceeds(self, proposal: ProposedSize) -> AxisSet:
         """Compare just this fitting rectangle to the proposal."""
         box = self.fitting_bounds
-        return Overflow(
+        return AxisSet(
             proposal.width is not None and box.width > proposal.width,
             proposal.height is not None and box.height > proposal.height,
         )
@@ -777,8 +790,8 @@ class LayoutPlan:
     exports: LayoutExports = field(default_factory=LayoutExports)
     violations: tuple[LayoutViolation, ...] = ()
     decisions: LayoutDecisions = LayoutDecisions()
-    local_overflow: Overflow = field(init=False)
-    overflow: Overflow = field(init=False)
+    local_overflow: AxisSet = field(init=False)
+    overflow: AxisSet = field(init=False)
     selection: LayoutSelection = field(init=False)
 
     @classmethod
@@ -870,7 +883,7 @@ class LayoutPlan:
         ).forwarding(primary)
 
     def __post_init__(self) -> None:
-        combined = Overflow()
+        combined = AxisSet()
         for violation in self.violations:
             combined |= violation.overflow
         object.__setattr__(self, "local_overflow", combined)

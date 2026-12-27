@@ -275,7 +275,9 @@ class View:
 
         participant = FontParticipant(self)
         if all(v is None for v in (minimum, maximum, step, sizes)):
-            if axes != "both":
+            from ..layout import AxisSet
+
+            if AxisSet.of(axes) != AxisSet(True, True):
                 raise ValueError("Set axes on the enclosing FontSizeGroup")
             return participant
         return FontSizeGroup(

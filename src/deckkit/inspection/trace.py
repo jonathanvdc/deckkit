@@ -11,11 +11,11 @@ from typing_extensions import Unpack
 from ..identity import ViewIdentity
 from ..layout import (
     Axes,
+    AxisSet,
     ChildRole,
     Layout,
     LayoutDecisions,
     LayoutGeometry,
-    Overflow,
     ProposedSize,
     validate_axes,
 )
@@ -38,7 +38,7 @@ class FitConstraint:
     axis: Dimension
     available: Length
     required: Length
-    contribution: Overflow
+    contribution: AxisSet
     kind: Literal["proposal", "violation", "exception"]
     offset: Length = pt(0)
     sizing: SizingInput | None = None
@@ -49,7 +49,7 @@ class SizingInput:
     """A measured input controlling a fitting extent, including ties on either axis."""
 
     measurement: MeasurementAttempt
-    controls: Overflow
+    controls: AxisSet
     variant: Hashable | None = None
     has_variant: bool = False
 
@@ -76,7 +76,7 @@ class MeasurementAttempt:
     role: ChildRole
     proposal: ProposedSize
     geometry: LayoutGeometry | None
-    overflow: Overflow
+    overflow: AxisSet
     cached_from: int | None = None
     failure: MeasurementFailure | None = None
     violations: tuple[FitConstraint, ...] = ()
@@ -104,13 +104,13 @@ class MeasurementAttempt:
                     "width",
                     proposal.width,
                     fit.width,
-                    Overflow(width=True),
+                    AxisSet(width=True),
                 ),
                 (
                     "height",
                     proposal.height,
                     fit.height,
-                    Overflow(height=True),
+                    AxisSet(height=True),
                 ),
             ):
                 if (
@@ -198,10 +198,14 @@ class FitExplanation:
         return candidate.constraints if candidate else ()
 
     @property
-    def limiting_axes(self) -> Overflow:
-        result = Overflow()
+    def limiting_axes(self) -> AxisSet:
+        result = AxisSet()
         for c in self.limiting_constraints:
-            result |= c.contribution.on(self.axes)
+            result |= (
+                c.contribution
+                if c.kind == "exception"
+                else c.contribution.on(self.axes)
+            )
         return result
 
 

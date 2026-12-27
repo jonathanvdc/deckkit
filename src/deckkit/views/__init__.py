@@ -6,7 +6,7 @@ from ..context import (
     Environment,
     State,
 )
-from ..layout import Axes, VerticalAlignment
+from ..layout import Axes, AxisSet, VerticalAlignment
 from ..layouts.grid import ColumnWidth
 from ..selection import CodeSelection, TextRange, TextSelection
 from ..theme import Strikethrough, Underline
@@ -54,6 +54,7 @@ from .zstack import ZStack
 
 __all__ = [
     "Axes",
+    "AxisSet",
     "BuildAnimatedView",
     "BuildSlot",
     "Canvas",

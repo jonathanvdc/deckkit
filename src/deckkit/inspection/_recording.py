@@ -8,11 +8,11 @@ from dataclasses import dataclass, field, replace
 from ..identity import RootSegment, ViewIdentity
 from ..layout import (
     Axes,
+    AxisSet,
     LayoutContext,
     LayoutOverflow,
     LayoutPlan,
     Measurement,
-    Overflow,
     ProposedSize,
     _Child,
 )
@@ -61,9 +61,9 @@ class TraceRecorder:
         inputs = []
         for i, (plan, box) in enumerate(zip(plans, boxes)):
             assert plan._trace_id is not None
-            controls = Overflow(
-                i == 0 if axes == "height" else box.width == width,
-                i == 0 if axes == "width" else box.height == height,
+            controls = AxisSet(
+                i == 0 if not AxisSet.of(axes).width else box.width == width,
+                i == 0 if not AxisSet.of(axes).height else box.height == height,
             )
             inputs.append(
                 SizingInput(
@@ -78,7 +78,7 @@ class TraceRecorder:
     def stack(self, plan: LayoutPlan, horizontal: bool) -> None:
         """Only a full cross-axis extent has an individual controlling child."""
         box = plan.geometry.fitting_bounds
-        controls = Overflow(width=not horizontal, height=horizontal)
+        controls = AxisSet(width=not horizontal, height=horizontal)
         inputs = []
         for placement in plan.placements:
             child = placement.measurement
@@ -196,7 +196,7 @@ class TraceRecorder:
                 contribution = v.axes.on(axis).rotated(v.transform.angle)
                 if v.contribution is not None:
                     if v.axes.width and v.axes.height:
-                        contribution = Overflow(
+                        contribution = AxisSet(
                             contribution.width and v.contribution.width,
                             contribution.height and v.contribution.height,
                         )
@@ -298,7 +298,7 @@ class TraceRecorder:
                     "width" if i == 0 else "height",
                     failure.available[i],
                     required,
-                    Overflow(i == 0, i == 1),
+                    AxisSet(i == 0, i == 1),
                     "exception",
                 )
                 for i, required in enumerate(failure.required)
@@ -314,7 +314,7 @@ class TraceRecorder:
             child.role,
             proposal,
             result.geometry if result else None,
-            result.plan.overflow if result else Overflow(),
+            result.plan.overflow if result else AxisSet(),
             failure=failure,
             violations=violations,
             fit=fit,

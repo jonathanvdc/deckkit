@@ -6,6 +6,7 @@ from enum import Enum
 from typing import TYPE_CHECKING
 
 from ..identity import KeySegment, RootSegment, ViewIdentity
+from ..layout import AxisSet
 from ..units import Length
 from .trace import FitCandidate, SizingInput
 
@@ -58,7 +59,14 @@ def explain(node: LayoutNode) -> str:
         lines.append(f"Selected variant {_value(decisions.variant)}")
     fit = node.fit
     if fit:
-        axes = "both axes" if fit.axes == "both" else fit.axes
+        mask = AxisSet.of(fit.axes)
+        axes = (
+            "both axes"
+            if mask.width and mask.height
+            else "width"
+            if mask.width
+            else "height"
+        )
         policy = f"{fit.strategy} on {axes}"
         if fit.minimum is not None:
             policy += f" from {_size(fit.minimum)} to {_size(fit.maximum)}"

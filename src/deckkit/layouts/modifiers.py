@@ -7,6 +7,7 @@ from .._font_fitting import FontSize, SharedFontSize, select_font_plan
 from ..geometry import Bounds, RelativePoint, Transform
 from ..layout import (
     Axes,
+    AxisSet,
     FitMeasurement,
     Layout,
     LayoutCapabilities,
@@ -19,7 +20,6 @@ from ..layout import (
     LayoutPlan,
     LayoutViolation,
     Measurement,
-    Overflow,
     Placement,
     ProposedSize,
 )
@@ -96,7 +96,7 @@ class PlacementLayout:
             width = proposal.width if proposal.width is not None else width
             height = proposal.height if proposal.height is not None else height
             placed = fit.translated(x, y)
-            overflow = Overflow(
+            overflow = AxisSet(
                 proposal.width is not None
                 and (placed.x < pt(0) or placed.x + placed.width > width),
                 proposal.height is not None
@@ -437,10 +437,10 @@ class ReservedSizeLayout:
         def dimensions(boxes: list[Bounds]) -> tuple[Length, Length]:
             return (
                 boxes[0].width
-                if self.axes == "height"
+                if not AxisSet.of(self.axes).width
                 else max(b.width for b in boxes),
                 boxes[0].height
-                if self.axes == "width"
+                if not AxisSet.of(self.axes).height
                 else max(b.height for b in boxes),
             )
 
