@@ -86,3 +86,41 @@ annotated = Annotated(
   `PathGeometry` or `None`. A callback such as `lambda ctx: ctx.data_bounds`
   exports the data area itself. Paths support `PathAnchor` sampling. Cutting a
   gap for an `InlinePath` label requires an actual painted line.
+
+## Shade a band or rectangle
+
+A `PlotRegion` describes the area between two data values. Leave an axis out
+to span its entire range. A `RegionMark` shades the visible portion behind
+the grid and data. Its key exports the same clipped bounds for a caption.
+
+```python
+from deckkit.charts import PlotRegion, RegionMark, RuleMark
+from deckkit.themes import Color
+
+earlier = PlotRegion(x=(2018, 2020))
+compare = Chart(
+    trend,
+    RegionMark(earlier, fill=Color("#2359A0"), fill_opacity=0.1, key="first"),
+    RuleMark(x=2020),
+    x_axis=years,
+    y_axis=schematic,
+).key("history")
+comparison = Annotated(
+    compare,
+    Label(
+        Anchor.descendant("history", "first", RelativePoint.top, offset_y=pt(15)),
+        Text("First phase"),
+    ),
+)
+```
+
+- Specify both `x` and `y` to shade a rectangle. Categories include the whole
+  band at each end. Use `x=("A", "A")` to shade a single category.
+- Like a `RuleMark`, a region contributes its data coordinates to scale
+  inference. Use `include_in_domain=False` to keep the existing domain.
+  `PlotFraction` positions never extend the domain.
+- Supply a region directly in `Chart(anchors=...)` to export its bounds
+  without painting it. A fully clipped or empty region is unavailable.
+- Shading allows labels over it. In a custom mark, use `MarkLayout.background`
+  for this layer. In a canvas, `CanvasItem(element, obstacle=False)` keeps
+  a named element available without blocking nearby automatic labels.
