@@ -13,6 +13,7 @@ from ..effects import ResolvedShadow
 from ..structure import SlideLink
 from ..units import pt
 from ._pptx_drawing import apply_shadow, emu, walk_shapes
+from ._pptx_names import ShapeNameMode, ShapeNames
 from ._pptx_order import (
     DrawingOrder,
     ExportItem,
@@ -26,12 +27,15 @@ from .pptx_animation import PptxBehavior, PptxBehaviorKind, PptxBuild, plan
 
 
 def render_slide(
-    slide: Any, compiled_slide: CompiledSlide, resolve: Callable[[SlideLink], Any]
+    slide: Any,
+    compiled_slide: CompiledSlide,
+    resolve: Callable[[SlideLink], Any],
+    shape_names: ShapeNameMode,
 ) -> None:
     if compiled_slide.notes:
         notes = compiled_slide.notes.replace("\r\n", "\n").replace("\r", "\n")
         slide.notes_slide.notes_text_frame.text = notes
-    writer = _SlideWriter(slide, compiled_slide, resolve)
+    writer = _SlideWriter(slide, compiled_slide, resolve, ShapeNames(shape_names))
     writer.write()
 
 
@@ -43,11 +47,13 @@ class _SlideWriter:
         slide: Any,
         compiled_slide: CompiledSlide,
         resolve: Callable[[SlideLink], Any],
+        names: ShapeNames,
     ) -> None:
         self.slide = slide
         self.compiled = compiled_slide
         self.location = compiled_slide.location
         self.resolve = resolve
+        self.names = names
         self.spaces = {
             space.identity: space for space in compiled_slide.animation.motion_spaces
         }
@@ -144,7 +150,8 @@ class _SlideWriter:
             item = state[parent[-1].identity]
             containers = self.shape_tree(item.parent, build_index)
             group = containers.add_group_shape()
-            group.name = item.node.metadata.name or item.node.identity
+            group.name = item.node.identity
+            self.names.assign((group,), item.node, item.name, 0)
             if item.node.metadata.shadow is not None:
                 apply_shadow(
                     group.element.grpSpPr,
@@ -189,6 +196,9 @@ class _SlideWriter:
                 parent = item.group_address
             tree = self.shape_tree(parent, anchor_step)
             shapes = add_shapes(tree, node, self.location.number, name=name)
+            self.names.assign(
+                shapes, node, node.metadata.name or item.name, build_index
+            )
             link = node.metadata.link
             if intermediate and link is None:
                 link = item.node.metadata.link

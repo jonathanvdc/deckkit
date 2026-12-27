@@ -12,6 +12,7 @@ from ..effects import ShadowFallback
 from ..fonts import EmbeddedFont
 from ..structure import SlideLink
 from ._pptx_fonts import collect_embedded_fonts, embed_font_parts
+from ._pptx_names import ShapeNameMode
 from ._pptx_sections import write_sections
 from ._pptx_shadows import prepare as prepare_shadows
 from ._pptx_slide import render_slide
@@ -31,11 +32,14 @@ def render(
     deck: CompiledDeck,
     path: str | PathLike[str],
     *,
+    shape_names: ShapeNameMode = "readable",
     embed_fonts: bool = False,
     embedded_fonts: Sequence[EmbeddedFont] = (),
     shadow_fallback: ShadowFallback = ShadowFallback.ERROR,
 ) -> None:
     """Render logical slides, optionally embedding all resolved text faces."""
+    if shape_names not in ("readable", "identity"):
+        raise ValueError("Choose readable or identity shape names")
     if not isinstance(shadow_fallback, ShadowFallback):
         raise TypeError("shadow_fallback must be a ShadowFallback")
     if not deck.slides:
@@ -63,6 +67,7 @@ def render(
                 slides[location.number - 1],
                 prepare_shadows(lowered, shadow_fallback, location),
                 resolve,
+                shape_names,
             )
     write_sections(prs, deck.outline)
     endpoints = (

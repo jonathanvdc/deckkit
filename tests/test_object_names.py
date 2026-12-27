@@ -26,3 +26,59 @@ def test_group_labels_are_independent_of_keys_and_build_identity(tmp_path):
     assert [s.text for s in group.shapes] == ["Revenue", "Margin"]
     with pytest.raises(ValueError, match="object name"):
         pair.grouped(" ")
+
+
+def test_readable_names_are_unique_even_for_nested_duplicate_labels(tmp_path):
+    from pptx import Presentation
+
+    slide = Slide(
+        VStack(
+            Text("Overridden").named("Summary"),
+            Text("Item"),
+            Text("Item"),
+            Text("Item").named("Item (2)"),
+            Text("△" * 120),
+        ).grouped("Heading")
+    )
+    path = tmp_path / "names.pptx"
+    Deck([slide]).write_pptx(path)
+    shapes = Presentation(path).slides[0].shapes[0].shapes
+    names = [s.name for s in shapes]
+    assert names[:3] == ["Summary", "Item", "Item (2)"]
+    assert len(set(names)) == 5
+    assert len(names[-1]) == 64 and names[-1].endswith("…")
+
+
+def test_named_animated_objects_keep_distinct_names_and_a_debug_mode(tmp_path):
+    from pptx import Presentation
+
+    from deckkit.animation import SlideTimeline
+
+    class Walk(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            return Text(str(context.state["step"])).key("k").named("Result")
+
+    deck = Deck([Walk()])
+    path = tmp_path / "animation.pptx"
+    deck.write_pptx(path)
+    assert [s.name for s in Presentation(path).slides[0].shapes] == [
+        "Result",
+        "Result · Build 1",
+    ]
+    deck.write_pptx(path, shape_names="identity")
+    names = [s.name for s in Presentation(path).slides[0].shapes]
+    assert all("key:k:" in name for name in names)
+    assert names[1].endswith("#build-1")
+
+
+def test_names_on_layout_wrappers_reach_leaf_shapes(tmp_path):
+    from pptx import Presentation
+
+    from deckkit.units import pt
+
+    path = tmp_path / "wrapper.pptx"
+    Deck([Slide(Text("Content").frame(width=pt(200)).named("Title"))]).write_pptx(path)
+    assert Presentation(path).slides[0].shapes[0].name == "Title"

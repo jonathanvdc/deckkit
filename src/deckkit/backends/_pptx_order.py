@@ -29,6 +29,7 @@ class ExportItem:
     node: Drawable
     parent: GroupAddress
     version: int = 0
+    name: str | None = None
 
     @property
     def group_address(self) -> GroupAddress:
@@ -55,18 +56,20 @@ def export_items(
     """Retain authored groups and groups needed to carry a native shadow."""
     items: dict[str, ExportItem] = {}
 
-    def visit(node: Drawable, parent: GroupAddress) -> None:
+    def visit(node: Drawable, parent: GroupAddress, name: str | None = None) -> None:
+        name = node.metadata.name or name
         if isinstance(node, DrawableGroup):
             if node.metadata.grouped or node.identity in native_groups:
-                item = ExportItem(node, parent)
+                item = ExportItem(node, parent, name=name)
                 items[node.identity] = item
                 parent = item.group_address
+                name = None
             elif node.identity in slots:
-                items[node.identity] = ExportItem(node, parent)
+                items[node.identity] = ExportItem(node, parent, name=name)
             for child in node.children:
-                visit(child, parent)
+                visit(child, parent, name)
         else:
-            items[node.identity] = ExportItem(node, parent)
+            items[node.identity] = ExportItem(node, parent, name=name)
 
     visit(root, ())
     return items

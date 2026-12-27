@@ -455,7 +455,7 @@ def test_pptx_sequence_contains_union_shapes_and_native_timing(compiler, tmp_pat
         )
     )
     output = tmp_path / "animated.pptx"
-    pptx.render(CompiledDeck((sequence,)), output)
+    pptx.render(CompiledDeck((sequence,)), output, shape_names="identity")
 
     with ZipFile(output) as archive:
         slide = archive.read("ppt/slides/slide1.xml").decode()
@@ -704,7 +704,7 @@ def test_pptx_discrete_resize_replaces_shape(compiler, tmp_path):
     (behavior,) = plan_slide(compiled).builds[0].behaviors
     assert behavior.kind is PptxBehaviorKind.DISCRETE and behavior.duration_ms == 0
     output = tmp_path / "resizing.pptx"
-    pptx.render(CompiledDeck((compiled,)), output)
+    pptx.render(CompiledDeck((compiled,)), output, shape_names="identity")
 
     with ZipFile(output) as archive:
         slide = archive.read("ppt/slides/slide1.xml").decode()
@@ -816,7 +816,7 @@ def test_pptx_replacement_background_stays_below_unchanged_label(
 
     compiled = gallery_compiler.compile_slide(ResultsSlide(reflow=True))
     output = tmp_path / "results.pptx"
-    pptx.render(CompiledDeck((compiled,)), output)
+    pptx.render(CompiledDeck((compiled,)), output, shape_names="identity")
 
     with ZipFile(output) as archive:
         root = etree.fromstring(archive.read("ppt/slides/slide1.xml"))

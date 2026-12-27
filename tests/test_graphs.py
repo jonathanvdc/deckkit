@@ -81,7 +81,7 @@ def test_graph_measures_composite_nodes_and_uses_annotation_renderers(
     doc = ElementTree.fromstring(svg.render(scene.drawable))
     assert doc.find(".//{*}line").get("marker-end")
     target = tmp_path / "graph.pptx"
-    pptx.render(CompiledDeck.from_views(scene), target)
+    pptx.render(CompiledDeck.from_views(scene), target, shape_names="identity")
     shapes = Presentation(target).slides[0].shapes
     assert "key:link:" in shapes[0].name
     assert shapes[-1].text == "Tag"
@@ -474,7 +474,7 @@ def test_long_edge_remains_one_labelable_editable_route(compiler, tmp_path):
     doc = ElementTree.fromstring(svg.render(scene.drawable))
     assert len(doc.findall(".//{*}polyline")) == 1
     target = tmp_path / "dag.pptx"
-    pptx.render(CompiledDeck.from_views(scene), target)
+    pptx.render(CompiledDeck.from_views(scene), target, shape_names="identity")
     (arrow,) = [
         s for s in Presentation(target).slides[0].shapes if "key:skip:" in s.name
     ]

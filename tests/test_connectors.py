@@ -362,7 +362,7 @@ def test_background_connector_revealed_behind_existing_shapes(compiler, tmp_path
 
     compiled = compiler.compile_slide(Reveal())
     output = tmp_path / "build-layers.pptx"
-    pptx.render(CompiledDeck((compiled,)), output)
+    pptx.render(CompiledDeck((compiled,)), output, shape_names="identity")
     shapes = Presentation(output).slides[0].shapes
     assert len(shapes) == 4
     assert "key:below:" in shapes[0].name
@@ -412,7 +412,11 @@ def test_layer_only_builds_switch_powerpoint_versions(compiler, tmp_path):
             )
 
     output = tmp_path / "layers.pptx"
-    pptx.render(CompiledDeck((compiler.compile_slide(Layers()),)), output)
+    pptx.render(
+        CompiledDeck((compiler.compile_slide(Layers()),)),
+        output,
+        shape_names="identity",
+    )
     slide = Presentation(output).slides[0]
     first, last, _a, _b, middle = slide.shapes
     assert "#build-2" in last.name and "#build-1" in middle.name
@@ -551,7 +555,7 @@ def test_endpoint_visibility_drives_chained_annotations_and_pptx(
     assert "Tag" in svg.render(after.drawable)
 
     output = tmp_path / "together.pptx"
-    pptx.render(CompiledDeck((compiled,)), output)
+    pptx.render(CompiledDeck((compiled,)), output, shape_names="identity")
     slide = Presentation(output).slides[0]
     assert len(slide.element.xpath('.//*[@nodeType="clickEffect"]')) == 1
     assert len(slide.shapes) == 5

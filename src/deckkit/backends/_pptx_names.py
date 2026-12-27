@@ -1,0 +1,71 @@
+"""Assign concise labels for editing independently of animation addresses."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from typing import Any, Literal
+
+from ..drawables import Drawable, DrawableGroup, DrawableText
+from ..identity import KeySegment
+from ..measurement import grapheme_ends
+from ._pptx_drawing import walk_shapes
+
+ShapeNameMode = Literal["readable", "identity"]
+
+
+def _caption(text: str) -> str:
+    text = " ".join(text.split())
+    if len(text) > 64:
+        ends = grapheme_ends(text)
+        if len(ends) > 64:
+            return text[: ends[62]] + "…"
+    return text
+
+
+def _description(node: Drawable, shape: Any) -> str:
+    if isinstance(node, DrawableText) and node.is_slide_number:
+        return "Slide number"
+    if shape.has_text_frame and (caption := _caption(shape.text)):
+        return caption
+    kind = type(node).__name__.removeprefix("Drawable")
+    owner = node.metadata.owner
+    if owner is not None:
+        for part in reversed(owner.segments):
+            if isinstance(part, KeySegment) and part.key:
+                return (
+                    _caption(part.key)
+                    if isinstance(node, DrawableGroup)
+                    else f"{kind} · {_caption(part.key)}"
+                )
+    return kind
+
+
+class ShapeNames:
+    """A slide-local namespace for native groups, parts and build versions."""
+
+    def __init__(self, mode: ShapeNameMode) -> None:
+        self.mode = mode
+        self._used: set[str] = set()
+        self._next: dict[str, int] = {}
+
+    def _unique(self, label: str) -> str:
+        key = label.casefold()
+        n = self._next.get(key, 1)
+        while True:
+            candidate = label if n == 1 else f"{label} ({n})"
+            n += 1
+            if candidate.casefold() not in self._used:
+                self._used.add(candidate.casefold())
+                self._next[key] = n
+                return candidate
+
+    def assign(
+        self, shapes: Iterable[Any], node: Drawable, name: str | None, step: int
+    ) -> None:
+        if self.mode == "identity":
+            return
+        for shape in walk_shapes(shapes):
+            label = name or _description(node, shape)
+            if step:
+                label += f" · Build {step}"
+            shape.name = self._unique(label)

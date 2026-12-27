@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from .animation import StepEnum
+    from .backends._pptx_names import ShapeNameMode
     from .backends._raster import Rasterizer
     from .compiler import CompiledDeck
     from .context import State
@@ -265,6 +266,7 @@ class Deck(Sequence[Slide]):
         font_resolver: FontResolver | None = None,
         embed_fonts: bool = False,
         embedded_fonts: Sequence[EmbeddedFont] = (),
+        shape_names: ShapeNameMode = "readable",
         shadow_fallback: ShadowFallback = ShadowFallback.ERROR,
     ) -> None:
         """Export PowerPoint, optionally embedding all resolved text faces."""
@@ -279,6 +281,7 @@ class Deck(Sequence[Slide]):
             path,
             embed_fonts=embed_fonts,
             embedded_fonts=embedded_fonts,
+            shape_names=shape_names,
             shadow_fallback=shadow_fallback,
         )
 

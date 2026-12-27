@@ -465,7 +465,9 @@ def test_swapping_native_groups_preserves_editable_layers(
             return ZStack(*(layer(k) for k in orders[context.state["step"]]))
 
     output = tmp_path / "groups.pptx"
-    pptx.render(CompiledDeck((compiler.compile_slide(Swap()),)), output)
+    pptx.render(
+        CompiledDeck((compiler.compile_slide(Swap()),)), output, shape_names="identity"
+    )
     page = Presentation(output).slides[0]
     labels = []
     for shape in page.shapes:
