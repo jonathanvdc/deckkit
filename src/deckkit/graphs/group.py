@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from types import MappingProxyType
-from typing import Literal
+from typing import Literal, TypeVar
 
 from ..geometry import Bounds, Point
 from ..identity import ViewIdentity
@@ -31,6 +31,7 @@ from ..views import LayoutView, View
 from ..views.view import _as_view
 from ._keys import _Key, _keyed
 
+_Child = TypeVar("_Child")
 _Enclosure = Literal["reserved", "visible"]
 
 _DEFAULT_LAYOUT = StackLayout(spacing=pt(6), cross_alignment=0.5)
@@ -56,14 +57,18 @@ class _GroupLayout:
     participating: tuple[str, ...]
     enclosure: _Enclosure
 
+    def _members(self, children: Sequence[_Child]) -> Sequence[_Child]:
+        """Select the identical delegate inputs during registration, resolution and measurement."""
+        return children[: len(self.participating)]
+
     def relationships(
         self, children: Sequence[LayoutOccurrence]
     ) -> Sequence[SharedWidth]:
-        members = children[: len(self.participating)]
+        members = self._members(children)
         return relationships_of(self.layout, members) if members else ()
 
     def dependencies(self, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
-        members = children[: len(self.participating)]
+        members = self._members(children)
         content = (
             dependencies_of(self.layout, members)
             if members
@@ -81,7 +86,7 @@ class _GroupLayout:
     ) -> LayoutPlan:
         pad = self.padding
 
-        members = children[: len(self.participating)]
+        members = self._members(children)
         names = {
             child.view_identity: name
             for name, child in zip(self.participating, members)
