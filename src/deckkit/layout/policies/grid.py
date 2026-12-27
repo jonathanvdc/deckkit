@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ...geometry import RelativePoint
 from ...units import Length, pt
@@ -11,8 +11,8 @@ from .. import (
     LayoutCapabilities,
     LayoutChild,
     LayoutContext,
+    LayoutDimension,
     LayoutPlan,
-    Placement,
     ProposedSize,
 )
 from .tracks import (
@@ -62,9 +62,8 @@ class GridLayout:
         for width in widths:
             offsets.append(offsets[-1] + width + self.horizontal_spacing)
         extent = offsets[-1] - self.horizontal_spacing if widths else pt(0)
-        placements: list[Placement] = []
+        rows = []
         index = 0
-        y = pt(0)
         for row in self.rows:
             areas = [
                 CellArea(
@@ -75,12 +74,16 @@ class GridLayout:
                 for slot in row
             ]
             end = index + len(row)
-            plan = measure_grid_row(children[index:end], areas, extent)
-            placements.extend(
-                Placement(p.child, p.measurement, p.x, p.y + y) for p in plan.placements
-            )
+            rows.append(measure_grid_row(children[index:end], areas, extent))
             index = end
-            y += plan.height + self.vertical_spacing
-        return LayoutPlan.box(
-            extent, max(pt(0), y - self.vertical_spacing), tuple(placements)
+        origins, height = LayoutDimension.spaced(
+            "height",
+            [row.geometry.allocation.height for row in rows],
+            self.vertical_spacing,
         )
+        placements = tuple(
+            replace(p, y=p.y + y)
+            for plan, y in zip(rows, origins)
+            for p in plan.placements
+        )
+        return LayoutPlan.box(extent, height, placements)

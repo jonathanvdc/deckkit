@@ -11,6 +11,7 @@ from ...geometry import RelativePoint
 from ...units import FractionalWidth, Length, pt, require_length
 from .. import (
     LayoutChild,
+    LayoutDimension,
     LayoutOverflow,
     LayoutPlan,
     MeasurementEnvironment,
@@ -309,24 +310,27 @@ def measure_grid_row(
     environment: MeasurementEnvironment | None = None,
 ) -> LayoutPlan:
     plans = []
-    height = pt(0)
+    heights = []
     for child, area in zip(children, areas):
         inner_width = max(pt(0), area.width - area.horizontal_padding)
         plan = child.measure(ProposedSize(width=inner_width), environment=environment)
-        outer_height = plan.height + area.vertical_padding
+        outer_height = plan.allocation.height
+        if area.vertical_padding != pt(0):
+            outer_height = outer_height.adding(area.vertical_padding, "padding")
         if plan.geometry.fitting_bounds.width > inner_width + _EPSILON:
             raise LayoutOverflow(
                 child.identity,
-                (area.width, outer_height),
+                (area.width, outer_height.value),
                 (plan.geometry.fitting_bounds.width + area.horizontal_padding, None),
             )
         plans.append(plan)
-        height = max(height, outer_height)
+        heights.append(outer_height)
+    height = LayoutDimension.maximum("height", heights)
     placements = []
     for child, plan, area in zip(children, plans, areas):
         offset = plan.geometry.aligned(
             area.width - area.horizontal_padding,
-            height - area.vertical_padding,
+            height.value - area.vertical_padding,
             area.alignment,
         )
         placements.append(

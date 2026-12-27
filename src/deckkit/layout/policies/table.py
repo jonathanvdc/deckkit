@@ -12,6 +12,7 @@ from .. import (
     LayoutCapabilities,
     LayoutChild,
     LayoutContext,
+    LayoutDimension,
     LayoutPlan,
     MeasurementKey,
     Placement,
@@ -140,19 +141,17 @@ class TableLayout:
         row_proposal = ProposedSize(
             width=proposal.fixed("width", sum(widths, pt(0)), "columns")
         )
-        y = pt(0)
-        placements = []
-        for child in children:
-            plan = child.measure(row_proposal, environment=environment)
-            placements.append(Placement(child, plan, y=y))
-            y += plan.height
-        assert row_proposal.width is not None
-        return LayoutPlan.box(
-            row_proposal.width,
-            y,
-            tuple(placements),
-            payload=resolved,
+        rows = [
+            child.measure(row_proposal, environment=environment) for child in children
+        ]
+        origins, height = LayoutDimension.spaced(
+            "height", [row.allocation.height for row in rows], pt(0)
         )
+        placements = tuple(
+            Placement(child, row, y=y) for child, row, y in zip(children, rows, origins)
+        )
+        assert row_proposal.width is not None
+        return LayoutPlan.box(row_proposal.width, height, placements, payload=resolved)
 
     def _column_widths(
         self, measured: Sequence[RowMetrics], proposal: ProposedSize

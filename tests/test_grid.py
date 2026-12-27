@@ -293,3 +293,20 @@ def test_nested_grid_can_wrap_within_a_parent_column(compiler):
 def test_empty_grid_and_empty_slots(compiler):
     for grid in (Grid(), Grid(None), Grid(GridRow(None, None))):
         assert rectangles(compiler, grid) == []
+
+
+def test_grid_height_explains_row_maxima_and_spacing(compiler):
+    def cell(height, key):
+        return Rectangle().frame(width=pt(20), height=pt(height)).key(key)
+
+    grid = Grid(
+        GridRow(cell(10, "small"), cell(25, "tall")),
+        GridRow(cell(15, "last")),
+        vertical_spacing=pt(8),
+    )
+    node = compiler.compile_view(grid, trace=True).layout.root
+    first, second, gap = node.sizing.height.inputs
+    assert first.controlling[0].request.key == "tall"
+    assert second.controlling[0].request.key == "last"
+    assert gap.extent == pt(8) and gap.label == "spacing"
+    assert node.sizing.height.extent == pt(48)
