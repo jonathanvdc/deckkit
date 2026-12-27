@@ -188,10 +188,11 @@ class LayoutOverlay:
                 box = exports.node.enclosure if exports.node else node.geometry.bounds
                 yield OverlayMark("attachment", box, "#047857")
             for name, resolved in node.anchors.items():
-                if resolved.visible or self.hidden:
+                local = exports.anchors[name]
+                if local is not None and (resolved.visible or self.hidden):
                     yield OverlayMark(
                         "anchor",
-                        exports.anchors[name],
+                        local,
                         "#047857" if resolved.visible else "#64748b",
                         caption=name,
                         anchor=name,

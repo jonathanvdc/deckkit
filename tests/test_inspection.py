@@ -379,6 +379,24 @@ def test_resolved_anchors_distinguish_unavailable_and_hidden_geometry(compiler):
     snapshot = compiler.compile_view(Unavailable(view), inspect=True).layout
     assert not snapshot.root.anchors
     assert snapshot.find(key="word").anchor("term") is None
+
+    from deckkit.annotations import Anchor, Annotated, Label
+    from deckkit.views import Rectangle
+
+    wrapper = (
+        Unavailable(view)
+        .frame(width=pt(100))
+        .padding(pt(2))
+        .rotation(90)
+        .background(Rectangle())
+    )
+    annotated = Annotated(
+        wrapper.key("box"),
+        Label(Anchor.descendant("box", "unused"), Text("label"), key="badge"),
+    )
+    scene = compiler.compile_view(annotated, inspect=True)
+    assert scene.layout.find(key="box").anchor("unused") is None
+    assert not scene.layout.find(key="badge").visible
     hidden = compiler.compile_view(view.hidden(), inspect=True).layout.find(key="word")
     assert not hidden.anchor("term").visible
     assert hidden.visible_bounds is None

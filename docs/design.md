@@ -197,7 +197,8 @@ retaining the child’s size, identity and anchors. `placement.is_hidden`
 includes the child’s own visibility. Only the final placement updates
 the logical tree used for builds. A layout that exports named geometry
 can list hidden names in `LayoutExports.hidden_anchors`. Wrappers forward
-those names with the geometry. Use `anchor_available=False` for a placeholder
+those names with the geometry. Use `anchors={"name": None}` for a
+known attachment that has no geometry in this state. Use `anchor_available=False` for a placeholder
 whose subtree has no attachment geometry, such as an unroutable edge
 after a member is removed.
 

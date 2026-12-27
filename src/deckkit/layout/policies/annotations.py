@@ -222,11 +222,9 @@ class _Anchors:
             self.unavailable.add(identity)
         else:
             self.bounds[identity] = root
-            node = resolved.exports.node
-            if node is not None:
-                for name, member in node.members.items():
-                    if member.bounds is None:
-                        self.unavailable.add(ExportedAnchor(identity, name))
+            for name, local in resolved.exports.anchors.items():
+                if local is None:
+                    self.unavailable.add(ExportedAnchor(identity, name))
             for name, anchor in resolved.anchors.items():
                 self.bounds[ExportedAnchor(identity, name)] = anchor
 

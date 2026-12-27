@@ -353,7 +353,7 @@ class LayoutResult:
         members = {
             name: MemberGeometry(
                 a.bounds if isinstance(a, PathGeometry) else a,
-                visible=name not in self.exports.hidden_anchors,
+                visible=a is not None and name not in self.exports.hidden_anchors,
                 obstacle=False,
             )
             for name, a in self.exports.anchors.items()
