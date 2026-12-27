@@ -225,7 +225,7 @@ def fitting_prefix(
     measure: Callable[[int, int], _Sample],
     fits: Callable[[_Sample], bool],
 ) -> tuple[int, _Sample]:
-    """Last fitting boundary and its measurement on a nonempty interval.
+    """Find a fitting prefix and its measurement on a nonempty interval.
 
     If no prefix fits, return the start and the first indivisible unit.
     Bracket the break locally. Testing the entire remaining suffix for every
@@ -234,7 +234,8 @@ def fitting_prefix(
     if first >= last:
         raise ValueError("Expected at least one candidate")
     lo = first
-    hi = min(first + 8, last)
+    initial = min(first + 8, last)
+    hi = initial
     sample = measure(first, hi)
     best = sample
     while fits(sample):
@@ -250,7 +251,16 @@ def fitting_prefix(
             lo, best = mid, sample
         else:
             hi = mid
-    return lo, best if lo > first else sample
+    if lo > first:
+        return lo, best
+    # The first character can be wider than a ligature containing it.
+    # Before declaring it oversized, check skipped boundaries in the first
+    # bracket. Keep the extra work bounded on very narrow proposals.
+    for end in range(initial - 1, first + 1, -1):
+        candidate = measure(first, end)
+        if fits(candidate):
+            return end, candidate
+    return first, sample
 
 
 class _Measured(Protocol):

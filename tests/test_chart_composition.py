@@ -1078,3 +1078,10 @@ def test_right_legend_wraps_at_the_same_threshold_as_its_fit_check(compiler):
     threshold = 24 + (label.content_bounds.width.points + 18) / 0.75
     assert len(labels(threshold - 0.8e-6)) == 1
     assert len(labels(threshold - 1.2e-6)) == 2
+
+
+def test_legend_does_not_reject_a_ligature_that_fits_when_its_prefix_does_not():
+    from deckkit.charts.legends import _wrap
+
+    # A standalone lam can be wider than a joined lam-alef.
+    assert _wrap("لام", lambda text: text in {"لا", "م"}) == ("لا", "م")
