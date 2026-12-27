@@ -708,3 +708,12 @@ def test_expanding_a_tight_guide_does_not_magnify_roundoff(width):
     result = layout.layout(context)
     mid = (result.centers["a"].x + result.centers["b"].x) / 2
     assert all(matches(p.x, mid) for p in result.waypoints["Az"])
+
+
+def test_soft_ties_cannot_hide_a_feasible_order_of_nearby_point_nodes():
+    rules = [Pin(k, x=pt(i * 4e-7)) for i, k in enumerate("abc")]
+    layout = LayeredLayout(
+        node_spacing=pt(0), constraints=[*rules, Pin("b", x=pt(4e-7), strength="weak")]
+    )
+    points = layout.layout(_fractional_context("cba", 0)).centers
+    assert points["a"].x < points["b"].x < points["c"].x

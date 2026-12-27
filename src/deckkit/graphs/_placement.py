@@ -312,7 +312,7 @@ class _PackingSearch:
                     continue
                 rows = self._rows(solution)
             candidate = rows.order(self.graph, hard=True)
-            if branch.rules or self.preferred - self.required:
+            if branch.rules or self.preferred:
                 packed = self._fit(candidate)
                 if packed is not None:
                     return candidate, packed
