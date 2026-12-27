@@ -118,3 +118,15 @@ best = min((s for s in choices if s is not None), key=lambda s: s.penalty)
 still raise errors. Use `problem.solve(extra_rules)` to identify a minimal
 conflict. The penalty includes small errors below the reporting threshold
 for `unmet`. Compare it only between trials with the same preferences.
+
+Inspect the common declarations without running another trial.
+`problem.relations_for("x")` returns their x relations in declaration
+order. `problem.targets("x")` returns the referenced keys. Both accept
+`required=True` for requirements or `required=False` for preferences.
+Extra trial rules do not change these queries.
+
+`problem.minimum_offsets("x")` reports the strongest directly declared
+lower bound on each difference of two centers. The entry for `("a", "b")`
+is a minimum for `b.x - a.x`, including any offsets to the measured edges.
+A required equality contributes bounds in both directions. Absolute pins,
+preferences and indirect chains do not add entries.

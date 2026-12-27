@@ -191,6 +191,36 @@ class PositionProblem:
             and (required is None or (row.source.strength == "required") == required)
         )
 
+    def minimum_offsets(self, axis: Axis) -> Mapping[tuple[str, str], Length]:
+        """Direct required lower bounds on center differences, indexed by (from, to).
+
+        Normalize equivalent two-center comparisons, without inferring
+        additional offsets along chains or from absolute pins.
+        """
+        if axis not in ("x", "y"):
+            raise ValueError("Expected an x or y axis")
+        offsets: dict[tuple[str, str], Length] = {}
+
+        def require(a: str, b: str, value: Length) -> None:
+            offsets[a, b] = max(value, offsets.get((a, b), value))
+
+        for _, rows in self._rules:
+            for row in rows:
+                r = row.source
+                if r.axis != axis or r.strength != "required" or len(row.weights) != 2:
+                    continue
+                (a, negative), (b, positive) = sorted(
+                    row.weights, key=lambda item: item[1]
+                )
+                if negative != -positive:
+                    continue
+                distance = pt(-row.constant / positive)
+                if r.op != "<=":
+                    require(a, b, distance)
+                if r.op != ">=":
+                    require(b, a, -distance)
+        return MappingProxyType(offsets)
+
     def targets(self, axis: Axis, *, required: bool | None = None) -> frozenset[str]:
         """Keys mentioned by common declarations on the requested axis."""
         return frozenset(

@@ -441,3 +441,25 @@ def test_required_center_differences_are_independent_of_equation_units(scale):
         ],
     )
     assert not result.unmet
+
+
+def test_measured_offsets_merge_terms_reverse_comparisons_and_keep_strongest_required():
+    from deckkit.constraints import PositionProblem
+
+    rules = [
+        RightOf("b", "a", pt(6), minimum=True),
+        Relation("x", (Term("b", -2), Term("a"), Term("a")), "<=", pt(-46)),
+        RightOf("b", "a", pt(100), strength="strong"),
+        Below("b", "a", pt(5)),
+        Pin("b", y=pt(10)),
+    ]
+    problem = PositionProblem({"a": box(), "b": box(20, 40)}, iter(rules))
+    assert problem.minimum_offsets("x") == {("a", "b"): pt(23)}
+    assert problem.minimum_offsets("y") == {("a", "b"): pt(35), ("b", "a"): pt(-35)}
+    assert problem.relations_for("x") == tuple(
+        r for rule in rules[:3] for r in rule.relations()
+    )
+    assert len(problem.relations_for("x", required=True)) == 2
+    assert problem.targets("y", required=False) == frozenset()
+    with pytest.raises(ValueError, match="axis"):
+        problem.minimum_offsets("z")
