@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from ..canvas import Line, Stroke
 from ..geometry import Point
 from ._marks import _DEFAULT_LINE_STROKE, PositionValue
-from .content import DomainContribution, MarkLayout, PreparedChartContent
+from .content import DomainContribution, MarkLayout, MarkPlan, PreparedChartContent
 from .context import ChartContext
 
 
@@ -32,6 +32,9 @@ class RuleMark(PreparedChartContent):
                 yield DomainContribution("x", None, (self.x,), role="reference")
             elif self.y is not None:
                 yield DomainContribution("y", None, (self.y,), role="reference")
+
+    def plan(self, context: ChartContext) -> MarkPlan:
+        return MarkPlan(self.layout)
 
     def layout(self, context: ChartContext) -> MarkLayout:
         plot = context.data_bounds

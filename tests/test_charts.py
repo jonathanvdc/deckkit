@@ -17,6 +17,7 @@ from deckkit.charts import (
     LineMark,
     LogScaleSpec,
     MarkLayout,
+    MarkPlan,
     OrdinalScaleSpec,
     PointMark,
     PreparedChartContent,
@@ -50,6 +51,9 @@ class SampleContent(PreparedChartContent):
 
     def domain_contributions(self):
         return (DomainContribution.quantitative("x", (1, 2)),)
+
+    def plan(self, context):
+        return MarkPlan(self.layout)
 
     def layout(self, context):
         return MarkLayout([Rect(Bounds(pt(0), pt(0), pt(1), pt(1)), key=self.key)])
@@ -128,6 +132,9 @@ def test_chart_resolves_scales_in_final_frame_and_clips_content(compiler):
                 DomainContribution.quantitative("y", (10, 20)),
             )
 
+        def plan(self, context):
+            return MarkPlan(self.layout)
+
         def layout(self, context):
             observed.append(context)
             return MarkLayout([Rect(context.plot_bounds, key="plot")])
@@ -153,6 +160,9 @@ def test_chart_rejects_mixed_domain_kinds(compiler):
                 DomainContribution.quantitative("x", (1,)),
             )
 
+        def plan(self, context):
+            return MarkPlan(self.layout)
+
         def layout(self, context):
             return MarkLayout()
 
@@ -171,6 +181,9 @@ def test_chart_axes_measure_labels_and_lower_outside_plot_clip(compiler):
                 DomainContribution.categorical("x", ("First", "Second")),
                 DomainContribution.quantitative("y", (0, 100)),
             )
+
+        def plan(self, context):
+            return MarkPlan(self.layout)
 
         def layout(self, context):
             observed.append(context)

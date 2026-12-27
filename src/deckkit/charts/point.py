@@ -26,7 +26,7 @@ from .content import (
     DomainContribution,
     DomainKind,
     MarkLayout,
-    MarkMeasurement,
+    MarkPlan,
     PreparedChartContent,
     Value,
 )
@@ -141,10 +141,11 @@ class _Points(PreparedChartContent, Generic[Datum]):
             return None
         return label.text(point.row) if label.text else str(point.y)
 
-    def measure(self, context: ChartContext) -> MarkMeasurement:
+    def plan(self, context: ChartContext) -> MarkPlan:
         items = [(self._radius(p.row), self._text(p)) for p in self._in_domain(context)]
         radius = max((r for r, _ in items), default=pt(0))
-        return MarkMeasurement(
+        return MarkPlan(
+            self.layout,
             ChartOverflow(radius, radius, radius, radius),
             _point_label_overflow(context, items),
         )

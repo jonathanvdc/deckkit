@@ -29,7 +29,7 @@ from .content import (
     DomainContribution,
     DomainKind,
     MarkLayout,
-    MarkMeasurement,
+    MarkPlan,
     PreparedChartContent,
     Value,
 )
@@ -243,7 +243,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             text = self.mark.series or self.mark.y.label
         return _LineLabel(index, y, text, visible)
 
-    def measure(self, context: ChartContext) -> MarkMeasurement:
+    def plan(self, context: ChartContext) -> MarkPlan:
         width = max(
             (line.stroke.width for line in self.series),
             default=pt(0),
@@ -253,7 +253,8 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             self._end_label(context, line.category, line.points) for line in self.series
         )
         labels = ((self.mark.point_radius, end.text) for end in ends if end is not None)
-        return MarkMeasurement(
+        return MarkPlan(
+            self.layout,
             ChartOverflow(inset, inset, inset, inset),
             _point_label_overflow(context, labels),
         )

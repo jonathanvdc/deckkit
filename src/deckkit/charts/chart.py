@@ -145,7 +145,8 @@ class Chart(CompositeView):
             ),
             resolved_color,
         )
-        inset = content.measure(provisional).fit(plot_bounds)
+        plan = content.plan(provisional)
+        inset = plan.fit(plot_bounds)
         x_range = (
             plot_bounds.x + inset.left,
             plot_bounds.x + plot_bounds.width - inset.right,
@@ -159,7 +160,7 @@ class Chart(CompositeView):
             x_scale=replace(provisional_x, output=x_range),
             y_scale=replace(provisional_y, output=y_range),
         )
-        layout = content.layout(chart_context)
+        layout = plan.layout(chart_context)
         # Clip paths at domain boundaries. Symbols centered on a boundary
         # may extend into the space specifically reserved for their radii.
         data = chart_context.data_bounds

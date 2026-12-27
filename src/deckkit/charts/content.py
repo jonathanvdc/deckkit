@@ -102,8 +102,10 @@ class ChartOverflow:
 
 
 @dataclass(frozen=True)
-class MarkMeasurement:
-    """Required geometry and preferred label insets, both relative to the scales."""
+class MarkPlan:
+    """Insets and the layout that uses them once the scale ranges are final."""
+
+    layout: Callable[[ChartContext], MarkLayout]
 
     geometry: ChartOverflow = ChartOverflow()
     labels: ChartOverflow = ChartOverflow()
@@ -160,11 +162,9 @@ class PreparedChartContent(ChartContent):
     def domain_contributions(self) -> Iterable[DomainContribution]:
         raise NotImplementedError
 
-    def measure(self, context: ChartContext) -> MarkMeasurement:
-        return MarkMeasurement()
-
     @abstractmethod
-    def layout(self, context: ChartContext) -> MarkLayout:
+    def plan(self, context: ChartContext) -> MarkPlan:
+        """Select domain-dependent data and report margins for its final layout."""
         raise NotImplementedError
 
 
@@ -192,21 +192,23 @@ class _PreparedComposite(PreparedChartContent):
             for contribution in child.domain_contributions()
         )
 
-    def measure(self, context: ChartContext) -> MarkMeasurement:
-        measurements = [child.measure(context) for child in self.children]
-        return MarkMeasurement(
-            ChartOverflow.maximum(m.geometry for m in measurements),
-            ChartOverflow.maximum(m.labels for m in measurements),
-        )
+    def plan(self, context: ChartContext) -> MarkPlan:
+        plans = tuple(child.plan(context) for child in self.children)
 
-    def layout(self, context: ChartContext) -> MarkLayout:
-        result = MarkLayout()
-        for child in self.children:
-            layout = child.layout(context)
-            result.elements.extend(layout.elements)
-            result.labels.extend(layout.labels)
-            result.obstacles.extend(layout.obstacles)
-        return result
+        def layout(final: ChartContext) -> MarkLayout:
+            result = MarkLayout()
+            for plan in plans:
+                child = plan.layout(final)
+                result.elements.extend(child.elements)
+                result.labels.extend(child.labels)
+                result.obstacles.extend(child.obstacles)
+            return result
+
+        return MarkPlan(
+            layout,
+            ChartOverflow.maximum(p.geometry for p in plans),
+            ChartOverflow.maximum(p.labels for p in plans),
+        )
 
 
 def chart_content(children: Sequence[ChartContent]) -> ChartContent:

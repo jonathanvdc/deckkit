@@ -17,7 +17,7 @@ from .content import (
     ChartOverflow,
     DomainContribution,
     MarkLayout,
-    MarkMeasurement,
+    MarkPlan,
     PreparedChartContent,
     Value,
 )
@@ -150,18 +150,20 @@ class _Intervals(PreparedChartContent, Generic[Datum]):
     def _axes(self) -> tuple[_Axis, _Axis]:
         return ("x", "y") if self.mark.orientation == "horizontal" else ("y", "x")
 
-    def measure(self, context: ChartContext) -> MarkMeasurement:
+    def plan(self, context: ChartContext) -> MarkPlan:
         along = max(self.mark.point_radius, self.mark.stroke.width / 2)
         across = max(
             self.mark.point_radius,
             self.mark.cap_length / 2 + self.mark.stroke.width / 2,
         )
         if self.mark.orientation == "horizontal":
-            return MarkMeasurement(
-                ChartOverflow(top=across, bottom=across, left=along, right=along)
+            return MarkPlan(
+                self.layout,
+                ChartOverflow(top=across, bottom=across, left=along, right=along),
             )
-        return MarkMeasurement(
-            ChartOverflow(top=along, bottom=along, left=across, right=across)
+        return MarkPlan(
+            self.layout,
+            ChartOverflow(top=along, bottom=along, left=across, right=across),
         )
 
     def layout(self, context: ChartContext) -> MarkLayout:

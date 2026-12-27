@@ -20,7 +20,7 @@ from deckkit.charts import (
     LineMark,
     LogScaleSpec,
     MarkLayout,
-    MarkMeasurement,
+    MarkPlan,
     OrdinalScaleSpec,
     PointMark,
     PreparedChartContent,
@@ -230,8 +230,8 @@ def test_custom_content_can_measure_and_request_labels(compiler):
         def domain_contributions(self):
             return ()
 
-        def measure(self, context):
-            return MarkMeasurement(labels=ChartOverflow(right=pt(100)))
+        def plan(self, context):
+            return MarkPlan(self.layout, labels=ChartOverflow(right=pt(100)))
 
         def layout(self, context):
             data = context.data_bounds
@@ -416,9 +416,9 @@ def test_nested_marks_prepare_once_per_render(compiler):
             events.append("domains")
             return ()
 
-        def measure(self, context):
+        def plan(self, context):
             events.append("measure")
-            return MarkMeasurement()
+            return MarkPlan(self.layout)
 
         def layout(self, context):
             events.append("layout")
@@ -575,6 +575,9 @@ def test_automatic_labels_avoid_curved_custom_marks(compiler):
     class Curve(PreparedChartContent):
         def domain_contributions(self):
             return ()
+
+        def plan(self, context):
+            return MarkPlan(self.layout)
 
         def layout(self, context):
             start = Point(pt(15), pt(80))

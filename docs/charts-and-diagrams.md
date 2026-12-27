@@ -370,11 +370,13 @@ paint. A clipped bar can have its own `clipped_label=DataLabel(...)`.
 ## Extend chart layout
 
 For a mark with fixed values, subclass `PreparedChartContent` and implement
-`domain_contributions()` and
-`layout(context)`. Optionally implement `measure(context)` to return a
-`MarkMeasurement` with separate `ChartOverflow` values for required
-`geometry` and optional `labels`. The chart resolves domains before
-measurement. It drops optional margins when they would reverse a scale.
+`domain_contributions()` and `plan(context)`. The chart resolves the
+domains before calling `plan`. A simple mark can return
+`MarkPlan(self.layout)`. To reserve space, pass `ChartOverflow` values
+for required `geometry` and optional `labels`. The chart drops optional
+margins when they would reverse a scale. The layout callback receives
+the final ranges. It can close over the label text and sizes chosen during
+planning.
 
 In `layout`, use `context.contains("x", x)` to check a coordinate.
 `context.data_bounds` spans the final scale ranges. The surrounding

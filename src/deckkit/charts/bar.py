@@ -27,7 +27,7 @@ from .content import (
     ChartOverflow,
     DomainContribution,
     MarkLayout,
-    MarkMeasurement,
+    MarkPlan,
     PreparedChartContent,
     Value,
 )
@@ -316,13 +316,15 @@ class _Bars(PreparedChartContent, Generic[Datum]):
             key=f"missing:{key}" if key else None,
         )
 
-    def measure(self, context: ChartContext) -> MarkMeasurement:
+    def plan(self, context: ChartContext) -> MarkPlan:
         vertical = self.mark.orientation == "vertical"
         scale = context.y_scale if vertical else context.x_scale
         assert not isinstance(scale, BandScale)
         positive = negative = pt(0)
         if self.mark.label is None and not self.mark.clipped_label:
-            return MarkMeasurement()
+            return MarkPlan(
+                self.layout,
+            )
         for item in self.data:
             datum = item.row
             category, raw = self._values(item)
@@ -341,10 +343,11 @@ class _Bars(PreparedChartContent, Generic[Datum]):
                 negative = max(negative, space)
             else:
                 positive = max(positive, space)
-        return MarkMeasurement(
+        return MarkPlan(
+            self.layout,
             labels=ChartOverflow(top=positive, bottom=negative)
             if vertical
-            else ChartOverflow(left=negative, right=positive)
+            else ChartOverflow(left=negative, right=positive),
         )
 
 
