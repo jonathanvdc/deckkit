@@ -20,10 +20,9 @@ from ..layout import (
     Layout,
     LayoutDecisions,
     LayoutViolation,
-    Measurement,
-    Placement,
     ProposedSize,
     ResolvedGeometry,
+    ResolvedPlacement,
 )
 from ..layout.evidence import MeasurementRequest
 from ..layout.provenance import SizeDerivation
@@ -164,7 +163,7 @@ class LayoutSnapshot(LayoutQuery):
 
 
 def capture(
-    measurement: Measurement,
+    root: ResolvedPlacement,
     canvas: Drawable,
     trace: MeasurementTrace | None = None,
 ) -> LayoutSnapshot:
@@ -183,21 +182,10 @@ def capture(
                 FontSample(element.identity, d.font_size)
             )
 
-    def visit(
-        placement: Placement,
-        parent: ResolvedGeometry | None = None,
-        parent_offer: ProposedSize | None = None,
-    ) -> LayoutNode:
-        item = placement.child.occurrence
-        measured = placement.measurement
-        offer = measured.proposal
-        geometry = measured.result.geometry
-        violations = measured.result.violations
-        if trace and offer is not None:
-            offer = offer._bound(parent_offer)
-            geometry = geometry.bound(offer.binding)
-            violations = tuple(v.bound(offer.binding) for v in violations)
-        resolved = placement.resolve(parent)
+    def visit(resolved: ResolvedPlacement) -> LayoutNode:
+        item = resolved.occurrence
+        placement = resolved.placement
+        result = placement.result
         return LayoutNode(
             identity=item.identity,
             key=item.key,
@@ -205,25 +193,25 @@ def capture(
             view_type=item.view_type,
             layout_type=item.layout_type,
             role=item.role,
-            proposal=offer,
-            measurement=measured._request if trace else None,
+            proposal=resolved.proposal,
+            measurement=resolved.request,
             local_transform=placement.transform,
-            decisions=measured.result.decisions,
+            decisions=result.decisions,
             fonts=tuple(fonts.get(item.identity, ())),
-            geometry=geometry,
-            violations=violations,
-            overflow=measured.result.overflow,
-            local_overflow=measured.result.local_overflow,
+            geometry=resolved.geometry,
+            violations=resolved.violations,
+            overflow=result.overflow,
+            local_overflow=result.local_overflow,
             transform=resolved.transform,
             anchors_available=resolved.anchors_available,
             obstacle=resolved.obstacle,
             exports=resolved.exports,
             hidden=resolved.hidden,
             contributes_to_fit=placement.contributes_to_fit,
-            children=tuple(visit(p, resolved, offer) for p in placement.children),
+            children=tuple(visit(p) for p in resolved.children),
         )
 
-    return LayoutSnapshot(canvas.bounds, visit(measurement.place()), trace)
+    return LayoutSnapshot(canvas.bounds, visit(root), trace)
 
 
 def distinct_font_sizes(node: LayoutNode) -> tuple[Length, ...]:

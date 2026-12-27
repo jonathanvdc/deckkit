@@ -315,6 +315,10 @@ class Measurement:
         object.__setattr__(value, "_request", request)
         return value
 
+    @property
+    def request(self) -> MeasurementRequest | None:
+        return self._request
+
     def place(
         self,
         x: Length = pt(0),

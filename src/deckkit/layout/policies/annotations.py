@@ -39,7 +39,7 @@ from .. import (
     Placement,
     PlacementDecoration,
     ProposedSize,
-    ResolvedGeometry,
+    ResolvedPlacement,
 )
 
 AnchorTarget = Union[ViewIdentity, ExportedAnchor]
@@ -210,11 +210,13 @@ class _Anchors:
         self,
         item: Placement,
         *,
-        parent: ResolvedGeometry | None = None,
         annotation: bool = False,
     ) -> None:
-        identity = item.child.view_identity
-        resolved = item.resolve(parent, annotation=annotation)
+        for resolved in item.resolve(annotation=annotation).walk():
+            self._register(resolved)
+
+    def _register(self, resolved: ResolvedPlacement) -> None:
+        identity = resolved.occurrence.identity
         root = resolved.anchor()
         if root is None:
             self.unavailable.add(identity)
@@ -227,8 +229,6 @@ class _Anchors:
                         self.unavailable.add(ExportedAnchor(identity, name))
             for name, anchor in resolved.anchors.items():
                 self.bounds[ExportedAnchor(identity, name)] = anchor
-        for placement in item.children:
-            self.collect(placement, parent=resolved)
 
 
 def _endpoint(

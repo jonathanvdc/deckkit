@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import Enum, auto
 from functools import cached_property
@@ -15,9 +15,12 @@ from ..identity import ViewIdentity
 from ..units import Length, pt, require_length
 from .dimensions import LayoutRect
 from .geometry import LayoutGeometry
-from .measurement import LayoutChild, Measurement
+from .measurement import LayoutChild, LayoutOccurrence, Measurement
+from .proposals import ProposedSize
 
 if TYPE_CHECKING:
+    from .constraints import LayoutViolation
+    from .evidence import MeasurementRequest
     from .plans import LayoutResult
 
 
@@ -88,16 +91,24 @@ class Placement:
         return self.measurement.result
 
     def resolve(
-        self, parent: ResolvedGeometry | None = None, *, annotation: bool = False
-    ) -> ResolvedGeometry:
-        return ResolvedGeometry(
-            self.result.geometry,
+        self, parent: ResolvedPlacement | None = None, *, annotation: bool = False
+    ) -> ResolvedPlacement:
+        """Bind this local placement to the enclosing coordinates and proposal."""
+        proposal = self.measurement.proposal
+        geometry = self.result.geometry
+        if self.measurement.request is not None and proposal is not None:
+            proposal = proposal._bound(parent.proposal if parent else None)
+            geometry = geometry.bound(proposal.binding)
+        return ResolvedPlacement(
+            geometry,
             self.exports,
             self.transform if parent is None else self.transform.then(parent.transform),
             self.is_hidden or (parent is not None and parent.hidden),
             self.exports.anchor_available
             and (parent is None or parent.anchors_available),
             annotation or not self.result.placements,
+            self,
+            proposal,
         )
 
     @cached_property
@@ -445,3 +456,35 @@ class ResolvedGeometry:
                 if (line := self.guide(guide)) is not None
             }
         )
+
+
+@dataclass(frozen=True)
+class ResolvedPlacement(ResolvedGeometry):
+    """A live placement in its enclosing space, shared by drawing and inspection."""
+
+    placement: Placement
+    proposal: ProposedSize | None
+
+    @property
+    def occurrence(self) -> LayoutOccurrence:
+        return self.placement.child.occurrence
+
+    @property
+    def request(self) -> MeasurementRequest | None:
+        return self.placement.measurement.request
+
+    @cached_property
+    def violations(self) -> tuple[LayoutViolation, ...]:
+        local = self.placement.result.violations
+        if self.request is None or self.proposal is None:
+            return local
+        return tuple(v.bound(self.proposal.binding) for v in local)
+
+    @cached_property
+    def children(self) -> tuple[ResolvedPlacement, ...]:
+        return tuple(p.resolve(self) for p in self.placement.children)
+
+    def walk(self) -> Iterator[ResolvedPlacement]:
+        yield self
+        for child in self.children:
+            yield from child.walk()

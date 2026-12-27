@@ -72,7 +72,7 @@ def test_measurement_probes_unchanged_and_no_handles_retained(compiler, monkeypa
         return measure(self, proposal, children, context)
 
     def remember(placement, *args, **kwargs):
-        handles.append(weakref.ref(placement.child))
+        handles.append(weakref.ref(placement.placement.child))
         return draw(placement, *args, **kwargs)
 
     monkeypatch.setattr(TextLayout, "measure", count)
