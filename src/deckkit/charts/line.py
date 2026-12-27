@@ -109,6 +109,7 @@ class _LineLabel:
 class _LinePlan:
     runs: tuple[Run, ...]
     locations: tuple[Site, ...]
+    eventual: tuple[Site, ...]
     end: _LineLabel | None
     width: Length
 
@@ -119,6 +120,7 @@ class _LinePlan:
         keys: SeriesKeys,
         ids: Sequence[str | int],
         marker: Ellipse | None,
+        radius: Length,
     ) -> None:
         # A vertex shared by a visible path and a hidden one is visible.
         # Isolated dots already export their own vertex keys as painted marks.
@@ -143,6 +145,27 @@ class _LinePlan:
                 if index not in anchors or site.visible:
                     anchors[index] = LocalAnchor(
                         shape, visible=site.visible, obstacle=False
+                    )
+        # A markerless singleton may be waiting for a neighbour to appear.
+        # Retain that future location without inventing a painted point.
+        dots = {
+            run.vertices[0].index
+            for run in self.runs
+            if len(run.vertices) == 1 and radius.points
+        }
+        for site in self.eventual:
+            if (
+                not site.vertex.in_domain(context)
+                or site.paint(context, marker=False) is None
+            ):
+                continue
+            for index in range(site.first, site.vertex.index + 1):
+                if index not in anchors and index not in dots:
+                    point = site.vertex.project(context)
+                    anchors[index] = LocalAnchor(
+                        Bounds(point.x, point.y, pt(0), pt(0)),
+                        visible=False,
+                        obstacle=False,
                     )
         for index, anchor in anchors.items():
             result.anchor(keys.vertex(ids[index]), anchor)
@@ -388,25 +411,17 @@ class _Lines(PreparedChartContent, Generic[Datum]):
         self,
         context: ChartContext,
         line: _Series[Datum],
-        spans: tuple[Span, ...],
         locations: tuple[Site, ...],
+        eventual: tuple[Site, ...],
     ) -> _LineLabel | None:
         spec = self.mark.label
         if spec is None:
             return None
         # A partially revealed series may have no connected path yet. In
         # that case measure the eventual label against the same observations.
-        for visible in (True, False):
-            if not visible:
-                locations = tuple(
-                    sites(
-                        tuple(
-                            run for span in spans for run in span.runs(reveal_all=True)
-                        )
-                    )
-                )
+        for visible, candidates in ((True, locations), (False, eventual)):
             end = last_endpoint(
-                context, locations, marker=bool(self.mark.point_radius.points)
+                context, candidates, marker=bool(self.mark.point_radius.points)
             )
             if end is not None:
                 text = spec.resolve_text(
@@ -426,10 +441,17 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             or self.mark.key is not None
             else ()
         )
+        eventual: tuple[Site, ...] = ()
+        if locations and any(not run.visible for run in runs):
+            complete = tuple(
+                run for span in spans for run in span.runs(reveal_all=True)
+            )
+            eventual = tuple(sites(complete))
         return _LinePlan(
             runs,
             locations,
-            self._end_label(context, line, spans, locations),
+            eventual,
+            self._end_label(context, line, locations, eventual),
             max((span.width(context) for span in spans), default=pt(0)),
         )
 
@@ -484,7 +506,9 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             declared.extend(datum_parts(key, label=True, leader=True))
             marker = self._draw_end(context, result, rows, end, key)
             if keys:
-                plan.export_vertices(result, context, keys, ids, marker)
+                plan.export_vertices(
+                    result, context, keys, ids, marker, self.mark.point_radius
+                )
         if declared:
             result.declare(declared)
         return result

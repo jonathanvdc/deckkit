@@ -365,3 +365,30 @@ def test_vertex_and_end_share_the_clipped_marker_bounds(compiler):
         n.text: n.bounds.center for n in drawing.walk() if isinstance(n, DrawableText)
     }
     assert positions["Vertex"] == positions["End"]
+
+
+@pytest.mark.parametrize("count", [3, 4])
+def test_markerless_observation_retains_a_future_connection(compiler, count):
+    from deckkit.annotations import Anchor
+
+    def render(reveal):
+        mark = LineMark(
+            range(count),
+            x=value("x", float),
+            y=value("y", float),
+            series="CPU",
+            point_radius=pt(0),
+            visible=lambda i: i < 2 or reveal,
+        )
+        anchor = Anchor.descendant("plot", SeriesKeys("CPU").vertex(2))
+        _, labels, _ = draw(
+            compiler,
+            mark,
+            Label(anchor, "At point"),
+            Label(anchor, "Reserve", visible=True),
+        )
+        return {n.text: n.bounds for n in labels}
+
+    before, after = render(False), render(True)
+    assert before.keys() == {"Reserve"}
+    assert before["Reserve"].center == after["At point"].center
