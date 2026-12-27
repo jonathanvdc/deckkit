@@ -153,7 +153,7 @@ a string or a view. The default theme displays the section number above the
 title. Set `.style(show_number=False)` to hide that label while still
 starting the section. Use `SectionNumber()`
 from `deckkit.views` to show the active section on subsequent slides. It
-displays nothing before the first opener. See [Number and reference content](variables.md)
+displays nothing outside a section. See [Number and reference content](variables.md)
 for figures, build-by-build counters, and citations.
 
 ### Organize the deck into sections
@@ -962,6 +962,18 @@ description = (
     .decorate("once", Underline(AccentColor))
 )
 ```
+
+## Migrate to deck entries
+
+| Previous usage | With explicit sections |
+| --- | --- |
+| `Deck(slides=items)` | `Deck(items)` or `Deck(entries=items)` |
+| `replace(deck, slides=items)` | `replace(deck, entries=tuple(items))` |
+| `compiled_slide.label` | `compiled_slide.location.label` |
+
+To reverse all slides and retain section membership, use `deck[::-1]`.
+`Deck(reversed(deck))` rebuilds the flat slide sequence and drops explicit
+section headings. Reorder `deck.entries` if you want to move whole groups.
 
 ## Upgrade slides from 0.4 to 0.5
 

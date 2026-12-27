@@ -9,11 +9,18 @@ from functools import cached_property
 from itertools import groupby
 from typing import TYPE_CHECKING, Optional
 
-from ._selection import slide_at
+from ._selection import require_slide_number, slide_at
 from .tokens import DesignToken
 
 if TYPE_CHECKING:
     from .views import Slide
+
+
+def validate_heading(title: str, key: str | None) -> None:
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("Section title must be a nonempty string")
+    if key is not None and (not isinstance(key, str) or not key.strip()):
+        raise ValueError("Section key must be a nonempty string")
 
 
 @dataclass(frozen=True)
@@ -25,6 +32,14 @@ class SectionInfo:
     number: int
     first_slide: int
     slide_count: int
+
+    def __post_init__(self) -> None:
+        validate_heading(self.title, self.key)
+        for n in (self.number, self.first_slide, self.slide_count):
+            if type(n) is not int or n < 1:
+                raise ValueError(
+                    "Section numbers and slide counts must be positive integers"
+                )
 
     @property
     def slide_numbers(self) -> range:
@@ -39,7 +54,12 @@ class SlideLocation:
     section: SectionInfo | None = None
 
     def __post_init__(self) -> None:
-        if self.key is not None and not self.key.strip():
+        require_slide_number(self.number)
+        if self.number < 1:
+            raise ValueError("Slide number must be positive")
+        if self.key is not None and (
+            not isinstance(self.key, str) or not self.key.strip()
+        ):
             raise ValueError("Slide keys must be nonempty")
 
     @classmethod
@@ -184,6 +204,8 @@ class DeckOutline:
         )
 
     def section(self, key: str) -> SectionInfo:
+        if not isinstance(key, str):
+            raise TypeError("Section keys must be strings")
         for section in self.sections:
             if section.key == key:
                 return section

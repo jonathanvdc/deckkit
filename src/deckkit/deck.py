@@ -9,7 +9,13 @@ from os import PathLike
 from typing import TYPE_CHECKING, Any, Protocol, overload
 
 from .effects import ShadowFallback
-from .structure import DeckOutline, SectionInfo, SlideLocation, section_runs
+from .structure import (
+    DeckOutline,
+    SectionInfo,
+    SlideLocation,
+    section_runs,
+    validate_heading,
+)
 from .theme import Theme
 from .units import Length, pt, require_length
 from .views.slide import Slide
@@ -43,10 +49,7 @@ class Section:
     def __init__(
         self, title: str, slides: Iterable[Slide], *, key: str | None = None
     ) -> None:
-        if not isinstance(title, str) or not title.strip():
-            raise ValueError("Section title must be a nonempty string")
-        if key is not None and (not isinstance(key, str) or not key.strip()):
-            raise ValueError("Section key must be a nonempty string")
+        validate_heading(title, key)
         items = tuple(slides)
         if not items:
             raise ValueError("Section must contain at least one slide")

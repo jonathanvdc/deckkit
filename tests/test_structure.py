@@ -400,3 +400,14 @@ def test_builtin_structure_variables_cannot_be_overridden_by_occurrences():
     for counter in slide_count, section_count:
         with pytest.raises(ValueError, match="read-only"):
             counter.occurrence("inc")
+
+
+def test_anonymous_sections_are_not_addressable_by_an_empty_key():
+    from deckkit import Section
+    from deckkit.structure import SectionInfo
+
+    with pytest.raises(TypeError, match="strings"):
+        Deck([Section("a", [Slide("A")])]).section(None)
+    for invalid in (0, 1.0, True):
+        with pytest.raises(ValueError, match="positive integers"):
+            SectionInfo("a", None, 1, invalid, 1)
