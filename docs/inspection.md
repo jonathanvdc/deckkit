@@ -98,7 +98,7 @@ listing = (
 traced = Deck([Slide(listing)]).inspect(trace=True)
 build = traced.slide(1).state()
 node = build.layout.find(key="listing")
-print(node.explain())
+print(build.layout.explain(node))
 fit = node.fit
 assert isinstance(fit, FontFitDecision)
 assert fit.selected_size == pt(15)
@@ -250,6 +250,13 @@ It observes the same compilation pass, including probes that never reach
 the final layout. These probes do not add diagnostics. Use
 `compiler.compile_slide(slide, trace=True)` to limit collection to one
 slide, or `deck.compile(trace=True)` to reuse the compilation for export.
+Use `build.layout.explain(root)` with a key, identity, selector or node
+to inspect a placement. Omit `root` for the whole layout. A traced
+explanation shows the nested work for the placed request. Counts for a
+fit decision describe its original search, even for a cache hit. Each
+candidate can require several probes. Local limits are shown alongside
+the enclosing offer when a participant uses a different frame.
+
 With ordinary inspection, `node.explain()` summarizes final geometry and
 decisions. Both `node.measurement` and `build.trace` are then `None`.
 

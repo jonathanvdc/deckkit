@@ -52,6 +52,13 @@ def test_tracing_is_per_build_opt_in_and_detached(compiler):
     assert trace.stats(below=root) == MeasurementStats(3, 1)
     assert trace.stats(below=root).computations == 2
     assert trace.stats(below=hit) == MeasurementStats(0, 0)
+    assert "3 nested measurement requests, 1 cache hit." in scene.layout.explain()
+    assert "0 nested measurement requests, 0 cache hits." in scene.layout.explain(
+        "label"
+    )
+    assert plain.layout.explain("label") == plain.layout.find(key="label").explain()
+    with pytest.raises(ValueError, match="selected scene"):
+        scene.layout.explain(plain.layout.root)
     with pytest.raises(FrozenInstanceError):
         actual.index = 99
     gc.collect()
@@ -284,6 +291,10 @@ def test_group_limit_identifies_each_tied_stack_member():
     assert [
         scene.layout.lookup(c.source).key for c in node.fit.limiting_constraints
     ] == ["left", "right"]
+    summary = scene.layout.explain(node)
+    assert "2 candidates" in summary and "probes." in summary
+    assert summary.count("local width limit of 95 pt") == 2
+    assert summary == scene.layout.explain("group")
 
 
 def test_explanations_show_the_real_limit_without_recompiling():

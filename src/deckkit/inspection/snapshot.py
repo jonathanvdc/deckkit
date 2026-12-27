@@ -227,6 +227,10 @@ class LayoutSnapshot(LayoutQuery):
             return self.lookup(root)
         return self.find(root_selector(root))
 
+    def explain(self, root: LayoutRoot | None = None) -> str:
+        """Describe a placement and its nested work in this build's trace."""
+        return explain(self.root if root is None else self.subtree(root), self.trace)
+
     def get(self, identity: ViewIdentity) -> LayoutNode | None:
         return self._index.nodes.get(identity)
 

@@ -813,6 +813,7 @@ def check_api(compiler: Compiler) -> None:
         assert_type(traced.trace.children(attempt), tuple[MeasurementRequest, ...])
     node = traced.layout.find(key="listing")
     assert_type(node.measurement, Optional[MeasurementRequest])
+    assert_type(traced.layout.explain(node), str)
     assert_type(node.fit, Optional[FitDecision[object]])
     assert_type(node.sizing, Optional[SizeDerivation])
     if node.proposal:

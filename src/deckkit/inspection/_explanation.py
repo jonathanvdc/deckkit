@@ -13,12 +13,13 @@ from ..fitting import FitCandidate, LargestFitDecision
 from ..identity import KeySegment, RootSegment, ViewIdentity
 from ..layout import DIMENSIONS, AxisSet, ConstraintFailure
 from ..layout.provenance import SizeExpression
-from ..units import Length, exceeds, pt
+from ..units import Length, exceeds, matches, pt
 
 if TYPE_CHECKING:
     from .comparison import BuildComparison
     from .report import SceneInspection
     from .snapshot import LayoutNode
+    from .trace import MeasurementTrace
 
 
 def _name(identity: ViewIdentity) -> str:
@@ -256,7 +257,27 @@ def descriptions(
                 yield ConstraintDescription(cause, limit)
 
 
-def explain(node: LayoutNode) -> str:
+def _count(n: int, unit: str) -> str:
+    return f"{n} {unit}" if n == 1 else f"{n} {unit}s"
+
+
+def _local_limits(node: LayoutNode) -> Iterator[str]:
+    """Compare a candidate's limiting local frames with the outer proposal."""
+    if node.proposal is None or node.fit is None:
+        return
+    for limit in node.fit.limiting_constraints:
+        outer = node.proposal.length(limit.axis)
+        if (
+            outer is None
+            or limit.available_source is None
+            or matches(outer, limit.available)
+        ):
+            continue
+        source = ConstraintDescription(limit).source
+        yield f"{source} has a local {limit.axis} limit of {_size(limit.available)}. The enclosing offer is {_size(outer)}."
+
+
+def explain(node: LayoutNode, trace: MeasurementTrace | None = None) -> str:
     box = node.geometry.bounds
     required = node.geometry.fitting_bounds
     lines = [_name(node.identity)]
@@ -297,6 +318,8 @@ def explain(node: LayoutNode) -> str:
                 status = "selected" if c.fits else "selected with overflow"
             trials.append(f"{_trial(c)} {status}")
         lines.append("Tried " + ", ".join(trials))
+        probes = sum(len(c.probes) for c in fit.candidates)
+        lines.append(f"{_count(len(trials), 'candidate')}, {_count(probes, 'probe')}.")
     else:
         if decisions.font_size is not None:
             lines.append(f"Font size {_size(decisions.font_size)}")
@@ -316,6 +339,15 @@ def explain(node: LayoutNode) -> str:
             )
 
     lines.extend(d.text for d in descriptions(node))
+    lines.extend(dict.fromkeys(_local_limits(node)))
+    if trace is not None and node.measurement is not None:
+        request = node.measurement
+        if request.cached_from is not None:
+            lines.append(f"Reused measurement #{request.cached_from}.")
+        work = trace.stats(below=request)
+        lines.append(
+            f"{_count(work.requests, 'nested measurement request')}, {_count(work.cache_hits, 'cache hit')}."
+        )
     return "\n".join(lines)
 
 
