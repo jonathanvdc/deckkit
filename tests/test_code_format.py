@@ -327,3 +327,32 @@ def test_no_break_preserves_original_empty_span_metrics(compiler):
         )
 
     assert measured(listing) == measured(listing.soft_breaks("world", align_after="("))
+
+
+def test_indentation_uses_the_same_typeface_in_animated_and_static_listings(compiler):
+    from deckkit.views import Code, CodeLine, CodeSpan
+    from deckkit.themes import SpanStyle, Typography
+    from deckkit.fonts import Font
+
+    def shift(animated):
+        line = CodeLine(
+            "  ",
+            CodeSpan(
+                "f(hello, world)",
+                style=SpanStyle(font=Typography(Font("Source Sans 3"), pt(40))),
+            ),
+        )
+        view = (
+            Code(line, animate_lines=animated)
+            .soft_breaks("world", indent=2)
+            .anchor("start", "f")
+            .anchor("arg", "world")
+            .key("source")
+            .frame(width=pt(215))
+        )
+        anchors = (
+            compiler.compile_view(view, inspect=True).layout.find(key="source").anchors
+        )
+        return anchors["arg"].bounds.x - anchors["start"].bounds.x
+
+    assert matches(shift(True), shift(False))

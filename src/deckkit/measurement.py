@@ -644,7 +644,11 @@ def layout_styled_text(
             local = breaks.within(line_start, offset - 1) if breaks else ()
             original = preserved(logical, line_start, column)
             if local and exceeds(sum((p.width for p in original), pt(0)), width):
-                space = next(measure_pieces(" ", logical.spans[0])).width
+                style = next(
+                    (span for span in logical.spans if span.text.strip()),
+                    logical.spans[0],
+                )
+                space = next(measure_pieces(" ", style)).width
                 for pieces, indent in _reflow(
                     logical,
                     line_start,
