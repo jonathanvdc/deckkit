@@ -8,6 +8,7 @@ from enum import Enum
 from typing import TYPE_CHECKING
 
 from .._font_fitting import FontFitDecision
+from .._selection import slide_address
 from ..fitting import FitCandidate, LargestFitDecision
 from ..identity import KeySegment, RootSegment, ViewIdentity
 from ..layout import DIMENSIONS, AxisSet, ConstraintFailure
@@ -319,19 +320,20 @@ def explain(node: LayoutNode) -> str:
 
 
 def describe_comparison(diff: BuildComparison) -> str:
-    def slide(scene: SceneInspection) -> str:
-        key = scene.location.key
-        return f"Slide {scene.location.number}" + (f" ({key!r})" if key else "")
-
     before, after = diff.before, diff.after
-    destination = "" if before.location == after.location else f"{slide(after)}, "
+    same = before.location == after.location
+
+    def slide(scene: SceneInspection) -> str:
+        loc = scene.location
+        return slide_address(loc.number, loc.key, None if same else loc.label)
+
+    destination = "" if same else f"{slide(after)}, "
     lines = [
         f"{slide(before)}, step {before.step} → {destination}step {after.step}",
-        (
-            f"{len(diff.inserted)} inserted, {len(diff.removed)} removed. "
-            f"{len(diff.changed)} of {len(diff.matched)} matched placements changed."
-        ),
+        f"{len(diff.inserted)} inserted, {len(diff.removed)} removed.",
     ]
+    if diff.matched:
+        lines.append(f"{len(diff.matched)} matched, {len(diff.changed)} changed.")
     for kind, count in diff.change_counts.items():
         if count:
             unit = "placement" if count == 1 else "placements"

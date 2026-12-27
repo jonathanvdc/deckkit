@@ -858,5 +858,31 @@ def test_summary_describes_matched_changes_and_replacement_separately():
     assert "Slide 1, step 0 → step 1" in diff.summary()
     assert "1 inserted, 1 removed." in diff.within("change").summary()
     assert "Visibility changed on 1 placement." in diff.within("keep").summary()
+    assert "1 matched, 1 changed." in diff.within("keep").summary()
+    assert "matched" not in diff.within("change").summary()
     assert "Visibility" not in slide.compare(1, 1).summary()
     assert "step 1 → step 0" in slide.compare(1, 0).summary()
+
+
+def test_comparison_addresses_include_keys_and_distinguish_different_slides():
+    from deckkit.inspection import BuildComparison
+
+    class Setup(Slide):
+        pass
+
+    class Results(Slide):
+        pass
+
+    def scene(page):
+        return Deck([page(Text("value")).key("header")]).inspect().slide(1).state()
+
+    start, end = scene(Setup), scene(Results)
+    summary = BuildComparison.between(start, end).summary()
+    assert (
+        "Slide 1 ['header'] (Setup), step 0 → Slide 1 ['header'] (Results), step 0"
+        in summary
+    )
+    assert (
+        "Slide 1 ['header'], step 0 → step 0"
+        in BuildComparison.between(start, start).summary()
+    )

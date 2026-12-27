@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import overload
 
-from .._selection import require_slide_number, step_index
+from .._selection import require_slide_number, slide_address, step_index
 from ..animation import StepEnum
 from ..identity import KeySegment, StructuralSegment, ViewIdentity
 
@@ -81,8 +81,8 @@ class DiagnosticGroup:
         d = self.first
         steps = ", ".join(str(step) for step in self.steps)
         loc = d.location
-        key = f" [{loc.slide_key!r}]" if loc.slide_key is not None else ""
-        return f"Slide {loc.slide}{key} (steps {steps}) {d.severity.value} {d.code} {d.message} — {loc.source}"
+        address = slide_address(loc.slide, loc.slide_key)
+        return f"{address} (steps {steps}) {d.severity.value} {d.code} {d.message} — {loc.source}"
 
 
 class DiagnosticError(Exception):

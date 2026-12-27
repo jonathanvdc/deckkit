@@ -9,7 +9,7 @@ from functools import cached_property
 from itertools import groupby
 from typing import TYPE_CHECKING, Optional
 
-from ._selection import require_slide_number, slide_at
+from ._selection import require_slide_number, slide_address, slide_at
 from ._xml import require_xml_text
 from .tokens import DesignToken
 
@@ -76,11 +76,7 @@ class SlideLocation:
         except Exception as error:
             # Export can call a helper that already knows the specific build.
             if not vars(error).get("_deckkit_slide_context"):
-                message = f"Slide {self.number}"
-                if self.key is not None:
-                    message += f" [{self.key!r}]"
-                if self.label:
-                    message += f" ({self.label})"
+                message = slide_address(self.number, self.key, self.label)
                 if step == 0:
                     message += ", opening state"
                 elif step is not None:

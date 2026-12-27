@@ -37,3 +37,13 @@ def state_at(states: Sequence[_T], number: int, step: int | StepEnum) -> _T:
     if not 0 <= step < len(states):
         raise IndexError(f"Build step {step} is out of range for slide {number}")
     return states[step]
+
+
+def slide_address(number: int, key: str | None, label: str | None = None) -> str:
+    """Consistent slide references in diagnostics, comparisons and errors."""
+    address = f"Slide {number}"
+    if key is not None:
+        address += f" [{key!r}]"
+    if label:
+        address += f" ({label})"
+    return address
