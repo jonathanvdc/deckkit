@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from heapq import heappop, heappush
-from math import hypot, inf
+from math import copysign, hypot, inf
 from typing import Literal
 
-from .._routing import Endpoint, RoutingContext
+from .._routing import Endpoint, RoutingContext, corridor
 from ..geometry import Bounds, PathGeometry, Point
 from ..units import Length, pt, require_length
 
@@ -219,6 +219,18 @@ class GraphRouter:
             return ()
         mid = a.interpolate(b, 0.5)
         dx, dy = (b.x - a.x).points / length, (b.y - a.y).points / length
+        # Put the whole bundle on a line between the facing boundaries.
+        # Offsetting along the segment normal can move a guide inside a
+        # wide endpoint, even when the segment itself clears both boxes.
+        u, v = context.start.bounds, context.end.bounds
+        x = corridor(u.x, u.width, v.x, v.width)
+        y = corridor(u.y, u.height, v.y, v.height)
+        if x is not None and dx and (y is None or abs(dx) >= abs(dy)):
+            mid = a.interpolate(b, (x - a.x) / (b.x - a.x))
+            dx, dy = copysign(1, dx), 0.0
+        elif y is not None and dy:
+            mid = a.interpolate(b, (y - a.y) / (b.y - a.y))
+            dx, dy = 0.0, copysign(1, dy)
         # Move the lane beyond any blocker straddling the midpoint. A
         # blocked guide would otherwise collapse both links onto one detour.
         nx, ny = (-dy, dx) if offset > 0 else (dy, -dx)

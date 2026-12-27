@@ -2292,3 +2292,30 @@ def test_plain_node_and_default_boundary_port_share_parallel_lanes(compiler):
     )
     first, second = nodes(compiler.compile_view(graph), DrawableConnector)
     assert first.start.y < pt(60) < second.start.y
+
+
+@pytest.mark.parametrize("count", [2, 3, 6])
+@pytest.mark.parametrize("transpose", [True, False])
+def test_parallel_lanes_stay_between_staggered_endpoint_boxes(
+    compiler, count, transpose
+):
+    def node():
+        return box(20, 100) if transpose else box(100, 20)
+
+    graph = Graph(
+        {"a": node(), "b": node()},
+        [Edge("a", "b") for _ in range(count)],
+        layout=ExplicitLayout(
+            {
+                "a": point(40, 100) if transpose else point(100, 40),
+                "b": point(68, 160) if transpose else point(160, 68),
+            }
+        ),
+    )
+    scene = compiler.compile_view(graph)
+    links = nodes(scene, DrawableConnector)
+    assert len({link.points for link in links}) == count
+    for link in links:
+        for p, q in zip(link.points, link.points[1:]):
+            for node in nodes(scene, DrawableRectangle):
+                assert node.bounds.clip_interval(p, q) is None
