@@ -98,6 +98,11 @@ class LayoutOverlay:
         if self.diagnostics:
             for finding in (*scene.diagnostics, *scene.check(*self.checks)):
                 identity = finding.location.identity
+                if (
+                    isinstance(finding.details, SpatialConflict)
+                    and finding.details.other not in included
+                ):
+                    continue
                 if identity is not None and identity in included:
                     warning = _warning(identity, finding)
                     if warning is not None:

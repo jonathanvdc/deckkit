@@ -179,3 +179,19 @@ def test_crossings_are_invariant_under_rigid_motion_and_reversal(angle):
         other = b.transformed(turn)
         for first, second in [(a, other), (other, a)]:
             assert len(proximity(first, second).intersection) == size
+
+
+@pytest.mark.parametrize("a,b", [("a", "b"), ("b", "a")])
+def test_overlay_requires_both_participants_in_scope(a, b):
+    from deckkit.inspection import LayoutOverlay, no_overlap
+
+    pair = no_overlap(a, b, include_hidden=True)
+    overlay = LayoutOverlay(bounds=False, checks=(pair,))
+    assert not overlay.build(_scene(), root="a")
+    assert not overlay.build(_scene(True))
+    assert (
+        len(
+            LayoutOverlay(bounds=False, hidden=True, checks=(pair,)).build(_scene(True))
+        )
+        == 1
+    )
