@@ -249,3 +249,28 @@ def test_a_stroke_outside_the_domain_reserves_no_inset(compiler, visible):
         return paths[0].bounds
 
     assert first(148) == first(3)
+
+
+@pytest.mark.parametrize("radius", [0, 3])
+@pytest.mark.parametrize("positions", [(0, 1, 1, 2), (0, 1 - 2.2e-9, 2)])
+def test_coincident_samples_across_style_changes_keep_both_incident_edges(
+    compiler, radius, positions
+):
+    from deckkit.charts import LinearScaleSpec
+
+    mark = LineMark(
+        enumerate(positions),
+        x=value("x", lambda p: p[1]),
+        y=value("Y", lambda p: 0.5),
+        stroke=Stroke(BLUE, pt(2)),
+        segment=lambda a, b: (
+            LineSegment() if a[0] == 0 else LineSegment(Stroke(RED, pt(2)))
+        ),
+        point_radius=pt(radius),
+        label=lambda p: f"idx{p[0]}",
+    )
+    paths, labels, dots = draw(compiler, mark, x_scale=LinearScaleSpec(domain=(0, 1)))
+    assert len(paths) == 1
+    assert [n.text for n in labels] == [f"idx{len(positions) - 2}"]
+    assert labels[0].color == BLUE.hex
+    assert all(n.fill == BLUE.hex for n in dots)

@@ -84,30 +84,6 @@ class _Run:
     stroke: Stroke
     visible: bool
 
-    def endpoint(self, context: ChartContext, *, marker: bool) -> _Endpoint | None:
-        stop = len(self.vertices)
-        while stop:
-            vertex = self.vertices[stop - 1]
-            start = stop - 1
-            # Repeated samples at one point share the incident paint. Keep
-            # the last observation as the source of label text and style.
-            while (
-                start
-                and self.vertices[start - 1].x == vertex.x
-                and self.vertices[start - 1].y == vertex.y
-            ):
-                start -= 1
-            if vertex.in_domain(context):
-                neighbours = (
-                    *self.vertices[stop : stop + 1],
-                    *self.vertices[max(0, start - 1) : start],
-                )
-                endpoint = _Endpoint(vertex, self.stroke, neighbours)
-                if marker or endpoint.connected(context):
-                    return endpoint
-            stop = start
-        return None
-
     def draw(
         self,
         result: MarkLayout,
@@ -148,42 +124,83 @@ def _marker(point: Point, radius: Length, stroke: Stroke, key: str | None) -> El
 
 
 @dataclass(frozen=True)
-class _Endpoint:
-    vertex: _Vertex
-    stroke: Stroke
-    neighbours: tuple[_Vertex, ...]
+class _Site:
+    """Coincident observations connected within a line, possibly across styles."""
 
-    def connected(self, context: ChartContext) -> bool:
+    first: int
+    vertex: _Vertex
+    visible: bool
+    fallback: Stroke
+    incoming: tuple[_Vertex, Stroke] | None
+    outgoing: tuple[_Vertex, Stroke] | None
+
+    def paint(self, context: ChartContext, *, marker: bool) -> Stroke | None:
         point = self.vertex.project(context)
-        return any(
-            clip_segment(point, v.project(context), context.data_bounds) is not None
-            for v in self.neighbours
-        )
+        for edge in (self.outgoing, self.incoming):
+            if edge is not None:
+                neighbour, stroke = edge
+                if clip_segment(point, neighbour.project(context), context.data_bounds):
+                    return stroke
+        return self.fallback if marker else None
+
+
+def _sites(runs: tuple[_Run, ...]) -> Iterable[_Site]:
+    previous = None
+    for run in runs:
+        vertices = run.vertices
+        i = 0
+        while i < len(vertices):
+            first = i
+            v = vertices[i]
+            while i + 1 < len(vertices) and (vertices[i + 1].x, vertices[i + 1].y) == (
+                v.x,
+                v.y,
+            ):
+                i += 1
+            current = _Site(
+                vertices[first].index,
+                vertices[i],
+                run.visible,
+                run.stroke,
+                (vertices[first - 1], run.stroke) if first else None,
+                (vertices[i + 1], run.stroke) if i + 1 < len(vertices) else None,
+            )
+            # A style boundary repeats the shared vertex in two runs. Keep
+            # both incident edges until clipping against the final plot.
+            if previous is not None:
+                if (
+                    previous.vertex.index == current.first
+                    and previous.visible == current.visible
+                ):
+                    current = replace(
+                        current, first=previous.first, incoming=previous.incoming
+                    )
+                else:
+                    yield previous
+            previous = current
+            i += 1
+    if previous is not None:
+        yield previous
 
 
 def _last_endpoint(
     context: ChartContext, runs: tuple[_Run, ...], *, marker: bool
-) -> _Endpoint | None:
-    # At a segment boundary prefer the visible stroke to a marker inferred
-    # from an outgoing edge which has been clipped away completely.
-    fallback = None
-    for run in reversed(runs):
-        if not run.visible:
-            continue
-        if fallback and run.vertices[-1].index < fallback.vertex.index:
-            break
-        end = run.endpoint(context, marker=marker)
-        if end is None or (fallback and end.vertex.index < fallback.vertex.index):
-            continue
-        if not marker or end.connected(context):
-            return end
-        fallback = end
-    return fallback
+) -> _Site | None:
+    return next(
+        (
+            site
+            for site in reversed(tuple(_sites(runs)))
+            if site.visible
+            and site.vertex.in_domain(context)
+            and site.paint(context, marker=marker) is not None
+        ),
+        None,
+    )
 
 
 @dataclass(frozen=True)
 class _LineLabel:
-    endpoint: _Endpoint
+    endpoint: _Site
     text: str
     visible: bool
 
@@ -573,20 +590,18 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             endpoint = end.endpoint
             point = endpoint.vertex.project(context)
             radius = self.mark.point_radius
+            stroke = endpoint.paint(context, marker=bool(radius.points))
+            if stroke is None:
+                continue
             owner: Bounds | Ellipse
             if radius.points:
-                owner = _marker(point, radius, endpoint.stroke, key)
+                owner = _marker(point, radius, stroke, key)
                 result.add(owner, visible=end.visible)
             else:
-                # A final inset can reduce a subpixel segment to a tangent.
-                if not endpoint.connected(context):
-                    continue
                 owner = Bounds(point.x, point.y, pt(0), pt(0))
             assert self.mark.label is not None
             paint = self.mark.label.paint(
-                rows[endpoint.vertex.index].row,
-                endpoint.stroke.style,
-                endpoint.stroke.style,
+                rows[endpoint.vertex.index].row, stroke.style, stroke.style
             )
             result.labels.append(_point_label(owner, end.text, paint, key, end.visible))
         if declared:
