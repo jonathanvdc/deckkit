@@ -289,8 +289,9 @@ def test_inset_port_can_turn_in_the_gap_just_outside_its_boundary(compiler, gap)
 
 @pytest.mark.parametrize("nested", [False, True])
 @pytest.mark.parametrize("waypoint", [True, False])
+@pytest.mark.parametrize("indirect", [True, False])
 def test_unavailable_paths_do_not_give_a_route_false_priority(
-    compiler, nested, waypoint
+    compiler, nested, waypoint, indirect
 ):
     from deckkit.annotations import Polyline
     from deckkit.graphs import NodeGroup, Port
@@ -325,7 +326,12 @@ def test_unavailable_paths_do_not_give_a_route_false_priority(
         annotations=[
             Label(PathAnchor("two"), box(30), key="tag"),
             *links,
-            Label(PathAnchor("gone"), box(15), key="missing"),
+            *(
+                [Connector(PathAnchor("one"), PathAnchor("gone"), key="via")]
+                if indirect
+                else []
+            ),
+            Label(PathAnchor("via" if indirect else "gone"), box(15), key="missing"),
             *([Label(Anchor("a", offset_x=pt(300)), group, key="g")] if nested else []),
         ],
     )

@@ -189,6 +189,7 @@ class _Schedule:
         self.ready: list[tuple[_Phase, int, int]] = []
         self.placements: dict[int, Placement] = {}
         self.ranked = False
+        self.unplaceable: set[int] = set()
         self.has_labels = any(isinstance(t.annotation, ResolvedLabel) for t in tasks)
         producers = {owner: task.index for task in tasks for owner in task.owners}
         for task in tasks:
@@ -226,9 +227,7 @@ class _Schedule:
                 continue
             inputs = self.inputs[index]
             if inputs.unavailable:
-                # Even if suppression must await an endpoint's visibility, a
-                # missing attachment can no longer unlock any labels.
-                self.ranked = False
+                self._exclude_dependents(index)
                 empty = task.suppress(self.anchors)
                 if empty is None:
                     continue
@@ -239,6 +238,22 @@ class _Schedule:
             batch.blocked.remove(index)
             if batch.members and not batch.blocked:
                 heappush(self.ready, self._priority(batch))
+
+    def _exclude_dependents(self, index: int) -> None:
+        """Exclude impossible paths from demand before paint visibility settles.
+
+        A missing attachment makes every downstream label impossible, even
+        one also reachable along a second, available path. Other members of
+        the same routing group can still publish their own geometry.
+        """
+        pending = [index]
+        while pending:
+            current = pending.pop()
+            if current in self.unplaceable:
+                continue
+            self.unplaceable.add(current)
+            self.ranked = False
+            pending.extend(task.index for task, _ in self.outputs[current])
 
     def _priority(self, batch: _Batch) -> tuple[_Phase, int, int]:
         priority = 0
@@ -261,16 +276,13 @@ class _Schedule:
                 continue
             seen.add(current.index)
             for task in current.members.values():
-                if self.inputs[task.index].unavailable:
+                if task.index in self.unplaceable:
                     continue
                 if isinstance(task.annotation, ResolvedLabel):
                     count += 1
                 for child, _ in self.outputs[task.index]:
                     downstream = self.batches[child.index]
-                    if (
-                        child.index in downstream.members
-                        and not self.inputs[child.index].unavailable
-                    ):
+                    if child.index not in self.unplaceable:
                         stack.append(downstream)
         return count
 
