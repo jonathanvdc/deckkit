@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
 from copy import copy
 from dataclasses import dataclass, field
 
@@ -16,15 +17,15 @@ from .code_document import CodeDocument, CodeLine
 
 
 @dataclass(frozen=True, init=False)
-class _SoftBreaks:
+class _SoftBreaks(ABC):
     _breaks: Breaks = field(default=NO_BREAKS, init=False)
 
     @property
-    def source(self) -> SourceIndex:
-        raise NotImplementedError
+    @abstractmethod
+    def source(self) -> SourceIndex: ...
 
-    def _copy(self) -> Self:
-        return copy(self)
+    @abstractmethod
+    def _copy(self) -> Self: ...
 
     def soft_breaks(
         self,
@@ -58,6 +59,9 @@ class CodeFormat(_SoftBreaks):
     @property
     def source(self) -> SourceIndex:
         return self.document.source
+
+    def _copy(self) -> Self:
+        return copy(self)
 
     def style(self, selection: Selection, style: SpanStyle) -> Self:
         """Overlay a range style without changing source text or line identity."""

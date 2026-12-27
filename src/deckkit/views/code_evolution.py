@@ -149,12 +149,15 @@ class CodeEvolution:
         """Apply source-preserving formatting once to every named version.
 
         Use soft_breaks and range styles here so size reservations measure
-        the formatted peers too. Apply view modifiers to the result of at().
+        the formatted peers too. Return a format for the supplied document,
+        which already has its language resolved. Apply view modifiers to at().
         """
         versions = {}
         for name, version in self._versions.items():
             try:
                 formatting = format_listing(name, version.formatting)
+            except TypeError as error:
+                raise TypeError(f"Formatting version {name!r}: {error}") from error
             except ValueError as error:
                 raise ValueError(f"Formatting version {name!r}: {error}") from error
             if not isinstance(formatting, CodeFormat):

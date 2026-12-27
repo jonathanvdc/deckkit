@@ -366,6 +366,9 @@ def test_formatting_preserves_document_identity_and_reports_the_failing_version(
     versions = CodeEvolution.from_text(("one", "print(x)"), ("two", "print(y)"))
     with pytest.raises(ValueError, match="two.*'x'"):
         versions.formatted(lambda _, fmt: fmt.soft_breaks("x"))
+    with pytest.raises(TypeError, match="one.*SpanStyle") as problem:
+        versions.formatted(lambda _, fmt: fmt.style("print", None))
+    assert isinstance(problem.value.__cause__, TypeError)
     with pytest.raises(ValueError, match="one.*document"):
         versions.formatted(lambda _, fmt: CodeFormat(CodeDocument.from_text("z")))
     with pytest.raises(TypeError, match="CodeDocument"):

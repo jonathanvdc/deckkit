@@ -260,7 +260,10 @@ By default, `.at()` sizes the listing to the current version. Use
 steady as lines appear, disappear or change length. The listing occupies
 the maximum width and height of all versions and aligns to the top left.
 Line bands, including focus and edit marks, span the reserved width even
-when the current version is shorter. Use `axes="height"` or `"width"` for just one dimension, or pass another
+when the current version is shorter. With two-axis `fit_font()`, reserve
+both axes to keep every version subject to the same size limits. Otherwise
+the unreserved dimension can affect the selected font size.
+Use `axes="height"` or `"width"` for just one dimension, or pass another
 `RelativePoint` as `alignment`. The result is still a `Code` view, so
 selections, typing and `CodeBlock` work as usual. Shared typography applies
 to all versions.
