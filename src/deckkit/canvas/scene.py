@@ -8,30 +8,81 @@ from typing import Union
 from typing_extensions import TypeAlias
 
 from ..geometry import Bounds, PathGeometry
+from ..units import pt
 from ._geometry import validate_bounds
+from .clipping import clipped_runs
 from .context import CanvasContext, CanvasSize
 from .elements import CanvasElement
 
 
 @dataclass(frozen=True)
+class CanvasItem:
+    """Retain an element and its optional local clip as one scene entry."""
+
+    element: CanvasElement
+    clip: Bounds | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.element, CanvasElement):
+            raise TypeError("CanvasScene elements must be CanvasElement values")
+        if self.clip is not None:
+            if not isinstance(self.clip, Bounds):
+                raise TypeError("CanvasItem.clip must be Bounds")
+            validate_bounds(self.clip)
+
+    def clipped(self, bounds: Bounds) -> CanvasItem:
+        """Restrict this item's geometry while retaining its key if fully hidden."""
+        if self.clip is None:
+            return CanvasItem(self.element, bounds)
+        overlap = bounds.intersection(self.clip)
+        return CanvasItem(
+            self.element, overlap or Bounds(bounds.x, bounds.y, pt(0), pt(0))
+        )
+
+    def anchor_geometry(
+        self, context: CanvasContext | None
+    ) -> Bounds | PathGeometry | None:
+        shape = self.element.anchor_geometry(context)
+        if self.clip is None:
+            return shape
+        if not self.clip.width.points or not self.clip.height.points:
+            return None
+        if isinstance(shape, Bounds):
+            return shape if self.clip.contains(shape) else self.clip.intersection(shape)
+        if self.clip.contains(shape.bounds):
+            return shape
+        runs = tuple(clipped_runs(shape.points, self.clip))
+        if not runs:
+            return None
+        if len(runs) == 1:
+            return PathGeometry(runs[0])
+        # A disconnected path has a bounding box but no continuous arc
+        # on which to sample a PathAnchor.
+        return Bounds.enclosing(tuple(p for run in runs for p in run))
+
+
+@dataclass(frozen=True)
 class CanvasScene:
-    elements: tuple[CanvasElement, ...]
-    anchors: Mapping[str, Bounds | PathGeometry]
-    clip: Bounds | None
+    items: tuple[CanvasItem, ...]
+    _anchors: Mapping[str, Bounds | PathGeometry]
 
     def __init__(
         self,
-        *elements: CanvasElement,
+        *elements: CanvasElement | CanvasItem,
         anchors: Mapping[str, Bounds | PathGeometry] | None = None,
         clip: Bounds | None = None,
     ) -> None:
-        if not all(isinstance(element, CanvasElement) for element in elements):
-            raise TypeError("CanvasScene elements must be CanvasElement values")
         if clip is not None:
             if not isinstance(clip, Bounds):
                 raise TypeError("CanvasScene.clip must be Bounds")
             validate_bounds(clip)
-        keys = [element.key for element in elements if element.key is not None]
+        items = tuple(
+            (entry if clip is None else entry.clipped(clip))
+            if isinstance(entry, CanvasItem)
+            else CanvasItem(entry, clip)
+            for entry in elements
+        )
+        keys = [item.element.key for item in items if item.element.key is not None]
         if len(keys) != len(set(keys)):
             raise ValueError("Canvas element keys must be unique within a scene")
         exported = dict(anchors or {})
@@ -43,34 +94,39 @@ class CanvasScene:
                 "Canvas anchors conflict with element keys: "
                 + ", ".join(sorted(duplicates))
             )
-        exported.update(
-            (element.key, element.anchor_geometry())
-            for element in elements
-            if element.key is not None
-        )
-        object.__setattr__(self, "elements", tuple(elements))
-        object.__setattr__(self, "anchors", MappingProxyType(exported))
-        object.__setattr__(self, "clip", clip)
+        object.__setattr__(self, "items", items)
+        object.__setattr__(self, "_anchors", MappingProxyType(exported))
+
+    @property
+    def elements(self) -> tuple[CanvasElement, ...]:
+        return tuple(item.element for item in self.items)
+
+    @property
+    def anchors(self) -> Mapping[str, Bounds | PathGeometry | None]:
+        return self.measured_anchors(None)
 
     def measured_anchors(
-        self, context: CanvasContext
-    ) -> Mapping[str, Bounds | PathGeometry]:
+        self, context: CanvasContext | None
+    ) -> Mapping[str, Bounds | PathGeometry | None]:
         return MappingProxyType(
             {
-                **self.anchors,
+                **self._anchors,
                 **{
-                    element.key: element.anchor_geometry(context)
-                    for element in self.elements
-                    if element.key is not None
+                    item.element.key: item.anchor_geometry(context)
+                    for item in self.items
+                    if item.element.key is not None
                 },
             }
         )
 
 
 CanvasRenderer: TypeAlias = Callable[
-    [CanvasContext, CanvasSize], Union[CanvasScene, Iterable[CanvasElement]]
+    [CanvasContext, CanvasSize],
+    Union[CanvasScene, Iterable[Union[CanvasElement, CanvasItem]]],
 ]
 
 
-def scene_from(value: CanvasScene | Iterable[CanvasElement]) -> CanvasScene:
+def scene_from(
+    value: CanvasScene | Iterable[CanvasElement | CanvasItem],
+) -> CanvasScene:
     return value if isinstance(value, CanvasScene) else CanvasScene(*tuple(value))

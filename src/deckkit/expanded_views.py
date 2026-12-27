@@ -210,30 +210,24 @@ class ExpandedCanvas(ExpandedPrimitive):
                 context,
                 metadata,
             )
+            local_clip = scene.items[index].clip
+            clip = None
+            if local_clip is not None:
+                clip = local_clip.translated(origin.x, origin.y)
+                drawable = clip_drawable(drawable, clip)
             shadow = resolve_shadow(element.shadow, context.environment)
             if shadow is None:
                 return drawable
-            return replace(drawable, metadata=replace(drawable.metadata, shadow=shadow))
+            return replace(
+                drawable,
+                metadata=replace(drawable.metadata, shadow=shadow, shadow_clip=clip),
+            )
 
         drawables = tuple(
             draw(index, part, i)
-            for index, element in enumerate(scene.elements)
-            for i, part in enumerate(parts(element))
+            for index, item in enumerate(scene.items)
+            for i, part in enumerate(parts(item.element))
         )
-        if scene.clip is not None:
-            clip = Bounds(
-                origin.x + scene.clip.x,
-                origin.y + scene.clip.y,
-                scene.clip.width,
-                scene.clip.height,
-            )
-            clipped = (clip_drawable(drawable, clip) for drawable in drawables)
-            drawables = tuple(
-                replace(drawable, metadata=replace(drawable.metadata, shadow_clip=clip))
-                if drawable.metadata.shadow is not None
-                else drawable
-                for drawable in clipped
-            )
         return DrawableGroup(self.identity, bounds, metadata, drawables)
 
 

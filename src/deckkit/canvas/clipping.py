@@ -28,6 +28,8 @@ from ..units import Length
 
 
 def clip_drawable(node: Drawable, clip: Bounds) -> Drawable:
+    if not clip.width.points or not clip.height.points:
+        return _empty(node)
     if isinstance(node, DrawableRectangle):
         bounds = node.content_bounds.intersection(clip)
         if bounds is None:

@@ -720,3 +720,30 @@ def test_reclipping_a_path_respects_breaks_and_implicit_fill(compiler):
     assert filled.fill and isinstance(filled.commands[-1], PathClose)
     again = clip_drawable(line, Bounds(pt(5), pt(0), pt(80), pt(80)))
     assert [type(c) for c in again.commands] == [PathMove, PathLine, PathMove, PathLine]
+
+
+def test_canvas_item_anchors_follow_both_clip_regions():
+    from deckkit.canvas import CanvasItem
+    from deckkit.geometry import PathGeometry
+
+    box = Bounds(pt(20), pt(20), pt(60), pt(60))
+    scene = CanvasScene(
+        CanvasItem(Line(_point(0, 30), _point(100, 30), key="line"), box),
+        CanvasItem(Line(_point(0, 10), _point(100, 10), key="hidden"), box),
+        CanvasItem(
+            Path(
+                (
+                    MoveTo(_point(0, 30)),
+                    LineTo(_point(90, 30)),
+                    LineTo(_point(90, 40)),
+                    LineTo(_point(0, 40)),
+                ),
+                key="split",
+            ),
+            box,
+        ),
+        clip=Bounds(pt(0), pt(0), pt(60), pt(60)),
+    )
+    assert scene.anchors["line"] == PathGeometry((_point(20, 30), _point(60, 30)))
+    assert scene.anchors["hidden"] is None
+    assert scene.anchors["split"] == Bounds(pt(20), pt(30), pt(40), pt(10))

@@ -13,13 +13,14 @@ from .path import (
     QuadraticTo,
     ResolvedPathCommand,
 )
-from .scene import CanvasRenderer, CanvasScene, scene_from
+from .scene import CanvasItem, CanvasRenderer, CanvasScene, scene_from
 from .style import Stroke
 
 __all__ = [
     "ArcTo",
     "CanvasContext",
     "CanvasElement",
+    "CanvasItem",
     "CanvasPathCommand",
     "CanvasRenderer",
     "CanvasScene",

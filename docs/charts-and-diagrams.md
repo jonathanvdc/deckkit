@@ -628,6 +628,13 @@ Return a `CanvasScene` of elements such as `Rect`, `Ellipse`, `Line`, and
 left. DeckKit translates your geometry into slide coordinates, so calculate
 any size-dependent proportions in the renderer.
 
+Use `CanvasScene(..., clip=bounds)` to clip the scene. Pass
+`CanvasItem(element, clip=bounds)` from `deckkit.canvas` for a local clip
+that intersects the scene clip. Keys on lines and open polylines follow
+the visible run. When the clip splits a path into several runs, the key
+exports their combined bounds. A fully clipped path has no available
+anchor. Explicit guide anchors remain independent of painted elements.
+
 The [component gallery's `CanvasSlide`](../examples/api_sketch.py)
 reserves four positions across the canvas and draws the first two
 measurements. On one click, two more runs appear. Each point has a key,
