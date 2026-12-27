@@ -199,7 +199,9 @@ class ResolvedLabel(ResolvedAnnotation):
         obstacles = (
             _obstacles(
                 bounds,
-                container,
+                bounds[self.anchor.target]
+                if isinstance(self.placement, Beside)
+                else None,
                 _endpoint(self.leader_origin, bounds) if self.leader else None,
             )
             if self.automatic
@@ -245,17 +247,14 @@ class ResolvedLabel(ResolvedAnnotation):
 
 def _obstacles(
     bounds: Mapping[AnchorTarget, AnchorGeometry],
-    container: Bounds,
+    source: AnchorGeometry | None,
     leader: Endpoint | None,
 ) -> Obstacles:
     return Obstacles.collect(
         (
             g.region
             for g in bounds.values()
-            if g.origin is None
-            and g.obstacle
-            and g.path is None
-            and g.bounds != container
+            if g is source or (g.origin is None and g.obstacle and g.path is None)
         ),
         # A wrapper re-exports its child's route. Score only the
         # original so adding a wrapper cannot change its weight.
@@ -293,16 +292,23 @@ class _Anchors:
         *,
         annotation: bool = False,
     ) -> None:
-        for resolved in item.resolve(annotation=annotation).walk():
-            self._register(resolved)
+        content = item.resolve(annotation=annotation)
+        for resolved in content.walk():
+            self._register(resolved, None if annotation else content.bounds)
 
-    def _register(self, resolved: ResolvedPlacement) -> None:
+    def _register(self, resolved: ResolvedPlacement, background: Bounds | None) -> None:
         identity = resolved.occurrence.identity
         root = resolved.anchor()
         if root is None:
             self.suppress(resolved.occurrence)
         else:
-            self.bounds[identity] = root
+            # A full-size backdrop (for example a Canvas containing paths)
+            # can host labels. Authored labels of any size reserve their box.
+            self.bounds[identity] = (
+                replace(root, obstacle=False)
+                if root.obstacle and root.bounds == background
+                else root
+            )
             for name, local in resolved.exports.anchors.items():
                 if local.shape is None:
                     self.unavailable.add(ExportedAnchor(identity, name))

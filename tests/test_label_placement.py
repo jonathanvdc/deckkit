@@ -273,3 +273,30 @@ def test_leader_conflict_is_independent_of_vertices(split):
         ).crossings
         == 1
     )
+
+
+def test_annotations_covering_content_still_reserve_their_geometry(compiler):
+    content = HStack(rect().key("a"), rect(), spacing=pt(80)).key("base")
+    view = Annotated(
+        content,
+        Label(Anchor("base"), rect(160), key="cover"),
+        Label(Anchor("a"), rect(), key="note", placement=Beside(fallback="error")),
+    )
+    layout = compiler.compile_view(view, inspect=True).layout
+    assert not layout.find(key="cover").bounds.intersection(
+        layout.find(key="note").bounds
+    )
+
+
+def test_sole_target_is_an_obstacle_even_when_offsets_are_negative(compiler):
+    view = Annotated(
+        rect().key("a"),
+        Label(
+            Anchor("a", offset_x=pt(-15)),
+            rect(),
+            key="note",
+            placement=Beside(fallback="error"),
+        ),
+    )
+    layout = compiler.compile_view(view, inspect=True).layout
+    assert not layout.find(key="a").bounds.intersection(layout.find(key="note").bounds)
