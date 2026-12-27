@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Iterable, Sequence
-from dataclasses import dataclass, field, replace
-from typing import Generic, Literal, Union, cast
+from dataclasses import dataclass, replace
+from typing import Generic, Literal
 
 from ..canvas import CanvasText, Rect
 from ..drawables import Bounds
@@ -12,14 +12,18 @@ from ..units import Length, pt
 from ._marks import (
     _BAR_LABEL_GAP,
     Datum,
+    Observation,
     PositionValue,
-    SeriesGroups,
     StyleValue,
     _label_bounds,
     _series_key,
-    _with_color,
+    check_groups,
+    group_domain,
+    observe,
+    with_color,
 )
 from .content import (
+    ChartContent,
     ChartOverflow,
     DomainContribution,
     MarkLayout,
@@ -33,7 +37,7 @@ from .scales import BandScale, BandScaleSpec
 
 
 @dataclass(frozen=True)
-class BarMark(PreparedChartContent, Generic[Datum]):
+class BarMark(ChartContent, Generic[Datum]):
     """Draw bars, optionally grouping each category by group or color.
 
     A visibility predicate filters drawing only. Hidden rows still contribute
@@ -46,7 +50,6 @@ class BarMark(PreparedChartContent, Generic[Datum]):
     data: tuple[Datum, ...]
     group: Value[Datum, Hashable] | None
     group_domain: tuple[Hashable, ...] | None
-    _groups: SeriesGroups[Datum] = field(init=False, repr=False, compare=False)
     x: Value[Datum, PositionValue | None]
     y: Value[Datum, PositionValue | None]
     color: Value[Datum, Hashable] | None
@@ -99,11 +102,7 @@ class BarMark(PreparedChartContent, Generic[Datum]):
             "group_domain",
             tuple(group_domain) if group_domain is not None else None,
         )
-        object.__setattr__(
-            self,
-            "_groups",
-            SeriesGroups.resolve(rows, group or color, self.group_domain),
-        )
+        check_groups(group, color, self.group_domain)
         object.__setattr__(self, "x", x)
         object.__setattr__(self, "y", y)
         object.__setattr__(self, "color", color)
@@ -132,43 +131,61 @@ class BarMark(PreparedChartContent, Generic[Datum]):
         if missing_label is not None and not isinstance(missing_label, str):
             raise TypeError("BarMark missing_label must be a string")
 
+    def prepare(self) -> PreparedChartContent:
+        data = observe(self.data, self.x, self.y, self.color, self.visible, self.group)
+        return _Bars(self, data, group_domain(data, self.group_domain))
+
+
+@dataclass(frozen=True)
+class _Bars(PreparedChartContent, Generic[Datum]):
+    mark: BarMark[Datum]
+    data: tuple[Observation[Datum, PositionValue | None], ...]
+    groups: tuple[Hashable, ...]
+
     def domain_contributions(self) -> tuple[DomainContribution, ...]:
-        x_values = tuple(self.x(datum) for datum in self.data)
-        y_values = tuple(self.y(datum) for datum in self.data)
-        if self.orientation == "vertical":
+        x_values = tuple(item.x for item in self.data)
+        y_values = tuple(item.y for item in self.data)
+        if self.mark.orientation == "vertical":
             position = (
                 DomainContribution.categorical("x", x_values),
-                _quantitative_with_baseline("y", y_values, self.baseline),
+                _quantitative_with_baseline("y", y_values, self.mark.baseline),
             )
         else:
             position = (
-                _quantitative_with_baseline("x", x_values, self.baseline),
+                _quantitative_with_baseline("x", x_values, self.mark.baseline),
                 DomainContribution.categorical("y", y_values),
             )
-        return _with_color(position, self.data, self.color)
+        return with_color(position, self.data, self.mark.color)
 
-    def _magnitude(self, datum: Datum) -> float | None:
-        amount = self.y if self.orientation == "vertical" else self.x
-        # The quantitative contribution has already checked each nonmissing value.
-        return cast(Union[float, None], amount(datum))
+    def _values(
+        self, item: Observation[Datum, PositionValue | None]
+    ) -> tuple[PositionValue, float | None]:
+        category, amount = (
+            (item.x, item.y)
+            if self.mark.orientation == "vertical"
+            else (item.y, item.x)
+        )
+        if amount is not None and not isinstance(amount, (int, float)):
+            raise TypeError("Bar magnitudes must be numeric")
+        return category, amount
 
     def _outside(self, value: float, domain: tuple[float, float]) -> bool:
         return (
-            max(value, self.baseline) < domain[0]
-            or min(value, self.baseline) > domain[1]
+            max(value, self.mark.baseline) < domain[0]
+            or min(value, self.mark.baseline) > domain[1]
         )
 
     def _label(
         self, datum: Datum, raw: float, domain: tuple[float, float]
     ) -> tuple[DataLabel[Datum], str] | None:
-        spec = self.label
-        if not domain[0] <= raw <= domain[1] and self.clipped_label is not None:
-            if self.clipped_label is False:
+        spec = self.mark.label
+        if not domain[0] <= raw <= domain[1] and self.mark.clipped_label is not None:
+            if self.mark.clipped_label is False:
                 return None
-            if self.clipped_label is True:
+            if self.mark.clipped_label is True:
                 spec = replace(spec, text=None) if spec else DataLabel()
             else:
-                spec = self.clipped_label
+                spec = self.mark.clipped_label
         if spec is None:
             return None
         text = spec.text(datum) if spec.text else str(raw).removesuffix(".0")
@@ -176,44 +193,49 @@ class BarMark(PreparedChartContent, Generic[Datum]):
 
     def layout(self, context: ChartContext) -> MarkLayout:
         result = MarkLayout()
-        vertical = self.orientation == "vertical"
+        vertical = self.mark.orientation == "vertical"
         band: Literal["x", "y"] = "x" if vertical else "y"
         scale = context.y_scale if vertical else context.x_scale
         assert not isinstance(scale, BandScale)
         lower, upper = scale.domain
-        category = self.x if vertical else self.y
         # Clip in data space so that the bar never enters the label margin.
-        baseline = scale(max(lower, min(upper, self.baseline)))
+        baseline = scale(max(lower, min(upper, self.mark.baseline)))
         width = context.bandwidth(band)
         # Each outer band contains the same inner scale, including empty slots.
         groups = None
-        if self.position == "grouped":
-            groups = BandScaleSpec[Hashable]().resolve(
-                self._groups.domain, (pt(0), width)
-            )
+        if self.mark.position == "grouped":
+            groups = BandScaleSpec[Hashable]().resolve(self.groups, (pt(0), width))
             width = groups.bandwidth
 
-        for datum, group in zip(self.data, self._groups.categories):
-            if not context.contains(band, category(datum)):
+        for item in self.data:
+            datum, group = item.row, item.group
+            category, raw = self._values(item)
+            if not context.contains(band, category):
                 continue
-            visible = self.visible is None or self.visible(datum)
-            raw = self._magnitude(datum)
+            visible = item.visible
             if raw is None:
-                if self.missing_label is None or not lower <= self.baseline <= upper:
+                if (
+                    self.mark.missing_label is None
+                    or not lower <= self.mark.baseline <= upper
+                ):
                     continue
             elif self._outside(raw, scale.domain):
                 continue
 
-            start = context.position(band, category(datum))
+            start = context.position(band, category)
             if groups is not None:
                 start += groups(group)
             center = start + width / 2
-            prefix = _series_key(self.series, group, self._groups.grouped)
-            key = f"{prefix}/datum:{self.key(datum)}" if self.key else None
+            prefix = _series_key(
+                self.mark.series,
+                group,
+                self.mark.group is not None or self.mark.color is not None,
+            )
+            key = f"{prefix}/datum:{self.mark.key(datum)}" if self.mark.key else None
             if raw is None:
-                assert self.missing_label is not None
+                assert self.mark.missing_label is not None
                 marker = self._missing_marker(
-                    context, self.missing_label, center, baseline, key
+                    context, self.mark.missing_label, center, baseline, key
                 )
                 result.add(marker, visible=visible)
                 continue
@@ -226,11 +248,11 @@ class BarMark(PreparedChartContent, Generic[Datum]):
                 else Bounds(low, start, extent, width)
             )
             fill = (
-                context.color(self.color(datum))
-                if self.color is not None
-                else self.fill(datum)
-                if callable(self.fill)
-                else self.fill
+                context.color(item.color)
+                if self.mark.color is not None
+                else self.mark.fill(datum)
+                if callable(self.mark.fill)
+                else self.mark.fill
             )
             result.add(Rect(bounds, fill=fill, key=key), visible=visible)
             selected = self._label(datum, raw, scale.domain)
@@ -239,7 +261,9 @@ class BarMark(PreparedChartContent, Generic[Datum]):
                 inside = spec.position == "inside"
                 # Screen y increases downwards. Anchor the label at the free end,
                 # including when the bar extends below or left of its baseline.
-                before = raw >= self.baseline if vertical else raw < self.baseline
+                before = (
+                    raw >= self.mark.baseline if vertical else raw < self.mark.baseline
+                )
                 if inside:
                     before = not before
                 edge = value - _BAR_LABEL_GAP if before else value + _BAR_LABEL_GAP
@@ -273,7 +297,7 @@ class BarMark(PreparedChartContent, Generic[Datum]):
         baseline: Length,
         key: str | None,
     ) -> CanvasText:
-        vertical = self.orientation == "vertical"
+        vertical = self.mark.orientation == "vertical"
         x, y = (center, baseline) if vertical else (baseline, center)
         plot = context.plot_bounds
         size = _label_bounds(context.canvas, label)
@@ -293,19 +317,19 @@ class BarMark(PreparedChartContent, Generic[Datum]):
         )
 
     def measure(self, context: ChartContext) -> MarkMeasurement:
-        vertical = self.orientation == "vertical"
+        vertical = self.mark.orientation == "vertical"
         scale = context.y_scale if vertical else context.x_scale
         assert not isinstance(scale, BandScale)
         positive = negative = pt(0)
-        category = self.x if vertical else self.y
-        if self.label is None and not self.clipped_label:
+        if self.mark.label is None and not self.mark.clipped_label:
             return MarkMeasurement()
-        for datum in self.data:
-            raw = self._magnitude(datum)
+        for item in self.data:
+            datum = item.row
+            category, raw = self._values(item)
             if (
                 raw is None
                 or self._outside(raw, scale.domain)
-                or not context.contains("x" if vertical else "y", category(datum))
+                or not context.contains("x" if vertical else "y", category)
             ):
                 continue
             selected = self._label(datum, raw, scale.domain)
@@ -313,7 +337,7 @@ class BarMark(PreparedChartContent, Generic[Datum]):
                 continue
             bounds = _label_bounds(context.canvas, selected[1])
             space = (bounds.height if vertical else bounds.width) + _BAR_LABEL_GAP
-            if raw < self.baseline:
+            if raw < self.mark.baseline:
                 negative = max(negative, space)
             else:
                 positive = max(positive, space)

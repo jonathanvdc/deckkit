@@ -138,7 +138,7 @@ def test_independent_grouping_reserves_absent_slots_and_uses_series_paint(compil
             y=value("Time", lambda _: 1),
             group=value("Experiment", str),
             group_domain=("A",),
-        )
+        ).prepare()
 
 
 def test_lines_with_same_paint_have_distinct_runs_and_end_labels(compiler):
@@ -430,7 +430,7 @@ def test_nested_marks_prepare_once_per_render(compiler):
     assert events == ["prepare", "domains", "measure", "layout"] * 2
 
 
-@pytest.mark.parametrize("kind", [PointMark])
+@pytest.mark.parametrize("kind", [PointMark, BarMark])
 def test_position_and_color_channels_run_once_per_row_per_render(compiler, kind):
     from collections import Counter
 
@@ -451,3 +451,22 @@ def test_position_and_color_channels_run_once_per_row_per_render(compiler, kind)
     for n in range(1, 3):
         draw(compiler, mark)
         assert calls == {"x": 2 * n, "y": 2 * n, "color": 2 * n}
+
+
+def test_grouped_bar_slots_and_paints_follow_updated_rows(compiler):
+    rows = [["A", 1], ["B", 2]]
+    bars = BarMark(
+        rows,
+        x=value("task", lambda _: "compile"),
+        y=value("duration", lambda row: row[1]),
+        color=value("series", lambda row: row[0]),
+        group_domain=("A", "B"),
+        position="grouped",
+    )
+    colors = OrdinalScaleSpec((RED, BLUE), domain=("A", "B"))
+    before = of_type(draw(compiler, bars, color_scale=colors), DrawableRectangle)
+    rows[0][0], rows[1][0] = "B", "A"
+    after = of_type(draw(compiler, bars, color_scale=colors), DrawableRectangle)
+    assert [(b.bounds.x, b.color) for b in before] == [
+        (b.bounds.x, b.color) for b in reversed(after)
+    ]

@@ -44,7 +44,7 @@ def test_missing_group_keeps_band_and_color_slots_without_affecting_log_domain(
         key=lambda r: r[0],
         label=lambda r: f"{r[1]:g}",
     )
-    x, y, color = mark.domain_contributions()
+    x, y, color = mark.prepare().domain_contributions()
     assert (x if horizontal else y).values == (2, 0.5, 1)
     assert color.values == ("first", "absent", "last")
     scale = LogScaleSpec(base=2)
@@ -76,7 +76,7 @@ def test_missing_bars_default_to_gaps_and_zero_is_still_labeled(compiler):
         y=value("Amount", lambda r: r[1]),
         label=lambda r: f"{r[1]:g}",
     )
-    x, y = mark.domain_contributions()
+    x, y = mark.prepare().domain_contributions()
     assert x.values == ("1", "2", "3")
     assert y.values == (0, 3, 0)
     bars, labels = render(compiler, mark)

@@ -177,3 +177,28 @@ class SeriesGroups(Generic[Datum]):
             tuple((k, tuple(buckets[k])) for k in order if k in buckets),
             True,
         )
+
+
+def group_domain(
+    data: Iterable[Observation[Datum, Ordinate]],
+    declared: tuple[Hashable, ...] | None,
+) -> tuple[Hashable, ...]:
+    observed = dict.fromkeys(item.group for item in data)
+    if declared is None:
+        return tuple(observed)
+    if len(set(declared)) != len(declared) or not observed.keys() <= set(declared):
+        raise ValueError("Group domain must contain every group exactly once")
+    return declared
+
+
+def check_groups(
+    group: Value[Datum, Hashable] | None,
+    color: Value[Datum, Hashable] | None,
+    domain: Sequence[Hashable] | None,
+) -> None:
+    if group is not None and not isinstance(group, Value):
+        raise TypeError("The group channel must be a Value")
+    if color is not None and not isinstance(color, Value):
+        raise TypeError("The color channel must be a Value")
+    if group is None and color is None and domain is not None:
+        raise ValueError("A group domain requires a group or color channel")
