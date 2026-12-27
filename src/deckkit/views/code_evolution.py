@@ -5,33 +5,49 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from types import MappingProxyType
-from typing import Literal
 
 from ..animation import Animation, FallbackPolicy, Transition
 from ..geometry import RelativePoint
 from ..layout import Axes
 from ..selection import Selection, TextSelection
-from ._line_matching import line_body, match_lines
 from .code import Code
+from .code_comparison import CodeComparison
 from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark, _scope
 from .decorations import Outline
 from .modifier_views import SizeReservationSpec
-
-_Change = Literal["added", "edited"]
-
-
-@dataclass(frozen=True)
-class _Line:
-    source: CodeLine
-    key: str
-    change: _Change | None
 
 
 @dataclass(frozen=True)
 class _Version:
     index: int
-    document: CodeDocument
-    lines: tuple[_Line, ...]
+    comparison: CodeComparison
+    keys: tuple[str, ...]
+
+    @property
+    def document(self) -> CodeDocument:
+        return self.comparison.after
+
+
+def _line_keys(
+    comparison: CodeComparison,
+    previous: tuple[str, ...],
+    version: int,
+    reserved: set[str],
+) -> tuple[str, ...]:
+    keys = []
+    for row in comparison.alignment:
+        if row.after is None:
+            continue
+        if row.before is not None:
+            keys.append(previous[row.before.number - 1])
+        elif row.after.line.key is not None:
+            keys.append(row.after.line.key)
+        else:
+            key = f"auto:{version}:{row.after.number - 1}"
+            while key in reserved:
+                key = "_" + key
+            keys.append(key)
+    return tuple(keys)
 
 
 @dataclass(frozen=True, init=False)
@@ -54,10 +70,9 @@ class CodeEvolution:
         if not versions:
             raise ValueError("CodeEvolution requires at least one version")
 
-        prepared: dict[str, _Version] = {}
-        previous: tuple[_Line, ...] = ()
-        for index, (name, source) in enumerate(versions):
-            if not isinstance(name, str) or not name.strip() or name in prepared:
+        documents: dict[str, CodeDocument] = {}
+        for name, source in versions:
+            if not isinstance(name, str) or not name.strip() or name in documents:
                 raise ValueError(
                     "CodeEvolution version names must be nonempty and unique"
                 )
@@ -70,25 +85,24 @@ class CodeEvolution:
                 if language is not None and language != document.language:
                     raise ValueError("All versions must use the same language")
                 language = document.language
-            lines = document.lines if document.text else ()
-            matches = match_lines(tuple(line.source for line in previous), lines)
-            current = []
-            for position, line in enumerate(lines):
-                prior = previous[matches[position]] if position in matches else None
-                change: _Change | None = None
-                if prior is None:
-                    key = (
-                        line.key if line.key is not None else f"auto:{index}:{position}"
-                    )
-                    if index:
-                        change = "added"
-                else:
-                    key = prior.key
-                    if line_body(prior.source) != line_body(line):
-                        change = "edited"
-                current.append(_Line(line, key, change))
-            previous = tuple(current)
-            prepared[name] = _Version(index, document, previous)
+            documents[name] = document
+
+        # Keep generated animation identities out of the authored namespace,
+        # including keys that first appear in a later version.
+        reserved = {
+            line.key
+            for doc in documents.values()
+            for line in doc.lines
+            if line.key is not None
+        }
+        prepared: dict[str, _Version] = {}
+        previous = CodeDocument.from_text("")
+        keys: tuple[str, ...] = ()
+        for index, (name, document) in enumerate(documents.items()):
+            comparison = CodeComparison(previous, document)
+            keys = _line_keys(comparison, keys, index, reserved)
+            prepared[name] = _Version(index, comparison, keys)
+            previous = document
         object.__setattr__(self, "language", language)
         object.__setattr__(self, "_versions", MappingProxyType(prepared))
 
@@ -112,6 +126,16 @@ class CodeEvolution:
             )
         )
 
+    def changes(self, version: str, *, since: str | None = None) -> CodeComparison:
+        """Compare a version to its predecessor, or to a named baseline.
+
+        The first version follows an empty document.
+        """
+        target = self._versions[version]
+        if since is None:
+            return target.comparison
+        return CodeComparison(self._versions[since].document, target.document)
+
     def at(
         self,
         version: str,
@@ -134,19 +158,25 @@ class CodeEvolution:
         selection = TextSelection.lines(focus) if isinstance(focus, int) else focus
         focus_rows: tuple[int, int] | None = None
         if selection is not None:
-            if not selected.lines:
+            if not selected.keys:
                 raise ValueError(
                     "Expected a selection or one-based line in a nonempty version"
                 )
             focus_rows = selected.document.source.resolve(selection).lines
         lines = []
-        for number, line in enumerate(selected.lines, start=1):
-            source = line.source
+        for pair in selected.comparison.alignment:
+            if pair.after is None:
+                continue
+            number = pair.after.number
+            source = pair.after.line
+            key = selected.keys[number - 1]
             marks = list(source.marks)
-            if show_changes and line.change is not None:
-                marks.append(
-                    CodeMark(line.change, f"evolution:{selected.index}:{line.key}")
-                )
+            if show_changes and selected.index:
+                for role in ("added", "edited"):
+                    if role in pair.kinds:
+                        marks.append(
+                            CodeMark(role, f"evolution:{selected.index}:{key}")
+                        )
             if focus_rows and focus_rows[0] <= number <= focus_rows[1]:
                 marks.append(CodeMark("focus", "evolution:focus"))
             lines.append(
@@ -154,7 +184,7 @@ class CodeEvolution:
                     *source.spans,
                     background_style=source.background_style,
                     marks=marks,
-                    key=line.key,
+                    key=key,
                 )
             )
         listing = (

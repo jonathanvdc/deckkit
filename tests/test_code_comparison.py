@@ -96,3 +96,30 @@ def test_pure_deletions_have_no_synthetic_after_range():
     change = CodeComparison(before, after)
     assert not change.ranges()
     assert fragments(before, change.ranges(side="before")) == [" + y"]
+
+
+def test_code_evolution_exposes_the_comparison_behind_default_marks():
+    from deckkit.views import CodeEvolution
+
+    versions = CodeEvolution.from_text(
+        ("first", "run(10)"), ("second", "run(100)"), ("third", "start()\nrun(100)")
+    )
+    assert versions.changes("first").before.text == ""
+    assert not versions.at("first").lines[0].marks
+    diff = versions.changes("second")
+    assert diff.changes[0].kinds == {"edited"}
+    assert versions.at("second").lines[0].marks[0].role == "edited"
+    assert not versions.changes("third").lines("edited")
+    assert versions.changes("third", since="first").lines("edited")
+
+
+def test_generated_matching_keys_never_collide_with_later_explicit_keys():
+    from deckkit.views import CodeEvolution
+
+    evolution = CodeEvolution(
+        ("before", (CodeLine("start()"),)),
+        ("after", (CodeLine("start()"), CodeLine("new()", key="auto:0:0"))),
+    )
+    old = evolution.at("before").lines[0]
+    first, second = evolution.at("after").lines
+    assert first.key == old.key and second.key != first.key
