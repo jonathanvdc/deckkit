@@ -1008,3 +1008,7 @@ def presentation_metadata(deck: Deck, context: Context) -> None:
 
 assert_type(Text("Appendix").link_to(section="extra", optional=True), Text)
 assert_type(Text("Home").link_to("home", tooltip="Show agenda"), Text)
+
+
+assert_type(Text("Body").named("Caption"), Text)
+assert_type(Text("Body").grouped("Panel"), Text)

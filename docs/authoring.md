@@ -834,11 +834,35 @@ that field through `Card.style_token` for a shared theme treatment.
 a color token. Canvas elements such as `Rect` and `CanvasText` accept the
 same shadow values via their `shadow` argument.
 
-Use `.grouped().key("results")` on a composite when its contents should
-stay together in the exported file. PowerPoint recipients can select it
-as a group and edit its children. Keyed children can still be revealed or
-moved in builds. PowerPoint also creates an editable group when a native
-shadow spans multiple shapes.
+### Name and group editable objects
+
+Use `.named("Current revenue")` to label an editable object independently of
+its layout key. For a composite, `.grouped("Results")` keeps its children
+together in the PowerPoint Selection Pane. You can still edit, reveal
+and move the children independently. PowerPoint also creates a group
+when a native shadow spans several shapes.
+
+```python
+from deckkit.views import Text, VStack
+
+results = (
+    VStack(
+        Text("Q2 results").named("Heading"),
+        Text("Sales rose by 14%").named("Finding"),
+    )
+    .grouped("Quarterly results")
+    .key("results")
+)
+```
+
+An ungrouped composite passes its name to its painted children. The
+closest name wins. For decorated text, name the text before adding the
+background or group the complete object. Names apply when a shape first
+appears. A new shape on a later build includes the build number. DeckKit
+disambiguates repeated names and uses text, keys or shape types for
+unnamed objects. To inspect the underlying drawing paths, export with
+`deck.write_pptx("debug.pptx", shape_names="identity")`.
+
 See [Builds and export](builds-and-export.md#export-shadows-to-powerpoint)
 for PowerPoint shadow support.
 
