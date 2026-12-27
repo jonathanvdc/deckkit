@@ -57,7 +57,7 @@ class MeasuredTextRun:
     explicit_typeface: bool = False
     underline: tuple[str, Length] | None = None
     strikethrough: tuple[str, Length] | None = None
-    # Only split runs need the original shaping context.
+    # Split runs and measurers without carets need the original shaping context.
     _piece: _TextPiece | None = field(default=None, repr=False, compare=False)
     _start: int = field(default=0, repr=False, compare=False)
 
@@ -557,7 +557,9 @@ def layout_styled_text(
                 bool(item.source.fallback_fonts),
                 paint.underline,
                 paint.strikethrough,
-                _piece=item if metrics is not item.metrics else None,
+                _piece=item
+                if metrics is not item.metrics or not metrics.carets
+                else None,
                 _start=start,
             )
             left = right

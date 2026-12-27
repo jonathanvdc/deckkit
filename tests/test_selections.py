@@ -325,3 +325,32 @@ def test_pygments_token_may_end_before_a_combining_mark(compiler):
     assert listing.source.resolve(CodeSelection.token("name")).ranges[0] == TextRange(
         4, 9
     )
+
+
+def test_positioned_indent_preserves_prefix_kerning_without_carets():
+    from dataclasses import replace
+
+    from deckkit import Compiler
+    from deckkit.measurement import PillowMeasurer
+    from deckkit.themes import ClarityTheme
+    from deckkit.units import pt
+
+    class NoCarets(PillowMeasurer):
+        def measure(self, text, *args, **kwargs):
+            m = super().measure(text, *args, **kwargs)
+            return replace(
+                m,
+                carets=(),
+                width=m.width - pt(1) if text.startswith(" A") else m.width,
+            )
+
+    measurer = NoCarets()
+    compiler = Compiler(ClarityTheme(), measurer=measurer)
+    view = Code(" Ab", animate_lines=True).anchor("focus", "A")
+    bounds, nodes = measured_anchor(compiler, view)
+    source = next(n.metadata.text_source for n in nodes if n.metadata.text_source)
+    geometry = source.geometry
+    run = geometry.measured.lines[0].runs[0]
+    assert run.text == "Ab"
+    assert geometry.caret(2).x.points == pytest.approx(bounds.width.points)
+    assert run.sliced(0, 1, measurer).width.points == pytest.approx(bounds.width.points)
