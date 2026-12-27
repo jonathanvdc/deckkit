@@ -67,6 +67,7 @@ class LayeredLayout(_Layers):
                 boxes,
                 constraints,
                 self.direction in ("down", "up"),
+                self.direction in ("up", "left"),
                 self.node_spacing,
             )
             return GraphLayoutResult(

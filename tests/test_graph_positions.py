@@ -226,3 +226,21 @@ def test_shrinking_a_layer_reclaims_slack_without_compressing_guide_clearances()
     for bend in result.waypoints["Bz"]:
         for key in "ab":
             assert abs((bend.x - result.centers[key].x).points) >= 40 - 1e-8
+
+
+@pytest.mark.parametrize("direction,axis", [("up", "y"), ("left", "x")])
+def test_reverse_layers_keep_their_direction_at_zero_projected_separation(
+    direction, axis
+):
+    empty = Bounds(pt(0), pt(0), pt(0), pt(0))
+    context = GraphLayoutContext(
+        {k: NodeGeometry(empty, empty, empty) for k in "ab"},
+        (LayoutEdge("ab", "a", "b"),),
+        ProposedSize(),
+    )
+    layout = LayeredLayout(
+        direction,
+        layer_spacing=pt(0),
+        constraints=[Pin("a", **{axis: pt(20)}), Pin("b", **{axis: pt(0)})],
+    )
+    layout.layout(context)

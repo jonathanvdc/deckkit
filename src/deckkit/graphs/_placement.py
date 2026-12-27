@@ -26,6 +26,7 @@ def _invariants(
     points: Mapping[Vertex, Point],
     constraints: Constraints,
     vertical: bool,
+    reverse: bool,
     gap: Length,
 ) -> Iterator[PositionConstraint]:
     along: Axis = "y" if vertical else "x"
@@ -52,7 +53,7 @@ def _invariants(
             distance = (
                 points[b].y - points[a].y if vertical else points[b].x - points[a].x
             )
-            if distance.points < 0:
+            if reverse:
                 a, b = b, a
                 distance = -distance
             yield Relation(along, (Term(b), Term(a, -1)), ">=", distance)
@@ -118,6 +119,7 @@ def refine(
     boxes: Mapping[Vertex, Bounds],
     constraints: Constraints,
     vertical: bool,
+    reverse: bool,
     gap: Length,
 ) -> PositionSolution:
     """Solve authored relations subject to the discrete placement decisions."""
@@ -126,7 +128,7 @@ def refine(
         for key, box in boxes.items()
         if isinstance(key, str)
     }
-    rules = _invariants(graph.layers, points, constraints, vertical, gap)
+    rules = _invariants(graph.layers, points, constraints, vertical, reverse, gap)
     result = solve_positions(bounds, [*rules, *constraints.positions])
     if graph.guides:
         _move_guides(graph, points, result.centers, boxes, vertical, gap)
