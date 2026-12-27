@@ -199,7 +199,7 @@ class Columns:
                     )
                 last[b] = cursor
                 if a == b:
-                    if self.shift[left] == self.shift[right] or distance.points > 1e-8:
+                    if distance.points > 1e-8:
                         raise ColumnConflict(
                             f"Alignment requires {left!r} and {right!r} in different layers "
                             "or enough separation to preserve node spacing"

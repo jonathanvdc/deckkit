@@ -37,7 +37,12 @@ def _column_orders(
             siblings.setdefault(columns[k], []).append(k)
         for peers in siblings.values():
             peers.sort(key=shifts.__getitem__)
-            relations.extend(zip(peers, peers[1:]))
+            for a, b in zip(peers, peers[1:]):
+                if shifts[a] == shifts[b]:
+                    raise ColumnConflict(
+                        f"Alignment requires {a!r} and {b!r} in different layers"
+                    )
+                relations.append((a, b))
 
     pairs = [(groups[a], groups[b]) for a, b in relations if groups[a] != groups[b]]
 

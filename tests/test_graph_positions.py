@@ -842,3 +842,10 @@ def test_capacity_uses_measured_offsets_and_end_margins(
         rules.extend([SameLayer(*inside), LayerGap("X", "a", minimum=1)])
     with pytest.raises(PositionConflict, match="layer capacity"):
         LayeredLayout(constraints=rules).layout(_context("X" + inside + "Y"))
+
+
+@pytest.mark.parametrize("keys", ["ac", "abc", "acb"])
+def test_zero_width_aligned_siblings_reject_coincident_centers_in_any_order(keys):
+    layout = LayeredLayout(node_spacing=pt(0), constraints=[Align("a", "c")])
+    with pytest.raises(ValueError, match="different layers"):
+        layout.layout(_fractional_context(keys, 0))
