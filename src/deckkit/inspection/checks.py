@@ -251,7 +251,7 @@ def require_font(
     def check(scene: SceneInspection) -> Iterator[Diagnostic]:
         for sample in scene.layout.font_samples(selected):
             face = sample.resolved
-            name = face.typographic_family or face.family
+            name = face.preferred_family
             issues = []
             if family is not None and family.casefold() != name.casefold():
                 issues.append(f"expected family {family!r}")

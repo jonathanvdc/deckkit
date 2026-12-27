@@ -106,6 +106,11 @@ class ResolvedFont:
         return self.weight if self.weight is not None else (700 if self.bold else 400)
 
     @property
+    def preferred_family(self) -> str:
+        """Typographic family for measurement and CSS, falling back to the legacy name."""
+        return self.typographic_family or self.family
+
+    @property
     def powerpoint_typeface(self) -> PptxTypeface:
         return self.pptx_typeface or PptxTypeface(self.family, self.bold, self.italic)
 
@@ -261,7 +266,7 @@ def _matches_face(request: Font, face: ResolvedFont) -> bool:
     family = request.family.casefold()
     typeface = face.powerpoint_typeface
     legacy_family = typeface.name.casefold()
-    typographic_family = (face.typographic_family or face.family).casefold()
+    typographic_family = face.preferred_family.casefold()
     if request.numeric_weight == face.numeric_weight:
         return family in (face.family.casefold(), typographic_family, legacy_family)
     return (

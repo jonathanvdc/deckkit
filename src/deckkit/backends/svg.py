@@ -52,7 +52,7 @@ def _font_weight(face: ResolvedFont) -> str:
 def _font_family(face: ResolvedFont, alias: str | None = None) -> str:
     # SVG presentation attributes use CSS syntax. A literal family such as
     # Source Sans 3 cannot be parsed as a sequence of CSS identifiers.
-    family = face.typographic_family or face.family
+    family = face.preferred_family
     escaped = family.replace("\\", "\\\\").replace("'", "\\'")
     # An SVG consumer may ignore @font-face, even for a file it can
     # otherwise render. Preserve the measured family after the alias.
