@@ -741,3 +741,21 @@ def test_non_latin_prefix_preserves_latin_shaping_and_logical_offsets(make_font)
     assert result.carets == (0, 12, 18, 28, 40)
     assert PillowMeasurer.measure("Α AA", face, pt(20), pt(41)).lines == ("Α AA",)
     assert list(script_ranges(" (Ά) AA")) == [(0, 6), (6, 8)]
+
+
+def test_coverage_warnings_belong_to_accepted_lines(make_font):
+    from deckkit.measurement import StyledTextLine, StyledTextSpan, layout_styled_text
+
+    request = Font("Missing middle")
+    resolver = FileFontResolver({request: str(make_font(request.family))})
+    face = resolver.resolve(request)
+    text = "A A A A A A A → A A A A A A A"
+    with pytest.warns(UserWarning, match="missing glyphs in '→'") as warnings:
+        PillowMeasurer.measure(text, face, pt(20), pt(13))
+    assert len(warnings) == 1
+    span = StyledTextSpan(text, request, pt(20), 1.1, "#000000")
+    with pytest.warns(UserWarning, match="missing glyphs in '→'") as warnings:
+        layout_styled_text(
+            PillowMeasurer(), resolver, (StyledTextLine((span,)),), pt(13), "wrapped"
+        )
+    assert len(warnings) == 1

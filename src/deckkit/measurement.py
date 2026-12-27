@@ -17,9 +17,11 @@ from ._characters import (
 from ._font_metrics import (
     MeasuredText,
     PillowMeasurer,
+    RunMeasurement,
     TextFlow,
     TextMeasurer,
     baseline_offset,
+    measure_run,
     missing_clusters,
 )
 from ._line_breaks import (
@@ -276,8 +278,12 @@ class _TextPiece:
     source: StyledTextSpan
     font: ResolvedFont
     requested_font: Font
-    metrics: MeasuredText
+    measurement: RunMeasurement
     offsets: tuple[int, ...]
+
+    @cached_property
+    def metrics(self) -> MeasuredText:
+        return self.measurement.metrics.with_line_height(self.source.line_height)
 
     @property
     def width(self) -> Length:
@@ -385,15 +391,15 @@ class _Shaper:
         for value, request, font in _font_runs(
             text, source, self.resolver, self.font_sample
         ):
-            metrics = self.measurer.measure(
-                value, font, source.size, self.width, source.line_spacing, "verbatim"
+            measurement = measure_run(
+                self.measurer, value, font, source.size, self.width, source.line_spacing
             )
             yield _TextPiece(
                 value,
                 source,
                 font,
                 request,
-                metrics.with_line_height(source.line_height),
+                measurement,
                 offsets[start : start + len(value)],
             )
             start += len(value)
@@ -553,9 +559,12 @@ class _LinePaint:
         x = row.indent
         runs: list[MeasuredTextRun] = []
         for item in row.pieces:
+            item.measurement.check_coverage()
             runs.extend(self._runs(item, x))
             x += item.width
         trimmed = row.separator
+        if trimmed is not None:
+            trimmed.measurement.check_coverage()
         wrap_space = None if trimmed is None else next(self._runs(trimmed, pt(0)))
         height, baseline = row.metrics()
         return MeasuredTextLine(

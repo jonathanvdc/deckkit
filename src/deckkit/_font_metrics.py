@@ -122,6 +122,26 @@ def missing_clusters(
     return frozenset(offset for offset, _ in result.advances), result.missing
 
 
+@dataclass(frozen=True)
+class RunMeasurement:
+    """Intrinsic measurements and deferred coverage for one shaped fragment."""
+
+    metrics: MeasuredText
+    missing_glyphs: bool = False
+
+    @property
+    def width(self) -> Length:
+        return self.metrics.width
+
+    def check_coverage(self) -> None:
+        if self.missing_glyphs:
+            result = self.metrics
+            warn(
+                f"Measured font {(result.family, result.style)} is missing glyphs in {result.lines[0]!r}",
+                stacklevel=2,
+            )
+
+
 class PillowMeasurer:
     @staticmethod
     @lru_cache(maxsize=128)
@@ -142,22 +162,14 @@ class PillowMeasurer:
         require_length(size)
         require_length(width)
 
-        def shape(value: str) -> MeasuredText:
-            metrics, missing = _measure_line(value, face, size, line_spacing)
-            if missing:
-                warn(
-                    f"Measured font {(metrics.family, metrics.style)} is missing glyphs in {value!r}",
-                    stacklevel=2,
-                )
-            return metrics
+        def shape(value: str) -> RunMeasurement:
+            return _measure_line(value, face, size, line_spacing)
 
         paragraphs = text.split("\n")
         if flow == "verbatim":
             rows = [
                 shape(expand_tabs(row)[0] if "\t" in row else row) for row in paragraphs
             ]
-            if len(rows) == 1:
-                return rows[0]
         else:
             rows = []
             for paragraph in paragraphs:
@@ -167,11 +179,15 @@ class PillowMeasurer:
                         paragraph, width, lambda value, offsets: shape(value)
                     )
                 )
+        for row in rows:
+            row.check_coverage()
+        if flow == "verbatim" and len(rows) == 1:
+            return rows[0].metrics
         return replace(
-            rows[0],
-            lines=tuple(row.lines[0] for row in rows),
+            rows[0].metrics,
+            lines=tuple(row.metrics.lines[0] for row in rows),
             width=max(row.width for row in rows),
-            height=rows[0].line_height * len(rows),
+            height=rows[0].metrics.line_height * len(rows),
             carets=(),
         )
 
@@ -195,7 +211,7 @@ def _carets(
 @lru_cache(maxsize=2048)
 def _measure_line(
     text: str, face: ResolvedFont, size: Length, line_spacing: float
-) -> tuple[MeasuredText, bool]:
+) -> RunMeasurement:
     """Intrinsic glyph advances are independent of the layout proposal."""
     font = PillowMeasurer._font(face.path, face.index, size.points)
     shaping_font = _shaping_font(face.path, face.index)
@@ -209,17 +225,36 @@ def _measure_line(
         glyph = shaping_font.get_nominal_glyph(ord("H"))
         extents = shaping_font.get_glyph_extents(glyph) if glyph is not None else None
         cap_height = extents.y_bearing if extents is not None else None
-    return MeasuredText(
-        (text,),
-        pt(carets[-1]),
-        pt(line_height),
-        pt(ascent),
-        pt(line_height),
-        family or face.family,
-        style or "Regular",
-        pt(cap_height * size.points / shaping_font.face.upem)
-        if cap_height is not None and cap_height > 0
-        else None,
-        descent=pt(descent),
-        carets=carets,
-    ), bool(clusters.missing)
+    return RunMeasurement(
+        MeasuredText(
+            (text,),
+            pt(carets[-1]),
+            pt(line_height),
+            pt(ascent),
+            pt(line_height),
+            family or face.family,
+            style or "Regular",
+            pt(cap_height * size.points / shaping_font.face.upem)
+            if cap_height is not None and cap_height > 0
+            else None,
+            descent=pt(descent),
+            carets=carets,
+        ),
+        missing_glyphs=bool(clusters.missing),
+    )
+
+
+def measure_run(
+    measurer: TextMeasurer,
+    text: str,
+    face: ResolvedFont,
+    size: Length,
+    width: Length,
+    line_spacing: float,
+) -> RunMeasurement:
+    """Probe a single expanded run. Only accepted rows report missing glyphs."""
+    if measurer.measure is PillowMeasurer.measure:
+        return _measure_line(text, face, size, line_spacing)
+    return RunMeasurement(
+        measurer.measure(text, face, size, width, line_spacing, "verbatim")
+    )
