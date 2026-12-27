@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ...canvas import Stroke
 from ...drawables.table import TableRowGeometry
@@ -17,19 +17,19 @@ from .. import (
     Placement,
     ProposedSize,
 )
-from .grid import (
+from .tracks import (
+    CellArea,
     ColumnSpec,
-    _cell_widths,
-    _CellArea,
-    _measure_grid_row,
-    _resolve_column_widths,
+    TrackDemand,
+    cell_widths,
+    measure_grid_row,
+    resolve_column_widths,
 )
 
 
 @dataclass(frozen=True)
 class RowMetrics:
-    natural: tuple[Length, ...]
-    minimums: tuple[Length, ...]
+    demands: tuple[TrackDemand, ...]
 
 
 @dataclass(frozen=True)
@@ -66,7 +66,7 @@ class TableRowLayout:
                     natural.append(column)
                     minimums.append(horizontal)
                 elif cell.plain_text or isinstance(column, FractionalWidth):
-                    ideal, minimum = _cell_widths(child)
+                    ideal, minimum = cell_widths(child)
                     natural.append(horizontal + ideal)
                     minimums.append(horizontal + minimum)
                 elif column.ideal is not None:
@@ -80,7 +80,12 @@ class TableRowLayout:
             return LayoutPlan.box(
                 sum(natural, pt(0)),
                 pt(0),
-                payload=RowMetrics(tuple(natural), tuple(minimums)),
+                payload=RowMetrics(
+                    tuple(
+                        TrackDemand(i, i + 1, m, n)
+                        for i, (m, n) in enumerate(zip(minimums, natural))
+                    )
+                ),
             )
 
         x = pt(0)
@@ -88,7 +93,7 @@ class TableRowLayout:
         for cell, width in zip(cells, tracks.columns):
             padding = cell.padding
             areas.append(
-                _CellArea(
+                CellArea(
                     x,
                     width,
                     cell.alignment,
@@ -99,7 +104,7 @@ class TableRowLayout:
                 )
             )
             x += width
-        return _measure_grid_row(
+        return measure_grid_row(
             children, areas, x, environment=context.environment.without(_COLUMNS)
         )
 
@@ -152,25 +157,16 @@ class TableLayout:
     def _column_widths(
         self, measured: Sequence[RowMetrics], proposal: ProposedSize
     ) -> list[Length]:
-        natural = [row.natural for row in measured]
-        required = [row.minimums for row in measured]
-        preferred = [max(row[i] for row in natural) for i in range(len(self.columns))]
-        minimums = [max(row[i] for row in required) for i in range(len(self.columns))]
-        for i, column in enumerate(self.columns):
-            if self.numeric[i] and not isinstance(column, Length):
+        demands = []
+        for index, (row, metrics) in enumerate(zip(self.rows, measured)):
+            for i, demand in enumerate(metrics.demands):
                 # Keep numbers intact while allowing their headers to wrap.
-                minimums[i] = max(
-                    [minimums[i]]
-                    + [
-                        widths[i]
-                        for row, widths in zip(self.rows[1:], natural[1:])
-                        if row.cells[i].plain_text
-                    ]
-                )
-        return _resolve_column_widths(
-            self.columns,
-            preferred,
-            minimums,
-            proposal,
-            minimum_only=proposal.length("width") == pt(0),
-        )
+                if (
+                    index
+                    and self.numeric[i]
+                    and row.cells[i].plain_text
+                    and not isinstance(self.columns[i], Length)
+                ):
+                    demand = replace(demand, minimum=max(demand.minimum, demand.ideal))
+                demands.append(demand)
+        return resolve_column_widths(self.columns, demands, proposal)
