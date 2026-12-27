@@ -83,6 +83,6 @@ class PositionConstraint(Protocol):
     def relations(self) -> Iterable[Relation]: ...
 
 
-def is_position_constraint(value: object) -> bool:
+def _is_position_constraint(value: object) -> bool:
     """Check a declaration without consuming a single-use relations iterable."""
     return callable(getattr(value, "relations", None))

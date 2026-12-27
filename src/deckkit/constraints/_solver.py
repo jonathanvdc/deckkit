@@ -18,7 +18,7 @@ from ._model import (
     PositionConstraint,
     Relation,
     _check_weight,
-    is_position_constraint,
+    _is_position_constraint,
 )
 
 # Align the post-solve check with Kiwi's feasibility threshold. The
@@ -201,7 +201,7 @@ def _expanded(
     rules: Iterable[PositionConstraint], sizes: Mapping[str, Bounds]
 ) -> tuple[tuple[PositionConstraint, tuple[_Equation, ...]], ...]:
     def equations(rule: PositionConstraint) -> Iterator[_Equation]:
-        if not is_position_constraint(rule):
+        if not _is_position_constraint(rule):
             raise TypeError(
                 f"Expected a position constraint with relations(), got {type(rule).__name__}"
             )

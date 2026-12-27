@@ -5,8 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from ..constraints import solve_positions
-from ..constraints._model import is_position_constraint
+from ..constraints import _is_position_constraint, solve_positions
 from .layout import GraphLayoutContext, GraphLayoutResult
 from .reference import GraphPosition, KeepPositions, resolve_positions
 
@@ -20,7 +19,7 @@ class RelativeLayout:
     def __init__(self, constraints: Iterable[GraphPosition]) -> None:
         rules = tuple(constraints)
         if not all(
-            isinstance(rule, KeepPositions) or is_position_constraint(rule)
+            isinstance(rule, KeepPositions) or _is_position_constraint(rule)
             for rule in rules
         ):
             raise TypeError("RelativeLayout requires position constraints")

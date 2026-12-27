@@ -1,6 +1,7 @@
 """Declare spatial relationships between measured views."""
 
 from ._model import Axis, PositionConstraint, Relation, Strength, Term
+from ._model import _is_position_constraint as _is_position_constraint
 from ._rules import (
     AlignX,
     AlignY,
