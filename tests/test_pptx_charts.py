@@ -69,6 +69,10 @@ def test_native_chart_preserves_numeric_spacing_style_and_editable_data(tmp_path
     assert y.has_major_gridlines and not x.has_major_gridlines
     with ZipFile(path) as package:
         xml = ElementTree.fromstring(package.read("ppt/charts/chart1.xml"))
+        ids = [int(v.get("val")) for v in xml.findall(".//{*}axId")]
+        crossed = {int(v.get("val")) for v in xml.findall(".//{*}crossAx")}
+        assert len(crossed) == 2 and set(ids) == crossed
+        assert all(0 <= n < 2**32 for n in ids)
         assert [float(v.text) for v in xml.findall(".//{*}xVal//{*}v")] == [
             1,
             3,

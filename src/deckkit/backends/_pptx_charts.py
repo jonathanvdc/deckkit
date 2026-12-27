@@ -221,6 +221,10 @@ def add_native_chart(shapes: Any, node: DrawableChart, name: str | None) -> Any:
         }[data.legend]
         assert data.legend_text is not None
         _style(chart.legend.font, data.legend_text)
+    # python-pptx emits signed IDs. CT_UnsignedInt requires the same
+    # unsigned 32-bit value on the definition and every crossing reference.
+    for ref in chart._chartSpace.xpath(".//c:axId | .//c:crossAx"):
+        ref.set("val", str(int(ref.get("val")) % (1 << 32)))
     _position_plot(chart, node)
     return shape
 
