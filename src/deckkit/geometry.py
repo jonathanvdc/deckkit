@@ -5,7 +5,7 @@ from copy import copy
 from dataclasses import dataclass, field
 from functools import cached_property
 from itertools import accumulate
-from math import cos, fsum, hypot, isfinite, radians, sin
+from math import cos, fsum, hypot, isfinite, radians, sin, ulp
 from typing import ClassVar, Literal, Union
 
 from .units import POINT_TOLERANCE, Length, pt, require_length
@@ -110,7 +110,13 @@ class Bounds:
             far = near + size
             if not delta:
                 if not near <= start <= far:
-                    return None
+                    # Reconstructing the far edge from a translated origin and
+                    # extent can move a coincident line a few ulps outside.
+                    distance = max(near - start, start - far)
+                    if not include_touch or distance > 4 * max(
+                        ulp(near), ulp(far), ulp(size)
+                    ):
+                        return None
                 continue
             t0, t1 = (near - start) / delta, (far - start) / delta
             if t0 > t1:

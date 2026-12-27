@@ -91,3 +91,18 @@ def test_invalid_region_mark_arguments():
         RegionMark((2, 4))
     with pytest.raises(ValueError, match="opacity"):
         RegionMark(PlotRegion(), fill_opacity=float("nan"))
+
+
+def test_reference_survives_roundoff_at_the_data_boundary(compiler):
+    marker = PointMark([0.5], x=value("x", float), y=value("y", float), radius=pt(4.08))
+    rule = RuleMark(y=PlotFraction(0), key="bottom")
+    plot = (
+        Chart(marker, rule, x_axis=None, y_axis=None)
+        .frame(width=pt(300), height=pt(180))
+        .key("plot")
+    )
+    view = Annotated(plot, Label(Anchor.descendant("plot", "bottom"), "Bottom"))
+    nodes = list(compiler.compile_view(view).drawable.walk())
+    (line,) = [n for n in nodes if isinstance(n, DrawableLine)]
+    (caption,) = [n for n in nodes if isinstance(n, DrawableText)]
+    assert caption.bounds.center.y.points == pytest.approx(line.start.y.points)
