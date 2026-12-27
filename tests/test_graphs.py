@@ -2088,3 +2088,40 @@ def test_port_and_visible_member_use_the_complete_transform(compiler, member):
     start = nodes(scene, DrawableConnector)[0].points[0]
     assert start.x.points == pytest.approx(120)
     assert start.y.points == pytest.approx(100)
+
+
+@pytest.mark.parametrize("member", [None, "range"])
+@pytest.mark.parametrize("distributed", [False, True])
+def test_unavailable_graph_node_skips_routing_but_checks_required_ports(
+    compiler, member, distributed
+):
+    from deckkit.layout import LayoutExports, LayoutPlan, LocalAnchor
+    from deckkit.views import LayoutView
+
+    class Placeholder(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            exports = LayoutExports(
+                anchor_available=False,
+                anchors={"range": LocalAnchor(Bounds(pt(2), pt(2), pt(6), pt(6)))},
+            )
+            return LayoutPlan.box(pt(40), pt(20), exports=exports)
+
+    port = Port("g", member, attachment=Distributed("right") if distributed else None)
+
+    def diagram(visible=None, alignment=False):
+        return Graph(
+            {"g": Placeholder(), "t": box()},
+            [Edge(port, "t", key="edge", visible=visible)],
+            layout=LayeredLayout(constraints=[Align(port, "t")] if alignment else ()),
+        )
+
+    scene = compiler.compile_view(diagram(), inspect=True)
+    assert not scene.layout.find(key="edge").anchors_available
+    with pytest.raises(ValueError, match="Unavailable"):
+        compiler.compile_view(diagram(True))
+    if not distributed:
+        with pytest.raises(ValueError, match="Unavailable"):
+            compiler.compile_view(diagram(alignment=True))

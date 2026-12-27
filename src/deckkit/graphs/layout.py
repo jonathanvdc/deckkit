@@ -71,25 +71,35 @@ class GraphLayoutContext:
     edges: tuple[LayoutEdge, ...]
     proposal: ProposedSize
 
+    def port_bounds(self, port: Port) -> Bounds | None:
+        """Lookup a declared port, retaining the distinction between absent and unavailable."""
+        if port.node not in self.nodes:
+            raise ValueError(f"Unknown graph node {port.node!r}")
+        node = self.nodes[port.node]
+        if port.member is None:
+            return node.enclosure if node.available else None
+        member = node.members.get(port.member)
+        if member is None:
+            raise ValueError(
+                f"Unknown member {port.member!r} on graph node {port.node!r}"
+            )
+        return member.bounds
+
+    def require_port_bounds(self, port: Port) -> Bounds:
+        box = self.port_bounds(port)
+        if box is None:
+            if port.member is None:
+                raise ValueError(f"Unavailable attachment on graph node {port.node!r}")
+            raise ValueError(
+                f"Unavailable member {port.member!r} on graph node {port.node!r}"
+            )
+        return box
+
     def port_position(self, port: Port) -> Point:
         """Return a fixed port in node-local coordinates before graph placement."""
         if port.distribute:
             raise ValueError("Distributed port positions depend on graph placement")
-        if port.node not in self.nodes:
-            raise ValueError(f"Unknown graph node {port.node!r}")
-        node = self.nodes[port.node]
-        box = node.enclosure
-        if port.member is not None:
-            member = node.members.get(port.member)
-            if member is None:
-                raise ValueError(
-                    f"Unknown member {port.member!r} on graph node {port.node!r}"
-                )
-            if member.bounds is None:
-                raise ValueError(
-                    f"Unavailable member {port.member!r} on graph node {port.node!r}"
-                )
-            box = member.bounds
+        box = self.require_port_bounds(port)
         return Point(
             box.x + box.width * port.position.x + port.offset_x,
             box.y + box.height * port.position.y + port.offset_y,

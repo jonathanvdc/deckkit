@@ -98,7 +98,10 @@ controls attachments. Its immutable `members` mapping contains
 Custom layouts export these through `LayoutExports(anchors=...)`. For a
 separate attachment rectangle and visible area, also supply
 `attachment=AttachmentBounds(enclosure, visible)`. The allocation always
-comes from the layout result.
+comes from the layout result. `context.port_bounds(port)` returns the
+node-local rectangle or `None` for a known but unavailable port. Use
+`context.require_port_bounds(port)` when placement requires that rectangle.
+Both methods reject unknown node and member names.
 
 ## Connect to ports
 

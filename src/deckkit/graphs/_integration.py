@@ -48,7 +48,6 @@ if TYPE_CHECKING:
 class _NodeRouting:
     edges: tuple[LayoutEdge, ...] = ()
     keys: tuple[str, ...] = ()
-    unavailable: frozenset[str] = frozenset()
     waypoints: Mapping[str, tuple[Point, ...]] = field(default_factory=dict)
 
 
@@ -76,25 +75,16 @@ class _NodeLayout:
             key: NodeGeometry.from_result(measured.result)
             for key, measured in plans.items()
         }
-        unavailable = set()
+        graph = GraphLayoutContext(MappingProxyType(nodes), self.edges, proposal)
         for edge in self.edges:
             for port in (edge.source_port, edge.target_port):
-                if port is None or port.member is None:
+                if port is None:
                     continue
-                member = nodes[port.node].members.get(port.member)
-                if member is None:
-                    raise ValueError(
-                        f"Unknown member {port.member!r} on graph node {port.node!r}"
-                    )
-                if member.bounds is None:
-                    if edge.key in self.forced_visible:
-                        raise ValueError(
-                            f"Unavailable member {port.member!r} on graph node {port.node!r} in visible edge {edge.key!r}"
-                        )
-                    unavailable.add(edge.key)
-        result = self.strategy.layout(
-            GraphLayoutContext(MappingProxyType(nodes), self.edges, proposal)
-        )
+                if edge.key in self.forced_visible:
+                    graph.require_port_bounds(port)
+                else:
+                    graph.port_bounds(port)
+        result = self.strategy.layout(graph)
         if not isinstance(result, GraphLayoutResult):
             raise TypeError("Graph layout must return a GraphLayoutResult")
         centers = result.centers
@@ -138,7 +128,6 @@ class _NodeLayout:
                 _NodeRouting(
                     edges=self.edges,
                     keys=self.keys,
-                    unavailable=frozenset(unavailable),
                     waypoints=MappingProxyType(guides),
                 ),
             ),
@@ -152,8 +141,10 @@ class _EdgeLayout(AnnotatedLayout):
         routing = main.values.require(_ROUTING)
         connections = {}
         for link, annotation in zip(routing.edges, self.annotations):
-            if link.key not in routing.unavailable:
-                assert isinstance(annotation, ResolvedConnector)
+            assert isinstance(annotation, ResolvedConnector)
+            # Distribute only routes with both endpoints. The annotation
+            # resolver handles suppressed or missing targets in every layer.
+            if annotation.start.target in bounds and annotation.end.target in bounds:
                 connections[link.key] = annotation
         assigned = distribute_ports(
             routing.edges, connections, bounds, routing.waypoints
