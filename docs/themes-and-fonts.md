@@ -146,17 +146,21 @@ keep its theme font while changing its size. It also leaves ordinary
 text alone.
 
 ```python
-from deckkit.themes import CodeTextStyle
-from deckkit.views import Code, VStack
+from deckkit.themes import BodyTextStyle, CodeTextStyle
+from deckkit.units import pt
+from deckkit.views import Code, Text, VStack
 
 example = VStack(Text("Example"), Code("x = 1")).font(
     for_role=CodeTextStyle, size=pt(16)
 )
+bold_listing = example.font(BodyTextStyle, for_role=CodeTextStyle, weight="bold")
 ```
 
-The first argument to `font` supplies the starting style. For instance,
-`example.font(BodyTextStyle, for_role=CodeTextStyle, weight="bold")`
-uses bold body typography for listings.
+The first argument to `font` supplies the starting style. Here,
+`bold_listing` uses bold body typography for listings. The starting role is a live
+alias. Prefer `BodyTextStyle` here because the listing already sets
+`TextStyle` from `CodeTextStyle`. Pointing each role to the other creates
+a dependency cycle.
 
 Other available fields are `size`, `line_spacing`, `line_height`, and
 `fallback_fonts`. When you change the size, DeckKit

@@ -599,6 +599,7 @@ def test_adjust_named_role_with_base_and_overrides():
     assert sample.resolved.bold and sample.resolved.italic
     assert not sample.resolved.fixed_pitch
     assert sample.size == compiler.environment[BodyTextStyle].size
-    assert Text("x").font(TextStyle) == Text("x")
+    original = Text("x")
+    assert original.font(TextStyle) is original
     with pytest.raises(TypeError, match="requires a style"):
         Text("x").font(for_role=CodeTextStyle)
