@@ -5,7 +5,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from itertools import groupby
 
 from ._characters import (
@@ -44,7 +44,6 @@ __all__ = [
     "StyledTextSpan",
     "TextFlow",
     "TextMeasurer",
-    "WrapSpace",
     "layout_styled_text",
 ]
 
@@ -83,6 +82,8 @@ class MeasuredTextRun:
     explicit_typeface: bool = False
     underline: tuple[str, Length] | None = None
     strikethrough: tuple[str, Length] | None = None
+    # One source end per display character. Expanded tabs can repeat an end.
+    source_offsets: tuple[int, ...] = field(default=(), repr=False, compare=False)
     # Split runs and measurers without carets need the original shaping context.
     _piece: _TextPiece | None = field(default=None, repr=False, compare=False)
     _start: int = field(default=0, repr=False, compare=False)
@@ -101,6 +102,7 @@ class MeasuredTextRun:
             text=value,
             x=self.x + left,
             width=width,
+            source_offsets=self.source_offsets[start:end],
             _start=self._start + start,
             metrics=self.metrics.fragment(value, start, end, left, width),
         )
@@ -122,14 +124,6 @@ class MeasuredTextRun:
 
 
 @dataclass(frozen=True)
-class WrapSpace:
-    """A shaped inter-word space omitted from paint at a soft wrap."""
-
-    run: MeasuredTextRun
-    source_end: int = field(compare=False)
-
-
-@dataclass(frozen=True)
 class MeasuredTextLine:
     runs: tuple[MeasuredTextRun, ...]
     width: Length
@@ -138,7 +132,12 @@ class MeasuredTextLine:
     background: str | None
     # A wrapped line omits the preceding inter-word space from paint and
     # geometry. Reflowable exports still need that space with its own style.
-    wrap_space: WrapSpace | None = field(default=None, repr=False, compare=False)
+    wrap_space: MeasuredTextRun | None = field(default=None, repr=False, compare=False)
+
+    @cached_property
+    def source_offsets(self) -> tuple[int, ...]:
+        """Authored offsets of the characters present in visual geometry."""
+        return tuple(end for run in self.runs for end in run.source_offsets)
 
     @property
     def indent(self) -> Length:
@@ -147,7 +146,7 @@ class MeasuredTextLine:
     def reflow_runs(self) -> Iterator[MeasuredTextRun]:
         """Runs in source order, including the separator trimmed by wrapping."""
         if self.wrap_space is not None:
-            yield self.wrap_space.run
+            yield self.wrap_space
         yield from self.runs
 
     def glyph_runs(self) -> Iterator[MeasuredTextRun]:
@@ -169,6 +168,9 @@ class MeasuredTextLine:
             yield replace(
                 first,
                 text=text,
+                source_offsets=tuple(
+                    end for run in (first, *rest) for end in run.source_offsets
+                ),
                 width=width,
                 metrics=metrics,
                 background=None,
@@ -182,9 +184,6 @@ class MeasuredRichText:
     lines: tuple[MeasuredTextLine, ...]
     width: Length
     height: Length
-    source_offsets: tuple[tuple[int, ...], ...] = field(
-        default=(), repr=False, compare=False
-    )
     logical_line_starts: tuple[int, ...] = field(default=(), repr=False, compare=False)
     empty_row_offsets: tuple[tuple[int, int], ...] = field(
         default=(), repr=False, compare=False
@@ -408,6 +407,7 @@ def layout_styled_text(
                 if metrics is not item.metrics or not metrics.carets
                 else None,
                 _start=start,
+                source_offsets=item.offsets[start:end],
             )
             left = right
             start = end
@@ -426,7 +426,6 @@ def layout_styled_text(
             )
 
     visual_lines: list[MeasuredTextLine] = []
-    source_offsets: list[tuple[int, ...]] = []
     empty_row_offsets: list[tuple[int, int]] = []
 
     def add_visual_line(
@@ -436,7 +435,7 @@ def layout_styled_text(
         line_start: int,
         indent: Length = pt(0),
         *,
-        wrap_space: WrapSpace | None = None,
+        wrap_space: MeasuredTextRun | None = None,
     ) -> None:
         if not pieces:
             pieces = [next(measure_pieces("", fallback))]
@@ -464,10 +463,8 @@ def layout_styled_text(
         visual_lines.append(
             MeasuredTextLine(tuple(runs), x, height, baseline, background, wrap_space)
         )
-        offsets = tuple(offset for piece in pieces for offset in piece.offsets)
-        if not offsets:
-            empty_row_offsets.append((len(source_offsets), line_start))
-        source_offsets.append(offsets)
+        if not any(piece.offsets for piece in pieces):
+            empty_row_offsets.append((len(visual_lines) - 1, line_start))
 
     logical_starts = []
     offset = 0
@@ -511,11 +508,7 @@ def layout_styled_text(
                 )
             continue
         for trimmed, pieces in wrap_words(parts(logical, line_start), width):
-            wrap_space = (
-                None
-                if trimmed is None
-                else WrapSpace(next(paint_runs(trimmed, pt(0))), trimmed.offsets[0])
-            )
+            wrap_space = None if trimmed is None else next(paint_runs(trimmed, pt(0)))
             add_visual_line(
                 pieces,
                 logical.background,
@@ -527,7 +520,6 @@ def layout_styled_text(
         tuple(visual_lines),
         max((line.width for line in visual_lines), default=pt(0)),
         sum((line.height for line in visual_lines), pt(0)),
-        tuple(source_offsets),
         (*logical_starts, len(visual_lines)),
         tuple(empty_row_offsets),
     )

@@ -63,7 +63,10 @@ def test_measured_rows_preserve_authored_source_and_tab_positions(compiler):
     )
     measured = node.metadata.text_source.geometry.measured
     assert measured.logical_line_starts == (0, 2)
-    assert measured.source_offsets == ((1, 2, 2, 2), (3, 4, 5, 6, 7, 7, 7, 7, 8))
+    assert tuple(line.source_offsets for line in measured.lines) == (
+        (1, 2, 2, 2),
+        (3, 4, 5, 6, 7, 7, 7, 7, 8),
+    )
     assert measured.lines[1].runs[0].x > pt(0)
 
 

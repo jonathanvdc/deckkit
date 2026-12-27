@@ -68,15 +68,12 @@ def _role_samples(
     """Split only the evidence at role boundaries. Keep shaping intact."""
     if not source.roles:
         return
-    measured = source.measured
-    for line, offsets in zip(measured.lines, measured.source_offsets):
-        ends = iter(
-            offsets
-            if line.wrap_space is None
-            else (line.wrap_space.source_end, *offsets)
-        )
+    for line in source.measured.lines:
         for run in line.reflow_runs():
-            characters = ((source.roles[next(ends) - 1], c) for c in run.text)
+            characters = (
+                (source.roles[end - 1], c)
+                for end, c in zip(run.source_offsets, run.text)
+            )
             for role, group in groupby(characters, lambda pair: pair[0]):
                 if role is not None:
                     yield FontSample(

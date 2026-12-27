@@ -62,10 +62,7 @@ class DrawableTable(DrawableGroup):
         though they do not contribute to the visible shapes.
         """
         return tuple(
-            tuple(
-                line.wrap_space.run if line.wrap_space is not None else None
-                for line in source.measured.lines
-            )
+            tuple(line.wrap_space for line in source.measured.lines)
             for row in self.children
             if isinstance(row, DrawableTableRow)
             for cell in row.cells

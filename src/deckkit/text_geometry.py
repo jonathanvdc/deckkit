@@ -38,8 +38,7 @@ class TextGeometry:
         follows the authored text. Painted indentation belongs to the run.
         """
         first, *rest = self.measured.lines
-        offsets = self.measured.source_offsets
-        count = bisect_right(offsets[0], end)
+        count = bisect_right(first.source_offsets, end)
         if count == 0 or first.background is not None:
             return pt(0), self
         shift = self._x(0, count)
@@ -75,13 +74,14 @@ class TextGeometry:
             self.measured,
             lines=lines,
             width=self.measured.width - shift,
-            source_offsets=(offsets[0][count:], *offsets[1:]),
             empty_row_offsets=empty,
         )
         return shift, replace(self, measured=measured)
 
     def prefix_counts(self, end: int) -> list[int]:
-        counts = [bisect_right(row, end) for row in self.measured.source_offsets]
+        counts = [
+            bisect_right(line.source_offsets, end) for line in self.measured.lines
+        ]
         keep = max(
             (
                 row + 1
@@ -116,7 +116,8 @@ class TextGeometry:
     def caret(self, offset: int) -> Point:
         """Insertion point at the top of its row, preferring the preceding glyph."""
         empty = dict(self.measured.empty_row_offsets)
-        for i, offsets in enumerate(self.measured.source_offsets):
+        for i, line in enumerate(self.measured.lines):
+            offsets = line.source_offsets
             if (offsets and offset <= offsets[-1]) or empty.get(i) == offset:
                 return Point(self._x(i, bisect_right(offsets, offset)), self.edges[i])
         return Point(self.measured.lines[-1].width, self.edges[-2])
@@ -133,7 +134,8 @@ class TextGeometry:
             )
 
         boxes = []
-        for row, offsets in enumerate(self.measured.source_offsets):
+        for row, line in enumerate(lines):
+            offsets = line.source_offsets
             if not offsets:
                 continue
             # Each offset points just past a rendered source character.
@@ -149,7 +151,7 @@ class TextGeometry:
                             x,
                             self.edges[row],
                             self._x(row, last) - x,
-                            lines[row].height,
+                            line.height,
                         )
                     )
         if not boxes:
@@ -158,7 +160,7 @@ class TextGeometry:
             for i, line in enumerate(lines):
                 space = line.wrap_space
                 if space and selection.intersecting(
-                    space.source_end - 1, space.source_end
+                    space.source_offsets[0] - 1, space.source_offsets[0]
                 ):
                     previous = lines[i - 1]
                     boxes.append(
