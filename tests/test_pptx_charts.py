@@ -80,7 +80,24 @@ def test_native_chart_preserves_numeric_spacing_style_and_editable_data(tmp_path
             2,
             9,
         ]
+        assert [n.text for n in xml.findall(".//{*}f")] == [
+            "Sheet1!$B$1",
+            "Sheet1!$A$2:$A$4",
+            "Sheet1!$B$2:$B$4",
+            "Sheet1!$B$6",
+            "Sheet1!$A$7:$A$8",
+            "Sheet1!$B$7:$B$8",
+        ]
         (workbook,) = [name for name in package.namelist() if name.endswith(".xlsx")]
+        data_id = xml.find("{*}externalData").get(
+            "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+        )
+        relations = ElementTree.fromstring(
+            package.read("ppt/charts/_rels/chart1.xml.rels")
+        )
+        assert [r.get("Target") for r in relations if r.get("Id") == data_id] == [
+            "../" + workbook.removeprefix("ppt/")
+        ]
         with ZipFile(BytesIO(package.read(workbook))) as data:
             sheet = ElementTree.fromstring(data.read("xl/worksheets/sheet1.xml"))
             assert [
