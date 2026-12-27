@@ -567,3 +567,40 @@ def test_cancelled_anchor_terms_do_not_loosen_the_remaining_equation(strength):
         assert shifted is None
     else:
         assert shifted.penalty == pytest.approx(0.57)
+
+
+def test_position_inspection_projects_authored_relation_and_term_subclasses(compiler):
+    from dataclasses import dataclass, field
+
+    from deckkit.inspection import check_positions
+    from deckkit.layout.policies import PositionDecisions
+    from deckkit.views import ConstraintLayout
+
+    @dataclass(frozen=True)
+    class Weighted(Term):
+        metadata: dict = field(default_factory=dict)
+
+    @dataclass(frozen=True)
+    class Rule(Relation):
+        metadata: dict = field(default_factory=dict)
+
+    @dataclass(frozen=True)
+    class Custom(PositionDecisions):
+        metadata: dict = field(default_factory=dict)
+
+    rule = Rule(
+        "x", (Weighted("a"),), value=pt(65), strength="medium", label="preferred center"
+    )
+    rules = [Pin("a", x=pt(80)), rule]
+    solution = solve_positions({"a": box()}, rules)
+    assert solution.unmet[0].relation is rule
+    view = ConstraintLayout({"a": "label"}, rules)
+    scene = compiler.compile_view(view, trace=True).inspect()
+    findings = scene.check(check_positions)
+    assert "preferred center" in findings.summary()
+    expected = Relation(
+        "x", (Term("a"),), value=pt(65), strength="medium", label="preferred center"
+    )
+    assert findings[0].details.relation == expected
+    assert scene.layout.root.measurement.result.decisions.unmet[0].relation == expected
+    assert type(Custom.from_violations(solution.unmet).detached()) is PositionDecisions

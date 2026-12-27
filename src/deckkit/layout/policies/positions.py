@@ -9,6 +9,7 @@ from ...constraints import (
     PositionConstraint,
     PreferenceViolation,
     Relation,
+    Term,
     solve_positions,
 )
 from ...geometry import Bounds
@@ -45,7 +46,26 @@ class PositionDecisions(LayoutDecisions):
         return cls(unmet=tuple(PositionError(i.relation, i.error) for i in issues))
 
     def detached(self) -> PositionDecisions:
-        return self
+        # An authored relation or term may carry additional policy state.
+        # Retain just the comparison for inspection and diagnostic grouping.
+        def project(issue: PositionError) -> PositionError:
+            r = issue.relation
+            relation = Relation(
+                r.axis,
+                tuple(Term(t.key, float(t.coefficient), float(t.at)) for t in r.terms),
+                r.op,
+                pt(r.value.points),
+                r.strength,
+                str(r.label) if r.label is not None else None,
+            )
+            return PositionError(relation, pt(issue.error.points))
+
+        return PositionDecisions(
+            self.variant,
+            self.alternatives,
+            self.font_size,
+            tuple(project(issue) for issue in self.unmet),
+        )
 
 
 @dataclass(frozen=True)
