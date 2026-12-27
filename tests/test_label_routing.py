@@ -447,3 +447,34 @@ def test_route_ties_keep_declaration_order_when_an_unrelated_anchor_disappears(
     )
     compiler.compile_view(diagram)
     assert order and order == list("CDAB") * (len(order) // 4)
+
+
+def test_linear_route_chains_need_no_label_demand_search(compiler, monkeypatch):
+    from deckkit.layout.policies.annotations._schedule import _Schedule
+
+    def unexpected(*args):
+        pytest.fail("A single ready route never competes for label priority")
+
+    monkeypatch.setattr(_Schedule, "_label_demand", unexpected)
+
+    class Watch:
+        avoid_labels = True
+
+        def route(self, context):
+            return context.via()
+
+    links = [
+        Connector(
+            PathAnchor(f"link{i - 1}", 0) if i else "a",
+            "b",
+            route=Watch(),
+            key=f"link{i}",
+        )
+        for i in range(100)
+    ]
+    diagram = Annotated(
+        HStack(box().key("a"), box().key("b"), spacing=pt(120)),
+        *reversed(links),
+        Label(PathAnchor("link99"), box(6)),
+    )
+    compiler.compile_view(diagram)

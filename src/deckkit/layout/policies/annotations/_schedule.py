@@ -188,7 +188,8 @@ class _Schedule:
         self.outputs: list[list[tuple[_Task, AnchorTarget]]] = [[] for _ in tasks]
         self.ready: list[tuple[_Phase, int, int]] = []
         self.placements: dict[int, Placement] = {}
-        self.demand_changed = False
+        self.ranked = False
+        self.has_labels = any(isinstance(t.annotation, ResolvedLabel) for t in tasks)
         producers = {owner: task.index for task in tasks for owner in task.owners}
         for task in tasks:
             for target in task.dependencies:
@@ -227,7 +228,7 @@ class _Schedule:
             if inputs.unavailable:
                 # Even if suppression must await an endpoint's visibility, a
                 # missing attachment can no longer unlock any labels.
-                self.demand_changed = True
+                self.ranked = False
                 empty = task.suppress(self.anchors)
                 if empty is None:
                     continue
@@ -245,7 +246,7 @@ class _Schedule:
             label = batch.members[batch.index].annotation
             assert isinstance(label, ResolvedLabel)
             priority = label.priority
-        elif batch.phase == _Phase.LABEL_AWARE_ROUTE:
+        elif batch.phase == _Phase.LABEL_AWARE_ROUTE and self.ranked:
             priority = self._label_demand(batch)
         return batch.phase, -priority, batch.index
 
@@ -275,11 +276,20 @@ class _Schedule:
 
     def run(self, context: AnnotationContext) -> None:
         while self.ready:
-            if self.demand_changed and self.ready[0][0] == _Phase.LABEL_AWARE_ROUTE:
+            # Ranking walks downstream dependencies. A sole candidate,
+            # even in a long chain of label-aware routes, needs no ranking.
+            if (
+                self.has_labels
+                and not self.ranked
+                and len(self.ready) > 1
+                and self.ready[0][0] == _Phase.LABEL_AWARE_ROUTE
+            ):
+                self.ranked = True
                 self.ready = [self._priority(self.batches[i]) for _, _, i in self.ready]
                 heapify(self.ready)
-                self.demand_changed = False
             _, _, index = heappop(self.ready)
+            if not self.ready:
+                self.ranked = False
             batch = self.batches[index]
             changed: list[_Task] = []
             for task, placement in zip(batch.members.values(), batch.place(context)):
