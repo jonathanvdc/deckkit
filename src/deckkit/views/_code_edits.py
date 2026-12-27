@@ -26,7 +26,7 @@ class _Tokens:
 def _tokens(line: CodeLine, unit: EditUnit) -> _Tokens:
     """Use lexer tokens when available and word runs in plain source."""
     text = line.text
-    i = len(text) - len(text.lstrip(" \t"))
+    i = len(line.indent)
     boundaries = [i]
     previous: int | str | None = None
     span_at = [n if s.token else None for n, s in enumerate(line.spans) for _ in s.text]

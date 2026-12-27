@@ -123,3 +123,15 @@ def test_generated_matching_keys_never_collide_with_later_explicit_keys():
     old = evolution.at("before").lines[0]
     first, second = evolution.at("after").lines
     assert first.key == old.key and second.key != first.key
+
+
+def test_decorated_space_is_part_of_the_body_for_every_edit_unit():
+    before = document(("k", "x"))
+    after = document(("k", "  \u0301x"))
+    assert after.lines[0].indent == " "
+    assert after.lines[0].body == " \u0301x"
+    for unit in ("token", "grapheme"):
+        ranges = CodeComparison(before, after).ranges(unit=unit)
+        assert fragments(after, ranges) == [" ", " \u0301"]
+        for span in ranges:
+            assert after.source.resolve(span).ranges == (span,)

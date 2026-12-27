@@ -11,7 +11,7 @@ from typing import Literal, get_args
 
 from ..selection import TextRange, TextSelection
 from ._code_edits import EditUnit, changed_fragments
-from ._line_matching import line_body, match_lines
+from ._line_matching import match_lines
 from .code_document import CodeDocument, CodeLine
 
 CodeChangeKind = Literal["added", "removed", "moved", "edited", "reindented"]
@@ -70,9 +70,9 @@ def _kinds(old: CodeLine, new: CodeLine, moved: bool) -> frozenset[CodeChangeKin
     kinds: set[CodeChangeKind] = set()
     if moved:
         kinds.add("moved")
-    if line_body(old) != line_body(new):
+    if old.body != new.body:
         kinds.add("edited")
-    if old.text.removesuffix(line_body(old)) != new.text.removesuffix(line_body(new)):
+    if old.indent != new.indent:
         kinds.add("reindented")
     return frozenset(kinds)
 
@@ -166,7 +166,7 @@ class CodeComparison:
                     result.append(TextRange(start, start + length))
                 continue
             if "reindented" in selected:
-                indent = length - len(line_body(ref.line))
+                indent = len(ref.line.indent)
                 if indent:
                     result.append(TextRange(start, start + indent))
             if "edited" in selected:

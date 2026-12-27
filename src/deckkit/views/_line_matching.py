@@ -9,20 +9,8 @@ from difflib import SequenceMatcher
 from .code_document import CodeLine
 
 
-def line_body(line: CodeLine) -> str:
-    return line.text.lstrip(" \t")
-
-
 def _explicit_keys(lines: Sequence[CodeLine]) -> dict[str, int]:
-    keys = {}
-    for index, line in enumerate(lines):
-        if line.key is not None:
-            if line.key in keys:
-                raise ValueError(
-                    "CodeEvolution line keys must be unique within each version"
-                )
-            keys[line.key] = index
-    return keys
+    return {line.key: i for i, line in enumerate(lines) if line.key is not None}
 
 
 def _unkeyed_bodies(
@@ -31,7 +19,7 @@ def _unkeyed_bodies(
     by_text: dict[str, list[int]] = defaultdict(list)
     for index in indices:
         if lines[index].key is None:
-            by_text[line_body(lines[index])].append(index)
+            by_text[lines[index].body].append(index)
     return by_text
 
 
@@ -55,7 +43,7 @@ def match_lines(
     # Use the anchors that kept their relative order to bound local matching.
     # Reordered lines already have identities, and are excluded from these gaps.
     def token(line: CodeLine) -> tuple[str, str]:
-        return ("key", line.key) if line.key is not None else ("text", line_body(line))
+        return ("key", line.key) if line.key is not None else ("text", line.body)
 
     alignment = SequenceMatcher(
         None, tuple(map(token, before)), tuple(map(token, after)), autojunk=False

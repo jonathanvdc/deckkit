@@ -6,6 +6,7 @@ from bisect import bisect_right
 
 from .._line_breaks import BreakPoint
 from ..selection import Selection, SourceIndex
+from .code_document import indent_end
 
 
 def resolve_breaks(
@@ -40,7 +41,7 @@ def resolve_breaks(
         if not prefix.strip() or source.text[position] in "\r\n":
             raise ValueError("A break must precede code within a line")
         if align_after is None:
-            align = position - len(prefix.lstrip(" \t"))
+            align = start + indent_end(prefix)
             columns = 4 if indent is None else indent
         else:
             index = bisect_right(ends, position) - 1

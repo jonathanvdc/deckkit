@@ -7,8 +7,17 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Protocol
 
+from ..measurement import grapheme_ends
 from ..selection import SourceIndex, TextRange, normalize_newlines
 from ..theme import ColorStyle, SpanStyle
+
+
+def indent_end(text: str) -> int:
+    """Offset after leading tabs and spaces, preserving decorated spaces."""
+    end = len(text) - len(text.lstrip(" \t"))
+    if 0 < end < len(text) and end not in grapheme_ends(text[: end + 1]):
+        return end - 1
+    return end
 
 
 def _scope(value: str | None, name: str) -> None:
@@ -89,6 +98,15 @@ class CodeLine:
     @property
     def text(self) -> str:
         return "".join(span.text for span in self.spans)
+
+    @cached_property
+    def indent(self) -> str:
+        """The leading spaces and tabs, up to a grapheme boundary."""
+        return self.text[: indent_end(self.text)]
+
+    @property
+    def body(self) -> str:
+        return self.text[len(self.indent) :]
 
 
 class CodeHighlighter(Protocol):

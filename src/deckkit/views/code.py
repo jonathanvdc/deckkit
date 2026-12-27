@@ -44,7 +44,7 @@ from ..units import Length, pt, require_length
 from ._code_breaks import resolve_breaks
 from ._ranges import _TextRanges
 from .build_animation import BuildAnimatedView, BuildSlot
-from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark
+from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark, indent_end
 from .composite_view import CompositeView
 from .decorations import DecoratedText, LineBand
 from .layout_view import LayoutView
@@ -216,7 +216,7 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
         names = []
         for line in self.lines:
             if line.key is None:
-                source = line.text.lstrip(" \t")
+                source = line.body
                 digest = blake2b(source.encode("utf-8"), digest_size=16).hexdigest()
                 ordinal = counts.get(digest, 0)
                 counts[digest] = ordinal + 1
@@ -363,16 +363,20 @@ def _split_indent(line: TextLine) -> tuple[tuple[TextSpan, ...], TextLine]:
     # Keep legacy backgrounds attached to their original text geometry.
     if line.background_style is not None:
         return (), line
+    offset = indent_end("".join(span.text for span in line.spans))
+    if not offset:
+        return (), line
     prefix = []
     for index, span in enumerate(line.spans):
-        text = span.text.lstrip(" \t")
-        if text != span.text:
-            prefix.append(replace(span, text=span.text[: len(span.text) - len(text)]))
-        if text:
-            if not prefix:
-                return (), line
-            remaining = (replace(span, text=text), *line.spans[index + 1 :])
+        if offset:
+            prefix.append(replace(span, text=span.text[:offset]))
+        if offset < len(span.text):
+            remaining = (
+                replace(span, text=span.text[offset:]),
+                *line.spans[index + 1 :],
+            )
             return tuple(prefix), TextLine(*remaining)
+        offset -= len(span.text)
     return (), line
 
 
