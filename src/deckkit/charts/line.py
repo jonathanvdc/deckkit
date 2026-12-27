@@ -9,8 +9,8 @@ from ..canvas import Ellipse, LineTo, MoveTo, Path, Stroke
 from ..canvas._contours import clip_segment
 from ..drawables import Bounds
 from ..drawables.chart import LinePlot, LineSeries
-from ..geometry import Point
-from ..units import Length, pt, require_length
+from ..geometry import PathGeometry, Point
+from ..units import Length, matches, pt, require_length
 from ._marks import (
     _DEFAULT_LINE_STROKE,
     Datum,
@@ -78,6 +78,16 @@ class _Vertex:
         return Point(context.center("x", self.x), context.position("y", self.y))
 
 
+class _RunPath(Path):
+    """A chart run only exports a key when it has a continuous arc."""
+
+    def clip_anchor(
+        self, shape: Bounds | PathGeometry, clip: Bounds
+    ) -> PathGeometry | None:
+        clipped = super().clip_anchor(shape, clip)
+        return clipped if isinstance(clipped, PathGeometry) else None
+
+
 @dataclass(frozen=True)
 class _Run:
     vertices: tuple[_Vertex, ...]
@@ -95,8 +105,13 @@ class _Run:
         first = self.vertices[0]
         if len(self.vertices) > 1:
             points = tuple(v.project(context) for v in self.vertices)
+            if all(
+                matches(p.x, points[0].x) and matches(p.y, points[0].y)
+                for p in points[1:]
+            ):
+                return
             result.add(
-                Path(
+                _RunPath(
                     (MoveTo(points[0]), *(LineTo(p) for p in points[1:])),
                     stroke=self.stroke,
                     key=key,

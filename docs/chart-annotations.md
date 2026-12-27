@@ -188,7 +188,9 @@ with `cpu.vertex(2018)` for the dot. Its `run` attachment is unavailable,
 so a path callout disappears automatically. Use `cpu.end()` if that dot
 carries the direct label. A zero
 `point_radius` suppresses the marker. The label on a connected run still
-has its own attachment. An interval with zero `cap_length` omits both caps.
+has its own attachment. A collapsed path or one clipped into disconnected
+pieces suppresses a `run` callout, since there is no continuous arc to
+sample. An interval with zero `cap_length` omits both caps.
 
 Only automatic placement of point and line-end labels can add leaders
 when a label moves. Use `part="leader"` to follow one. Missing leaders,

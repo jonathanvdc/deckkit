@@ -274,3 +274,26 @@ def test_coincident_samples_across_style_changes_keep_both_incident_edges(
     assert [n.text for n in labels] == [f"idx{len(positions) - 2}"]
     assert labels[0].color == BLUE.hex
     assert all(n.fill == BLUE.hex for n in dots)
+
+
+@pytest.mark.parametrize("visible", [True, False])
+@pytest.mark.parametrize("points", [[(0, 0.5), (1, 2), (2, 0.7)], [(1, 0.5), (1, 0.5)]])
+def test_path_attachment_requires_one_nonempty_continuous_arc(
+    compiler, points, visible
+):
+    from deckkit.charts import LinearScaleSpec
+
+    mark = LineMark(
+        points,
+        x=value("x", lambda r: r[0]),
+        y=value("y", lambda r: r[1]),
+        series="CPU",
+        segment=lambda a, b: LineSegment(visible=visible),
+        point_radius=pt(0),
+    )
+    caption = Label(PathAnchor.descendant("plot", SeriesKeys("CPU").run()), "Nowhere")
+    paths, labels, _ = draw(
+        compiler, mark, caption, y_scale=LinearScaleSpec(domain=(0, 1))
+    )
+    assert not labels
+    assert bool(paths) == (visible and len(points) == 3)
