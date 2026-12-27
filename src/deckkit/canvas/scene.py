@@ -70,12 +70,12 @@ class CanvasItem:
 @dataclass(frozen=True)
 class CanvasScene:
     items: tuple[CanvasItem, ...]
-    _anchors: Mapping[str, Bounds | PathGeometry | None]
+    _anchors: Mapping[str, LocalAnchor]
 
     def __init__(
         self,
         *elements: CanvasElement | CanvasItem,
-        anchors: Mapping[str, Bounds | PathGeometry | None] | None = None,
+        anchors: Mapping[str, Bounds | PathGeometry | LocalAnchor | None] | None = None,
         clip: Bounds | None = None,
     ) -> None:
         if clip is not None:
@@ -91,18 +91,22 @@ class CanvasScene:
         keys = [item.element.key for item in items if item.element.key is not None]
         if len(keys) != len(set(keys)):
             raise ValueError("Canvas element keys must be unique within a scene")
-        exported = dict(anchors or {})
-        for name, value in exported.items():
+        exported: dict[str, LocalAnchor] = {}
+        for name, value in (anchors or {}).items():
             if not isinstance(name, str):
                 raise TypeError("Canvas anchor names must be strings")
             if not name:
                 raise ValueError("Canvas anchor names must not be empty")
-            if isinstance(value, Bounds):
-                validate_bounds(value)
-            elif value is not None and not isinstance(value, PathGeometry):
+            if value is not None and not isinstance(
+                value, (LocalAnchor, Bounds, PathGeometry)
+            ):
                 raise TypeError(
-                    f"Canvas anchor {name!r} must be Bounds, PathGeometry or None"
+                    f"Canvas anchor {name!r} must be LocalAnchor, Bounds, PathGeometry or None"
                 )
+            local = value if isinstance(value, LocalAnchor) else LocalAnchor(value)
+            if isinstance(local.shape, Bounds):
+                validate_bounds(local.shape)
+            exported[name] = local
         duplicates = set(keys) & set(exported)
         if duplicates:
             raise ValueError(
@@ -126,23 +130,15 @@ class CanvasScene:
 
     @property
     def anchors(self) -> Mapping[str, Bounds | PathGeometry | None]:
-        return self.measured_anchors(None)
-
-    def measured_anchors(
-        self, context: CanvasContext | None
-    ) -> Mapping[str, Bounds | PathGeometry | None]:
         return MappingProxyType(
-            {
-                name: anchor.geometry
-                for name, anchor in self.attachments(context).items()
-            }
+            {name: anchor.geometry for name, anchor in self.attachments(None).items()}
         )
 
     def attachments(self, context: CanvasContext | None) -> Mapping[str, LocalAnchor]:
         """Export local shape and placement behavior for each named attachment."""
         return MappingProxyType(
             {
-                **{name: LocalAnchor(value) for name, value in self._anchors.items()},
+                **self._anchors,
                 **{
                     item.element.key: LocalAnchor(
                         item.anchor_geometry(context),

@@ -9,7 +9,7 @@ from math import isclose, isfinite
 from ..canvas import CanvasElement, CanvasItem, CanvasScene, CanvasText
 from ..drawables import DrawableGroup
 from ..drawables.chart import BarPlot, ChartAxis, ChartData, ChartText, DrawableChart
-from ..geometry import Bounds, PathGeometry
+from ..layout import LocalAnchor
 from ..theme import (
     ChartAxisColor,
     ChartAxisTitleTextStyle,
@@ -159,7 +159,7 @@ class ChartScene(CanvasScene):
         self,
         chart: ChartData | str,
         *elements: CanvasElement | CanvasItem,
-        anchors: Mapping[str, Bounds | PathGeometry | None],
+        anchors: Mapping[str, LocalAnchor],
     ) -> None:
         super().__init__(*elements, anchors=anchors)
         object.__setattr__(self, "chart", chart)

@@ -999,3 +999,12 @@ def test_canvas_item_reserves_hidden_geometry_across_wrappers(compiler, visible)
 def test_invalid_canvas_item_visibility():
     with pytest.raises(TypeError, match="visible"):
         CanvasItem(Line(_point(0, 0), _point(5, 5)), visible=1)
+
+
+def test_explicit_guide_and_item_share_one_attachment_contract():
+    from deckkit.layout import LocalAnchor
+
+    guide = LocalAnchor(Bounds(pt(0), pt(0), pt(20), pt(10)), obstacle=False)
+    scene = CanvasScene(anchors={"caption": guide})
+    assert scene.anchors["caption"] == guide.shape
+    assert scene.attachments(None)["caption"] == guide
