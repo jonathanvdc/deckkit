@@ -869,7 +869,10 @@ def check_graph(layout: GraphLayout, context: GraphLayoutContext) -> None:
     point = Point(pt(1), pt(2))
     result = GraphLayoutResult({0: point}, {"path": [point]})
     from deckkit.constraints import Pin, PreferenceViolation
-    from deckkit.graphs import LayerConstraint, RelativeLayout
+    from deckkit.graphs import KeepPositions, LayerConstraint, RelativeLayout
+
+    assert_type(KeepPositions(result, 0, axis="x"), KeepPositions)
+    assert_type(RelativeLayout([KeepPositions(layout, "x", "y")]), RelativeLayout)
 
     mixed: list[LayerConstraint] = [
         Pin("a", x=pt(5)),

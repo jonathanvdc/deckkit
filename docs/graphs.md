@@ -512,6 +512,40 @@ conflicts raise `PositionConflict`. Inspect relaxed preferences with
 `GraphLayoutResult.unmet` or the `check_positions` scene check. Key the
 graph directly so that these diagnostics identify it by name.
 
+## Keep part of a graph in place
+
+Use `KeepPositions` to reuse a previous arrangement in `LayeredLayout` or
+`RelativeLayout`. No build has to render before another. This example
+measures a two-node reference and adds a third node underneath it.
+
+```python
+from deckkit.constraints import Pin
+from deckkit.graphs import Edge, Graph, KeepPositions, LayeredLayout
+from deckkit.units import pt
+
+original = LayeredLayout(constraints=[Pin("read", x=pt(100))])
+extended = Graph(
+    {"read": "Read", "check": "Check", "write": "Write"},
+    [Edge("read", "check"), Edge("check", "write")],
+    layout=LayeredLayout(constraints=[
+        KeepPositions(original, "read", "check", strength="required"),
+    ]),
+)
+```
+
+When given a layout, `KeepPositions` runs it with the current measurements,
+the selected nodes and the edges between them. Include the nodes needed by
+the original rules. When given a `GraphLayoutResult`, it reuses the recorded
+centers of common nodes and ignores removed keys. Explicitly selected keys
+must exist on both sides. Omit keys to select all available matches.
+Pass `axis="x"` or `axis="y"` to preserve a single coordinate. The default
+strength is `"strong"`. Use `"required"` if moving a node must be an error.
+
+These constraints preserve graph-local positions. For a stable location
+on the slide, reserve a frame for the largest build, use a fixed alignment
+such as `RelativePoint.top_left` and leave room for additions to the left
+or above the existing nodes.
+
 ## Place nodes explicitly
 
 `ExplicitLayout` accepts one point per node. Coordinates start at the
