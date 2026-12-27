@@ -28,7 +28,7 @@ from deckkit.annotations import (
     PathAnchor,
     Polyline,
 )
-from deckkit.canvas import Stroke
+from deckkit.canvas import CanvasElement, CanvasItem, Stroke
 from deckkit.charts import (
     Axis,
     BandScale,
@@ -41,6 +41,7 @@ from deckkit.charts import (
     LineMark,
     LogScale,
     LogScaleSpec,
+    MarkLayout,
     OrdinalScale,
     OrdinalScaleSpec,
     PlotAnchor,
@@ -48,6 +49,7 @@ from deckkit.charts import (
     PlotPoint,
     PointMark,
     RuleMark,
+    SeriesKeys,
     Value,
     value,
 )
@@ -573,6 +575,12 @@ def check_api(compiler: Compiler) -> None:
     log_scale = LogScaleSpec(base=2)
     assert_type(log_scale.resolve([1, 64], (pt(0), pt(100))), LogScale)
     assert_type(Chart(bars, RuleMark(y=2), y_scale=log_scale), Chart)
+    series = SeriesKeys("CPU", group="test")
+    assert_type(series.run(), str)
+    assert_type(series.datum(1, part="label"), str)
+    elements: list[CanvasElement] = []
+    chart_items: list[CanvasItem] = []
+    assert_type(MarkLayout(elements, obstacles=chart_items), MarkLayout)
     event: PlotAnchor = PlotPoint("Parse", PlotFraction(0.5))
     assert_type(
         Chart(

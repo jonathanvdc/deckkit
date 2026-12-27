@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Hashable, Iterable, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Generic, Literal, TypeVar
 
 from ..canvas import CanvasElement, CanvasItem, Line, Path
@@ -131,15 +131,30 @@ class MarkPlan:
         return ChartOverflow(top, right, bottom, left)
 
 
-@dataclass
+@dataclass(init=False)
 class MarkLayout:
     """One layout pass. Hidden symbols can reserve space without being drawn."""
 
-    elements: list[CanvasElement | CanvasItem] = field(default_factory=list)
-    labels: list[LabelRequest] = field(default_factory=list)
-    obstacles: list[Bounds | CanvasElement] = field(default_factory=list)
-    background: list[CanvasElement] = field(default_factory=list)
-    anchors: dict[str, Bounds | PathGeometry | None] = field(default_factory=dict)
+    elements: list[CanvasElement | CanvasItem]
+    labels: list[LabelRequest]
+    obstacles: list[Bounds | CanvasElement | CanvasItem]
+    background: list[CanvasElement]
+    anchors: dict[str, Bounds | PathGeometry | None]
+
+    def __init__(
+        self,
+        elements: Iterable[CanvasElement | CanvasItem] = (),
+        labels: Iterable[LabelRequest] = (),
+        obstacles: Iterable[Bounds | CanvasElement | CanvasItem] = (),
+        *,
+        background: Iterable[CanvasElement] = (),
+        anchors: Mapping[str, Bounds | PathGeometry | None] | None = None,
+    ) -> None:
+        self.elements = list(elements)
+        self.labels = list(labels)
+        self.obstacles = list(obstacles)
+        self.background = list(background)
+        self.anchors = dict(anchors or {})
 
     @classmethod
     def unavailable(cls, key: str | None) -> MarkLayout:
@@ -169,13 +184,11 @@ class MarkLayout:
         # the extra plot space reserved for their radii.
         data = context.data_bounds
         for entry in self.elements:
-            element = entry.element if isinstance(entry, CanvasItem) else entry
-            clip = data if isinstance(element, (Line, Path)) else context.plot_bounds
-            yield (
-                entry.clipped(clip)
-                if isinstance(entry, CanvasItem)
-                else CanvasItem(entry, clip)
+            item = entry if isinstance(entry, CanvasItem) else CanvasItem(entry)
+            clip = (
+                data if isinstance(item.element, (Line, Path)) else context.plot_bounds
             )
+            yield item.clipped(clip)
 
 
 class ChartContent(ABC):

@@ -23,7 +23,7 @@ from ..views.view import View
 from ._retained import ChartScene, chart_data
 from .anchors import PlotAnchor
 from .axes import DEFAULT_AXIS, Axis, AxisLayout, MeasuredAxis
-from .content import ChartContent, DomainContribution, chart_content
+from .content import ChartContent, DomainContribution, MarkLayout, chart_content
 from .context import ChartContext, ResolvedPositionScale
 from .labels import place_labels
 from .legends import DEFAULT_LEGEND, Legend, layout_legend, resolve_legend
@@ -199,17 +199,14 @@ class Chart(CompositeView):
             *labels.items,
             *legend.elements,
         )
-        guides = dict(layout.anchors)
+        guides = MarkLayout(anchors=layout.anchors)
         for name in labels.omitted:
-            if name in guides:
-                raise ValueError(f"Duplicate chart anchor {name!r}")
-            guides[name] = None
+            guides.anchor(name, None)
         for name, resolve in self._anchors:
-            if name in guides:
-                raise ValueError(f"Duplicate chart anchor {name!r}")
-            guides[name] = resolve(chart_context)
+            guides.anchor(name, resolve(chart_context))
         anchors = {
-            name: LocalAnchor(value, obstacle=False) for name, value in guides.items()
+            name: LocalAnchor(value, obstacle=False)
+            for name, value in guides.anchors.items()
         }
         if self.pptx == "native":
             data_model = chart_data(
