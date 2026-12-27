@@ -166,11 +166,9 @@ class TableColumn(Generic[RowT, ValueT]):
             )
             if header:
                 view = Text(self.title) if isinstance(self.title, str) else self.title
-                plain = isinstance(self.title, str)
             else:
                 value = values[index - 1]
                 view = self._content(value)
-                plain = self.cell is None
                 if self.style_cell is not None:
                     style = self.style_cell(value, style)
                     if not isinstance(style, CellStyle):
@@ -183,8 +181,8 @@ class TableColumn(Generic[RowT, ValueT]):
             layout = CellLayout(
                 padding,
                 style.alignment or alignment,
-                plain,
-                keep_together=plain and not header and numeric,
+                isinstance(view, Text),
+                keep_together=self.cell is None and not header and numeric,
             )
             return _PreparedCell(view, style, layout)
 

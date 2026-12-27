@@ -638,3 +638,18 @@ def test_native_cells_preserve_authored_paragraphs_and_expand_verbatim_tabs(
     native = Presentation(output).slides[0].shapes[0].table
     assert native.cell(1, 0).text == phrase
     assert native.cell(2, 0).text == "x   y"
+
+
+@pytest.mark.parametrize("header", [False, True])
+def test_cells_that_resolve_to_text_respect_intrinsic_column_minima(compiler, header):
+    width = ColumnWidth(ideal=pt(50))
+    title, value = ("identifier", "x") if header else ("x", "identifier")
+
+    def measure(column):
+        return compiler.compile_view(
+            Table([value], columns=[column])
+        ).drawable.bounds.width
+
+    assert measure(TableColumn(Text(title), str, width=width, cell=Text)) == measure(
+        TableColumn(title, str, width=width)
+    )
