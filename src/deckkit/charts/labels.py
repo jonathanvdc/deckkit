@@ -243,9 +243,10 @@ def place_labels(
 ) -> LabelLayer:
     layer = LabelLayer()
     if not automatic:
-        layer.items.extend(
-            CanvasItem(r.text, plot, visible=r.visible) for r in requests
-        )
+        for request in requests:
+            layer.items.append(CanvasItem(request.text, plot, visible=request.visible))
+            if request.kind == "point" and request.text.key:
+                layer.omitted.append(leader_key(request.text.key))
         return layer
     labels = [
         _Label(r.text, r.mark, r.text.measured_anchor_bounds(canvas), r.kind, r.visible)
@@ -310,6 +311,8 @@ def place_labels(
             reserved_labels.append(box)
             if leader is not None:
                 layer.items.append(CanvasItem(leader, plot, visible=label.visible))
+            elif label.kind == "point" and label.text.key:
+                layer.omitted.append(leader_key(label.text.key))
             text = label.text
             shifted = replace(
                 text,
@@ -323,4 +326,6 @@ def place_labels(
         else:
             if label.text.key is not None:
                 layer.omitted.append(label.text.key)
+                if label.kind == "point":
+                    layer.omitted.append(leader_key(label.text.key))
     return layer

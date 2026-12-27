@@ -189,3 +189,21 @@ def test_inside_label_never_collides_with_its_own_clipped_bar(compiler, width):
         for n in compiler.compile_view(chart).drawable.walk()
         if isinstance(n, DrawableText)
     ] == ["1", "2"]
+
+
+@pytest.mark.parametrize("policy", ["all", "automatic"])
+def test_unused_leader_is_a_known_unavailable_attachment(compiler, policy):
+    from deckkit.charts import SeriesKeys
+
+    point = PointMark(
+        [1], x=value("x", float), y=value("Count", float), key=str, label=True
+    )
+    caption = Label(
+        Anchor.descendant("plot", SeriesKeys("Count").datum(1, part="leader")),
+        "Missing",
+    )
+    view = Annotated(Chart(point, label_policy=policy).key("plot"), caption)
+    assert not any(
+        isinstance(n, DrawableText) and n.text == "Missing"
+        for n in compiler.compile_view(view).drawable.walk()
+    )
