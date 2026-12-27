@@ -183,9 +183,18 @@ class ResolvedLabel(ResolvedAnnotation):
                 (
                     g.bounds
                     for g in bounds.values()
-                    if g.obstacle and g.path is None and g.bounds != container
+                    if g.origin is None
+                    and g.obstacle
+                    and g.path is None
+                    and g.bounds != container
                 ),
-                (g.path for g in bounds.values() if g.path is not None),
+                # A wrapper re-exports its child's route. Score only the
+                # original so adding a wrapper cannot change its weight.
+                (
+                    g.path
+                    for g in bounds.values()
+                    if g.origin is None and g.path is not None
+                ),
             )
         else:
             target = _endpoint(self.anchor, bounds).point

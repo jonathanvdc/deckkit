@@ -484,3 +484,31 @@ def test_outer_label_inherits_nested_path_visibility(compiler):
     assert "Tag" not in svg.render(before.drawable)
     assert "Tag" in svg.render(after.drawable)
     assert before.drawable.children[0].bounds == after.drawable.children[0].bounds
+
+
+def test_forwarded_anchor_aliases_do_not_reweight_label_obstacles(compiler):
+    from deckkit.canvas import CanvasScene, Line
+    from deckkit.views import Canvas, ZStack
+
+    def segment(x, y, ex, ey):
+        return Canvas(
+            lambda context, size: CanvasScene(
+                Line(point(x, y), point(ex, ey), key="axis")
+            )
+        )
+
+    def place(upper):
+        content = ZStack(
+            segment(10, 100, 190, 100).key("main"), upper, segment(100, 102, 100, 190)
+        ).frame(width=pt(200), height=pt(200))
+        label = Label(
+            PathAnchor.descendant("main", "axis"),
+            Rectangle().frame(width=pt(34), height=pt(26)),
+            placement=BesidePath(side="auto", allow_sliding=False),
+            key="tag",
+        )
+        scene = compiler.compile_view(Annotated(content, label), inspect=True)
+        return scene.layout.find(key="tag").bounds
+
+    upper = segment(100, 10, 100, 98)
+    assert place(upper) == place(upper.padding(pt(0)))
