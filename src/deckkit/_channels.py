@@ -7,7 +7,8 @@ from typing import Literal
 
 from ._routing import Endpoint, GroupedRoute, RoutingContext
 from .geometry import Bounds, PathGeometry, Point
-from .units import Length, pt, require_length
+from .spatial import interior_interval
+from .units import POINT_TOLERANCE, Length, exceeds, matches, pt, require_length
 
 _Axis = Literal["horizontal", "vertical"]
 
@@ -25,7 +26,20 @@ def _extent(port: Endpoint, axis: _Axis) -> tuple[Length, Length]:
     return min(low, p), max(high, p)
 
 
+def _crosses(port: Endpoint, points: tuple[Point, ...]) -> bool:
+    if port.position is not None and port.region.contains(
+        port.point, inset=POINT_TOLERANCE
+    ):
+        # An explicit interior anchor must exit its own box once.
+        points = points[1:]
+    return any(
+        interior_interval(port.region, a, b) is not None
+        for a, b in zip(points, points[1:])
+    )
+
+
 def _paths(
+    group: str,
     requests: tuple[RoutingContext, ...],
     axis: _Axis,
     first: Length,
@@ -41,14 +55,20 @@ def _paths(
             p, q = Point(a.x, position), Point(b.x, position)
         else:
             p, q = Point(position, a.y), Point(position, b.y)
-        if p == q:
+        if matches(p.x, q.x) and matches(p.y, q.y):
             if exterior:
                 raise ValueError(
-                    "An exterior channel needs distinct entry and exit points. Offset the ports."
+                    f"Channel {group!r} needs distinct entry and exit points. Offset the ports."
                 )
-            paths.append(r.via())
+            path = r.via()
         else:
-            paths.append(r.via(p, q))
+            path = r.via(p, q)
+        if _crosses(r.start, path.points) or _crosses(r.end, path.points[::-1]):
+            raise ValueError(
+                f"Channel {group!r} would cross an endpoint on connector {i + 1}. "
+                "Choose a different side or move the ports."
+            )
+        paths.append(path)
     return tuple(paths)
 
 
@@ -87,12 +107,14 @@ class Channel(GroupedRoute):
         low = max(s[0] for s in spans)
         high = min(s[1] for s in spans)
         width = self.spacing * (len(requests) - 1)
-        if high - low <= width:
+        if not exceeds(high - low, width):
             raise ValueError(
                 f"No common {self.axis} gap for channel {self.group!r}. "
                 "Increase endpoint separation or choose an OuterChannel."
             )
-        return _paths(requests, self.axis, (low + high - width) / 2, self.spacing)
+        return _paths(
+            self.group, requests, self.axis, (low + high - width) / 2, self.spacing
+        )
 
 
 @dataclass(frozen=True)
@@ -131,6 +153,7 @@ class OuterChannel(GroupedRoute):
             sides.extend((lo - r.gap if before else hi + r.gap) for lo, hi in bounds)
         near = min(sides) if before else max(sides)
         return _paths(
+            self.group,
             requests,
             axis,
             near + self.clearance * sign,

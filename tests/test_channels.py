@@ -105,3 +105,32 @@ def test_impossible_channel_does_not_silently_double_back():
         OuterChannel("loop", "top", pt(0))
     with pytest.raises(ValueError, match="nonnegative"):
         Channel("bus", "vertical", pt(-1))
+
+
+def test_channel_does_not_cut_through_either_endpoint():
+    from dataclasses import replace
+
+    from deckkit.geometry import RelativePoint
+
+    link = request((10, 10), (130, 15), 2)
+    with pytest.raises(ValueError, match="out.*cross an endpoint"):
+        OuterChannel("out", "right").route(link)
+    # Running along another edge of the box is tangent, not penetration.
+    OuterChannel("out", "right").route(request((10, 10), (130, 20), 2))
+    channel = Channel("in", "vertical")
+    wrong = Endpoint(point(0, 10), link.start.bounds, RelativePoint.left)
+    with pytest.raises(ValueError, match="in.*cross an endpoint"):
+        channel.route(replace(link, start=wrong))
+    fixed = Endpoint(point(8, 8), link.start.bounds, RelativePoint.center)
+    assert channel.route(replace(link, start=fixed)).points[0] == fixed.point
+
+
+@pytest.mark.parametrize("y", [100, 100.2])
+def test_channel_degeneracy_is_translation_invariant(y):
+    pair = request((10, y), (40, y + 24.1), 2)
+    with pytest.raises(ValueError, match="common horizontal"):
+        Channel("x", "horizontal", pt(0.1)).route_group((pair, pair))
+    near = request((10, y), (120, y + 1e-14))
+    with pytest.raises(ValueError, match="distinct entry"):
+        OuterChannel("loop", "left").route(near)
+    assert len(Channel("v", "vertical").route(near).points) == 2
