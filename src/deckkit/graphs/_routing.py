@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import copysign
 from typing import Literal, final
 
@@ -84,24 +84,22 @@ class GraphRouter:
     """Bind graph-specific geometry to one automatic edge occurrence."""
 
     obstacles: tuple[Bounds, ...]
-    policy: Automatic
+    gap: Length
+    clearance: Length
+    avoid_labels: bool
     topology: Topology
     key: str
     index: int
     count: int
-
-    @property
-    def avoid_labels(self) -> bool:
-        return self.policy.avoid_labels
 
     def route(self, context: RoutingContext) -> PathGeometry:
         obstacles = self.obstacles
         if self.avoid_labels:
             obstacles += _label_boxes(context, self.topology)
         search = _RouteSearch(
-            context,
+            replace(context, gap=self.gap),
             obstacles,
-            self.policy.clearance,
+            self.clearance,
             self.topology,
             self.index,
             self.count,

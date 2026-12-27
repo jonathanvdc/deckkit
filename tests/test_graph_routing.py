@@ -157,3 +157,20 @@ def test_coincident_fixed_exits_take_a_local_turn_without_retracing(
     else:
         assert p.y == q.y and p.x < start.x < q.x
     assert (start == end) != member
+
+
+@pytest.mark.parametrize("gap,clearance", [(12, 6), (0, 18), (8, 10)])
+def test_parallel_loops_share_a_planning_envelope_but_trim_individual_gaps(
+    compiler, gap, clearance
+):
+    from deckkit.graphs import Automatic
+
+    graph = Graph(
+        {"a": box()},
+        [Edge("a", "a", gap=pt(gap), route=Automatic(pt(clearance))), Edge("a", "a")],
+        layout=ExplicitLayout({"a": point(50, 50)}),
+    )
+    first, second = paths(compiler, graph)
+    assert max(p.x for p in first) < max(p.x for p in second)
+    assert first[0].x == pt(60 + gap)
+    assert second[0].x == pt(60)

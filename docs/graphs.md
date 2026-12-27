@@ -136,7 +136,9 @@ label anchor.
 Layouts still see the enclosing node keys as `source` and `target`.
 `LayoutEdge.source_port` and `target_port` preserve explicit ports.
 Automatic routing avoids other members in the same group and bundles
-parallel edges by measured attachment and departure direction. Two identical
+parallel edges by measured attachment and departure direction. Bundled edges
+plan with the largest requested clearance and gap, then trim each path by
+its own gap. Two identical
 fixed ports can share a local return bend. Choose different positions
 with `Side(..., at=...)` for separate perpendicular exits.
 To connect different members of one node

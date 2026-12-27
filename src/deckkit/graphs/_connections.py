@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from typing import Optional
 
 from ..geometry import Bounds, Point
 from ..layout import AnchorGeometry, AnchorTarget, Placement
@@ -15,6 +15,8 @@ from ..layout.policies.annotations import (
 )
 from ._routing import Automatic, GraphRouter, Topology
 from .layout import LayoutEdge, NodeGeometry
+
+_Attachment = tuple[AnchorTarget, Point, Optional[tuple[float, float]]]
 
 
 def _topology(link: LayoutEdge) -> Topology:
@@ -77,34 +79,39 @@ def route_connections(
     # measured endpoints still reserve their lane across builds.
     def attachment(
         anchor: ResolvedAnchor | ResolvedPathAnchor,
-    ) -> tuple[AnchorTarget, Point, tuple[float, float] | None]:
+    ) -> _Attachment:
         port = anchor.endpoint(bounds[anchor.target])
         return anchor.target, port.point, port.departure
 
-    lanes = {
-        link.key: (attachment(edge.start), attachment(edge.end))
-        for link in links
-        if link.automatic and (edge := connections.get(link.key)) is not None
-    }
-    counts = Counter(lanes.values())
-    seen = dict.fromkeys(lanes.values(), 0)
-    result = dict(connections)
+    bundles: dict[
+        tuple[_Attachment, _Attachment],
+        list[tuple[LayoutEdge, ResolvedConnector, Automatic]],
+    ] = {}
     for link in links:
-        if link.key not in lanes:
+        edge = connections.get(link.key)
+        if not link.automatic or edge is None:
             continue
-        edge = connections[link.key]
         assert isinstance(edge.route, Automatic)
-        pair = lanes[link.key]
-        route = GraphRouter(
-            _obstacles(boxes, members, link),
-            edge.route,
-            topology=_topology(link),
-            key=link.key,
-            index=seen[pair],
-            count=counts[pair],
-        )
-        seen[pair] += 1
-        result[link.key] = replace(
-            edge, route=route, waypoints=guides.get(link.key, ())
-        )
+        pair = attachment(edge.start), attachment(edge.end)
+        bundles.setdefault(pair, []).append((link, edge, edge.route))
+    result = dict(connections)
+    for bundle in bundles.values():
+        # Use one envelope when planning tracks. The annotation layer
+        # still trims each attached path by its own requested gap.
+        gap = max(edge.gap for _, edge, _ in bundle)
+        clearance = max(policy.clearance for _, _, policy in bundle)
+        for index, (link, edge, policy) in enumerate(bundle):
+            route = GraphRouter(
+                _obstacles(boxes, members, link),
+                topology=_topology(link),
+                key=link.key,
+                avoid_labels=policy.avoid_labels,
+                gap=gap,
+                clearance=clearance,
+                index=index,
+                count=len(bundle),
+            )
+            result[link.key] = replace(
+                edge, route=route, waypoints=guides.get(link.key, ())
+            )
     return result
