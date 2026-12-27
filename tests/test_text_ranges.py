@@ -396,3 +396,26 @@ def test_line_matching_literal_and_prose_highlights_stay_inline(compiler):
             d for d in nodes if isinstance(d, DrawableText) and d.text == "longer"
         )
         assert anchor.width == band.width < longer.content_bounds.width
+
+
+@pytest.mark.parametrize(("small", "large"), [(10, 42), (42, 10)])
+def test_animated_indent_highlight_and_anchor_share_the_aligned_baseline(
+    compiler, small, large
+):
+    font = compiler.environment[CodeTextStyle]
+    listing = (
+        Code("    result\nnext", animate_lines=True)
+        .style("    ", SpanStyle(font=replace(font, size=pt(small))))
+        .style("result", SpanStyle(font=replace(font, size=pt(large))))
+        .highlight("    ", key="focus", background=Color("#FFEEDD"))
+    )
+    bounds, nodes = measured_anchor(compiler, listing)
+    (highlight,) = (
+        n for n in nodes if isinstance(n, DrawableRectangle) and n.color == "#FFEEDD"
+    )
+    assert bounds.x == highlight.bounds.x
+    assert bounds.y == highlight.bounds.y
+    assert bounds.width == highlight.bounds.width
+    assert bounds.height.points == pytest.approx(highlight.bounds.height.points)
+    lines = {n.text: n.content_bounds for n in nodes if isinstance(n, DrawableText)}
+    assert lines["next"].y >= bounds.y + bounds.height

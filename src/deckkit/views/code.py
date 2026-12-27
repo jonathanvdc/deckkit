@@ -31,8 +31,8 @@ from ..layout import (
     LayoutDependencies,
     LayoutExports,
     LayoutPlan,
-    LayoutResult,
     LocalAnchor,
+    Placement,
     ProposedSize,
 )
 from ..measurement import tab_width
@@ -263,7 +263,6 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
             else texts
         )
         layout = _CodeLayout(
-            self.animate_lines,
             tuple(indents),
             tuple(
                 i
@@ -376,7 +375,6 @@ class _CodeListing(LayoutView):
 class _CodeLayout:
     dependencies = staticmethod(LayoutDependencies.boxes)
 
-    animated: bool
     indented_lines: tuple[int, ...]
     painted_indents: tuple[int, ...]
 
@@ -387,78 +385,41 @@ class _CodeLayout:
         context: LayoutContext,
     ) -> LayoutPlan:
         text_count = len(children) - len(self.indented_lines)
-        texts = children[:text_count]
-        indent_children = children[text_count:]
-        plans = [text.measure(proposal) for text in texts]
+        indents = dict(zip(self.indented_lines, children[text_count:]))
+        text_placements = []
         indent_placements = []
-        if self.animated:
-            indents = {
-                index: child.measure(proposal)
-                for index, child in zip(self.indented_lines, indent_children)
-            }
-            width = max(
-                (
-                    measured.width + indents[index].width
-                    if index in indents
-                    else measured.width
-                )
-                for index, measured in enumerate(plans)
-            )
-            text_placements = []
-            edges = [pt(0)]
-            for index, measured in enumerate(plans):
-                indent = indents.get(index)
-                baseline = measured.result.vertical_guide(FIRST_BASELINE)
-                offset = (
-                    max(pt(0), indent.result.vertical_guide(FIRST_BASELINE) - baseline)
-                    if indent is not None
-                    else pt(0)
-                )
-                if indent is not None and index in self.painted_indents:
-                    indent_placements.append(
-                        indent.place(
-                            pt(0),
-                            edges[-1]
-                            + offset
-                            + baseline
-                            - indent.result.vertical_guide(FIRST_BASELINE),
-                        )
-                    )
-                text_placements.append(
-                    measured.place(
-                        indent.width if indent is not None else pt(0),
-                        edges[-1] + offset,
-                    )
-                )
-                height = max(
-                    measured.height + offset,
-                    indent.height if indent is not None else pt(0),
-                )
-                edges.append(edges[-1] + height)
-        else:
-            measured = plans[0]
-            width = measured.width
-            text_placements = [measured.place()]
-        # Indentation reserves space but is not painted. Include its geometry
-        # when a selection starts in the leading whitespace of an animated row.
         corners: dict[str, list[Point]] = {}
 
-        def add_ranges(row: LayoutResult, x: Length, y: Length) -> None:
-            for name, anchor in row.exports.anchors.items():
+        def add_ranges(placed: Placement) -> None:
+            for name, anchor in placed.result.exports.anchors.items():
                 box = anchor.bounds
-                if name.startswith("range:") and isinstance(box, Bounds):
+                if name.startswith("range:") and box is not None:
                     points = corners.setdefault(name.removeprefix("range:"), [])
-                    points.extend(
-                        (
-                            Point(x + box.x, y + box.y),
-                            Point(x + box.x + box.width, y + box.y + box.height),
-                        )
-                    )
+                    x, y = placed.x + box.x, placed.y + box.y
+                    points.extend((Point(x, y), Point(x + box.width, y + box.height)))
 
-        for index, placed in enumerate(text_placements):
-            add_ranges(placed.result, placed.x, placed.y)
-            if self.animated and index in indents:
-                add_ranges(indents[index].result, pt(0), edges[index])
+        width = height = pt(0)
+        for index, child in enumerate(children[:text_count]):
+            text = child.measure(proposal)
+            x = pt(0)
+            y = height
+            if index in indents:
+                indent = indents[index].measure(proposal)
+                baseline = text.result.vertical_guide(FIRST_BASELINE)
+                leading = indent.result.vertical_guide(FIRST_BASELINE)
+                placed = indent.place(pt(0), height + max(pt(0), baseline - leading))
+                # Unpainted whitespace still exports selection geometry.
+                add_ranges(placed)
+                if index in self.painted_indents:
+                    indent_placements.append(placed)
+                x = indent.width
+                y = height + max(pt(0), leading - baseline)
+                height = placed.y + indent.height
+            body = text.place(x, y)
+            text_placements.append(body)
+            add_ranges(body)
+            width = max(width, x + text.width)
+            height = max(height, y + text.height)
 
         anchors = {
             k: LocalAnchor(Bounds.enclosing(tuple(points)))
@@ -466,7 +427,7 @@ class _CodeLayout:
         }
         return LayoutPlan.box(
             width,
-            edges[-1] if self.animated else plans[0].height,
+            height,
             (*indent_placements, *text_placements),
             exports=LayoutExports(anchors=anchors),
         )
