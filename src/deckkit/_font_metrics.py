@@ -107,7 +107,9 @@ class _Clusters:
 
 
 @lru_cache(maxsize=128)
-def _clusters(text: str, path: str, index: int) -> _Clusters:
+def _clusters(
+    text: str, path: str, index: int, *, check_breaks: bool = False
+) -> _Clusters:
     """Use the same glyph clusters for fallback, advances and carets."""
     font = _shaping_font(path, index)
     advances: dict[int, int] = {}
@@ -118,7 +120,7 @@ def _clusters(text: str, path: str, index: int) -> _Clusters:
         for info, pos in zip(buffer.glyph_infos, buffer.glyph_positions):
             cluster = start + info.cluster
             advances[cluster] = advances.get(cluster, 0) + pos.x_advance
-            if info.flags & hb.GlyphFlags.UNSAFE_TO_BREAK:
+            if check_breaks and info.flags & hb.GlyphFlags.UNSAFE_TO_BREAK:
                 unsafe.add(cluster)
             if info.codepoint == 0:
                 missing.add(cluster)
@@ -302,7 +304,7 @@ def reusable_advances(
         for a, b in zip(positions, positions[1:])
     ):
         return None
-    clusters = _clusters(text, face.path, face.index)
+    clusters = _clusters(text, face.path, face.index, check_breaks=True)
     if clusters.missing or not clusters.unsafe.isdisjoint(positions[1:-1]):
         return None
     # A cut inside a ligature is not a cluster boundary.
