@@ -67,6 +67,10 @@ class TextMeasurer(Protocol):
     The optional carets on a single verbatim line give advances in points at
     character boundaries in the returned line after tab expansion, starting
     with zero and ending at the measured width.
+
+    A custom measurer can declare `monotone_sizes = True` when increasing
+    font sizes never decreases verbatim advances, ascent, descent or leading.
+    Otherwise font fitting checks candidates in descending order.
     """
 
     def measure(
@@ -143,6 +147,11 @@ class RunMeasurement:
 
 
 class PillowMeasurer:
+    @property
+    def monotone_sizes(self) -> bool:
+        # Subclasses providing new metrics must make their own guarantee.
+        return self.measure is PillowMeasurer.measure
+
     @staticmethod
     @lru_cache(maxsize=128)
     def _font(path: str, index: int, size: float) -> ImageFont.FreeTypeFont:
@@ -258,3 +267,8 @@ def measure_run(
     return RunMeasurement(
         measurer.measure(text, face, size, width, line_spacing, "verbatim")
     )
+
+
+def monotone_sizes(measurer: TextMeasurer) -> bool:
+    """Whether this measurer promises monotone metrics for verbatim text."""
+    return getattr(measurer, "monotone_sizes", False) is True

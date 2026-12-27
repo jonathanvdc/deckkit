@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Hashable, Sequence
 from dataclasses import dataclass, replace
 
+from ..._font_metrics import monotone_sizes
 from ..._font_fitting import (
     FontFitDecision,
     FontSize,
@@ -328,6 +329,7 @@ class FitFontLayout:
             environment=lambda size: base.with_value(SharedFontSize, size),
             strategy=BinarySearch()
             if child.dependencies.is_monotone(SharedFontSize)
+            and monotone_sizes(context.measurer)
             else DescendingSearch(),
             phase="font",
             describe=lambda search: FontFitDecision.from_search(search, self.sizes),

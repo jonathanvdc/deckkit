@@ -504,3 +504,22 @@ def test_compressed_mixed_ascents_can_fit_above_an_overflowing_minimum():
         Compiler(ClarityTheme()).compile_view(view, trace=True).layout.find(key="fit")
     )
     assert node.fit.selected.fits and node.fit.selected.value == pt(11.1)
+
+
+def test_unproven_measurer_cannot_skip_larger_sizes_that_fit():
+    from deckkit import Compiler
+    from deckkit.measurement import PillowMeasurer
+    from deckkit.themes import ClarityTheme
+
+    class Uneven(PillowMeasurer):
+        def measure(self, text, face, size, *args, **kwargs):
+            metrics = super().measure(text, face, size, *args, **kwargs)
+            return metrics.with_line_height(pt(40 if size.points in (12, 20) else 16))
+
+    compiler = Compiler(ClarityTheme(), measurer=Uneven())
+    view = (
+        Text("A", flow="verbatim")
+        .fit_font(sizes=[pt(x) for x in (10, 12, 16, 20)])
+        .frame(width=pt(100), height=pt(33))
+    )
+    assert _text(compiler, view).font_size == pt(16)
