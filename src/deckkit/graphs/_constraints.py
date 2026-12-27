@@ -18,6 +18,7 @@ from .constraints import (
     SameLayer,
 )
 from .layout import GraphLayoutContext
+from .reference import GraphPosition, resolve_positions
 
 _Group = TypeVar("_Group")
 _Key = TypeVar("_Key", bound=Union[str, int])
@@ -142,7 +143,7 @@ class Constraints:
         aligned: list[tuple[str, str, Length]] = []
         distances = []
         precedence: list[tuple[str, str]] = []
-        positions: list[PositionConstraint] = []
+        positions: list[GraphPosition] = []
         required: list[MeasuredAlignment] = []
         for rule in rules:
             if not isinstance(rule, (SameLayer, LayerGap, LayerOrder, Align)):
@@ -172,7 +173,7 @@ class Constraints:
             precedence,
             columns,
             shifts,
-            tuple(positions),
+            tuple(resolve_positions(context, positions)),
         )
 
     def orders(

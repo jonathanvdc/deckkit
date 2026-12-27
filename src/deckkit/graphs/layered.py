@@ -17,6 +17,7 @@ from ._placement import refine
 from ._ranking import ranks as assign_ranks
 from .constraints import Align, LayerConstraint, LayerGap, LayerOrder, SameLayer
 from .layout import GraphLayoutContext, GraphLayoutResult
+from .reference import KeepPositions
 
 
 @dataclass(frozen=True)
@@ -33,7 +34,7 @@ class LayeredLayout(_Layers):
         rules = tuple(self.constraints)
         for rule in rules:
             if not isinstance(
-                rule, (SameLayer, LayerGap, LayerOrder, Align)
+                rule, (SameLayer, LayerGap, LayerOrder, Align, KeepPositions)
             ) and not callable(getattr(rule, "relations", None)):
                 raise TypeError(f"Unsupported LayeredLayout constraint {rule!r}")
         object.__setattr__(self, "constraints", rules)

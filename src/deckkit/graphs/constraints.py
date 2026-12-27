@@ -6,11 +6,12 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Union
 
-from ..constraints import Axis, PositionConstraint, Relation, Strength, Term
+from ..constraints import Axis, Relation, Strength, Term
 from ..units import Length, pt
 from ._keys import _key
 from .layout import GraphLayoutContext
 from .port import Port
+from .reference import GraphPosition
 
 
 @dataclass(frozen=True, init=False)
@@ -134,4 +135,4 @@ class MeasuredAlignment:
             )
 
 
-LayerConstraint = Union[SameLayer, LayerGap, LayerOrder, Align, PositionConstraint]
+LayerConstraint = Union[SameLayer, LayerGap, LayerOrder, Align, GraphPosition]

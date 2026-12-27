@@ -22,6 +22,7 @@ from .layout import (
     NodeGeometry,
 )
 from .port import Attachment, Boundary, Distributed, Port, Side
+from .reference import GraphPosition, KeepPositions
 from .relative import RelativeLayout
 from .tree import TreeLayout
 
@@ -38,6 +39,8 @@ __all__ = [
     "GraphLayout",
     "GraphLayoutContext",
     "GraphLayoutResult",
+    "GraphPosition",
+    "KeepPositions",
     "LayerConstraint",
     "LayerGap",
     "LayerOrder",

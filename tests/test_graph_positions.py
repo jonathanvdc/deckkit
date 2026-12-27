@@ -421,3 +421,50 @@ def test_reordered_siblings_do_not_displace_a_distant_guide():
     baseline = LayeredLayout().layout(context)
     changed = LayeredLayout(constraints=[RightOf("x", "y", pt(20))]).layout(context)
     assert baseline.waypoints == changed.waypoints
+
+
+def test_incremental_layout_uses_common_keys_and_can_preserve_only_one_axis():
+    from deckkit.graphs import GraphLayoutResult, KeepPositions
+
+    prior = GraphLayoutResult(
+        {"gone": Point(pt(10), pt(0)), "a": Point(pt(160), pt(80))}
+    )
+    pref = KeepPositions(prior, axis="x")
+    layout = LayeredLayout(constraints=[pref])
+    result = layout.layout(_context("ab"))
+    assert result.centers["a"].x == pt(160)
+    assert result.centers["a"].y != pt(80)
+    assert not result.unmet
+    moved = RelativeLayout([pref, Pin("a", x=pt(60))]).layout(_context("ab"))
+    assert moved.unmet[0].error == pt(100)
+    assert prior.centers["a"].x == pt(160)
+
+
+def test_reference_layout_is_measured_on_the_selected_induced_subgraph():
+    from dataclasses import replace
+
+    from deckkit.graphs import KeepPositions
+
+    base = LayeredLayout(constraints=[Pin("a", x=pt(15), y=pt(90))])
+    edges = (LayoutEdge("ca", "c", "a"), LayoutEdge("ab", "a", "b"))
+    context = replace(_context("cab"), edges=edges)
+    later = LayeredLayout(
+        constraints=[KeepPositions(base, "a", "b", strength="required")]
+    )
+    expected = base.layout(replace(_context("ab"), edges=edges[1:]))
+    assert later.layout(context).centers == {
+        "c": Point(pt(20), pt(10)),
+        **expected.centers,
+    }
+    assert later.layout(context) == later.layout(context)
+
+
+def test_explicit_reference_keys_are_checked_on_both_sides():
+    from deckkit.graphs import GraphLayoutResult, KeepPositions
+
+    reference = GraphLayoutResult({0: Point(pt(0), pt(0))})
+    with pytest.raises(ValueError, match="distinct"):
+        KeepPositions(reference, "0", 0)
+    for key in ("absent", "a"):
+        with pytest.raises(ValueError, match="Unknown|Missing"):
+            RelativeLayout([KeepPositions(reference, key)]).layout(_context("a"))
