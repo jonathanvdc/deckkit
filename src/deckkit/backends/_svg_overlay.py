@@ -75,6 +75,8 @@ def _mark(group: Element, mark: OverlayMark) -> None:
         )
         at = shape.center
     elif isinstance(shape, PathGeometry):
+        if mark.layer == "overlap":
+            attrs.update({"fill": mark.color, "fill-opacity": "0.3"})
         SubElement(
             group,
             "polyline",

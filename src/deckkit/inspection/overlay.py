@@ -12,10 +12,11 @@ from ..layout import FIRST_BASELINE, LAST_BASELINE
 from ..units import pt
 from ._explanation import descriptions
 from .changes import ChangeKind
-from .checks import BoundaryDetails, OverflowDetails
+from .checks import BoundaryDetails, OverflowDetails, SceneRule
 from .diagnostics import Diagnostic
 from .queries import LayoutRoot
 from .snapshot import LayoutNode
+from .spatial import SpatialConflict
 
 if TYPE_CHECKING:
     from .comparison import BuildComparison, PlacementComparison
@@ -60,6 +61,7 @@ class LayoutOverlay:
     hidden: bool = False
     max_depth: int | None = None
     constraints: bool = False
+    checks: tuple[SceneRule, ...] = ()
 
     def __post_init__(self) -> None:
         if self.max_depth is not None and (
@@ -94,7 +96,7 @@ class LayoutOverlay:
                 raise ValueError("Constraint overlays require inspect(trace=True)")
             groups.extend(self._constraints(included))
         if self.diagnostics:
-            for finding in scene.diagnostics:
+            for finding in (*scene.diagnostics, *scene.check(*self.checks)):
                 identity = finding.location.identity
                 if identity is not None and identity in included:
                     warning = _warning(identity, finding)
@@ -209,6 +211,23 @@ class LayoutOverlay:
 def _warning(identity: ViewIdentity, finding: Diagnostic) -> OverlayGroup | None:
     red = "#dc2626"
     details = finding.details
+    if isinstance(details, SpatialConflict):
+        gap = details.proximity
+        points = gap.intersection
+        if len(points) > 2:
+            mark = OverlayMark("overlap", PathGeometry((*points, points[0])), red)
+        elif len(points) == 2 and points[0] != points[1]:
+            mark = OverlayMark("conflict-path", PathGeometry(points), red)
+        elif gap.distance.points:
+            mark = OverlayMark(
+                "clearance-path",
+                PathGeometry((gap.first, gap.second)),
+                red,
+                caption=f"{gap.distance.points:g} pt",
+            )
+        else:
+            mark = OverlayMark("indicator", gap.first, red)
+        return OverlayGroup(identity, _IDENTITY, (mark,), diagnostic=finding)
     if isinstance(details, OverflowDetails):
         available, required = details.violation.available, details.violation.required
         transform = details.transform

@@ -316,6 +316,44 @@ fingerprint uses the code, severity, source and message. Supply a hashable
 `group_key` to group by evidence in place of the message. In CI, call
 `issues.raise_for_errors()` to raise `DiagnosticError` with the errors.
 
+## Check spacing and collisions
+
+Spatial checks are opt-in. Select the roles whose overlap would actually
+be a mistake, such as node labels and boxes. This avoids warnings for
+intentional overlays, backgrounds, and containers with their children.
+
+```python
+from deckkit.graphs import NodeGroup
+from deckkit.inspection import (
+    LayoutOverlay, LayoutSelector, minimum_clearance, no_crossings, no_overlap,
+)
+from deckkit.units import pt
+
+labels = LayoutSelector(where=lambda n: (n.key or "").startswith("cost-"))
+nodes = LayoutSelector(view_type=NodeGroup)
+checks = (
+    no_overlap(labels),
+    minimum_clearance(labels, nodes, pt(4)),
+    no_crossings(LayoutSelector(where=lambda n: n.path is not None), labels),
+)
+overlay = LayoutOverlay(bounds=False, checks=checks)
+```
+
+Run `scene.check(*checks)` or `slide.check(*checks)`. Pass the overlay to
+`scene.render_svg(overlay=overlay)` to mark shared areas, crossings and
+short gaps. Add `within="diagram"` to restrict a rule to a subtree or
+`exclude=lambda a, b: ...` to skip intentional pairs. A single selector
+checks all distinct pairs in its matches. For `minimum_clearance` use
+`None` as the second selector for this behavior.
+
+Use `spatial_pairs(scene.layout, labels, nodes, maximum=pt(8))` to inspect
+nearby pairs. Each has `first`, `second` and `proximity`, including the
+distance and one intersection witness. These rules use visible oriented
+rectangles and route centerlines, ignoring stroke thickness and paint
+cutouts. They ignore hidden placements unless `include_hidden=True`.
+A shared boundary or endpoint alone has zero clearance and is allowed
+by the overlap and crossing checks.
+
 ## Choose overlay layers
 
 ```python

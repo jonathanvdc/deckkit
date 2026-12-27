@@ -146,3 +146,20 @@ def test_crossing_rules_measure_route_instead_of_path_bounds():
     assert len(finding.details.proximity.intersection) == 2
     assert not scene.check(no_crossings("edge", "miss"))
     assert not scene.check(no_crossings("a", "a"))
+
+
+def test_spatial_warnings_show_actual_intersection_and_gap_on_request():
+    from deckkit.inspection import LayoutOverlay, minimum_clearance, no_overlap
+
+    scene = _scene()
+    overlay = LayoutOverlay(
+        bounds=False, checks=(no_overlap("a", "b"), minimum_clearance("b", "c", pt(4)))
+    )
+    shared, gap = overlay.build(scene)
+    (area,) = shared.marks
+    assert area.shape.bounds.width == pt(4)
+    assert gap.marks[0].shape.length == pt(3)
+    svg = scene.render_svg(overlay=overlay)
+    assert 'data-layer="overlap"' in svg and 'data-layer="clearance-path"' in svg
+    assert 'data-layer="overlap"' not in scene.render_svg()
+    assert not scene.diagnostics
