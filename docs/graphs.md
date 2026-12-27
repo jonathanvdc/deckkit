@@ -534,14 +534,16 @@ extended = Graph(
 ```
 
 When given a layout, `KeepPositions` runs it with the current measurements,
-the selected nodes and the edges between them. Include the nodes needed by
-the original rules. When given a `GraphLayoutResult`, it reuses the recorded
+the current proposal, the selected nodes in the order given, and current
+edges between them. If no keys are given it uses the full current graph.
+Include the nodes needed by the original rules. When given a `GraphLayoutResult`, it reuses the recorded
 centers of common nodes and ignores removed keys. Explicitly selected keys
 must exist on both sides. Omit keys to select all available matches.
 Pass `axis="x"` or `axis="y"` to preserve a single coordinate. The default
 strength is `"strong"`. Use `"required"` if moving a node must be an error.
 
-These constraints preserve graph-local positions. For a stable location
+These constraints preserve graph-local node centers. Distributed ports
+and automatic routes are still computed from the current edges. For a stable location
 on the slide, reserve a frame for the largest build, use a fixed alignment
 such as `RelativePoint.top_left` and leave room for additions to the left
 or above the existing nodes.

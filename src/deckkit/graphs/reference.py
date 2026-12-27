@@ -58,9 +58,7 @@ class KeepPositions:
             if missing:
                 raise ValueError(f"Missing reference positions for {sorted(missing)}")
         else:
-            nodes = {
-                k: n for k, n in context.nodes.items() if not selected or k in selected
-            }
+            nodes = {k: context.nodes[k] for k in self.keys or context.nodes}
             edges = tuple(
                 e for e in context.edges if e.source in nodes and e.target in nodes
             )
@@ -91,6 +89,10 @@ def resolve_positions(
 ) -> Iterator[PositionConstraint]:
     for rule in rules:
         if isinstance(rule, KeepPositions):
-            yield from rule.pins(context)
+            # Keep the prior key in detached diagnostics without retaining
+            # a chain of earlier layouts and their complete graph results.
+            for pin in rule.pins(context):
+                for rel in pin.relations():
+                    yield replace(rel, label=f"previous center of {pin.key!r}")
         else:
             yield rule

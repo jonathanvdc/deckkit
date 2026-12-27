@@ -492,3 +492,16 @@ def test_soft_reference_collisions_are_free_during_hard_feasibility_search(monke
     )
     with pytest.raises(PositionConflict):
         layout.layout(_context("abcdefxy"))
+
+
+def test_explicit_reference_order_survives_a_new_declaration_order():
+    from deckkit.graphs import KeepPositions
+
+    base = LayeredLayout()
+    layout = RelativeLayout([KeepPositions(base, "a", "b")])
+    result = layout.layout(_context("bac"))
+    assert result.centers["a"].x < result.centers["b"].x
+    moved = RelativeLayout([KeepPositions(base, "a", "b"), Pin("a", x=pt(0))]).layout(
+        _context("ba")
+    )
+    assert moved.unmet[0].relation.label == "previous center of 'a'"
