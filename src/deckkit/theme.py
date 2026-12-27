@@ -187,8 +187,8 @@ def _resolve_face(
     italic: bool | None = None,
 ) -> Font:
     """Select a face before applying individual style overrides."""
-    selected = values[face] if isinstance(face, DesignToken) else face
-    if selected is not None:
+    if face is not None:
+        selected = values[face] if isinstance(face, DesignToken) else face
         if not isinstance(selected, Font):
             raise TypeError("Expected a Font for face")
         base = selected
@@ -228,14 +228,14 @@ class SpanStyle:
 
     def overlay(self, other: SpanStyle) -> SpanStyle:
         return SpanStyle(
-            other.foreground or self.foreground,
-            other.background or self.background,
-            other.font or self.font,
-            other.weight if other.weight is not None else self.weight,
-            other.italic if other.italic is not None else self.italic,
-            other.underline or self.underline,
-            other.strikethrough or self.strikethrough,
-            other.face or self.face,
+            foreground=other.foreground or self.foreground,
+            background=other.background or self.background,
+            font=other.font or self.font,
+            weight=other.weight if other.weight is not None else self.weight,
+            italic=other.italic if other.italic is not None else self.italic,
+            underline=other.underline or self.underline,
+            strikethrough=other.strikethrough or self.strikethrough,
+            face=other.face or self.face,
         )
 
     def typography(self, base: Typography, values: Environment) -> Typography:
@@ -244,6 +244,8 @@ class SpanStyle:
             if isinstance(self.font, DesignToken)
             else (self.font or base)
         )
+        if not isinstance(typography, Typography):
+            raise TypeError("Span font requires Typography. Use face= for a Font")
         face = _resolve_face(
             typography.font,
             values,

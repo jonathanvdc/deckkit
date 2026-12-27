@@ -133,8 +133,19 @@ heading = Text("Findings").font(TitleTextStyle, size=pt(36))
 note = Text("Updated daily").font(italic=True).font(size=pt(16))
 ```
 
-The available fields are `family`, `weight`, `italic`, `size`, `line_spacing`,
-`line_height`, and `fallback_fonts`. When you change the size, DeckKit
+Use `face=CodeFont` to select the theme’s complete code face, including
+its weight and italic setting. Use `family="Source Code Pro"` to keep the
+current weight and italic setting. In one call, explicit weight and italic
+override the face. Chained calls apply in order, so
+`.font(weight="bold").font(face=CodeFont)` uses the weight of `CodeFont`.
+Use `.font(face=CodeFont, weight="bold")` for a bold code face.
+
+These modifiers affect the inherited `TextStyle`. Components can have
+their own roles. For example, customize `CodeTextStyle` on a listing
+or set `CodeFont` for a whole subtree.
+
+Other available fields are `size`, `line_spacing`, `line_height`, and
+`fallback_fonts`. When you change the size, DeckKit
 recomputes line spacing from the font metrics and the line-spacing multiplier.
 An explicit line height stays fixed, even when inherited. For example,
 `Text("Output").font(size=pt(11), line_height=pt(15))` fixes the line pitch

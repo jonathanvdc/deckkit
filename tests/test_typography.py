@@ -499,12 +499,13 @@ def test_face_overrides_preserve_role_size_spacing_and_fallbacks():
     env = Environment(ClarityTheme(code_font=Font("Source Code Pro", 600)))
     role = Typography(Font("Source Sans 3"), pt(17), 1.32, pt(25), (Font("Backup"),))
     style = SpanStyle(font=role, italic=True).overlay(SpanStyle(face=CodeFont))
-    assert style.typography(role, env) == Typography(
+    base = Typography(Font("Body"), pt(22))
+    assert style.typography(base, env) == Typography(
         Font("Source Code Pro", 600, True), pt(17), 1.32, pt(25), (Font("Backup"),)
     )
     assert style.overlay(
         SpanStyle(face=Font("Another"), weight="bold", italic=False)
-    ).typography(role, env).font == Font("Another", "bold")
+    ).typography(base, env).font == Font("Another", "bold")
 
 
 def test_view_and_range_can_share_a_face_token_and_override_its_weight():
@@ -527,3 +528,43 @@ def test_view_and_range_can_share_a_face_token_and_override_its_weight():
         standalone.font(family="Custom", face=CodeFont)
     with pytest.raises(TypeError, match="face"):
         SpanStyle(face=Typography(Font("Text"), pt(12)))
+
+
+def test_invalid_face_and_role_tokens_report_wrong_types(compiler):
+    from deckkit.themes import CodeFont
+
+    wrong = DesignToken[Font]("wrong")
+    view = Text("test")
+    for example in (view.font(face=wrong), view.style("test", SpanStyle(face=wrong))):
+        with pytest.raises(TypeError, match="Font for face"):
+            compiler.compile_view(example.with_tokens({wrong: None}))
+    with pytest.raises(TypeError, match="Use face="):
+        compiler.compile_view(view.style("test", SpanStyle(font=CodeFont)))
+
+
+def test_view_face_replaces_weight_while_range_overrides_compose_by_field():
+    from deckkit import Deck
+    from deckkit.themes import CodeFont
+    from deckkit.views import Slide
+
+    scene = (
+        Deck(
+            [
+                Slide(
+                    VStack(
+                        Text("X").font(weight="bold").font(face=CodeFont),
+                        Text("X").font(face=CodeFont).font(weight="bold"),
+                        Text("X")
+                        .style("X", SpanStyle(weight="bold"))
+                        .style("X", SpanStyle(face=CodeFont)),
+                    )
+                )
+            ]
+        )
+        .inspect()
+        .slide(1)
+        .state()
+    )
+    samples = scene.layout.font_samples()
+    assert [s.resolved.bold for s in samples] == [False, True, True]
+    assert all(s.resolved.fixed_pitch for s in samples)

@@ -964,7 +964,9 @@ summary = (
 Use `face=CodeFont` or a concrete `Font` to retain the surrounding size,
 line spacing and fallback fonts. The same option works on a whole view,
 as in `Text("sum").font(face=CodeFont)`. A face supplies its own weight
-and italic setting. An explicit `weight` or `italic` takes precedence.
+and italic setting. In overlapping span styles, an explicit
+`weight` or `italic` remains in effect until another span style sets
+that field. [Whole-view modifiers](themes-and-fonts.md) apply in order.
 For a complete typography role, use `SpanStyle(font=CodeTextStyle)`.
 You can combine these options to change the face of a role.
 
