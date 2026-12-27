@@ -44,7 +44,7 @@ from deckkit.charts import (
 )
 from deckkit.drawables import Drawable
 from deckkit.fonts import Font
-from deckkit.geometry import Point, RelativePoint
+from deckkit.geometry import Bounds, Point, RelativePoint
 from deckkit.graphs import (
     Align,
     Automatic,
@@ -738,6 +738,9 @@ def check_api(compiler: Compiler) -> None:
         compiler.compile_slide(CustomSlide(), inspect=True).inspect(), SlideInspection
     )
     owner = scene.layout.find(where=lambda n: n.visible)
+    assert_type(owner.bounds_in(), Bounds)
+    assert_type(owner.bounds_in("parent", kind="fitting"), Bounds)
+    assert_type(owner.bounds_in(kind="visible"), Optional[Bounds])
     assert_type(owner.anchor("term"), Optional[AnchorGeometry])
     assert_type(scene.drawing.find_all(within=owner), tuple[Drawable, ...])
     assert_type(report.check(minimum_font_size(pt(14))).filter(step=0), Diagnostics)

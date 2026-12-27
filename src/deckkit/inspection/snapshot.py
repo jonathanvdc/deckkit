@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cached_property
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, overload
 
 from .._matching import TreeIndex
 from ..drawables import Drawable, DrawableText
@@ -107,6 +107,19 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
         if space == "local":
             return Transform()
         raise ValueError(f"Unknown coordinate space {space!r}")
+
+    @overload
+    def bounds_in(
+        self,
+        space: Space = "slide",
+        *,
+        kind: Literal["allocation", "fitting"] = "allocation",
+    ) -> Bounds: ...
+
+    @overload
+    def bounds_in(
+        self, space: Space = "slide", *, kind: BoundsKind
+    ) -> Bounds | None: ...
 
     def bounds_in(
         self, space: Space = "slide", *, kind: BoundsKind = "allocation"
