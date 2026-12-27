@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from ..fitting import FitCandidate, FontFitDecision, LargestFitDecision
 from ..identity import KeySegment, RootSegment, ViewIdentity
-from ..layout import AxisSet, ConstraintFailure
+from ..layout import DIMENSIONS, AxisSet, ConstraintFailure
 from ..sizing import SizeContribution
 from ..units import Length, pt
 
@@ -39,22 +39,61 @@ def describe_variants(values: tuple[object, ...]) -> str:
 
 
 def describe_size(item: SizeContribution) -> str:
-    if item.variants:
-        return describe_variants(item.variants)
-    if item.operation == "forward" and item.request is not None:
-        if (
-            item.inputs
-            and not item.request.key
-            and item.inputs[0].operation in ("maximum", "sum")
-        ):
-            return describe_size(item.inputs[0])
-        return _name(item.request.identity)
-    if item.operation == "maximum":
-        names = ", ".join(describe_size(c) for c in item.controlling)
-        return f"{_size(item.extent)} from {names}"
-    if item.operation == "sum":
-        return " + ".join(describe_size(c) for c in item.inputs)
-    return f"{_size(item.extent)} {item.label or item.operation}"
+    """Show a compact calculation, stopping at named views and variants."""
+    budget = 32
+
+    def join(
+        items: tuple[SizeContribution, ...], separator: str, nested: bool = False
+    ) -> str:
+        parts = []
+        for entry in items:
+            if budget <= 0:
+                parts.append("…")
+                break
+            parts.append(term(entry, nested))
+        return separator.join(parts)
+
+    def term(part: SizeContribution, nested: bool = False) -> str:
+        nonlocal budget
+        budget -= 1
+        size = _size(part.extent)
+        if budget <= 0:
+            return size
+        op, inputs = part.operation, part.inputs
+        if part.variants:
+            return f"{size} {describe_variants(part.variants)}"
+        if op == "forward" and part.request is not None:
+            if (
+                inputs
+                and part.request.key is None
+                and inputs[0].operation in ("maximum", "minimum", "sum")
+            ):
+                return term(inputs[0], nested)
+            return f"{size} {_name(part.request.identity)}"
+        if op == "clamp" and inputs:
+            if part.controlling:
+                return term(inputs[0], nested)
+            return f"{size} {part.label or 'limit'} (clamped from {term(inputs[0])})"
+        if op in ("multiply", "divide") and inputs and part.factor is not None:
+            if part.factor == 1:
+                return term(inputs[0], nested)
+            operator = "×" if op == "multiply" else "÷"
+            formula = f"{term(inputs[0], True)} {operator} {part.factor:g}"
+        elif op in ("maximum", "minimum") and inputs:
+            winners = part.controlling
+            if len(winners) == 1:
+                return term(winners[0], nested)
+            return f"{op}({join(winners, ', ')})"
+        elif op in ("sum", "difference") and inputs:
+            operator = " + " if op == "sum" else " − "
+            formula = join(inputs, operator, True)
+        elif op == "transform" and inputs:
+            return f"{size} {part.label or op} of " + join(inputs, ", ")
+        else:
+            return f"{size} {part.label or op}"
+        return f"({formula})" if nested else formula
+
+    return term(item)
 
 
 def _trial(candidate: FitCandidate[object]) -> str:
@@ -126,9 +165,16 @@ class ConstraintDescription:
             )
             return f"{prefix}{self.source} {edges}."
         owner = f" in {_name(c.owner)}" if c.owner != c.source else ""
+        source, detail = self.source, ""
         if any(step.operation == "sum" for step in c.path):
-            return f"{prefix}{_name(c.owner)} needs {_size(c.required)} of {c.axis} including {describe_size(c.path[0])}, {_size(c.available)} available."
-        return f"{prefix}{self.source} needs {_size(c.required)} of {c.axis}, {_size(c.available)} available{owner}."
+            source, owner = _name(c.owner), ""
+            detail = f" including {describe_size(c.path[0])}"
+        excess = (
+            f" ({_size(c.required - c.available)} over)"
+            if c.required > c.available
+            else ""
+        )
+        return f"{prefix}{source} needs {_size(c.required)} of {c.axis}{detail}, {_size(c.available)} available{owner}{excess}."
 
 
 def descriptions(node: LayoutNode) -> Iterator[ConstraintDescription]:
@@ -150,6 +196,10 @@ def explain(node: LayoutNode) -> str:
         lines.append(
             f"Available {_size(node.proposal.width)} × {_size(node.proposal.height)}"
         )
+        for axis in DIMENSIONS:
+            source = node.proposal.source(axis)
+            if source:
+                lines.append(f"Available {axis} from {describe_size(source)}")
     lines.append(
         f"Allocated {_size(box.width)} × {_size(box.height)}, required {_size(required.width)} × {_size(required.height)}"
     )
@@ -190,8 +240,8 @@ def explain(node: LayoutNode) -> str:
             if node.proposal is None
             else "Use inspect(trace=True) for measurement history."
         )
-    elif node.measurement.result.sizing:
-        sizing = node.measurement.result.sizing
+    elif node.sizing:
+        sizing = node.sizing
         for dimension in (sizing.width, sizing.height):
             lines.append(
                 f"{dimension.axis.capitalize()} set by {describe_size(dimension)}"

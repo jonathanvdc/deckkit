@@ -144,6 +144,7 @@ def test_fixed_and_clamped_offers_are_explained_from_the_parent(compiler):
     view = Text("a").key("inside").frame(max_width=pt(60)).frame(width=pt(90))
     child = compiler.compile_view(view, trace=True).layout.find(key="inside")
     offered = child.proposal.source("width")
+    assert "60 pt frame (clamped from 90 pt frame)" in child.explain()
     assert offered.operation == "clamp" and offered.extent == pt(60)
     assert offered.inputs[0].extent == pt(90) and offered.inputs[0].label == "frame"
 
@@ -157,6 +158,8 @@ def test_flex_space_records_other_members_and_spacing(compiler):
     node = compiler.compile_view(row, trace=True).layout.find(key="flex")
     offer = node.proposal.source("width")
     assert offer.extent == pt(110)
+    summary = node.explain()
+    assert "200 pt frame − (10 pt spacing + 80 pt Frame 'fixed')" in summary
 
     def walk(c):
         yield c
