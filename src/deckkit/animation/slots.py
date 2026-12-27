@@ -125,11 +125,16 @@ class TypeSlot(SlotAction):
 
     typing: Typing = _DEFAULT_TYPING
     from_boundary: str | None = None
+    preceding_graphemes: int = 0
 
     def __post_init__(self) -> None:
         super().__post_init__()
         if not isinstance(self.typing, Typing):
             raise TypeError("TypeSlot requires a Typing value")
+        if type(self.preceding_graphemes) is not int or self.preceding_graphemes < 0:
+            raise ValueError(
+                "TypeSlot preceding_graphemes must be a nonnegative integer"
+            )
         if self.from_boundary is not None and (
             not isinstance(self.from_boundary, str) or not self.from_boundary
         ):
@@ -156,11 +161,15 @@ class TypeSlot(SlotAction):
             raise ValueError(f"Text boundary {self.from_boundary!r} splits a grapheme")
         ends = [end for end in boundaries if end > first]
         discrete = Animation.discrete()
-        if not ends:
-            return (_ReplaceAt(0, Endpoint.AFTER, discrete),)
-
         stride = self.typing.characters_per_step
-        stops = ends[stride - 1 :: stride]
+        batch, partial = divmod(self.preceding_graphemes, stride)
+        if not ends:
+            delay = (batch + bool(partial)) * self.typing.interval
+            return (_ReplaceAt(delay, Endpoint.AFTER, discrete),)
+
+        # A batch can straddle consecutive text slots. Schedule all
+        # pieces against the same clock and finish the last partial batch.
+        stops = ends[stride - partial - 1 :: stride]
         if not stops or stops[-1] != ends[-1]:
             stops.append(ends[-1])
         return (
@@ -171,7 +180,7 @@ class TypeSlot(SlotAction):
                     Endpoint.AFTER if end == ends[-1] else _TextPrefix(end),
                     discrete,
                 )
-                for index, end in enumerate(stops, start=1)
+                for index, end in enumerate(stops, start=batch + 1)
             ),
         )
 

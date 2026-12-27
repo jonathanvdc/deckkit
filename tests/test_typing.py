@@ -51,8 +51,13 @@ def _insertions(build):
     ]
 
 
-def _compile_type_slot(compiler, content, *, boundary, typing=None):
-    action = TypeSlot("copy", typing or Typing(), from_boundary=boundary)
+def _compile_type_slot(compiler, content, *, boundary, typing=None, preceding=0):
+    action = TypeSlot(
+        "copy",
+        typing or Typing(),
+        from_boundary=boundary,
+        preceding_graphemes=preceding,
+    )
 
     class TypedSlot(Slide, BuildAnimatedView[bool]):
         def timeline(self):
@@ -629,3 +634,22 @@ def test_concurrent_slot_validation_uses_all_child_intervals(compiler, reverse):
 
     with pytest.raises(PptxLoweringError, match="Overlapping animations for slot"):
         plan_slide(compiler.compile_slide(Reveal()))
+
+
+@pytest.mark.parametrize("preceding", [-1, 0.1, True])
+def test_typing_offset_counts_nonnegative_graphemes(preceding):
+    with pytest.raises(ValueError, match="preceding_graphemes"):
+        TypeSlot("copy", preceding_graphemes=preceding)
+
+
+def test_typing_offset_preserves_cadence_across_partial_batches(compiler):
+    compiled = _compile_type_slot(
+        compiler,
+        Text("abcde"),
+        boundary=None,
+        typing=Typing(interval=0.125, characters_per_step=3),
+        preceding=5,
+    )
+    assert [
+        (delay, node.text) for delay, node in _insertions(compiled.animation.builds[0])
+    ] == [(0.25, "a"), (0.375, "abcd"), (0.5, "abcde")]

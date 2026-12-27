@@ -327,6 +327,12 @@ animation = LocalAnimation(
 Local `WithPrevious` and `AfterPrevious` refer to the preceding step in
 that sequence. With `TypeSlot`, the step ends after the final character
 batch. With `RevealSlot`, it waits for the descendant animations it starts.
+To type across separate text blocks in one `LocalStep`, give the slots the
+same `Typing` and pass `preceding_graphemes` to `TypeSlot`. Count earlier
+characters in the sequence, including separators. For example, with
+three characters per step and five preceding characters, the second
+batch includes the first character in this slot.
+
 Slots with custom updates must finish at their authored destination. The
 compiler reconciles the rest of the view as usual.
 Reserve space for intermediate content in the slot's layout. An animated
