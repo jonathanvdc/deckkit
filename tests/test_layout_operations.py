@@ -840,3 +840,67 @@ def test_layout_values_are_local_typed_and_forwarded_explicitly(compiler):
             return LayoutPlan.wrapping(m.place(), values=m.values)
 
     compiler.compile_view(Custom(Custom(Custom())), trace=True)
+
+
+@pytest.mark.parametrize("trace", [False, True])
+@pytest.mark.parametrize("edit", ["copy", "presentation", "relabel"])
+def test_measurement_copy_keeps_local_binding_but_drops_request(compiler, trace, edit):
+    from dataclasses import replace
+
+    from deckkit.layout import LayoutPlan
+    from deckkit.views import LayoutView, Rectangle
+
+    class Wrapper(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            slot = proposal.replacing(width=pt(100), label="slot")
+            m = children[0].measure(slot)
+            if edit == "presentation":
+                copied = replace(m, result=replace(m.result, presentation_data="copy"))
+            elif edit == "relabel":
+                copied = replace(m, proposal=slot.replacing(width=pt(100), label="new"))
+            else:
+                copied = replace(m)
+            assert copied.request is None
+            assert copied.width == pt(100)
+            assessment = copied.assess(proposal.replacing(width=pt(90)))
+            assert not assessment.fits
+            if trace:
+                assert assessment.constraints[0].required_source.label == (
+                    "new" if edit == "relabel" else "slot"
+                )
+            return LayoutPlan.wrapping(copied.place())
+
+    scene = compiler.compile_view(
+        Wrapper(Rectangle().key("inner")), inspect=True, trace=trace
+    )
+    inner = scene.layout.find(key="inner")
+    assert inner.bounds.width == scene.layout.root.bounds.width == pt(100)
+    assert inner.measurement is None
+    if trace:
+        assert inner.sizing.width.label == ("new" if edit == "relabel" else "slot")
+        assert scene.layout.root.sizing.width is inner.sizing.width
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_measurement_cannot_be_reassigned_a_different_offer(compiler, trace):
+    from dataclasses import replace
+
+    from deckkit.layout import LayoutPlan
+    from deckkit.views import LayoutView, Rectangle
+
+    class Wrapper(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            m = children[0].measure(proposal)
+            with pytest.raises(ValueError, match="proposal"):
+                replace(m, proposal=proposal.replacing(width=pt(20)))
+            with pytest.raises(ValueError, match="proposal"):
+                replace(m, proposal=None)
+            return LayoutPlan.wrapping(m.place())
+
+    compiler.compile_view(Wrapper(Rectangle()), trace=trace)

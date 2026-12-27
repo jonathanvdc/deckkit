@@ -104,7 +104,7 @@ class Placement:
         """Bind this local placement to the enclosing coordinates and proposal."""
         proposal = self.measurement.proposal
         geometry = self.result.geometry
-        if self.measurement.request is not None and proposal is not None:
+        if proposal is not None and proposal._traced:
             proposal = proposal._bound(parent.proposal if parent else None)
             geometry = geometry.bound(proposal.binding)
         return ResolvedPlacement(
@@ -484,7 +484,7 @@ class ResolvedPlacement(ResolvedGeometry):
     @cached_property
     def violations(self) -> tuple[LayoutViolation, ...]:
         local = self.placement.result.violations
-        if self.request is None or self.proposal is None:
+        if self.proposal is None or not self.proposal._traced:
             return local
         return tuple(v.bound(self.proposal.binding) for v in local)
 

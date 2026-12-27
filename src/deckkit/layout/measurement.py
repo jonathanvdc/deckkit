@@ -306,6 +306,12 @@ class Measurement:
     def __post_init__(self) -> None:
         if self.result.owner != self.child.view_identity:
             raise ValueError("A measurement must belong to its child")
+        measured_at = self.result.measured_at
+        if measured_at is not None:
+            if self.proposal is None or self.proposal != measured_at:
+                raise ValueError("A different proposal requires a new measurement")
+            if measured_at._traced and not self.proposal._traced:
+                object.__setattr__(self, "proposal", self.proposal._input("proposal"))
 
     @classmethod
     def _recorded(
@@ -359,7 +365,7 @@ class Measurement:
 
     @cached_property
     def resolved_geometry(self) -> LayoutGeometry:
-        if self._request is not None and self.proposal is not None:
+        if self.proposal is not None and self.proposal._traced:
             return self.result.geometry.bound(self.proposal.binding)
         return self.result.geometry
 
@@ -405,8 +411,9 @@ class Measurement:
 
     def assess(self, proposal: ProposedSize, axes: Axes = "both") -> FitAssessment:
         summary = self.result.summary
-        if self._request is not None:
-            summary = summary.bound(self._request.proposal.binding)
+        offer = self._request.proposal if self._request else self.proposal
+        if offer is not None and offer._traced:
+            summary = summary.bound(offer.binding)
         return summary.assess(proposal, axes)
 
 

@@ -29,6 +29,7 @@ from .placement import (
     VerticalAlignmentName,
     resolve_vertical_alignment,
 )
+from .proposals import ProposedSize
 from .provenance import SizeDerivation
 from .values import LayoutValues
 
@@ -190,7 +191,9 @@ class LayoutPlan:
     def forwarding(self, primary: Placement) -> LayoutPlan:
         return replace(self, forward_from=primary.child.view_identity)
 
-    def resolve(self, owner: ViewIdentity) -> LayoutResult:
+    def resolve(
+        self, owner: ViewIdentity, *, proposal: ProposedSize | None = None
+    ) -> LayoutResult:
         """Evaluate this declaration once for the occurrence that owns it."""
         bounds = self.geometry.bounds
         for value in (bounds.width, bounds.height):
@@ -240,6 +243,7 @@ class LayoutPlan:
         if exports.node is not None and exports.node.reserved != bounds:
             raise ValueError("Reserved geometry must match the layout size")
         return LayoutResult(
+            measured_at=proposal,
             summary=FitSummary(owner, self.geometry, tuple(evidence)),
             placements=self.placements,
             exports=exports.inheriting(self.placements),
@@ -258,6 +262,7 @@ class LayoutPlan:
 class LayoutResult:
     """A validated measurement with inherited exports and resolved decisions."""
 
+    measured_at: ProposedSize | None = field(repr=False)
     summary: FitSummary
     placements: tuple[Placement, ...]
     exports: LayoutExports

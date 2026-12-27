@@ -303,7 +303,7 @@ class LayoutPass:
                 raise ValueError(
                     f"Layout at {child.identity} placed an unrelated child"
                 )
-        result = plan.resolve(child.view_identity)
+        result = plan.resolve(child.view_identity, proposal=proposal)
         for modifier in node.modifiers:
             if modifier[0] == "alignment_guide":
                 guide, compute = modifier[1]
