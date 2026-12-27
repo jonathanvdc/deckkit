@@ -38,6 +38,10 @@ class SlideLocation:
     key: str | None = None
     section: SectionInfo | None = None
 
+    def __post_init__(self) -> None:
+        if self.key is not None and not self.key.strip():
+            raise ValueError("Slide keys must be nonempty")
+
     @classmethod
     def for_slide(
         cls, slide: Slide, number: int, section: SectionInfo | None = None
@@ -119,8 +123,6 @@ class DeckOutline:
             if number != location.number:
                 raise ValueError("Slide numbers must be consecutive starting at one")
             if location.key is not None:
-                if not location.key.strip():
-                    raise ValueError("Slide keys must be nonempty")
                 if location.key in seen:
                     raise ValueError(f"Duplicate slide key {location.key!r}")
                 seen.add(location.key)

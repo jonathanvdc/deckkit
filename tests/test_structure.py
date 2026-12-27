@@ -15,7 +15,9 @@ def test_keys_do_not_depend_on_slide_order_or_labels():
         deck[:1].slide("missing")
 
 
-def test_slide_keys_must_be_nonempty_and_unique():
+def test_slide_keys_must_be_nonempty_and_unique(compiler):
+    with pytest.raises(ValueError, match="nonempty"):
+        compiler.compile_slide(Slide("x").key(" "))
     with pytest.raises(ValueError, match="nonempty"):
         Deck([Slide("title").key("  ")])
     with pytest.raises(ValueError, match="Duplicate slide key"):

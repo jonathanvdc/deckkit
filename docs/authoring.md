@@ -137,7 +137,7 @@ When you expand builds into individual slides, the first build keeps the key.
 The key also identifies the root of the layout tree. When a descendant
 uses the same key, narrow layout queries with a view type or scope.
 `dataclasses.replace` on a custom slide reinitializes it without modifiers.
-Reapply any modifiers including the key after replacing its fields.
+Apply the key, notes and other modifiers after replacing its fields.
 
 ## Number slides and sections
 
@@ -201,7 +201,7 @@ Use `entries=` for the deck constructor’s sequence when passing it by name.
 
 ## Add speaker notes
 
-Pass `notes=` to any slide constructor to attach presenter cues. Notes are
+Pass `notes=` to a built-in slide constructor to attach presenter cues. Notes are
 plain text. Use `\n` to start a new paragraph.
 
 ```python
