@@ -41,14 +41,6 @@ def _invariants(
     for order in orders:
         for a, b in order:
             yield _separate(a, b, gap, axes.vertical, "layer order")
-        # The total width of the mandatory occupants does not depend on
-        # their order. Reject impossible intervals before trying permutations.
-        for left, right, interior in RowPrecedence(order).branching_intervals():
-            space = pt(fsum(geometry.breadth[k].points for k in interior)) + gap * (
-                len(interior) + 1
-            )
-            label = "layer capacity for " + ", ".join(map(repr, sorted(interior)))
-            yield _separate(left, right, space, axes.vertical, label)
 
     previous = None
     for layer in layers:
@@ -72,6 +64,55 @@ def _invariants(
                 label="minimum layer spacing",
             )
         previous = first
+
+
+def _precedence(rule: Relation, geometry: LayerGeometry) -> tuple[str, str] | None:
+    """Recognize a required pairwise separation after measuring anchor offsets."""
+    if len(rule.terms) != 2:
+        return None
+    first, second = sorted(rule.terms, key=lambda t: t.coefficient)
+    if first.coefficient != -1 or second.coefficient != 1:
+        return None
+    a, b = str(first.key), str(second.key)
+    if a == b or a not in geometry.boxes or b not in geometry.boxes:
+        return None
+    distance = fsum(
+        (
+            rule.value.points,
+            (first.at - 0.5) * geometry.breadth[a].points,
+            (0.5 - second.at) * geometry.breadth[b].points,
+        )
+    )
+    if rule.op != "<=" and distance > POINT_TOLERANCE.points:
+        return a, b
+    if rule.op != ">=" and distance < -POINT_TOLERANCE.points:
+        return b, a
+    return None
+
+
+def _capacity(
+    graph: LayerGraph, geometry: LayerGeometry, problem: PositionProblem
+) -> Iterator[Relation]:
+    """Count each mandatory occupant exactly once, independent of sibling order."""
+    rows = {
+        k: i
+        for i, layer in enumerate(graph.layers)
+        for k in layer
+        if isinstance(k, str)
+    }
+    orders: dict[int, list[tuple[str, str]]] = {}
+    axis: Axis = "x" if geometry.axes.vertical else "y"
+    for rule in problem.relations_for(axis, required=True):
+        pair = _precedence(rule, geometry)
+        if pair is not None and rows[pair[0]] == rows[pair[1]]:
+            orders.setdefault(rows[pair[0]], []).append(pair)
+    for order in orders.values():
+        for left, right, interior in RowPrecedence(order).branching_intervals():
+            space = pt(
+                fsum(geometry.breadth[k].points for k in interior)
+            ) + geometry.gap * (len(interior) + 1)
+            label = "layer capacity for " + ", ".join(map(repr, sorted(interior)))
+            yield _separate(left, right, space, geometry.axes.vertical, label)
 
 
 def _packing(
@@ -231,6 +272,10 @@ class _PackingSearch:
         # The continuous problem bounds the best possible preference score.
         # Its explanation is independent of any tentative sibling order.
         relaxed = self.problem.solve()
+        if best is None:
+            capacity = tuple(_capacity(self.graph, self.geometry, self.problem))
+            if capacity:
+                relaxed = self.problem.solve(capacity)
         if (
             best is not None
             and relaxed.penalty + POINT_TOLERANCE.points >= best.penalty

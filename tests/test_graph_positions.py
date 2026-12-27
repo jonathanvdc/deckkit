@@ -608,8 +608,9 @@ def test_no_op_refinement_preserves_all_guide_tracks(direction):
 
 
 @pytest.mark.parametrize("direction,pitch", [("down", 60), ("left", 40)])
+@pytest.mark.parametrize("order", ["layer", "separation", "custom"])
 def test_overfull_interval_is_rejected_independently_of_occupant_order(
-    monkeypatch, direction, pitch
+    monkeypatch, direction, pitch, order
 ):
     from deckkit.constraints import PositionProblem
     from deckkit.graphs import LayerOrder
@@ -627,13 +628,32 @@ def test_overfull_interval_is_rejected_independently_of_occupant_order(
     axis = "x" if direction == "down" else "y"
     inside = "abcdef"
 
+    after = RightOf if axis == "x" else Below
+
+    class Custom:
+        def relations(self):
+            for k in inside:
+                yield from after(k, "X", pt(20), minimum=True).relations()
+                yield from after("Y", k, pt(20), minimum=True).relations()
+
+    if order == "custom":
+        rules = [Custom()]
+    elif order == "layer":
+        rules = [LayerOrder("X", k, "Y") for k in inside]
+    else:
+        rules = [
+            after(b, a, pt(20), minimum=True)
+            for k in inside
+            for a, b in (("X", k), (k, "Y"))
+        ]
+
     def layers(distance):
         return LayeredLayout(
             direction,
             constraints=[
                 Pin("X", **{axis: pt(0)}),
                 Pin("Y", **{axis: pt(distance)}),
-                *(LayerOrder("X", k, "Y") for k in inside),
+                *rules,
             ],
         )
 
@@ -736,3 +756,11 @@ def test_nearly_fitting_a_slot_still_permits_hard_recovery():
     )
     points = layout.layout(_fractional_context("abc", 40.1)).centers
     assert points["b"].x < points["c"].x or points["b"].x > points["a"].x
+
+
+def test_an_order_with_redundant_pairs_needs_no_interval_capacity_checks():
+    from deckkit.graphs._ordering import RowPrecedence
+
+    keys = list(map(str, range(100)))
+    pairs = [(a, b) for step in (1, 2) for a, b in zip(keys, keys[step:])]
+    assert not list(RowPrecedence(pairs).branching_intervals())

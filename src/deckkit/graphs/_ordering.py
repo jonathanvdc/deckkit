@@ -277,6 +277,18 @@ class RowPrecedence:
 
     def branching_intervals(self) -> Iterator[tuple[str, str, set[str]]]:
         """Chains already imply the sum of the required separations."""
+        keys = list(dict.fromkeys([*self.successors, *self.parents]))
+        pairs = [
+            (left, right)
+            for left, rights in self.successors.items()
+            for right in rights
+        ]
+        ordered_keys = topological_order(keys, pairs)
+        if ordered_keys is None or all(
+            right in self.successors.get(left, ())
+            for left, right in zip(ordered_keys, ordered_keys[1:])
+        ):
+            return
         for left, children in self.successors.items():
             if len(children) < 2:
                 continue
