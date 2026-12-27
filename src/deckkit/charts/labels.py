@@ -12,8 +12,6 @@ from ..canvas import (
     CanvasText,
     Ellipse,
     Line,
-    LineTo,
-    MoveTo,
     Path,
     Rect,
     Stroke,
@@ -188,13 +186,8 @@ def _segments(element: CanvasElement) -> Iterable[tuple[Point, Point, Length]]:
     if isinstance(element, Line):
         yield element.start, element.end, element.stroke.width / 2
     elif isinstance(element, Path) and element.stroke is not None:
-        # LineMark emits a polyline. Test each segment independently so that
-        # the empty space inside a diagonal path's bounds remains available.
-        previous = None
-        for command in element.commands:
-            if isinstance(command, LineTo) and previous is not None:
-                yield previous, command.point, element.stroke.width / 2
-            previous = command.point if isinstance(command, (MoveTo, LineTo)) else None
+        for start, end in element.segments():
+            yield start, end, element.stroke.width / 2
 
 
 def _crosses(box: Bounds, start: Point, end: Point, radius: Length) -> bool:

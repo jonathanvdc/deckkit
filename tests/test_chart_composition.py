@@ -567,3 +567,26 @@ def test_annotation_targets_measured_edge_of_chart_label(compiler):
     (text,) = of_type(nodes, DrawableText)
     (marker,) = of_type(nodes, DrawableRectangle)
     assert marker.bounds.center.x == text.bounds.x + text.bounds.width
+
+
+def test_automatic_labels_avoid_curved_custom_marks(compiler):
+    from deckkit.canvas import MoveTo, Path, QuadraticTo
+
+    class Curve(PreparedChartContent):
+        def domain_contributions(self):
+            return ()
+
+        def layout(self, context):
+            start = Point(pt(15), pt(80))
+            control = Point(pt(190), pt(140))
+            end = Point(pt(365), pt(80))
+            path = Path((MoveTo(start), QuadraticTo(control, end)))
+            text = CanvasText(
+                "On the curve", Point(pt(130), pt(110)), vertical_alignment="center"
+            )
+            return MarkLayout(
+                [path], [LabelRequest(text, Bounds(pt(120), pt(110), pt(0), pt(0)))]
+            )
+
+    (label,) = of_type(draw(compiler, Curve()), DrawableText)
+    assert not label.bounds.contains(Bounds(pt(190), pt(110), pt(0), pt(0)))

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from math import cos, isfinite, pi, sin, tan
 
@@ -20,6 +21,7 @@ from ..geometry import PathGeometry, Point
 from ..theme import ColorStyle
 from ..units import Length, pt, require_length
 from ._geometry import translate_point, validate_key, validate_opacity
+from .clipping import flatten_path
 from .context import CanvasContext
 from .elements import CanvasElement
 from .style import Stroke
@@ -223,6 +225,15 @@ class Path(CanvasElement):
                 tuple(c.point for c in self.commands if isinstance(c, (MoveTo, LineTo)))
             )
         return self.anchor_bounds
+
+    def segments(self) -> Iterable[tuple[Point, Point]]:
+        """Approximate the stroke centerline using the same contours as clipping."""
+        origin = Point(pt(0), pt(0))
+        commands = (
+            c.make_drawable(origin) for c in _resolve_path_commands(self.commands)
+        )
+        for contour in flatten_path(commands):
+            yield from zip(contour, contour[1:])
 
     def path_fragment(self, run: PathGeometry) -> Path:
         if self.fill is not None:
