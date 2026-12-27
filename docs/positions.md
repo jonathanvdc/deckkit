@@ -87,5 +87,5 @@ inset = Relation("x", (Term("caption"), Term("box", -1, at=0)), "==", pt(12))
 
 `solve_positions(bounds, constraints)` accepts a mapping of measured
 `Bounds` and returns centers and unmet preferences. Input positions
-serve as tie breakers. The solution is in the solver's original local
+serve as tie breakers when this preserves the authored optimum. The solution is in the solver's original local
 coordinates before a view translates it into its enclosing box.

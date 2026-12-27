@@ -137,11 +137,19 @@ def solve_positions(
 
     solver.updateVariables()
     optimum = penalty()
-    stays = [
-        var == value.points
-        for key, box in boxes.items()
-        for var, value in ((box.x, sizes[key].center.x), (box.y, sizes[key].center.y))
-    ]
+    involved = {
+        t.variable().name()
+        for clause in clauses
+        for t in clause.compiled.expression().terms()
+    }
+    stays = []
+    for key, box in boxes.items():
+        origin = sizes[key].center
+        for var, value in ((box.x, origin.x), (box.y, origin.y)):
+            if var.name() in involved:
+                stays.append(var == value.points)
+            else:
+                solver.addConstraint(var == value.points)
     for weight in (1e-3, 1e-6):
         trial = [stay | weight for stay in stays]
         for stay in trial:

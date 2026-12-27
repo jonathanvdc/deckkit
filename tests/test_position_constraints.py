@@ -253,3 +253,13 @@ def test_combined_weights_reject_near_cancellation_but_allow_constant_width():
         [Relation("x", (Term("a", at=1), Term("a", -1, at=0)), value=pt(10))],
     ).unmet
     assert tuple(Between("a", "b", "c", "x", 0.9999999).relations())
+
+
+def test_initial_coordinates_survive_when_stays_would_change_authored_optimum():
+    result = solve_positions(
+        {"a": box(), "b": box()},
+        [Relation("x", (Term("a", 1e-7),), value=pt(1e-5), strength="weak")],
+    )
+    assert result.centers["a"].x.points == pytest.approx(100)
+    assert result.centers["a"].y == box().center.y
+    assert result.centers["b"] == box().center
