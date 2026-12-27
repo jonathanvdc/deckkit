@@ -6,11 +6,11 @@ from itertools import groupby
 from typing import Generic, Union
 
 from ..canvas import Ellipse, LineTo, MoveTo, Path, Stroke
-from ..canvas._contours import clip_segment
 from ..drawables import Bounds
 from ..drawables.chart import LinePlot, LineSeries
 from ..geometry import PathGeometry, Point
 from ..units import Length, matches, pt, require_length
+from ._line_geometry import LineSegment, Run, Site, Span, Vertex, last_endpoint
 from ._marks import (
     _DEFAULT_LINE_STROKE,
     Datum,
@@ -41,41 +41,7 @@ from .keys import validate_groups, validate_series_name
 from .labels import DataLabel, LabelSpec, resolve_label
 from .scales import BandScale
 
-
-@dataclass(frozen=True)
-class LineSegment:
-    """Style one connection between two consecutive observations.
-
-    Inherit the series stroke by default. Set starts_run at an intentional
-    boundary to give the next path its own anchor even when the paint matches.
-    """
-
-    stroke: Stroke | None = None
-    visible: bool = True
-    starts_run: bool = False
-
-    def __post_init__(self) -> None:
-        if self.stroke is not None and not isinstance(self.stroke, Stroke):
-            raise TypeError("LineSegment.stroke must be a Stroke")
-        if not isinstance(self.visible, bool) or not isinstance(self.starts_run, bool):
-            raise TypeError("LineSegment.visible and starts_run must be booleans")
-
-
 _CONTINUOUS = LineSegment()
-
-
-@dataclass(frozen=True)
-class _Vertex:
-    index: int
-    x: PositionValue
-    y: float
-    visible: bool
-
-    def in_domain(self, context: ChartContext) -> bool:
-        return context.contains("x", self.x) and context.contains("y", self.y)
-
-    def project(self, context: ChartContext) -> Point:
-        return Point(context.center("x", self.x), context.position("y", self.y))
 
 
 class _RunPath(Path):
@@ -88,45 +54,38 @@ class _RunPath(Path):
         return clipped if isinstance(clipped, PathGeometry) else None
 
 
-@dataclass(frozen=True)
-class _Run:
-    vertices: tuple[_Vertex, ...]
-    stroke: Stroke
-    visible: bool
-
-    def draw(
-        self,
-        result: MarkLayout,
-        context: ChartContext,
-        key: str | None,
-        radius: Length,
-        end: _LineLabel | None,
-    ) -> None:
-        first = self.vertices[0]
-        if len(self.vertices) > 1:
-            points = tuple(v.project(context) for v in self.vertices)
-            if all(
-                matches(p.x, points[0].x) and matches(p.y, points[0].y)
-                for p in points[1:]
-            ):
-                return
-            result.add(
-                _RunPath(
-                    (MoveTo(points[0]), *(LineTo(p) for p in points[1:])),
-                    stroke=self.stroke,
-                    key=key,
-                ),
-                visible=self.visible,
-            )
-        elif (
-            radius.points
-            and first.in_domain(context)
-            and (end is None or first != end.endpoint.vertex)
+def _draw_run(
+    run: Run,
+    result: MarkLayout,
+    context: ChartContext,
+    key: str | None,
+    radius: Length,
+    end: _LineLabel | None,
+) -> None:
+    first = run.vertices[0]
+    if len(run.vertices) > 1:
+        points = tuple(v.project(context) for v in run.vertices)
+        if all(
+            matches(p.x, points[0].x) and matches(p.y, points[0].y) for p in points[1:]
         ):
-            result.add(
-                _marker(first.project(context), radius, self.stroke, key),
-                visible=self.visible,
-            )
+            return
+        result.add(
+            _RunPath(
+                (MoveTo(points[0]), *(LineTo(p) for p in points[1:])),
+                stroke=run.stroke,
+                key=key,
+            ),
+            visible=run.visible,
+        )
+    elif (
+        radius.points
+        and first.in_domain(context)
+        and (end is None or first != end.endpoint.vertex)
+    ):
+        result.add(
+            _marker(first.project(context), radius, run.stroke, key),
+            visible=run.visible,
+        )
 
 
 def _marker(point: Point, radius: Length, stroke: Stroke, key: str | None) -> Ellipse:
@@ -139,141 +98,15 @@ def _marker(point: Point, radius: Length, stroke: Stroke, key: str | None) -> El
 
 
 @dataclass(frozen=True)
-class _Site:
-    """Coincident observations connected within a line, possibly across styles."""
-
-    first: int
-    vertex: _Vertex
-    visible: bool
-    fallback: Stroke
-    incoming: tuple[_Vertex, Stroke] | None
-    outgoing: tuple[_Vertex, Stroke] | None
-
-    def paint(self, context: ChartContext, *, marker: bool) -> Stroke | None:
-        point = self.vertex.project(context)
-        for edge in (self.outgoing, self.incoming):
-            if edge is not None:
-                neighbour, stroke = edge
-                if clip_segment(point, neighbour.project(context), context.data_bounds):
-                    return stroke
-        return self.fallback if marker else None
-
-
-def _sites(runs: tuple[_Run, ...]) -> Iterable[_Site]:
-    previous = None
-    for run in runs:
-        vertices = run.vertices
-        i = 0
-        while i < len(vertices):
-            first = i
-            v = vertices[i]
-            while i + 1 < len(vertices) and (vertices[i + 1].x, vertices[i + 1].y) == (
-                v.x,
-                v.y,
-            ):
-                i += 1
-            current = _Site(
-                vertices[first].index,
-                vertices[i],
-                run.visible,
-                run.stroke,
-                (vertices[first - 1], run.stroke) if first else None,
-                (vertices[i + 1], run.stroke) if i + 1 < len(vertices) else None,
-            )
-            # A style boundary repeats the shared vertex in two runs. Keep
-            # both incident edges until clipping against the final plot.
-            if previous is not None:
-                if (
-                    previous.vertex.index == current.first
-                    and previous.visible == current.visible
-                ):
-                    current = replace(
-                        current, first=previous.first, incoming=previous.incoming
-                    )
-                else:
-                    yield previous
-            previous = current
-            i += 1
-    if previous is not None:
-        yield previous
-
-
-def _last_endpoint(
-    context: ChartContext, runs: tuple[_Run, ...], *, marker: bool
-) -> _Site | None:
-    return next(
-        (
-            site
-            for site in reversed(tuple(_sites(runs)))
-            if site.visible
-            and site.vertex.in_domain(context)
-            and site.paint(context, marker=marker) is not None
-        ),
-        None,
-    )
-
-
-@dataclass(frozen=True)
 class _LineLabel:
-    endpoint: _Site
+    endpoint: Site
     text: str
     visible: bool
 
 
 @dataclass(frozen=True)
-class _Span:
-    """Consecutive usable observations. Resolve each edge exactly once."""
-
-    vertices: tuple[_Vertex, ...]
-    base: Stroke
-    connections: tuple[LineSegment | None, ...]
-
-    def runs(self, *, reveal_all: bool = False) -> Iterable[_Run]:
-        start = 0
-        paint = self.base
-        show = reveal_all or self.vertices[0].visible
-        for i, segment in enumerate(self.connections, 1):
-            previous, current = self.vertices[i - 1 : i + 1]
-            # A missing connection or a change of row visibility splits
-            # observations. A change of paint shares the boundary vertex.
-            if segment is None or (
-                not reveal_all and previous.visible != current.visible
-            ):
-                yield _Run(self.vertices[start:i], paint, show)
-                start = i
-                paint = self.base
-                show = reveal_all or current.visible
-                continue
-            stroke = segment.stroke or self.base
-            active = reveal_all or (current.visible and segment.visible)
-            if i - start > 1 and (
-                segment.starts_run or paint != stroke or show != active
-            ):
-                yield _Run(self.vertices[start:i], paint, show)
-                start = i - 1
-            paint, show = stroke, active
-        yield _Run(self.vertices[start:], paint, show)
-
-    def width(self, context: ChartContext) -> Length:
-        """Reserve all potentially drawn strokes, including future reveals."""
-        width = pt(0)
-        for i, segment in enumerate(self.connections):
-            if segment is None:
-                continue
-            candidate = (segment.stroke or self.base).width
-            if candidate <= width:
-                continue
-            a, b = self.vertices[i : i + 2]
-            if clip_segment(
-                a.project(context), b.project(context), context.data_bounds
-            ):
-                width = candidate
-        return width
-
-
-@dataclass(frozen=True)
 class _LinePlan:
-    runs: tuple[_Run, ...]
+    runs: tuple[Run, ...]
     end: _LineLabel | None
     width: Length
 
@@ -474,7 +307,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             )
         return LinePlot(tuple(lines)) if lines else "requires at least one line"
 
-    def _spans(self, context: ChartContext, line: _Series[Datum]) -> Iterable[_Span]:
+    def _spans(self, context: ChartContext, line: _Series[Datum]) -> Iterable[Span]:
         base = self._stroke(context, line)
 
         def available(entry: tuple[int, _Sample[Datum]]) -> bool:
@@ -488,7 +321,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
                 )
             )
 
-        def connection(a: _Vertex, b: _Vertex) -> LineSegment | None:
+        def connection(a: Vertex, b: Vertex) -> LineSegment | None:
             if self.mark.segment is None:
                 return _CONTINUOUS
             spec = self.mark.segment(line.points[a.index].row, line.points[b.index].row)
@@ -504,11 +337,11 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             if not present:
                 continue
             vertices = tuple(
-                _Vertex(i, row.x, row.y, row.visible)
+                Vertex(i, row.x, row.y, row.visible)
                 for i, row in entries
                 if row.x is not None and row.y is not None
             )
-            yield _Span(
+            yield Span(
                 vertices,
                 base,
                 tuple(connection(a, b) for a, b in zip(vertices, vertices[1:])),
@@ -518,8 +351,8 @@ class _Lines(PreparedChartContent, Generic[Datum]):
         self,
         context: ChartContext,
         line: _Series[Datum],
-        spans: tuple[_Span, ...],
-        runs: tuple[_Run, ...],
+        spans: tuple[Span, ...],
+        runs: tuple[Run, ...],
     ) -> _LineLabel | None:
         spec = self.mark.label
         if spec is None:
@@ -531,7 +364,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
                 runs = tuple(
                     run for span in spans for run in span.runs(reveal_all=True)
                 )
-            end = _last_endpoint(
+            end = last_endpoint(
                 context, runs, marker=bool(self.mark.point_radius.points)
             )
             if end is not None:
@@ -597,7 +430,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
                     name = (
                         keys.run(first) if len(run.vertices) > 1 else keys.vertex(first)
                     )
-                run.draw(result, context, name, self.mark.point_radius, end)
+                _draw_run(run, result, context, name, self.mark.point_radius, end)
             key = keys.end() if keys and self.mark.label is not None else None
             declared.extend(datum_parts(key, label=True, leader=True))
             if end is None:

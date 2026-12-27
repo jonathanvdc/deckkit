@@ -1,5 +1,6 @@
 """Declarative chart content and layout-independent chart specifications."""
 
+from ._line_geometry import LineSegment
 from .anchors import PlotAnchor, PlotFraction, PlotPoint, PlotRegion
 from .axes import Axis
 from .bar import BarMark
@@ -21,7 +22,7 @@ from .interval import IntervalMark
 from .keys import SeriesKeys
 from .labels import DataLabel, LabelRequest
 from .legends import Legend, LegendEntry
-from .line import LineMark, LineSegment
+from .line import LineMark
 from .point import PointMark
 from .rule import RegionMark, RuleMark
 from .scales import (
