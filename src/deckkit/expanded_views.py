@@ -5,7 +5,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
-from typing import Any, Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from .animation import Animation, BuildChange, LocalAnimation, Transition
 from .canvas import CanvasContext, CanvasElement, CanvasRenderer, Stroke
@@ -36,7 +36,9 @@ from .paint import ResolvedLinearGradient
 from .selection import SourceIndex
 from .text_geometry import TextGeometry
 from .units import Length, pt
-from .views.view import Modifier
+
+if TYPE_CHECKING:
+    from .views.view import Modifier
 
 
 def tracked_field() -> Any:
