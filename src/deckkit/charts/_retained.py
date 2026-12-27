@@ -6,7 +6,7 @@ from collections.abc import Hashable
 from dataclasses import dataclass
 from math import isclose, isfinite
 
-from ..canvas import CanvasElement, CanvasItem, CanvasScene
+from ..canvas import CanvasElement, CanvasItem, CanvasScene, CanvasText
 from ..drawables import DrawableGroup
 from ..drawables.chart import BarPlot, ChartAxis, ChartData, ChartText, DrawableChart
 from ..theme import (
@@ -69,6 +69,7 @@ def chart_data(
     y: Axis | None,
     legend: Legend | None,
     drawing: AxisDrawing,
+    labels: tuple[CanvasElement, ...],
 ) -> ChartData | str:
     for name, spec, scale in (("x", x, context.x_scale), ("y", y, context.y_scale)):
         if isinstance(scale, LogScale):
@@ -87,6 +88,10 @@ def chart_data(
     plot = plan.plot_data(context)
     if isinstance(plot, str):
         return plot
+    if isinstance(plot, BarPlot) and plot.labels:
+        expected_count = sum(v is not None for s in plot.series for v in s.values)
+        if sum(isinstance(label, CanvasText) for label in labels) != expected_count:
+            return "omits bar labels that do not fit"
     canvas = context.canvas
     position = None
     if legend:

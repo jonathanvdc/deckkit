@@ -427,9 +427,21 @@ ticks and typography inside the measured chart frame, so exact text
 spacing can differ. Excel has limited numeric precision. For closely
 spaced large values, plot differences from a common baseline.
 
+For native columns and horizontal bars, use a single `BarMark` with
+a band scale, a linear value scale and a zero baseline. Grouped bars
+keep their category and series order. Gaps are rounded to the nearest
+percentage of bar width, with Office’s maximum gap of 500%. Set
+`padding_outer` to half of `padding_inner` to match Office’s half-gap
+at the ends. A missing observation can leave a blank cell.
+
+`label=DataLabel(suffix="×")` adds the multiplier sign to the number format.
+The workbook still contains numbers, and labels update as you edit them.
+Inside and outside positions are supported. For custom text, colors or
+labels hidden to avoid collisions, use shape export.
+
 The chart must stay static across builds. Other views on the slide can
 animate. Use `pptx="shapes"` for custom ticks and marks, direct line labels,
-clipping, missing values, or when callouts must follow the exact vector
+clipping, missing-value markers, or when callouts must follow the exact vector
 geometry. Native export rejects unsupported content with the slide and
 a reason. PowerPoint edits to the workbook do not move external annotations.
 

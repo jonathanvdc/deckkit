@@ -172,13 +172,15 @@ class Chart(CompositeView):
             CanvasItem(e, data if isinstance(e, (Line, Path)) else plot_bounds)
             for e in layout.elements
         )
-        labels = place_labels(
-            canvas,
-            plot_bounds,
-            data,
-            layout.labels,
-            [*layout.elements, *layout.obstacles],
-            automatic=self.label_policy == "automatic",
+        labels = tuple(
+            place_labels(
+                canvas,
+                plot_bounds,
+                data,
+                layout.labels,
+                [*layout.elements, *layout.obstacles],
+                automatic=self.label_policy == "automatic",
+            )
         )
         clipped = (*marks, *(CanvasItem(e, plot_bounds) for e in labels))
         drawing = axes.draw(chart_context.x_scale, chart_context.y_scale)
@@ -189,7 +191,7 @@ class Chart(CompositeView):
         )
         if self.pptx == "native":
             data_model = chart_data(
-                plan, chart_context, self.x_axis, self.y_axis, key, drawing
+                plan, chart_context, self.x_axis, self.y_axis, key, drawing, labels
             )
             return ChartScene(data_model, *elements)
         return CanvasScene(*elements)

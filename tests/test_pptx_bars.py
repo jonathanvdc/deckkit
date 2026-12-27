@@ -144,3 +144,18 @@ def test_all_missing_group_keeps_its_series_color_and_blank_cells(tmp_path):
         chart.series[0].format.fill.fore_color.rgb
         != chart.series[1].format.fill.fore_color.rgb
     )
+
+
+def test_native_export_cannot_reveal_elided_automatic_labels(tmp_path):
+    from deckkit.units import pt
+
+    view = Chart(
+        _bars([("a", 1), ("b", 1)], label=DataLabel(position="inside")),
+        x_axis=None,
+        y_axis=None,
+        y_scale=LinearScaleSpec(domain=(0, 1000)),
+        label_policy="automatic",
+        pptx="native",
+    ).frame(width=pt(100), height=pt(100))
+    with pytest.raises(ValueError, match="omits bar labels"):
+        Deck([Slide(view)]).write_pptx(tmp_path / "omitted.pptx")
