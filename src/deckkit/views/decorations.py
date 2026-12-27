@@ -11,6 +11,7 @@ from ..identity import ViewIdentity
 from ..layout import (
     Layout,
     LayoutChild,
+    LayoutChildInfo,
     LayoutContext,
     LayoutDependencies,
     LayoutExports,
@@ -75,7 +76,7 @@ class _DecorationLayout:
     trailing: Length
     fill_width: bool
 
-    def dependencies(self, children: Sequence[LayoutChild]) -> LayoutDependencies:
+    def dependencies(self, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
         if self.decorations:
             return LayoutDependencies.combining(children)
         return LayoutDependencies.preserving(children)
