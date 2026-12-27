@@ -628,19 +628,15 @@ def layout_styled_text(
     ) -> None:
         if not pieces:
             pieces = [next(measure_pieces("", fallback))]
-        ascent = max((item.metrics.ascent for item in pieces), default=pt(0))
-        height = max((item.metrics.line_height for item in pieces), default=pt(0))
-        if any(item.requested_font != item.source.font for item in pieces):
-            height = max(
-                [
-                    height,
-                    *(
-                        ascent + item.metrics.line_height - item.metrics.ascent
-                        for item in pieces
-                        if item.source.line_height is None
-                    ),
-                ]
-            )
+        # A fallback face shares the same baseline and leading as an
+        # explicitly requested run of that face. Respect exact line heights.
+        ascent = max(item.metrics.ascent for item in pieces)
+        height = max(
+            item.metrics.line_height
+            if item.source.line_height is not None
+            else item.metrics.line_height + (ascent - item.metrics.ascent)
+            for item in pieces
+        )
         descents = [item.metrics.descent for item in pieces]
         descent = (
             max(value for value in descents if value is not None)

@@ -593,3 +593,30 @@ def test_font_discovery_needs_only_the_fixed_post_header(tmp_path, length, expec
     (tmp_path / "test.ttf").write_bytes(data)
     discovered = SystemFontResolver((tmp_path,)).resolve(Font("Source Code Pro"))
     assert discovered.fixed_pitch is expected
+
+
+def test_explicit_and_fallback_faces_produce_the_same_line_box():
+    from deckkit.measurement import StyledTextLine, StyledTextSpan, layout_styled_text
+
+    compiler = Compiler(ClarityTheme())
+    mono = Font("Source Code Pro")
+    sans = Font("Source Sans 3")
+
+    def measure(second, fallbacks):
+        line = StyledTextLine(
+            (
+                StyledTextSpan("A", mono, pt(21), 1.1, "#000000"),
+                StyledTextSpan(
+                    "Ɓ", second, pt(20), 1.1, "#000000", fallback_fonts=fallbacks
+                ),
+            )
+        )
+        return layout_styled_text(
+            PillowMeasurer(), compiler.font_resolver, (line,), pt(200), "verbatim"
+        ).lines[0]
+
+    automatic = measure(mono, (sans,))
+    explicit = measure(sans, ())
+    assert automatic.runs[-1].font == explicit.runs[-1].font
+    assert automatic.height == explicit.height
+    assert automatic.baseline == explicit.baseline
