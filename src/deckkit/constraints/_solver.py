@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from math import fsum
 from types import MappingProxyType
 
 import kiwisolver as kiwi
@@ -114,24 +115,35 @@ def solve_positions(
                 solver.addConstraint(item.compiled)
         except kiwi.UnsatisfiableConstraint:
             raise _conflict(clauses, rules) from None
-    # A single low weight for stays cannot guarantee tie breaking. A
-    # small change to a fractionally positioned item can move its neighbor
-    # by many points. Preserve the authored solution before adding stays.
+
+    # First optimize the author's preferences. Adding low-weight stays
+    # can change that optimum in high-leverage systems. Compare the total
+    # cost instead of freezing individual residuals as extra equalities,
+    # which would discard valid ties and amplify floating-point error.
+    def penalty() -> float:
+        return fsum(
+            c.compiled.strength() * abs(c.compiled.expression().value())
+            for c in clauses
+            if c.compiled.violated()
+        )
+
     solver.updateVariables()
-    for item in clauses:
-        if item.relation.strength == "required":
-            continue
-        relation = item.compiled
-        if relation.violated():
-            expression = relation.expression()
-            solver.addConstraint(kiwi.Constraint(expression - expression.value(), "=="))
-        else:
-            solver.addConstraint(relation | "required")
-    for key, box in boxes.items():
-        preferred = sizes[key].center
-        for variable, target in ((box.x, preferred.x), (box.y, preferred.y)):
-            solver.addConstraint((variable == target.points) | "weak")
-    solver.updateVariables()
+    optimum = penalty()
+    stays = [
+        var == value.points
+        for key, box in boxes.items()
+        for var, value in ((box.x, sizes[key].center.x), (box.y, sizes[key].center.y))
+    ]
+    for weight in (1e-3, 1e-6):
+        trial = [stay | weight for stay in stays]
+        for stay in trial:
+            solver.addConstraint(stay)
+        solver.updateVariables()
+        if penalty() <= optimum + POINT_TOLERANCE.points:
+            break
+        for stay in trial:
+            solver.removeConstraint(stay)
+        solver.updateVariables()
     centers = {k: Point(pt(b.x.value()), pt(b.y.value())) for k, b in boxes.items()}
     unmet = []
     for clause in clauses:

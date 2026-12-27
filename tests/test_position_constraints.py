@@ -218,3 +218,25 @@ def test_weak_authored_pin_outranks_input_positions_even_at_large_leverage():
     )
     assert not solution.unmet
     assert solution.centers["c"].x.points == pytest.approx(100)
+
+
+def test_input_breaks_equal_cost_ties_without_freezing_individual_residuals():
+    for pins in [(0, 100), (100, 0)]:
+        initial = Bounds(pt(50), pt(0), pt(10), pt(10))
+        rules = [Pin("a", x=pt(x), strength="weak") for x in pins]
+        solved = solve_positions({"a": initial}, rules)
+        assert solved.centers["a"].x == pt(55)
+        assert sum((item.error for item in solved.unmet), pt(0)) == pt(100)
+
+
+def test_soft_constraints_with_fractional_geometry_do_not_create_artificial_conflicts():
+    result = solve_positions(
+        {k: box() for k in "abc"},
+        [
+            RightOf("b", "a", pt(22.9), strength="strong"),
+            Between("b", "a", "c", "x", 0.0005, "weak"),
+            Between("a", "b", "c", "x", 0.9, "weak"),
+        ],
+    )
+    assert result.unmet
+    assert (result.centers["b"].x - result.centers["a"].x).points == pytest.approx(32.9)
