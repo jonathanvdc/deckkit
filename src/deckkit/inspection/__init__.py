@@ -46,6 +46,7 @@ from .trace import (
     MeasurementAttempt,
     MeasurementFailure,
     MeasurementTrace,
+    SizingInput,
 )
 
 __all__ = [
@@ -82,6 +83,7 @@ __all__ = [
     "SceneCheck",
     "SceneInspection",
     "Severity",
+    "SizingInput",
     "SlideCheck",
     "SlideInspection",
     "StabilityCheck",

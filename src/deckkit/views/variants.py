@@ -27,6 +27,7 @@ class Variants(LayoutView, Generic[_Key]):
     _scope_children = True
     selection: _Key
     _reservation: SizeReservationSpec | None
+    _reference_keys: tuple[_Key, ...]
 
     def __init__(
         self,
@@ -48,12 +49,15 @@ class Variants(LayoutView, Generic[_Key]):
                 raise TypeError("Variants alignment must be a RelativePoint")
             content = alternatives[selection]
             spec = None
+            reference_keys: tuple[_Key, ...] = ()
         else:
             options = dict(alternatives)
             content = options.pop(selection)
+            reference_keys = tuple(options)
             references = tuple(_as_view(v, "Variant") for v in options.values())
             spec = SizeReservationSpec(references, reserve, alignment)
         object.__setattr__(self, "_reservation", spec)
+        object.__setattr__(self, "_reference_keys", reference_keys)
         # Keep the selected child in the same slot regardless of reservation.
         super().__init__(
             _as_view(content, "Selected variant"),
@@ -71,6 +75,7 @@ class Variants(LayoutView, Generic[_Key]):
         return VariantLayout(
             self.selection,
             self._reservation.layout() if self._reservation else PassthroughLayout(),
+            self._reference_keys,
         )
 
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Hashable, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, TypedDict
 
@@ -40,6 +40,17 @@ class FitConstraint:
     contribution: Overflow
     kind: Literal["proposal", "violation", "exception"]
     offset: Length = pt(0)
+    sizing: SizingInput | None = None
+
+
+@dataclass(frozen=True)
+class SizingInput:
+    """A measured input to a size reservation, including ties on either axis."""
+
+    measurement: MeasurementAttempt
+    controls: Overflow
+    variant: Hashable | None = None
+    has_variant: bool = False
 
 
 @dataclass(frozen=True)
@@ -68,8 +79,7 @@ class MeasurementAttempt:
     cached_from: int | None = None
     failure: MeasurementFailure | None = None
     violations: tuple[FitConstraint, ...] = ()
-    width_sources: tuple[ViewIdentity, ...] = ()
-    height_sources: tuple[ViewIdentity, ...] = ()
+    sizing: tuple[SizingInput, ...] = ()
     fit: FitExplanation | None = None
 
     @property
@@ -85,19 +95,17 @@ class MeasurementAttempt:
         if self.geometry is not None:
             fit = self.geometry.fitting_bounds
             axis: Dimension
-            for axis, available, required, sources, contribution in (
+            for axis, available, required, contribution in (
                 (
                     "width",
                     proposal.width,
                     fit.width,
-                    self.width_sources,
                     Overflow(width=True),
                 ),
                 (
                     "height",
                     proposal.height,
                     fit.height,
-                    self.height_sources,
                     Overflow(height=True),
                 ),
             ):
@@ -109,14 +117,16 @@ class MeasurementAttempt:
                     result.extend(
                         FitConstraint(
                             self.identity,
-                            source,
+                            item.measurement.identity if item else self.identity,
                             axis,
                             available,
                             required,
                             contribution,
                             "proposal",
+                            sizing=item,
                         )
-                        for source in sources or (self.identity,)
+                        for item in tuple(s for s in self.sizing if s.controls.on(axis))
+                        or (None,)
                     )
         return tuple(result)
 

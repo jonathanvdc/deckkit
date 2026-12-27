@@ -401,6 +401,7 @@ class VariantLayout:
     capabilities = staticmethod(LayoutCapabilities.preserving)
     key: Hashable
     content: Layout
+    reference_keys: tuple[Hashable, ...] = ()
 
     def measure(
         self,
@@ -408,6 +409,8 @@ class VariantLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
+        if context._trace:
+            context._trace.variant_keys((self.key, *self.reference_keys))
         plan = self.content.measure(proposal, children, context)
         return replace(plan, decisions=replace(plan.decisions, variant=self.key))
 
@@ -427,6 +430,8 @@ class ReservedSizeLayout:
     ) -> LayoutPlan:
         # Each view sees the same proposal, including the width for wrapping.
         plans = [child.measure(proposal) for child in children]
+        if context._trace:
+            context._trace.reserve(self.axes, plans)
         main = plans[0]
 
         def dimensions(boxes: list[Bounds]) -> tuple[Length, Length]:

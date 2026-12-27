@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Hashable, Sequence
 from dataclasses import dataclass, field, replace
 
 from ..identity import RootSegment, ViewIdentity
@@ -25,6 +26,7 @@ from .trace import (
     MeasurementTrace,
     ProbePhase,
     SearchStrategy,
+    SizingInput,
 )
 
 
@@ -35,6 +37,8 @@ class _Frame:
     strategy: SearchStrategy = "first-fit"
     minimum: Length | None = None
     maximum: Length | None = None
+    variants: tuple[Hashable, ...] = ()
+    sizing: tuple[SizingInput, ...] = ()
     probes: list[tuple[int, ProbePhase, Length | None]] = field(default_factory=list)
 
 
@@ -42,6 +46,47 @@ class TraceRecorder:
     def __init__(self) -> None:
         self._records: list[MeasurementAttempt | None] = []
         self._stack: list[_Frame] = []
+
+    def variant_keys(self, keys: tuple[Hashable, ...]) -> None:
+        self._stack[-1].variants = keys
+
+    def reserve(self, axes: Axes, plans: Sequence[Measurement]) -> None:
+        frame = self._stack[-1]
+        boxes = [p.geometry.fitting_bounds for p in plans]
+        width = max(b.width for b in boxes)
+        height = max(b.height for b in boxes)
+        inputs = []
+        for i, (plan, box) in enumerate(zip(plans, boxes)):
+            assert plan._trace_id is not None
+            controls = Overflow(
+                i == 0 if axes == "height" else box.width == width,
+                i == 0 if axes == "width" else box.height == height,
+            )
+            inputs.append(
+                SizingInput(
+                    self._record(plan._trace_id),
+                    controls,
+                    frame.variants[i] if frame.variants else None,
+                    bool(frame.variants),
+                )
+            )
+        frame.sizing = tuple(inputs)
+
+    def _sizing(self, frame: _Frame, plan: LayoutPlan) -> tuple[SizingInput, ...]:
+        if frame.sizing:
+            return frame.sizing
+        # Transparent wrappers, including FontParticipant, retain the same fit.
+        if len(plan.placements) == 1:
+            placed = plan.placements[0]
+            origin = placed.measurement._trace_id
+            if (
+                origin is not None
+                and placed.contributes_to_fit
+                and not placed.rotation
+                and plan.geometry == placed.plan.geometry
+            ):
+                return self._record(origin).sizing
+        return ()
 
     def font_search(self, minimum: Length, maximum: Length, monotone: bool) -> None:
         frame = self._stack[-1]
@@ -213,6 +258,7 @@ class TraceRecorder:
                     failure,
                     violations,
                     fit=fit,
+                    sizing=self._sizing(frame, result.plan) if result else (),
                 )
 
     def finish(self) -> MeasurementTrace:

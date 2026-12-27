@@ -200,3 +200,38 @@ def test_failed_minimum_is_selected_and_explained(compiler):
     assert fit.selected.font_size == pt(10)
     assert fit.limiting_constraints == fit.selected.constraints
     assert scene.diagnostics
+
+
+def test_reservation_keeps_variant_keys_and_tied_contributors(compiler):
+    from deckkit.views import Variants
+
+    def box(w, h):
+        return Rectangle().frame(width=pt(w), height=pt(h))
+
+    view = (
+        Variants(
+            {None: box(10, 30), "wide": box(40, 10), "both": box(40, 30)},
+            selection=None,
+        )
+        .key("slot")
+        .frame(width=pt(20))
+    )
+    scene = compiler.compile_view(view, trace=True).inspect()
+    m = scene.layout.find(key="slot").measurement
+    assert [s.variant for s in m.sizing if s.controls.width] == ["wide", "both"]
+    assert [s.variant for s in m.sizing if s.controls.height] == [None, "both"]
+    assert m.sizing[0].has_variant and m.sizing[0].variant is None
+    assert {c.sizing.variant for c in m.constraints} == {"wide", "both"}
+    assert all(scene.layout.get(c.source) is None for c in m.constraints)
+
+
+def test_font_limit_tracks_unplaced_variant_across_participant_wrapper():
+    from deckkit.views import Code, Variants
+
+    slot = Variants({"short": Code("a"), "long": Code("0123456789")}, selection="short")
+    view = slot.fit_font(sizes=[pt(10), pt(18)]).key("fit").frame(width=pt(90))
+    scene = Deck([Slide(view)]).inspect(trace=True).slide(1).state()
+    (limit,) = scene.layout.find(key="fit").fit.limiting_constraints
+    assert limit.sizing.variant == "long"
+    assert limit.sizing.measurement.role is ChildRole.REFERENCE
+    assert limit.source == limit.sizing.measurement.identity
