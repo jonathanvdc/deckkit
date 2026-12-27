@@ -110,7 +110,12 @@ class Graph(CompositeView):
                     )
         # Inserting unrelated edges on later builds must not rename existing links.
         used = set(views)
-        used.update(str(a.key) for a in (*links, *extras) if a.key is not None)
+        for item in (*links, *extras):
+            if item.key is not None:
+                name = str(item.key)
+                if name in used:
+                    raise ValueError(f"Duplicate graph key {name!r}")
+                used.add(name)
         keyed = []
         for edge in links:
             if edge.key is None:
