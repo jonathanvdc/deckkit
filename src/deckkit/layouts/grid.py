@@ -207,7 +207,9 @@ def _resolve_column_widths(
             maximum = sum((limit for limit in limits if limit is not None), pt(0))
             if span.minimum > maximum + _EPSILON:
                 raise LayoutOverflow(
-                    None, (maximum, proposal.height or pt(0)), (span.minimum, None)
+                    None,
+                    (maximum, proposal.length("height") or pt(0)),
+                    (span.minimum, None),
                 )
             ideal = min(ideal, maximum)
         required_spans.append((span.start, span.end, span.minimum))
@@ -218,29 +220,30 @@ def _resolve_column_widths(
     # When spans move width among columns, both endpoints still honor the
     # required constraints.
     widths = _fit_columns(ideals, maximums, preferred_spans, shares)
-    if proposal.width is None:
+    available = proposal.length("width")
+    if available is None:
         return widths
     gaps = spacing * max(0, len(columns) - 1)
     preferred = sum(widths, gaps)
-    if any(shares) and preferred <= proposal.width:
-        extra = (proposal.width - preferred) / sum(shares)
+    if any(shares) and preferred <= available:
+        extra = (available - preferred) / sum(shares)
         return [width + extra * share for width, share in zip(widths, shares)]
     minimums = _fit_columns(minimums, maximums, required_spans, shares, minimum=True)
     floor = sum(minimums, gaps)
-    if floor > proposal.width + _EPSILON:
+    if floor > available + _EPSILON:
         raise LayoutOverflow(
-            None, (proposal.width, proposal.height or pt(0)), (floor, None)
+            None, (available, proposal.length("height") or pt(0)), (floor, None)
         )
-    if preferred > proposal.width:
+    if preferred > available:
         slack = preferred - floor
         # An exact fit can land just over the proposal after rounding.
         if slack <= _EPSILON:
             return minimums
-        fraction = max(0.0, (proposal.width - floor) / slack)
+        fraction = max(0.0, (available - floor) / slack)
         return [lo + (hi - lo) * fraction for lo, hi in zip(minimums, widths)]
 
     # Redistribute shares when a growing column reaches its maximum.
-    extra = proposal.width - preferred
+    extra = available - preferred
     growing = {
         index: column
         for index, column in enumerate(columns)
@@ -369,7 +372,7 @@ class GridLayout:
             proposal,
             spacing=self.horizontal_spacing,
             spans=spans,
-            minimum_only=proposal.width == pt(0),
+            minimum_only=proposal.length("width") == pt(0),
         )
         offsets = [pt(0)]
         for width in widths:

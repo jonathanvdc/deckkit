@@ -6,7 +6,7 @@ from collections.abc import Hashable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Literal
 
-from .units import Length, pt
+from .units import Length, pt, require_length
 
 if TYPE_CHECKING:
     from .inspection.trace import MeasurementRequest
@@ -118,6 +118,13 @@ class LayoutDimension:
     axis: Dimension
     value: Length
     source: SizeContribution | None = field(default=None, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        require_length(self.value)
+        if self.source and (
+            self.source.axis != self.axis or self.source.extent != self.value
+        ):
+            raise ValueError("Dimension and its expression must agree")
 
     @classmethod
     def fixed(

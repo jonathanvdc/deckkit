@@ -194,7 +194,7 @@ def explain(node: LayoutNode) -> str:
     lines = [_name(node.identity)]
     if node.proposal:
         lines.append(
-            f"Available {_size(node.proposal.width)} × {_size(node.proposal.height)}"
+            f"Available {_size(node.proposal.length('width'))} × {_size(node.proposal.length('height'))}"
         )
         for axis in DIMENSIONS:
             source = node.proposal.source(axis)

@@ -122,7 +122,10 @@ class TableLayout:
             child.measure(ProposedSize()).plan.placements[0].plan for child in children
         ]
         widths = self._column_widths(ideal_rows, proposal)
-        row_proposal = _RowProposal(width=sum(widths, pt(0)), columns=tuple(widths))
+        row_proposal = _RowProposal(
+            width=proposal.fixed("width", sum(widths, pt(0)), "columns"),
+            columns=tuple(widths),
+        )
         y = pt(0)
         placements = []
         for child in children:
@@ -161,5 +164,5 @@ class TableLayout:
             preferred,
             minimums,
             proposal,
-            minimum_only=proposal.width == pt(0),
+            minimum_only=proposal.length("width") == pt(0),
         )

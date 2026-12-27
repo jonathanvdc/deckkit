@@ -90,7 +90,7 @@ class _DecorationLayout:
         primary, *rest = children
         measured = primary.measure(proposal)
         width = (
-            proposal.width
+            proposal.width.value
             if self.fill_width and proposal.width is not None
             else measured.width
         )

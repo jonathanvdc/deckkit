@@ -50,7 +50,7 @@ def test_snapshot_records_final_placements_only(compiler):
     nodes = [n for n in snapshot.walk() if n.key]
     assert [n.key for n in nodes] == ["chosen", "value"]
     assert nodes[0].role is ChildRole.ALTERNATIVE
-    assert nodes[0].proposal.width == pt(90)
+    assert nodes[0].proposal.width.value == pt(90)
     with pytest.raises(FrozenInstanceError):
         nodes[0].key = "changed"
 

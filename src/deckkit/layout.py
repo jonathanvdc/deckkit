@@ -239,11 +239,13 @@ def assess_fit(
     exceeded = geometry.exceeds(proposal) & mask
     for axis in DIMENSIONS:
         if exceeded.on(axis):
+            available = proposal.length(axis)
+            assert available is not None
             failure = ConstraintFailure(
                 owner,
                 owner,
                 axis,
-                getattr(proposal, axis),
+                available,
                 getattr(required, axis),
                 AxisSet.of(axis),
                 "extent",
@@ -307,68 +309,104 @@ class _Keep(Enum):
     VALUE = auto()
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class ProposedSize:
-    """Numeric offers are cache keys. Their origins belong to each request."""
+    """A dimension is either ideal or an inseparable value and origin."""
 
-    width: Length | None = None
-    height: Length | None = None
+    width: LayoutDimension | None = None
+    height: LayoutDimension | None = None
     stack_axis: StackAxis | None = None
-    _sources: tuple[SizeContribution | None, SizeContribution | None] | None = field(
-        default=None, compare=False, repr=False
-    )
+    _traced: bool = field(default=False, compare=False, repr=False)
+
+    def __init__(
+        self,
+        width: Length | LayoutDimension | None = None,
+        height: Length | LayoutDimension | None = None,
+        stack_axis: StackAxis | None = None,
+        *,
+        _traced: bool = False,
+    ) -> None:
+        def normalize(
+            axis: Dimension, value: Length | LayoutDimension | None
+        ) -> LayoutDimension | None:
+            if value is None:
+                return None
+            d = (
+                value
+                if isinstance(value, LayoutDimension)
+                else LayoutDimension.fixed(axis, value, trace=_traced)
+            )
+            if d.axis != axis:
+                raise ValueError("Proposed dimension has the wrong axis")
+            if d.value < pt(0):
+                raise ValueError("Proposed dimensions must be nonnegative")
+            return d
+
+        object.__setattr__(self, "width", normalize("width", width))
+        object.__setattr__(self, "height", normalize("height", height))
+        object.__setattr__(self, "stack_axis", stack_axis)
+        object.__setattr__(
+            self,
+            "_traced",
+            _traced
+            or any(
+                d is not None and d.source is not None
+                for d in (self.width, self.height)
+            ),
+        )
+
+    def dimension(self, axis: Dimension) -> LayoutDimension | None:
+        return self.width if axis == "width" else self.height
+
+    def length(self, axis: Dimension) -> Length | None:
+        d = self.dimension(axis)
+        return d.value if d else None
 
     def source(self, axis: Dimension) -> SizeContribution | None:
-        if self._sources is None:
-            return None
-        return self._sources[0 if axis == "width" else 1]
+        d = self.dimension(axis)
+        return d.source if d else None
 
     def fixed(
         self, axis: Dimension, value: Length, label: str = "fixed"
     ) -> LayoutDimension:
-        return LayoutDimension.fixed(
-            axis, value, label=label, trace=self._sources is not None
-        )
-
-    def dimension(self, axis: Dimension) -> LayoutDimension | None:
-        value = self.width if axis == "width" else self.height
-        return (
-            LayoutDimension(axis, value, self.source(axis))
-            if value is not None
-            else None
-        )
+        return LayoutDimension.fixed(axis, value, label=label, trace=self._traced)
 
     def resolved(self, axis: Dimension, fallback: Length = pt(0)) -> LayoutDimension:
         """Fill an offered axis, using a fixed length for an unconstrained axis."""
         return self.dimension(axis) or self.fixed(axis, fallback, "fallback")
 
     def _local(self) -> ProposedSize:
-        """Parameters inside a cached computation refer to this policy's inputs."""
-
-        def parameter(axis: Dimension, value: Length | None) -> SizeContribution | None:
-            return (
-                SizeContribution(axis, value, "proposal") if value is not None else None
+        def parameter(d: LayoutDimension | None) -> LayoutDimension | None:
+            if d is None:
+                return None
+            return LayoutDimension(
+                d.axis, d.value, SizeContribution(d.axis, d.value, "proposal")
             )
 
         return replace(
             self,
-            _sources=(parameter("width", self.width), parameter("height", self.height)),
+            width=parameter(self.width),
+            height=parameter(self.height),
+            _traced=True,
         )
 
     def _bound(self, parent: ProposedSize | None) -> ProposedSize:
-        def resolve(axis: Dimension, value: Length | None) -> SizeContribution | None:
-            if value is None:
+        def resolve(d: LayoutDimension | None) -> LayoutDimension | None:
+            if d is None:
                 return None
-            source = self.source(axis)
-            if source is not None and parent is not None:
-                return source.bound(parent)
-            return source or SizeContribution(
-                axis, value, "fixed", label="canvas" if parent is None else "proposal"
+            if d.source and parent:
+                return replace(d, source=d.source.bound(parent))
+            if d.source:
+                return d
+            return LayoutDimension.fixed(
+                d.axis,
+                d.value,
+                label="canvas" if parent is None else "proposal",
+                trace=True,
             )
 
         return replace(
-            self,
-            _sources=(resolve("width", self.width), resolve("height", self.height)),
+            self, width=resolve(self.width), height=resolve(self.height), _traced=True
         )
 
     def replacing(
@@ -381,25 +419,18 @@ class ProposedSize:
     ) -> ProposedSize:
         def part(
             axis: Dimension, value: Length | LayoutDimension | None | _Keep
-        ) -> tuple[Length | None, SizeContribution | None]:
+        ) -> LayoutDimension | None:
             if isinstance(value, _Keep):
-                return getattr(self, axis), self.source(axis)
-            if isinstance(value, LayoutDimension):
-                if value.axis != axis:
-                    raise ValueError("Proposed dimension has the wrong axis")
-                return value.value, value.source
-            if value is None or self._sources is None:
-                return value, None
-            return value, SizeContribution(axis, value, "fixed", label=label)
+                return self.dimension(axis)
+            return (
+                self.fixed(axis, value, label) if isinstance(value, Length) else value
+            )
 
-        w, ws = part("width", width)
-        h, hs = part("height", height)
-        sources = (ws, hs) if self._sources is not None or ws or hs else None
         return ProposedSize(
-            w,
-            h,
+            part("width", width),
+            part("height", height),
             self.stack_axis if isinstance(stack_axis, _Keep) else stack_axis,
-            sources,
+            _traced=self._traced,
         )
 
     def ideal(self, axes: Axes) -> ProposedSize:
@@ -452,13 +483,6 @@ class ProposedSize:
             width=limit("width", min_width, max_width),
             height=limit("height", min_height, max_height),
         )
-
-    def __post_init__(self) -> None:
-        for value in (self.width, self.height):
-            if value is not None:
-                require_length(value)
-                if value < pt(0):
-                    raise ValueError("Proposed dimensions must be nonnegative")
 
 
 class _SharedWidthGroup:
@@ -1022,8 +1046,8 @@ class LayoutGeometry:
         """Compare just this fitting rectangle to the proposal."""
         box = self.fitting_bounds
         return AxisSet(
-            proposal.width is not None and box.width > proposal.width,
-            proposal.height is not None and box.height > proposal.height,
+            proposal.width is not None and box.width > proposal.width.value,
+            proposal.height is not None and box.height > proposal.height.value,
         )
 
 

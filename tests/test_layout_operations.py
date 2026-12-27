@@ -262,3 +262,29 @@ def test_selected_fallback_owns_the_cache_hit(compiler):
     selected = layout.find(key="choice").fit.selected.outcome.request
     assert selected.cache_hit
     assert layout.find(key="child").measurement is selected
+
+
+def test_replacing_a_proposed_length_cannot_retain_unrelated_evidence(compiler):
+    from dataclasses import replace
+
+    from deckkit.layout import LayoutPlan, Placement
+    from deckkit.views import LayoutView, Rectangle
+
+    class Policy:
+        def measure(self, proposal, children, context):
+            child = children[0]
+            return LayoutPlan.wrapping(
+                Placement(child, child.measure(replace(proposal, width=pt(123))))
+            )
+
+    class Custom(LayoutView):
+        def resolve_layout(self, lookup):
+            return Policy()
+
+    n = compiler.compile_view(Custom(Rectangle().key("child")), trace=True).layout.find(
+        key="child"
+    )
+    assert n.sizing.width.extent == n.proposal.width.value == pt(123)
+    assert n.sizing.height.label == "canvas"
+    with pytest.raises(ValueError, match="must agree"):
+        replace(n.proposal.width, value=pt(456))

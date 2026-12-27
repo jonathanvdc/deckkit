@@ -576,12 +576,12 @@ class _DiffLayout:
         if isinstance(self.width, Length):
             width = self.width
         elif self.width is unbounded and proposal.width is not None:
-            width = proposal.width
+            width = proposal.width.value
         else:
             width = required
         if required - width > pt(1e-6):
             raise LayoutOverflow(
-                None, (width, proposal.height or pt(0)), (required, None)
+                None, (width, proposal.length("height") or pt(0)), (required, None)
             )
 
         placements = []

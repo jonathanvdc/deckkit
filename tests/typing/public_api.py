@@ -723,7 +723,7 @@ def check_lengths() -> None:
     assert_type(pt(12) * 2, Length)
     assert_type(pt(12) / 2, Length)
     assert_type(inch(1) / pt(12), float)
-    assert_type(ProposedSize(inch(1), cm(2.54)).width, Optional[Length])
+    assert_type(ProposedSize(inch(1), cm(2.54)).width, Optional[LayoutDimension])
     # These expected failures guard against accidentally widening the API.
     Text("Bare floats are invalid").padding(16)  # type: ignore[arg-type]
     pt(12) + 3  # type: ignore[operator]

@@ -77,7 +77,7 @@ class TextLayout:
             context.measurer,
             context.font_resolver,
             self._lines_at_size(context.environment.get(FontSize)),
-            proposal.width if proposal.width is not None else pt(1_000_000_000),
+            proposal.width.value if proposal.width is not None else pt(1_000_000_000),
             self.flow,
             font_sample=self.font_sample,
             initial_column=self.initial_column,
@@ -272,9 +272,11 @@ class ImageLayout:
             return LayoutPlan.box(
                 proposal.resolved("width"), proposal.resolved("height")
             )
-        width_scale = proposal.width / self.width if proposal.width is not None else 1
+        width_scale = (
+            proposal.width.value / self.width if proposal.width is not None else 1
+        )
         height_scale = (
-            proposal.height / self.height if proposal.height is not None else 1
+            proposal.height.value / self.height if proposal.height is not None else 1
         )
         scale = min(width_scale, height_scale, 1)
         return LayoutPlan.box(
