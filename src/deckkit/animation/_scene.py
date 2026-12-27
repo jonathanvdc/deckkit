@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from ..context import Context
@@ -115,17 +116,18 @@ def _motion_members(root: Drawable, spaces: set[str]) -> dict[str, str | None]:
 def motion_spaces(
     states: tuple[Drawable, ...],
     owners: set[str],
-    animated_slots: set[str],
+    animated_slots: Sequence[set[str]],
 ) -> tuple[dict[str, MotionSpace], tuple[dict[str, str | None], ...]]:
     if not owners:
         return {}, tuple({} for _ in states)
+    slots = {slot for updates in animated_slots for slot in updates}
     origins = [
         {
             node.identity: Point(
                 pt(round(node.bounds.x.points, 9)), pt(round(node.bounds.y.points, 9))
             )
             for node in state.walk()
-            if node.identity in owners or node.identity in animated_slots
+            if node.identity in owners or node.identity in slots
         }
         for state in states
     ]
@@ -136,22 +138,20 @@ def motion_spaces(
     }
     zero = Point(pt(0), pt(0))
     members = tuple(_motion_members(state, moving) for state in states)
-    moving_slots = set()
-    for slot in animated_slots:
-        positions = set()
-        for items, points in zip(members, origins):
-            if slot in points:
-                parent = items[slot]
-                origin = points[parent] if parent is not None else zero
-                position = points[slot]
-                positions.add(
-                    (
-                        round((position.x - origin.x).points, 9),
-                        round((position.y - origin.y).points, 9),
-                    )
-                )
-        if len(positions) > 1:
-            moving_slots.add(slot)
+
+    def position(slot: str, index: int) -> tuple[float, float]:
+        points = origins[index]
+        parent = members[index][slot]
+        origin = points[parent] if parent is not None else zero
+        p = points[slot]
+        return round((p.x - origin.x).points, 9), round((p.y - origin.y).points, 9)
+
+    moving_slots = {
+        slot
+        for i, updates in enumerate(animated_slots)
+        for slot in updates
+        if position(slot, i) != position(slot, i + 1)
+    }
     if moving_slots:
         moving.update(moving_slots)
         members = tuple(_motion_members(state, moving) for state in states)

@@ -127,22 +127,27 @@ def compile_animation(
         with location.context(index):
             local_plans.append(_local_plans(old, new))
     with location.context():
-        animated_slots = {
-            (owner, update.slot)
-            for plans in local_plans
-            for owner, plan in plans.items()
-            for step in plan.steps
-            for update in step.updates
-        }
+        # A slot needs its own motion space only if its contents are
+        # updated on the same transition that moves the slot.
+        animated_slots = []
+        for plans, (_, left), (_, right) in zip(
+            local_plans, participants, participants[1:]
+        ):
+            animated_slots.append(
+                {
+                    right[key].node.identity
+                    for owner, plan in plans.items()
+                    for step in plan.steps
+                    for update in step.updates
+                    if (key := (owner, update.slot)) in left
+                    and key in right
+                    and left[key].node.identity == right[key].node.identity
+                }
+            )
         spaces, members = motion_spaces(
             tuple(s.drawable for s in states),
             {owner for plan in local_plans for owner in plan},
-            {
-                slot.node.identity
-                for _, slots in participants
-                for key, slot in slots.items()
-                if key in animated_slots
-            },
+            animated_slots,
         )
     programs = []
     for index, (before, after, step) in enumerate(
