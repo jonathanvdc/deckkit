@@ -544,3 +544,23 @@ def test_equivalent_continuations_do_not_queue_every_prefix(monkeypatch):
     )
     assert [row.end for row in rows] == list(range(10, n + 1, 10))
     assert len(pushed) < n * n // 4
+
+
+def test_planner_discards_stale_prefixes_in_narrow_frames(monkeypatch):
+    from deckkit import _line_breaks
+
+    schedule = _line_breaks.heappush
+    peak = 0
+
+    def observe(queue, plan):
+        nonlocal peak
+        schedule(queue, plan)
+        peak = max(peak, len(queue))
+
+    monkeypatch.setattr(_line_breaks, "heappush", observe)
+    n = 100
+    rows = plan_rows(
+        0, n, [BreakPoint(i, 0) for i in range(1, n)], pt(1), monospace, pt(1)
+    )
+    assert [row.end for row in rows] == list(range(1, n + 1))
+    assert peak < 4 * n

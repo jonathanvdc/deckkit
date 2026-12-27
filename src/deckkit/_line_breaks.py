@@ -6,7 +6,7 @@ from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
-from heapq import heappop, heappush
+from heapq import heapify, heappop, heappush
 from typing import Protocol, TypeVar
 
 from ._characters import word_parts
@@ -122,6 +122,11 @@ def plan_rows(
     pending: dict[_State | None, _Plan] = {initial: queue[0]}
 
     while queue:
+        # A series of ever cheaper prefixes can leave stale entries in
+        # the heap. Compact only once they outnumber the live plans.
+        if len(queue) > 2 * len(pending) + 64:
+            queue = list(pending.values())
+            heapify(queue)
         plan = heappop(queue)
         state = plan.state
         if state is None:
