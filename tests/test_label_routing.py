@@ -376,3 +376,25 @@ def test_self_loop_detours_at_either_port_even_if_track_itself_is_blocked(
         assert not scene.check(no_overlap("loop", "tag"), no_overlap("loop", "a"))
         paths.append(scene.layout.find(key="loop").path)
     assert paths[0].points == paths[1].points[::-1]
+
+
+@pytest.mark.parametrize("visible", [True, False])
+@pytest.mark.parametrize("nested", [True, False])
+def test_composite_labels_reserve_the_space_between_children(compiler, visible, nested):
+    row = HStack(box().key("a"), box().key("b"), spacing=pt(140))
+    tag = Label(
+        Anchor("a", offset_x=pt(65)),
+        HStack(box(10), box(10), spacing=pt(60)),
+        visible=visible,
+        key="tag",
+    )
+    other = Label(
+        Anchor("a"),
+        box(10),
+        placement=Beside("right", gap=pt(50), alternatives=(), fallback="error"),
+    )
+    view = (
+        Annotated(Annotated(row, tag), other) if nested else Annotated(row, tag, other)
+    )
+    with pytest.raises(ValueError, match="No clear placement"):
+        compiler.compile_view(view)

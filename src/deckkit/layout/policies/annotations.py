@@ -5,6 +5,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import cached_property
 from heapq import heapify, heappop, heappush
+from itertools import chain
 from typing import Union
 
 from ..._label_placement import Beside, LabelPosition, Obstacles
@@ -258,6 +259,8 @@ class ResolvedLabel(ResolvedAnnotation):
         child: LayoutChild,
         bounds: Mapping[AnchorTarget, AnchorGeometry],
         container: Bounds,
+        *,
+        reserved: tuple[OrientedBounds, ...] = (),
     ) -> Placement:
         plan = child.measure(
             ProposedSize()
@@ -272,6 +275,7 @@ class ResolvedLabel(ResolvedAnnotation):
                 self.leader_origin.endpoint(bounds[self.leader_origin.target])
                 if self.leader
                 else None,
+                reserved,
             )
             if self.automatic
             else None
@@ -321,16 +325,20 @@ def _obstacles(
     target: AnchorGeometry,
     include_target_box: bool,
     leader: Endpoint | None,
+    reserved: tuple[OrientedBounds, ...],
 ) -> Obstacles:
     # Only the owner contributes geometry. A forwarded attachment still
     # needs its own route, even when other labels may cross that route.
     source = bounds.get(target.origin, target) if target.origin else target
     return Obstacles.collect(
-        (
-            g.region
-            for g in bounds.values()
-            if (include_target_box and g is source)
-            or (g.origin is None and g.obstacle and g.path is None)
+        chain(
+            reserved,
+            (
+                g.region
+                for g in bounds.values()
+                if (include_target_box and g is source)
+                or (g.origin is None and g.obstacle and g.path is None)
+            ),
         ),
         # A wrapper re-exports its child's route. Score only the
         # original so adding a wrapper cannot change its weight.
@@ -377,10 +385,10 @@ class _Anchors:
         return self.bounds
 
     def label_obstacles(
-        self, connector: ResolvedConnector
+        self, excluding: tuple[AnchorTarget, ...] = ()
     ) -> tuple[OrientedBounds, ...]:
         """An endpoint on a label, including a descendant, can reach that label."""
-        owners = {_owner(t) for t in connector.dependencies}
+        owners = {_owner(t) for t in excluding}
         return tuple(
             box
             for occurrence, box in self.labels
@@ -574,11 +582,14 @@ def _place_ready(
     policy = batch[0].group_route
     if policy is None and not batch[0].after_labels:
         (task,) = batch
-        return (
-            task.annotation.place(
-                task.child, anchors.for_annotation(task.annotation), container
-            ),
-        )
+        bounds = anchors.for_annotation(task.annotation)
+        if isinstance(task.annotation, ResolvedLabel) and task.annotation.automatic:
+            return (
+                task.annotation.place(
+                    task.child, bounds, container, reserved=anchors.label_obstacles()
+                ),
+            )
+        return (task.annotation.place(task.child, bounds, container),)
     connectors = []
     for task in batch:
         assert isinstance(task.annotation, ResolvedConnector)
@@ -587,7 +598,7 @@ def _place_ready(
         c.routing_context(
             anchors.bounds,
             container,
-            anchors.label_obstacles(c) if c.avoid_labels else (),
+            anchors.label_obstacles(c.dependencies) if c.avoid_labels else (),
         )
         for c in connectors
     )
