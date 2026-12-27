@@ -257,3 +257,80 @@ def test_optional_links_in_an_excerpt_do_not_create_broken_actions(tmp_path):
         assert bool(ET.parse(file).findall(".//{*}a")) == enabled
     with pytest.raises(ValueError, match="tooltip"):
         Text("More").link_to("details", tooltip="a\x00b")
+
+
+def test_superseded_group_motion_does_not_create_a_group_action(tmp_path):
+    from pptx import Presentation
+
+    from deckkit.animation import (
+        Animation,
+        Endpoint,
+        LocalAnimation,
+        LocalStep,
+        OnAdvance,
+        SetSlot,
+        SlideTimeline,
+        TimelineStep,
+        WithPrevious,
+    )
+    from deckkit.units import pt
+    from deckkit.views import BuildAnimatedView, BuildSlot, State
+    from deckkit.views.composite_view import CompositeView
+
+    class Label(CompositeView, BuildAnimatedView[int]):
+        def build_state(self, context):
+            return context.state["step"]
+
+        def body(self, context):
+            return BuildSlot("msg", Text("Details"))
+
+        def animate_build(self, change, context):
+            return LocalAnimation((LocalStep((SetSlot("msg", Endpoint.AFTER),)),))
+
+    class Moving(Slide):
+        def timeline(self):
+            return SlideTimeline(
+                State(step=0),
+                (
+                    TimelineStep(State(step=1), OnAdvance()),
+                    TimelineStep(State(step=2), WithPrevious()),
+                ),
+            )
+
+        def body(self, context):
+            i = context.state["step"]
+            return (
+                Label()
+                .link_to("b" if i else "a")
+                .offset(x=pt(100 if i == 1 else 0))
+                .animation(Animation.smooth(delay=0.5 if i == 1 else 0))
+            )
+
+    path = tmp_path / "skip-motion.pptx"
+    Deck([Moving(), Slide("A").key("a"), Slide("B").key("b")]).write_pptx(path)
+    intro = Presentation(path).slides[0]
+    assert not intro.element.xpath(".//p:animMotion")
+    assert len(intro.element.xpath(".//a:hlinkClick")) == 2
+
+
+def test_transparent_elements_do_not_intercept_visible_links(tmp_path):
+    from xml.etree import ElementTree as ET
+
+    from pptx import Presentation
+
+    from deckkit.views import ZStack
+
+    deck = Deck(
+        [
+            Slide(ZStack(Text("go").link_to("a"), Text("go").link_to("b").opacity(0))),
+            Slide("A").key("a"),
+            Slide("B").key("b"),
+        ]
+    )
+    path = tmp_path / "see-through.pptx"
+    deck.write_pptx(path)
+    intro, a, _ = Presentation(path).slides
+    assert [s.click_action.target_slide for s in intro.shapes] == [a, None]
+    svg = ET.parse(deck.write_svgs(tmp_path)[0])
+    assert len(svg.findall(".//{*}a")) == 1
+    assert svg.find(".//*[@pointer-events='none']") is not None

@@ -385,6 +385,8 @@ def _render(
                 if link.tooltip:
                     SubElement(parent, "title").text = link.tooltip
         group = SubElement(parent, "g", id=node.identity)
+        if node.metadata.opacity == 0:
+            group.set("pointer-events", "none")
         if node.metadata.name:
             group.set("data-deckkit-name", node.metadata.name)
         if node.metadata.grouped:

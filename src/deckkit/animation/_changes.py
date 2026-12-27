@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import fields, replace
 from typing import Any
 
-from ..drawables import Drawable, DrawableLine, DrawablePath
+from ..drawables import Drawable, DrawableGroup, DrawableLine, DrawablePath
 from ..geometry import Point
 from . import EffectKind, VisualState
 
@@ -62,6 +62,12 @@ def effect_kind(
         return EffectKind.INSERT if after is not None else None
     if after is None:
         return EffectKind.REMOVE
+    if isinstance(before.drawable, DrawableGroup) and isinstance(
+        after.drawable, DrawableGroup
+    ):
+        # Motion spaces only track their origins. Child effects carry content
+        # and navigation when delayed group moves supersede one another.
+        return EffectKind.MOVE if before.bounds != after.bounds else None
     if type(before.drawable) is not type(after.drawable) or _visual_properties(
         before.drawable
     ) != _visual_properties(after.drawable):

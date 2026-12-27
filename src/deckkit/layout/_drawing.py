@@ -56,7 +56,7 @@ def _draw_body(
     node = views[resolved.occurrence]
     child = item.child
     opacity *= node.metadata.opacity
-    link = node.metadata.link or link
+    link = (node.metadata.link or link) if opacity else None
     metadata = DrawableMetadata(
         node.animation,
         node.transition,
