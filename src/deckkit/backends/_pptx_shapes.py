@@ -38,7 +38,8 @@ from ._pptx_drawing import (
     emu,
     xml_element,
 )
-from ._pptx_tables import NativeTable, add_native_table
+from ._pptx_native import NativeGraphic
+from ._pptx_tables import add_native_table
 
 
 def _path_points(node: DrawablePath) -> list[Point]:
@@ -422,8 +423,8 @@ def add_shapes(
             _add_node(group.shapes, piece, slide_number, name=f"{group.name}/part:{i}")
         group.shapes._recalculate_extents()
         return (group,)
-    if isinstance(node, NativeTable):
-        return (add_native_table(shapes, node, name),)
+    if isinstance(node, NativeGraphic):
+        return (add_native_table(shapes, node.source, name),)
     shadow = node.metadata.shadow
     highlighted = isinstance(node, DrawableRichText) and any(
         isinstance(child, DrawableRectangle) for child in node.children

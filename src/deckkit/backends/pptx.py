@@ -13,10 +13,10 @@ from ..fonts import EmbeddedFont
 from ..structure import SlideLink
 from ._pptx_fonts import collect_embedded_fonts, embed_font_parts
 from ._pptx_names import ShapeNameMode
+from ._pptx_native import lower_native_graphics
 from ._pptx_sections import write_sections
 from ._pptx_shadows import prepare as prepare_shadows
 from ._pptx_slide import render_slide
-from ._pptx_tables import lower_native_tables
 
 
 def _new_presentation(width: float, height: float) -> Any:
@@ -62,7 +62,7 @@ def render(
                 first.bounds.height,
             ):
                 raise ValueError("PPTX slides must share a canvas size")
-            lowered = lower_native_tables(compiled_slide, location)
+            lowered = lower_native_graphics(compiled_slide, location)
             render_slide(
                 slides[location.number - 1],
                 prepare_shadows(lowered, shadow_fallback, location),

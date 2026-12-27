@@ -2,101 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-from ..drawables import (
-    Drawable,
-    DrawableGroup,
-    DrawableLine,
-    DrawableRichText,
-    DrawableText,
-)
+from ..drawables import DrawableLine, DrawableRichText, DrawableText
 from ..drawables.table import DrawableTable, DrawableTableRow
-from ..structure import SlideLocation
 from ._pptx_drawing import apply_font, apply_indent, apply_stroke, rgb_color
-
-if TYPE_CHECKING:
-    from ..compiler import CompiledSlide
-
-
-@dataclass(frozen=True)
-class NativeTable(Drawable):
-    """A single export item replacing the table's vector layers."""
-
-    table: DrawableTable
-
-
-def _incompatible(table: DrawableTable, reason: str) -> ValueError:
-    return ValueError(
-        f"Native PowerPoint table {table.identity} {reason}. Use pptx='shapes' for this table."
-    )
-
-
-def lower_native_tables(slide: CompiledSlide, location: SlideLocation) -> CompiledSlide:
-    """Keep static native tables atomic while the rest of the slide can build."""
-    snapshots = [
-        {
-            node.identity: node
-            for node in state.drawable.walk()
-            if isinstance(node, DrawableTable)
-        }
-        for state in slide.states
-    ]
-    all_tables = {
-        identity: table for state in snapshots for identity, table in state.items()
-    }
-    if not all_tables:
-        return slide
-    for identity, table in all_tables.items():
-        first = snapshots[0].get(identity)
-        for step, snapshot in enumerate(snapshots):
-            current = snapshot.get(identity)
-            with location.context(step):
-                if current is not None:
-                    if current.native_error is not None:
-                        raise _incompatible(current, current.native_error)
-                    if (
-                        current.metadata.opacity != 1
-                        or current.metadata.shadow is not None
-                    ):
-                        raise _incompatible(current, "uses opacity or a shadow")
-                if current != first:
-                    raise _incompatible(table, "changes across slide builds")
-    targets: dict[str, int] = {}
-    for step, build in enumerate(slide.animation.builds, start=1):
-        for effect in build.effects:
-            targets.setdefault(effect.identity, step)
-    for table in all_tables.values():
-        first_step = min(
-            (
-                targets[node.identity]
-                for node in table.walk()
-                if node.identity in targets
-            ),
-            default=None,
-        )
-        if first_step is not None:
-            with location.context(first_step):
-                raise _incompatible(table, "contains animated content")
-
-    def lower(node: Drawable) -> Drawable:
-        if isinstance(node, DrawableTable):
-            return NativeTable(node.identity, node.bounds, node.metadata, node)
-        if isinstance(node, DrawableGroup):
-            children = tuple(lower(child) for child in node.children)
-            if any(
-                before is not after for before, after in zip(node.children, children)
-            ):
-                return replace(node, children=children)
-        return node
-
-    return replace(
-        slide,
-        states=tuple(
-            replace(state, drawable=lower(state.drawable)) for state in slide.states
-        ),
-    )
+from ._pptx_native import incompatible
 
 
 def _border(properties: Any, edge: str, rule: DrawableLine | None) -> None:
@@ -177,13 +88,13 @@ def _write_cell_text(
                 )
 
 
-def add_native_table(shapes: Any, node: NativeTable, name: str | None) -> Any:
+def add_native_table(shapes: Any, node: DrawableTable, name: str | None) -> Any:
     from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
     from pptx.util import Pt
 
     if not hasattr(shapes, "add_table"):
-        raise _incompatible(node.table, "is inside a PowerPoint shape group")
-    geometry = node.table.geometry
+        raise incompatible(node, "is inside a PowerPoint shape group")
+    geometry = node.geometry
     assert geometry is not None
     x, y, width, height = (
         node.bounds.x,
@@ -210,18 +121,16 @@ def add_native_table(shapes: Any, node: NativeTable, name: str | None) -> Any:
     horizontal = {0.0: PP_ALIGN.LEFT, 0.5: PP_ALIGN.CENTER, 1.0: PP_ALIGN.RIGHT}
     vertical = {0.0: MSO_ANCHOR.TOP, 0.5: MSO_ANCHOR.MIDDLE, 1.0: MSO_ANCHOR.BOTTOM}
     for i, row_geometry in enumerate(geometry.rows):
-        row = node.table.children[i]
+        row = node.children[i]
         table.rows[i].height = Pt(row.bounds.height.points)
         assert isinstance(row, DrawableTableRow)
         for j, (spec, cell_view) in enumerate(zip(row_geometry.cells, row.cells)):
             cell = table.cell(i, j)
             if spec.alignment.x not in horizontal or spec.alignment.y not in vertical:
-                raise _incompatible(
-                    node.table, f"uses fractional alignment in column {j + 1}"
-                )
+                raise incompatible(node, f"uses fractional alignment in column {j + 1}")
             (content,) = cell_view.children
             if not isinstance(content, (DrawableText, DrawableRichText)):
-                raise _incompatible(node.table, f"uses a custom view in column {j + 1}")
+                raise incompatible(node, f"uses a custom view in column {j + 1}")
             fill = spec.background or row_geometry.background
             if fill is None:
                 cell.fill.background()
