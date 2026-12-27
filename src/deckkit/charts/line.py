@@ -7,6 +7,7 @@ from typing import Generic, Union
 
 from ..canvas import CanvasElement, Ellipse, LineTo, MoveTo, Path, Stroke
 from ..drawables import Bounds
+from ..drawables.chart import LinePlot, LineSeries
 from ..geometry import Point
 from ..units import Length, pt, require_length
 from ._marks import (
@@ -169,6 +170,49 @@ class _Lines(PreparedChartContent, Generic[Datum]):
         )
         return with_color(position, self.data, self.mark.color, "line")
 
+    def _stroke(self, context: ChartContext, line: _Series[Datum]) -> Stroke:
+        if self.mark.color is not None:
+            return replace(line.stroke, style=context.color(line.points[0].color))
+        return line.stroke
+
+    def plot_data(self, context: ChartContext) -> LinePlot | str:
+        if self.mark.label is not None:
+            return "uses direct line labels"
+        lines = []
+        for line in self.series:
+            stroke = self._stroke(context, line)
+            if stroke.opacity != 1 or stroke.dash:
+                return "uses transparent or dashed lines"
+            points = []
+            for item in line.points:
+                if (
+                    not item.visible
+                    or item.y is None
+                    or not isinstance(item.x, (int, float))
+                ):
+                    return "requires visible, complete numeric line data"
+                if not context.contains("x", item.x) or not context.contains(
+                    "y", item.y
+                ):
+                    return "uses clipped line data"
+                points.append((float(item.x), float(item.y)))
+            if len(points) < 2:
+                return "requires at least two points per line"
+            name = (
+                str(line.category)
+                if self.grouped
+                else self.mark.series or self.mark.y.label
+            )
+            lines.append(
+                LineSeries(
+                    name,
+                    tuple(points),
+                    context.canvas.color(stroke.style).hex,
+                    stroke.width,
+                )
+            )
+        return LinePlot(tuple(lines)) if lines else "requires at least one line"
+
     def _present(
         self,
         context: ChartContext,
@@ -262,12 +306,14 @@ class _Lines(PreparedChartContent, Generic[Datum]):
     ) -> MarkLayout:
         result = MarkLayout()
         for line, end in zip(self.series, ends):
-            category, rows, stroke = line.category, line.points, line.stroke
+            category, rows, stroke = (
+                line.category,
+                line.points,
+                self._stroke(context, line),
+            )
             prefix = _series_key(
                 self.mark.series or self.mark.y.label, category, self.grouped
             )
-            if self.mark.color is not None:
-                stroke = replace(stroke, style=context.color(rows[0].color))
             hidden = not any(p.visible for p in rows)
             for element in self._series_elements(
                 context, rows, stroke, prefix, end, include_hidden=hidden

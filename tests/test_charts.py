@@ -1168,3 +1168,31 @@ def test_channels_require_labeled_accessors_at_construction(mark, channels):
     for key in channels:
         with pytest.raises(TypeError, match=rf"{key} channel.*value\("):
             mark([1], **{**valid, key: float})
+
+
+def test_prepared_lines_retain_values_without_re_evaluating_channels(compiler):
+    from deckkit.charts import ChartContext, LinearScale, LineMark, value
+    from deckkit.drawables.chart import LinePlot
+    from deckkit.geometry import Bounds
+    from deckkit.views import Canvas
+
+    calls = []
+    prepared = LineMark(
+        [2, 4],
+        x=value("n", lambda n: n),
+        y=value("Cost", lambda n: calls.append(n) or n * 2),
+    ).prepare()
+
+    def scene(canvas, size):
+        scale = LinearScale((0, 10), (pt(0), pt(160)))
+        context = ChartContext(
+            canvas, Bounds(pt(0), pt(0), size.width, size.height), scale, scale
+        )
+        plot = prepared.plot_data(context)
+        assert isinstance(plot, LinePlot)
+        (series,) = plot.series
+        assert series.name == "Cost" and series.points == ((2, 4), (4, 8))
+        return prepared.plan(context).layout(context).elements
+
+    compiler.compile_view(Canvas(scene))
+    assert calls == [2, 4]

@@ -7,6 +7,7 @@ from typing import Generic, Literal, TypeVar
 
 from ..canvas import CanvasElement
 from ..drawables import Bounds
+from ..drawables.chart import LinePlot
 from ..units import Length, pt, require_length
 from .context import ChartContext
 from .labels import LabelRequest
@@ -161,6 +162,10 @@ class PreparedChartContent(ChartContent):
     @abstractmethod
     def domain_contributions(self) -> Iterable[DomainContribution]:
         raise NotImplementedError
+
+    def plot_data(self, context: ChartContext) -> LinePlot | str:
+        """Describe a single editable plot or explain why it needs vector layers."""
+        return "requires a supported single plot"
 
     @abstractmethod
     def plan(self, context: ChartContext) -> MarkPlan:
