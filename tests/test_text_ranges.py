@@ -462,3 +462,23 @@ def test_grapheme_across_authored_spans_uses_the_base_character_style(compiler, 
     assert (first.text, second.text) == ("e\u0301", "x")
     assert first.color == accent.hex != second.color
     assert bounds.width == first.content_bounds.width
+
+
+def test_covering_lines_selects_dynamic_whole_line_bands():
+    from deckkit.views import CodeSelection
+
+    code = Code(
+        CodeLine("a"),
+        CodeLine("", key="blank"),
+        CodeLine("hello"),
+        CodeLine("world"),
+        CodeLine("a"),
+    )
+    assert code.source.resolve(TextSelection.covering_lines("hello")).lines == (3, 3)
+    assert code.source.resolve(
+        TextSelection.covering_lines("world", CodeSelection.line("blank"))
+    ).lines == (2, 4)
+    assert code.source.resolve(
+        TextSelection.covering_lines(TextSelection.literal("a", occurrence="all"))
+    ).lines == (1, 5)
+    assert code.source.resolve(TextSelection.covering_lines("hello\n")).lines == (3, 3)

@@ -35,6 +35,11 @@ class TextSelection(ABC):
         return _Lines(first, first if last is None else last)
 
     @staticmethod
+    def covering_lines(first: Selection, *others: Selection) -> TextSelection:
+        """Select whole lines from the earliest through the last match."""
+        return _CoveringLines((first, *others))
+
+    @staticmethod
     def between(start: str, end: str) -> TextSelection:
         """Select between two named TextBoundary positions."""
         return _Between(start, end)
@@ -213,6 +218,26 @@ class _Lines(TextSelection):
 
     def select(self, source: SourceIndex) -> ResolvedSelection:
         return ResolvedSelection((), (self.first, self.last))
+
+
+@dataclass(frozen=True)
+class _CoveringLines(TextSelection):
+    parts: tuple[Selection, ...]
+
+    def select(self, source: SourceIndex) -> ResolvedSelection:
+        intervals = []
+        for part in self.parts:
+            selected = source.resolve(part)
+            if selected.lines:
+                intervals.append(selected.lines)
+            else:
+                intervals.append(
+                    (
+                        bisect_right(source.starts, selected.ranges[0].start),
+                        bisect_left(source.starts, selected.ranges[-1].end),
+                    )
+                )
+        return source._lines(min(a for a, _ in intervals), max(b for _, b in intervals))
 
 
 @dataclass(frozen=True)
