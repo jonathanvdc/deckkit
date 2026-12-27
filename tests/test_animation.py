@@ -922,3 +922,28 @@ def test_keyed_previews_keep_their_own_animation_slot(compiler, tmp_path):
             )
             == 2
         )
+
+
+def test_hidden_leaf_remains_visible_during_its_exit_fade(compiler):
+    from deckkit._playback import Playback
+    from deckkit.drawables import DrawableText
+
+    class Fade(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            return (
+                Text("Label")
+                .key("label")
+                .transition(Transition.fade(0.3))
+                .hidden(when=context.state["step"] == 1)
+            )
+
+    playback = Playback(compiler.compile_slide(Fade()), click_hold_ms=100)
+    frame = playback.frame(200)
+    (label,) = (n for n in frame.drawable.walk() if isinstance(n, DrawableText))
+    assert frame.placements[label.identity].opacity == pytest.approx(20 / 27)
+    assert not any(
+        isinstance(n, DrawableText) for n in playback.frame(400).drawable.walk()
+    )

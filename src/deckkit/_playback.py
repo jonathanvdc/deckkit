@@ -316,7 +316,13 @@ class Playback:
 
         def render(key: str, px: float, py: float) -> tuple[Drawable, ...]:
             entry = nodes.get(key)
-            if entry is not None and isinstance(entry[0], DrawableGroup):
+            # A hidden leaf leaves an empty layout group under the same key.
+            # Its outgoing artwork remains authoritative until the exit ends.
+            if (
+                entry is not None
+                and isinstance(entry[0], DrawableGroup)
+                and not visible.get(key)
+            ):
                 node, index = entry
                 assert isinstance(node, DrawableGroup)
                 x, y = position(self.scenes[index].spaces[key], index)
