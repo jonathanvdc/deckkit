@@ -801,3 +801,43 @@ def test_order_search_compares_weighted_cost_below_reporting_threshold():
     )
     result = layout.layout(_fractional_context("efd", 4))
     assert result.centers["d"].x == pt(0)
+
+
+@pytest.mark.parametrize(
+    "scale,distance", [(2, 60), (0.5, 60), (1, 0), (1, 70), (1, 49.9)]
+)
+@pytest.mark.parametrize("other_layer", [False, True])
+def test_capacity_uses_measured_offsets_and_end_margins(
+    monkeypatch, scale, distance, other_layer
+):
+    from deckkit.constraints import PositionProblem, Relation, Term
+    from deckkit.graphs import LayerGap, SameLayer
+
+    if other_layer and distance == 0:
+        # A zero offset across layers permits the two centers to coincide.
+        distance = 1
+    calls = 0
+    original = PositionProblem.try_solve
+
+    def count(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        assert calls <= 5
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(PositionProblem, "try_solve", count)
+    inside = "abcdef"
+    width = 5 * 60 + 2 * (distance if other_layer else max(distance, 60))
+    rules = [
+        Pin("X", x=pt(0)),
+        Pin("Y", x=pt(width - 1)),
+        *(
+            Relation("x", (Term(a, -scale), Term(b, scale)), ">=", pt(distance * scale))
+            for k in inside
+            for a, b in [("X", k), (k, "Y")]
+        ),
+    ]
+    if other_layer:
+        rules.extend([SameLayer(*inside), LayerGap("X", "a", minimum=1)])
+    with pytest.raises(PositionConflict, match="layer capacity"):
+        LayeredLayout(constraints=rules).layout(_context("X" + inside + "Y"))

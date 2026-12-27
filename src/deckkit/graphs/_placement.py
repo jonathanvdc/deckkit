@@ -59,53 +59,45 @@ def _invariants(
         )
 
 
-def _precedence(rule: Relation, geometry: LayerGeometry) -> tuple[str, str] | None:
-    """Recognize a required pairwise separation after measuring anchor offsets."""
-    if len(rule.terms) != 2:
-        return None
-    first, second = sorted(rule.terms, key=lambda t: t.coefficient)
-    if first.coefficient != -1 or second.coefficient != 1:
-        return None
-    a, b = str(first.key), str(second.key)
-    if a == b or a not in geometry.boxes or b not in geometry.boxes:
-        return None
-    distance = fsum(
-        (
-            rule.value.points,
-            (first.at - 0.5) * geometry.breadth[a].points,
-            (0.5 - second.at) * geometry.breadth[b].points,
-        )
-    )
-    if rule.op != "<=" and distance > POINT_TOLERANCE.points:
-        return a, b
-    if rule.op != ">=" and distance < -POINT_TOLERANCE.points:
-        return b, a
-    return None
-
-
 def _capacity(
     graph: LayerGraph, geometry: LayerGeometry, problem: PositionProblem
 ) -> Iterator[Relation]:
-    """Count each mandatory occupant exactly once, independent of sibling order."""
+    """Bound the space between endpoints by required occupants in each row."""
     rows = {
         k: i
         for i, layer in enumerate(graph.layers)
         for k in layer
         if isinstance(k, str)
     }
-    orders: dict[int, list[tuple[str, str]]] = {}
     axis: Axis = "x" if geometry.axes.vertical else "y"
-    for rule in problem.relations_for(axis, required=True):
-        pair = _precedence(rule, geometry)
-        if pair is not None and rows[pair[0]] == rows[pair[1]]:
-            orders.setdefault(rows[pair[0]], []).append(pair)
-    for order in orders.values():
-        for left, right, interior in RowPrecedence(order).branching_intervals():
-            space = pt(
-                fsum(geometry.breadth[k].points for k in interior)
-            ) + geometry.gap * (len(interior) + 1)
-            label = "layer capacity for " + ", ".join(map(repr, sorted(interior)))
-            yield _separate(left, right, space, geometry.axes.vertical, label)
+    offsets = problem.minimum_offsets(axis)
+
+    def required(a: str, b: str) -> Length:
+        direct = offsets.get((a, b), pt(0))
+        return max(direct, geometry.separation(a, b) if rows[a] == rows[b] else pt(0))
+
+    # Reversing two siblings requires a full gap and their half widths.
+    # Vertices in different rows can share a cross-axis coordinate.
+    orders = []
+    for (a, b), distance in offsets.items():
+        reverse = geometry.separation(a, b) if rows[a] == rows[b] else pt(0)
+        if distance + reverse > POINT_TOLERANCE:
+            orders.append((a, b))
+    for left, right, interior in RowPrecedence(orders).branching_intervals():
+        groups: dict[int, list[str]] = {}
+        for key in sorted(interior):
+            groups.setdefault(rows[key], []).append(key)
+        for keys in groups.values():
+            if len(keys) < 2:
+                continue
+            # Account for end clearances without assuming which nodes
+            # must be first or last. Other layers can use the same space.
+            leading = min(required(left, k) - geometry.breadth[k] / 2 for k in keys)
+            trailing = min(required(k, right) - geometry.breadth[k] / 2 for k in keys)
+            width = pt(fsum(geometry.breadth[k].points for k in keys))
+            span = leading + width + geometry.gap * (len(keys) - 1) + trailing
+            label = "layer capacity for " + ", ".join(map(repr, keys))
+            yield Relation(axis, (Term(right), Term(left, -1)), ">=", span, label=label)
 
 
 def _packing(
