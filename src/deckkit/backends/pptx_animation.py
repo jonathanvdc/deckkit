@@ -17,13 +17,12 @@ from .._diagnostics import SlideLocation
 from ..animation import (
     AfterPrevious,
     AnimationProgram,
-    EffectInstance,
     EffectKind,
     OnAdvance,
     WithPrevious,
 )
 from ..compiler import CompiledSlide
-from ..drawables import Bounds
+from ..drawables import Bounds, Drawable
 
 
 class PptxTrigger(str, Enum):
@@ -50,7 +49,8 @@ class PptxBehavior:
     delay_ms: int
     before: Bounds | None = None
     after: Bounds | None = None
-    replacement: EffectInstance | None = None
+    replacement: Drawable | None = None
+    local_slot: str | None = None
 
 
 @dataclass(frozen=True)
@@ -119,7 +119,8 @@ def _lower_effect(
         timing.delay_ms,
         effect.before.bounds if effect.before else None,
         effect.after.bounds if effect.after else None,
-        effect if replace_shape else None,
+        effect.after.drawable if effect.after and replace_shape else None,
+        effect.local_slot,
     ), diagnostic
 
 

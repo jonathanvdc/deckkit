@@ -98,16 +98,14 @@ class _SlideWriter:
                 {b.identity for b in lowered.behaviors if b.replacement is not None},
             )
             for index, behavior in enumerate(lowered.behaviors):
-                effect = behavior.replacement
-                if effect is None:
+                if behavior.replacement is None:
                     continue
-                assert effect.after is not None
                 self.add_shape(
-                    effect.after.drawable,
+                    behavior.replacement,
                     (step, index),
-                    name=f"{effect.identity}#build-{step}",
-                    local_slot=effect.local_slot,
-                    geometry=effect.after.bounds if effect.space is not None else None,
+                    name=f"{behavior.identity}#build-{step}",
+                    local_slot=behavior.local_slot,
+                    geometry=behavior.after,
                 )
 
         self.order.finish()
