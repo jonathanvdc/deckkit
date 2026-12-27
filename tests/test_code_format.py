@@ -564,3 +564,25 @@ def test_planner_discards_stale_prefixes_in_narrow_frames(monkeypatch):
     )
     assert [row.end for row in rows] == list(range(1, n + 1))
     assert peak < 4 * n
+
+
+def test_unsafe_code_break_recomputes_the_alignment_inside_a_kerned_pair():
+    from deckkit import Compiler
+    from deckkit.themes import ClarityTheme
+    from deckkit.views import Text
+
+    view = (
+        Text("AValue End", flow="verbatim")
+        .font(size=pt(20))
+        ._with_breaks(Breaks((BreakPoint(1, 0, group=1), BreakPoint(7, 1, group=1))))
+        .frame(width=pt(55))
+    )
+    drawing = Compiler(ClarityTheme()).compile_view(view).drawable
+    rows = next(
+        n.metadata.text_source.measured.lines
+        for n in drawing.walk()
+        if n.metadata.text_source
+    )
+    assert len(rows) == 3
+    assert rows[-1].indent == rows[0].width
+    assert rows[0].width.points == pytest.approx(10.88)
