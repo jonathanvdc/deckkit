@@ -226,9 +226,9 @@ forecast = Annotated(
 )
 ```
 
-The callback receives rows in input order within a group. Missing observations,
-filtered categories and changes of row visibility break the run before the
-callback. Returning `None` cuts a connection. Isolated observations use the
+The callback receives adjacent rows in input order within a group,
+including rows awaiting a reveal. Missing observations and filtered categories
+break the run before the callback. Returning `None` cuts a connection. Isolated observations use the
 series stroke color and `point_radius`. Set the radius to zero to omit them.
 
 Adjacent connections with the same stroke and visibility stay on one path.

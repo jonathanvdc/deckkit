@@ -123,3 +123,55 @@ def test_invalid_segment_specification(compiler):
         LineSegment(stroke="red")
     with pytest.raises(TypeError, match="LineSegment"):
         LineSegment(visible=1)
+
+
+def test_an_isolated_observation_does_not_reserve_the_unused_base_stroke(compiler):
+    mark = LineMark(
+        range(5),
+        x=value("x", float),
+        y=value("y", float),
+        stroke=Stroke(BLUE, pt(300)),
+        segment=lambda a, b: None if a == 0 else LineSegment(Stroke(RED, pt(2))),
+    )
+    paths, _, dots = draw(compiler, mark)
+    assert paths[0].bounds.y == pt(14)
+    assert dots[0].bounds.x == pt(12)
+
+
+@pytest.mark.parametrize("segment", [False, True])
+def test_partial_markerless_reveal_still_reserves_its_future_label(compiler, segment):
+    from deckkit.charts import PointMark
+
+    def render(reveal):
+        seen = []
+
+        def select(a, b):
+            seen.append((a, b))
+            return LineSegment(Stroke(RED, pt(10)))
+
+        plot = Chart(
+            LineMark(
+                [0, 1],
+                x=value("x", float),
+                y=value("y", lambda i: 0.5),
+                label=lambda i: "final",
+                point_radius=pt(0),
+                visible=lambda i: i <= reveal,
+                segment=select if segment else None,
+            ),
+            PointMark([1], x=value("x", float), y=value("y", lambda i: 0.25)),
+            x_axis=None,
+            y_axis=None,
+            legend=None,
+        )
+        nodes = list(
+            compiler.compile_view(
+                plot.frame(width=pt(380), height=pt(220))
+            ).drawable.walk()
+        )
+        (dot,) = [n for n in nodes if isinstance(n, DrawableEllipse)]
+        assert any(isinstance(n, DrawableText) for n in nodes) == (reveal == 1)
+        assert seen == ([(0, 1)] if segment else [])
+        return dot.bounds
+
+    assert render(-1) == render(0) == render(1)

@@ -61,11 +61,15 @@ class LineSegment:
             raise TypeError("LineSegment.visible and starts_run must be booleans")
 
 
+_CONTINUOUS = LineSegment()
+
+
 @dataclass(frozen=True)
 class _Vertex:
     index: int
     x: PositionValue
     y: float
+    visible: bool
 
     def in_domain(self, context: ChartContext) -> bool:
         return context.contains("x", self.x) and context.contains("y", self.y)
@@ -144,9 +148,52 @@ class _LineLabel:
 
 
 @dataclass(frozen=True)
+class _Span:
+    """Consecutive usable observations. Resolve each edge exactly once."""
+
+    vertices: tuple[_Vertex, ...]
+    base: Stroke
+    connections: tuple[LineSegment | None, ...]
+
+    def runs(self, *, reveal_all: bool = False) -> Iterable[_Run]:
+        start = 0
+        paint = self.base
+        show = reveal_all or self.vertices[0].visible
+        for i, segment in enumerate(self.connections, 1):
+            previous, current = self.vertices[i - 1 : i + 1]
+            # A missing connection or a change of row visibility splits
+            # observations. A change of paint shares the boundary vertex.
+            if segment is None or (
+                not reveal_all and previous.visible != current.visible
+            ):
+                yield _Run(self.vertices[start:i], paint, show)
+                start = i
+                paint = self.base
+                show = reveal_all or current.visible
+                continue
+            stroke = segment.stroke or self.base
+            active = reveal_all or (current.visible and segment.visible)
+            if i - start > 1 and (
+                segment.starts_run or paint != stroke or show != active
+            ):
+                yield _Run(self.vertices[start:i], paint, show)
+                start = i - 1
+            paint, show = stroke, active
+        yield _Run(self.vertices[start:], paint, show)
+
+    @property
+    def width(self) -> Length:
+        return max(
+            ((s.stroke or self.base).width for s in self.connections if s is not None),
+            default=pt(0),
+        )
+
+
+@dataclass(frozen=True)
 class _LinePlan:
     runs: tuple[_Run, ...]
     end: _LineLabel | None
+    width: Length
 
 
 @dataclass(frozen=True)
@@ -344,80 +391,65 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             )
         return LinePlot(tuple(lines)) if lines else "requires at least one line"
 
-    def _runs(self, context: ChartContext, line: _Series[Datum]) -> Iterable[_Run]:
-        stroke = self._stroke(context, line)
+    def _spans(self, context: ChartContext, line: _Series[Datum]) -> Iterable[_Span]:
+        base = self._stroke(context, line)
 
-        def status(entry: tuple[int, _Sample[Datum]]) -> bool | None:
+        def available(entry: tuple[int, _Sample[Datum]]) -> bool:
             _, row = entry
-            if (
-                row.y is None
-                or row.x is None
-                or (
-                    isinstance(context.x_scale, BandScale)
-                    and not context.contains("x", row.x)
+            return (
+                row.y is not None
+                and row.x is not None
+                and (
+                    not isinstance(context.x_scale, BandScale)
+                    or context.contains("x", row.x)
                 )
-            ):
-                return None
-            return row.visible
+            )
 
-        for visible, entries in groupby(enumerate(line.points), status):
-            if visible is None:
+        def connection(a: _Vertex, b: _Vertex) -> LineSegment | None:
+            if self.mark.segment is None:
+                return _CONTINUOUS
+            spec = self.mark.segment(line.points[a.index].row, line.points[b.index].row)
+            if spec is None:
+                return None
+            if not isinstance(spec, LineSegment):
+                raise TypeError("LineMark.segment must return LineSegment or None")
+            if spec.stroke is not None and self.mark.color is not None:
+                return replace(spec, stroke=replace(spec.stroke, style=base.style))
+            return spec
+
+        for present, entries in groupby(enumerate(line.points), available):
+            if not present:
                 continue
             vertices = tuple(
-                _Vertex(i, row.x, row.y)
+                _Vertex(i, row.x, row.y, row.visible)
                 for i, row in entries
                 if row.x is not None and row.y is not None
             )
-            if self.mark.segment is None:
-                yield _Run(vertices, stroke, visible)
-            else:
-                yield from self._segments(
-                    line, vertices, stroke, visible, self.mark.segment
-                )
-
-    def _segments(
-        self,
-        line: _Series[Datum],
-        vertices: tuple[_Vertex, ...],
-        base: Stroke,
-        visible: bool,
-        select: Callable[[Datum, Datum], LineSegment | None],
-    ) -> Iterable[_Run]:
-        # Keep an uninterrupted polyline for joins, dash phase and path labels.
-        # A change of paint shares the vertex. An explicit gap shares nothing.
-        start = 0
-        paint, show = base, visible
-        for i in range(1, len(vertices)):
-            a, b = vertices[i - 1], vertices[i]
-            spec = select(line.points[a.index].row, line.points[b.index].row)
-            if spec is None:
-                yield _Run(vertices[start:i], paint, show)
-                start = i
-                paint, show = base, visible
-                continue
-            if not isinstance(spec, LineSegment):
-                raise TypeError("LineMark.segment must return LineSegment or None")
-            stroke = spec.stroke or base
-            if spec.stroke is not None and self.mark.color is not None:
-                stroke = replace(stroke, style=base.style)
-            active = visible and spec.visible
-            if i - start > 1 and (spec.starts_run or paint != stroke or show != active):
-                yield _Run(vertices[start:i], paint, show)
-                start = i - 1
-            paint, show = stroke, active
-        yield _Run(vertices[start:], paint, show)
+            yield _Span(
+                vertices,
+                base,
+                tuple(connection(a, b) for a, b in zip(vertices, vertices[1:])),
+            )
 
     def _end_label(
-        self, context: ChartContext, line: _Series[Datum], runs: tuple[_Run, ...]
+        self,
+        context: ChartContext,
+        line: _Series[Datum],
+        spans: tuple[_Span, ...],
+        runs: tuple[_Run, ...],
     ) -> _LineLabel | None:
         spec = self.mark.label
         if spec is None:
             return None
-        # Reserve a label on the last hidden run only while no visible run
-        # supports a label. Text callbacks run once for the chosen endpoint.
+        # A partially revealed series may have no connected path yet. In
+        # that case measure the eventual label against the same observations.
         for visible in (True, False):
+            if not visible:
+                runs = tuple(
+                    run for span in spans for run in span.runs(reveal_all=True)
+                )
             for run in reversed(runs):
-                if run.visible != visible:
+                if not run.visible:
                     continue
                 end = run.endpoint(context, marker=bool(self.mark.point_radius.points))
                 if end is None:
@@ -433,13 +465,18 @@ class _Lines(PreparedChartContent, Generic[Datum]):
         return None
 
     def _plan(self, context: ChartContext, line: _Series[Datum]) -> _LinePlan:
-        runs = tuple(self._runs(context, line))
-        return _LinePlan(runs, self._end_label(context, line, runs))
+        spans = tuple(self._spans(context, line))
+        runs = tuple(run for span in spans for run in span.runs())
+        return _LinePlan(
+            runs,
+            self._end_label(context, line, spans, runs),
+            max((span.width for span in spans), default=pt(0)),
+        )
 
     def plan(self, context: ChartContext) -> MarkPlan:
         plans = tuple(self._plan(context, line) for line in self.series)
         width = max(
-            (run.stroke.width for plan in plans for run in plan.runs),
+            (plan.width for plan in plans),
             default=pt(0),
         )
         inset = max(width / 2, self.mark.point_radius)
