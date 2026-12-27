@@ -120,7 +120,7 @@ def test_code_breaks_resolve_against_original_selection_offsets(compiler):
         ).layout
         return layout.find(key="listing").anchors
 
-    wide, narrow = positions(600), positions(170)
+    wide, narrow = positions(600), positions(130)
     assert wide["first"].bounds.y == wide["arg"].bounds.y
     assert narrow["arg"].bounds.y > narrow["first"].bounds.y
     assert narrow["arg"].bounds.x == narrow["first"].bounds.x
@@ -128,7 +128,6 @@ def test_code_breaks_resolve_against_original_selection_offsets(compiler):
 
 
 def test_breaks_validate_positions_and_anchors():
-
     from deckkit.views import Code, TextRange
 
     source = Code("f(hello, world)")
@@ -266,8 +265,8 @@ def test_font_fitting_can_choose_a_bigger_font_on_two_rows(compiler):
             .fit.selected_size
         )
 
-    assert fit(60) == pt(20)
-    assert fit(33) < fit(60)
+    assert fit(80) == pt(20)
+    assert fit(33) < fit(80)
 
 
 @pytest.mark.parametrize("width", [500, 130])
@@ -303,3 +302,28 @@ def test_reindenting_a_reflowed_line_stays_a_native_motion(compiler, tmp_path, w
         .slides[0]
         .element.xpath(".//p:animMotion")
     )
+
+
+def test_no_break_preserves_original_empty_span_metrics(compiler):
+    from deckkit.fonts import Font
+    from deckkit.themes import SpanStyle, Typography
+    from deckkit.views import Code, CodeLine, CodeSpan
+
+    listing = Code(
+        CodeLine(
+            CodeSpan(
+                "", style=SpanStyle(font=Typography(Font("Source Sans 3"), pt(60)))
+            ),
+            "f(hello, world)",
+        )
+    ).anchor("a", "world")
+
+    def measured(code):
+        return (
+            compiler.compile_view(code.key("code").frame(width=pt(500)), inspect=True)
+            .layout.find(key="code")
+            .anchors["a"]
+            .bounds
+        )
+
+    assert measured(listing) == measured(listing.soft_breaks("world", align_after="("))

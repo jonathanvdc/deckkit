@@ -642,7 +642,8 @@ def layout_styled_text(
         if flow == "verbatim":
             column = initial_column if not line_start else 0
             local = breaks.within(line_start, offset - 1) if breaks else ()
-            if local:
+            original = preserved(logical, line_start, column)
+            if local and exceeds(sum((p.width for p in original), pt(0)), width):
                 space = next(measure_pieces(" ", logical.spans[0])).width
                 for pieces, indent in _reflow(
                     logical,
@@ -653,13 +654,14 @@ def layout_styled_text(
                     space,
                     preserved,
                     measurer,
+                    original,
                 ):
                     add_visual_line(
                         pieces, logical.background, logical.spans[0], line_start, indent
                     )
             else:
                 add_visual_line(
-                    preserved(logical, line_start, column),
+                    original,
                     logical.background,
                     logical.spans[0],
                     line_start,
@@ -703,6 +705,7 @@ def _reflow(
     space: Length,
     shape: Callable[[StyledTextLine, int, int], list[_TextPiece]],
     measurer: TextMeasurer,
+    original: list[_TextPiece],
 ) -> Iterator[tuple[list[_TextPiece], Length]]:
     """Shape candidate rows in their own context, retaining logical tab stops."""
     columns = [column]
@@ -722,11 +725,13 @@ def _reflow(
     # each with per-character offsets and shaped carets. Bound that working set.
     @lru_cache(maxsize=64)
     def pieces(a: int, b: int) -> list[_TextPiece]:
+        if a == start and b == end:
+            return original
         fragment = StyledTextLine(
             tuple(
                 replace(span, text=span.text[max(a - lo, 0) : b - lo])
                 for lo, hi, span in spans
-                if a < hi and b > lo
+                if (a < hi and b > lo) or a == lo == start
             ),
             line.background,
         )
