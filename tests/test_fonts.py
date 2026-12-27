@@ -91,21 +91,34 @@ def test_measurement_warns_when_shaping_a_missing_glyph(make_font, flow):
     assert metrics.width > pt(0)
 
 
-def test_collection_face_index(font):
+def test_collection_face_index_selects_matching_metrics_and_pitch(tmp_path):
+    from fontTools.ttLib import TTCollection, TTFont
     from PIL import ImageFont
 
-    if Path(font).suffix.lower() not in (".ttc", ".otc"):
-        pytest.skip("Fixture is not a collection")
-    try:
-        expected = ImageFont.truetype(font, 16, index=1).getname()
-    except OSError:
-        pytest.skip("Collection has one face")
-    face = FileFontResolver({Font("Second"): FontFile(font, 1)}).resolve(Font("Second"))
-    assert (face.family, face.style) == expected
-    assert face.index == 1
-    assert PillowMeasurer.measure("Second face", face, pt(20), pt(400), 1.1).width > pt(
-        0
-    )
+    from deckkit._bundled_fonts import DefaultFontResolver
+
+    bundled = DefaultFontResolver()
+    path = tmp_path / "two-faces.ttc"
+    collection = TTCollection()
+    normal_path = bundled.resolve(Font("Source Sans 3")).path
+    mono_path = bundled.resolve(Font("Source Code Pro")).path
+    with TTFont(normal_path) as sans, TTFont(mono_path) as mono:
+        collection.fonts = [sans, mono]
+        collection.save(path)
+
+    for index in (0, 1):
+        target = Font(f"Face {index}")
+        face = FileFontResolver({target: FontFile(str(path), index)}).resolve(target)
+        expected = ImageFont.truetype(str(path), 16, index=index).getname()
+        assert (face.family, face.style) == expected
+        assert face.index == index
+        assert face.fixed_pitch is (index == 1)
+        narrow, wide = [
+            PillowMeasurer.measure(text, face, pt(20), pt(400), 1.1).width
+            for text in ("iiii", "WWWW")
+        ]
+        assert (narrow == wide) is face.fixed_pitch
+        assert wide > pt(0)
 
 
 def test_svg_quotes_bundled_font_family_with_numeric_suffix():
