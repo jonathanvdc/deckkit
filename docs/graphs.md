@@ -516,7 +516,11 @@ coordinate system as the centers. Explicit connector routes take precedence.
 You can supply integer or string keys and any iterable of points for a
 path. The result copies both mappings, normalizes keys to strings and
 stores each path as a tuple. A layout that wraps another layout
-can use `dataclasses.replace(result, centers=...)` to preserve its guides.
+can use `dataclasses.replace(result, centers=...)` to preserve compatible
+guides. If a wrapper changes the solution, recompute the relevant
+waypoints and unmet preferences or return a new result. Both fields
+describe the specific positions returned, and neither is recalculated
+by `replace`.
 
 This example aligns the nodes in a row.
 

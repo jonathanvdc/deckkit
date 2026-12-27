@@ -69,3 +69,12 @@ def test_relative_layout_explains_infeasible_or_mistyped_rules():
         RelativeLayout([1])
     with pytest.raises(ValueError, match="unknown|Unknown"):
         RelativeLayout([AlignY("b", "absent")]).layout(context)
+
+
+def test_position_rules_and_result_evidence_are_snapshotted():
+    from deckkit.graphs import GraphLayoutResult
+
+    layout = RelativeLayout(Pin(k, x=pt(20)) for k in ("a", "b"))
+    assert layout.layout(_context("ab")) == layout.layout(_context("ab"))
+    with pytest.raises(TypeError, match="PreferenceViolation"):
+        GraphLayoutResult({}, unmet=[Pin("a", x=pt(20))])

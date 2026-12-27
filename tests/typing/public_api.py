@@ -868,6 +868,11 @@ def check_graph(layout: GraphLayout, context: GraphLayoutContext) -> None:
     assert_type(layout.layout(context), GraphLayoutResult)
     point = Point(pt(1), pt(2))
     result = GraphLayoutResult({0: point}, {"path": [point]})
+    from deckkit.constraints import Pin, PreferenceViolation
+    from deckkit.graphs import RelativeLayout
+
+    relative = RelativeLayout(Pin(k, x=pt(10)) for k in ("a", "b"))
+    assert_type(relative.layout(context).unmet, tuple[PreferenceViolation, ...])
     assert_type(result.centers["0"], Point)
     assert_type(result.waypoints["path"], tuple[Point, ...])
     assert_type(

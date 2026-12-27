@@ -143,7 +143,12 @@ class GraphLayoutResult:
             raise TypeError("Graph waypoints must be Points")
         object.__setattr__(self, "centers", MappingProxyType(positions))
         object.__setattr__(self, "waypoints", MappingProxyType(guides))
-        object.__setattr__(self, "unmet", tuple(unmet))
+        issues = tuple(unmet)
+        if not all(isinstance(item, PreferenceViolation) for item in issues):
+            raise TypeError(
+                "Graph unmet preferences must be PreferenceViolation values"
+            )
+        object.__setattr__(self, "unmet", issues)
 
 
 class GraphLayout(Protocol):
