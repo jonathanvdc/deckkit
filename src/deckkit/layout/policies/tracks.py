@@ -55,17 +55,25 @@ ColumnSpec = Union[Length, ColumnWidth, FractionalWidth]
 class TrackDemand:
     start: int
     end: int
-    minimum: Length
-    ideal: Length
+    minimum: LayoutDimension
+    ideal: LayoutDimension
+
+
+def _total(widths: Sequence[LayoutDimension]) -> LayoutDimension:
+    return LayoutDimension.total("width", widths)
+
+
+def _widest(*widths: LayoutDimension) -> LayoutDimension:
+    return LayoutDimension.maximum("width", widths)
 
 
 def _fit_spans(
-    widths: list[Length],
-    maximums: Sequence[Length | None],
-    spans: Sequence[tuple[int, int, Length]],
+    widths: list[LayoutDimension],
+    maximums: Sequence[LayoutDimension | None],
+    spans: Sequence[tuple[int, int, LayoutDimension]],
     shares: Sequence[float],
-    unit: Length | None = None,
-) -> tuple[list[Length], float]:
+    unit: LayoutDimension | None = None,
+) -> tuple[list[LayoutDimension], float]:
     """Return the tightest widths and the slope of total width per share."""
     if not spans:
         return widths, 0.0
@@ -82,15 +90,15 @@ def _fit_spans(
             share = 0.0
         edges.append((i, i + 1, width, share))
         if limit is not None:
-            edges.append((i + 1, i, -limit, -share))
+            edges.append((i + 1, i, limit * -1, -share))
     edges.extend((start, end, size, 0.0) for start, end, size in spans)
-    boundaries = [pt(0)] * (len(widths) + 1)
+    boundaries = [LayoutDimension("width", pt(0))] * (len(widths) + 1)
     slopes = [0.0] * len(boundaries)
     for _ in boundaries:
         changed = False
         for start, end, width, slope in edges:
             bound = boundaries[start] + width
-            if bound > boundaries[end] + _EPSILON:
+            if bound.value > boundaries[end].value + _EPSILON:
                 boundaries[end] = bound
                 slopes[end] = slopes[start] + slope
                 changed = True
@@ -102,13 +110,13 @@ def _fit_spans(
 
 
 def _fit_columns(
-    widths: list[Length],
-    maximums: Sequence[Length | None],
-    spans: Sequence[tuple[int, int, Length]],
+    widths: list[LayoutDimension],
+    maximums: Sequence[LayoutDimension | None],
+    spans: Sequence[tuple[int, int, LayoutDimension]],
     shares: Sequence[float],
     *,
     minimum: bool = False,
-) -> list[Length]:
+) -> list[LayoutDimension]:
     """Find the width of one share that fits each cell and spanning cell."""
     if not any(shares):
         return _fit_spans(widths, maximums, spans, shares)[0]
@@ -117,20 +125,20 @@ def _fit_columns(
     # subtract the ordinary columns before dividing by the shares they cover.
     ordinary = [(a, b, size) for a, b, size in spans if not any(shares[a:b])]
     base, _ = _fit_spans(widths, maximums, ordinary, shares)
-    unit = max(width / share for width, share in zip(widths, shares) if share)
+    unit = _widest(*(width / share for width, share in zip(widths, shares) if share))
     lower = unit
     for start, end, size in spans:
         count = sum(shares[start:end])
         if not count:
             continue
         others = [i for i in range(start, end) if not shares[i]]
-        reserved = sum((base[i] for i in others), pt(0))
-        unit = max(unit, (size - reserved) / count)
+        reserved = _total([base[i] for i in others])
+        unit = _widest(unit, (size - reserved) / count)
         # An uncapped content column can absorb the entire span.
-        capacity = sum((maximums[i] or size for i in others), pt(0))
-        lower = max(lower, (size - capacity) / count)
+        capacity = _total([maximums[i] or size for i in others])
+        lower = _widest(lower, (size - capacity) / count)
     result = [unit * share if share else width for width, share in zip(base, shares)]
-    if not minimum or lower >= unit:
+    if not minimum or lower.value >= unit.value:
         return result
 
     # In a tight mixed span, growing a content column can save space across
@@ -138,21 +146,21 @@ def _fit_columns(
     # Start at the smallest possible share. While the total is decreasing,
     # intersect its active bound with the rising bound from the other end.
     rising = sum(shares)
-    intercept = sum(result, pt(0)) - unit * rising
+    intercept = _total(result) - unit * rising
     value = lower
     while True:
         sizes, slope = _fit_spans(widths, maximums, spans, shares, value)
-        total = sum(sizes, pt(0))
+        total = _total(sizes)
         if slope == 0 or (value == lower and slope > 0):
             return sizes
         if slope < 0:
             falling = slope
-            offset = total - slope * value
+            offset = total - value * slope
         else:
             rising = slope
-            intercept = total - slope * value
+            intercept = total - value * slope
         crossing = (offset - intercept) / (rising - falling)
-        if total <= intercept + rising * crossing + _EPSILON:
+        if total.value <= intercept.value + rising * crossing.value + _EPSILON:
             return sizes
         value = crossing
 
@@ -163,50 +171,55 @@ def resolve_column_widths(
     proposal: ProposedSize,
     *,
     spacing: Length = pt(0),
-) -> list[Length]:
-    natural = [pt(0)] * len(columns)
-    required = natural.copy()
+) -> list[LayoutDimension]:
+    natural: list[list[LayoutDimension]] = [[] for _ in columns]
+    required: list[list[LayoutDimension]] = [[] for _ in columns]
     spans = []
     for demand in demands:
         start, end = demand.start, demand.end
         if end == start + 1:
-            natural[start] = max(natural[start], demand.ideal)
-            required[start] = max(required[start], demand.minimum)
+            natural[start].append(demand.ideal)
+            required[start].append(demand.minimum)
         else:
             gaps = (end - start - 1) * spacing
             spans.append(
                 TrackDemand(
                     start,
                     end,
-                    max(pt(0), demand.minimum - gaps),
-                    max(pt(0), demand.ideal - gaps),
+                    demand.minimum.subtracting(gaps, "spacing").clamped(minimum=pt(0)),
+                    demand.ideal.subtracting(gaps, "spacing").clamped(minimum=pt(0)),
                 )
             )
     minimums = []
     ideals = []
-    maximums: list[Length | None] = []
+    maximums: list[LayoutDimension | None] = []
     shares = [c.shares if isinstance(c, FractionalWidth) else 0.0 for c in columns]
     # Only ratios matter. Keep the size of a share in the range of the layout.
     scale = max(shares, default=0.0)
     if scale:
         shares = [share / scale for share in shares]
-    for column, preferred, minimum in zip(columns, natural, required):
+    for column, preferences, needs in zip(columns, natural, required):
+        preferred = _widest(*preferences)
+        minimum = _widest(*needs)
+        maximum = None
         if isinstance(column, Length):
-            ideal = column
-            maximum: Length | None = column
+            ideal = maximum = proposal.fixed("width", column, "fixed column")
         elif isinstance(column, FractionalWidth):
             # Under a finite proposal, content-sized columns get their
             # preferred width before fractional columns divide the rest.
-            ideal = max(preferred, minimum) if proposal.width is None else minimum
-            maximum = None
+            ideal = _widest(preferred, minimum) if proposal.width is None else minimum
         else:
-            minimum = max(column.minimum, minimum)
-            ideal = max(minimum, column.ideal or preferred)
-            maximum = column.maximum
-            if maximum is not None:
-                ideal = min(ideal, maximum)
-        if ideal + _EPSILON < minimum:
-            raise LayoutOverflow(None, (ideal, pt(0)), (minimum, None))
+            minimum = _widest(
+                proposal.fixed("width", column.minimum, "column minimum"), minimum
+            )
+            if column.ideal is not None:
+                preferred = proposal.fixed("width", column.ideal, "ideal column")
+            ideal = _widest(minimum, preferred)
+            if column.maximum is not None:
+                maximum = proposal.fixed("width", column.maximum, "column maximum")
+                ideal = LayoutDimension.minimum("width", (ideal, maximum))
+        if ideal.value + _EPSILON < minimum.value:
+            raise LayoutOverflow(None, (ideal.value, pt(0)), (minimum.value, None))
         minimums.append(ideal if isinstance(column, Length) else minimum)
         ideals.append(ideal)
         maximums.append(maximum)
@@ -215,18 +228,18 @@ def resolve_column_widths(
     preferred_spans = []
     for span in spans:
         limits = maximums[span.start : span.end]
-        ideal = max(span.minimum, span.ideal)
+        ideal = _widest(span.minimum, span.ideal)
         if proposal.width is not None and any(shares[span.start : span.end]):
             ideal = span.minimum
         if all(limit is not None for limit in limits):
-            maximum = sum((limit for limit in limits if limit is not None), pt(0))
-            if span.minimum > maximum + _EPSILON:
+            maximum = _total([limit for limit in limits if limit is not None])
+            if span.minimum.value > maximum.value + _EPSILON:
                 raise LayoutOverflow(
                     None,
-                    (maximum, proposal.length("height") or pt(0)),
-                    (span.minimum, None),
+                    (maximum.value, proposal.length("height") or pt(0)),
+                    (span.minimum.value, None),
                 )
-            ideal = min(ideal, maximum)
+            ideal = LayoutDimension.minimum("width", (ideal, maximum))
         required_spans.append((span.start, span.end, span.minimum))
         preferred_spans.append((span.start, span.end, ideal))
     if proposal.length("width") == pt(0):
@@ -235,27 +248,36 @@ def resolve_column_widths(
     # When spans move width among columns, both endpoints still honor the
     # required constraints.
     widths = _fit_columns(ideals, maximums, preferred_spans, shares)
-    available = proposal.length("width")
+    available = proposal.width
     if available is None:
         return widths
     gaps = spacing * max(0, len(columns) - 1)
-    preferred = sum(widths, gaps)
-    if any(shares) and preferred <= available:
+    preferred = _total([proposal.fixed("width", gaps, "spacing"), *widths])
+    if any(shares) and preferred.value <= available.value:
         extra = (available - preferred) / sum(shares)
-        return [width + extra * share for width, share in zip(widths, shares)]
+        return [
+            width + extra * share if share else width
+            for width, share in zip(widths, shares)
+        ]
     minimums = _fit_columns(minimums, maximums, required_spans, shares, minimum=True)
-    floor = sum(minimums, gaps)
-    if floor > available + _EPSILON:
+    floor = _total([proposal.fixed("width", gaps, "spacing"), *minimums])
+    if floor.value > available.value + _EPSILON:
         raise LayoutOverflow(
-            None, (available, proposal.length("height") or pt(0)), (floor, None)
+            None,
+            (available.value, proposal.length("height") or pt(0)),
+            (floor.value, None),
         )
-    if preferred > available:
-        slack = preferred - floor
+    if preferred.value > available.value:
+        slack = preferred.value - floor.value
         # An exact fit can land just over the proposal after rounding.
         if slack <= _EPSILON:
             return minimums
-        fraction = max(0.0, (available - floor) / slack)
-        return [lo + (hi - lo) * fraction for lo, hi in zip(minimums, widths)]
+        return [
+            lo.interpolated(hi, at=available, start=floor, end=preferred)
+            if lo != hi
+            else lo
+            for lo, hi in zip(minimums, widths)
+        ]
 
     # Redistribute shares when a growing column reaches its maximum.
     extra = available - preferred
@@ -264,13 +286,14 @@ def resolve_column_widths(
         for index, column in enumerate(columns)
         if isinstance(column, ColumnWidth) and column.weight > 0
     }
-    while growing and extra > _EPSILON:
+    while growing and extra.value > _EPSILON:
         weight = sum(column.weight for column in growing.values())
         for index, column in tuple(growing.items()):
             share = extra * (column.weight / weight)
-            if column.maximum is not None and widths[index] + share >= column.maximum:
-                extra -= column.maximum - widths[index]
-                widths[index] = column.maximum
+            limit = maximums[index]
+            if limit is not None and widths[index].value + share.value >= limit.value:
+                extra -= limit - widths[index]
+                widths[index] = limit
                 del growing[index]
                 break
         else:
@@ -283,7 +306,7 @@ def resolve_column_widths(
 @dataclass(frozen=True)
 class CellArea:
     x: Length
-    width: Length
+    width: LayoutDimension
     alignment: RelativePoint
     leading: Length = pt(0)
     top: Length = pt(0)
@@ -291,11 +314,11 @@ class CellArea:
     vertical_padding: Length = pt(0)
 
 
-def cell_widths(child: LayoutChild) -> tuple[Length, Length]:
+def cell_widths(child: LayoutChild) -> tuple[LayoutDimension, LayoutDimension]:
     """Measure the preferred and minimum widths before adding cell padding."""
-    ideal = child.measure(ProposedSize()).geometry.fitting_bounds.width
+    ideal = child.measure(ProposedSize()).size.width
     try:
-        minimum = child.measure(ProposedSize(width=pt(0))).geometry.fitting_bounds.width
+        minimum = child.measure(ProposedSize(width=pt(0))).size.width
     except LayoutOverflow:
         # Some views cannot answer a zero-width probe.
         minimum = ideal
@@ -305,23 +328,27 @@ def cell_widths(child: LayoutChild) -> tuple[Length, Length]:
 def measure_grid_row(
     children: Sequence[LayoutChild],
     areas: Sequence[CellArea],
-    width: Length,
+    width: LayoutDimension,
     *,
     environment: MeasurementEnvironment | None = None,
 ) -> LayoutPlan:
     plans = []
     heights = []
     for child, area in zip(children, areas):
-        inner_width = max(pt(0), area.width - area.horizontal_padding)
+        inner_width = area.width
+        if area.horizontal_padding != pt(0):
+            inner_width = inner_width.subtracting(
+                area.horizontal_padding, "padding"
+            ).clamped(minimum=pt(0))
         plan = child.measure(ProposedSize(width=inner_width), environment=environment)
         outer_height = plan.allocation.height
         if area.vertical_padding != pt(0):
             outer_height = outer_height.adding(area.vertical_padding, "padding")
-        if plan.geometry.fitting_bounds.width > inner_width + _EPSILON:
+        if plan.size.width.value > inner_width.value + _EPSILON:
             raise LayoutOverflow(
                 child.identity,
-                (area.width, outer_height.value),
-                (plan.geometry.fitting_bounds.width + area.horizontal_padding, None),
+                (area.width.value, outer_height.value),
+                (plan.size.width.value + area.horizontal_padding, None),
             )
         plans.append(plan)
         heights.append(outer_height)
@@ -329,7 +356,7 @@ def measure_grid_row(
     placements = []
     for child, plan, area in zip(children, plans, areas):
         offset = plan.geometry.aligned(
-            area.width - area.horizontal_padding,
+            area.width.value - area.horizontal_padding,
             height.value - area.vertical_padding,
             area.alignment,
         )

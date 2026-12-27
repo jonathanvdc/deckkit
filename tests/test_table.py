@@ -410,3 +410,24 @@ def test_table_tracks_are_scoped_to_the_row_including_nested_tables(compiler):
         assert type(row.proposal) is ProposedSize
         assert [v.name for v in row.measurement.environment] == ["table.columns"]
         assert all(not cell.measurement.environment for cell in row.children)
+
+
+def test_table_tracks_retain_keyed_cell_measurements_and_padding(compiler):
+    table = Table(
+        ["short", "longest label"],
+        row_key=str,
+        columns=[TableColumn("Name", str, key="name")],
+    )
+    layout = compiler.compile_view(table, trace=True).layout
+    width = layout.root.sizing.width
+    assert width.extent == layout.root.bounds.width
+    (path,) = width.paths()
+    cell = next(step.request for step in path if step.request)
+    assert cell.key == "name"
+    assert cell.identity.segments[-2].key == "row:longest label"
+    assert "padding" in layout.root.explain()
+    assert [part.request.key for part in layout.root.sizing.height.inputs] == [
+        "header",
+        "row:short",
+        "row:longest label",
+    ]

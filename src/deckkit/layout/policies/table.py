@@ -35,7 +35,15 @@ class RowMetrics:
 
 @dataclass(frozen=True)
 class TableWidths:
-    columns: tuple[Length, ...]
+    dimensions: tuple[LayoutDimension, ...]
+
+    @property
+    def columns(self) -> tuple[Length, ...]:
+        return tuple(width.value for width in self.dimensions)
+
+    @property
+    def total(self) -> LayoutDimension:
+        return LayoutDimension.total("width", self.dimensions)
 
 
 _COLUMNS = MeasurementKey("table.columns", TableWidths)
@@ -60,53 +68,54 @@ class TableRowLayout:
         cells = self.row.cells
         tracks = context.environment.get(_COLUMNS)
         if tracks is None:
-            natural, minimums = [], []
-            for child, cell, column in zip(children, cells, self.columns):
+            demands = []
+            for i, (child, cell, column) in enumerate(
+                zip(children, cells, self.columns)
+            ):
                 horizontal = cell.padding.horizontal
+                padding = proposal.fixed("width", horizontal, "padding")
                 if isinstance(column, Length):
-                    natural.append(column)
-                    minimums.append(horizontal)
+                    ideal = proposal.fixed("width", column, "fixed column")
+                    minimum = padding
                 elif cell.plain_text or isinstance(column, FractionalWidth):
                     ideal, minimum = cell_widths(child)
-                    natural.append(horizontal + ideal)
-                    minimums.append(horizontal + minimum)
+                    ideal, minimum = ideal + padding, minimum + padding
                 elif column.ideal is not None:
                     # An explicit ideal also supports views with no intrinsic width.
-                    natural.append(column.ideal)
-                    minimums.append(horizontal)
+                    ideal = proposal.fixed("width", column.ideal, "ideal column")
+                    minimum = padding
                 else:
-                    preferred = horizontal + child.measure(ProposedSize()).width
-                    natural.append(preferred)
-                    minimums.append(preferred)
-            return LayoutPlan.box(
-                sum(natural, pt(0)),
-                pt(0),
-                payload=RowMetrics(
-                    tuple(
-                        TrackDemand(i, i + 1, m, n)
-                        for i, (m, n) in enumerate(zip(minimums, natural))
+                    ideal = minimum = (
+                        child.measure(ProposedSize()).allocation.width + padding
                     )
-                ),
+                demands.append(TrackDemand(i, i + 1, minimum, ideal))
+            return LayoutPlan.box(
+                LayoutDimension.total("width", [d.ideal for d in demands]),
+                pt(0),
+                payload=RowMetrics(tuple(demands)),
             )
 
         x = pt(0)
         areas = []
-        for cell, width in zip(cells, tracks.columns):
-            padding = cell.padding
+        for cell, width in zip(cells, tracks.dimensions):
+            insets = cell.padding
             areas.append(
                 CellArea(
                     x,
                     width,
                     cell.alignment,
-                    padding.leading,
-                    padding.top,
-                    padding.horizontal,
-                    padding.vertical,
+                    insets.leading,
+                    insets.top,
+                    insets.horizontal,
+                    insets.vertical,
                 )
             )
-            x += width
+            x += width.value
         return measure_grid_row(
-            children, areas, x, environment=context.environment.without(_COLUMNS)
+            children,
+            areas,
+            tracks.total,
+            environment=context.environment.without(_COLUMNS),
         )
 
 
@@ -138,9 +147,9 @@ class TableLayout:
         widths = self._column_widths(ideal_rows, proposal)
         resolved = TableWidths(tuple(widths))
         environment = context.environment.with_value(_COLUMNS, resolved)
-        row_proposal = ProposedSize(
-            width=proposal.fixed("width", sum(widths, pt(0)), "columns")
-        )
+        # Track calculations refer to the table's offered width. Forward that
+        # parameter unchanged so cached row evidence binds to the same offer.
+        row_proposal = ProposedSize(width=proposal.width)
         rows = [
             child.measure(row_proposal, environment=environment) for child in children
         ]
@@ -150,12 +159,11 @@ class TableLayout:
         placements = tuple(
             Placement(child, row, y=y) for child, row, y in zip(children, rows, origins)
         )
-        assert row_proposal.width is not None
-        return LayoutPlan.box(row_proposal.width, height, placements, payload=resolved)
+        return LayoutPlan.box(resolved.total, height, placements, payload=resolved)
 
     def _column_widths(
         self, measured: Sequence[RowMetrics], proposal: ProposedSize
-    ) -> list[Length]:
+    ) -> list[LayoutDimension]:
         demands = []
         for index, (row, metrics) in enumerate(zip(self.rows, measured)):
             for i, demand in enumerate(metrics.demands):
@@ -166,6 +174,11 @@ class TableLayout:
                     and row.cells[i].plain_text
                     and not isinstance(self.columns[i], Length)
                 ):
-                    demand = replace(demand, minimum=max(demand.minimum, demand.ideal))
+                    demand = replace(
+                        demand,
+                        minimum=LayoutDimension.maximum(
+                            "width", (demand.minimum, demand.ideal)
+                        ),
+                    )
                 demands.append(demand)
         return resolve_column_widths(self.columns, demands, proposal)

@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from ...geometry import RelativePoint
-from ...units import Length, pt
+from ...units import Length
 from .. import (
     LayoutCapabilities,
     LayoutChild,
@@ -58,17 +58,20 @@ class GridLayout:
         widths = resolve_column_widths(
             self.columns, demands, proposal, spacing=self.horizontal_spacing
         )
-        offsets = [pt(0)]
-        for width in widths:
-            offsets.append(offsets[-1] + width + self.horizontal_spacing)
-        extent = offsets[-1] - self.horizontal_spacing if widths else pt(0)
+        offsets, extent = LayoutDimension.spaced(
+            "width", widths, self.horizontal_spacing
+        )
         rows = []
         index = 0
         for row in self.rows:
             areas = [
                 CellArea(
                     offsets[slot.start],
-                    offsets[slot.end] - offsets[slot.start] - self.horizontal_spacing,
+                    widths[slot.start]
+                    if slot.end == slot.start + 1
+                    else LayoutDimension.spaced(
+                        "width", widths[slot.start : slot.end], self.horizontal_spacing
+                    )[1],
                     slot.alignment,
                 )
                 for slot in row

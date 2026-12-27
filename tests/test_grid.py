@@ -310,3 +310,32 @@ def test_grid_height_explains_row_maxima_and_spacing(compiler):
     assert second.controlling[0].request.key == "last"
     assert gap.extent == pt(8) and gap.label == "spacing"
     assert node.sizing.height.extent == pt(48)
+
+
+def test_grid_width_traces_controlling_cells_spans_and_shares(compiler):
+    def box(w, key):
+        return Rectangle().frame(width=pt(w), height=pt(8)).key(key)
+
+    view = Grid(
+        GridRow(box(30, "narrow"), box(18, "right")),
+        GridRow(box(40, "wide"), None),
+        horizontal_spacing=pt(4),
+    )
+    root = compiler.compile_view(view, trace=True).layout.root
+    width = next(
+        line for line in root.explain().splitlines() if line.startswith("Width set")
+    )
+    assert "wide" in width and "narrow" not in width
+    assert "wide" in root.find(key="narrow").explain()
+
+    spanning = Grid(box(100, "banner"), GridRow(box(20, "left"), box(20, "right")))
+    root = compiler.compile_view(spanning, trace=True).layout.root
+    assert "banner" in root.explain()
+    assert root.sizing.width.extent == pt(100)
+
+    grid = Grid(GridRow("A", "B"), columns=(fr(1), fr(2)), horizontal_spacing=pt(0))
+    layout = compiler.compile_view(grid.frame(width=pt(300)), trace=True).layout
+    first, second = layout.find(view_type=Grid).children
+    assert first.proposal.width.value == pt(100)
+    assert second.proposal.width.value == pt(200)
+    assert "300 pt frame" in first.explain()
