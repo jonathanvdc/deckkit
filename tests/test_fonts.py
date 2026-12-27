@@ -292,9 +292,9 @@ def test_svg_embeds_each_measured_face_once_even_from_a_collection(make_font, tm
     assert css.count("@font-face") == 2
     text_elements = root.findall(".//{*}text")
     assert [element.get("font-family") for element in text_elements] == [
-        "deckkit-font-1",
-        "deckkit-font-2",
-        "deckkit-font-1",
+        "deckkit-font-1, 'DeckKit Preview'",
+        "deckkit-font-2, 'DeckKit Preview'",
+        "deckkit-font-1, 'DeckKit Preview'",
     ]
     assert [element.get("font-weight") for element in text_elements] == [
         "normal",
@@ -517,3 +517,25 @@ def test_fixed_pitch_uses_resolved_file_metadata_not_the_requested_name(weight, 
     standin = StandInFontResolver({request: sans.path}).resolve(request)
     assert standin.fixed_pitch is False
     assert standin.powerpoint_typeface.name == "Misleading Mono"
+
+
+def test_svg_preserves_fixed_pitch_when_webfonts_or_local_files_are_unavailable():
+    from xml.etree import ElementTree as ET
+
+    from deckkit.views import Code, VStack
+
+    layout = (
+        Compiler(ClarityTheme())
+        .compile_view(VStack(Code("iiiWWW"), Text("iiiWWW")))
+        .drawable
+    )
+
+    def families(embed):
+        root = ET.fromstring(svg.render(layout, embed_fonts=embed))
+        return [n.get("font-family") for n in root.findall(".//{*}text")]
+
+    assert families(False) == ["'Source Code Pro', monospace", "'Source Sans 3'"]
+    assert families(True) == [
+        "deckkit-font-1, 'Source Code Pro', monospace",
+        "deckkit-font-2, 'Source Sans 3'",
+    ]
