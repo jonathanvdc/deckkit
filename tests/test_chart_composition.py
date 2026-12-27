@@ -617,3 +617,18 @@ def test_automatic_numeric_ticks_respect_final_distances(compiler, channel):
     assert all(
         a.bounds.intersection(b.bounds) is None for a, b in zip(ticks, ticks[1:])
     )
+
+
+def test_chart_reports_exhausted_plot_area(compiler):
+    mark = PointMark(
+        [1, 2], x=value("x", int), y=value("y", int), color=value("series", str)
+    )
+    with pytest.raises(ValueError, match="no room for the plot"):
+        draw(
+            compiler,
+            mark,
+            x_axis=Axis(title="time"),
+            legend=Legend(position="top"),
+            width=400,
+            height=120,
+        )

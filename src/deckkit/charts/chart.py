@@ -95,12 +95,16 @@ class Chart(CompositeView):
         return Canvas(self._render)
 
     def _render(self, canvas: CanvasContext, size: CanvasSize) -> CanvasScene:
+        area = _plot_bounds(size, self.plot_insets)
+        if min(area.width, area.height) <= pt(0):
+            # Layout policies probe compact views with zero extent.
+            return CanvasScene()
         content = self.content.prepare()
         contributions = tuple(content.domain_contributions())
         resolved_color = _resolve_color_scale(contributions, self.color_scale)
         provisional_plot, legend_elements = layout_legend(
             canvas,
-            _plot_bounds(size, self.plot_insets),
+            area,
             resolved_color,
             self.legend,
             contributions,
@@ -122,7 +126,7 @@ class Chart(CompositeView):
             max(pt(0), provisional_plot.height - bottom),
         )
         if min(plot_bounds.width, plot_bounds.height) <= pt(0):
-            return CanvasScene(*legend_elements)
+            raise ValueError("Chart insets, axes and legend leave no room for the plot")
         provisional = ChartContext(
             canvas,
             plot_bounds,
