@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from ..identity import RootSegment
+from dataclasses import replace
+from typing import cast
+
+from ..fitting import FitDecision
+from ..identity import RootSegment, ViewIdentity
 from ..layout import (
     AxisSet,
     ConstraintFailure,
@@ -19,8 +23,28 @@ from .trace import (
     MeasurementRequest,
     MeasurementResult,
     MeasurementTrace,
+    OpaqueValue,
+    SnapshotValue,
     _MeasurementRef,
 )
+
+
+def _snapshot(value: object) -> SnapshotValue:
+    # A subclass of an immutable scalar can still hold arbitrary state.
+    if value is None or type(value) in (bool, int, float, str, Length, ViewIdentity):
+        return cast("SnapshotValue", value)
+    return OpaqueValue(type(value).__name__)
+
+
+def _detach(decision: FitDecision[object] | None) -> FitDecision[object] | None:
+    if decision is None:
+        return None
+    return replace(
+        decision,
+        candidates=tuple(
+            replace(c, value=_snapshot(c.value)) for c in decision.candidates
+        ),
+    )
 
 
 class TraceRecorder:
@@ -63,10 +87,7 @@ class TraceRecorder:
             EnvironmentOverride(
                 key.name,
                 type(value).__name__,
-                value
-                if isinstance(value, (int, float, str, Length))
-                and type(value) in (bool, int, float, str, Length)
-                else None,
+                _snapshot(value),
                 child.capabilities.reads(key),
             )
             for key, value in sorted(
@@ -134,7 +155,7 @@ class TraceRecorder:
             result.overflow if result else AxisSet(),
             failure=failure,
             violations=violations,
-            fit=result.fit if result else None,
+            fit=_detach(result.fit) if result else None,
             decisions=result.decisions if result else None,
         )
 

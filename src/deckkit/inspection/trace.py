@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from functools import cached_property
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, TypedDict, Union
 
 from typing_extensions import Unpack
 
@@ -51,12 +51,22 @@ class MeasurementFailure:
 
 
 @dataclass(frozen=True)
+class OpaqueValue:
+    """Type information retained in place of an arbitrary live object."""
+
+    type_name: str
+
+
+SnapshotValue = Union[bool, int, float, str, Length, ViewIdentity, None, OpaqueValue]
+
+
+@dataclass(frozen=True)
 class EnvironmentOverride:
     """Safe snapshot of a named input. Opaque objects retain only their type name."""
 
     name: str
     type_name: str
-    value: str | int | float | bool | Length | None
+    value: SnapshotValue
     relevant: bool
 
 

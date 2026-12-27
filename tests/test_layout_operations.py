@@ -430,3 +430,39 @@ def test_candidate_container_does_not_determine_the_domain(compiler):
     fit = compiler.compile_view(Custom(Rectangle()), trace=True).layout.root.fit
     assert type(fit) is LargestFitDecision
     assert fit.selected.outcome.phase == "proposed"
+
+
+def test_opaque_candidates_and_inputs_never_keep_live_handles(compiler):
+    import gc
+    import weakref
+
+    from deckkit.inspection import OpaqueValue
+    from deckkit.layout import MeasurementKey
+    from deckkit.layouts import select_largest_fitting
+    from deckkit.views import LayoutView, Rectangle
+
+    refs = []
+    key = MeasurementKey("opaque", object)
+
+    class Policy:
+        def measure(self, proposal, children, context):
+            refs.append(weakref.ref(children[0]))
+            chosen = select_largest_fitting(
+                children,
+                children[0],
+                proposal,
+                environment=lambda obj: context.environment.with_value(key, obj),
+            )
+            assert chosen.value is children[0]
+            return chosen.wrapping()
+
+    class Custom(LayoutView):
+        def resolve_layout(self, lookup):
+            return Policy()
+
+    n = compiler.compile_view(Custom(Rectangle()), trace=True).layout.root
+    selected = n.fit.selected
+    assert isinstance(selected.value, OpaqueValue)
+    assert selected.outcome.request.environment[0].value == selected.value
+    gc.collect()
+    assert refs[0]() is None

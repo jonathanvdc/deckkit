@@ -57,6 +57,7 @@ from .trace import (
     MeasurementRequest,
     MeasurementResult,
     MeasurementTrace,
+    OpaqueValue,
 )
 
 __all__ = [
@@ -95,6 +96,7 @@ __all__ = [
     "MeasurementRequest",
     "MeasurementResult",
     "MeasurementTrace",
+    "OpaqueValue",
     "OverflowDetails",
     "OverlayGroup",
     "OverlayMark",
