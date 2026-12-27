@@ -6,20 +6,18 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from enum import Enum
 
+from .._animation_timing import Interpolation, resolve_timing
 from .._diagnostics import SlideLocation
 from ..animation import (
     AfterPrevious,
     AnimationProgram,
     EffectInstance,
     EffectKind,
-    FallbackPolicy,
     OnAdvance,
-    TransitionEffect,
     WithPrevious,
 )
 from ..compiler import CompiledSlide
 from ..drawables import Bounds
-from ..units import pt
 
 
 class PptxTrigger(str, Enum):
@@ -71,20 +69,6 @@ class PptxLoweringError(ValueError):
     pass
 
 
-def _unsupported(
-    effect: EffectInstance, message: str
-) -> tuple[PptxBehaviorKind, PptxLoweringDiagnostic | None]:
-    assert effect.animation is not None
-    fallback = effect.animation.fallback
-    if fallback is FallbackPolicy.ERROR:
-        raise PptxLoweringError(f"{effect.identity}: {message}")
-    if fallback is FallbackPolicy.DISCRETE:
-        return PptxBehaviorKind.DISCRETE, None
-    return PptxBehaviorKind.CROSSFADE, PptxLoweringDiagnostic(
-        effect.identity, f"{message}; using a crossfade"
-    )
-
-
 def _trigger(value: object) -> tuple[PptxTrigger, int]:
     if isinstance(value, OnAdvance):
         return PptxTrigger.ON_CLICK, 0
@@ -95,59 +79,35 @@ def _trigger(value: object) -> tuple[PptxTrigger, int]:
     raise TypeError(f"Unsupported build trigger: {type(value).__name__}")
 
 
-def _same_size(before: Bounds, after: Bounds) -> bool:
-    # Layout arithmetic can introduce roundoff below one DrawingML unit.
-    emu = pt(1 / 12_700)
-    return all(
-        -emu < difference < emu
-        for difference in (after.width - before.width, after.height - before.height)
-    )
-
-
 def _lower_effect(
     effect: EffectInstance,
 ) -> tuple[PptxBehavior, PptxLoweringDiagnostic | None]:
-    before = effect.before.bounds if effect.before is not None else None
-    after = effect.after.bounds if effect.after is not None else None
-    animation = effect.animation
-    transition = effect.transition
-    timing = transition.animation if transition is not None else animation
-    assert timing is not None
-    duration = round(timing.duration * 1000)
-    delay = round(timing.delay * 1000)
+    try:
+        timing = resolve_timing(effect)
+    except ValueError as error:
+        raise PptxLoweringError(str(error)) from error
+    fade = timing.interpolation is Interpolation.DISSOLVE
     diagnostic = None
-
     if effect.kind is EffectKind.INSERT:
-        kind = (
-            PptxBehaviorKind.FADE_IN
-            if transition is not None and transition.insertion is TransitionEffect.FADE
-            else PptxBehaviorKind.APPEAR
-        )
+        kind = PptxBehaviorKind.FADE_IN if fade else PptxBehaviorKind.APPEAR
     elif effect.kind is EffectKind.REMOVE:
-        kind = (
-            PptxBehaviorKind.FADE_OUT
-            if transition is not None and transition.removal is TransitionEffect.FADE
-            else PptxBehaviorKind.DISAPPEAR
+        kind = PptxBehaviorKind.FADE_OUT if fade else PptxBehaviorKind.DISAPPEAR
+    elif timing.interpolation is Interpolation.TRANSLATE:
+        kind = PptxBehaviorKind.MOTION
+    elif fade:
+        kind = PptxBehaviorKind.CROSSFADE
+        diagnostic = PptxLoweringDiagnostic(
+            effect.identity, f"{timing.fallback_reason}. Using a crossfade"
         )
-    elif effect.kind is EffectKind.MOVE and before is not None and after is not None:
-        if animation.is_discrete:
-            kind = PptxBehaviorKind.DISCRETE
-        elif _same_size(before, after):
-            kind = PptxBehaviorKind.MOTION
-        else:
-            kind, diagnostic = _unsupported(
-                effect, "PPTX cannot reliably reproduce this resize"
-            )
-    elif effect.kind is EffectKind.CHANGE:
-        if animation.is_discrete:
-            kind = PptxBehaviorKind.DISCRETE
-        else:
-            kind, diagnostic = _unsupported(effect, "Visual content changed")
     else:
         kind = PptxBehaviorKind.DISCRETE
-
     return PptxBehavior(
-        effect.identity, kind, duration, delay, before, after
+        effect.identity,
+        kind,
+        timing.duration_ms,
+        timing.delay_ms,
+        effect.before.bounds if effect.before else None,
+        effect.after.bounds if effect.after else None,
     ), diagnostic
 
 

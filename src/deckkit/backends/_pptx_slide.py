@@ -6,6 +6,7 @@ from collections.abc import Set as AbstractSet
 from dataclasses import replace
 from typing import Any
 
+from .._animation_timing import same_size
 from .._diagnostics import SlideLocation
 from ..animation import BuildProgram, EffectInstance, EffectKind, VisualState
 from ..compiler import CompiledSlide
@@ -22,7 +23,7 @@ from ._pptx_order import (
 )
 from ._pptx_shapes import add_shapes
 from ._pptx_timing import OPENING, ShapeTarget, ShapeTargets, Version, append_timing
-from .pptx_animation import PptxBehavior, PptxBehaviorKind, PptxBuild, _same_size, plan
+from .pptx_animation import PptxBehavior, PptxBehaviorKind, PptxBuild, plan
 
 
 def render_slide(
@@ -305,7 +306,7 @@ def _needs_shape(effect: EffectInstance, behavior: PptxBehavior) -> bool:
         return (
             behavior.before is not None
             and behavior.after is not None
-            and not _same_size(behavior.before, behavior.after)
+            and not same_size(behavior.before, behavior.after)
         )
     return behavior.kind is PptxBehaviorKind.CROSSFADE
 

@@ -688,6 +688,8 @@ def test_pptx_discrete_resize_replaces_shape(compiler, tmp_path):
             )
 
     compiled = compiler.compile_slide(ResizingSlide())
+    (behavior,) = plan_slide(compiled).builds[0].behaviors
+    assert behavior.kind is PptxBehaviorKind.DISCRETE and behavior.duration_ms == 0
     output = tmp_path / "resizing.pptx"
     pptx.render(CompiledDeck((compiled,)), output)
 

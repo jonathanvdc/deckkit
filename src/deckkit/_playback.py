@@ -8,14 +8,12 @@ from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from itertools import chain
 
+from ._animation_timing import Interpolation, resolve_timing
 from .animation import (
     AfterPrevious,
     Easing,
     EffectInstance,
-    EffectKind,
-    FallbackPolicy,
     OnAdvance,
-    TransitionEffect,
     VisualState,
 )
 from .compiler import CompiledSlide
@@ -63,40 +61,14 @@ class _Effect:
         return fraction
 
 
-def _schedule(source: EffectInstance, start: int, group_motion: bool) -> _Effect:
-    transition = source.transition
-    animation = transition.animation if transition else source.animation
-    duration = animation.duration
-    before, after = source.before, source.after
-    translate = (
-        source.kind is EffectKind.MOVE and before is not None and after is not None
-    )
-    if translate and not group_motion and before is not None and after is not None:
-        translate = (
-            abs((before.bounds.width - after.bounds.width).points) < 1 / 12_700
-            and abs((before.bounds.height - after.bounds.height).points) < 1 / 12_700
-        )
-    if source.kind in (EffectKind.INSERT, EffectKind.REMOVE):
-        fade = (
-            transition is not None
-            and (transition.insertion if before is None else transition.removal)
-            is TransitionEffect.FADE
-        )
-        if not fade:
-            duration = 0
-    elif duration and not translate:
-        if animation.fallback is FallbackPolicy.ERROR:
-            raise ValueError(
-                f"{source.identity}: animated artwork changes need a fallback"
-            )
-        if animation.fallback is FallbackPolicy.DISCRETE:
-            duration = 0
+def _schedule(source: EffectInstance, start: int) -> _Effect:
+    timing = resolve_timing(source)
     return _Effect(
         source,
-        start + round(animation.delay * 1000),
-        round(duration * 1000),
-        animation.easing,
-        translate,
+        start + timing.delay_ms,
+        timing.duration_ms,
+        timing.easing,
+        timing.interpolation is Interpolation.TRANSLATE,
     )
 
 
@@ -199,10 +171,7 @@ class Playback:
                     else previous_start
                 )
                 start = anchor + round(build.trigger.delay * 1000)
-            effects = [
-                _schedule(effect, start, effect.identity in self.spaces)
-                for effect in build.effects
-            ]
+            effects = [_schedule(effect, start) for effect in build.effects]
             previous_start = start
             previous_end = max((effect.end for effect in effects), default=start)
             self.end = max(self.end, previous_end)
