@@ -316,13 +316,13 @@ class _TextPiece:
         while count not in positions:
             mid = (lo + hi) // 2
             if mid not in positions:
-                estimate = measurer.measure(
+                estimate = measure_run(
+                    measurer,
                     self.text[:mid],
                     self.font,
                     self.source.size,
                     self.width,
                     self.source.line_spacing,
-                    "verbatim",
                 ).width
                 positions[mid] = max(positions[lo], min(estimate, positions[hi]))
             if count < mid:

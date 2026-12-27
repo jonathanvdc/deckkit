@@ -743,9 +743,15 @@ def test_non_latin_prefix_preserves_latin_shaping_and_logical_offsets(make_font)
     assert list(script_ranges(" (Ά) AA")) == [(0, 6), (6, 8)]
 
 
-def test_coverage_warnings_belong_to_accepted_lines(make_font):
+@pytest.mark.parametrize("wrapped", [True, False])
+def test_coverage_warnings_belong_to_accepted_lines(make_font, wrapped):
     from deckkit.measurement import StyledTextLine, StyledTextSpan, layout_styled_text
 
+    class Delegating(PillowMeasurer):
+        def measure(self, *args):
+            return super().measure(*args)
+
+    measurer = Delegating() if wrapped else PillowMeasurer()
     request = Font("Missing middle")
     resolver = FileFontResolver({request: str(make_font(request.family))})
     face = resolver.resolve(request)
@@ -756,7 +762,7 @@ def test_coverage_warnings_belong_to_accepted_lines(make_font):
     span = StyledTextSpan(text, request, pt(20), 1.1, "#000000")
     with pytest.warns(UserWarning, match="missing glyphs in '→'") as warnings:
         layout_styled_text(
-            PillowMeasurer(), resolver, (StyledTextLine((span,)),), pt(13), "wrapped"
+            measurer, resolver, (StyledTextLine((span,)),), pt(13), "wrapped"
         ).check_coverage()
     assert len(warnings) == 1
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from itertools import accumulate
@@ -136,6 +137,11 @@ def missing_clusters(
     return frozenset(offset for offset, _ in result.advances), result.missing
 
 
+# A custom measurer may delegate to the public PillowMeasurer.measure.
+# Outside such a probe, that API reports missing glyphs immediately.
+_probing: ContextVar[bool | None] = ContextVar("deckkit_missing_glyphs", default=None)
+
+
 @dataclass(frozen=True)
 class RunMeasurement:
     """Intrinsic measurements and deferred coverage for one shaped fragment."""
@@ -149,6 +155,9 @@ class RunMeasurement:
 
     def check_coverage(self) -> None:
         if self.missing_glyphs:
+            if _probing.get() is not None:
+                _probing.set(True)
+                return
             result = self.metrics
             warn(
                 f"Measured font {(result.family, result.style)} is missing glyphs in {result.lines[0]!r}",
@@ -160,7 +169,7 @@ class PillowMeasurer:
     @property
     def monotone_sizes(self) -> bool:
         # Subclasses providing new metrics must make their own guarantee.
-        return self.measure is PillowMeasurer.measure
+        return _builtin(self)
 
     @staticmethod
     @lru_cache(maxsize=128)
@@ -273,6 +282,10 @@ def _measure_line(
     )
 
 
+def _builtin(measurer: TextMeasurer) -> bool:
+    return measurer.measure is PillowMeasurer.measure
+
+
 def measure_run(
     measurer: TextMeasurer,
     text: str,
@@ -282,11 +295,14 @@ def measure_run(
     line_spacing: float,
 ) -> RunMeasurement:
     """Probe a single expanded run. Only accepted rows report missing glyphs."""
-    if measurer.measure is PillowMeasurer.measure:
+    if _builtin(measurer):
         return _measure_line(text, face, size, line_spacing)
-    return RunMeasurement(
-        measurer.measure(text, face, size, width, line_spacing, "verbatim")
-    )
+    token = _probing.set(False)
+    try:
+        metrics = measurer.measure(text, face, size, width, line_spacing, "verbatim")
+        return RunMeasurement(metrics, missing_glyphs=bool(_probing.get()))
+    finally:
+        _probing.reset(token)
 
 
 def monotone_sizes(measurer: TextMeasurer) -> bool:
@@ -306,7 +322,7 @@ def reusable_advances(
     Restrict this shortcut to one ASCII script. A slice that loses its only
     Latin letters could select a different script during segment inference.
     """
-    if measurer.measure is not PillowMeasurer.measure or not text.isascii():
+    if not _builtin(measurer) or not text.isascii():
         return None
     script = any(c.isalpha() for c in text)
     if script and any(
