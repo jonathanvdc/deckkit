@@ -876,3 +876,23 @@ def test_spacer_can_yield_to_flex_child_with_a_hard_requirement(
     assert (bounds.width, bounds.height) == (
         (pt(70), pt(100)) if horizontal else (pt(100), pt(70))
     )
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_resolved_stretch_can_change_a_flexible_childs_minimum(compiler, trace):
+    from deckkit.layout.policies import StretchCrossAxis
+    from deckkit.views import HStack, Rectangle, Spacer
+
+    def square(context, size):
+        size.require(width=size.height)
+        return (Rect(Bounds(pt(0), pt(0), size.width, size.height), key="square"),)
+
+    view = HStack(
+        Canvas(square).layout_preference(StretchCrossAxis, True).flex(),
+        Spacer(),
+        Rectangle().frame(width=pt(10), height=pt(80)),
+        spacing=pt(0),
+    ).frame(width=pt(110), height=pt(100))
+    nodes = compiler.compile_view(view, trace=trace).drawable.walk()
+    box = next(n for n in nodes if n.identity.endswith("key:square")).bounds
+    assert box.width == box.height == pt(80)

@@ -248,14 +248,12 @@ class _StackMeasurement:
                 self.plans[i] = self.measure(i, None)
         self.allocate()
         other, offsets = self.alignment()
-        # Stretching children establish their minimum before receiving the
-        # resolved cross size. Preserve their original main-axis proposals.
-        changed = False
-        for i in sorted(self.stretching):
+        # Resolve fixed stretchers first. A flexible child's minimum may
+        # depend on the cross size, so negotiate its share in allocate().
+        changed = not self.stretching.isdisjoint(self.weights)
+        for i in sorted(self.stretching.difference(self.weights)):
             initial = self.plans[i]
-            first = initial.proposal
-            assert first is not None
-            final = self.measure(i, first.dimension(self.main), other)
+            final = self.measure(i, None, other)
             self.plans[i] = final
             changed |= not matches(
                 initial.allocation.dimension(self.main).value,
