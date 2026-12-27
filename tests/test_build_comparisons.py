@@ -760,3 +760,25 @@ def test_overlay_omits_hidden_forwarded_anchor_movement():
 
     assert not arrows(False)
     assert arrows(True)
+
+
+def test_stability_summary_identifies_owners_of_repeated_local_keys():
+    from deckkit.inspection import LayoutSelector, for_each, stable_position
+    from deckkit.views import Variants
+
+    def view(x):
+        return HStack(
+            *(
+                Variants({0: Text(k).key("label").offset(x=pt(x))}, selection=0).key(k)
+                for k in ("left", "right")
+            )
+        )
+
+    slide = builds(view(0), view(10))
+    lines = (
+        slide.check(for_each(LayoutSelector(key="label"), stable_position()))
+        .summary()
+        .splitlines()
+    )
+    assert len(lines) == 2
+    assert "'left'" in lines[0] and "'right'" in lines[1]

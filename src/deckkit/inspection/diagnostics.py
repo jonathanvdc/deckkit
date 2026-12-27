@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import overload
 
-from ..identity import ViewIdentity
+from ..identity import KeySegment, StructuralSegment, ViewIdentity
 
 
 class Severity(str, Enum):
@@ -24,6 +24,24 @@ class DiagnosticLocation:
     key: str | None = None
     label: str | None = None
     drawable_identity: str | None = None
+
+    @property
+    def source(self) -> str:
+        if self.drawable_identity:
+            return self.drawable_identity
+        if self.key is None:
+            return str(self.identity or self.label or "")
+        source = f"key {self.key!r}"
+        if self.identity is None:
+            return source
+        # Lexical scopes are part of the keyed identity even if parents move.
+        owners = []
+        for segment in self.identity.segments[:-1]:
+            if isinstance(segment, KeySegment):
+                owners.append(repr(segment.key))
+            elif isinstance(segment, StructuralSegment):
+                owners.append(f"{segment.view_type.__name__}[{segment.slot!r}]")
+        return source + (" in " + " / ".join(owners) if owners else "")
 
 
 @dataclass(frozen=True)
@@ -59,14 +77,7 @@ class DiagnosticGroup:
         d = self.first
         steps = ", ".join(str(step) for step in self.steps)
         loc = d.location
-        source = (
-            f"key {loc.key!r}"
-            if loc.key is not None
-            else str(loc.identity or loc.label or "")
-        )
-        if loc.drawable_identity:
-            source = loc.drawable_identity
-        return f"Slide {loc.slide} (steps {steps}) {d.severity.value} {d.code} {d.message} — {source}"
+        return f"Slide {loc.slide} (steps {steps}) {d.severity.value} {d.code} {d.message} — {loc.source}"
 
 
 class DiagnosticError(Exception):
