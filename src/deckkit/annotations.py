@@ -6,6 +6,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Callable, Literal, Protocol, runtime_checkable
 
+from ._channels import Channel, OuterChannel
 from ._label_placement import Beside
 from ._path_labels import BesidePath, InlinePath, PathPlacement
 from ._routing import (
@@ -54,6 +55,7 @@ __all__ = [
     "AnnotationLayer",
     "Beside",
     "BesidePath",
+    "Channel",
     "Connector",
     "ConnectorRoute",
     "EdgeEndpoint",
@@ -62,6 +64,7 @@ __all__ = [
     "InlinePath",
     "Label",
     "Orthogonal",
+    "OuterChannel",
     "PathAnchor",
     "Polyline",
     "RoutingContext",

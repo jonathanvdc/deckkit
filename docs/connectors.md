@@ -346,6 +346,45 @@ Canvas paths export bounds only. Inline gaps require a painted, unfilled line
 or polyline. Presentations receive gaps in `placement.exports.cutouts` by export
 name, with `None` identifying the primary path.
 
+### Share a channel
+
+`Channel` routes a group across the middle of the open strip shared by
+all endpoint pairs. Name the axis of the shared leg. For example, a
+vertical channel connects columns of nodes with horizontal entry and
+exit legs. `OuterChannel` places the shared leg beyond a side of the
+container, including hidden content that still reserves space.
+
+```python
+from deckkit.annotations import Annotated, Channel, Connector, OuterChannel
+from deckkit.units import pt
+from deckkit.views import HStack, Text, VStack
+
+inputs = Channel("inputs", "vertical", spacing=pt(6))
+wiring = Annotated(
+    HStack(
+        VStack(Text("Raw").key("raw"), Text("Model").key("model"), spacing=pt(50)),
+        Text("Review").key("review"),
+        spacing=pt(80),
+    ),
+    Connector("raw", "review", route=inputs),
+    Connector("model", "review", route=inputs),
+    Connector("review", "raw", route=OuterChannel("retry", "top")),
+)
+```
+
+The same policies work on graph edges. Choose distinct ports to separate
+the legs at a common endpoint. Use `spacing=pt(0)` (the default) for
+one shared track. Positive spacing assigns parallel tracks in declaration
+order, top to bottom, left to right, or from the inside out for a return.
+Each gap leaves room for the connector’s endpoint trim. `OuterChannel`
+adds 12 pt of clearance by default. Set `around="endpoints"` to wrap
+just the participating boxes.
+
+These explicit routes assume a clear passage. The author chooses which
+side to use and keeps unrelated boxes out of the way. A missing common
+gap or a return that would retrace its entry leg raises an error.
+For automatic obstacle avoidance, see [graph routing](graphs.md).
+
 ### Custom routes
 
 A `ConnectorRoute` implements `route(context: RoutingContext) -> PathGeometry`.

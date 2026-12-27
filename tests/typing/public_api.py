@@ -1060,3 +1060,10 @@ def grouped_routes() -> None:
             return tuple(r.via() for r in requests)
 
     assert_type(Connector("a", "b", route=Routes("bus")), Connector)
+
+
+def joint_routing() -> None:
+    from deckkit.annotations import Channel, OuterChannel
+
+    assert_type(Connector("a", "b", route=Channel("inputs", "vertical")), Connector)
+    assert_type(Edge("b", "a", route=OuterChannel("returns", "right")), Edge)
