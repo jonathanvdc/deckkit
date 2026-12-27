@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from heapq import heappop, heappush
 from math import hypot, inf
 
-from ..geometry import Bounds, PathGeometry, Point
+from ..geometry import Bounds, OrientedBounds, PathGeometry, Point
 from ..units import POINT_TOLERANCE
 
 NUDGE = POINT_TOLERANCE * 10
@@ -24,7 +24,22 @@ def blocked(path: Sequence[Point], obstacles: Sequence[Bounds]) -> bool:
     )
 
 
-def detour(a: Point, b: Point, obstacles: list[Bounds]) -> list[Point] | None:
+def _exposed(origin: Point, toward: Point, region: OrientedBounds) -> Point | None:
+    """The visible leg begins only where it leaves the attachment region."""
+    interval = region.ray_interval(origin, toward)
+    if interval is None or interval[1] >= 1:
+        return None
+    return origin.interpolate(toward, interval[1])
+
+
+def detour(
+    a: Point,
+    b: Point,
+    obstacles: list[Bounds],
+    *,
+    start_region: OrientedBounds | None = None,
+    end_region: OrientedBounds | None = None,
+) -> list[Point] | None:
     """Find a short visible path through corners only when a leg is blocked."""
 
     # Nearby candidate legs tend to hit the same blocker. Test it first
@@ -32,6 +47,16 @@ def detour(a: Point, b: Point, obstacles: list[Bounds]) -> list[Point] | None:
     checks = obstacles.copy()
 
     def clear(start: Point, end: Point) -> bool:
+        if start_region is not None and start == a:
+            exit_point = _exposed(a, end, start_region)
+            if exit_point is None:
+                return False
+            start = exit_point
+        if end_region is not None and end == b:
+            entry = _exposed(b, start, end_region)
+            if entry is None:
+                return False
+            end = entry
         for i, box in enumerate(checks):
             if box.clip_interval(start, end) is not None:
                 checks[0], checks[i] = box, checks[0]
@@ -41,7 +66,9 @@ def detour(a: Point, b: Point, obstacles: list[Bounds]) -> list[Point] | None:
     if clear(a, b):
         return []
 
-    if not clear(a, a) or not clear(b, b):
+    if (start_region is None and not clear(a, a)) or (
+        end_region is None and not clear(b, b)
+    ):
         return None
 
     # A* with Euclidean lower bound and a small cost for each extra bend.

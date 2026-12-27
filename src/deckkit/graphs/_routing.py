@@ -367,7 +367,17 @@ class GraphRouter:
         points = [a, *guides, b]
         result = [a] if a != start.point else []
         for i, (left, right) in enumerate(zip(points, points[1:])):
-            extra = detour(left, right, obstacles)
+            extra = detour(
+                left,
+                right,
+                obstacles,
+                start_region=start.region
+                if i == 0 and start.position is None
+                else None,
+                end_region=end.region
+                if i == len(guides) and end.position is None
+                else None,
+            )
             if extra is None:
                 return None
             result.extend(extra)

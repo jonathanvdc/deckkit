@@ -341,11 +341,15 @@ def test_unavailable_paths_do_not_give_a_route_false_priority(
 
 
 @pytest.mark.parametrize("reverse", [True, False])
+@pytest.mark.parametrize("blocker", [False, True])
 def test_hidden_segment_inside_a_boundary_is_not_blocked_by_partial_label(
-    compiler, reverse
+    compiler, reverse, blocker
 ):
+    centers = {"a": Point(pt(50), pt(50)), "b": Point(pt(160), pt(50))}
+    if blocker:
+        centers["c"] = Point(pt(110), pt(50))
     graph = Graph(
-        {"a": box(), "b": box()},
+        {k: box() for k in centers},
         [
             Edge(
                 *(("b", "a") if reverse else ("a", "b")),
@@ -353,14 +357,17 @@ def test_hidden_segment_inside_a_boundary_is_not_blocked_by_partial_label(
                 route=Automatic(avoid_labels=True),
             )
         ],
-        layout=ExplicitLayout(
-            {"a": Point(pt(50), pt(50)), "b": Point(pt(160), pt(50))}
-        ),
+        layout=ExplicitLayout(centers),
         annotations=[Label(Anchor("a", offset_x=pt(-6)), box(16), key="tag")],
     )
     scene = compiler.compile_view(graph, inspect=True).inspect()
     assert not scene.check(no_overlap("link", "tag"))
-    assert scene.layout.find(key="link").path.length == pt(90)
+    path = scene.layout.find(key="link").path
+    if blocker:
+        assert len(path.points) > 2
+        assert not scene.check(no_overlap("link", "c"))
+    else:
+        assert path.length == pt(90)
 
 
 def test_deliberate_interior_anchor_still_respects_an_internal_label(compiler):
