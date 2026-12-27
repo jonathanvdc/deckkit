@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from itertools import groupby
 from typing import Generic, Union
 
-from ..canvas import CanvasElement, Ellipse, LineTo, MoveTo, Path, Stroke
+from ..canvas import Ellipse, LineTo, MoveTo, Path, Stroke
 from ..drawables import Bounds
 from ..drawables.chart import LinePlot, LineSeries
 from ..geometry import Point
@@ -19,6 +19,7 @@ from ._marks import (
     _point_label,
     _point_label_overflow,
     check_positions,
+    datum_parts,
     group_domain,
     observe,
     series_keys,
@@ -121,7 +122,15 @@ class LineMark(ChartContent, Generic[Datum]):
         object.__setattr__(self, "x_kind", x_kind)
 
     def prepare(self) -> PreparedChartContent:
-        data = observe(self.data, self.x, self.y, self.color, self.visible, self.group)
+        data = observe(
+            self.data,
+            self.x,
+            self.y,
+            self.color,
+            self.visible,
+            self.group,
+            key=self.key,
+        )
         if (self.key is not None or self.series is not None) and (
             self.group is not None or self.color is not None
         ):
@@ -319,23 +328,22 @@ class _Lines(PreparedChartContent, Generic[Datum]):
                 line.points,
                 self._stroke(context, line),
             )
-            keys = series_keys(
-                self.mark.series or self.mark.y.label, category, self.grouped
-            )
-            hidden = not any(p.visible for p in rows)
-            for element in self._series_elements(
-                context, rows, stroke, keys, end, include_hidden=hidden
-            ):
-                result.add(element, visible=not hidden)
-            if end is None:
-                continue
-            x = context.center("x", rows[end.index].x)
-            y = context.position("y", end.ordinate)
-            key = (
-                keys.end()
+            keys = (
+                series_keys(
+                    self.mark.series or self.mark.y.label, category, self.grouped
+                )
                 if self.mark.key is not None or self.mark.series is not None
                 else None
             )
+            self._add_runs(result, context, rows, stroke, keys, end)
+            key = keys.end() if keys and self.mark.label is not None else None
+            if end is None:
+                if key:
+                    for name in datum_parts(key, label=True, leader=True):
+                        result.anchor(name, None)
+                continue
+            x = context.center("x", rows[end.index].x)
+            y = context.position("y", end.ordinate)
             r = self.mark.point_radius
             bounds = Bounds(x - r, y - r, r * 2, r * 2)
             if r > pt(0):
@@ -345,6 +353,8 @@ class _Lines(PreparedChartContent, Generic[Datum]):
                     ),
                     visible=end.visible,
                 )
+            elif key is not None:
+                result.anchor(key, None)
             assert self.mark.label is not None
             paint = self.mark.label.paint(
                 rows[end.index].row, stroke.style, stroke.style
@@ -354,60 +364,65 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             )
         return result
 
-    def _series_elements(
+    def _add_runs(
         self,
+        result: MarkLayout,
         context: ChartContext,
         rows: Sequence[_Sample[Datum]],
         stroke: Stroke,
-        keys: SeriesKeys,
+        keys: SeriesKeys | None,
         end: _LineLabel | None,
-        *,
-        include_hidden: bool,
-    ) -> Iterable[CanvasElement]:
-        observations = (
-            (
-                i,
-                datum,
-                datum.y
-                if self._present(context, datum, include_hidden=include_hidden)
-                else None,
-            )
-            for i, datum in enumerate(rows)
-        )
-        for present, group in groupby(observations, lambda item: item[2] is not None):
-            if not present:
+    ) -> None:
+        def status(entry: tuple[int, _Sample[Datum]]) -> bool | None:
+            _, datum = entry
+            if datum.y is None or not self._present(
+                context, datum, include_hidden=True
+            ):
+                return None
+            return datum.visible
+
+        for visible, entries in groupby(enumerate(rows), status):
+            if visible is None:
                 continue
-            run = tuple(group)
-            index, first_datum, _ = run[0]
+            run = tuple(entries)
+            index, first = run[0]
             points = tuple(
-                Point(context.center("x", datum.x), context.position("y", ordinate))
-                for _, datum, ordinate in run
-                if ordinate is not None
+                Point(context.center("x", datum.x), context.position("y", datum.y))
+                for _, datum in run
+                if datum.y is not None
             )
-            cluster_key = None
-            if self.mark.key is not None or self.mark.series is not None:
-                anchor = (
-                    self.mark.key(first_datum.row)
-                    if self.mark.key is not None
-                    else index
-                )
-                cluster_key = keys.run(anchor)
+            key = (
+                keys.run(first.key if first.key is not None else index)
+                if keys
+                else None
+            )
             if len(points) > 1:
-                yield Path(
-                    (MoveTo(points[0]), *(LineTo(point) for point in points[1:])),
-                    stroke=stroke,
-                    key=cluster_key,
+                result.add(
+                    Path(
+                        (MoveTo(points[0]), *(LineTo(p) for p in points[1:])),
+                        stroke=stroke,
+                        key=key,
+                    ),
+                    visible=visible,
                 )
-            elif self.mark.point_radius > pt(0) and (end is None or index != end.index):
-                if not context.contains("x", first_datum.x) or not context.contains(
-                    "y", first_datum.y
-                ):
-                    continue
-                point = points[0]
-                radius = self.mark.point_radius
-                yield Ellipse(
+                continue
+            radius = self.mark.point_radius
+            if (
+                radius == pt(0)
+                or (end is not None and index == end.index)
+                or not context.contains("x", first.x)
+                or not context.contains("y", first.y)
+            ):
+                if key is not None:
+                    result.anchor(key, None)
+                continue
+            point = points[0]
+            result.add(
+                Ellipse(
                     Bounds(point.x - radius, point.y - radius, radius * 2, radius * 2),
                     fill=stroke.style,
                     fill_opacity=stroke.opacity,
-                    key=cluster_key,
-                )
+                    key=key,
+                ),
+                visible=visible,
+            )

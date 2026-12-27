@@ -277,3 +277,24 @@ def test_missing_interval_and_zero_caps_are_unavailable(compiler):
         isinstance(n, DrawableText) and n.text == "Hidden"
         for n in scene.drawable.walk()
     )
+
+
+@pytest.mark.parametrize("prior", [True, False])
+def test_hidden_run_retains_its_path_even_with_visible_missing_values(compiler, prior):
+    from deckkit.charts import SeriesKeys
+
+    def build(show):
+        mark = LineMark(
+            range(1 if prior else 3, 6),
+            x=value("x", float),
+            y=value("Cost", lambda n: None if n == 3 else float(n)),
+            key=str,
+            series="Cost",
+            label=True,
+            visible=lambda n: show or n <= 3,
+        )
+        path = PathAnchor.descendant("chart", SeriesKeys("Cost").run(4))
+        return _texts(compiler, mark, path)
+
+    assert "Follows" not in build(False)
+    assert "Follows" in build(True)
