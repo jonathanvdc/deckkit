@@ -140,9 +140,23 @@ override the face. Chained calls apply in order, so
 `.font(weight="bold").font(face=CodeFont)` uses the weight of `CodeFont`.
 Use `.font(face=CodeFont, weight="bold")` for a bold code face.
 
-These modifiers affect the inherited `TextStyle`. Components can have
-their own roles. For example, customize `CodeTextStyle` on a listing
-or set `CodeFont` for a whole subtree.
+These modifiers affect the inherited `TextStyle` by default. To adjust
+a specific role throughout a subtree, pass `for_role`. This lets a listing
+keep its theme font while changing its size. It also leaves ordinary
+text alone.
+
+```python
+from deckkit.themes import CodeTextStyle
+from deckkit.views import Code, VStack
+
+example = VStack(Text("Example"), Code("x = 1")).font(
+    for_role=CodeTextStyle, size=pt(16)
+)
+```
+
+The first argument to `font` supplies the starting style. For instance,
+`example.font(BodyTextStyle, for_role=CodeTextStyle, weight="bold")`
+uses bold body typography for listings.
 
 Other available fields are `size`, `line_spacing`, `line_height`, and
 `fallback_fonts`. When you change the size, DeckKit

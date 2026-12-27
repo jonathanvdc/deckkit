@@ -88,6 +88,7 @@ def _or_default(value: T | None, default: T) -> T:
 class _FontChanges(TokenAssignment[Typography]):
     """Comparable across builds, even when a component recreates its body."""
 
+    role: DesignToken[Typography]
     family: str | None = None
     face: Font | DesignToken[Font] | None = None
     weight: Literal["regular", "bold"] | int | None = None
@@ -98,7 +99,9 @@ class _FontChanges(TokenAssignment[Typography]):
     fallback_fonts: tuple[Font, ...] | None = None
 
     def resolve(self, values: TokenResolver) -> Typography:
-        base = values.inherited(TextStyle)
+        base = values.inherited(self.role)
+        if not isinstance(base, Typography):
+            raise TypeError(f"Expected a Typography value for {self.role.name!r}")
         font = _resolve_face(
             base.font,
             values,
@@ -115,9 +118,6 @@ class _FontChanges(TokenAssignment[Typography]):
             line_height=_or_default(self.line_height, base.line_height),
             fallback_fonts=_or_default(self.fallback_fonts, base.fallback_fonts),
         )
-
-
-_NO_FONT_CHANGES = _FontChanges()
 
 
 class View:
@@ -202,6 +202,7 @@ class View:
         self,
         style: DesignToken[Typography] | Typography | None = None,
         *,
+        for_role: DesignToken[Typography] = TextStyle,
         family: str | None = None,
         face: Font | DesignToken[Font] | None = None,
         weight: Literal["regular", "bold"] | int | None = None,
@@ -214,17 +215,21 @@ class View:
         """Choose a typography role or value, then adjust only the named fields.
 
         Without a base style, derive from the typography in the active scope.
+        Set for_role to adjust a component role instead of ordinary TextStyle.
         Use face to select a complete Font, or family to retain weight and italic.
         """
         if family is not None and face is not None:
             raise TypeError("Specify either family or face")
         view = self
-        if style is not None:
+        if not isinstance(for_role, DesignToken):
+            raise TypeError("for_role requires a typography design token")
+        if style is not None and style is not for_role:
             view = self.with_token(
-                TextStyle,
-                TextStyle.alias(style) if isinstance(style, DesignToken) else style,
+                for_role,
+                for_role.alias(style) if isinstance(style, DesignToken) else style,
             )
         changes = _FontChanges(
+            role=for_role,
             family=family,
             face=face,
             weight=weight,
@@ -234,8 +239,8 @@ class View:
             line_height=line_height,
             fallback_fonts=fallback_fonts,
         )
-        if changes != _NO_FONT_CHANGES:
-            return view.with_token(TextStyle, changes)
+        if changes != _FontChanges(for_role):
+            return view.with_token(for_role, changes)
         if style is None:
             raise TypeError("font() requires a style or at least one typography field")
         return view

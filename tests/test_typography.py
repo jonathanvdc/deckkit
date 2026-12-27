@@ -568,3 +568,37 @@ def test_view_face_replaces_weight_while_range_overrides_compose_by_field():
     samples = scene.layout.font_samples()
     assert [s.resolved.bold for s in samples] == [False, True, True]
     assert all(s.resolved.fixed_pitch for s in samples)
+
+
+def test_role_adjustments_keep_code_font_live_in_descendant_scopes():
+    from deckkit import Deck
+    from deckkit.themes import CodeFont, CodeTextStyle
+    from deckkit.views import Code, Slide
+
+    view = VStack(
+        Text("Caption").font(size=pt(27)),
+        Code("one"),
+        Code("two").with_token(CodeFont, Font("Source Sans 3", "bold")),
+    ).font(for_role=CodeTextStyle, size=pt(19))
+    scene = Deck([Slide(view)]).inspect().slide(1).state()
+    caption, one, two = scene.layout.font_samples()
+    assert caption.size == pt(27) and not caption.resolved.fixed_pitch
+    assert one.size == two.size == pt(19)
+    assert one.resolved.fixed_pitch and not two.resolved.fixed_pitch
+    assert two.resolved.bold
+
+
+def test_adjust_named_role_with_base_and_overrides():
+    compiler = Compiler(ClarityTheme())
+    from deckkit.themes import CodeTextStyle, TextStyle
+    from deckkit.views import Code
+
+    view = Code("a").font(BodyTextStyle, for_role=CodeTextStyle, weight="bold")
+    view = view.font(CodeTextStyle, for_role=CodeTextStyle, italic=True)
+    (sample,) = compiler.compile_view(view, inspect=True).layout.font_samples()
+    assert sample.resolved.bold and sample.resolved.italic
+    assert not sample.resolved.fixed_pitch
+    assert sample.size == compiler.environment[BodyTextStyle].size
+    assert Text("x").font(TextStyle) == Text("x")
+    with pytest.raises(TypeError, match="requires a style"):
+        Text("x").font(for_role=CodeTextStyle)
