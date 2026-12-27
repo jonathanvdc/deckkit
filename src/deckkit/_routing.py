@@ -57,7 +57,12 @@ class GroupedRoute(ABC):
 def group_paths(
     route: GroupedRoute, requests: tuple[RoutingContext, ...]
 ) -> tuple[PathGeometry, ...]:
-    paths = tuple(route.route_group(requests))
+    result = route.route_group(requests)
+    if not isinstance(result, Sequence):
+        raise TypeError(
+            f"Route group {route.group!r} must return an ordered sequence of paths"
+        )
+    paths = tuple(result)
     if len(paths) != len(requests):
         raise ValueError(
             f"Route group {route.group!r} returned {len(paths)} paths for {len(requests)} connectors"

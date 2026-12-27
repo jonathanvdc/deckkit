@@ -125,3 +125,16 @@ def test_unavailable_waypoint_waits_for_endpoint_visibility(
     else:
         layout = compiler.compile_view(view, inspect=True).layout
         assert not layout.find(key="return").anchors_available
+
+
+def test_unordered_routes_cannot_silently_reassign_connector_geometry(compiler):
+    class Broken(GroupedRoute):
+        def route_group(self, requests):
+            return {r.via() for r in requests}
+
+    policy = Broken("arrows")
+    view = Annotated(
+        row(), Connector("a", "b", route=policy), Connector("b", "a", route=policy)
+    )
+    with pytest.raises(TypeError, match="arrows.*ordered sequence"):
+        compiler.compile_view(view)
