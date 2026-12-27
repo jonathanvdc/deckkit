@@ -51,40 +51,18 @@ def clip_drawable(node: Drawable, clip: Bounds) -> Drawable:
             return node
         if node.content_bounds.intersection(clip) is None:
             return _empty(node)
-        center = Point(
-            node.content_bounds.x + node.content_bounds.width / 2,
-            node.content_bounds.y + node.content_bounds.height / 2,
-        )
-        points = tuple(
-            Point(
-                center.x + node.content_bounds.width / 2 * cos(i * 2 * pi / 48),
-                center.y + node.content_bounds.height / 2 * sin(i * 2 * pi / 48),
-            )
-            for i in range(48)
-        )
-        return _polygon_drawable(node, _clip_polygon(points, clip))
+        return _polygon_drawable(node, clipped_ellipse(node.content_bounds, clip))
     if isinstance(node, DrawablePath):
         # The path bounds enclose even its control points. Keep Bézier
         # commands and explicit closes intact when there is nothing to clip.
         if clip.contains(node.bounds):
             return node
         commands: list[DrawablePathCommand] = []
-        for points in flatten_path(node.commands):
+        for run in clipped_contours(node.commands, clip, filled=node.fill is not None):
+            commands.append(PathMove(run[0]))
+            commands.extend(PathLine(point) for point in run[1:])
             if node.fill is not None:
-                # Fill implicitly closes an open contour.
-                polygon = _clip_polygon(points, clip)
-                if len(polygon) >= 3:
-                    commands.extend(
-                        (
-                            PathMove(polygon[0]),
-                            *(PathLine(p) for p in polygon[1:]),
-                            PathClose(),
-                        )
-                    )
-                continue
-            for run in clipped_runs(points, clip):
-                commands.append(PathMove(run[0]))
-                commands.extend(PathLine(point) for point in run[1:])
+                commands.append(PathClose())
         if not commands:
             return _empty(node)
         bounds = Bounds.enclosing(
@@ -181,6 +159,35 @@ def flatten_path(
             current = start
     if result:
         yield tuple(result)
+
+
+def clipped_ellipse(bounds: Bounds, clip: Bounds) -> tuple[Point, ...]:
+    """Use one polygon for partially clipped ellipses in all consumers."""
+    center = Point(
+        bounds.x + bounds.width / 2,
+        bounds.y + bounds.height / 2,
+    )
+    points = tuple(
+        Point(
+            center.x + bounds.width / 2 * cos(i * 2 * pi / 48),
+            center.y + bounds.height / 2 * sin(i * 2 * pi / 48),
+        )
+        for i in range(48)
+    )
+    return _clip_polygon(points, clip)
+
+
+def clipped_contours(
+    commands: Iterable[DrawablePathCommand], clip: Bounds, *, filled: bool
+) -> Iterable[tuple[Point, ...]]:
+    """Return clipped contours, closing open subpaths implicitly for fills."""
+    for points in flatten_path(commands):
+        if filled:
+            polygon = _clip_polygon(points, clip)
+            if len(polygon) >= 3:
+                yield polygon
+        else:
+            yield from clipped_runs(points, clip)
 
 
 def _clip_polygon(points: tuple[Point, ...], clip: Bounds) -> tuple[Point, ...]:
