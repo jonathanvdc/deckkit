@@ -219,3 +219,27 @@ def test_roundoff_cannot_trigger_an_extra_row():
     assert (
         len(wrap(6 - 1e-14, BreakPoint(4, 0), BreakPoint(6, 0), BreakPoint(8, 0))) == 2
     )
+
+
+def test_lengths_can_shrink_when_contextual_glyphs_join():
+    # Some scripts can shape a pair more narrowly than its first character.
+    def measure(a, b, at):
+        return pt({(0, 3): 20, (0, 1): 16, (1, 2): 23, (1, 3): 13}.get((a, at), 22))
+
+    rows = plan_rows(
+        0,
+        3,
+        [BreakPoint(1, 0), BreakPoint(2, 0)],
+        pt(18),
+        lambda a, b, at: pt(0) if a == at else measure(a, b, at),
+        pt(1),
+    )
+    assert [r.end for r in rows] == [1, 3]
+
+
+def test_dense_interleaved_groups_do_not_require_exhaustive_search():
+    count = 20
+    points = [BreakPoint(i + 1, 0, group=i % count) for i in range(count * 2)]
+    rows = plan_rows(0, 41, points, pt(21), lambda a, b, c: pt(c - a), pt(1))
+    assert len(rows) == 3
+    assert rows[1].end - rows[0].end == count

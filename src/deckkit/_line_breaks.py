@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
+from heapq import heappop, heappush
 
 from .units import Length, exceeds, pt
 
@@ -53,72 +54,98 @@ def plan_rows(
 
     # Track a caret only as far as its last use.
     uses = {p.align: i for i, p in enumerate(breaks)}
-    prefixes: list[dict[_State, _Plan]] = [{} for _ in range(len(breaks) + 1)]
-    prefixes[0][_State(pt(0), frozenset(), ())] = _Plan((), 0)
-    best: _Plan | None = None
-    for i, choices in enumerate(prefixes):
+    # A pending group still requires at least one further break. This
+    # lower bound lets a short complete plan win without enumerating all
+    # combinations of overlapping groups.
+    initial = _State(0, pt(0), frozenset(), ())
+    queue = [_Plan(0, 1, (), initial, ())]
+    seen: set[_State] = set()
+
+    while queue:
+        plan = heappop(queue)
+        state = plan.state
+        if state is None:
+            return plan.rows
+        if state in seen:
+            continue
+        seen.add(state)
+        i = state.index
         left = breaks[i - 1].offset if i else start
-        for state, plan in choices.items():
-
-            def caret(
-                at: int, right: int, left: int = left, state: _State = state
-            ) -> Length:
-                if at <= left and left != start:
-                    return dict(state.references)[at]
-                return state.indent + measure(left, right, at)
-
-            for j in range(i, len(breaks) + 1):
-                point = breaks[j] if j < len(breaks) else None
-                right = point.offset if point else end
-                extent = state.indent + measure(left, right, right)
-                overflow = (extent - limit).points if exceeds(extent, limit) else 0
-                trial = _Plan(
-                    (*plan.rows, Row(left, right, state.indent)),
-                    plan.overflow + overflow**2,
-                )
-                if point is None:
-                    if best is None or trial.cost < best.cost:
-                        best = trial
-                    break
-                group = point.group
-                forced = group is not None and group in state.active
-                if group is None or forced or first[group] == j:
-                    active = state.active
-                    if group is not None:
-                        active = (
-                            active | {group} if j < last[group] else active - {group}
-                        )
-                    refs = tuple(
-                        (k, caret(k, right))
-                        for k, until in uses.items()
-                        if k <= right and until > j
-                    )
-                    next_state = _State(
-                        caret(point.align, right) + space * point.columns, active, refs
-                    )
-                    row = prefixes[j + 1]
-                    if next_state not in row or trial.cost < row[next_state].cost:
-                        row[next_state] = trial
-                if forced:
-                    break
-                if best and trial.overflow > best.overflow:
-                    break
-    assert best is not None
-    return best.rows
+        for j in range(i, len(breaks) + 1):
+            point = breaks[j] if j < len(breaks) else None
+            right = point.offset if point else end
+            following = None
+            if point is not None:
+                if (
+                    point.group is not None
+                    and point.group not in state.active
+                    and first[point.group] != j
+                ):
+                    continue
+                following = state.advance(j, point, left, measure, space, uses, last)
+            row = Row(left, right, state.indent)
+            extent = state.indent + measure(left, right, right)
+            excess = (extent - limit).points if exceeds(extent, limit) else 0
+            heappush(queue, plan.append(row, following, excess))
+            # A longer fragment can be narrower due to contextual shaping.
+            # Only a mandatory break can rule out every longer candidate.
+            if point is not None and point.group in state.active:
+                break
+    raise AssertionError("A line always admits the unbroken layout")
 
 
 @dataclass(frozen=True)
 class _State:
+    index: int
     indent: Length
     active: frozenset[int]
     references: tuple[tuple[int, Length], ...]
 
+    def advance(
+        self,
+        index: int,
+        point: BreakPoint,
+        left: int,
+        measure: Callable[[int, int, int], Length],
+        space: Length,
+        uses: dict[int, int],
+        last: dict[int, int],
+    ) -> _State:
+        def caret(at: int) -> Length:
+            if at <= left and self.index:
+                return dict(self.references)[at]
+            return self.indent + measure(left, point.offset, at)
 
-@dataclass(frozen=True)
+        group = point.group
+        active = self.active
+        if group is not None:
+            active = active | {group} if index < last[group] else active - {group}
+        refs = tuple(
+            (k, caret(k))
+            for k, until in uses.items()
+            if k <= point.offset and until > index
+        )
+        return _State(
+            index + 1, caret(point.align) + space * point.columns, active, refs
+        )
+
+
+@dataclass(frozen=True, order=True)
 class _Plan:
-    rows: tuple[Row, ...]
-    overflow: float
+    """Ordered by a lower bound on the cost of completing a row prefix."""
 
-    @property
-    def cost(self) -> tuple[float, int, tuple[int, ...]]:
-        return self.overflow, len(self.rows), tuple(-r.end for r in self.rows)
+    overflow: float
+    min_rows: int
+    order: tuple[int, ...]
+    state: _State | None = field(compare=False)
+    rows: tuple[Row, ...] = field(compare=False)
+
+    def append(self, row: Row, state: _State | None, excess: float) -> _Plan:
+        remaining = 0 if state is None else 1 + len(state.active)
+        return _Plan(
+            self.overflow + excess**2,
+            len(self.rows) + 1 + remaining,
+            (*self.order, -row.end),
+            state,
+            (*self.rows, row),
+        )

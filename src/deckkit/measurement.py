@@ -717,20 +717,20 @@ def _reflow(
         left = right
 
     end = left
-    fragments: dict[tuple[int, int], list[_TextPiece]] = {}
 
+    # A dense set of hints can have quadratically many distinct fragments,
+    # each with per-character offsets and shaped carets. Bound that working set.
+    @lru_cache(maxsize=64)
     def pieces(a: int, b: int) -> list[_TextPiece]:
-        if (a, b) not in fragments:
-            fragment = StyledTextLine(
-                tuple(
-                    replace(span, text=span.text[max(a - lo, 0) : b - lo])
-                    for lo, hi, span in spans
-                    if a < hi and b > lo
-                ),
-                line.background,
-            )
-            fragments[a, b] = shape(fragment, a, columns[a - start])
-        return fragments[a, b]
+        fragment = StyledTextLine(
+            tuple(
+                replace(span, text=span.text[max(a - lo, 0) : b - lo])
+                for lo, hi, span in spans
+                if a < hi and b > lo
+            ),
+            line.background,
+        )
+        return shape(fragment, a, columns[a - start])
 
     def measure(a: int, b: int, at: int) -> Length:
         # Keep kerning and ligatures across the alignment caret. Measuring
