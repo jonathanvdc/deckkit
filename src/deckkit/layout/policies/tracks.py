@@ -111,11 +111,10 @@ def resolve_tracks(
     *,
     spacing: Length = pt(0),
 ) -> TrackAllocation:
-    if any(r.end > len(columns) for r in requirements):
-        raise ValueError("Track requirement extends beyond the columns")
-    return TrackAllocation(
-        tuple(_column_widths(columns, requirements, proposal, spacing=spacing)), spacing
-    )
+    """Resolve intrinsic and spanning requirements, then distribute the offered width."""
+    limits = _collect_requirements(columns, requirements, proposal, spacing)
+    widths = _allocate(columns, limits, proposal, spacing)
+    return TrackAllocation(tuple(widths), spacing)
 
 
 def _total(widths: Sequence[LayoutDimension]) -> LayoutDimension:
@@ -224,17 +223,39 @@ def _fit_columns(
         value = crossing
 
 
-def _column_widths(
+@dataclass(frozen=True)
+class _TrackConstraints:
+    minimums: tuple[LayoutDimension, ...]
+    ideals: tuple[LayoutDimension, ...]
+    maximums: tuple[LayoutDimension | None, ...]
+    spans: tuple[TrackRequirement, ...]
+    shares: tuple[float, ...]
+
+    def solve(self, *, minimum: bool) -> list[LayoutDimension]:
+        """Find one feasible endpoint of the interpolation range."""
+        widths = self.minimums if minimum else self.ideals
+        spans = [
+            (s.start, s.end, s.minimum if minimum else s.ideal) for s in self.spans
+        ]
+        return _fit_columns(
+            list(widths), self.maximums, spans, self.shares, minimum=minimum
+        )
+
+
+def _collect_requirements(
     columns: Sequence[ColumnSpec],
-    demands: Sequence[TrackRequirement],
+    requirements: Sequence[TrackRequirement],
     proposal: ProposedSize,
-    *,
-    spacing: Length = pt(0),
-) -> list[LayoutDimension]:
+    spacing: Length,
+) -> _TrackConstraints:
+    if spacing < pt(0):
+        raise ValueError("Track spacing must be nonnegative")
     natural: list[list[LayoutDimension]] = [[] for _ in columns]
     required: list[list[LayoutDimension]] = [[] for _ in columns]
     spans = []
-    for demand in demands:
+    for demand in requirements:
+        if demand.end > len(columns):
+            raise ValueError("Track requirement extends beyond the columns")
         start, end = demand.start, demand.end
         if end == start + 1:
             natural[start].append(demand.ideal)
@@ -283,8 +304,7 @@ def _column_widths(
         ideals.append(ideal)
         maximums.append(maximum)
 
-    required_spans = []
-    preferred_spans = []
+    bounded_spans = []
     for span in spans:
         limits = maximums[span.start : span.end]
         ideal = _widest(span.minimum, span.ideal)
@@ -295,14 +315,28 @@ def _column_widths(
             if exceeds(span.minimum.value, maximum.value):
                 raise LayoutOverflow(maximum, span.minimum)
             ideal = LayoutDimension.minimum("width", (ideal, maximum))
-        required_spans.append((span.start, span.end, span.minimum))
-        preferred_spans.append((span.start, span.end, ideal))
+        bounded_spans.append(
+            TrackRequirement(span.start, span.end, span.minimum, ideal)
+        )
+    return _TrackConstraints(
+        tuple(minimums),
+        tuple(ideals),
+        tuple(maximums),
+        tuple(bounded_spans),
+        tuple(shares),
+    )
+
+
+def _allocate(
+    columns: Sequence[ColumnSpec],
+    limits: _TrackConstraints,
+    proposal: ProposedSize,
+    spacing: Length,
+) -> list[LayoutDimension]:
     if proposal.length("width") == pt(0):
-        return _fit_columns(minimums, maximums, required_spans, shares, minimum=True)
-    # Use a feasible preferred arrangement as the other end of interpolation.
-    # When spans move width among columns, both endpoints still honor the
-    # required constraints.
-    widths = _fit_columns(ideals, maximums, preferred_spans, shares)
+        return limits.solve(minimum=True)
+    widths = limits.solve(minimum=False)
+    shares = limits.shares
     available = proposal.width
     if available is None:
         return widths
@@ -316,7 +350,7 @@ def _column_widths(
             width + extra * share if share else width
             for width, share in zip(widths, shares)
         ]
-    minimums = _fit_columns(minimums, maximums, required_spans, shares, minimum=True)
+    minimums = limits.solve(minimum=True)
     floor = _total([proposal.fixed("width", gaps, "spacing"), *minimums])
     if exceeds(floor.value, available.value):
         raise LayoutOverflow(available, floor)
@@ -343,7 +377,7 @@ def _column_widths(
         weight = sum(column.weight for column in growing.values())
         for index, column in tuple(growing.items()):
             share = extra * (column.weight / weight)
-            limit = maximums[index]
+            limit = limits.maximums[index]
             if limit is not None and widths[index].value + share.value >= limit.value:
                 extra -= limit - widths[index]
                 widths[index] = limit
