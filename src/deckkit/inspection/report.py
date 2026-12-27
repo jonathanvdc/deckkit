@@ -20,6 +20,7 @@ from .diagnostics import DiagnosticLocation, Diagnostics
 from .overlay import LayoutOverlay, OverlayGroup, OverlayRoot
 from .queries import DrawingQuery
 from .snapshot import LayoutNode, LayoutSnapshot
+from .trace import MeasurementTrace
 
 if TYPE_CHECKING:
     from ..compiler import CompiledDeck, CompiledSlide, CompiledView
@@ -33,6 +34,10 @@ class SceneInspection:
     step: int
     layout: LayoutSnapshot
     drawing: DrawingQuery
+
+    @property
+    def trace(self) -> MeasurementTrace | None:
+        return self.layout.trace
 
     def at(self, target: LayoutNode | Drawable | None = None) -> DiagnosticLocation:
         """Locate a custom finding on the scene, a placement or an emitted element."""

@@ -25,6 +25,7 @@ from ..layout import (
 )
 from ..units import Length
 from .queries import LayoutQuery
+from .trace import MeasurementAttempt, MeasurementTrace
 
 if TYPE_CHECKING:
     from ..layout import _Child
@@ -53,6 +54,7 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
     role: ChildRole
     proposal: ProposedSize | None
     local_transform: Transform
+    measurement: MeasurementAttempt | None
     decisions: LayoutDecisions
     fonts: tuple[FontSample, ...]
     violations: tuple[LayoutViolation, ...]
@@ -103,6 +105,7 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
 class LayoutSnapshot(LayoutQuery):
     canvas: Bounds
     root: LayoutNode
+    trace: MeasurementTrace | None = None
 
     def walk(self) -> Iterator[LayoutNode]:
         return self.root.walk()
@@ -135,7 +138,10 @@ class LayoutSnapshot(LayoutQuery):
 
 
 def capture(
-    child: _Child, measurement: Measurement, canvas: Drawable
+    child: _Child,
+    measurement: Measurement,
+    canvas: Drawable,
+    trace: MeasurementTrace | None = None,
 ) -> LayoutSnapshot:
     """Only visit placed children. Never store plans, handles or policy payloads."""
 
@@ -170,6 +176,9 @@ def capture(
             layout_type=type(item.node.layout),
             role=item.role,
             proposal=measured.proposal,
+            measurement=trace.attempts[measured._trace_id]
+            if trace and measured._trace_id is not None
+            else None,
             local_transform=placement.transform,
             decisions=measured.plan.decisions,
             fonts=tuple(fonts.get(item.view_identity, ())),
@@ -186,7 +195,7 @@ def capture(
             children=tuple(visit(p, resolved) for p in measured.plan.placements),
         )
 
-    return LayoutSnapshot(canvas.bounds, visit(Placement(child, measurement)))
+    return LayoutSnapshot(canvas.bounds, visit(Placement(child, measurement)), trace)
 
 
 def distinct_font_sizes(node: LayoutNode) -> tuple[Length, ...]:

@@ -842,6 +842,7 @@ class Compiler:
         *,
         slide_number: int = 1,
         inspect: bool = False,
+        trace: bool = False,
     ) -> CompiledView:
         evaluation = self._variable_evaluation(slide_number)
         slide = view if isinstance(view, Slide) else None
@@ -860,6 +861,7 @@ class Compiler:
                 location or SlideLocation(slide_number),
                 step if type(step) is int else 0,
                 inspect=inspect,
+                trace=trace,
             )
 
     @staticmethod
@@ -882,10 +884,11 @@ class Compiler:
         step: int,
         *,
         inspect: bool,
+        trace: bool,
     ) -> CompiledView:
         expanded_tree = evaluation.resolve(build)
         result = self.layout_engine.layout_result(
-            expanded_tree, self.width, self.height, inspect=inspect
+            expanded_tree, self.width, self.height, inspect=inspect, trace=trace
         )
         return CompiledView(
             result.expanded_tree, result.drawable, result.layout, location, step
@@ -899,6 +902,7 @@ class Compiler:
         *,
         slide_number: int = 1,
         inspect: bool = False,
+        trace: bool = False,
     ) -> CompiledSlide:
         """Compile a slide's initial state and all declared timeline steps."""
         evaluation = self._variable_evaluation(slide_number)
@@ -907,7 +911,7 @@ class Compiler:
         location = SlideLocation(slide_number, slide._diagnostic_label())
         timeline, builds = self._expand_slide(evaluation, slide, state, location)
         return self._layout_slide(
-            evaluation, slide, timeline, builds, location, inspect=inspect
+            evaluation, slide, timeline, builds, location, inspect=inspect, trace=trace
         )
 
     def _expand_slide(
@@ -944,13 +948,14 @@ class Compiler:
         location: SlideLocation,
         *,
         inspect: bool,
+        trace: bool,
     ) -> CompiledSlide:
         layouts = []
         for index, build in enumerate(builds):
             with location.context(index):
                 layouts.append(
                     self._layout_build(
-                        evaluation, build, location, index, inspect=inspect
+                        evaluation, build, location, index, inspect=inspect, trace=trace
                     )
                 )
         with location.context():
@@ -1007,7 +1012,12 @@ class Compiler:
 
     @_cache_file_font_paths()
     def compile_deck(
-        self, deck: Deck, state: State | None = None, *, inspect: bool = False
+        self,
+        deck: Deck,
+        state: State | None = None,
+        *,
+        inspect: bool = False,
+        trace: bool = False,
     ) -> CompiledDeck:
         """Compile every slide timeline, overlaying it on optional shared state."""
         evaluation = self._variable_evaluation(1, deck.variables)
@@ -1019,7 +1029,13 @@ class Compiler:
         return CompiledDeck(
             tuple(
                 self._layout_slide(
-                    evaluation, slide, timeline, builds, location, inspect=inspect
+                    evaluation,
+                    slide,
+                    timeline,
+                    builds,
+                    location,
+                    inspect=inspect,
+                    trace=trace,
                 )
                 for location, slide, timeline, builds in slides
             )

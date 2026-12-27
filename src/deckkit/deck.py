@@ -96,6 +96,7 @@ class Deck(Sequence[Slide]):
         measurer: TextMeasurer | None = None,
         font_resolver: FontResolver | None = None,
         inspect: bool = False,
+        trace: bool = False,
     ) -> CompiledDeck:
         """Compile this deck using its theme and canvas configuration."""
         from .compiler import Compiler
@@ -106,7 +107,7 @@ class Deck(Sequence[Slide]):
             height=self.height,
             measurer=measurer,
             font_resolver=font_resolver,
-        ).compile_deck(self, state, inspect=inspect)
+        ).compile_deck(self, state, inspect=inspect, trace=trace)
 
     def inspect(
         self,
@@ -114,10 +115,15 @@ class Deck(Sequence[Slide]):
         *,
         measurer: TextMeasurer | None = None,
         font_resolver: FontResolver | None = None,
+        trace: bool = False,
     ) -> DeckInspection:
         """Compile once and expose final layout and drawing queries for every build."""
         return self.compile(
-            state, measurer=measurer, font_resolver=font_resolver, inspect=True
+            state,
+            measurer=measurer,
+            font_resolver=font_resolver,
+            inspect=True,
+            trace=trace,
         ).inspect()
 
     def write_pptx(

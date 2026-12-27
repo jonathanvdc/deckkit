@@ -39,6 +39,7 @@ from .stability import (
     stable_path,
     stable_position,
 )
+from .trace import MeasurementAttempt, MeasurementFailure, MeasurementTrace
 
 __all__ = [
     "AnchorComparison",
@@ -61,6 +62,9 @@ __all__ = [
     "LayoutOverlay",
     "LayoutSelector",
     "LayoutSnapshot",
+    "MeasurementAttempt",
+    "MeasurementFailure",
+    "MeasurementTrace",
     "OverflowDetails",
     "OverlayGroup",
     "OverlayMark",

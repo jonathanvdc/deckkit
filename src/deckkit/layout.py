@@ -29,6 +29,7 @@ from .units import Length, pt, require_length
 if TYPE_CHECKING:
     from .expanded_views import ExpandedView
     from .inspection import LayoutSnapshot
+    from .inspection._recording import TraceRecorder
 
 from .drawables import (
     Bounds,
@@ -230,6 +231,7 @@ class LayoutContext:
     measurer: TextMeasurer
     font_resolver: FontResolver
     environment: MeasurementEnvironment = MeasurementEnvironment()
+    _trace: TraceRecorder | None = field(default=None, repr=False, compare=False)
     _shared_width: (
         Callable[[_SharedWidthGroup, MeasurementEnvironment], Length] | None
     ) = field(default=None, repr=False, compare=False)
@@ -335,6 +337,7 @@ class Measurement:
 
     proposal: ProposedSize | None
     plan: LayoutPlan
+    _trace_id: int | None = field(default=None, compare=False, repr=False)
 
     @property
     def width(self) -> Length:
@@ -1014,6 +1017,13 @@ class _Child:
         context = self.context
         if environment is not None and environment != context.environment:
             context = replace(context, environment=environment)
+        if context._trace is not None:
+            return context._trace.measure(self, proposal, context)
+        return self._measure(proposal, context, None)
+
+    def _measure(
+        self, proposal: ProposedSize, context: LayoutContext, trace_id: int | None
+    ) -> Measurement:
         key = (proposal, context.environment.restricted(self.capabilities.dependencies))
         if key not in self._cache:
             try:
@@ -1045,7 +1055,7 @@ class _Child:
                             f"Layout at {self.identity} placed child {identity} more than once"
                         )
                     placed.add(identity)
-                self._cache[key] = Measurement(proposal, plan)
+                self._cache[key] = Measurement(proposal, plan, trace_id)
             except LayoutOverflow as error:
                 if error.identity is not None:
                     raise
@@ -1187,10 +1197,16 @@ class LayoutEngine:
         height: Length,
         *,
         inspect: bool = False,
+        trace: bool = False,
     ) -> LayoutResult:
-        child, measurement = _measure_tree(
-            node, ProposedSize(width, height), self.context
-        )
+        context = self.context
+        recorder = None
+        if trace:
+            from .inspection._recording import TraceRecorder
+
+            recorder = TraceRecorder()
+            context = replace(context, _trace=recorder)
+        child, measurement = _measure_tree(node, ProposedSize(width, height), context)
         plan = measurement.plan
         selected = node.applying_selections(plan)
         canvas = DrawableGroup(
@@ -1200,8 +1216,10 @@ class LayoutEngine:
             (child.place(plan),),
         )
         snapshot = None
-        if inspect:
+        if inspect or trace:
             from .inspection.snapshot import capture
 
-            snapshot = capture(child, measurement, canvas)
+            snapshot = capture(
+                child, measurement, canvas, recorder.finish() if recorder else None
+            )
         return LayoutResult(selected, canvas, snapshot)
