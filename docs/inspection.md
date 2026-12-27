@@ -187,6 +187,15 @@ assert content.extent == pt(36) and padding.extent == pt(10)
 assert height.extent == pt(46)
 ```
 
+For grids and tables, inspect `node.sizing.width.inputs` to see the allocated
+columns and any spacing. Each row height follows the tallest padded cell.
+A table cell’s explanation includes its row key, so cells with the same
+column key can be distinguished across rows. For a column squeezed between
+its minimum and preferred widths, the `interpolate` operation records both
+widths, the available space and the two totals used to compute its fraction.
+Weighted columns show their extra width separately. The underlying
+calculation remains available through `inputs`.
+
 ### Follow measurement requests
 
 ```python

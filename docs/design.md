@@ -145,10 +145,20 @@ The plan keeps layout decisions separate from rendering data.
   all fitting failures that contribute to this plan.
 - `exports` holds named anchors, alignment guides, path geometry, cutouts
   and optional graph node geometry. Pass `exports=LayoutExports(anchors=...)`
-  when constructing the plan. Read exports via `plan.exports`.
+  to `LayoutPlan.box`. The direct constructor accepts `declared_exports`
+  and `declared_violations`. Read the combined results via `plan.exports`
+  and `plan.violations`.
 - `selection` records the active alternatives from the final placements.
 - `payload` can hold an immutable, policy-specific value such as text metrics.
   Retrieve it with `plan.require_payload(MyPayload)` during placement.
+
+Rebuilding a plan with `dataclasses.replace` reevaluates its constraints,
+inherited guides and forwarded geometry against the current placements.
+Replacing the plan in a `Measurement` drops the original trace association.
+To decorate anchors, paths or cutouts while keeping that association, use
+`placement.map_exports(transform)`. The function receives the view identity
+and declared exports and returns updated exports. Pass `recursive=True` to
+apply the same function to descendants.
 
 A layout can set `Placement(..., hidden=True)` to suppress painting while
 retaining the child’s size, identity and anchors. `placement.is_hidden`
@@ -182,6 +192,21 @@ preserves that guarantee for every child. Flexible allocation and changing
 alternatives can violate it. The conservative search tests remaining sizes
 in descending order. An independent sizing scope can exclude inputs it fully
 overrides from its dependencies.
+
+### Share a measured width
+
+Create a `SharedWidthGroup` from `deckkit.layout` for each independent
+group. Return `SharedWidthLayout(group)` from `deckkit.layout.policies`
+to center one child in the widest ideal width of all participants.
+`ItemList` uses this policy for its marker column.
+
+A custom policy can implement `shared_widths(self, children)` and return a
+sequence of `(group, child)` pairs. Use direct children and declare the
+participants before measurement. During measurement, call
+`context.shared_width(group)` to obtain a `LayoutDimension`. The engine
+caches each maximum for the current pass and measurement environment.
+A participant must be able to measure its ideal width independently of
+the result. The engine reports circular dependencies.
 
 ### Compose traceable measurements
 
@@ -284,7 +309,9 @@ original proposal, including when a probe receives a different offer.
 A custom `SearchStrategy` provides a name and a `select(count, fits)`
 method. It calls `fits(index)` to test ranks, then returns a tested fit or
 the tested fallback at index zero. Repeated tests of a rank reuse the
-same trial. The optional `describe` callback specializes the resulting
+same trial. A probe that raises `LayoutOverflow` returns a failed fit,
+even at rank zero. Selecting that fallback re-raises its original error.
+The optional `describe` callback specializes the resulting
 decision for a domain such as font sizing.
 
 A `FitSelection` exposes the chosen `child`, `measurement` and `value`.
@@ -310,8 +337,10 @@ A proposal alone is advisory. To constrain a placement, pass
 `constraints=(FitsWithin(placement, "width"),)` to `LayoutPlan`,
 `LayoutPlan.box` or `LayoutPlan.wrapping`. `FitsWithin` checks projected
 size. `Contains` also checks the edges after translation. Each rule
-receives the allocated `LayoutRect` and returns a local `LayoutViolation` only
-when it fails. Use `LayoutPlan.framing` for aligned content constrained by
+implements `evaluate(available, placement_for)`. The first argument is the
+allocated `LayoutRect`. The second looks up a current placement by
+`ViewIdentity`. Return a local `LayoutViolation` only when the rule fails.
+Use `LayoutPlan.framing` for aligned content constrained by
 a frame and `LayoutPlan.rotating` for a rotated child.
 
 Child overflow propagates unless a placement declares
