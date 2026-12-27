@@ -377,10 +377,12 @@ For a mark with fixed values, subclass `PreparedChartContent` and implement
 `domain_contributions()` and `plan(context)`. The chart resolves the
 domains before calling `plan`. A simple mark can return
 `MarkPlan(self.layout)`. To reserve space, pass `ChartOverflow` values
-for required `geometry` and optional `labels`. The chart drops optional
-margins when they would reverse a scale. The layout callback receives
-the final ranges. It can close over the label text and sizes chosen during
-planning.
+for `geometry` and `labels`. On each axis the chart reserves the larger
+of the two margins at each end. If those margins would consume the
+plot, it tries the geometry margins alone. If those still leave no
+space, it drops both margins on that axis and clips symbols at the
+frame. The layout callback receives the final ranges. It can close over
+the label text and sizes chosen during planning.
 
 In `layout`, use `context.contains("x", x)` to check a coordinate.
 `context.data_bounds` spans the final scale ranges. The surrounding
