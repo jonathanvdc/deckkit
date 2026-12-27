@@ -232,7 +232,7 @@ class Measurement:
     @cached_property
     def resolved_geometry(self) -> LayoutGeometry:
         if self._request is not None and self.proposal is not None:
-            return self.proposal.binding.geometry(self.plan.geometry)
+            return self.plan.geometry.bound(self.proposal.binding)
         return self.plan.geometry
 
     @cached_property
@@ -273,12 +273,12 @@ class Measurement:
         owner = self._request.identity
         binding = self._request.proposal.binding
         return assess_fit(
-            binding.geometry(self.plan.geometry),
+            self.plan.geometry.bound(binding),
             self.plan.overflow,
             proposal,
             axes,
             owner,
-            tuple(binding.failure(v) for v in self.plan.failures(owner)),
+            tuple(v.bound(binding) for v in self.plan.failures(owner)),
         )
 
 

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Literal
 from ..geometry import Bounds, RelativePoint, Transform, _components
 from ..units import Length, pt, require_length
 from .axes import AxisSet
-from .provenance import SizeContribution, SizeDerivation
+from .provenance import Binding, SizeContribution, SizeDerivation
 
 if TYPE_CHECKING:
     from .axes import Dimension
@@ -46,6 +46,10 @@ class LayoutDimension:
             value,
             SizeContribution(axis, value, "fixed", label=label) if trace else None,
         )
+
+    def bound(self, binding: Binding) -> LayoutDimension:
+        source = binding.resolve(self.source) if self.source else None
+        return self if source is self.source else replace(self, source=source)
 
     def constant(self, value: Length, label: str | None = None) -> LayoutDimension:
         return self.fixed(self.axis, value, label=label, trace=self.source is not None)
@@ -264,6 +268,14 @@ class LayoutRect:
     y: LayoutDimension
     width: LayoutDimension
     height: LayoutDimension
+
+    def bound(self, binding: Binding) -> LayoutRect:
+        return LayoutRect(
+            self.x.bound(binding),
+            self.y.bound(binding),
+            self.width.bound(binding),
+            self.height.bound(binding),
+        )
 
     def __post_init__(self) -> None:
         if (

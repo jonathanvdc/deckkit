@@ -14,7 +14,7 @@ from ..units import Length, pt
 from .axes import DIMENSIONS, Axes, AxisSet, Dimension
 from .dimensions import LayoutDimension, LayoutRect
 from .proposals import ProposedSize
-from .provenance import SizeContribution
+from .provenance import Binding, SizeContribution
 
 if TYPE_CHECKING:
     from .geometry import LayoutGeometry
@@ -46,6 +46,11 @@ class LayoutViolation:
     @property
     def required(self) -> Bounds:
         return self.content.bounds
+
+    def bound(self, binding: Binding) -> LayoutViolation:
+        return replace(
+            self, frame=self.frame.bound(binding), content=self.content.bound(binding)
+        )
 
     def contribution_for(self, axis: Dimension) -> AxisSet:
         if self._projected is not None:
@@ -121,6 +126,11 @@ class ConstraintFailure:
         if self.limit.axis != self.demand.axis:
             raise ValueError("Cannot compare different axes")
 
+    def bound(self, binding: Binding) -> ConstraintFailure:
+        return replace(
+            self, limit=self.limit.bound(binding), demand=self.demand.bound(binding)
+        )
+
     @property
     def axis(self) -> Dimension:
         return self.limit.axis
@@ -154,6 +164,11 @@ class FitAssessment:
     fits: bool
     limiting_axes: AxisSet
     failures: tuple[ConstraintFailure, ...]
+
+    def bound(self, binding: Binding) -> FitAssessment:
+        if not self.failures:
+            return self
+        return replace(self, failures=tuple(f.bound(binding) for f in self.failures))
 
     @cached_property
     def constraints(self) -> tuple[ConstraintFailure, ...]:

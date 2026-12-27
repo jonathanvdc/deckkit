@@ -126,7 +126,7 @@ class LayoutPlan:
                     )
                 evidence.extend(nested)
         return tuple(
-            offer.binding.violation(projected) if offer and offer._traced else projected
+            projected.bound(offer.binding) if offer and offer._traced else projected
             for v in evidence
             if (projected := v.projected(source, transform, axes)) is not None
         )

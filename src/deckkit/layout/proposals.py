@@ -118,8 +118,8 @@ class ProposedSize:
             return self
         return replace(
             self,
-            width=parent.binding.dimension(self.width) if self.width else None,
-            height=parent.binding.dimension(self.height) if self.height else None,
+            width=self.width.bound(parent.binding) if self.width else None,
+            height=self.height.bound(parent.binding) if self.height else None,
         )
 
     def replacing(

@@ -25,6 +25,7 @@ from .layout import (
 
 if TYPE_CHECKING:
     from .layout.evidence import MeasurementRequest
+    from .layout.provenance import Binding
 
 
 MeasurementPhase = Literal["ideal", "proposed", "fallback", "font"]
@@ -38,6 +39,9 @@ class MeasurementProbe:
     request: MeasurementRequest
     assessment: FitAssessment
 
+    def bound(self, binding: Binding) -> MeasurementProbe:
+        return replace(self, assessment=self.assessment.bound(binding))
+
 
 @dataclass(frozen=True)
 class FitCandidate(Generic[_T_co]):
@@ -49,6 +53,9 @@ class FitCandidate(Generic[_T_co]):
     def __post_init__(self) -> None:
         if not self.probes:
             raise ValueError("A candidate requires at least one probe")
+
+    def bound(self, binding: Binding) -> FitCandidate[_T_co]:
+        return replace(self, probes=tuple(p.bound(binding) for p in self.probes))
 
     @property
     def outcome(self) -> MeasurementProbe:
@@ -72,6 +79,11 @@ class FitDecision(Generic[_T_co]):
     def __post_init__(self) -> None:
         if not 0 <= self.selected_index < len(self.candidates):
             raise ValueError("Selected index must refer to a tested candidate")
+
+    def bound(self, binding: Binding) -> FitDecision[_T_co]:
+        return replace(
+            self, candidates=tuple(c.bound(binding) for c in self.candidates)
+        )
 
     @property
     def selected(self) -> FitCandidate[_T_co]:

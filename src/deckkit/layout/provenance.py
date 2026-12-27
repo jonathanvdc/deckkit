@@ -10,12 +10,9 @@ from typing import TYPE_CHECKING, Literal
 from ..units import Length
 
 if TYPE_CHECKING:
-    from ..fitting import FitDecision
     from .axes import Dimension
-    from .constraints import ConstraintFailure, FitAssessment, LayoutViolation
-    from .dimensions import LayoutDimension, LayoutRect
+    from .constraints import ConstraintFailure
     from .evidence import MeasurementRequest
-    from .geometry import LayoutGeometry
     from .proposals import ProposedSize
 
 
@@ -47,59 +44,6 @@ class Binding:
         if width is sizing.width and height is sizing.height:
             return sizing
         return SizeDerivation(width, height)
-
-    def dimension(self, d: LayoutDimension) -> LayoutDimension:
-        if d.source is None or not d.source._has_parameter:
-            return d
-        return replace(d, source=self.resolve(d.source))
-
-    def rectangle(self, rect: LayoutRect) -> LayoutRect:
-        return replace(
-            rect,
-            x=self.dimension(rect.x),
-            y=self.dimension(rect.y),
-            width=self.dimension(rect.width),
-            height=self.dimension(rect.height),
-        )
-
-    def geometry(self, geometry: LayoutGeometry) -> LayoutGeometry:
-        return geometry.map_rectangles(self.rectangle)
-
-    def violation(self, violation: LayoutViolation) -> LayoutViolation:
-        return replace(
-            violation,
-            frame=self.rectangle(violation.frame),
-            content=self.rectangle(violation.content),
-        )
-
-    def failure(self, failure: ConstraintFailure) -> ConstraintFailure:
-        return replace(
-            failure,
-            limit=self.dimension(failure.limit),
-            demand=self.dimension(failure.demand),
-        )
-
-    def assessment(self, assessment: FitAssessment) -> FitAssessment:
-        if not assessment.failures:
-            return assessment
-        return replace(
-            assessment, failures=tuple(self.failure(c) for c in assessment.failures)
-        )
-
-    def decision(self, decision: FitDecision[object]) -> FitDecision[object]:
-        return replace(
-            decision,
-            candidates=tuple(
-                replace(
-                    c,
-                    probes=tuple(
-                        replace(p, assessment=self.assessment(p.assessment))
-                        for p in c.probes
-                    ),
-                )
-                for c in decision.candidates
-            ),
-        )
 
 
 @dataclass(frozen=True)

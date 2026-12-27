@@ -71,7 +71,7 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
     @cached_property
     def fit(self) -> FitDecision[object] | None:
         fit = self.measurement.result.fit if self.measurement else None
-        return self.proposal.binding.decision(fit) if fit and self.proposal else fit
+        return fit.bound(self.proposal.binding) if fit and self.proposal else fit
 
     @cached_property
     def constraints(self) -> tuple[ConstraintFailure, ...]:
@@ -197,8 +197,8 @@ def capture(
         violations = measured.plan.violations
         if trace and offer is not None:
             offer = offer._bound(parent_offer)
-            geometry = offer.binding.geometry(geometry)
-            violations = tuple(offer.binding.violation(v) for v in violations)
+            geometry = geometry.bound(offer.binding)
+            violations = tuple(v.bound(offer.binding) for v in violations)
         resolved = placement.resolve(parent)
         meta = item.node.metadata
         segment = item.view_identity.segments[-1]
