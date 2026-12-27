@@ -28,7 +28,7 @@ class PlotFraction:
             raise ValueError("Plot fraction must be between zero and one")
 
 
-def _coordinate(
+def plot_coordinate(
     context: ChartContext,
     channel: Literal["x", "y"],
     value: Hashable,
@@ -59,8 +59,8 @@ class PlotPoint:
     y: Hashable
 
     def __call__(self, context: ChartContext) -> Bounds | None:
-        x = _coordinate(context, "x", self.x)
-        y = _coordinate(context, "y", self.y)
+        x = plot_coordinate(context, "x", self.x)
+        y = plot_coordinate(context, "y", self.y)
         if x is None or y is None:
             return None
         return Bounds(x, y, pt(0), pt(0))
@@ -78,7 +78,7 @@ def _span(
         return low, high
     edges: list[Length] = []
     for value in interval:
-        center = _coordinate(context, channel, value, clamp=True)
+        center = plot_coordinate(context, channel, value, clamp=True)
         if center is None:
             return None
         if isinstance(scale, BandScale) and not isinstance(value, PlotFraction):

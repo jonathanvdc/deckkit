@@ -1,0 +1,93 @@
+import pytest
+
+from deckkit.annotations import Anchor, Annotated, Label
+from deckkit.charts import (
+    Axis,
+    Chart,
+    CompositeChartContent,
+    LinearScaleSpec,
+    PlotFraction,
+    PlotRegion,
+    PointMark,
+    RegionMark,
+    RuleMark,
+    value,
+)
+from deckkit.drawables import DrawableLine, DrawableRectangle, DrawableText
+from deckkit.themes import Color
+from deckkit.units import pt
+
+
+def _view(*marks, x_axis=None, **kwargs):
+    return (
+        Chart(*marks, x_axis=x_axis, y_axis=None, **kwargs)
+        .frame(width=pt(424), height=pt(224))
+        .key("plot")
+    )
+
+
+def test_region_paints_under_grid_and_does_not_hide_automatic_labels(compiler):
+    point = PointMark(
+        [5], x=value("Test", float), y=value("Y", float), label=lambda _: "Peak"
+    )
+    band = RegionMark(PlotRegion(), fill=Color("#EACD99"), fill_opacity=0.5)
+    view = _view(
+        CompositeChartContent(point, band),
+        x_axis=Axis(ticks=(5,)),
+        label_policy="automatic",
+    )
+    nodes = list(compiler.compile_view(view).drawable.walk())
+    (shape,) = [n for n in nodes if isinstance(n, DrawableRectangle)]
+    assert shape.fill_opacity == 0.5
+    assert nodes.index(shape) < min(
+        i for i, n in enumerate(nodes) if isinstance(n, DrawableLine)
+    )
+    assert any(isinstance(n, DrawableText) and n.text == "Peak" for n in nodes)
+
+
+def test_clipped_region_exports_just_its_visible_area(compiler):
+    view = _view(
+        RegionMark(PlotRegion(x=(-1, 5)), key="window"),
+        x_scale=LinearScaleSpec(domain=(0, 10)),
+    )
+    result = compiler.compile_view(
+        Annotated(view, Label(Anchor.descendant("plot", "window"), "Half"))
+    )
+    nodes = list(result.drawable.walk())
+    (area,) = [n for n in nodes if isinstance(n, DrawableRectangle)]
+    (text,) = [n for n in nodes if isinstance(n, DrawableText)]
+    assert area.bounds.width == pt(200)
+    assert text.bounds.center == area.bounds.center
+
+
+def test_empty_region_retains_unavailable_attachment(compiler):
+    view = _view(
+        RegionMark(PlotRegion(y=(5, 10)), key="later", include_in_domain=False)
+    )
+    result = compiler.compile_view(
+        Annotated(view, Label(Anchor.descendant("plot", "later"), "Later"))
+    )
+    assert not any(
+        isinstance(n, (DrawableRectangle, DrawableText)) for n in result.drawable.walk()
+    )
+
+
+def test_only_data_coordinates_contribute_to_domain(compiler):
+    view = _view(
+        RuleMark(x=PlotFraction(0.25)),
+        RegionMark(PlotRegion(x=(0, 10), y=(PlotFraction(0.5), PlotFraction(1)))),
+    )
+    nodes = list(compiler.compile_view(view).drawable.walk())
+    (area,) = [n for n in nodes if isinstance(n, DrawableRectangle)]
+    (line,) = [n for n in nodes if isinstance(n, DrawableLine)]
+    assert area.bounds.width == pt(400) and area.bounds.height == pt(100)
+    assert line.start.x == pt(112)
+
+
+def test_invalid_region_mark_arguments():
+    with pytest.raises(TypeError, match="pair"):
+        PlotRegion(x=(1,))
+    with pytest.raises(TypeError, match="PlotRegion"):
+        RegionMark((2, 4))
+    with pytest.raises(ValueError, match="opacity"):
+        RegionMark(PlotRegion(), fill_opacity=float("nan"))

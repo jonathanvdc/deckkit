@@ -141,6 +141,11 @@ class MarkLayout:
     background: list[CanvasElement] = field(default_factory=list)
     anchors: dict[str, Bounds | PathGeometry | None] = field(default_factory=dict)
 
+    @classmethod
+    def unavailable(cls, key: str | None) -> MarkLayout:
+        """Retain a named attachment when a mark is completely clipped."""
+        return cls(anchors={key: None} if key is not None else {})
+
     def anchor(self, name: str, shape: Bounds | PathGeometry | None) -> None:
         """Export a guide, or declare an attachment unavailable after clipping."""
         if name in self.anchors:

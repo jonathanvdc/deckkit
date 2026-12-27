@@ -22,7 +22,7 @@ from .labels import DataLabel, LabelRequest
 from .legends import Legend, LegendEntry
 from .line import LineMark
 from .point import PointMark
-from .rule import RuleMark
+from .rule import RegionMark, RuleMark
 from .scales import (
     BandScale,
     BandScaleSpec,
@@ -69,6 +69,7 @@ __all__ = [
     "PointMark",
     "PositionScaleSpec",
     "PreparedChartContent",
+    "RegionMark",
     "ResolvedPositionScale",
     "RuleMark",
     "Value",
