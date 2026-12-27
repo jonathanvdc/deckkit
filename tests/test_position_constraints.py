@@ -373,3 +373,28 @@ def test_trial_penalty_is_independent_of_variable_allocation_order():
     ]
     for keys in permutations("abc"):
         assert solve_positions({k: box() for k in keys}, rules).penalty == 0
+
+
+def test_input_tie_breakers_ignore_large_unrelated_constant_costs():
+    from deckkit.constraints import Relation, Term
+
+    solution = solve_positions(
+        {"a": box()},
+        [
+            Relation("x", (Term("a", 1e-7),), value=pt(1e-5), strength="weak"),
+            Pin("a", y=pt(0)),
+            Pin("a", y=pt(100), strength="strong"),
+        ],
+    )
+    assert solution.centers["a"].x.points == pytest.approx(100)
+
+
+def test_small_required_coefficients_still_matter_when_terms_cancel():
+    from deckkit.constraints import Relation, Term
+
+    box = Bounds(pt(0), pt(0), pt(10), pt(10))
+    rule = Relation(
+        "x", (Term("a", 1e-7, at=1), Term("a", -1e-7, at=0)), value=pt(10.05e-7)
+    )
+    with pytest.raises(PositionConflict):
+        solve_positions({"a": box}, [rule])

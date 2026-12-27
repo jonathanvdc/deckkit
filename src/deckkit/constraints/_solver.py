@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from math import fsum, isclose
+from math import fsum
 from types import MappingProxyType
 
 import kiwisolver as kiwi
@@ -116,8 +116,12 @@ def _compile(relation: Relation, boxes: Mapping[str, _Box]) -> kiwi.Constraint:
     # Kiwi uses an absolute feasibility threshold. Scaling a required
     # row up leaves its feasible set intact. Scaling a soft row would
     # change its contribution to the objective.
-    if terms and relation.strength == "required":
-        scale = max(abs(t.coefficient()) for t in terms)
+    if relation.strength == "required":
+        scale = (
+            max(abs(t.coefficient()) for t in terms)
+            if terms
+            else max(abs(t.coefficient) for t in relation.terms)
+        )
         if scale < 1:
             expression = expression / scale
     return kiwi.Constraint(expression, relation.op, relation.strength)
@@ -134,6 +138,12 @@ def solve_positions(
     return PositionProblem(bounds, constraints).solve()
 
 
+def _expanded(
+    rules: Iterable[PositionConstraint],
+) -> tuple[tuple[PositionConstraint, tuple[Relation, ...]], ...]:
+    return tuple((rule, tuple(rule.relations())) for rule in rules)
+
+
 class PositionProblem:
     """A measured system reusable with different additional constraints.
 
@@ -145,7 +155,7 @@ class PositionProblem:
         self, bounds: Mapping[K, Bounds], constraints: Iterable[PositionConstraint]
     ):
         self._sizes = keyed(bounds, "layout")
-        self._rules = tuple((rule, tuple(rule.relations())) for rule in constraints)
+        self._rules = _expanded(constraints)
 
     def solve(self, additional: Iterable[PositionConstraint] = ()) -> PositionSolution:
         """Return a solution, explaining incompatible required declarations."""
@@ -170,7 +180,7 @@ class PositionProblem:
         }
         pairs = (
             *self._rules,
-            *((rule, tuple(rule.relations())) for rule in additional),
+            *_expanded(additional),
         )
         rules = tuple(rule for rule, _ in pairs)
         # Validate the whole trial before treating a conflict as recoverable.
@@ -208,7 +218,7 @@ def _finish(
         )
 
     solver.updateVariables()
-    optimum = penalty()
+    baseline = [(c, c.error()) for c in clauses if c.relation.strength != "required"]
     involved = {
         t.variable().name()
         for clause in clauses
@@ -232,10 +242,12 @@ def _finish(
             for stay in trial:
                 solver.addConstraint(stay)
             solver.updateVariables()
-            score = penalty()
-            if score <= optimum or isclose(
-                score, optimum, abs_tol=1e-10, rel_tol=1e-13
-            ):
+            # Subtract each baseline residual before summing so unrelated
+            # large unavoidable errors do not mask a small, real increase.
+            delta = fsum(
+                c.compiled.strength() * (c.error() - old) for c, old in baseline
+            )
+            if delta <= 1e-10:
                 return
             for stay in trial:
                 solver.removeConstraint(stay)
