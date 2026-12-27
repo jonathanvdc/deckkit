@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from hashlib import blake2b
@@ -10,7 +11,6 @@ from typing_extensions import Self
 
 from .._line_breaks import NO_BREAKS, Breaks
 from ..animation import (
-    AfterPrevious,
     BuildChange,
     LocalAnimation,
     LocalStep,
@@ -230,12 +230,17 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
     ) -> LocalAnimation | None:
         if self._typing is None or not change.after or change.before is not None:
             return None
-        return LocalAnimation(
-            tuple(
-                LocalStep((TypeSlot(name, self._typing),), AfterPrevious())
-                for name in change.after
+        # Line identity controls motion, while typing follows the complete
+        # source, including indentation, empty lines and newline characters.
+        actions = tuple(
+            TypeSlot(
+                name,
+                self._typing,
+                preceding_graphemes=bisect_right(self.source.ends, start),
             )
+            for name, start in zip(change.after, self.source.starts)
         )
+        return LocalAnimation((LocalStep(actions),))
 
     def body(self, context: Context) -> View:
         listing = self

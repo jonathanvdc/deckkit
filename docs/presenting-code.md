@@ -186,6 +186,8 @@ selection follows token boundaries and keeps the text editable in PowerPoint.
 Call `.type_in()` on `Code` to reveal it a few characters at a time when
 it first becomes visible during a build. The complete source determines
 syntax colors and layout, so the text keeps its formatting as it appears.
+Typing counts the original graphemes, including each tab and newline once.
+With `animate_lines=True`, the same timing spans independently moving rows.
 Use the same modifier on `Text` to type prose with its final line breaks.
 
 ```python

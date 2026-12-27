@@ -653,3 +653,38 @@ def test_typing_offset_preserves_cadence_across_partial_batches(compiler):
     assert [
         (delay, node.text) for delay, node in _insertions(compiled.animation.builds[0])
     ] == [(0.25, "a"), (0.375, "abcd"), (0.5, "abcde")]
+
+
+@pytest.mark.parametrize("stride", [1, 2, 3, 6, 40])
+@pytest.mark.parametrize("prefix", ["abc", "e\u0301bc", "abc\n"])
+def test_line_motion_preserves_source_timing_through_highlighted_indentation(
+    compiler, stride, prefix
+):
+    class Listing(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            return (
+                Code(prefix + "\n    def", animate_lines=True)
+                .highlight("    ")
+                .type_in(Typing(interval=0.125, characters_per_step=stride))
+                .hidden(when=context.state["step"] == 0)
+            )
+
+    (build,) = compiler.compile_slide(Listing()).animation.builds
+    before = 5 if prefix.endswith("\n") else 4
+    from math import ceil
+
+    assert max(d for d, _ in _insertions(build)) == ceil((before + 7) / stride) * 0.125
+    second = [
+        (d, n)
+        for d, n in _insertions(build)
+        if isinstance(n, DrawableRichText)
+        and any(r.background for line in n.metrics.lines for r in line.runs)
+    ]
+    assert min(t for t, _ in second) == ceil((before + 1) / stride) * 0.125
+    assert sorted(d for d, _ in second) == [
+        i * 0.125
+        for i in range(ceil((before + 1) / stride), ceil((before + 7) / stride) + 1)
+    ]
