@@ -75,12 +75,18 @@ def _invariants(
 
 
 def _packing(
-    graph: LayerGraph, vertical: bool, gap: Length
+    graph: LayerGraph, geometry: LayerGeometry
 ) -> Iterator[PositionConstraint]:
     for layer in graph.layers:
         row = [(i, key) for i, key in enumerate(layer) if isinstance(key, str)]
         for (i, a), (j, b) in zip(row, row[1:]):
-            yield _separate(a, b, gap * (j - i), vertical, "node and guide spacing")
+            yield _separate(
+                a,
+                b,
+                geometry.gap * (j - i),
+                geometry.axes.vertical,
+                "node and guide spacing",
+            )
 
 
 @dataclass(frozen=True)
@@ -157,98 +163,128 @@ class _RowPacking:
                     yield a, b
 
 
-def _reorder(
-    graph: LayerGraph,
-    problem: PositionProblem,
-    geometry: LayerGeometry,
-) -> tuple[LayerGraph, PositionSolution]:
-    """Backtrack on overlapping pairs only, respecting every authored order."""
-    vertical, gap = geometry.axes.vertical, geometry.gap
-    packing = tuple(_packing(graph, vertical, gap))
-    best = problem.try_solve(packing)
-    if best is not None and best.penalty <= POINT_TOLERANCE.points:
-        return graph, best
+@dataclass(frozen=True)
+class _Branch:
+    """Only orientations needed to resolve required pair collisions."""
 
-    # Preference-only keys are free during a hard feasibility search.
-    # Requiring a relative order for them can cause factorial work before
-    # the search even considers an unrelated pair of conflicting pins.
-    axis: Axis = "x" if vertical else "y"
-    required = problem.targets(axis, required=True)
-    preferred = problem.targets(axis, required=False)
-    targets = required | preferred
+    rules: tuple[PositionConstraint, ...] = ()
+    separated: frozenset[frozenset[str]] = frozenset()
 
-    failed = packing
-    trials: list[tuple[tuple[PositionConstraint, ...], frozenset[frozenset[str]]]] = [
-        ((), frozenset())
-    ]
-    while trials:
-        rules, separated = trials.pop()
-        trial = problem.try_solve(rules)
-        if trial is None:
-            failed = rules
-            continue
-        if best is not None and trial.penalty + POINT_TOLERANCE.points >= best.penalty:
-            return graph, best
-        rows = _RowPacking(
-            geometry,
-            {k: geometry.axes.cross(p) for k, p in trial.centers.items()},
-            required,
-            preferred,
+    def ordering(self, a: str, b: str, geometry: LayerGeometry) -> _Branch:
+        rule = _separate(
+            a, b, geometry.gap, geometry.axes.vertical, "minimum node spacing"
         )
-        candidate = rows.order(graph, hard=bool(rules))
-        packed = problem.try_solve(_packing(candidate, vertical, gap))
-        # Coincident new and retained nodes can have two different legal
-        # orders. Try the mirror only on a mixed tie, never permutations.
+        return _Branch((*self.rules, rule), self.separated | {frozenset((a, b))})
+
+
+@dataclass(frozen=True)
+class _PackingSearch:
+    graph: LayerGraph
+    problem: PositionProblem
+    geometry: LayerGeometry
+    required: frozenset[str]
+    preferred: frozenset[str]
+
+    def _rows(self, solution: PositionSolution) -> _RowPacking:
+        cross = self.geometry.axes.cross
+        return _RowPacking(
+            self.geometry,
+            {k: cross(p) for k, p in solution.centers.items()},
+            self.required,
+            self.preferred,
+        )
+
+    def _fit(self, candidate: LayerGraph) -> PositionSolution | None:
+        return self.problem.try_solve(_packing(candidate, self.geometry))
+
+    def solve(self) -> tuple[LayerGraph, PositionSolution]:
+        """Prefer the crossing-minimizing order, then try the suggested centers."""
+        best = self._fit(self.graph)
+        if best is not None and best.penalty <= POINT_TOLERANCE.points:
+            return self.graph, best
+        # The continuous problem bounds the best possible preference score.
+        # Its explanation is independent of any tentative sibling order.
+        relaxed = self.problem.solve()
         if (
-            not rules
-            and preferred
-            and targets != preferred
-            and (packed is None or packed.unmet)
+            best is not None
+            and relaxed.penalty + POINT_TOLERANCE.points >= best.penalty
         ):
-            mirror = rows.order(graph, prefer_first=False)
-            if mirror.layers != candidate.layers:
-                other = problem.try_solve(_packing(mirror, vertical, gap))
-                if other is not None and (
-                    packed is None or other.penalty < packed.penalty
-                ):
-                    candidate, packed = mirror, other
-        if packed is None and best is None and not rules and targets != required:
-            candidate = rows.order(graph, hard=True)
-            packed = problem.try_solve(_packing(candidate, vertical, gap))
+            return self.graph, best
+        rows = self._rows(relaxed)
+        candidate, packed = self._preferences(rows)
         if packed is not None and (
             best is None or packed.penalty + POINT_TOLERANCE.points < best.penalty
         ):
             return candidate, packed
-        # Never search permutations to improve a preference. Only branch
-        # when we still need to find a feasible arrangement.
         if best is not None:
-            return graph, best
-        # Check alternative orientations for *every* current collision at
-        # the root. One impossible pair rules out all unrelated permutations.
-        # Branch on the most constrained pair first.
-        options: list[
-            tuple[tuple[PositionConstraint, ...], frozenset[frozenset[str]]]
-        ] = []
-        for a, b in rows.overlaps(candidate, separated):
-            seen = separated | {frozenset((a, b))}
-            choices = []
-            for left, right in ((b, a), (a, b)):
-                sep = _separate(left, right, gap, vertical, "minimum node spacing")
-                branch = (*rules, sep)
-                if not rules and problem.try_solve(branch) is None:
-                    failed = branch
-                    continue
-                choices.append((branch, seen))
-            if not choices:
-                return graph, problem.solve(failed)
-            if not options or len(choices) < len(options):
-                options = choices
-            if rules:
-                break
-        trials.extend(options)
+            return self.graph, best
+        # Only hard feasibility warrants exploring alternative orientations.
+        return self._recover(rows)
 
-    # Explain the structural spacing conflict only after exhausting alternatives.
-    return graph, problem.solve(failed)
+    def _preferences(
+        self, rows: _RowPacking
+    ) -> tuple[LayerGraph, PositionSolution | None]:
+        candidate = rows.order(self.graph)
+        packed = self._fit(candidate)
+        if (
+            (packed is None or packed.unmet)
+            and self.preferred
+            and self.required - self.preferred
+        ):
+            other = rows.order(self.graph, prefer_first=False)
+            if other.layers != candidate.layers:
+                alternate = self._fit(other)
+                if alternate is not None and (
+                    packed is None or alternate.penalty < packed.penalty
+                ):
+                    return other, alternate
+        return candidate, packed
+
+    def _branches(
+        self, parent: _Branch, rows: _RowPacking, candidate: LayerGraph
+    ) -> list[_Branch]:
+        """At the root, probe all overlaps before branching on the most constrained."""
+        options: list[_Branch] = []
+        for a, b in rows.overlaps(candidate, parent.separated):
+            choices = [
+                parent.ordering(b, a, self.geometry),
+                parent.ordering(a, b, self.geometry),
+            ]
+            if parent.rules:
+                return choices
+            feasible = [
+                trial
+                for trial in choices
+                if self.problem.try_solve(trial.rules) is not None
+            ]
+            if not feasible:
+                # Either order alone is impossible. Explain the preferred one.
+                return choices[-1:]
+            if not options or len(feasible) < len(options):
+                options = feasible
+        return options
+
+    def _recover(self, root: _RowPacking) -> tuple[LayerGraph, PositionSolution]:
+        """Preference-only keys cannot force a hard order. Leave them free."""
+        failed = tuple(_packing(self.graph, self.geometry))
+        trials = [_Branch()]
+        while trials:
+            branch = trials.pop()
+            rows = root
+            if branch.rules:
+                solution = self.problem.try_solve(branch.rules)
+                if solution is None:
+                    failed = branch.rules
+                    continue
+                rows = self._rows(solution)
+            candidate = rows.order(self.graph, hard=True)
+            if branch.rules or self.preferred - self.required:
+                packed = self._fit(candidate)
+                if packed is not None:
+                    return candidate, packed
+            trials.extend(self._branches(branch, rows, candidate))
+        # Minimize the final conflict only after exhausting the alternatives.
+        return self.graph, self.problem.solve(failed)
 
 
 def refine(
@@ -266,4 +302,11 @@ def refine(
     }
     rules = _invariants(graph.layers, points, geometry, orders)
     problem = PositionProblem(bounds, [*rules, *constraints.positions])
-    return _reorder(graph, problem, geometry)
+    axis: Axis = "x" if geometry.axes.vertical else "y"
+    return _PackingSearch(
+        graph,
+        problem,
+        geometry,
+        problem.targets(axis, required=True),
+        problem.targets(axis, required=False),
+    ).solve()
