@@ -474,3 +474,17 @@ def test_fully_fixed_span_only_proposes_its_actual_width(compiler, trace):
     assert widths == [pt(68)]
     assert error.value.available[0] == pt(68)
     assert error.value.required[0] == pt(75)
+
+
+@pytest.mark.parametrize("column", [pt(115), ColumnWidth(), fr(1)])
+def test_rejected_minimum_probe_does_not_make_ideal_mandatory(compiler, column):
+    inner = Grid(
+        Rectangle().frame(ideal_width=pt(180), height=pt(10)),
+        GridCell(
+            Rectangle().frame(width=pt(75), height=pt(10)), contributes_width=False
+        ),
+    )
+    outer = Grid(GridRow(inner), columns=(column,)).frame(width=pt(115))
+    assert [b.width.points for b in rectangles(compiler, outer)] == pytest.approx(
+        [115, 75]
+    )

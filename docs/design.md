@@ -326,7 +326,11 @@ child. The table policy forwards its width unchanged to its rows.
 Grids and tables share `resolve_tracks` from `deckkit.layout.policies`.
 Collect a `TrackRequirement(start, end, minimum, ideal)` for each cell.
 Use zero-based column indices with an exclusive end and pass widths as
-`LayoutDimension` values to preserve their measurement history.
+`LayoutDimension` values to preserve their measurement history. For
+content-sized cells, `TrackRequirement.for_cell(child, start, end)` probes
+the preferred and minimum widths. A failed minimum-width probe supplies
+no hard lower bound on the content. Check the actual fit after allocation.
+Skip these probes for fully fixed spans.
 
 `resolve_tracks(columns, requirements, proposal, spacing=gap)` computes
 the minimum and preferred widths, then distributes the available space.

@@ -472,3 +472,22 @@ def test_fractional_ideal_width_does_not_split_an_exactly_fitting_number(
         if isinstance(d, DrawableText) and d.text == "1234 ms"
     )
     assert len(number.metrics.lines) == 1
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_content_sized_table_wraps_custom_text_like_plain_text(compiler, trace):
+    def wrap(cell):
+        table = Table(
+            ["A long label that wraps across lines"],
+            columns=[TableColumn("Label", str, cell=cell)],
+        )
+        scene = compiler.compile_view(table.frame(width=pt(150)), trace=trace)
+        return [
+            d.metrics.lines
+            for d in scene.drawable.walk()
+            if isinstance(d, DrawableText)
+        ][-1]
+
+    actual = wrap(Text)
+    assert len(actual) > 1
+    assert actual == wrap(None)

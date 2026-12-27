@@ -22,7 +22,6 @@ from .tracks import (
     ColumnSpec,
     ResolvedTracks,
     TrackRequirement,
-    cell_widths,
     measure_grid_row,
     resolve_tracks,
 )
@@ -61,8 +60,7 @@ class GridLayout:
                 for column in self.columns[slot.start : slot.end]
             ):
                 continue
-            ideal, minimum = cell_widths(child)
-            requirements.append(TrackRequirement(slot.start, slot.end, minimum, ideal))
+            requirements.append(TrackRequirement.for_cell(child, slot.start, slot.end))
         tracks = resolve_tracks(
             self.columns, requirements, proposal, spacing=self.horizontal_spacing
         )

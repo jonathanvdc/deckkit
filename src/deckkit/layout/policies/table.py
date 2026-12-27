@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from ...geometry import RelativePoint
-from ...units import FractionalWidth, Length, pt
+from ...units import Length, pt
 from .. import (
     LayoutChild,
     LayoutChildInfo,
@@ -24,10 +24,10 @@ from ..specifications import EdgeInsets
 from .tracks import (
     CellArea,
     ColumnSpec,
+    ColumnWidth,
     ResolvedTracks,
     TrackAllocation,
     TrackRequirement,
-    cell_widths,
     measure_grid_row,
     resolve_tracks,
 )
@@ -74,24 +74,28 @@ class TableRowLayout:
                 zip(children, cells, self.columns)
             ):
                 horizontal = cell.padding.horizontal
-                padding = proposal.fixed("width", horizontal, "padding")
                 if isinstance(column, Length):
-                    ideal = proposal.fixed("width", column, "fixed column")
-                    minimum = padding
-                elif cell.plain_text or isinstance(column, FractionalWidth):
-                    ideal, minimum = cell_widths(child)
-                    ideal, minimum = ideal + padding, minimum + padding
-                    if cell.keep_together:
-                        minimum = LayoutDimension.maximum("width", (minimum, ideal))
-                elif column.ideal is not None:
-                    # An explicit ideal also supports views with no intrinsic width.
-                    ideal = proposal.fixed("width", column.ideal, "ideal column")
-                    minimum = padding
+                    declared = proposal.fixed("width", column, "fixed column")
+                elif (
+                    isinstance(column, ColumnWidth)
+                    and column.ideal is not None
+                    and not cell.plain_text
+                ):
+                    # Explicit sizes also support proposal-dependent drawings.
+                    declared = proposal.fixed("width", column.ideal, "ideal column")
                 else:
-                    ideal = minimum = (
-                        child.measure(ProposedSize()).allocation.width + padding
+                    requirements.append(
+                        TrackRequirement.for_cell(
+                            child,
+                            i,
+                            i + 1,
+                            padding=horizontal,
+                            keep_together=cell.keep_together,
+                        )
                     )
-                requirements.append(TrackRequirement(i, i + 1, minimum, ideal))
+                    continue
+                padding = proposal.fixed("width", horizontal, "padding")
+                requirements.append(TrackRequirement(i, i + 1, padding, declared))
             return LayoutPlan.box(
                 LayoutDimension.total("width", [d.ideal for d in requirements]),
                 pt(0),

@@ -72,6 +72,35 @@ class TrackRequirement:
         if self.minimum.axis != "width" or self.ideal.axis != "width":
             raise ValueError("Column requirements must be widths")
 
+    @classmethod
+    def for_cell(
+        cls,
+        child: LayoutChild,
+        start: int,
+        end: int,
+        *,
+        padding: Length = pt(0),
+        keep_together: bool = False,
+    ) -> TrackRequirement:
+        """Probe intrinsic content once for both grid and table columns."""
+        ideal = child.measure(ProposedSize()).size.width
+        if keep_together:
+            minimum = ideal
+        else:
+            try:
+                minimum = child.measure(ProposedSize(width=pt(0))).size.width
+            except LayoutOverflow as error:
+                # A nested view can reject an intrinsic probe while fitting
+                # a narrower-than-ideal column. Only padding is known here.
+                # The row validates the actual content at its assigned width.
+                if any(limit.axis != "width" for limit, _ in error.comparisons):
+                    raise
+                minimum = ideal.constant(pt(0), "unknown minimum")
+        if padding != pt(0):
+            minimum = minimum.adding(padding, "padding")
+            ideal = ideal.adding(padding, "padding")
+        return cls(start, end, minimum, ideal)
+
 
 @dataclass(frozen=True)
 class TrackAllocation:
@@ -432,17 +461,6 @@ class CellArea:
     top: Length = pt(0)
     horizontal_padding: Length = pt(0)
     vertical_padding: Length = pt(0)
-
-
-def cell_widths(child: LayoutChild) -> tuple[LayoutDimension, LayoutDimension]:
-    """Measure the preferred and minimum widths before adding cell padding."""
-    ideal = child.measure(ProposedSize()).size.width
-    try:
-        minimum = child.measure(ProposedSize(width=pt(0))).size.width
-    except LayoutOverflow:
-        # Some views cannot answer a zero-width probe.
-        minimum = ideal
-    return ideal, minimum
 
 
 def measure_grid_row(
