@@ -488,3 +488,32 @@ def test_rejected_minimum_probe_does_not_make_ideal_mandatory(compiler, column):
     assert [b.width.points for b in rectangles(compiler, outer)] == pytest.approx(
         [115, 75]
     )
+
+
+@pytest.mark.parametrize("value", [float("inf"), float("nan"), -1, True])
+def test_weights_are_checked_before_layout(value):
+    error = TypeError if isinstance(value, bool) else ValueError
+    with pytest.raises(error):
+        ColumnWidth(weight=value)
+    with pytest.raises(error):
+        Rectangle().flex(value)
+    with pytest.raises(error):
+        fr(value)
+
+
+def test_public_track_solver_validates_direct_inputs():
+    from deckkit.layout import ProposedSize
+    from deckkit.layout.policies import TrackRequirement, resolve_tracks
+
+    proposal = ProposedSize()
+    width = proposal.fixed("width", pt(10), "cell")
+    with pytest.raises(TypeError, match="Length"):
+        resolve_tracks([1], [], proposal)
+    with pytest.raises(ValueError, match="nonnegative"):
+        resolve_tracks([pt(-1)], [], proposal)
+    with pytest.raises(TypeError, match="TrackRequirement"):
+        resolve_tracks([pt(10)], [width], proposal)
+    with pytest.raises(TypeError, match="indices"):
+        TrackRequirement(False, 1, width, width)
+    with pytest.raises(ValueError, match="nonnegative"):
+        TrackRequirement(0, 1, width - width * 2, width)

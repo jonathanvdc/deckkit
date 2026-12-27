@@ -87,10 +87,7 @@ class FractionalWidth:
     shares: float
 
     def __post_init__(self) -> None:
-        if isinstance(self.shares, bool) or not isinstance(self.shares, (int, float)):
-            raise TypeError("fr() requires a numeric share")
-        if not isfinite(self.shares) or self.shares <= 0:
-            raise ValueError("fr() requires a positive finite share")
+        require_weight(self.shares, "fr() share")
 
 
 def fr(shares: float) -> FractionalWidth:
@@ -102,3 +99,12 @@ def require_length(value: Length) -> None:
     """Reject untyped callers' bare numbers at public geometry boundaries."""
     if not isinstance(value, Length):
         raise TypeError("Expected Length; use pt(...), inch(...), or cm(...)")
+
+
+def require_weight(value: float, name: str, *, allow_zero: bool = False) -> None:
+    """Validate a relative share before it enters a sizing calculation."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"{name} must be numeric")
+    if not isfinite(value) or value < 0 or (value == 0 and not allow_zero):
+        sign = "nonnegative" if allow_zero else "positive"
+        raise ValueError(f"{name} must be {sign} and finite")

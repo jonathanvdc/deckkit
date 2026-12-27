@@ -25,7 +25,7 @@ from ..tokens import (
     TokenResolver,
     _assignments,
 )
-from ..units import Length, pt
+from ..units import Length, pt, require_weight
 
 if TYPE_CHECKING:
     from ..fonts import Font
@@ -314,8 +314,7 @@ class View:
         return ReservedSize(self, spec)
 
     def flex(self, weight: float = 1) -> Self:
-        if weight <= 0:
-            raise ValueError("Flex weight must be positive")
+        require_weight(weight, "Flex weight")
         return self._with(("flex", float(weight)))
 
     def hidden(self, *, when: bool = True) -> Self:

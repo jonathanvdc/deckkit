@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cached_property
-from math import isfinite
 from typing import Union
 
 from ...geometry import RelativePoint
@@ -16,6 +15,7 @@ from ...units import (
     exceeds,
     pt,
     require_length,
+    require_weight,
 )
 from .. import (
     LayoutChild,
@@ -52,11 +52,17 @@ class ColumnWidth:
             or (self.maximum is not None and self.ideal > self.maximum)
         ):
             raise ValueError("Column ideal must be within its width limits")
-        if not isfinite(self.weight) or self.weight < 0:
-            raise ValueError("Column weight must be finite and nonnegative")
+        require_weight(self.weight, "Column weight", allow_zero=True)
 
 
 ColumnSpec = Union[Length, ColumnWidth, FractionalWidth]
+
+
+def require_column_spec(spec: ColumnSpec) -> None:
+    if not isinstance(spec, (ColumnWidth, FractionalWidth)):
+        require_length(spec)
+        if spec < pt(0):
+            raise ValueError("Column widths must be nonnegative")
 
 
 @dataclass(frozen=True)
@@ -67,10 +73,18 @@ class TrackRequirement:
     ideal: LayoutDimension
 
     def __post_init__(self) -> None:
+        if any(
+            isinstance(i, bool) or not isinstance(i, int)
+            for i in (self.start, self.end)
+        ):
+            raise TypeError("Column indices must be integers")
         if self.start < 0 or self.end <= self.start:
             raise ValueError("A track requirement must cover at least one column")
-        if self.minimum.axis != "width" or self.ideal.axis != "width":
-            raise ValueError("Column requirements must be widths")
+        for width in (self.minimum, self.ideal):
+            if not isinstance(width, LayoutDimension):
+                raise TypeError("Column requirements need LayoutDimension inputs")
+            if width.axis != "width" or width.value < pt(0):
+                raise ValueError("Column requirements must be nonnegative widths")
 
     @classmethod
     def for_cell(
@@ -157,6 +171,9 @@ def resolve_tracks(
     spacing: Length = pt(0),
 ) -> TrackAllocation:
     """Resolve intrinsic and spanning requirements, then distribute the offered width."""
+    require_length(spacing)
+    for column in columns:
+        require_column_spec(column)
     limits = _collect_requirements(columns, requirements, proposal, spacing)
     widths = _allocate(columns, limits, proposal, spacing)
     return TrackAllocation(tuple(widths), spacing)
@@ -314,6 +331,8 @@ def _collect_requirements(
     required: list[list[LayoutDimension]] = [[] for _ in columns]
     spans = []
     for demand in requirements:
+        if not isinstance(demand, TrackRequirement):
+            raise TypeError("Expected a TrackRequirement")
         if demand.end > len(columns):
             raise ValueError("Track requirement extends beyond the columns")
         start, end = demand.start, demand.end

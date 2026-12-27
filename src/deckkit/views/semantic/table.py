@@ -17,7 +17,12 @@ from ...geometry import RelativePoint
 from ...identity import ViewIdentity
 from ...layout import Layout
 from ...layout.policies.table import CellLayout, TableLayout, TableRowLayout
-from ...layout.policies.tracks import ColumnSpec, ColumnWidth, ResolvedTracks
+from ...layout.policies.tracks import (
+    ColumnSpec,
+    ColumnWidth,
+    ResolvedTracks,
+    require_column_spec,
+)
 from ...layout.specifications import EdgeInsets, padding_insets
 from ...theme import (
     AccentColor,
@@ -31,7 +36,7 @@ from ...theme import (
     Typography,
 )
 from ...tokens import DesignToken, TokenResolver
-from ...units import FractionalWidth, Length, pt, require_length
+from ...units import Length, pt, require_length
 from ..composite_view import CompositeView
 from ..layout_view import LayoutView
 from ..text import Text
@@ -143,10 +148,9 @@ class TableColumn(Generic[RowT, ValueT]):
                 raise TypeError("Table column callbacks must be callable")
         if not callable(self.value):
             raise TypeError("TableColumn.value must be callable")
-        if not isinstance(self.width, (ColumnWidth, FractionalWidth)):
-            require_length(self.width)
-            if self.width <= pt(0):
-                raise ValueError("A fixed table column width must be positive")
+        require_column_spec(self.width)
+        if self.width == pt(0):
+            raise ValueError("A fixed table column width must be positive")
 
     @property
     def _uses_custom_views(self) -> bool:

@@ -9,8 +9,8 @@ from ..geometry import RelativePoint
 from ..identity import ViewIdentity
 from ..layout import Layout
 from ..layout.policies.grid import GridLayout, _GridSlot
-from ..layout.policies.tracks import ColumnSpec, ColumnWidth
-from ..units import FractionalWidth, Length, pt, require_length
+from ..layout.policies.tracks import ColumnSpec, ColumnWidth, require_column_spec
+from ..units import Length, pt, require_length
 from .layout_view import LayoutView
 from .view import View, _as_view
 
@@ -96,10 +96,7 @@ class Grid(LayoutView):
             raise TypeError("Grid.alignment must be a RelativePoint")
         widths = tuple(columns)
         for width in widths:
-            if not isinstance(width, (ColumnWidth, FractionalWidth)):
-                require_length(width)
-                if width < pt(0):
-                    raise ValueError("Grid column widths must be nonnegative")
+            require_column_spec(width)
 
         count = len(widths)
         for row in rows:
