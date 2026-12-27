@@ -98,7 +98,9 @@ When the measurements change, rerun the script to update all three.
 
 For a talk, pair a [chart and a diagram](https://github.com/jonathanvdc/deckkit/blob/main/docs/charts-and-diagrams.md).
 The chart shows how much time each step took. The diagram shows which
-step the new compiler skips.
+step the new compiler skips. If readers need to edit the underlying
+values, [export a native PowerPoint chart](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md#export-charts-with-editable-data)
+with its own workbook.
 
 ![A bar chart highlights the 72 ms spent in Lower. A dashed path in the adjacent diagram bypasses that stage.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/chart-and-diagram.png)
 
@@ -113,6 +115,8 @@ that highlights any row where the timing changed.
 Insert a figure earlier in the deck and DeckKit updates both “Figure 1”
 in the caption and “See Figure 1” in the text. [Citations](https://github.com/jonathanvdc/deckkit/blob/main/docs/variables.md)
 follow the order in which you use the sources.
+You can also [link agenda items to slide or section keys](https://github.com/jonathanvdc/deckkit/blob/main/docs/authoring.md#link-to-a-slide-or-section)
+so the links follow the slides when you move them.
 
 ![The text and caption share the number Figure 1. The citation beside the timings points to the source in the footer.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/citations-and-figures.png)
 

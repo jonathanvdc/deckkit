@@ -475,8 +475,8 @@ animate. Use `pptx="shapes"` for custom axis strokes, ticks and marks,
 direct line labels, segment callbacks, clipping, missing-value markers, or
 when callouts must follow the exact vector geometry. Native charts use one
 face per text style. If a title, tick, legend or label actually needs a
-fallback font, use shape export to preserve all the measured faces. Native export rejects unsupported content with the slide and
-a reason. PowerPoint edits to the workbook do not move external annotations.
+fallback font, use shape export to preserve all the measured faces.
+Native export rejects unsupported content with the slide and a reason. PowerPoint edits to the workbook do not move external annotations.
 
 ### Export tables to PowerPoint
 
