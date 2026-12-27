@@ -36,7 +36,6 @@ from ._routing import Automatic
 from .layout import (
     GraphLayout,
     GraphLayoutContext,
-    GraphLayoutResult,
     LayoutEdge,
     NodeGeometry,
 )
@@ -88,23 +87,8 @@ class _NodeLayout:
                     graph.require_port_bounds(port)
                 else:
                     graph.port_bounds(port)
-        result = self.strategy.layout(graph)
-        if not isinstance(result, GraphLayoutResult):
-            raise TypeError("Graph layout must return a GraphLayoutResult")
-        centers = result.centers
-        if nodes.keys() != centers.keys():
-            missing = sorted(nodes.keys() - centers.keys())
-            extra = sorted(centers.keys() - nodes.keys())
-            raise ValueError(
-                f"Graph positions must match nodes (missing {missing}, unknown {extra})"
-            )
-        unknown = result.waypoints.keys() - {edge.key for edge in self.edges}
-        if unknown:
-            raise ValueError(
-                f"Graph waypoints refer to unknown edges {sorted(unknown)}"
-            )
-
-        arranged = Arrangement.centered(plans, centers)
+        result = graph.place(self.strategy)
+        arranged = Arrangement.centered(plans, result.centers)
         offset = arranged.offset
         guides = {
             edge.key: tuple(

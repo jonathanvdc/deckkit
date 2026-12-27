@@ -107,6 +107,26 @@ class GraphLayoutContext:
             box.y + box.height * port.position.y + port.offset_y,
         )
 
+    def place(self, strategy: GraphLayout) -> GraphLayoutResult:
+        """Apply a strategy and check all node and edge keys at this boundary."""
+        result = strategy.layout(self)
+        if not isinstance(result, GraphLayoutResult):
+            raise TypeError("Graph layout must return a GraphLayoutResult")
+        centers = result.centers
+        if self.nodes.keys() != centers.keys():
+            missing = sorted(self.nodes.keys() - centers.keys())
+            extra = sorted(centers.keys() - self.nodes.keys())
+            raise ValueError(
+                f"Graph positions must match nodes (missing {missing}, unknown {extra})"
+            )
+        unknown = result.waypoints.keys() - {edge.key for edge in self.edges}
+        if unknown:
+            raise ValueError(
+                f"Graph waypoints refer to unknown edges {sorted(unknown)}"
+            )
+
+        return result
+
     @property
     def topology(self) -> tuple[LayoutEdge, ...]:
         """Edges that participate in placement, including hidden ones."""

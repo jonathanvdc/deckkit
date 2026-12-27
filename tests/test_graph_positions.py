@@ -515,3 +515,14 @@ def test_recovery_tries_the_previous_order_before_relaxing_flexible_nodes():
         constraints=[KeepPositions(prior), Pin("a", x=pt(140)), Pin("b", x=pt(80))]
     )
     assert layout.layout(_context("abc")).centers == prior.centers
+
+
+def test_live_reference_validates_waypoints_against_the_induced_subgraph():
+    from deckkit.graphs import GraphLayoutResult, KeepPositions
+
+    class Stale:
+        def layout(self, context):
+            return GraphLayoutResult({"a": Point(pt(10), pt(20))}, {"old-edge": []})
+
+    with pytest.raises(ValueError, match="unknown edges"):
+        RelativeLayout([KeepPositions(Stale(), "a")]).layout(_context("ab"))

@@ -63,14 +63,7 @@ class KeepPositions:
                 e for e in context.edges if e.source in nodes and e.target in nodes
             )
             subgraph = replace(context, nodes=MappingProxyType(nodes), edges=edges)
-            result = self.reference.layout(subgraph)
-            if (
-                not isinstance(result, GraphLayoutResult)
-                or nodes.keys() != result.centers.keys()
-            ):
-                raise ValueError(
-                    "Reference layout must position every selected graph node exactly once"
-                )
+            result = subgraph.place(self.reference)
         for key, point in result.centers.items():
             if key in context.nodes and (not selected or key in selected):
                 yield Pin(
