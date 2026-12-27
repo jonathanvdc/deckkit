@@ -483,3 +483,24 @@ def test_local_fit_monotonicity_alone_does_not_compose_across_siblings(compiler)
     scene = compiler.compile_view(view, inspect=True, trace=True)
     assert scene.layout.find(key="fit").decisions.font_size == pt(20)
     assert not scene.layout.root.overflow
+
+
+def test_compressed_mixed_ascents_can_fit_above_an_overflowing_minimum():
+    from deckkit import Compiler
+    from deckkit.fonts import Font
+    from deckkit.themes import ClarityTheme, SpanStyle, Typography
+
+    text = (
+        Text("AB", flow="verbatim")
+        .font(Typography(Font("Source Code Pro"), pt(20), 0.8))
+        .style("B", SpanStyle(font=Typography(Font("Source Sans 3"), pt(19), 0.8)))
+    )
+    view = (
+        text.fit_font(minimum=pt(10.9), maximum=pt(11.2))
+        .key("fit")
+        .frame(height=pt(11.71))
+    )
+    node = (
+        Compiler(ClarityTheme()).compile_view(view, trace=True).layout.find(key="fit")
+    )
+    assert node.fit.selected.fits and node.fit.selected.value == pt(11.1)

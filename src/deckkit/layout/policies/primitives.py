@@ -53,7 +53,11 @@ class TextLayout:
         keys = frozenset((FontSize,))
         return LayoutDependencies(
             keys,
-            keys if self.flow == "verbatim" and not self.breaks else frozenset(),
+            keys
+            if self.flow == "verbatim"
+            and not self.breaks
+            and all(line.monotone_height for line in self.styled_lines)
+            else frozenset(),
             simple_box=True,
         )
 

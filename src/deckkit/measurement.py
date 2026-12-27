@@ -67,6 +67,25 @@ class StyledTextLine:
     spans: tuple[StyledTextSpan, ...]
     background: str | None = None
 
+    @property
+    def monotone_height(self) -> bool:
+        """Whether increasing all sizes can only increase this unwrapped row."""
+        # Aligning mixed ascents adds the difference to each natural height.
+        # With compressed leading, a rounded ascent can grow faster than the
+        # line height, making the aligned row shorter at the next size.
+        if all(
+            span.line_height is not None or span.line_spacing >= 1
+            for span in self.spans
+        ):
+            return True
+        first = self.spans[0]
+        return all(
+            not span.fallback_fonts
+            and span.font == first.font
+            and span.size == first.size
+            for span in self.spans
+        )
+
 
 @dataclass(frozen=True)
 class MeasuredTextRun:
