@@ -154,3 +154,21 @@ def test_returns_may_connect_an_enclosed_member_to_its_container(reverse):
         Point(pt(62), b.point.y),
         b.point,
     )
+
+
+@pytest.mark.parametrize("y", [0, 10, 50])
+def test_flush_enclosures_are_insensitive_to_rounding_but_not_protrusion(y):
+    from deckkit.geometry import RelativePoint
+
+    def route(bottom):
+        outer = Bounds(pt(0), pt(y), pt(50), pt(30.3))
+        inner = Bounds(pt(5), pt(y + 10.1), pt(40), pt(bottom))
+        a, b = [
+            Endpoint(box.point_at(RelativePoint.right), box, RelativePoint.right)
+            for box in (outer, inner)
+        ]
+        return OuterChannel("retry", "right").route(RoutingContext(a, b, pt(0), outer))
+
+    assert route(20.2).length > pt(0)
+    with pytest.raises(ValueError, match="cross an endpoint"):
+        route(20.3)
