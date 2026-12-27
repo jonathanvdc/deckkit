@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import overload
 
-from .._selection import step_index
+from .._selection import require_slide_number, step_index
 from ..animation import StepEnum
 from ..identity import KeySegment, StructuralSegment, ViewIdentity
 
@@ -126,6 +126,8 @@ class Diagnostics(Sequence[Diagnostic]):
         step: int | StepEnum | None = None,
         where: Callable[[Diagnostic], bool] | None = None,
     ) -> Diagnostics:
+        if slide is not None and not isinstance(slide, str):
+            require_slide_number(slide)
         if step is not None:
             step = step_index(step)
         return Diagnostics(

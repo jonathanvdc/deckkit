@@ -5,7 +5,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 from ._bundled_fonts import DefaultFontResolver
-from ._selection import state_at
+from ._selection import require_slide_number, state_at
 from .animation import (
     AnimationProgram,
     SlideTimeline,
@@ -249,21 +249,23 @@ class Compiler:
             if slide is not None
             else SlideLocation(slide_number)
         )
-        with location.context(0) if slide is not None else nullcontext():
+        shared = state if state is not None else State()
+        requested = shared.get("step", 0)
+        step = requested if type(requested) is int else 0
+        with location.context(step) if slide is not None else nullcontext():
             evaluation.begin_slide(slide)
             build = evaluation.expand(
                 view,
                 Context(
-                    state if state is not None else State(),
+                    shared,
                     self._slide_environment(location),
                 ),
             )
-            step = state.get("step", 0) if state is not None else 0
             return self._layout_build(
                 evaluation,
                 build,
                 location,
-                step if type(step) is int else 0,
+                step,
                 inspect=inspect,
                 trace=trace,
             )
@@ -281,8 +283,7 @@ class Compiler:
     ) -> VariableEvaluation:
         from ._variable_evaluation import VariableEvaluation
 
-        if isinstance(slide_number, bool) or not isinstance(slide_number, int):
-            raise TypeError("Slide number must be an integer")
+        require_slide_number(slide_number)
         if slide_number < 1:
             raise ValueError("Slide number must be positive")
         return VariableEvaluation(variables, first_slide_number=slide_number)

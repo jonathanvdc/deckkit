@@ -339,3 +339,18 @@ def test_implicit_and_explicit_sections_share_one_order_and_final_count():
     assert labels(3) == ["02", "Topic"]
     assert labels(4) == ["2", "2"]
     assert labels(5) == ["2"]
+
+
+def test_diagnostic_selection_and_failure_context_use_the_actual_address(compiler):
+    from deckkit.inspection import Diagnostics
+    from deckkit.views import State
+
+    class Broken(Slide):
+        def content(self, context):
+            raise ValueError("oops")
+
+    with pytest.raises(ValueError, match="Slide 6 .*act.*build step 3"):
+        compiler.compile_view(Broken().key("act"), State(step=3), slide_number=6)
+    for invalid in (True, 1.0):
+        with pytest.raises(TypeError, match="Slide number"):
+            Diagnostics(()).filter(slide=invalid)

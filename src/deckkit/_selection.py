@@ -10,9 +10,13 @@ from .animation import StepEnum
 _T = TypeVar("_T")
 
 
-def slide_at(slides: Sequence[_T], number: int) -> _T:
+def require_slide_number(number: int) -> None:
     if isinstance(number, bool) or not isinstance(number, int):
         raise TypeError("Slide number must be an integer")
+
+
+def slide_at(slides: Sequence[_T], number: int) -> _T:
+    require_slide_number(number)
     if not 1 <= number <= len(slides):
         raise IndexError(
             f"Slide {number} is out of range for a {len(slides)}-slide deck"
