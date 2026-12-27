@@ -8,7 +8,7 @@ from math import isfinite
 from typing import Literal, Union
 
 from ..geometry import Bounds, PathGeometry
-from ..units import Length, pt
+from ..units import Length, exceeds, pt
 from .context import ChartContext
 from .scales import BandScale
 
@@ -87,7 +87,7 @@ def _span(
         else:
             edges.append(center)
     start, end = max(low, min(edges)), min(high, max(edges))
-    return (start, end) if start < end else None
+    return (start, end) if exceeds(end, start) else None
 
 
 @dataclass(frozen=True)

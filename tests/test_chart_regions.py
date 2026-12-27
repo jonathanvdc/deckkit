@@ -160,3 +160,25 @@ def test_region_opacity_always_serializes_as_a_number(compiler):
 
     chart = _view(RegionMark(PlotRegion(), fill_opacity=Alpha.FAINT))
     assert 'fill-opacity="0.12"' in svg.render(compiler.compile_view(chart).drawable)
+
+
+@pytest.mark.parametrize("paint", [False, True])
+def test_roundoff_does_not_create_phantom_bands_or_captions(compiler, paint):
+    from deckkit.charts import LogScaleSpec
+
+    window = PlotRegion(x=(100, PlotFraction(0.5)))
+    mark = (
+        RegionMark(window, key="window")
+        if paint
+        else RuleMark(y=2, include_in_domain=False)
+    )
+    plot = _view(
+        mark,
+        anchors={} if paint else {"window": window},
+        x_scale=LogScaleSpec(domain=(10, 1000)),
+    )
+    view = Annotated(plot, Label(Anchor.descendant("plot", "window"), "Empty"))
+    assert not any(
+        isinstance(n, (DrawableRectangle, DrawableText))
+        for n in compiler.compile_view(view).drawable.walk()
+    )
