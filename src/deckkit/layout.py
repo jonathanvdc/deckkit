@@ -950,6 +950,7 @@ class LayoutPlan:
         violations: tuple[LayoutViolation, ...] = (),
         payload: object = None,
         exports: LayoutExports | None = None,
+        sizing: SizeDerivation | None = None,
     ) -> LayoutPlan:
         geometry = LayoutGeometry.box(width, height, fitting_bounds=fitting_bounds)
         return cls(
@@ -958,6 +959,7 @@ class LayoutPlan:
             payload,
             exports or LayoutExports(),
             violations,
+            sizing=sizing,
         )
 
     @property

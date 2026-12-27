@@ -517,3 +517,47 @@ def test_nested_reservations_through_stack_keep_the_entire_variant_path():
     (cause,) = node.fit.limiting_constraints
     assert cause.variants == ("nested", "long")
     assert "variant 'nested' / variant 'long'" in node.explain()
+
+
+def test_background_and_padding_preserve_inactive_variant_and_add_their_own_terms():
+    from deckkit.views import Code, Variants
+
+    content = Variants(
+        {"short": Code("x"), "long": Code("0123456789")}, selection="short"
+    )
+    view = (
+        content.background(Rectangle())
+        .padding(pt(5))
+        .fit_font(sizes=[pt(10), pt(18)])
+        .key("fit")
+        .frame(width=pt(90))
+    )
+    node = (
+        Deck([Slide(view)]).inspect(trace=True).slide(1).state().layout.find(key="fit")
+    )
+    (cause,) = node.fit.limiting_constraints
+    assert cause.variants == ("long",) and cause.required.points == pytest.approx(118)
+    assert cause.path[0].inputs[1].label == "padding"
+    assert cause.path[0].inputs[1].extent == pt(10)
+
+
+def test_frames_and_rotation_record_explicit_operations(compiler):
+    view = (
+        Rectangle()
+        .frame(width=pt(20), height=pt(10))
+        .key("fixed")
+        .frame(min_width=pt(40))
+        .key("clamp")
+        .rotation(90)
+        .key("rotated")
+    )
+    layout = compiler.compile_view(view, trace=True).layout
+    assert layout.find(key="fixed").measurement.result.sizing.width.operation == "fixed"
+    clamped = layout.find(key="clamp").measurement.result.sizing.width
+    assert (
+        clamped.operation == "clamp"
+        and clamped.extent == pt(40)
+        and not clamped.controlling
+    )
+    rotated = layout.find(key="rotated").measurement.result.sizing.height
+    assert rotated.operation == "transform" and rotated.inputs[0].axis == "width"

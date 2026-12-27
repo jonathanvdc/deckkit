@@ -16,6 +16,7 @@ from ..identity import ViewIdentity
 from ..layout import (
     Axes,
     AxisSet,
+    Dimension,
     FitMeasurement,
     Layout,
     LayoutCapabilities,
@@ -76,6 +77,7 @@ class LayeredLayout:
             main.height,
             placements,
             fitting_bounds=main.geometry.fitting_bounds,
+            sizing=main.plan.sizing,
         ).forwarding(foreground)
 
 
@@ -143,6 +145,7 @@ class PlacementLayout:
             ),
             violations=violations,
             fitting_bounds=fit,
+            sizing=measured.plan.sizing if self.anchor is None else None,
             exports=LayoutExports(
                 vertical_guides=measured.plan.exports.vertical_guides
                 if self.anchor is None
@@ -185,6 +188,11 @@ class PaddingLayout:
         return LayoutPlan.wrapping(
             Placement(child, measured, insets.leading, insets.top),
             geometry=measured.geometry.padded(insets.horizontal, insets.vertical),
+            sizing=context.sizing_of(measured).padded(
+                insets.horizontal, insets.vertical
+            )
+            if context.tracing
+            else None,
         )
 
 
@@ -273,12 +281,37 @@ class FrameLayout:
                 ),
             )
 
+        required = dimensions(measured.geometry.fitting_bounds)
+        sizing = None
+        if context.tracing:
+            source = context.sizing_of(measured)
+
+            def dimension(axis: Dimension, extent: Length) -> SizeContribution:
+                offered = getattr(proposal, axis)
+                maximum = getattr(s, "max_" + axis)
+                if (
+                    getattr(s, axis) is not None
+                    or (maximum is unbounded and offered is not None)
+                    or (offered is None and getattr(s, "ideal_" + axis) is not None)
+                ):
+                    return SizeContribution(axis, extent, "fixed", label="frame")
+                child_size = source.dimension(axis)
+                if maximum is not None or getattr(s, "min_" + axis) is not None:
+                    return SizeContribution(
+                        axis, extent, "clamp", (child_size,), "frame"
+                    )
+                return child_size
+
+            sizing = SizeDerivation(
+                dimension("width", required[0]), dimension("height", required[1])
+            )
         return _aligned(
             child,
             measured,
             *dimensions(measured.geometry.bounds),
             s.alignment,
-            required=dimensions(measured.geometry.fitting_bounds),
+            required=required,
+            sizing=sizing,
         )
 
 
@@ -577,6 +610,25 @@ class RotationLayout:
             (h - measured.height) / 2,
             rotation=self.degrees,
         )
+        sizing = None
+        if context.tracing:
+            source = context.sizing_of(measured)
+
+            def transformed(axis: Dimension) -> SizeContribution:
+                parts = tuple(
+                    c
+                    for c in (source.width, source.height)
+                    if AxisSet.of(c.axis).rotated(self.degrees).on(axis)
+                )
+                return SizeContribution(
+                    axis,
+                    getattr(primary.fitting_bounds, axis),
+                    "transform",
+                    parts,
+                    f"rotation {self.degrees:g}°",
+                )
+
+            sizing = SizeDerivation(transformed("width"), transformed("height"))
         return LayoutPlan.box(
-            w, h, (primary,), fitting_bounds=primary.fitting_bounds
+            w, h, (primary,), fitting_bounds=primary.fitting_bounds, sizing=sizing
         ).forwarding(primary)
