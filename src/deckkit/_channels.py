@@ -1,4 +1,4 @@
-"""Joint right-angle routes in an open strip or along a perimeter."""
+"""Joint channels and comparison brackets on measured endpoints."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from .spatial import interior_interval
 from .units import POINT_TOLERANCE, Length, exceeds, matches, pt, require_length
 
 _Axis = Literal["horizontal", "vertical"]
+_Side = Literal["left", "right", "top", "bottom"]
 
 
 def _span(box: Bounds, axis: _Axis) -> tuple[Length, Length]:
@@ -132,7 +133,7 @@ class Channel(GroupedRoute):
 class OuterChannel(GroupedRoute):
     """Return along a fixed side of the container or the connected endpoints."""
 
-    side: Literal["left", "right", "top", "bottom"]
+    side: _Side
     clearance: Length = pt(12)
     spacing: Length = pt(0)
     around: Literal["container", "endpoints"] = "container"
@@ -182,7 +183,7 @@ class Bracket:
     outward without changing the length of either tip.
     """
 
-    side: Literal["top", "bottom", "left", "right"] = "top"
+    side: _Side = "top"
     depth: Length = pt(8)
 
     def __post_init__(self) -> None:

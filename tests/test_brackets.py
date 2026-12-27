@@ -86,7 +86,7 @@ def test_bracket_gap_preserves_tips_and_caption_follows_both_ends(compiler, reve
             placement=BesidePath("above", gap=pt(5)),
         ),
     )
-    scene = compiler.compile_view(diagram)
+    scene = compiler.compile_view(diagram, inspect=True)
     paths = [n for n in scene.drawable.walk() if isinstance(n, DrawableConnector)]
     titles = [n for n in scene.drawable.walk() if isinstance(n, DrawableText)]
     assert len(titles) == len(paths) == int(reveal)
@@ -94,6 +94,11 @@ def test_bracket_gap_preserves_tips_and_caption_follows_both_ends(compiler, reve
         path = paths[0]
         start, p, q, end = path.points
         assert p.y == q.y == start.y - pt(7) == end.y - pt(7)
+        top = min(scene.layout.find(key=k).bounds.y for k in ("left", "right"))
+        assert start.y == end.y == top - pt(16)
+        comparison = scene.layout.find(key="comparison")
+        for part in ("start", "end"):
+            assert comparison.anchor(part).bounds.center.y == top
         assert titles[0].bounds.center.x == (p.x + q.x) / 2
         assert titles[0].bounds.y + titles[0].bounds.height <= p.y - pt(5)
 
@@ -107,3 +112,39 @@ def test_bracket_validation():
         Bracket("above")
     with pytest.raises(ValueError, match="distinct x"):
         Bracket().route(_measure(_endpoint(20, 10), _endpoint(20, 50)))
+
+
+def test_inline_caption_brackets_one_measured_region_with_a_gap(compiler):
+    from deckkit.annotations import Anchor, InlinePath
+
+    panel = Rectangle().frame(width=pt(240), height=pt(120)).key("panel")
+    diagram = Annotated(
+        panel,
+        Connector(
+            Anchor("panel", RelativePoint.top_left, offset_x=pt(12), offset_y=pt(40)),
+            Anchor("panel", RelativePoint.top_right, offset_x=pt(-12), offset_y=pt(40)),
+            route=Bracket("top", depth=pt(10)),
+            key="span",
+            end_marker="none",
+        ),
+        Label(
+            PathAnchor("span", segment=1), "First", placement=InlinePath(padding=pt(5))
+        ),
+    )
+    scene = compiler.compile_view(diagram, inspect=True)
+    (connector,) = [
+        n for n in scene.drawable.walk() if isinstance(n, DrawableConnector)
+    ]
+    (caption,) = [n for n in scene.drawable.walk() if isinstance(n, DrawableText)]
+    whole = scene.layout.find(key="span").path
+    assert whole.points == (
+        _point(12, 40),
+        _point(12, 30),
+        _point(228, 30),
+        _point(228, 40),
+    )
+    assert caption.bounds.center == whole.sample(0.5, segment=1).point
+    left, right = connector.fragments()
+    assert len(left.points) == len(right.points) == 3
+    assert left.points[-1].x == caption.bounds.x - pt(5)
+    assert right.points[0].x == caption.bounds.x + caption.bounds.width + pt(5)
