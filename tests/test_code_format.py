@@ -586,3 +586,46 @@ def test_unsafe_code_break_recomputes_the_alignment_inside_a_kerned_pair():
     assert len(rows) == 3
     assert rows[-1].indent == rows[0].width
     assert rows[0].width.points == pytest.approx(10.88)
+
+
+def test_safe_boundaries_can_still_change_the_shaping_script(make_font):
+    from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
+    from fontTools.ttLib import TTFont
+
+    from deckkit import Compiler
+    from deckkit.fonts import FileFontResolver, Font
+    from deckkit.themes import ClarityTheme
+    from deckkit.views import Text
+
+    request = Font("Script-dependent digits")
+    path = make_font(request.family, extra_advances={"1": 600})
+    with TTFont(path) as font:
+        addOpenTypeFeaturesFromString(
+            font,
+            """languagesystem DFLT dflt;
+            languagesystem latn dflt;
+            feature kern {
+                script DFLT; pos uni0031 uni0031 -20;
+                script latn; pos uni0031 uni0031 -150;
+            } kern;""",
+        )
+        font.save(path)
+    compiler = Compiler(
+        ClarityTheme(font=request), font_resolver=FileFontResolver({request: str(path)})
+    )
+    view = (
+        Text("A11A", flow="verbatim")
+        .font(size=pt(20))
+        ._with_breaks(Breaks((BreakPoint(1, 0, group=1), BreakPoint(3, 2, group=1))))
+        .frame(width=pt(24))
+    )
+    drawing = compiler.compile_view(view).drawable
+    rows = next(
+        n.metadata.text_source.measured.lines
+        for n in drawing.walk()
+        if n.metadata.text_source
+    )
+    # With the surrounding letters omitted HarfBuzz infers the default
+    # script. Alignment must use the 580-unit advance, not Latin's 450.
+    assert len(rows) == 3
+    assert rows[-1].indent.points == pytest.approx(11.6)
