@@ -44,6 +44,11 @@ if TYPE_CHECKING:
     from ..structure import DeckOutline
 
 
+def _opacity(value: float, inherited: float = 1.0) -> str:
+    # Numeric enum members may stringify as names rather than SVG numbers.
+    return str(float(value) * float(inherited))
+
+
 def _font_weight(face: ResolvedFont) -> str:
     weight = face.numeric_weight
     return {400: "normal", 700: "bold"}.get(weight, str(weight))
@@ -259,7 +264,7 @@ def _render(
                     offset=str(stop.offset),
                     attrib={
                         "stop-color": stop.color,
-                        "stop-opacity": str(stop.opacity),
+                        "stop-opacity": _opacity(stop.opacity),
                     },
                 )
         return gradients[key]
@@ -301,7 +306,7 @@ def _render(
                 "feFlood",
                 attrib={
                     "flood-color": shadow.color,
-                    "flood-opacity": str(shadow.opacity),
+                    "flood-opacity": _opacity(shadow.opacity),
                 },
             )
             SubElement(
@@ -332,9 +337,7 @@ def _render(
         nonlocal marker_count
         opacity = node.metadata.opacity
         attributes = {
-            "stroke-opacity": str(
-                node.opacity if opacity == 1 else node.opacity * opacity
-            ),
+            "stroke-opacity": _opacity(node.opacity, opacity),
         }
         attributes.update(
             _stroke_attributes(
@@ -364,11 +367,7 @@ def _render(
                     "path",
                     d="M 0 0 L 6 3 L 0 6 z",
                     fill=node.color,
-                    attrib={
-                        "fill-opacity": str(
-                            node.opacity if opacity == 1 else node.opacity * opacity
-                        )
-                    },
+                    attrib={"fill-opacity": _opacity(node.opacity, opacity)},
                 )
                 attributes[attribute] = f"url(#{marker_id})"
         if len(node.points) == 2:
@@ -392,7 +391,7 @@ def _render(
             if placement.x or placement.y:
                 wrapper.set("transform", f"translate({placement.x:g} {placement.y:g})")
             if placement.opacity != 1:
-                wrapper.set("opacity", str(placement.opacity))
+                wrapper.set("opacity", _opacity(placement.opacity))
             parent = wrapper
         link = node.metadata.link
         if (
@@ -459,14 +458,8 @@ def _render(
                         node.line_join,
                     )
                 )
-                attributes["stroke-opacity"] = str(
-                    node.stroke_opacity
-                    if opacity == 1
-                    else node.stroke_opacity * opacity
-                )
-            attributes["fill-opacity"] = str(
-                node.fill_opacity if opacity == 1 else node.fill_opacity * opacity
-            )
+                attributes["stroke-opacity"] = _opacity(node.stroke_opacity, opacity)
+            attributes["fill-opacity"] = _opacity(node.fill_opacity, opacity)
             if node.corner_radius.points > 0:
                 attributes["rx"] = attributes["ry"] = str(node.corner_radius.points)
             SubElement(group, "rect", attributes)
@@ -488,14 +481,8 @@ def _render(
                         node.line_join,
                     )
                 )
-                attributes["stroke-opacity"] = str(
-                    node.stroke_opacity
-                    if opacity == 1
-                    else node.stroke_opacity * opacity
-                )
-            attributes["fill-opacity"] = str(
-                node.fill_opacity if opacity == 1 else node.fill_opacity * opacity
-            )
+                attributes["stroke-opacity"] = _opacity(node.stroke_opacity, opacity)
+            attributes["fill-opacity"] = _opacity(node.fill_opacity, opacity)
             SubElement(group, "ellipse", attributes)
         elif isinstance(node, DrawableLine):
             attributes = {
@@ -513,9 +500,7 @@ def _render(
                     node.line_join,
                 )
             )
-            attributes["stroke-opacity"] = str(
-                node.opacity if opacity == 1 else node.opacity * opacity
-            )
+            attributes["stroke-opacity"] = _opacity(node.opacity, opacity)
             SubElement(group, "line", attributes)
         elif isinstance(node, DrawablePath):
             parts = []
@@ -552,14 +537,8 @@ def _render(
                         node.line_join,
                     )
                 )
-                attributes["stroke-opacity"] = str(
-                    node.stroke_opacity
-                    if opacity == 1
-                    else node.stroke_opacity * opacity
-                )
-            attributes["fill-opacity"] = str(
-                node.fill_opacity if opacity == 1 else node.fill_opacity * opacity
-            )
+                attributes["stroke-opacity"] = _opacity(node.stroke_opacity, opacity)
+            attributes["fill-opacity"] = _opacity(node.fill_opacity, opacity)
             SubElement(group, "path", attributes)
         elif isinstance(node, DrawableText):
             m = node.metrics
@@ -574,7 +553,7 @@ def _render(
                 "font-style": "italic" if face.italic else "normal",
             }
             if opacity < 1:
-                text_attributes["fill-opacity"] = str(opacity)
+                text_attributes["fill-opacity"] = _opacity(opacity)
             if node.rotation:
                 text_attributes["transform"] = (
                     f"rotate({node.rotation:g} {x + w / 2:g} {y + h / 2:g})"
@@ -599,7 +578,7 @@ def _render(
                 width=str(w),
                 height=str(h),
                 href=f"data:{node.mime};base64,{b64encode(node.data).decode()}",
-                attrib={"opacity": str(opacity)} if opacity < 1 else {},
+                attrib={"opacity": _opacity(opacity)} if opacity < 1 else {},
                 preserveAspectRatio="xMidYMid meet"
                 if node.fit == "contain"
                 else "xMidYMid slice",

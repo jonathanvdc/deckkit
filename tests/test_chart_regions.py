@@ -134,3 +134,15 @@ def test_fill_opacity_must_be_serializable_as_a_number():
     for alpha in [True, Decimal("0.2"), Fraction(1, 2)]:
         with pytest.raises(TypeError, match="opacity"):
             RegionMark(PlotRegion(), fill_opacity=alpha)
+
+
+def test_region_opacity_always_serializes_as_a_number(compiler):
+    from enum import Enum
+
+    from deckkit.backends import svg
+
+    class Alpha(float, Enum):
+        FAINT = 0.12
+
+    chart = _view(RegionMark(PlotRegion(), fill_opacity=Alpha.FAINT))
+    assert 'fill-opacity="0.12"' in svg.render(compiler.compile_view(chart).drawable)
