@@ -24,7 +24,7 @@ from .identity import TypeNames
 from .layout import LayoutContext, LayoutEngine
 from .measurement import PillowMeasurer, TextMeasurer
 from .reconcile import Change, reconcile, with_geometry
-from .structure import DeckOutline, SlideLocation
+from .structure import CurrentOutline, CurrentSlide, DeckOutline, SlideLocation
 from .theme import Theme
 from .units import Length, pt, require_length
 from .views import Context, Environment, Slide, State, View
@@ -234,17 +234,25 @@ class Compiler:
     ) -> CompiledView:
         evaluation = self._variable_evaluation(slide_number)
         slide = view if isinstance(view, Slide) else None
-        location = SlideLocation.for_slide(slide, slide_number) if slide else None
-        with location.context(0) if location else nullcontext():
+        location = (
+            SlideLocation.for_slide(slide, slide_number)
+            if slide
+            else SlideLocation(slide_number)
+        )
+        with location.context(0) if slide else nullcontext():
             evaluation.begin_slide(slide)
             build = evaluation.expand(
-                view, Context(state if state is not None else State(), self.environment)
+                view,
+                Context(
+                    state if state is not None else State(),
+                    self.environment.with_token(CurrentSlide, location),
+                ),
             )
             step = state.get("step", 0) if state is not None else 0
             return self._layout_build(
                 evaluation,
                 build,
-                location or SlideLocation(slide_number),
+                location,
                 step if type(step) is int else 0,
                 inspect=inspect,
                 trace=trace,
@@ -306,13 +314,19 @@ class Compiler:
         slide: Slide,
         state: State | None,
         location: SlideLocation,
+        outline: DeckOutline | None = None,
     ) -> tuple[SlideTimeline, tuple[VariableBuild, ...]]:
         shared = state if state is not None else State()
         with location.context():
             timeline = slide.timeline()
             if not isinstance(timeline, SlideTimeline):
                 raise TypeError("Slide.timeline() must return SlideTimeline")
-            evaluation.begin_slide(slide)
+            evaluation.begin_slide(
+                slide, location.section, structured=bool(outline and outline.sections)
+            )
+        environment = self.environment.with_token(CurrentSlide, location).with_token(
+            CurrentOutline, outline
+        )
         builds = []
         names = TypeNames()
         for index, local in enumerate(
@@ -322,7 +336,7 @@ class Compiler:
                 builds.append(
                     evaluation.expand(
                         slide,
-                        Context(shared.merging(local), self.environment),
+                        Context(shared.merging(local), environment),
                         names=names,
                     )
                 )
@@ -376,7 +390,9 @@ class Compiler:
         evaluation = self._variable_evaluation(1, deck.variables)
         slides = []
         for location, slide in zip(deck.outline.locations, deck):
-            timeline, builds = self._expand_slide(evaluation, slide, state, location)
+            timeline, builds = self._expand_slide(
+                evaluation, slide, state, location, deck.outline
+            )
             slides.append((location, slide, timeline, builds))
         return CompiledDeck(
             tuple(

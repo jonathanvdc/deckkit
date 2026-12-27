@@ -14,6 +14,7 @@ from .expanded_views import (
     ExpandedView,
 )
 from .identity import TypeNames
+from .structure import SectionInfo
 from .variables import (
     _VARIABLE_VALUES,
     Occurrence,
@@ -43,11 +44,21 @@ class VariableEvaluation:
         self._current: dict[Variable[Any], Any] = {slide_count: first_slide_number - 1}
         self._captured: dict[tuple[Variable[Any], str], Any] = {}
 
-    def begin_slide(self, slide: Slide | None) -> None:
+    def begin_slide(
+        self,
+        slide: Slide | None,
+        section: SectionInfo | None = None,
+        *,
+        structured: bool = False,
+    ) -> None:
         if slide is None:
             self._current[slide_count] += 1
             return
         for variable in self._variables:
+            if variable is section_count and structured:
+                # An opener within an explicit section must not double-count it.
+                self._current[variable] = section.number if section else None
+                continue
             update = variable._on_slide
             if update is not None:
                 previous = self._current.get(variable, variable.initial)

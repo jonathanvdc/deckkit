@@ -7,9 +7,10 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import cached_property
 from itertools import groupby
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 from ._selection import slide_at
+from .tokens import DesignToken
 
 if TYPE_CHECKING:
     from .views import Slide
@@ -148,3 +149,11 @@ class DeckOutline:
             except KeyError:
                 raise KeyError(f"Unknown slide key {number!r}") from None
         return slide_at(self.locations, number)
+
+
+CurrentSlide = DesignToken[SlideLocation](
+    "presentation.slide", lambda _: SlideLocation(1), value_type=SlideLocation
+)
+CurrentOutline = DesignToken[Optional[DeckOutline]](
+    "presentation.outline", lambda _: None, value_type=(DeckOutline, type(None))
+)

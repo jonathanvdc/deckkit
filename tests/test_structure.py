@@ -89,3 +89,41 @@ def test_empty_or_ambiguous_sections_are_rejected():
     section = Section("S", [Slide("X")], key="s")
     with pytest.raises(ValueError, match="Duplicate section key"):
         Deck([section, section])
+
+
+def test_authors_can_read_current_location_and_outline_without_leaking_state(compiler):
+    from deckkit import Section
+    from deckkit.drawables import DrawableText
+    from deckkit.structure import CurrentOutline, CurrentSlide
+    from deckkit.views import SectionNumber, Text, VStack
+    from deckkit.views.slides import SectionSlide
+
+    class Heading(Slide):
+        def body(self, context):
+            location = context.environment[CurrentSlide]
+            outline = context.environment[CurrentOutline]
+            return VStack(
+                SectionNumber(),
+                Text(
+                    f"{location.number} of {len(outline.locations) if outline else '?'}"
+                ),
+            )
+
+    def labels(view):
+        return [n.text for n in view.drawable.walk() if isinstance(n, DrawableText)]
+
+    deck = Deck(
+        [
+            Section("A", [SectionSlide("A"), Heading()]),
+            Section("B", [Heading()]),
+            Heading(),
+        ]
+    )
+    compiled = compiler.compile_deck(deck)
+    assert labels(compiled.slide(2).initial) == ["1", "2 of 4"]
+    assert labels(compiled.slide(3).initial) == ["2", "3 of 4"]
+    assert labels(compiled.slide(4).initial) == ["4 of 4"]
+    assert labels(compiler.compile_view(Heading(), slide_number=7)) == ["7 of ?"]
+    assert labels(compiler.compile_slide(Heading(), slide_number=8).initial) == [
+        "8 of ?"
+    ]
