@@ -18,6 +18,12 @@ from .constraints import (
     LayoutConstraint,
     LayoutViolation,
 )
+from .declarations import (
+    DeclaresDependencies,
+    DeclaresRelationships,
+    dependencies_of,
+    relationships_of,
+)
 from .dimensions import LayoutDimension, LayoutRect, LayoutSize
 from .engine import LayoutEngine, LayoutOutput
 from .geometry import Arrangement, LayoutGeometry
@@ -74,6 +80,8 @@ __all__ = [
     "ConnectorTargets",
     "ConstraintFailure",
     "Contains",
+    "DeclaresDependencies",
+    "DeclaresRelationships",
     "Dimension",
     "ExportedAnchor",
     "FitAssessment",
@@ -118,6 +126,8 @@ __all__ = [
     "StackAxis",
     "VerticalAlignment",
     "VerticalAlignmentName",
+    "dependencies_of",
+    "relationships_of",
     "resolve_vertical_alignment",
     "validate_axes",
 ]

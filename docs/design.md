@@ -246,6 +246,16 @@ readers and ancestors. It rejects missing participants and circular
 dependencies. A change to a shared width can improve or worsen fit, so the
 resolver drops monotonicity for inputs that affect the shared width.
 
+### Delegate to another policy
+
+Use the optional protocols `DeclaresRelationships` and `DeclaresDependencies`
+to type-check the corresponding methods on a custom layout. A policy that
+delegates measurement should also delegate these methods. Call
+`relationships_of(policy, occurrences)` and `dependencies_of(policy, children)`
+from `deckkit.layout`. Both use the same defaults as the layout pass.
+Supply the same children in the same order to all three phases. Account
+separately for any additional children, such as a background.
+
 ### Publish layout values
 
 A parent can read typed values published by a measured child. Define the

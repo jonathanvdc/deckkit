@@ -103,6 +103,8 @@ from deckkit.inspection import (
 )
 from deckkit.layout import (
     AnchorGeometry,
+    DeclaresDependencies,
+    DeclaresRelationships,
     Layout,
     LayoutChild,
     LayoutChildInfo,
@@ -120,6 +122,9 @@ from deckkit.layout import (
     Measurement,
     ProposedSize,
     ResolvedPlacement,
+    SharedWidth,
+    dependencies_of,
+    relationships_of,
 )
 from deckkit.layout.policies import (
     BinarySearch,
@@ -193,7 +198,12 @@ from deckkit.views.semantic import (
 from deckkit.views.slides import SectionSlide, SlideWithMargins, TitledSlide
 
 
-class CustomLayout:
+class CustomLayout(DeclaresDependencies, DeclaresRelationships):
+    def relationships(
+        self, children: Sequence[LayoutOccurrence]
+    ) -> Sequence[SharedWidth]:
+        return ()
+
     def dependencies(self, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
         child = children[0]
         assert_type(child.traits, LayoutTraits)
@@ -645,6 +655,8 @@ def check_api(compiler: Compiler) -> None:
         Annotated,
     )
     policy: Layout = CustomLayout()
+    assert_type(dependencies_of(policy, ()), LayoutDependencies)
+    assert_type(relationships_of(policy, ()), Sequence[SharedWidth])
     result = compiler.compile_view(CustomLayoutView(policy, text, None))
     assert_type(result, CompiledView)
     assert_type(result.drawable, Drawable)

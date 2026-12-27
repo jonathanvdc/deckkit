@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import partial
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from typing import TYPE_CHECKING
 
 from ..identity import RootSegment
+from .declarations import dependencies_of, relationships_of
 from .dimensions import LayoutDimension
 from .measurement import (
     LayoutChild,
-    LayoutChildInfo,
     LayoutContext,
     LayoutDependencies,
     LayoutOccurrence,
@@ -19,7 +19,6 @@ from .measurement import (
     LayoutTraits,
     Measurement,
     MeasurementEnvironment,
-    SharedWidth,
     SharedWidthGroup,
 )
 from .plans import LayoutResult
@@ -34,20 +33,6 @@ if TYPE_CHECKING:
 class _Computation:
     result: LayoutResult
     evidence: MeasurementResult | None = None
-
-
-@runtime_checkable
-class _DeclaresDependencies(Protocol):
-    def dependencies(
-        self, children: Sequence[LayoutChildInfo]
-    ) -> LayoutDependencies: ...
-
-
-@runtime_checkable
-class _DeclaresRelationships(Protocol):
-    def relationships(
-        self, children: Sequence[LayoutOccurrence]
-    ) -> Sequence[SharedWidth]: ...
 
 
 @dataclass(frozen=True, eq=False)
@@ -109,9 +94,12 @@ class DependencyResolver:
 
     def _register(self, child: _Child) -> None:
         policy = child.entry.node.layout
-        if isinstance(policy, _DeclaresRelationships):
+        links = relationships_of(
+            policy, tuple(c.occurrence for c in child.entry.children)
+        )
+        if links:
             children = {c.occurrence: c for c in child.entry.children}
-            declared = dict.fromkeys(policy.relationships(tuple(children)))
+            declared = dict.fromkeys(links)
             self.reads[child.occurrence] = tuple(
                 dict.fromkeys(link.group for link in declared)
             )
@@ -143,12 +131,8 @@ class DependencyResolver:
         for c in child.entry.children:
             self._resolve(c)
         policy = child.entry.node.layout
-        declared = (
-            policy.dependencies(
-                tuple(self.resolved[c.occurrence] for c in child.entry.children)
-            )
-            if isinstance(policy, _DeclaresDependencies)
-            else LayoutDependencies()
+        declared = dependencies_of(
+            policy, tuple(self.resolved[c.occurrence] for c in child.entry.children)
         )
         for group in self.reads.get(child.occurrence, ()):
             declared = declared.including_width(self._group_inputs(group))
