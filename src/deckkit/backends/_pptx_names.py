@@ -5,7 +5,8 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any, Literal
 
-from ..drawables import Drawable, DrawableGroup, DrawableText
+from .._xml import xml_label
+from ..drawables import Drawable, DrawableGroup, DrawableRichText, DrawableText
 from ..identity import KeySegment
 from ..measurement import grapheme_ends
 from ._pptx_drawing import walk_shapes
@@ -14,7 +15,7 @@ ShapeNameMode = Literal["readable", "identity"]
 
 
 def _caption(text: str) -> str:
-    text = " ".join(text.split())
+    text = " ".join(xml_label(text).split())
     if len(text) > 64:
         ends = grapheme_ends(text)
         if len(ends) > 64:
@@ -31,12 +32,8 @@ def _description(node: Drawable, shape: Any) -> str:
     owner = node.metadata.owner
     if owner is not None:
         for part in reversed(owner.segments):
-            if isinstance(part, KeySegment) and part.key:
-                return (
-                    _caption(part.key)
-                    if isinstance(node, DrawableGroup)
-                    else f"{kind} · {_caption(part.key)}"
-                )
+            if isinstance(part, KeySegment) and (key := _caption(part.key)):
+                return key if isinstance(node, DrawableGroup) else f"{kind} · {key}"
     return kind
 
 
@@ -64,8 +61,16 @@ class ShapeNames:
     ) -> None:
         if self.mode == "identity":
             return
+        from pptx.enum.shapes import MSO_SHAPE_TYPE
+
         for shape in walk_shapes(shapes):
-            label = name or _description(node, shape)
+            if (
+                isinstance(node, DrawableRichText)
+                and shape.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE
+            ):
+                label = f"{name} · Highlight" if name else "Highlight"
+            else:
+                label = name or _description(node, shape)
             if step:
                 label += f" · Build {step}"
             shape.name = self._unique(label)

@@ -89,3 +89,54 @@ def test_object_labels_reject_characters_forbidden_in_svg_and_drawingml():
         Text("x").named("Bad\x00Name")
     with pytest.raises(ValueError, match="XML"):
         VStack(Text("x")).grouped("Bad\udc80")
+
+
+def test_fallback_group_names_are_derived_only_for_pptx(tmp_path):
+    from xml.etree import ElementTree as ET
+
+    from pptx import Presentation
+
+    deck = Deck([Slide(VStack(Text("Body")).grouped().key("raw\x01label"))])
+    target = tmp_path / "names.pptx"
+    deck.write_pptx(target)
+    assert Presentation(target).slides[0].shapes[0].name == "raw label"
+    assert (
+        ET.parse(deck.write_svg(tmp_path / "names.svg")).find(
+            ".//*[@data-deckkit-name]"
+        )
+        is None
+    )
+
+
+def test_highlights_do_not_take_the_authored_text_name(tmp_path):
+    from pptx import Presentation
+
+    from deckkit.themes import Color
+    from deckkit.views import TextLine
+
+    view = Text(TextLine("Content", background_style=Color("#ABCDEF"))).named("Summary")
+    path = tmp_path / "highlight.pptx"
+    Deck([Slide(view)]).write_pptx(path)
+    assert [s.name for s in Presentation(path).slides[0].shapes] == [
+        "Summary · Highlight",
+        "Summary",
+    ]
+
+
+def test_canvas_group_label_stays_on_the_group(tmp_path):
+    from pptx import Presentation
+
+    from deckkit.canvas import CanvasScene, Rect
+    from deckkit.geometry import Bounds
+    from deckkit.units import pt
+    from deckkit.views import Canvas
+
+    def scene(context, size):
+        return CanvasScene(Rect(Bounds(pt(0), pt(0), pt(50), pt(50))))
+
+    view = Canvas(scene).grouped("Diagram")
+    path = tmp_path / "canvas.pptx"
+    Deck([Slide(view)]).write_pptx(path)
+    group = Presentation(path).slides[0].shapes[0]
+    assert group.name == "Diagram"
+    assert group.shapes[0].name == "Rectangle"

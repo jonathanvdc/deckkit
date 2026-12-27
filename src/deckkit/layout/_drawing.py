@@ -62,7 +62,6 @@ def _draw_body(
         node.transition,
         node.animation_boundary,
         opacity,
-        name=node.metadata.name,
         link=link,
         owner=child.view_identity,
     )
@@ -85,7 +84,7 @@ def _draw_body(
         metadata,
         children,
     )
-    if shadow is None and not node.metadata.grouped:
+    if shadow is None and not node.metadata.grouped and not node.metadata.name:
         return drawable
     return replace(
         drawable,
@@ -93,7 +92,6 @@ def _draw_body(
             drawable.metadata,
             shadow=shadow,
             grouped=node.metadata.grouped,
-            name=node.metadata.name
-            or (node.metadata.key if node.metadata.grouped else None),
+            name=node.metadata.name or drawable.metadata.name,
         ),
     )
