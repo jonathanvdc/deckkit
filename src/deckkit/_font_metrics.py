@@ -11,10 +11,7 @@ from warnings import warn
 import uharfbuzz as hb
 from PIL import ImageFont
 
-from ._characters import (
-    expand_tabs,
-    word_parts,
-)
+from ._characters import expand_tabs
 from ._line_breaks import wrap_words
 from .fonts import ResolvedFont
 from .units import Length, pt, require_length
@@ -148,20 +145,12 @@ class PillowMeasurer:
         else:
             rows = []
             for paragraph in paragraphs:
-                parts = (
-                    (space, shape(" " if space else paragraph[a:b]))
-                    for a, b, space in word_parts(paragraph)
+                rows.extend(
+                    row
+                    for _, row in wrap_words(
+                        paragraph, width, lambda value, offsets: shape(value)
+                    )
                 )
-                for _, pieces in wrap_words(parts, width):
-                    row = pieces[0] if pieces else shape("")
-                    if len(pieces) > 1:
-                        row = replace(
-                            row,
-                            lines=("".join(p.lines[0] for p in pieces),),
-                            width=sum((p.width for p in pieces), pt(0)),
-                            carets=(),
-                        )
-                    rows.append(row)
         return replace(
             rows[0],
             lines=tuple(row.lines[0] for row in rows),

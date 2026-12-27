@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from heapq import heappop, heappush
 from typing import Protocol, TypeVar
 
+from ._characters import word_parts
 from .units import Length, exceeds, pt
 
 
@@ -215,53 +216,89 @@ class _Plan:
         )
 
 
+_Sample = TypeVar("_Sample")
+
+
+def fitting_prefix(
+    first: int,
+    last: int,
+    measure: Callable[[int, int], _Sample],
+    fits: Callable[[_Sample], bool],
+) -> tuple[int, _Sample]:
+    """Last fitting boundary and its measurement on a nonempty interval.
+
+    If no prefix fits, return the start and the first indivisible unit.
+    Bracket the break locally. Testing the entire remaining suffix for every
+    line can require quadratic work in a narrow frame.
+    """
+    if first >= last:
+        raise ValueError("Expected at least one candidate")
+    lo = first
+    hi = min(first + 8, last)
+    sample = measure(first, hi)
+    best = sample
+    while fits(sample):
+        lo, best = hi, sample
+        if hi == last:
+            return hi, best
+        hi = min(last, first + 2 * (hi - first))
+        sample = measure(first, hi)
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        sample = measure(first, mid)
+        if fits(sample):
+            lo, best = mid, sample
+        else:
+            hi = mid
+    return lo, best if lo > first else sample
+
+
 class _Measured(Protocol):
     @property
     def width(self) -> Length: ...
 
 
-_Piece = TypeVar("_Piece", bound=_Measured)
-
-
-def _words(
-    parts: Iterable[tuple[bool, _Piece]],
-) -> Iterator[tuple[_Piece | None, list[_Piece]]]:
-    """A word can span many shaped pieces. Preserve its first preceding space."""
-    separator: _Piece | None = None
-    word: list[_Piece] = []
-    for space, piece in parts:
-        if not space:
-            word.append(piece)
-            continue
-        if word:
-            yield separator, word
-            word = []
-            separator = piece
-    if word:
-        yield separator, word
+_Line = TypeVar("_Line", bound=_Measured)
 
 
 def wrap_words(
-    parts: Iterable[tuple[bool, _Piece]], limit: Length
-) -> Iterator[tuple[_Piece | None, list[_Piece]]]:
-    """Pack whole words, retaining a dropped space for each continuation.
+    source: str,
+    limit: Length,
+    shape: Callable[[str, tuple[int, ...]], _Line],
+    *,
+    offset: int = 0,
+) -> Iterator[tuple[int | None, _Line]]:
+    """Shape whole candidate lines so kerning across spaces survives wrapping.
 
-    Each input pairs a collapsible-space flag with a shaped fragment. Reuse
-    its actual advance even when adjacent fragments have different fonts.
+    Offsets map display characters back to the source. Each continuation
+    also retains the omitted space for editable reflow and selection.
     """
-    trimmed: _Piece | None = None
-    row: list[_Piece] = []
-    width = pt(0)
-    for separator, word in _words(parts):
-        advance = sum((item.width for item in word), pt(0))
-        if separator is not None:
-            if exceeds(width + separator.width + advance, limit):
-                yield trimmed, row
-                trimmed = separator
-                row, width = [], pt(0)
-            else:
-                row.append(separator)
-                width += separator.width
-        row.extend(word)
-        width += advance
-    yield trimmed, row
+    parts = []
+    ends: list[int] = []
+    offsets: list[int] = []
+    for a, b, space in word_parts(source):
+        if space:
+            continue
+        if ends:
+            parts.append(" ")
+            offsets.append(offsets[-1] + 1)
+        parts.append(source[a:b])
+        offsets.extend(range(offset + a + 1, offset + b + 1))
+        ends.append(len(offsets))
+    text = "".join(parts)
+    if not ends:
+        yield None, shape("", ())
+        return
+
+    def measure(first: int, stop: int) -> _Line:
+        start = ends[first - 1] + 1 if first else 0
+        end = ends[stop - 1]
+        return shape(text[start:end], tuple(offsets[start:end]))
+
+    first = 0
+    while first < len(ends):
+        stop, row = fitting_prefix(
+            first, len(ends), measure, lambda r: not exceeds(r.width, limit)
+        )
+        yield offsets[ends[first - 1]] if first else None, row
+        first = max(first + 1, stop)

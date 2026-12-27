@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from .._characters import emergency_breaks
+from .._line_breaks import fitting_prefix
 from ..canvas import (
     CanvasContext,
     CanvasElement,
@@ -87,27 +88,18 @@ def _wrap(text: str, fits: Callable[[str], bool]) -> tuple[str, ...]:
             index += 1
         return index
 
+    def segment(start: int, end: int) -> str:
+        return text[boundaries[start] : boundaries[end]]
+
     while first < last:
-        # Bracket this line locally. Measuring the full remaining suffix on
-        # every line is quadratic for a long legend in a narrow frame.
-        lo = first
-        hi = min(first + 8, last)
-        while fits(text[boundaries[first] : boundaries[hi]]):
-            lo = hi
-            if hi == last:
-                return (*result, text[boundaries[first] :])
-            hi = min(last, first + 2 * (hi - first))
+        lo, label = fitting_prefix(first, last, segment, fits)
+        if lo == last:
+            return (*result, label)
         if spaces[first]:
             # Retain authored padding while the entire label fits. Drop it
             # before allowing that padding to force a break within a word.
             first = skip_spaces(first)
             continue
-        while hi - lo > 1:
-            mid = (lo + hi) // 2
-            if fits(text[boundaries[first] : boundaries[mid]]):
-                lo = mid
-            else:
-                hi = mid
         # If nothing fits, keep an indivisible word or grapheme intact.
         # Its true extent lets the caller explain a failed constraint.
         split = next(

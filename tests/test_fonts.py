@@ -651,10 +651,7 @@ def test_plain_and_styled_words_share_wrapping_and_shaping(font, margin):
     face = resolver.resolve(request)
     size = pt(20)
     measure = PillowMeasurer.measure
-    exact = sum(
-        (measure(value, face, size, pt(100), flow="verbatim").width for value in "A A"),
-        pt(0),
-    )
+    exact = measure("A A", face, size, pt(100), flow="verbatim").width
     limit = exact + pt(margin)
     text = " A   A \n\n A"
     plain = measure(text, face, size, limit)
@@ -695,3 +692,32 @@ def test_cached_shaping_respects_current_warning_filters(make_font):
         warnings.simplefilter("error")
         with pytest.raises(UserWarning, match="Incomplete.*missing glyphs.*→"):
             PillowMeasurer.measure("→", face, pt(20), pt(110))
+
+
+def test_wrapped_words_share_kerning_and_carets_with_the_rendered_line(make_font):
+    from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
+    from fontTools.ttLib import TTFont
+
+    from deckkit.measurement import StyledTextLine, StyledTextSpan, layout_styled_text
+
+    request = Font("Kerned separator")
+    path = make_font(request.family)
+    with TTFont(path) as font:
+        addOpenTypeFeaturesFromString(font, "feature kern { pos space A -100; } kern;")
+        font.save(path)
+    resolver = FileFontResolver({request: str(path)})
+    measurer = PillowMeasurer()
+    face = resolver.resolve(request)
+    assert measurer.measure("A A", face, pt(20), pt(29)).lines == ("A A",)
+    assert measurer.measure("A A", face, pt(20), pt(27)).lines == ("A", "A")
+    line = StyledTextLine(
+        (
+            StyledTextSpan("A   ", request, pt(20), 1.1, "#000000"),
+            StyledTextSpan("A", request, pt(20), 1.1, "#ff0000"),
+        )
+    )
+    measured = layout_styled_text(measurer, resolver, (line,), pt(29), "wrapped")
+    (row,) = measured.lines
+    assert row.width == pt(28)
+    assert row.source_offsets == (1, 2, 5)
+    assert row.runs[-1].x == pt(16)

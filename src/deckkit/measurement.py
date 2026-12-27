@@ -6,14 +6,13 @@ from bisect import bisect_left, bisect_right
 from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from functools import cached_property, lru_cache
-from itertools import groupby
+from itertools import accumulate, groupby
 
 from ._characters import (
     expand_tabs,
     grapheme_ends,
     logical_columns,
     span_ranges,
-    word_parts,
 )
 from ._font_metrics import (
     MeasuredText,
@@ -341,6 +340,10 @@ class _ShapedRow:
     indent: Length = pt(0)
     separator: _TextPiece | None = None
 
+    @property
+    def width(self) -> Length:
+        return sum((piece.width for piece in self.pieces), self.indent)
+
     def metrics(self) -> tuple[Length, Length]:
         """Height and baseline of a visual row."""
         pieces = self.pieces
@@ -395,29 +398,33 @@ class _Shaper:
             )
             start += len(value)
 
-    def parts(
-        self, line: StyledTextLine, offset: int
-    ) -> Iterator[tuple[bool, _TextPiece]]:
-        has_word = False
-        pending: tuple[StyledTextSpan, int] | None = None
-        for span in line.spans:
-            for start, end, space in word_parts(span.text):
-                first = offset + start + 1
-                if space:
-                    # Resolve just the first space between words. Discarded
-                    # whitespace must not require an otherwise unused font.
-                    if has_word and pending is None:
-                        pending = span, first
-                    continue
-                if pending:
-                    style, position = pending
-                    yield True, next(self.pieces(" ", style, (position,)))
-                    pending = None
-                offsets = tuple(range(first, offset + end + 1))
-                for piece in self.pieces(span.text[start:end], span, offsets):
-                    yield False, piece
-                has_word = True
-            offset += len(span.text)
+    def wrapped(self, line: StyledTextLine, offset: int) -> Iterator[_ShapedRow]:
+        text = "".join(span.text for span in line.spans)
+        ends = tuple(
+            accumulate((len(span.text) for span in line.spans), initial=offset)
+        )[1:]
+
+        def shape(value: str, offsets: tuple[int, ...]) -> _ShapedRow:
+            if not offsets:
+                return _ShapedRow([next(self.pieces("", line.spans[0]))])
+            pieces: list[_TextPiece] = []
+            start = 0
+            while start < len(value):
+                index = bisect_left(ends, offsets[start])
+                stop = bisect_right(offsets, ends[index], lo=start)
+                pieces.extend(
+                    self.pieces(
+                        value[start:stop], line.spans[index], offsets[start:stop]
+                    )
+                )
+                start = stop
+            return _ShapedRow(pieces)
+
+        for position, row in wrap_words(text, self.width, shape, offset=offset):
+            if position is not None:
+                span = line.spans[bisect_left(ends, position)]
+                row = replace(row, separator=next(self.pieces(" ", span, (position,))))
+            yield row
 
     def preserved(
         self, line: StyledTextLine, offset: int, column: int
@@ -440,10 +447,7 @@ class _Shaper:
         breaks: tuple[BreakPoint, ...],
     ) -> Iterator[_ShapedRow]:
         if flow == "wrapped":
-            for separator, pieces in wrap_words(self.parts(line, start), self.width):
-                if not pieces:
-                    pieces = [next(self.pieces("", line.spans[0]))]
-                yield _ShapedRow(pieces, separator=separator)
+            yield from self.wrapped(line, start)
             return
 
         original = self.preserved(line, start, 0)
