@@ -149,6 +149,7 @@ def _fit_spans(
     # Propagate lower bounds forward and upper bounds backward so overlapping
     # spans can share width. The least feasible boundaries minimize total width.
     edges = []
+    limits = []
     for i, (width, limit, share) in enumerate(zip(widths, maximums, shares)):
         # With a pinned share size both bounds move together. Track the
         # slope of each active bound along with its position.
@@ -156,6 +157,7 @@ def _fit_spans(
             width = limit = unit * share
         else:
             share = 0.0
+        limits.append((width, limit))
         edges.append((i, i + 1, width, share))
         if limit is not None:
             edges.append((i + 1, i, limit * -1, -share))
@@ -171,9 +173,18 @@ def _fit_spans(
                 slopes[end] = slopes[start] + slope
                 changed = True
         if not changed:
-            return [
-                end - start for start, end in zip(boundaries, boundaries[1:])
-            ], slopes[-1]
+            # Cancellation when subtracting two large boundaries can turn
+            # a pinned zero into a negative width. Restore the original
+            # bound (and its derivation) whenever it is active.
+            sizes = []
+            for i, (minimum, maximum) in enumerate(limits):
+                size = boundaries[i + 1] - boundaries[i]
+                if size.value <= minimum.value:
+                    size = minimum
+                elif maximum is not None and size.value >= maximum.value:
+                    size = maximum
+                sizes.append(size)
+            return sizes, slopes[-1]
     raise AssertionError("Infeasible column widths")
 
 
@@ -227,7 +238,11 @@ def _fit_columns(
         else:
             rising = slope
             intercept = total - value * slope
-        crossing = (offset - intercept) / (rising - falling)
+        # The mathematical crossing is feasible, but cancellation near
+        # a boundary can place it just outside the share interval.
+        crossing = ((offset - intercept) / (rising - falling)).clamped(
+            lower.value, unit.value
+        )
         if total.value <= intercept.value + rising * crossing.value + TOLERANCE:
             return sizes
         value = crossing

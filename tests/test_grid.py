@@ -427,3 +427,23 @@ def test_fractional_tracks_publish_request_relative_widths(compiler):
     collect(node.sizing.width)
     assert ("slot", pt(100)) in terms
     assert all(label not in ("first", "canvas") for label, _ in terms)
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_minimum_mixed_span_solution_preserves_pinned_zero_tracks(trace):
+    from deckkit.layout import LayoutDimension, ProposedSize
+    from deckkit.layout.policies import TrackRequirement, resolve_tracks
+
+    def demand(start, size):
+        width = LayoutDimension.fixed("width", pt(size), trace=trace)
+        return TrackRequirement(start, start + 2, width, width)
+
+    tracks = resolve_tracks(
+        [fr(5), ColumnWidth(), fr(2), ColumnWidth()],
+        [demand(2, 3), demand(1, 1)],
+        ProposedSize(width=pt(0)),
+    )
+    first, second, third, fourth = tracks.dimensions
+    assert first.value == third.value == pt(0)
+    assert second.value.points == pytest.approx(1)
+    assert fourth.value.points == pytest.approx(3)
