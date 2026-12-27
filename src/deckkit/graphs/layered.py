@@ -4,14 +4,15 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from itertools import groupby
 from typing import Literal
 
+from ..constraints import PreferenceViolation
 from ..geometry import Bounds, Point
-from ..units import Length, pt
+from ..units import pt
 from ._alignment import coordinates
 from ._constraints import Constraints
-from ._layers import _Layers
+from ._guides import waypoints
+from ._layers import LayerGeometry, _Layers
 from ._ordering import LayerGraph, Vertex
 from ._placement import refine
 from ._ranking import ranks as assign_ranks
@@ -57,62 +58,24 @@ class LayeredLayout(_Layers):
             k: context.nodes[k].reserved if isinstance(k, str) else empty
             for k in graph.incoming
         }
-        breadth = {k: axes.breadth(b) for k, b in boxes.items()}
+        geometry = LayerGeometry(axes, boxes, self.node_spacing)
         graph, cross = coordinates(
-            graph, breadth, self.node_spacing, columns, constraints.shifts, rows, orders
+            graph,
+            geometry.breadth,
+            geometry.gap,
+            columns,
+            constraints.shifts,
+            rows,
+            orders,
         )
         points = self._project(graph.layers, boxes, cross, occupied)
+        centers: Mapping[str, Point]
+        unmet: tuple[PreferenceViolation, ...] = ()
         if constraints.positions:
-            refined = refine(
-                graph,
-                points,
-                boxes,
-                constraints,
-                axes.vertical,
-                axes.reverse,
-                orders,
-                self.node_spacing,
-            )
-            return GraphLayoutResult(
-                refined.centers,
-                self._waypoints(graph, points, boxes),
-                unmet=refined.unmet,
-            )
+            graph, result = refine(graph, points, geometry, constraints, orders)
+            centers, unmet = result.centers, result.unmet
+        else:
+            centers = {k: points[k] for k in context.nodes}
         return GraphLayoutResult(
-            {k: points[k] for k in context.nodes}, self._waypoints(graph, points, boxes)
+            centers, waypoints(graph, geometry, points, centers), unmet=unmet
         )
-
-    def _waypoints(
-        self,
-        graph: LayerGraph,
-        points: Mapping[Vertex, Point],
-        boxes: Mapping[Vertex, Bounds],
-    ) -> dict[str, tuple[Point, ...]]:
-        if not graph.guides:
-            return {}
-        # Traverse the full thickness of each skipped layer along its reserved
-        # channel. Diagonal transitions happen in the gaps between layers.
-        axes = self._axes
-        passes: dict[int, tuple[Point, Point]] = {}
-        for row in graph.layers:
-            half = max(axes.depth(boxes[k]) for k in row) / 2
-            for key in row:
-                if isinstance(key, int):
-                    cross, along = axes.cross(points[key]), axes.along(points[key])
-                    entry = axes.point(cross, along - half)
-                    departure = axes.point(cross, along + half)
-                    passes[key] = (
-                        (departure, entry) if axes.reverse else (entry, departure)
-                    )
-
-        def coordinate(index: int) -> Length:
-            return axes.cross(points[index])
-
-        waypoints = {}
-        for name, indices in graph.guides.items():
-            bends: list[Point] = []
-            for _, run in groupby(indices, coordinate):
-                aligned = list(run)
-                bends.extend((passes[aligned[0]][0], passes[aligned[-1]][1]))
-            waypoints[name] = tuple(bends)
-        return waypoints

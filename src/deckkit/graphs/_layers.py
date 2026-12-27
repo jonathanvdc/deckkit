@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Literal, TypeVar
 
 from ..geometry import Bounds, Point
 from ..units import Length, pt, require_length
+from ._ordering import Vertex
 
 _Key = TypeVar("_Key")
 Direction = Literal["down", "up", "right", "left"]
@@ -81,3 +83,19 @@ class _Layers:
                 result[key] = axes.point(cross[key], along)
             cursor += depth
         return result
+
+
+@dataclass(frozen=True)
+class LayerGeometry:
+    """Measured reservations shared by node placement and routing guides."""
+
+    axes: LayerAxes
+    boxes: Mapping[Vertex, Bounds]
+    gap: Length
+
+    @cached_property
+    def breadth(self) -> Mapping[Vertex, Length]:
+        return {k: self.axes.breadth(box) for k, box in self.boxes.items()}
+
+    def separation(self, a: Vertex, b: Vertex, steps: int = 1) -> Length:
+        return (self.breadth[a] + self.breadth[b]) / 2 + self.gap * steps

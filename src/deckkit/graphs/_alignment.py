@@ -167,39 +167,6 @@ def _align(
     return {k: pt(x) for k, x in cross.items()}
 
 
-def _straighten(
-    graph: LayerGraph,
-    cross: dict[Vertex, Length],
-    breadth: Mapping[Vertex, Length],
-    gap: Length,
-) -> None:
-    """Use a single track if it clears the neighbors in every skipped layer."""
-    slots = {
-        key: (row, i)
-        for row in graph.layers
-        for i, key in enumerate(row)
-        if isinstance(key, int)
-    }
-    origin = min(cross[key] - breadth[key] / 2 for key in cross)
-    span = max(cross[key] + breadth[key] / 2 for key in cross)
-    for indices in graph.guides.values():
-        if len(indices) < 2:
-            continue
-        left, right = origin, span
-        for key in indices:
-            row, i = slots[key]
-            if i:
-                previous = row[i - 1]
-                left = max(left, cross[previous] + breadth[previous] / 2 + gap)
-            if i + 1 < len(row):
-                following = row[i + 1]
-                right = min(right, cross[following] - breadth[following] / 2 - gap)
-        if left <= right:
-            target = sum((cross[k] for k in indices), pt(0)) / len(indices)
-            for key in indices:
-                cross[key] = min(right, max(left, target))
-
-
 def coordinates(
     graph: LayerGraph,
     breadth: Mapping[Vertex, Length],
@@ -209,7 +176,7 @@ def coordinates(
     rows: Mapping[str, int],
     orders: list[list[tuple[str, str]]],
 ) -> tuple[LayerGraph, dict[Vertex, Length]]:
-    """Order and fit measured rows, then straighten available guide tracks."""
+    """Order and fit measured rows including space for routing guides."""
     if columns:
         geometry = Columns.build(columns, shifts, breadth, gap)
         candidates = _column_orders(graph, columns, shifts, rows, orders)
@@ -231,6 +198,4 @@ def coordinates(
     else:
         graph = graph.orderings(orders)[0]
         cross = _align(graph, breadth, gap)
-    if graph.guides:
-        _straighten(graph, cross, breadth, gap)
     return graph, cross

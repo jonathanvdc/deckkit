@@ -586,3 +586,22 @@ def test_hard_conflict_is_found_before_exploring_unrelated_preference_orders(
     monkeypatch.setattr(PositionProblem, "try_solve", count)
     with pytest.raises(PositionConflict):
         layout.layout(_context(keys + ("xzy" if middle else "xy")))
+
+
+@pytest.mark.parametrize("direction", ["down", "up", "right", "left"])
+def test_no_op_refinement_preserves_all_guide_tracks(direction):
+    from dataclasses import replace
+
+    from deckkit.graphs import KeepPositions
+
+    pairs = ("BF", "BD", "AB", "BC", "EF", "CE", "AF")
+    edges = tuple(LayoutEdge(p, *p) for p in pairs)
+    context = replace(_context("ABCDEF"), edges=edges)
+    layout = LayeredLayout(direction)
+    baseline = layout.layout(context)
+    a = baseline.centers["A"]
+    pin = Pin("A", y=a.y) if direction in ("down", "up") else Pin("A", x=a.x)
+    for rule in [pin, KeepPositions(baseline)]:
+        actual = replace(layout, constraints=[rule]).layout(context)
+        assert actual.centers == baseline.centers
+        assert actual.waypoints == baseline.waypoints

@@ -17,9 +17,9 @@ from ..constraints import (
     Term,
 )
 from ..geometry import Bounds, Point
-from ..units import POINT_TOLERANCE, Length, pt
-from ._alignment import _straighten
+from ..units import POINT_TOLERANCE, Length
 from ._constraints import Constraints
+from ._layers import LayerGeometry
 from ._ordering import LayerGraph, Vertex
 
 
@@ -243,86 +243,22 @@ def _reorder(
     return graph, problem.solve(failed)
 
 
-def _move_guides(
-    graph: LayerGraph,
-    points: dict[Vertex, Point],
-    centers: Mapping[str, Point],
-    boxes: Mapping[Vertex, Bounds],
-    vertical: bool,
-    gap: Length,
-) -> None:
-    """Keep each guide in its available space after moving the real nodes."""
-
-    def cross(p: Point) -> Length:
-        return p.x if vertical else p.y
-
-    breadth = {k: b.width if vertical else b.height for k, b in boxes.items()}
-    coordinates: dict[Vertex, Length] = {k: cross(p) for k, p in centers.items()}
-    for row in graph.layers:
-        nodes = [i for i, key in enumerate(row) if isinstance(key, str)]
-        first = str(row[nodes[0]])
-        last = str(row[nodes[-1]])
-        for idx, direction, neighbor in ((nodes[0], -1, first), (nodes[-1], 1, last)):
-            limit = coordinates[neighbor] + breadth[neighbor] / 2 * direction
-            for i in range(
-                idx + direction, -1 if direction < 0 else len(row), direction
-            ):
-                target = (
-                    cross(points[row[i]])
-                    + coordinates[neighbor]
-                    - cross(points[neighbor])
-                )
-                limit += gap * direction
-                limit = min(limit, target) if direction < 0 else max(limit, target)
-                coordinates[row[i]] = limit
-        for i, j in zip(nodes, nodes[1:]):
-            if i + 1 == j:
-                continue
-            a, b = row[i], row[j]
-            # Fit offsets relative to the tightest legal packing. Scale
-            # only slack, never the box widths or minimum clearances.
-            required = (breadth[a] + breadth[b]) / 2 + gap * (j - i)
-            room = coordinates[b] - coordinates[a] - required
-            old = cross(points[b]) - cross(points[a]) - required
-            for k in range(i + 1, j):
-                offset = breadth[a] / 2 + gap * (k - i)
-                if old > pt(0):
-                    slack = cross(points[row[k]]) - cross(points[a]) - offset
-                    fraction = min(1.0, max(0.0, slack.points / old.points))
-                else:
-                    fraction = (k - i) / (j - i)
-                coordinates[row[k]] = coordinates[a] + offset + room * fraction
-    _straighten(graph, coordinates, breadth, gap)
-    for row in graph.layers:
-        anchor = next(centers[k] for k in row if isinstance(k, str))
-        for guide in row:
-            if isinstance(guide, int):
-                points[guide] = (
-                    Point(coordinates[guide], anchor.y)
-                    if vertical
-                    else Point(anchor.x, coordinates[guide])
-                )
-
-
 def refine(
     graph: LayerGraph,
-    points: dict[Vertex, Point],
-    boxes: Mapping[Vertex, Bounds],
+    points: Mapping[Vertex, Point],
+    geometry: LayerGeometry,
     constraints: Constraints,
-    vertical: bool,
-    reverse: bool,
     orders: Sequence[Sequence[tuple[str, str]]],
-    gap: Length,
-) -> PositionSolution:
+) -> tuple[LayerGraph, PositionSolution]:
     """Solve authored relations subject to the discrete placement decisions."""
     bounds = {
         key: box.translated(points[key].x - box.center.x, points[key].y - box.center.y)
-        for key, box in boxes.items()
+        for key, box in geometry.boxes.items()
         if isinstance(key, str)
     }
-    rules = _invariants(graph.layers, points, vertical, reverse, orders, gap)
+    axes = geometry.axes
+    rules = _invariants(
+        graph.layers, points, axes.vertical, axes.reverse, orders, geometry.gap
+    )
     problem = PositionProblem(bounds, [*rules, *constraints.positions])
-    ordered, result = _reorder(graph, problem, boxes, vertical, gap)
-    if graph.guides:
-        _move_guides(ordered, points, result.centers, boxes, vertical, gap)
-    return result
+    return _reorder(graph, problem, geometry.boxes, axes.vertical, geometry.gap)
