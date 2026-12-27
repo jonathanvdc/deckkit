@@ -589,3 +589,30 @@ def test_decorative_route_still_protects_its_own_label_through_wrappers(
             compiler.compile_view(view)
     else:
         compiler.compile_view(view)
+
+
+@pytest.mark.parametrize("padding", [0, 8])
+def test_canvas_backdrop_can_host_labels_on_connecting_routes(compiler, padding):
+    from deckkit.canvas import CanvasScene
+    from deckkit.geometry import Bounds
+    from deckkit.views import Canvas
+
+    scene = CanvasScene(
+        anchors={
+            key: Bounds(pt(x), pt(120), pt(0), pt(0))
+            for key, x in (("a", 50), ("b", 350))
+        }
+    )
+    canvas = (
+        Canvas(lambda *_: scene)
+        .frame(width=pt(400), height=pt(240))
+        .padding(pt(padding))
+        .key("sheet")
+    )
+    edge = Connector(
+        Anchor.descendant("sheet", "a"), Anchor.descendant("sheet", "b"), key="edge"
+    )
+    caption = Label(
+        PathAnchor("edge"), "Here", placement=BesidePath(side="auto", fallback="error")
+    )
+    compiler.compile_view(Annotated(canvas, edge, caption))

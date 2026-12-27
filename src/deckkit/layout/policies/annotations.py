@@ -388,15 +388,19 @@ class _Anchors:
     ) -> None:
         content = item.resolve(annotation=annotation)
         labels = {item.child.view_identity} if label else set()
+        forwarded = {
+            a.origin.owner for a in content.exports.anchors.values() if a.origin
+        }
         for resolved in content.walk():
             if resolved.exports.hosts_labels:
                 self.hosts.add(resolved.occurrence.identity)
-            self._register(
-                resolved,
-                backdrop=not annotation
-                and resolved.bounds == content.bounds
-                and not resolved.exports.anchors,
+            full_size = resolved.bounds == content.bounds
+            backdrop = (
+                (full_size or resolved.occurrence.identity in forwarded)
+                if resolved.exports.hosts_labels
+                else (full_size and not resolved.exports.anchors)
             )
+            self._register(resolved, backdrop=not annotation and backdrop)
             # Nested scopes publish their label identities, so their final
             # transforms, reserved visibility and placement are respected.
             nested = resolved.placement.result.values.get(_LABELS)
