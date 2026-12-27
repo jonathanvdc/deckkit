@@ -9,7 +9,7 @@ from os import PathLike
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .._selection import slide_at, state_at
+from .._selection import state_at
 from ..animation import StepEnum
 from ..drawables import Drawable
 from ..structure import SlideLocation
@@ -54,6 +54,7 @@ class SceneInspection:
             node.key if node else None,
             self.location.label,
             target.identity if isinstance(target, Drawable) else None,
+            slide_key=self.location.key,
         )
 
     def check(self, *checks: SceneRule) -> Diagnostics:
@@ -151,14 +152,14 @@ class DeckInspection:
     def diagnostics(self) -> Diagnostics:
         return Diagnostics(d for item in self.slides for d in item.diagnostics)
 
-    def slide(self, number: int) -> SlideInspection:
-        return slide_at(self.slides, number)
+    def slide(self, number: int | str) -> SlideInspection:
+        return self.slides[self.compiled.outline.slide(number).number - 1]
 
     def write_svg(
         self,
         path: str | PathLike[str],
         *,
-        slide: int = 1,
+        slide: int | str = 1,
         step: int = 0,
         root: LayoutRoot | None = None,
         overlay: LayoutOverlay = _DEFAULT_OVERLAY,
@@ -185,8 +186,8 @@ def inspect_view(
     )
 
 
-def inspect_slide(slide: CompiledSlide, number: int) -> SlideInspection:
-    location = SlideLocation(number, slide.label)
+def inspect_slide(slide: CompiledSlide) -> SlideInspection:
+    location = slide.location
     states = tuple(
         inspect_view(view, location, step) for step, view in enumerate(slide.states)
     )
@@ -196,7 +197,5 @@ def inspect_slide(slide: CompiledSlide, number: int) -> SlideInspection:
 def inspect_deck(deck: CompiledDeck) -> DeckInspection:
     return DeckInspection(
         deck,
-        tuple(
-            inspect_slide(slide, number) for number, slide in enumerate(deck.slides, 1)
-        ),
+        tuple(inspect_slide(slide) for slide in deck.slides),
     )

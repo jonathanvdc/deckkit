@@ -20,3 +20,26 @@ def test_slide_keys_must_be_nonempty_and_unique():
         Deck([Slide("title").key("  ")])
     with pytest.raises(ValueError, match="Duplicate slide key"):
         Deck([Slide("a").key(1), Slide("b").key("1")])
+
+
+def test_compiled_and_inspected_locations_follow_reordered_slides(compiler):
+    from deckkit import CompiledDeck
+    from deckkit.animation import SlideTimeline
+
+    class Animated(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+    compiled = compiler.compile_deck(
+        Deck([Animated("Walk").key("walk"), Slide("End").key("end")]), inspect=True
+    )
+    assert compiled.slide("walk").location == compiled.slide(1).states[-1].location
+    assert compiled.inspect().slide("end").state().location.key == "end"
+    expanded = compiled.expanding_steps()
+    assert expanded.slide("end").location.number == 3
+    assert expanded.slide("walk") is expanded.slide(1)
+    assert expanded.slide(2).location.key is None
+    assert expanded.slide(2).initial.step == 0
+    reverse = CompiledDeck(compiled.slides[::-1])
+    assert reverse.slide("walk").states[-1].location.number == 2
+    assert compiled.slide("walk").location.number == 1

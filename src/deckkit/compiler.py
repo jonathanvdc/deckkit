@@ -23,7 +23,7 @@ from .identity import TypeNames
 from .layout import LayoutContext, LayoutEngine
 from .measurement import PillowMeasurer, TextMeasurer
 from .reconcile import Change, reconcile, with_geometry
-from .structure import SlideLocation
+from .structure import DeckOutline, SlideLocation
 from .theme import Theme
 from .units import Length, pt, require_length
 from .views import Context, Environment, Slide, State, View
@@ -69,6 +69,19 @@ class CompiledDeck:
 
     slides: tuple[CompiledSlide, ...]
 
+    outline: DeckOutline = field(init=False)
+
+    def __post_init__(self) -> None:
+        # A compiled deck can be assembled from independent slides or builds.
+        slides = tuple(slide._at(number) for number, slide in enumerate(self.slides, 1))
+        object.__setattr__(self, "slides", slides)
+        object.__setattr__(
+            self, "outline", DeckOutline(tuple(s.location for s in slides))
+        )
+
+    def slide(self, number: int | str) -> CompiledSlide:
+        return self.slides[self.outline.slide(number).number - 1]
+
     def inspect(self) -> DeckInspection:
         """Query the captured placements without compiling again."""
         from .inspection.report import inspect_deck
@@ -95,7 +108,6 @@ class CompiledSlide:
 
     states: tuple[CompiledView, ...]
     animation: AnimationProgram
-    label: str | None = field(default=None, compare=False, repr=False)
     notes: str | None = None
 
     def __post_init__(self) -> None:
@@ -111,21 +123,47 @@ class CompiledSlide:
         return self.states[0]
 
     @property
+    def location(self) -> SlideLocation:
+        return self.initial.location
+
+    @property
+    def label(self) -> str | None:
+        return self.location.label
+
+    def _at(self, number: int) -> CompiledSlide:
+        if self.location.number == number:
+            return self
+        location = replace(self.location, number=number)
+        return replace(
+            self, states=tuple(replace(v, location=location) for v in self.states)
+        )
+
+    @property
     def is_animated(self) -> bool:
         return bool(self.animation.builds)
 
     def inspect(self) -> SlideInspection:
         from .inspection.report import inspect_slide
 
-        return inspect_slide(self, self.initial.location.number)
+        return inspect_slide(self)
 
     def expanding_steps(self) -> tuple[CompiledSlide, ...]:
         """Represent every endpoint as an independent static logical slide."""
         return tuple(
             CompiledSlide(
-                (state,), AnimationProgram(()), label=self.label, notes=self.notes
+                (
+                    replace(
+                        state,
+                        step=0,
+                        location=self.location
+                        if index == 0
+                        else replace(self.location, key=None),
+                    ),
+                ),
+                AnimationProgram(()),
+                notes=self.notes,
             )
-            for state in self.states
+            for index, state in enumerate(self.states)
         )
 
 
@@ -191,9 +229,7 @@ class Compiler:
     ) -> CompiledView:
         evaluation = self._variable_evaluation(slide_number)
         slide = view if isinstance(view, Slide) else None
-        location = (
-            SlideLocation(slide_number, slide._diagnostic_label()) if slide else None
-        )
+        location = SlideLocation.for_slide(slide, slide_number) if slide else None
         with location.context(0) if location else nullcontext():
             evaluation.begin_slide(slide)
             build = evaluation.expand(
@@ -253,7 +289,7 @@ class Compiler:
         evaluation = self._variable_evaluation(slide_number)
         if not isinstance(slide, Slide):
             raise TypeError("compile_slide() requires a Slide")
-        location = SlideLocation(slide_number, slide._diagnostic_label())
+        location = SlideLocation.for_slide(slide, slide_number)
         timeline, builds = self._expand_slide(evaluation, slide, state, location)
         return self._layout_slide(
             evaluation, slide, timeline, builds, location, inspect=inspect, trace=trace
@@ -319,7 +355,6 @@ class Compiler:
             return CompiledSlide(
                 states,
                 animation,
-                label=location.label,
                 notes=slide.speaker_notes,
             )
 
@@ -335,8 +370,7 @@ class Compiler:
         """Compile every slide timeline, overlaying it on optional shared state."""
         evaluation = self._variable_evaluation(1, deck.variables)
         slides = []
-        for number, slide in enumerate(deck, start=1):
-            location = SlideLocation(number, slide._diagnostic_label())
+        for location, slide in zip(deck.outline.locations, deck):
             timeline, builds = self._expand_slide(evaluation, slide, state, location)
             slides.append((location, slide, timeline, builds))
         return CompiledDeck(

@@ -24,6 +24,7 @@ class DiagnosticLocation:
     key: str | None = None
     label: str | None = None
     drawable_identity: str | None = None
+    slide_key: str | None = None
 
     @property
     def source(self) -> str:
@@ -61,6 +62,7 @@ class Diagnostic:
             self.code,
             self.severity,
             loc.slide,
+            loc.slide_key,
             loc.identity,
             loc.key,
             loc.drawable_identity,
@@ -77,7 +79,8 @@ class DiagnosticGroup:
         d = self.first
         steps = ", ".join(str(step) for step in self.steps)
         loc = d.location
-        return f"Slide {loc.slide} (steps {steps}) {d.severity.value} {d.code} {d.message} — {loc.source}"
+        key = f" [{loc.slide_key!r}]" if loc.slide_key is not None else ""
+        return f"Slide {loc.slide}{key} (steps {steps}) {d.severity.value} {d.code} {d.message} — {loc.source}"
 
 
 class DiagnosticError(Exception):
