@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from bisect import bisect_right
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from functools import cached_property, lru_cache
 from itertools import groupby
@@ -305,27 +305,34 @@ def _align_graphemes(line: StyledTextLine) -> StyledTextLine:
     return replace(line, spans=spans)
 
 
-def layout_styled_text(
-    measurer: TextMeasurer,
-    resolver: FontResolver,
-    lines: tuple[StyledTextLine, ...],
-    width: Length,
-    flow: TextFlow,
-    *,
-    font_sample: str = "",
-    breaks: Breaks = NO_BREAKS,
-) -> MeasuredRichText:
-    """Shape and wrap styled logical lines into positioned visual runs."""
+@dataclass(frozen=True)
+class _ShapedRow:
+    pieces: list[_TextPiece]
+    indent: Length = pt(0)
+    separator: _TextPiece | None = None
 
-    def measure_pieces(
+
+@dataclass(frozen=True)
+class _Shaper:
+    """Shape typography and plan visual rows independently from paint."""
+
+    measurer: TextMeasurer
+    resolver: FontResolver
+    width: Length
+    font_sample: str
+
+    def pieces(
+        self,
         text: str,
         source: StyledTextSpan,
         offsets: tuple[int, ...] = (),
     ) -> Iterator[_TextPiece]:
         start = 0
-        for value, request, font in _font_runs(text, source, resolver, font_sample):
-            metrics = measurer.measure(
-                value, font, source.size, width, source.line_spacing, "verbatim"
+        for value, request, font in _font_runs(
+            text, source, self.resolver, self.font_sample
+        ):
+            metrics = self.measurer.measure(
+                value, font, source.size, self.width, source.line_spacing, "verbatim"
             )
             yield _TextPiece(
                 value,
@@ -337,7 +344,9 @@ def layout_styled_text(
             )
             start += len(value)
 
-    def parts(line: StyledTextLine, offset: int) -> Iterator[tuple[bool, _TextPiece]]:
+    def parts(
+        self, line: StyledTextLine, offset: int
+    ) -> Iterator[tuple[bool, _TextPiece]]:
         has_word = False
         pending: tuple[StyledTextSpan, int] | None = None
         for span in line.spans:
@@ -351,15 +360,17 @@ def layout_styled_text(
                     continue
                 if pending:
                     style, position = pending
-                    yield True, next(measure_pieces(" ", style, (position,)))
+                    yield True, next(self.pieces(" ", style, (position,)))
                     pending = None
                 offsets = tuple(range(first, offset + end + 1))
-                for piece in measure_pieces(span.text[start:end], span, offsets):
+                for piece in self.pieces(span.text[start:end], span, offsets):
                     yield False, piece
                 has_word = True
             offset += len(span.text)
 
-    def preserved(line: StyledTextLine, offset: int, column: int) -> list[_TextPiece]:
+    def preserved(
+        self, line: StyledTextLine, offset: int, column: int
+    ) -> list[_TextPiece]:
         result: list[_TextPiece] = []
         for span in line.spans:
             value, offsets, column = expand_tabs(
@@ -367,9 +378,47 @@ def layout_styled_text(
             )
             offset += len(span.text)
             if value or not result:
-                result.extend(measure_pieces(value, span, offsets))
+                result.extend(self.pieces(value, span, offsets))
         return result
 
+    def rows(
+        self,
+        line: StyledTextLine,
+        start: int,
+        flow: TextFlow,
+        breaks: tuple[BreakPoint, ...],
+    ) -> Iterator[_ShapedRow]:
+        if flow == "wrapped":
+            for separator, pieces in wrap_words(self.parts(line, start), self.width):
+                if not pieces:
+                    pieces = [next(self.pieces("", line.spans[0]))]
+                yield _ShapedRow(pieces, separator=separator)
+            return
+
+        original = self.preserved(line, start, 0)
+        if not breaks or not exceeds(
+            sum((p.width for p in original), pt(0)), self.width
+        ):
+            yield _ShapedRow(original)
+            return
+        style = next((span for span in line.spans if span.text.strip()), line.spans[0])
+        space = next(self.pieces(" ", style)).width
+        yield from _reflow(self, line, start, breaks, space, original)
+
+
+def layout_styled_text(
+    measurer: TextMeasurer,
+    resolver: FontResolver,
+    lines: tuple[StyledTextLine, ...],
+    width: Length,
+    flow: TextFlow,
+    *,
+    font_sample: str = "",
+    breaks: Breaks = NO_BREAKS,
+) -> MeasuredRichText:
+    """Shape and wrap styled logical lines into positioned visual runs."""
+
+    shaper = _Shaper(measurer, resolver, width, font_sample)
     # Paint boundaries must not change kerning, fallback or wrapping.
     paints: list[StyledTextSpan] = []
 
@@ -453,14 +502,11 @@ def layout_styled_text(
     def add_visual_line(
         pieces: list[_TextPiece],
         background: str | None,
-        fallback: StyledTextSpan,
         line_start: int,
         indent: Length = pt(0),
         *,
         wrap_space: MeasuredTextRun | None = None,
     ) -> None:
-        if not pieces:
-            pieces = [next(measure_pieces("", fallback))]
         # A fallback face shares the same baseline and leading as an
         # explicitly requested run of that face. Respect exact line heights.
         ascent = max(item.metrics.ascent for item in pieces)
@@ -504,43 +550,15 @@ def layout_styled_text(
         first_row = len(visual_lines)
         line_start = offset
         offset += sum(len(span.text) for span in logical.spans) + 1  # Logical newline.
-        if flow == "verbatim":
-            local = breaks.within(line_start, offset - 1) if breaks else ()
-            original = preserved(logical, line_start, 0)
-            if local and exceeds(sum((p.width for p in original), pt(0)), width):
-                style = next(
-                    (span for span in logical.spans if span.text.strip()),
-                    logical.spans[0],
-                )
-                space = next(measure_pieces(" ", style)).width
-                for pieces, indent in _reflow(
-                    logical,
-                    line_start,
-                    local,
-                    width,
-                    space,
-                    preserved,
-                    measurer,
-                    original,
-                ):
-                    add_visual_line(
-                        pieces, logical.background, logical.spans[0], line_start, indent
-                    )
-            else:
-                add_visual_line(
-                    original,
-                    logical.background,
-                    logical.spans[0],
-                    line_start,
-                )
-            continue
-        for trimmed, pieces in wrap_words(parts(logical, line_start), width):
+        local = breaks.within(line_start, offset - 1) if breaks else ()
+        for row in shaper.rows(logical, line_start, flow, local):
+            trimmed = row.separator
             wrap_space = None if trimmed is None else next(paint_runs(trimmed, pt(0)))
             add_visual_line(
-                pieces,
+                row.pieces,
                 logical.background,
-                logical.spans[0],
                 line_start,
+                row.indent,
                 wrap_space=wrap_space,
             )
     return MeasuredRichText(
@@ -551,15 +569,13 @@ def layout_styled_text(
 
 
 def _reflow(
+    shaper: _Shaper,
     line: StyledTextLine,
     start: int,
     breaks: tuple[BreakPoint, ...],
-    width: Length,
     space: Length,
-    shape: Callable[[StyledTextLine, int, int], list[_TextPiece]],
-    measurer: TextMeasurer,
     original: list[_TextPiece],
-) -> Iterator[tuple[list[_TextPiece], Length]]:
+) -> Iterator[_ShapedRow]:
     """Shape candidate rows in their own context, retaining logical tab stops."""
     columns = logical_columns("".join(s.text for s in line.spans))
     spans = []
@@ -585,7 +601,7 @@ def _reflow(
             ),
             line.background,
         )
-        return shape(fragment, a, columns[a - start])
+        return shaper.preserved(fragment, a, columns[a - start])
 
     def measure(a: int, b: int) -> RowMetrics:
         fragment = pieces(a, b)
@@ -595,12 +611,12 @@ def _reflow(
             x = pt(0)
             for piece in fragment:
                 count = bisect_right(piece.offsets, at)
-                x += piece.prefix_width(count, measurer)
+                x += piece.prefix_width(count, shaper.measurer)
                 if count < len(piece.text):
                     break
             return x
 
         return RowMetrics(sum((p.width for p in fragment), pt(0)), caret)
 
-    for row in plan_rows(start, end, breaks, width, measure, space):
-        yield pieces(row.start, row.end), row.indent
+    for row in plan_rows(start, end, breaks, shaper.width, measure, space):
+        yield _ShapedRow(pieces(row.start, row.end), row.indent)
