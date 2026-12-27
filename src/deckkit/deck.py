@@ -187,6 +187,8 @@ class Deck(Sequence[Slide]):
 
     def __getitem__(self, index: int | slice) -> Slide | Deck:
         if isinstance(index, slice):
+            if range(len(self))[index] == range(len(self)):
+                return self
             selected = _entries(self.slides[index], self.outline.locations[index])
             return replace(self, entries=tuple(selected))
         return self.slides[index]

@@ -192,7 +192,10 @@ location’s `section.title`, `section.slide_numbers` or `section.number` for
 a running heading or progress display. Check for a missing section first.
 Standalone compilation has no deck outline.
 
-Slices preserve section membership. Reordering an authored deck regenerates
+Partial slices preserve membership as explicit groups, even when the
+selection leaves out an opener. A full slice keeps the original entries.
+Use your own `Counter` for custom numbering. Built-in slide and section
+counts are read-only. Reordering an authored deck regenerates
 numbers and headings. Combining compiled slides leaves rendered text intact.
 Adjacent compiled pieces with the same section key and title rejoin.
 Independent anonymous sections stay separate, even with identical titles.

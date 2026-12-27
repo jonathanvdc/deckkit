@@ -383,3 +383,20 @@ def test_repeated_reindexing_keeps_anonymous_sections_intact():
     assert all(
         s.location.section is reverse.outline.sections[0] for s in reverse.slides
     )
+
+
+def test_full_slice_keeps_open_sections_and_partial_slices_close_them():
+    from deckkit import Section
+    from deckkit.views.slides import SectionSlide
+
+    deck = Deck([SectionSlide("Opening"), Slide("B"), Slide("C")])
+    assert deck[:].entries == deck.entries
+    assert isinstance(deck[1:].entries[0], Section)
+
+
+def test_builtin_structure_variables_cannot_be_overridden_by_occurrences():
+    from deckkit.variables import section_count, slide_count
+
+    for counter in slide_count, section_count:
+        with pytest.raises(ValueError, match="read-only"):
+            counter.occurrence("inc")

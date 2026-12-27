@@ -80,6 +80,10 @@ class Occurrence(Generic[T]):
     _transform: Callable[[T], T] = field(compare=False, repr=False)
 
     def __post_init__(self) -> None:
+        if self.variable is section_count or self.variable is slide_count:
+            raise ValueError(
+                "Built-in slide and section counters are read-only. Create a Counter for custom numbering."
+            )
         if not isinstance(self.key, str) or not self.key:
             raise ValueError("An occurrence key must be a nonempty string")
         if not callable(self._transform):
