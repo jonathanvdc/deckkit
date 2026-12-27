@@ -282,3 +282,26 @@ def test_wrappers_preserve_fitting_origin(compiler, wrap):
     assert text.text == "yes"
     assert text.bounds.x >= pt(0)
     assert text.bounds.x + text.bounds.width <= pt(100)
+
+
+@pytest.mark.parametrize("axis", ["x", "y"])
+def test_frame_aligns_required_content_protruding_from_its_allocation(compiler, axis):
+    from deckkit.drawables import DrawableRectangle
+    from deckkit.layout import LayoutPlan
+    from deckkit.views import LayoutView
+
+    class Overhang(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            patch = children[0].measure(proposal).place(**{axis: pt(-20)})
+            return LayoutPlan.box(
+                pt(10), pt(10), (patch,), fitting_bounds=patch.projected
+            )
+
+    required = Overhang(Rectangle().frame(width=pt(30), height=pt(30)))
+    primary = required.frame(width=pt(30), height=pt(30))
+    nodes = compiler.compile_view(ViewThatFits(primary, "fallback")).drawable.walk()
+    rect = next(n for n in nodes if isinstance(n, DrawableRectangle))
+    assert rect.bounds.x == rect.bounds.y == pt(0)

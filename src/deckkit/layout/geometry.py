@@ -149,15 +149,16 @@ class LayoutGeometry:
         )
 
     def aligned(self, width: Length, height: Length, alignment: RelativePoint) -> Point:
-        # If the whole allocation fits, keep decorations in the frame too.
-        # Otherwise align the primary content on each constrained axis.
+        # Align the allocation when it fits and contains the required
+        # content. Otherwise align the fitting rectangle on that axis.
+        outside = self.allocation.outside_axes(self.fitting)
         fit = self.fitting_bounds
         return Point(
             (width - self.bounds.width) * alignment.x
-            if self.bounds.width <= width
+            if not outside.width and self.bounds.width <= width
             else (width - fit.width) * alignment.x - fit.x,
             (height - self.bounds.height) * alignment.y
-            if self.bounds.height <= height
+            if not outside.height and self.bounds.height <= height
             else (height - fit.height) * alignment.y - fit.y,
         )
 

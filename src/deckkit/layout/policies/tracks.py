@@ -513,23 +513,12 @@ def measure_grid_row(
     height = LayoutDimension.maximum("height", heights)
     placements = []
     for plan, area in zip(plans, areas):
-        # Prefer the allocation when it contains the required content. A
-        # protruding fitting rectangle must itself align to the cell.
-        inner_w = area.width.value - area.horizontal_padding
-        inner_h = height.value - area.vertical_padding
-        geometry = plan.geometry
-        offset = geometry.aligned(inner_w, inner_h, area.alignment)
-        outside = geometry.allocation.outside_axes(geometry.fitting)
-        fit = geometry.fitting_bounds
-        dx = (
-            (inner_w - fit.width) * area.alignment.x - fit.x
-            if outside.width
-            else offset.x
+        offset = plan.geometry.aligned(
+            area.width.value - area.horizontal_padding,
+            height.value - area.vertical_padding,
+            area.alignment,
         )
-        dy = (
-            (inner_h - fit.height) * area.alignment.y - fit.y
-            if outside.height
-            else offset.y
+        placements.append(
+            plan.place(area.x + area.leading + offset.x, area.top + offset.y)
         )
-        placements.append(plan.place(area.x + area.leading + dx, area.top + dy))
     return LayoutPlan.enclosing(LayoutSize(width, height), placements)
