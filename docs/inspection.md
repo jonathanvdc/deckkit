@@ -366,8 +366,8 @@ assert "".join(part.text for part in parts) == "mapmap(f, xs)"
 ```
 
 Supplying `text_role` to `font_samples`, `require_font` or `minimum_font_size`
-selects measured fragments with that role, including spaces used to position
-indented code. This preserves the distinction between prose and identifiers
+selects measured fragments with that role, including inter-word spaces at
+soft wraps and spaces used to position indented code. This preserves the distinction between prose and identifiers
 even if they share a face. The fragments follow wrapping and font fallback,
 exclude hidden text and empty rows, and can be scoped by a layout selector.
 

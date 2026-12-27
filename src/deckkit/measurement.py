@@ -96,6 +96,14 @@ class MeasuredTextRun:
 
 
 @dataclass(frozen=True)
+class WrapSpace:
+    """A shaped inter-word space omitted from paint at a soft wrap."""
+
+    run: MeasuredTextRun
+    source_end: int = field(compare=False)
+
+
+@dataclass(frozen=True)
 class MeasuredTextLine:
     runs: tuple[MeasuredTextRun, ...]
     width: Length
@@ -104,7 +112,7 @@ class MeasuredTextLine:
     background: str | None
     # A wrapped line omits the preceding inter-word space from paint and
     # geometry. Reflowable exports still need that space with its own style.
-    wrap_space: MeasuredTextRun | None = field(default=None, repr=False, compare=False)
+    wrap_space: WrapSpace | None = field(default=None, repr=False, compare=False)
 
     @property
     def indent(self) -> Length:
@@ -113,7 +121,7 @@ class MeasuredTextLine:
     def reflow_runs(self) -> Iterator[MeasuredTextRun]:
         """Runs in source order, including the separator trimmed by wrapping."""
         if self.wrap_space is not None:
-            yield self.wrap_space
+            yield self.wrap_space.run
         yield from self.runs
 
     def glyph_runs(self) -> Iterator[MeasuredTextRun]:
@@ -608,7 +616,7 @@ def layout_styled_text(
         line_start: int,
         indent: Length = pt(0),
         *,
-        wrap_space: MeasuredTextRun | None = None,
+        wrap_space: WrapSpace | None = None,
     ) -> None:
         if not pieces:
             pieces = [next(measure_pieces("", fallback))]
@@ -703,7 +711,9 @@ def layout_styled_text(
                     wrap_space=wrap_space,
                 )
                 assert separator is not None
-                wrap_space = next(paint_runs(separator, pt(0)))
+                wrap_space = WrapSpace(
+                    next(paint_runs(separator, pt(0))), separator.offsets[0]
+                )
                 current, current_width = [], pt(0)
                 separator_width = pt(0)
             if separator is not None and current:

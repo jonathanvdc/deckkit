@@ -187,3 +187,30 @@ def test_role_checks_identify_distinct_expectations_in_summary():
         *(require_font(text_role=role, fixed_pitch=True) for role in ("old", "new"))
     ).summary()
     assert "role 'old'" in summary and "role 'new'" in summary
+
+
+def test_role_audit_keeps_proportional_separators_at_native_cell_wraps():
+    from deckkit.fonts import Font
+    from deckkit.inspection import require_font
+    from deckkit.themes import CodeFont, SpanStyle
+    from deckkit.units import pt
+    from deckkit.views.semantic import Table, TableColumn
+
+    label = (
+        Text("hello gemm", text_role="code")
+        .font(face=CodeFont)
+        .style(" ", SpanStyle(face=Font("Source Sans 3")))
+    )
+    for width in [116, 240]:
+        table = Table(
+            ["x"],
+            columns=[TableColumn("ID", str, width=pt(width), cell=lambda _: label)],
+            pptx="native",
+        )
+        scene = Deck([Slide(table)]).inspect().slide(1).state()
+        (issue,) = scene.check(require_font(text_role="code", fixed_pitch=True))
+        assert issue.details.text == " "
+        assert (
+            "".join(s.text for s in scene.layout.font_samples(text_role="code"))
+            == "hello gemm"
+        )

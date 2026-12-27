@@ -70,8 +70,12 @@ def _role_samples(
         return
     measured = source.measured
     for line, offsets in zip(measured.lines, measured.source_offsets):
-        ends = iter(offsets)
-        for run in line.runs:
+        ends = iter(
+            offsets
+            if line.wrap_space is None
+            else (line.wrap_space.source_end, *offsets)
+        )
+        for run in line.reflow_runs():
             characters = ((source.roles[next(ends) - 1], c) for c in run.text)
             for role, group in groupby(characters, lambda pair: pair[0]):
                 if role is not None:
