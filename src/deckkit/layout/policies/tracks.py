@@ -9,7 +9,14 @@ from math import isfinite
 from typing import Union
 
 from ...geometry import RelativePoint
-from ...units import FractionalWidth, Length, pt, require_length
+from ...units import (
+    POINT_TOLERANCE,
+    FractionalWidth,
+    Length,
+    exceeds,
+    pt,
+    require_length,
+)
 from .. import (
     LayoutChild,
     LayoutDimension,
@@ -20,7 +27,6 @@ from .. import (
     MeasurementEnvironment,
     ProposedSize,
 )
-from ..comparison import TOLERANCE, exceeds
 from ..provenance import ProposalBinding
 
 
@@ -243,7 +249,7 @@ def _fit_columns(
         crossing = ((offset - intercept) / (rising - falling)).clamped(
             lower.value, unit.value
         )
-        if total.value <= intercept.value + rising * crossing.value + TOLERANCE:
+        if total.value <= intercept.value + rising * crossing.value + POINT_TOLERANCE:
             return sizes
         value = crossing
 
@@ -382,7 +388,7 @@ def _allocate(
     if preferred.value > available.value:
         slack = preferred.value - floor.value
         # An exact fit can land just over the proposal after rounding.
-        if slack <= TOLERANCE:
+        if slack <= POINT_TOLERANCE:
             return minimums
         return [
             lo.interpolated(hi, at=available, start=floor, end=preferred)
@@ -398,7 +404,7 @@ def _allocate(
         for index, column in enumerate(columns)
         if isinstance(column, ColumnWidth) and column.weight > 0
     }
-    while growing and extra.value > TOLERANCE:
+    while growing and extra.value > POINT_TOLERANCE:
         weight = sum(column.weight for column in growing.values())
         for index, column in tuple(growing.items()):
             share = extra * (column.weight / weight)

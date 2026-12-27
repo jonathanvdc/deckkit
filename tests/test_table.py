@@ -450,3 +450,25 @@ def test_native_and_shape_tables_use_identical_layout_policies(compiler):
     assert len(shapes) == 3
     assert [n.layout for n in shapes] == [n.layout for n in native]
     assert not shapes[0].presentation.native and native[0].presentation.native
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_fractional_ideal_width_does_not_split_an_exactly_fitting_number(
+    compiler, trace
+):
+    from deckkit.views import HStack
+
+    table = Table(
+        [1234],
+        columns=[
+            TableColumn("X", int, format=lambda n: f"{n} ms", width=fr(5)),
+            TableColumn("A", lambda _: "", width=fr(6)),
+        ],
+    )
+    scene = compiler.compile_view(HStack(table), trace=trace)
+    number = next(
+        d
+        for d in scene.drawable.walk()
+        if isinstance(d, DrawableText) and d.text == "1234 ms"
+    )
+    assert len(number.metrics.lines) == 1

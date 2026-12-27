@@ -16,7 +16,7 @@ from PIL import ImageFont
 from regex import compile as compile_regex
 
 from .fonts import Font, FontResolver, ResolvedFont
-from .units import Length, pt, require_length
+from .units import Length, exceeds, pt, require_length
 
 TextFlow = Literal["wrapped", "verbatim"]
 _GRAPHEMES = compile_regex(r"\X")
@@ -576,7 +576,7 @@ def layout_styled_text(
                 separator.width if separator is not None and current else pt(0)
             )
             word_width = sum((item.width for item in word), pt(0))
-            if current and current_width + separator_width + word_width > width:
+            if current and exceeds(current_width + separator_width + word_width, width):
                 add_visual_line(
                     current, logical.background, logical.spans[0], line_start
                 )

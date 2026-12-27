@@ -7,8 +7,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from ..geometry import Bounds, Point, RelativePoint
-from ..units import Length, pt
-from .comparison import matches
+from ..units import Length, matches, pt
 from .dimensions import LayoutDimension, LayoutRect, LayoutSize
 from .proposals import ProposedSize
 from .provenance import ProposalBinding, SizeDerivation

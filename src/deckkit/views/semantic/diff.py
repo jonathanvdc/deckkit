@@ -22,7 +22,6 @@ from ...layout import (
     Placement,
     ProposedSize,
 )
-from ...layout.comparison import exceeds
 from ...layout.specifications import FrameMaximum, unbounded
 from ...theme import (
     CodeTextStyle,
@@ -35,7 +34,7 @@ from ...theme import (
     Typography,
 )
 from ...tokens import DesignToken, TokenResolver
-from ...units import Length, pt, require_length
+from ...units import Length, exceeds, pt, require_length
 from ..code import _resolve_code_line
 from ..code_document import CodeDocument, CodeHighlighter, CodeLine, _scope
 from ..layout_view import LayoutView

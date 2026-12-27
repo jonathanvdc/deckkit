@@ -59,6 +59,19 @@ def pt(value: float) -> Length:
     return Length(value)
 
 
+# Sizing, wrapping and inspection tolerate physical rounding. Keep Length
+# equality and hashing exact for measurement keys.
+POINT_TOLERANCE = pt(1e-6)
+
+
+def exceeds(value: Length, limit: Length) -> bool:
+    return value.points > limit.points + POINT_TOLERANCE.points
+
+
+def matches(a: Length, b: Length) -> bool:
+    return abs(a.points - b.points) <= POINT_TOLERANCE.points
+
+
 def inch(value: float) -> Length:
     return Length(value * 72)
 

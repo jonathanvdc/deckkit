@@ -20,9 +20,8 @@ from ..fonts import FontResolver
 from ..geometry import Transform
 from ..identity import KeyScope, ViewIdentity
 from ..measurement import TextMeasurer
-from ..units import Length, pt
+from ..units import Length, exceeds, pt
 from .axes import Axes, AxisSet
-from .comparison import exceeds
 from .constraints import ConstraintFailure, FitAssessment, LayoutViolation
 from .dimensions import LayoutDimension, LayoutSize
 from .geometry import LayoutGeometry

@@ -11,8 +11,7 @@ from ..drawables import DrawableText
 from ..drawables.geometry import drawing_elements
 from ..geometry import Bounds, Transform
 from ..layout import AxisSet, LayoutViolation
-from ..layout.comparison import exceeds
-from ..units import Length, require_length
+from ..units import Length, exceeds, require_length
 from .diagnostics import Diagnostic, Severity
 
 if TYPE_CHECKING:

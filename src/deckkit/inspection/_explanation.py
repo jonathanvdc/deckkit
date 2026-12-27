@@ -11,9 +11,8 @@ from .._font_fitting import FontFitDecision
 from ..fitting import FitCandidate, LargestFitDecision
 from ..identity import KeySegment, RootSegment, ViewIdentity
 from ..layout import DIMENSIONS, AxisSet, ConstraintFailure
-from ..layout.comparison import exceeds
 from ..layout.provenance import SizeExpression
-from ..units import Length, pt
+from ..units import Length, exceeds, pt
 
 if TYPE_CHECKING:
     from .snapshot import LayoutNode

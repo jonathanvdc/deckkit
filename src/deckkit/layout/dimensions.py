@@ -8,9 +8,8 @@ from functools import cached_property
 from typing import TYPE_CHECKING, Literal
 
 from ..geometry import Bounds, RelativePoint, Transform, _components
-from ..units import Length, pt, require_length
+from ..units import Length, exceeds, pt, require_length
 from .axes import AxisSet
-from .comparison import exceeds
 from .provenance import ProposalBinding, SizeDerivation, SizeExpression
 
 if TYPE_CHECKING:
