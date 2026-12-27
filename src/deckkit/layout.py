@@ -6,7 +6,7 @@ from collections.abc import Callable, Hashable, Mapping, Sequence
 from copy import copy
 from dataclasses import dataclass, field, replace
 from enum import Enum, auto
-from functools import cache
+from functools import cache, cached_property
 from types import MappingProxyType
 from typing import (
     TYPE_CHECKING,
@@ -25,7 +25,7 @@ from .fonts import FontResolver
 from .geometry import Cutout, PathGeometry, Point, RelativePoint, Transform
 from .identity import ViewIdentity
 from .measurement import TextMeasurer
-from .sizing import LayoutDimension, SizeContribution, SizeDerivation
+from .sizing import LayoutDimension, LayoutSize, SizeContribution, SizeDerivation
 from .units import Length, pt, require_length
 
 if TYPE_CHECKING:
@@ -635,9 +635,32 @@ class Measurement:
     def height(self) -> Length:
         return self.plan.height
 
-    @property
+    @cached_property
     def geometry(self) -> LayoutGeometry:
-        return self.plan.geometry
+        """Forward the measured result using the proposal at this call site."""
+        raw = self.plan.geometry
+        if self._request is None or self.proposal is None:
+            return raw
+        inner = raw.sizing.bound(self.proposal) if raw.sizing else None
+
+        def source(axis: Dimension) -> SizeContribution:
+            return SizeContribution(
+                axis,
+                getattr(raw.fitting_bounds, axis),
+                "forward",
+                (inner.dimension(axis),) if inner else (),
+                request=self._request,
+            )
+
+        return replace(raw, sizing=SizeDerivation(source("width"), source("height")))
+
+    @property
+    def size(self) -> LayoutSize:
+        return self.geometry.size
+
+    @property
+    def allocation(self) -> LayoutSize:
+        return self.geometry.allocation
 
     def fits(self, proposal: ProposedSize, axes: Axes = "both") -> bool:
         return self.plan.fits(proposal, axes)
@@ -782,17 +805,65 @@ class LayoutGeometry:
 
     bounds: Bounds
     fitting_bounds: Bounds
+    sizing: SizeDerivation | None = field(default=None, compare=False, repr=False)
+
+    @property
+    def size(self) -> LayoutSize:
+        box = self.fitting_bounds
+        return LayoutSize(
+            LayoutDimension(
+                "width", box.width, self.sizing.width if self.sizing else None
+            ),
+            LayoutDimension(
+                "height", box.height, self.sizing.height if self.sizing else None
+            ),
+        )
+
+    @property
+    def allocation(self) -> LayoutSize:
+        if self.bounds == self.fitting_bounds:
+            return self.size
+        return LayoutSize(
+            LayoutDimension.fixed(
+                "width",
+                self.bounds.width,
+                label="allocation",
+                trace=self.sizing is not None,
+            ),
+            LayoutDimension.fixed(
+                "height",
+                self.bounds.height,
+                label="allocation",
+                trace=self.sizing is not None,
+            ),
+        )
 
     @classmethod
     def box(
         cls,
-        width: Length,
-        height: Length,
+        width: Length | LayoutDimension,
+        height: Length | LayoutDimension,
         *,
         fitting_bounds: Bounds | None = None,
     ) -> LayoutGeometry:
-        box = Bounds(pt(0), pt(0), width, height)
-        return cls(box, fitting_bounds or box)
+        w = (
+            width
+            if isinstance(width, LayoutDimension)
+            else LayoutDimension("width", width)
+        )
+        h = (
+            height
+            if isinstance(height, LayoutDimension)
+            else LayoutDimension("height", height)
+        )
+        box = Bounds(pt(0), pt(0), w.value, h.value)
+        return cls(
+            box,
+            fitting_bounds or box,
+            LayoutSize(w, h).sizing
+            if fitting_bounds is None or fitting_bounds == box
+            else None,
+        )
 
     @staticmethod
     def union(placements: Sequence[Placement]) -> Bounds:
@@ -810,12 +881,16 @@ class LayoutGeometry:
 
     def padded(self, horizontal: Length, vertical: Length) -> LayoutGeometry:
         fit = self.fitting_bounds
-        return LayoutGeometry.box(
-            self.bounds.width + horizontal,
-            self.bounds.height + vertical,
-            fitting_bounds=Bounds(
-                fit.x, fit.y, fit.width + horizontal, fit.height + vertical
+        size = self.size.padded(horizontal, vertical)
+        return LayoutGeometry(
+            Bounds(
+                pt(0),
+                pt(0),
+                self.bounds.width + horizontal,
+                self.bounds.height + vertical,
             ),
+            Bounds(fit.x, fit.y, size.width.value, size.height.value),
+            size.sizing,
         )
 
     def aligned(self, width: Length, height: Length, alignment: RelativePoint) -> Point:
@@ -1070,7 +1145,11 @@ class LayoutPlan:
     violations: tuple[LayoutViolation, ...] = ()
     decisions: LayoutDecisions = LayoutDecisions()
     fit: FitDecision[object] | None = field(default=None, compare=False, repr=False)
-    sizing: SizeDerivation | None = field(default=None, compare=False, repr=False)
+
+    @property
+    def sizing(self) -> SizeDerivation | None:
+        return self.geometry.sizing
+
     local_overflow: AxisSet = field(init=False)
     overflow: AxisSet = field(init=False)
     selection: LayoutSelection = field(init=False)
@@ -1078,8 +1157,8 @@ class LayoutPlan:
     @classmethod
     def box(
         cls,
-        width: Length,
-        height: Length,
+        width: Length | LayoutDimension,
+        height: Length | LayoutDimension,
         placements: tuple[Placement, ...] = (),
         *,
         fitting_bounds: Bounds | None = None,
@@ -1089,13 +1168,14 @@ class LayoutPlan:
         sizing: SizeDerivation | None = None,
     ) -> LayoutPlan:
         geometry = LayoutGeometry.box(width, height, fitting_bounds=fitting_bounds)
+        if sizing:
+            geometry = replace(geometry, sizing=sizing)
         return cls(
             geometry,
             placements,
             payload,
             exports or LayoutExports(),
             violations,
-            sizing=sizing,
         )
 
     @property
@@ -1190,15 +1270,18 @@ class LayoutPlan:
         sizing: SizeDerivation | None = None,
     ) -> LayoutPlan:
         """Place one child, forwarding its exports and shadow in the wrapper's frame."""
+        if geometry is None:
+            geometry = primary.plan.geometry
+            if geometry.sizing and primary.measurement.proposal:
+                geometry = replace(
+                    geometry, sizing=geometry.sizing.bound(primary.measurement.proposal)
+                )
         return cls(
-            geometry or primary.plan.geometry,
+            replace(geometry, sizing=sizing) if sizing else geometry,
             (replace(primary, forwards_shadow=True),),
             violations=violations,
             decisions=decisions,
             fit=fit,
-            sizing=sizing
-            if geometry is not None or sizing is not None
-            else primary.plan.sizing,
         ).forwarding(primary)
 
     def __post_init__(self) -> None:

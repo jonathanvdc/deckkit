@@ -129,7 +129,7 @@ class TraceRecorder:
             )
         return MeasurementResult(
             index,
-            result.geometry if result else None,
+            result.plan.geometry if result else None,
             result.plan.overflow if result else AxisSet(),
             failure=failure,
             violations=violations,

@@ -202,7 +202,11 @@ class StackLayout:
                 return derived
 
             plan = replace(
-                plan, sizing=SizeDerivation(derive("width"), derive("height"))
+                plan,
+                geometry=replace(
+                    plan.geometry,
+                    sizing=SizeDerivation(derive("width"), derive("height")),
+                ),
             )
         return plan
 
@@ -260,7 +264,12 @@ class OverlayLayout:
             )
             return SizeContribution.maximum(axis, items)
 
-        return replace(plan, sizing=SizeDerivation(derive("width"), derive("height")))
+        return replace(
+            plan,
+            geometry=replace(
+                plan.geometry, sizing=SizeDerivation(derive("width"), derive("height"))
+            ),
+        )
 
 
 @dataclass(frozen=True)

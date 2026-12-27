@@ -154,10 +154,6 @@ class PlacementLayout:
         return wrapper.forwarding(wrapper.placements[0])
 
 
-def _subtract(value: Length | None, amount: Length) -> Length | None:
-    return None if value is None else max(pt(0), value - amount)
-
-
 @dataclass(frozen=True, init=False)
 class PaddingLayout:
     capabilities = staticmethod(LayoutCapabilities.preserving)
@@ -177,21 +173,10 @@ class PaddingLayout:
     ) -> LayoutPlan:
         (child,) = children
         insets = self.insets
-        measured = child.measure(
-            ProposedSize(
-                _subtract(proposal.width, insets.horizontal),
-                _subtract(proposal.height, insets.vertical),
-                proposal.stack_axis,
-            )
-        )
+        measured = child.measure(proposal.inset(insets.horizontal, insets.vertical))
         return LayoutPlan.wrapping(
             Placement(child, measured, insets.leading, insets.top),
             geometry=measured.geometry.padded(insets.horizontal, insets.vertical),
-            sizing=context.sizing_of(measured).padded(
-                insets.horizontal, insets.vertical
-            )
-            if context.tracing
-            else None,
         )
 
 

@@ -58,3 +58,32 @@ def test_proposals_are_numeric_cache_keys_with_independent_origins(compiler):
     assert a.proposal.source("width").inputs[0].inputs[0].label == "outer"
     assert b.proposal.source("width").label == "inner"
     assert a.proposal.source("height").label == "canvas"
+
+
+def test_custom_layout_gets_padding_and_proposal_evidence_automatically(compiler):
+    from deckkit.layout import LayoutPlan, Placement
+    from deckkit.views import LayoutView, Rectangle
+
+    class Pad:
+        def measure(self, proposal, children, context):
+            (child,) = children
+            measured = child.measure(proposal.inset(pt(10), pt(4)))
+            return LayoutPlan.wrapping(
+                Placement(child, measured, pt(5), pt(2)),
+                geometry=measured.geometry.padded(pt(10), pt(4)),
+            )
+
+    class Custom(LayoutView):
+        def resolve_layout(self, lookup):
+            return Pad()
+
+    view = Custom(Rectangle().frame(width=pt(20), height=pt(6)).key("inside"))
+    scene = compiler.compile_view(view, trace=True).inspect()
+    width = scene.layout.root.sizing.width
+    assert width.extent == pt(30) and width.inputs[0].request.key == "inside"
+    assert width.inputs[1].label == "padding"
+    assert (
+        scene.layout.find(key="inside").proposal.source("width").inputs[0].operation
+        == "difference"
+    )
+    assert compiler.compile_view(view, inspect=True).layout.root.sizing is None
