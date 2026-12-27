@@ -28,6 +28,7 @@ from .dimensions import LayoutDimension, LayoutSize
 from .geometry import LayoutGeometry
 from .proposals import ProposedSize
 from .provenance import ProposalBinding, SizeExpression
+from .values import LayoutValues
 
 if TYPE_CHECKING:
     from ..views import View
@@ -314,6 +315,10 @@ class Measurement:
         value = cls(child, request.local_proposal, result)
         object.__setattr__(value, "_request", request)
         return value
+
+    @property
+    def values(self) -> LayoutValues:
+        return self.result.values
 
     @property
     def request(self) -> MeasurementRequest | None:

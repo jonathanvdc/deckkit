@@ -31,12 +31,14 @@ from .placement import (
     resolve_vertical_alignment,
 )
 from .provenance import SizeDerivation
+from .values import LayoutValues
 
 if TYPE_CHECKING:
     from ..fitting import FitDecision
 
 
 _Payload = TypeVar("_Payload")
+_NO_VALUES = LayoutValues()
 
 
 @dataclass(frozen=True)
@@ -53,6 +55,7 @@ class LayoutPlan:
 
     constraints: tuple[LayoutConstraint, ...] = ()
     forward_from: ViewIdentity | None = None
+    values: LayoutValues = _NO_VALUES
 
     @classmethod
     def box(
@@ -65,6 +68,7 @@ class LayoutPlan:
         violations: tuple[LayoutViolation, ...] = (),
         constraints: Sequence[LayoutConstraint] = (),
         payload: object = None,
+        values: LayoutValues = _NO_VALUES,
         exports: LayoutExports | None = None,
     ) -> LayoutPlan:
         geometry = LayoutGeometry.box(width, height, fitting_bounds=fitting_bounds)
@@ -75,6 +79,7 @@ class LayoutPlan:
             exports or LayoutExports(),
             violations,
             constraints=tuple(constraints),
+            values=values,
         )
 
     @classmethod
@@ -84,10 +89,14 @@ class LayoutPlan:
         placements: Sequence[Placement],
         *,
         payload: object = None,
+        values: LayoutValues = _NO_VALUES,
     ) -> LayoutPlan:
         """Fit the contributing children, independent of unused allocation."""
         return cls(
-            LayoutGeometry.container(allocation, placements), tuple(placements), payload
+            LayoutGeometry.container(allocation, placements),
+            tuple(placements),
+            payload,
+            values=values,
         )
 
     @classmethod
@@ -97,10 +106,14 @@ class LayoutPlan:
         placements: Sequence[Placement],
         *,
         payload: object = None,
+        values: LayoutValues = _NO_VALUES,
     ) -> LayoutPlan:
         """Fit the allocation plus any protruding child requirements."""
         return cls(
-            LayoutGeometry.enclosing(allocation, placements), tuple(placements), payload
+            LayoutGeometry.enclosing(allocation, placements),
+            tuple(placements),
+            payload,
+            values=values,
         )
 
     @classmethod
@@ -151,6 +164,7 @@ class LayoutPlan:
         constraints: Sequence[LayoutConstraint] = (),
         decisions: LayoutDecisions | None = None,
         fit: FitDecision[object] | None = None,
+        values: LayoutValues = _NO_VALUES,
     ) -> LayoutPlan:
         """Place one child, forwarding its exports and shadow in the wrapper's frame."""
         if geometry is None:
@@ -160,6 +174,7 @@ class LayoutPlan:
             (replace(primary, forwards_shadow=True),),
             violations=violations,
             constraints=tuple(constraints),
+            values=values,
             decisions=decisions or LayoutDecisions(),
             fit=fit,
             forward_from=primary.child.view_identity,
@@ -234,6 +249,7 @@ class LayoutPlan:
             violations=violations,
             local_overflow=local,
             payload=self.payload,
+            values=self.values,
             fit=self.fit,
             _has_selections=bool(selected)
             or any(p.hidden or p.result._has_selections for p in self.placements),
@@ -251,6 +267,7 @@ class LayoutResult:
     violations: tuple[LayoutViolation, ...]
     local_overflow: AxisSet
     payload: object
+    values: LayoutValues
     fit: FitDecision[object] | None = field(compare=False, repr=False)
     _has_selections: bool = field(repr=False)
 

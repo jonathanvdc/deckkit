@@ -57,6 +57,7 @@ from .placement import (
 )
 from .plans import LayoutPlan, LayoutResult
 from .proposals import ProposedSize
+from .values import LayoutValueKey, LayoutValues
 
 __all__ = [
     "CAP_CENTER",
@@ -95,6 +96,8 @@ __all__ = [
     "LayoutResult",
     "LayoutSize",
     "LayoutTraits",
+    "LayoutValueKey",
+    "LayoutValues",
     "LayoutViolation",
     "Measurement",
     "MeasurementEnvironment",

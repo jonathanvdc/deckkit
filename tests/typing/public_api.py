@@ -107,12 +107,17 @@ from deckkit.layout import (
     LayoutChild,
     LayoutContext,
     LayoutDimension,
+    LayoutOccurrence,
     LayoutPlan,
     LayoutRect,
     LayoutResult,
     LayoutSize,
+    LayoutTraits,
+    LayoutValueKey,
+    LayoutValues,
     Measurement,
     ProposedSize,
+    ResolvedPlacement,
 )
 from deckkit.layout.policies import (
     BinarySearch,
@@ -197,6 +202,13 @@ class CustomLayout:
         measured = child.measure(constraints)
         assert_type(measured, Measurement)
         assert_type(measured.result, LayoutResult)
+        assert_type(measured.child.occurrence, LayoutOccurrence)
+        assert_type(measured.child.traits, LayoutTraits)
+        assert_type(measured.place().resolve(), ResolvedPlacement)
+        count = LayoutValueKey("count", int)
+        assert_type(measured.values.with_value(count, 3), LayoutValues)
+        assert_type(measured.values.require(count), int)
+        assert_type(measured.values.get(count), Optional[int])
         assert_type(measured.size, LayoutSize)
         assert_type(measured.geometry.allocation, LayoutRect)
         assert_type(measured.geometry.fitting, LayoutRect)

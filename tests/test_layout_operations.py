@@ -810,3 +810,33 @@ def test_relationships_register_before_dependency_calculation(compiler):
         ("resolve", "a"),
         ("resolve", "b"),
     ]
+
+
+def test_layout_values_are_local_typed_and_forwarded_explicitly(compiler):
+    from deckkit.layout import LayoutPlan, LayoutValueKey, LayoutValues
+    from deckkit.views import LayoutView
+
+    key = LayoutValueKey("count", int)
+    other = LayoutValueKey("count", str)
+    first = LayoutValues().with_value(key, 3)
+    both = first.with_value(other, "x").with_value(key, 5)
+    assert first.require(key) == 3 and first.get(other) is None
+    assert both.require(key) == 5 and both.require(other) == "x"
+    with pytest.raises(KeyError, match="count"):
+        first.require(other)
+    with pytest.raises(TypeError, match="count requires int"):
+        first.with_value(key, "5")
+
+    class Custom(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            if not children:
+                return LayoutPlan.box(pt(2), pt(3), values=both)
+            m = children[0].measure(proposal)
+            assert m.values.require(key) == 5
+            assert LayoutPlan.wrapping(m.place()).values.get(key) is None
+            return LayoutPlan.wrapping(m.place(), values=m.values)
+
+    compiler.compile_view(Custom(Custom(Custom())), trace=True)
