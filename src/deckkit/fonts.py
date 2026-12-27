@@ -98,6 +98,8 @@ class ResolvedFont:
     pptx_typeface: PptxTypeface | None = None
     weight: int | None = None
     typographic_family: str | None = None
+    fixed_pitch: bool | None = None
+    """The resolved face's fixed-pitch declaration, if available."""
 
     @property
     def numeric_weight(self) -> int:
@@ -150,6 +152,10 @@ def _face(path: str, index: int) -> ResolvedFont:
     )
     try:
         with TTFont(path, fontNumber=index, lazy=True) as font:
+            if "post" in font:
+                default_face = replace(
+                    default_face, fixed_pitch=bool(font["post"].isFixedPitch)
+                )
             if "OS/2" not in font or "name" not in font:
                 return default_face
             names = font["name"]

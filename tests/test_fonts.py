@@ -502,3 +502,18 @@ def test_slide_number_fallback_preserves_a_live_field(glyph_fallbacks, tmp_path)
     (field,) = root.findall(".//{*}fld")
     assert field.get("type") == "slidenum"
     assert field.find(".//{*}latin").get("typeface") == "Second Face"
+
+
+@pytest.mark.parametrize("weight", [400, 700])
+@pytest.mark.parametrize("italic", [False, True])
+def test_fixed_pitch_uses_resolved_file_metadata_not_the_requested_name(weight, italic):
+    from deckkit._bundled_fonts import DefaultFontResolver
+
+    resolver = DefaultFontResolver()
+    mono = resolver.resolve(Font("Source Code Pro", weight, italic))
+    sans = resolver.resolve(Font("Source Sans 3", weight, italic))
+    assert mono.fixed_pitch is True and sans.fixed_pitch is False
+    request = Font("Misleading Mono")
+    standin = StandInFontResolver({request: sans.path}).resolve(request)
+    assert standin.fixed_pitch is False
+    assert standin.powerpoint_typeface.name == "Misleading Mono"
