@@ -58,7 +58,13 @@ def _cell_text(
         or node.gradient is not None
     ):
         raise reject("uses a shadow, opacity or a gradient")
-    if node.metadata.link is not None or node.metadata.grouped or node.rotation:
+    if isinstance(node, DrawableText) and node.is_slide_number:
+        raise reject("uses a slide-number field")
+    if (
+        node.metadata.link != table.metadata.link
+        or node.metadata.grouped
+        or node.rotation
+    ):
         raise reject("uses a link, group or rotation")
     if isinstance(node, DrawableRichText) and any(
         line.background is not None

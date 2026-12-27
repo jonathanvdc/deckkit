@@ -585,3 +585,29 @@ def test_native_cells_reject_unsupported_paint_and_hidden_content(
     result = compiler.compile_view(table)
     with pytest.raises(ValueError, match="column 'Call', row 2"):
         pptx.render(CompiledDeck.from_views(result), tmp_path / "unsupported.pptx")
+
+
+def test_native_table_forwards_whole_graphic_links_and_rejects_cell_only_actions(
+    tmp_path,
+):
+    from deckkit import Deck
+    from deckkit.views import SlideNumber
+
+    def table(content):
+        return Table(
+            ["x"],
+            columns=[TableColumn("Call", lambda x: x, cell=lambda s: content)],
+            pptx="native",
+        )
+
+    def export(view):
+        path = tmp_path / "linked.pptx"
+        Deck([Slide(view), Slide(Text("End")).key("end")]).write_pptx(path)
+        return Presentation(path).slides
+
+    slides = export(table(Text("x")).link_to("end"))
+    (graphic,) = slides[0].shapes
+    assert graphic.click_action.target_slide == slides[1]
+    for view, reason in ((Text("x").link_to("end"), "link"), (SlideNumber(), "field")):
+        with pytest.raises(ValueError, match=f"column 'Call', row 2.*{reason}"):
+            export(table(view))
