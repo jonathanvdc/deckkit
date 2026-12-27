@@ -249,8 +249,9 @@ captioned = Annotated(
     Label(
         Anchor("action"),
         "Runs after tests pass",
-        placement=Beside("right", alternatives=("above", "below"), gap=pt(12),
-                         allow_sliding=True),
+        placement=Beside(
+            "right", alternatives=("above", "below"), gap=pt(12), allow_sliding=True
+        ),
         leader=Stroke(),
         priority=2,
         contributes_to_fit=True,

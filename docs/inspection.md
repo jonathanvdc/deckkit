@@ -325,7 +325,11 @@ intentional overlays, backgrounds, and containers with their children.
 ```python
 from deckkit.graphs import NodeGroup
 from deckkit.inspection import (
-    LayoutOverlay, LayoutSelector, minimum_clearance, no_crossings, no_overlap,
+    LayoutOverlay,
+    LayoutSelector,
+    minimum_clearance,
+    no_crossings,
+    no_overlap,
 )
 from deckkit.units import pt
 
