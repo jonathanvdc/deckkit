@@ -131,7 +131,7 @@ class TableLayout:
         context: LayoutContext,
     ) -> LayoutPlan:
         ideal_rows = [
-            child.measure(ProposedSize()).plan.require_payload(RowMetrics)
+            child.measure(ProposedSize()).result.require_payload(RowMetrics)
             for child in children
         ]
         requirements = [r for row in ideal_rows for r in row.requirements]

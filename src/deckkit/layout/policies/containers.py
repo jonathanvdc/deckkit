@@ -134,7 +134,7 @@ class StackLayout:
         guide_offsets: dict[int, Length] = {}
         if self.vertical_alignment is not None:
             guides = {
-                i: measured.plan.vertical_guide(self.vertical_alignment)
+                i: measured.result.vertical_guide(self.vertical_alignment)
                 for i, measured in plans.items()
                 if not stretching[i]
             }

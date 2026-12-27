@@ -611,10 +611,10 @@ class _DiffLayout:
                 text_plans[index] for _, cell in pairs for index in cell.text_indices()
             ]
             baseline = max(
-                measured.plan.vertical_guide(FIRST_BASELINE) for measured in plans
+                measured.result.vertical_guide(FIRST_BASELINE) for measured in plans
             )
             below_baseline = max(
-                measured.height - measured.plan.vertical_guide(FIRST_BASELINE)
+                measured.height - measured.result.vertical_guide(FIRST_BASELINE)
                 for measured in plans
             )
             height = baseline + below_baseline + style.row_padding * 2
@@ -644,7 +644,7 @@ class _DiffLayout:
                                 y
                                 + style.row_padding
                                 + baseline
-                                - measured.plan.vertical_guide(FIRST_BASELINE),
+                                - measured.result.vertical_guide(FIRST_BASELINE),
                             )
                         )
                     x += gutter_advances[gutter.column]
@@ -655,7 +655,7 @@ class _DiffLayout:
                         y
                         + style.row_padding
                         + baseline
-                        - measured.plan.vertical_guide(FIRST_BASELINE),
+                        - measured.result.vertical_guide(FIRST_BASELINE),
                     )
                 )
             y += height

@@ -559,15 +559,24 @@ def test_measurement_replacement_drops_stale_evidence_but_decoration_keeps_it(
             assert original.fits(offer)
             larger = replace(
                 original,
-                plan=LayoutPlan.box(pt(200), pt(20)).resolve(child.view_identity),
+                result=LayoutPlan.box(pt(200), pt(20)).resolve(child.view_identity),
             )
             assert not larger.fits(offer) and not larger.assess(offer).fits
             assert larger._request is None
+            from deckkit.identity import ViewIdentity
+
+            with pytest.raises(ValueError, match="belong to its child"):
+                replace(
+                    original,
+                    result=LayoutPlan.box(pt(1), pt(1)).resolve(
+                        ViewIdentity.root("other")
+                    ),
+                )
             from deckkit.layout import PlacementDecoration
 
             p = original.place().decorated(PlacementDecoration(anchor_available=False))
             assert p.measurement is original
-            assert p.plan.exports.anchor_available and not p.exports.anchor_available
+            assert p.result.exports.anchor_available and not p.exports.anchor_available
             assert p.resolve().anchors_available is False
             return LayoutPlan.wrapping(p)
 
@@ -750,8 +759,8 @@ def test_shared_dependencies_follow_siblings_through_wrappers(compiler, trace):
                 assert (
                     child.measure(
                         proposal, environment=large.with_value(unused, pt(3))
-                    ).plan
-                    is b.plan
+                    ).result
+                    is b.result
                 )
             return LayoutPlan.wrapping(b.place())
 

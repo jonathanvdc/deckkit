@@ -25,7 +25,7 @@ def test_tracing_is_per_build_opt_in_and_detached(compiler):
             child.measure(ProposedSize())
             a = child.measure(proposal)
             hit = child.measure(proposal)
-            assert hit is not a and hit.plan is a.plan
+            assert hit is not a and hit.result is a.result
             return LayoutPlan.wrapping(a.place())
 
     class Probe(LayoutView):

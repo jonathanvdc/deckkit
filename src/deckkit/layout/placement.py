@@ -38,9 +38,9 @@ class VerticalAlignment:
     combine: Callable[[Sequence[Length]], Length] = _mean
 
 
-_TOP = VerticalAlignment(lambda plan: pt(0))
-_CENTER = VerticalAlignment(lambda plan: plan.height / 2)
-_BOTTOM = VerticalAlignment(lambda plan: plan.height)
+_TOP = VerticalAlignment(lambda result: pt(0))
+_CENTER = VerticalAlignment(lambda result: result.height / 2)
+_BOTTOM = VerticalAlignment(lambda result: result.height)
 FIRST_BASELINE = VerticalAlignment(_BOTTOM.default_value, min)
 LAST_BASELINE = VerticalAlignment(_BOTTOM.default_value, max)
 CAP_CENTER = VerticalAlignment(_CENTER.default_value, min)
@@ -84,20 +84,20 @@ class Placement:
         return self.measurement.child
 
     @property
-    def plan(self) -> LayoutResult:
-        return self.measurement.plan
+    def result(self) -> LayoutResult:
+        return self.measurement.result
 
     def resolve(
         self, parent: ResolvedGeometry | None = None, *, annotation: bool = False
     ) -> ResolvedGeometry:
         return ResolvedGeometry(
-            self.plan.geometry,
+            self.result.geometry,
             self.exports,
             self.transform if parent is None else self.transform.then(parent.transform),
             self.is_hidden or (parent is not None and parent.hidden),
             self.exports.anchor_available
             and (parent is None or parent.anchors_available),
-            annotation or not self.plan.placements,
+            annotation or not self.result.placements,
         )
 
     @cached_property
@@ -116,7 +116,7 @@ class Placement:
 
     @cached_property
     def exports(self) -> LayoutExports:
-        exports = self.plan.exports
+        exports = self.result.exports
         for layer in self._decorations:
             decoration = layer.get(self.child.view_identity)
             if decoration is not None:
@@ -126,10 +126,10 @@ class Placement:
     @cached_property
     def children(self) -> tuple[Placement, ...]:
         if not self._decorations:
-            return self.plan.placements
+            return self.result.placements
         return tuple(
             replace(p, _decorations=(*p._decorations, *self._decorations))
-            for p in self.plan.placements
+            for p in self.result.placements
         )
 
     @property
@@ -142,15 +142,15 @@ class Placement:
         origin = Transform(self.x, self.y)
         if not self.rotation:
             return origin
-        return Transform.rotation(self.rotation, self.plan.bounds.center).then(origin)
+        return Transform.rotation(self.rotation, self.result.bounds.center).then(origin)
 
     @property
     def bounds(self) -> Bounds:
-        return self.transform.bounds(self.plan.bounds)
+        return self.transform.bounds(self.result.bounds)
 
     @property
     def fitting_bounds(self) -> Bounds:
-        return self.transform.bounds(self.plan.geometry.fitting_bounds)
+        return self.transform.bounds(self.result.geometry.fitting_bounds)
 
     def __post_init__(self) -> None:
         require_length(self.x)
@@ -260,7 +260,7 @@ class LayoutExports:
         inherited: dict[VerticalAlignment, list[Length]] = {}
         for placement in placements:
             if placement.propagates_guides and not placement.rotation:
-                for guide, value in placement.plan.exports.vertical_guides.items():
+                for guide, value in placement.result.exports.vertical_guides.items():
                     inherited.setdefault(guide, []).append(placement.y + value)
         guides = {
             guide: guide.combine(values)
@@ -271,7 +271,7 @@ class LayoutExports:
         return replace(self, vertical_guides=guides) if inherited else self
 
     def forwarding(self, primary: Placement, bounds: Bounds) -> LayoutExports:
-        """Export a wrapped child's named geometry in this plan's coordinates."""
+        """Export a wrapped child's named geometry in this result's coordinates."""
         child = primary.exports
         geometry = child.node
         if geometry is None and not child.anchors:

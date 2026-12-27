@@ -96,7 +96,7 @@ class _DecorationLayout:
         behind = []
         anchors = {}
         for child, decoration in zip(rest, self.decorations):
-            box = measured.plan.exports.anchors[decoration.name]
+            box = measured.result.exports.anchors[decoration.name]
             assert isinstance(box, Bounds)
             if decoration.band:
                 box = Bounds(

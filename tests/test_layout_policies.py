@@ -330,7 +330,7 @@ class DiagonalLayout:
             )
             # Identical proposals return the already measured plan.
             assert (
-                plan.plan
+                plan.result
                 is child.measure(
                     ProposedSize(
                         None
@@ -340,7 +340,7 @@ class DiagonalLayout:
                         if constraints.height is None
                         else constraints.height - offset,
                     )
-                ).plan
+                ).result
             )
             placement = plan.place(offset, offset)
             assert placement.child is plan.child is child
@@ -523,10 +523,12 @@ def test_child_measurements_are_cached_by_proposal_and_environment(compiler):
             a = child.measure(proposal, environment=small)
             b = child.measure(proposal, environment=large)
             assert a.proposal == proposal
-            assert isinstance(a.plan, LayoutResult)
-            assert a.plan is child.measure(proposal, environment=small).plan
+            assert isinstance(a.result, LayoutResult)
+            assert a.result is child.measure(proposal, environment=small).result
             assert a.width < b.width
-            assert a.plan is not child.measure(ProposedSize(), environment=small).plan
+            assert (
+                a.result is not child.measure(ProposedSize(), environment=small).result
+            )
             return LayoutPlan.wrapping(a.place())
 
     tree = CustomLayoutView(Probe(), VStack(Text("Environment")))
@@ -576,7 +578,7 @@ def test_custom_layout_cache_defaults_to_all_values_and_honors_dependencies(comp
                 b = child.measure(
                     proposal, environment=env.with_value(unrelated, pt(5))
                 )
-                assert (a.plan is b.plan) == (child is children[1])
+                assert (a.result is b.result) == (child is children[1])
                 assert child.measure(
                     proposal, environment=env.with_value(spacing, pt(4))
                 ).width == pt(4)

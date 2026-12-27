@@ -40,7 +40,7 @@ class TablePresentation:
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        tracks = placement.plan.require_payload(TrackAllocation)
+        tracks = placement.result.require_payload(TrackAllocation)
         widths = tuple(d.value for d in tracks.dimensions)
         paint = DrawableMetadata(opacity=metadata.opacity)
 

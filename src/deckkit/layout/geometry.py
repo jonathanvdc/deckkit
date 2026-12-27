@@ -90,7 +90,7 @@ class LayoutGeometry:
             rectangles
             and all(
                 p.contributes_to_fit
-                and p.plan.geometry.bounds == p.plan.geometry.fitting_bounds
+                and p.result.geometry.bounds == p.result.geometry.fitting_bounds
                 for p in placements
             )
             and matches(min(r.x.value for r in rectangles), pt(0))

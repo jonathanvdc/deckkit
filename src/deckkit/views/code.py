@@ -407,9 +407,9 @@ class _CodeLayout:
             edges = [pt(0)]
             for index, measured in enumerate(plans):
                 indent = indents.get(index)
-                baseline = measured.plan.vertical_guide(FIRST_BASELINE)
+                baseline = measured.result.vertical_guide(FIRST_BASELINE)
                 offset = (
-                    max(pt(0), indent.plan.vertical_guide(FIRST_BASELINE) - baseline)
+                    max(pt(0), indent.result.vertical_guide(FIRST_BASELINE) - baseline)
                     if indent is not None
                     else pt(0)
                 )
@@ -420,7 +420,7 @@ class _CodeLayout:
                             edges[-1]
                             + offset
                             + baseline
-                            - indent.plan.vertical_guide(FIRST_BASELINE),
+                            - indent.result.vertical_guide(FIRST_BASELINE),
                         )
                     )
                 text_placements.append(
@@ -454,9 +454,9 @@ class _CodeLayout:
                     )
 
         for index, placed in enumerate(text_placements):
-            add_ranges(placed.plan, placed.x, placed.y)
+            add_ranges(placed.result, placed.x, placed.y)
             if self.animated and index in indents:
-                add_ranges(indents[index].plan, pt(0), edges[index])
+                add_ranges(indents[index].result, pt(0), edges[index])
 
         anchors = {k: Bounds.enclosing(tuple(points)) for k, points in corners.items()}
         return LayoutPlan.box(

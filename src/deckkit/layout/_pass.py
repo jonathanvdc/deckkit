@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class _Computation:
-    plan: LayoutResult
+    result: LayoutResult
     evidence: MeasurementResult | None = None
 
 
@@ -156,7 +156,7 @@ class MeasurementCache:
     """One cache entry per occurrence, offer and relevant environment."""
 
     def __init__(self) -> None:
-        self.plans: dict[
+        self.results: dict[
             tuple[_Entry, ProposedSize, MeasurementEnvironment], _Computation
         ] = {}
         self.widths: dict[
@@ -211,7 +211,7 @@ class LayoutPass:
             self.resolver.resolve(root)
             return root.measure(proposal)
         finally:
-            self.cache.plans.clear()
+            self.cache.results.clear()
             self.cache.widths.clear()
             self.resolver.members.clear()
             self.context = replace(self.context, _shared_width=None)
@@ -249,7 +249,7 @@ class LayoutPass:
             context = replace(context, environment=environment)
         recorder = self.recorder
         key = self.cache.key(child, proposal, environment)
-        cached = self.cache.plans.get(key)
+        cached = self.cache.results.get(key)
         if recorder is None:
             if cached is None:
                 try:
@@ -258,14 +258,14 @@ class LayoutPass:
                     if error.owner is not None:
                         raise
                     raise error.propagated(child.view_identity, None) from error
-                self.cache.plans[key] = cached
-            return Measurement(child, proposal, cached.plan)
+                self.cache.results[key] = cached
+            return Measurement(child, proposal, cached.result)
         reference = recorder.begin(proposal)
-        plan = None
+        result = None
         failure = None
         try:
-            plan = (
-                cached.plan
+            result = (
+                cached.result
                 if cached
                 else self._compute(child, proposal._local(), context)
             )
@@ -277,15 +277,15 @@ class LayoutPass:
                 reference,
                 child,
                 context,
-                plan,
+                result,
                 failure,
                 cached.evidence if cached else None,
             )
-            if observe is not None and (plan is not None or failure is not None):
+            if observe is not None and (result is not None or failure is not None):
                 observe(request)
         if cached is None:
-            self.cache.plans[key] = _Computation(plan, request.result)
-        return Measurement._recorded(child, plan, request)
+            self.cache.results[key] = _Computation(result, request.result)
+        return Measurement._recorded(child, result, request)
 
     def _compute(
         self, child: _Child, proposal: ProposedSize, context: LayoutContext

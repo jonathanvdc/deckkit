@@ -371,7 +371,7 @@ def test_resolved_anchors_distinguish_unavailable_and_hidden_geometry(compiler):
                 size.height,
                 (size.place(),),
                 exports=LayoutExports(
-                    anchors={"unused": size.plan.bounds}, anchor_available=False
+                    anchors={"unused": size.result.bounds}, anchor_available=False
                 ),
             )
 

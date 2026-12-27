@@ -214,8 +214,8 @@ class LayoutPlan:
             local |= violation.overflow
         combined = local
         for p in self.placements:
-            if p.contributes_to_fit and p.plan.overflow:
-                combined |= p.plan.overflow.rotated(p.rotation)
+            if p.contributes_to_fit and p.result.overflow:
+                combined |= p.result.overflow.rotated(p.rotation)
         exports = self.exports
         if self.forward_from is not None:
             exports = exports.forwarding(self.placement_for(self.forward_from), bounds)
@@ -233,7 +233,7 @@ class LayoutPlan:
             payload=self.payload,
             fit=self.fit,
             _has_selections=bool(selected)
-            or any(p.hidden or p.plan._has_selections for p in self.placements),
+            or any(p.hidden or p.result._has_selections for p in self.placements),
         )
 
 
@@ -281,8 +281,8 @@ class LayoutResult:
         # each still propagates the constraint to both axes.
         evidence = list(self.violations)
         for placement in self.placements:
-            if placement.contributes_to_fit and placement.plan.overflow:
-                nested = placement.plan.reference_violations(
+            if placement.contributes_to_fit and placement.result.overflow:
+                nested = placement.result.reference_violations(
                     placement.child.view_identity,
                     placement.transform,
                     "both",

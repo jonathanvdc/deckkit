@@ -105,14 +105,14 @@ class ExpandedView(ABC):
         """Include sizing references only during layout, never in reconciliation."""
         return self.children
 
-    def applying_selections(self, plan: LayoutResult) -> ExpandedView:
-        """Use only decisions from the final plan, including hidden subtrees."""
-        if not plan._has_selections or not isinstance(self, ExpandedContainer):
+    def applying_selections(self, result: LayoutResult) -> ExpandedView:
+        """Use only decisions from the final result, including hidden subtrees."""
+        if not result._has_selections or not isinstance(self, ExpandedContainer):
             return self
         decisions = {
             p.child.view_identity: p
-            for p in plan.placements
-            if p.hidden or p.plan._has_selections
+            for p in result.placements
+            if p.hidden or p.result._has_selections
         }
 
         def resolve(child: ExpandedView) -> ExpandedView:
@@ -121,7 +121,7 @@ class ExpandedView(ABC):
                 return child
             if placement.hidden:
                 child = replace(child, metadata=replace(child.metadata, hidden=True))
-            return child.applying_selections(placement.plan)
+            return child.applying_selections(placement.result)
 
         children = tuple(map(resolve, self._children))
         if isinstance(self, ExpandedLayout):
@@ -129,7 +129,7 @@ class ExpandedView(ABC):
                 self,
                 _children=children,
                 alternatives=tuple(map(resolve, self.alternatives)),
-                _selected=plan.decisions.alternatives,
+                _selected=result.decisions.alternatives,
             )
         return replace(self, _children=children)
 
@@ -183,7 +183,7 @@ class ExpandedCanvas(ExpandedPrimitive):
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        payload = placement.plan.require_payload(CanvasPayload)
+        payload = placement.result.require_payload(CanvasPayload)
         context, scene = payload.context, payload.scene
         origin = Point(bounds.x, bounds.y)
 
@@ -356,7 +356,7 @@ class ExpandedText(ExpandedPrimitive):
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        geometry = placement.plan.require_payload(TextGeometry)
+        geometry = placement.result.require_payload(TextGeometry)
         return measured_text_drawable(
             self.identity,
             bounds,
@@ -440,7 +440,7 @@ class ExpandedDrawing(ExpandedPrimitive):
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        context = placement.plan.require_payload(CanvasContext)
+        context = placement.result.require_payload(CanvasContext)
         element = self.element
         local = self.intrinsic_bounds
         if isinstance(element, CanvasEllipse):
@@ -473,7 +473,7 @@ class ExpandedDivider(ExpandedPrimitive):
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        payload = placement.plan.require_payload(DividerPayload)
+        payload = placement.result.require_payload(DividerPayload)
         context = payload.context
         half = self.stroke.width / 2
         zero = Length(0)

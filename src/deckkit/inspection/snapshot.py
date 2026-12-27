@@ -191,8 +191,8 @@ def capture(
         item = placement.child.occurrence
         measured = placement.measurement
         offer = measured.proposal
-        geometry = measured.plan.geometry
-        violations = measured.plan.violations
+        geometry = measured.result.geometry
+        violations = measured.result.violations
         if trace and offer is not None:
             offer = offer._bound(parent_offer)
             geometry = geometry.bound(offer.binding)
@@ -208,12 +208,12 @@ def capture(
             proposal=offer,
             measurement=measured._request if trace else None,
             local_transform=placement.transform,
-            decisions=measured.plan.decisions,
+            decisions=measured.result.decisions,
             fonts=tuple(fonts.get(item.identity, ())),
             geometry=geometry,
             violations=violations,
-            overflow=measured.plan.overflow,
-            local_overflow=measured.plan.local_overflow,
+            overflow=measured.result.overflow,
+            local_overflow=measured.result.local_overflow,
             transform=resolved.transform,
             anchors_available=resolved.anchors_available,
             obstacle=resolved.obstacle,

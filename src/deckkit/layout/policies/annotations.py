@@ -279,7 +279,7 @@ class AnnotatedLayout:
         content = main.place()
         anchors.collect(content)
         bounds = anchors.bounds
-        annotations = self._annotations_for(main.plan, bounds)
+        annotations = self._annotations_for(main.result, bounds)
         if len(annotation_children) != len(annotations):
             raise ValueError("Annotated child and annotation counts differ")
         container = Bounds(pt(0), pt(0), main.width, main.height)
@@ -375,9 +375,9 @@ class AnnotatedLayout:
             key = label.anchor.target
             # Map the oriented label into the original route's local frame.
             local = item.transform.then(bounds[key].transform.inverse())
-            center = local.point(item.plan.bounds.center)
+            center = local.point(item.result.bounds.center)
             pad = label.placement.padding
-            width, height = item.plan.width + pad * 2, item.plan.height + pad * 2
+            width, height = item.result.width + pad * 2, item.result.height + pad * 2
             box = Bounds(center.x - width / 2, center.y - height / 2, width, height)
             owner, name = (
                 (key.owner, key.name)

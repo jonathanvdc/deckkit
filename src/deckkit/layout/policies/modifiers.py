@@ -117,7 +117,7 @@ class PlacementLayout:
             if self.anchor is not None and axes
             else (),
             exports=LayoutExports(
-                vertical_guides=measured.plan.exports.vertical_guides
+                vertical_guides=measured.result.exports.vertical_guides
                 if self.anchor is None
                 else {}
             ),
@@ -386,7 +386,7 @@ class ReservedSizeLayout:
         violations: list[LayoutViolation] = []
         for i, (child, ref) in enumerate(zip(children[1:], plans[1:]), 1):
             offset = ref.geometry.aligned(width, height, self.alignment)
-            nested = ref.plan.reference_violations(
+            nested = ref.result.reference_violations(
                 child.view_identity,
                 Transform(offset.x, offset.y),
                 self.axes,

@@ -196,7 +196,7 @@ class CustomLayout:
         child = children[0]
         measured = child.measure(constraints)
         assert_type(measured, Measurement)
-        assert_type(measured.plan, LayoutResult)
+        assert_type(measured.result, LayoutResult)
         assert_type(measured.size, LayoutSize)
         assert_type(measured.geometry.allocation, LayoutRect)
         assert_type(measured.geometry.fitting, LayoutRect)

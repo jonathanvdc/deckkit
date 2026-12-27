@@ -216,9 +216,9 @@ def test_layout_preserves_ordinary_children_and_all_active_alternatives(compiler
 
         def measure(self, proposal, children, context):
             title, ref, one, _unused, two = children
-            assert title.role is ChildRole.CONTENT
-            assert ref.role is ChildRole.REFERENCE
-            assert one.role is ChildRole.ALTERNATIVE
+            assert title.occurrence.role is ChildRole.CONTENT
+            assert ref.occurrence.role is ChildRole.REFERENCE
+            assert one.occurrence.role is ChildRole.ALTERNATIVE
             return LayoutPlan.box(
                 pt(200),
                 pt(120),

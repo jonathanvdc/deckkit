@@ -296,17 +296,21 @@ class Measurement:
 
     child: LayoutChild
     proposal: ProposedSize | None
-    plan: LayoutResult
+    result: LayoutResult
     _request: MeasurementRequest | None = field(
         default=None, init=False, compare=False, repr=False
     )
 
+    def __post_init__(self) -> None:
+        if self.result.owner != self.child.view_identity:
+            raise ValueError("A measurement must belong to its child")
+
     @classmethod
     def _recorded(
-        cls, child: LayoutChild, plan: LayoutResult, request: MeasurementRequest
+        cls, child: LayoutChild, result: LayoutResult, request: MeasurementRequest
     ) -> Measurement:
         # A structural replacement is a new measurement and drops this association.
-        value = cls(child, request.local_proposal, plan)
+        value = cls(child, request.local_proposal, result)
         object.__setattr__(value, "_request", request)
         return value
 
@@ -337,17 +341,17 @@ class Measurement:
 
     @property
     def width(self) -> Length:
-        return self.plan.width
+        return self.result.width
 
     @property
     def height(self) -> Length:
-        return self.plan.height
+        return self.result.height
 
     @cached_property
     def resolved_geometry(self) -> LayoutGeometry:
         if self._request is not None and self.proposal is not None:
-            return self.plan.geometry.bound(self.proposal.binding)
-        return self.plan.geometry
+            return self.result.geometry.bound(self.proposal.binding)
+        return self.result.geometry
 
     @cached_property
     def geometry(self) -> LayoutGeometry:
@@ -379,10 +383,10 @@ class Measurement:
         return self.geometry.allocation.size
 
     def fits(self, proposal: ProposedSize, axes: Axes = "both") -> bool:
-        return self.plan.summary.fits(proposal, axes)
+        return self.result.summary.fits(proposal, axes)
 
     def assess(self, proposal: ProposedSize, axes: Axes = "both") -> FitAssessment:
-        summary = self.plan.summary
+        summary = self.result.summary
         if self._request is not None:
             summary = summary.bound(self._request.proposal.binding)
         return summary.assess(proposal, axes)

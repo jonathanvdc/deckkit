@@ -30,7 +30,7 @@ def _draw(
     child = item.child
     node = views[child.occurrence]
     x, y = parent_x + item.x, parent_y + item.y
-    bounds = Bounds(x, y, item.plan.width, item.plan.height)
+    bounds = Bounds(x, y, item.result.width, item.result.height)
     if item.rotation:
         transform = Transform.rotation(item.rotation, bounds.center)
         return DrawableGroup(
@@ -135,8 +135,8 @@ class LayoutEngine:
         layout_pass = LayoutPass(self.context, trace=trace)
         measurement = layout_pass.run(node, ProposedSize(width, height))
         recorder = layout_pass.recorder
-        plan = measurement.plan
-        selected = node.applying_selections(plan)
+        result = measurement.result
+        selected = node.applying_selections(result)
         canvas = DrawableGroup(
             "canvas",
             Bounds(pt(0), pt(0), width, height),

@@ -61,7 +61,7 @@ class _NodeLayout:
             key: child.measure(ProposedSize())
             for key, child in zip(self.keys, children)
         }
-        nodes = {key: measured.plan.node_geometry for key, measured in plans.items()}
+        nodes = {key: measured.result.node_geometry for key, measured in plans.items()}
         unavailable = set()
         for edge in self.edges:
             for port in (edge.source_port, edge.target_port):
