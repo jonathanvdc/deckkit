@@ -9,6 +9,7 @@ from ...geometry import RelativePoint
 from ...units import FractionalWidth, Length, pt
 from .. import (
     LayoutChild,
+    LayoutChildInfo,
     LayoutContext,
     LayoutDependencies,
     LayoutDimension,
@@ -52,7 +53,7 @@ class CellLayout:
 @dataclass(frozen=True)
 class TableRowLayout:
     @staticmethod
-    def dependencies(children: Sequence[LayoutChild]) -> LayoutDependencies:
+    def dependencies(children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
         keys = LayoutDependencies.combining(children).inputs
         return LayoutDependencies(None if keys is None else keys | {_COLUMNS})
 
@@ -124,7 +125,7 @@ class TableRowLayout:
 @dataclass(frozen=True)
 class TableLayout:
     @staticmethod
-    def dependencies(children: Sequence[LayoutChild]) -> LayoutDependencies:
+    def dependencies(children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
         keys = LayoutDependencies.combining(children).inputs
         return LayoutDependencies(None if keys is None else keys - {_COLUMNS})
 

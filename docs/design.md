@@ -235,8 +235,9 @@ to read the group without contributing. During measurement, call
 
 The pass registers every relationship before it evaluates
 `dependencies(self, children)` once per occurrence in dependency order.
-This second method receives layout handles and can read the effective
-dependencies of each child. The resolver propagates participant inputs to
+This second method receives read-only `LayoutChildInfo` objects. Each
+exposes the child’s occurrence, traits and effective dependencies.
+Only the measurement phase supplies live `LayoutChild` handles. The resolver propagates participant inputs to
 readers and ancestors. It rejects missing participants and circular
 dependencies. A change to a shared width can improve or worsen fit, so the
 resolver drops monotonicity for inputs that affect the shared width.

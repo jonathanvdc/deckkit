@@ -10,6 +10,7 @@ from ..identity import RootSegment
 from .dimensions import LayoutDimension
 from .measurement import (
     LayoutChild,
+    LayoutChildInfo,
     LayoutContext,
     LayoutDependencies,
     LayoutOccurrence,
@@ -36,7 +37,9 @@ class _Computation:
 
 @runtime_checkable
 class _DeclaresDependencies(Protocol):
-    def dependencies(self, children: Sequence[LayoutChild]) -> LayoutDependencies: ...
+    def dependencies(
+        self, children: Sequence[LayoutChildInfo]
+    ) -> LayoutDependencies: ...
 
 
 @runtime_checkable
@@ -70,7 +73,7 @@ class _Child(LayoutChild):
 
     @property
     def dependencies(self) -> LayoutDependencies:
-        return self.layout_pass.resolver.resolved[self.occurrence]
+        return self.layout_pass.resolver.resolved[self.occurrence].dependencies
 
     def measure(
         self,
@@ -84,11 +87,18 @@ class _Child(LayoutChild):
         )
 
 
+@dataclass(frozen=True)
+class _ChildInfo:
+    occurrence: LayoutOccurrence
+    traits: LayoutTraits
+    dependencies: LayoutDependencies
+
+
 class DependencyResolver:
     """Register relationships first, then evaluate dependencies once in dependency order."""
 
     def __init__(self) -> None:
-        self.resolved: dict[LayoutOccurrence, LayoutDependencies] = {}
+        self.resolved: dict[LayoutOccurrence, _ChildInfo] = {}
         self.members: dict[SharedWidthGroup, list[_Child]] = {}
         self.groups: dict[SharedWidthGroup, LayoutDependencies] = {}
         self._reads: dict[_Child, tuple[SharedWidthGroup, ...]] = {}
@@ -142,13 +152,17 @@ class DependencyResolver:
             self._resolve(c)
         policy = child.entry.node.layout
         declared = (
-            policy.dependencies(child.entry.children)
+            policy.dependencies(
+                tuple(self.resolved[c.occurrence] for c in child.entry.children)
+            )
             if isinstance(policy, _DeclaresDependencies)
             else LayoutDependencies()
         )
         for group in self._reads.get(child, ()):
             declared = declared.including_width(self._group_inputs(group))
-        self.resolved[child.occurrence] = declared
+        self.resolved[child.occurrence] = _ChildInfo(
+            child.occurrence, child.traits, declared
+        )
         self._active.remove(child)
 
 

@@ -20,6 +20,7 @@ from .. import (
     LAST_BASELINE,
     Dimension,
     LayoutChild,
+    LayoutChildInfo,
     LayoutContext,
     LayoutDependencies,
     LayoutDimension,
@@ -40,7 +41,7 @@ class TextLayout:
 
     base_size: Length | None = None
 
-    def dependencies(self, children: Sequence[LayoutChild]) -> LayoutDependencies:
+    def dependencies(self, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
         keys = frozenset((FontSize,))
         return LayoutDependencies(
             keys, keys if self.flow == "verbatim" else frozenset()

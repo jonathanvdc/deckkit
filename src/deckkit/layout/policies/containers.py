@@ -8,6 +8,7 @@ from ...units import Length, pt, require_length
 from .. import (
     Dimension,
     LayoutChild,
+    LayoutChildInfo,
     LayoutContext,
     LayoutDependencies,
     LayoutDimension,
@@ -64,7 +65,7 @@ class StackLayout:
     cross_alignment: float = 0.0
     vertical_alignment: VerticalAlignment | None = None
 
-    def dependencies(self, children: Sequence[LayoutChild]) -> LayoutDependencies:
+    def dependencies(self, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
         # Fixed slots with edge alignment preserve monotonicity. Flex shares,
         # custom guides and cross-axis stretching can change sibling proposals.
         if any(c.traits.flex or c.traits.stretches_cross_axis for c in children) or (

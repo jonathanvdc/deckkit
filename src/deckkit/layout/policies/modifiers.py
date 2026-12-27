@@ -25,6 +25,7 @@ from .. import (
     Dimension,
     FitMeasurement,
     LayoutChild,
+    LayoutChildInfo,
     LayoutContext,
     LayoutDecisions,
     LayoutDependencies,
@@ -247,7 +248,7 @@ class ViewThatFitsLayout:
 
 @dataclass(frozen=True)
 class FontParticipantLayout:
-    def dependencies(self, children: Sequence[LayoutChild]) -> LayoutDependencies:
+    def dependencies(self, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
         (child,) = children
         inner = child.dependencies
         if inner.inputs is None:
@@ -286,7 +287,7 @@ class FitFontLayout:
     sizes: FontSizeRange | FontSizeSet
     axes: Axes
 
-    def dependencies(self, children: Sequence[LayoutChild]) -> LayoutDependencies:
+    def dependencies(self, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
         (child,) = children
         if not child.dependencies.reads(SharedFontSize):
             raise ValueError(

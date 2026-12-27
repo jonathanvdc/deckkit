@@ -245,7 +245,7 @@ class LayoutDependencies:
         return not self.reads(key) or key in self.monotone
 
     @classmethod
-    def combining(cls, children: Sequence[LayoutChild]) -> LayoutDependencies:
+    def combining(cls, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
         keys: set[MeasurementKey[Any]] = set()
         for child in children:
             if child.dependencies.inputs is None:
@@ -254,7 +254,7 @@ class LayoutDependencies:
         return cls(frozenset(keys))
 
     @classmethod
-    def preserving(cls, children: Sequence[LayoutChild]) -> LayoutDependencies:
+    def preserving(cls, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
         combined = cls.combining(children)
         if not combined.inputs:
             return combined
@@ -266,8 +266,8 @@ class LayoutDependencies:
         return cls(combined.inputs, safe)
 
 
-class LayoutChild(Protocol):
-    """A layout's opaque child: identity, allocation weight and cached measurement."""
+class LayoutChildInfo(Protocol):
+    """Read-only information available during dependency resolution."""
 
     @property
     def occurrence(self) -> LayoutOccurrence: ...
@@ -275,6 +275,11 @@ class LayoutChild(Protocol):
     def traits(self) -> LayoutTraits: ...
     @property
     def dependencies(self) -> LayoutDependencies: ...
+
+
+class LayoutChild(LayoutChildInfo, Protocol):
+    """A child that can be measured during the active pass."""
+
     @property
     def view_identity(self) -> ViewIdentity:
         return self.occurrence.identity
