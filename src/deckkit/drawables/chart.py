@@ -7,6 +7,7 @@ from typing import Literal
 
 from ..fonts import ResolvedFont
 from ..units import Length
+from .bounds import Bounds
 from .group import DrawableGroup
 
 
@@ -16,6 +17,10 @@ class LineSeries:
     points: tuple[tuple[float, float], ...]
     color: str
     width: Length
+    dash: tuple[Length, ...]
+    opacity: float
+    line_cap: Literal["butt", "round", "square"]
+    line_join: Literal["miter", "bevel", "round"]
 
 
 @dataclass(frozen=True)
@@ -45,11 +50,13 @@ class ChartData:
     x: ChartAxis
     y: ChartAxis
     legend: Literal["top", "bottom", "right"] | None
-    ticks: ChartText
-    titles: ChartText
-    labels: ChartText
+    ticks: ChartText | None
+    titles: ChartText | None
+    legend_text: ChartText | None
     axis_color: str
     grid_color: str
+    grid_width: Length
+    data_bounds: Bounds
 
 
 @dataclass(frozen=True)

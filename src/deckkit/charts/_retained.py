@@ -16,7 +16,7 @@ from ..theme import (
     ChartTickTextStyle,
     Typography,
 )
-from .axes import Axis
+from .axes import GRID_WIDTH, Axis
 from .content import MarkPlan
 from .context import ChartContext
 from .legends import Legend
@@ -79,11 +79,15 @@ def chart_data(
         _axis(context.x_scale, x),
         _axis(context.y_scale, y),
         position,
-        text(env[ChartTickTextStyle], ink),
-        text(env[ChartAxisTitleTextStyle], ink),
-        text(env[ChartLegendTextStyle], canvas.color().hex),
+        text(env[ChartTickTextStyle], ink) if x or y else None,
+        text(env[ChartAxisTitleTextStyle], ink)
+        if (x and x.title) or (y and y.title)
+        else None,
+        text(env[ChartLegendTextStyle], canvas.color().hex) if legend else None,
         ink,
         canvas.color(ChartGridColor).hex,
+        GRID_WIDTH,
+        context.data_bounds,
     )
 
 

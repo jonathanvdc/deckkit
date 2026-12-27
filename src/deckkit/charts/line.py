@@ -181,8 +181,6 @@ class _Lines(PreparedChartContent, Generic[Datum]):
         lines = []
         for line in self.series:
             stroke = self._stroke(context, line)
-            if stroke.opacity != 1 or stroke.dash:
-                return "uses transparent or dashed lines"
             points = []
             for item in line.points:
                 if (
@@ -209,6 +207,10 @@ class _Lines(PreparedChartContent, Generic[Datum]):
                     tuple(points),
                     context.canvas.color(stroke.style).hex,
                     stroke.width,
+                    stroke.dash,
+                    stroke.opacity,
+                    stroke.line_cap,
+                    stroke.line_join,
                 )
             )
         return LinePlot(tuple(lines)) if lines else "requires at least one line"

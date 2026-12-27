@@ -195,3 +195,49 @@ def test_native_series_names_cannot_truncate_in_the_workbook(tmp_path):
     )
     with pytest.raises(ValueError, match="cell text limit"):
         Deck([Slide(Chart(line, pptx="native"))]).write_pptx(tmp_path / "long.pptx")
+
+
+def test_native_plot_retains_custom_insets_and_stroke_and_uses_only_visible_fonts(
+    tmp_path,
+):
+    from deckkit.canvas import Stroke
+    from deckkit.charts import ChartInsets, CompositeChartContent
+    from deckkit.fonts import Font
+    from deckkit.theme import (
+        ChartAxisTitleTextStyle,
+        ChartLegendTextStyle,
+        ChartTickTextStyle,
+        Typography,
+    )
+
+    line = _line(
+        stroke=Stroke(
+            dash=(pt(4), pt(2)), line_cap="round", line_join="bevel", opacity=0.5
+        )
+    )
+    view = Chart(
+        CompositeChartContent(line),
+        pptx="native",
+        x_axis=None,
+        y_axis=None,
+        legend=None,
+        plot_insets=ChartInsets(left=pt(100)),
+    ).frame(width=pt(500), height=pt(260))
+    for token in (ChartLegendTextStyle, ChartAxisTitleTextStyle, ChartTickTextStyle):
+        view = view.with_token(
+            token, token.set(Typography(Font("Unavailable font"), pt(12)))
+        )
+    path = tmp_path / "style.pptx"
+    Deck([Slide(view)]).write_pptx(path)
+    chart = Presentation(path).slides[0].shapes[0].chart
+    assert not chart.has_legend and not chart.category_axis.visible
+    (pos,) = chart._chartSpace.xpath(".//c:manualLayout/c:x/@val")
+    assert float(pos) == pytest.approx((100 + 2) / 500)
+    assert (
+        len(
+            chart._chartSpace.xpath(
+                ".//c:ser/c:spPr/a:ln[@cap='rnd'][a:bevel][a:custDash]//a:alpha[@val='50000']"
+            )
+        )
+        == 2
+    )

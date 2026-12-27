@@ -41,6 +41,7 @@ class Axis:
 
 
 DEFAULT_AXIS = Axis()
+GRID_WIDTH = pt(0.5)
 
 
 @dataclass(frozen=True)
@@ -163,7 +164,7 @@ def _lower_axes(
 ) -> tuple[CanvasElement, ...]:
     result: list[CanvasElement] = []
     axis_stroke = Stroke(ChartAxisColor, pt(1))
-    grid_stroke = Stroke(ChartGridColor, pt(0.5))
+    grid_stroke = Stroke(ChartGridColor, GRID_WIDTH)
     if horizontal is not None:
         x_axis = horizontal.spec
         baseline = plot.y + plot.height

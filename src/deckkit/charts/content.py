@@ -196,6 +196,8 @@ class _PreparedComposite(PreparedChartContent):
 
     def plan(self, context: ChartContext) -> MarkPlan:
         plans = tuple(child.plan(context) for child in self.children)
+        if len(plans) == 1:
+            return plans[0]
 
         def layout(final: ChartContext) -> MarkLayout:
             result = MarkLayout()
