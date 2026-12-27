@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
-from typing import Optional
+from dataclasses import dataclass, replace
 
 from ..geometry import Bounds, Point
 from ..layout import AnchorGeometry, AnchorTarget, Placement
@@ -13,10 +12,19 @@ from ..layout.policies.annotations import (
     ResolvedConnector,
     ResolvedPathAnchor,
 )
+from ..units import POINT_TOLERANCE
 from ._routing import Automatic, GraphRouter, Topology
 from .layout import LayoutEdge, NodeGeometry
 
-_Attachment = tuple[AnchorTarget, Point, Optional[tuple[float, float]]]
+
+@dataclass(frozen=True)
+class _Attachment:
+    """Bundle at layout precision, leaving actual port geometry unrounded."""
+
+    target: AnchorTarget
+    x: int
+    y: int
+    direction: tuple[float, float] | None
 
 
 def _topology(link: LayoutEdge) -> Topology:
@@ -81,7 +89,12 @@ def route_connections(
         anchor: ResolvedAnchor | ResolvedPathAnchor,
     ) -> _Attachment:
         port = anchor.endpoint(bounds[anchor.target])
-        return anchor.target, port.point, port.departure
+        return _Attachment(
+            anchor.target,
+            round((port.point.x - port.bounds.x) / POINT_TOLERANCE),
+            round((port.point.y - port.bounds.y) / POINT_TOLERANCE),
+            port.departure,
+        )
 
     bundles: dict[
         tuple[_Attachment, _Attachment],

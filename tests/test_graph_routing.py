@@ -174,3 +174,21 @@ def test_parallel_loops_share_a_planning_envelope_but_trim_individual_gaps(
     assert max(p.x for p in first) < max(p.x for p in second)
     assert first[0].x == pt(60 + gap)
     assert second[0].x == pt(60)
+
+
+@pytest.mark.parametrize("dy", [0, 1, 47.2])
+def test_roundoff_in_offset_ports_does_not_change_lanes_after_translation(compiler, dy):
+    from deckkit.graphs import Side
+
+    graph = Graph(
+        {k: Rectangle().frame(width=pt(20), height=pt(18)) for k in "ab"},
+        [
+            Edge(Port("a", side="right", offset_y=pt(-7.2)), "b"),
+            Edge(Port("a", attachment=Side("right", at=0.1)), "b"),
+        ],
+        layout=ExplicitLayout({"a": point(10, 9 + dy), "b": point(110, 9 + dy)}),
+    )
+    first, second = paths(compiler, graph)
+    assert first[0].y.points == pytest.approx(second[0].y.points)
+    assert len(first) > 2 and len(second) > 2
+    assert first[2].y < second[2].y
