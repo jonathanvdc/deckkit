@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from itertools import groupby
 from typing import Generic, Union
 
-from ..canvas import Ellipse, LineTo, MoveTo, Path, Stroke
+from ..canvas import CanvasItem, Ellipse, LineTo, MoveTo, Path, Stroke
 from ..drawables import Bounds
 from ..drawables.chart import LinePlot, LineSeries
 from ..geometry import PathGeometry, Point
@@ -118,7 +118,7 @@ class _LinePlan:
         context: ChartContext,
         keys: SeriesKeys,
         ids: Sequence[str | int],
-        radius: Length,
+        marker: Ellipse | None,
     ) -> None:
         # A vertex shared by a visible path and a hidden one is visible.
         # Isolated dots already export their own vertex keys as painted marks.
@@ -126,16 +126,19 @@ class _LinePlan:
         for site in self.locations:
             if not site.vertex.in_domain(context):
                 continue
-            terminal = (
-                self.end is not None
+            if (
+                marker is not None
+                and self.end is not None
                 and self.end.endpoint.vertex == site.vertex
-                and bool(radius.points)
-            )
-            if not terminal and site.paint(context, marker=False) is None:
+            ):
+                shape = CanvasItem(marker, context.plot_bounds).anchor_geometry(
+                    context.canvas
+                )
+            elif site.paint(context, marker=False) is not None:
+                point = site.vertex.project(context)
+                shape = Bounds(point.x, point.y, pt(0), pt(0))
+            else:
                 continue
-            point = site.vertex.project(context)
-            r = radius if terminal else pt(0)
-            shape = Bounds(point.x - r, point.y - r, 2 * r, 2 * r)
             for index in range(site.first, site.vertex.index + 1):
                 if index not in anchors or site.visible:
                     anchors[index] = LocalAnchor(
@@ -469,7 +472,6 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             if keys:
                 declared.extend(keys.run(k) for k in ids)
                 declared.extend(keys.vertex(k) for k in ids)
-                plan.export_vertices(result, context, keys, ids, self.mark.point_radius)
             for run in plan.runs:
                 name = None
                 if keys:
@@ -480,25 +482,38 @@ class _Lines(PreparedChartContent, Generic[Datum]):
                 _draw_run(run, result, context, name, self.mark.point_radius, end)
             key = keys.end() if keys and self.mark.label is not None else None
             declared.extend(datum_parts(key, label=True, leader=True))
-            if end is None:
-                continue
-            endpoint = end.endpoint
-            point = endpoint.vertex.project(context)
-            radius = self.mark.point_radius
-            stroke = endpoint.paint(context, marker=bool(radius.points))
-            if stroke is None:
-                continue
-            owner: Bounds | Ellipse
-            if radius.points:
-                owner = _marker(point, radius, stroke, key)
-                result.add(owner, visible=end.visible)
-            else:
-                owner = Bounds(point.x, point.y, pt(0), pt(0))
-            assert self.mark.label is not None
-            paint = self.mark.label.paint(
-                rows[endpoint.vertex.index].row, stroke.style, stroke.style
-            )
-            result.labels.append(_point_label(owner, end.text, paint, key, end.visible))
+            marker = self._draw_end(context, result, rows, end, key)
+            if keys:
+                plan.export_vertices(result, context, keys, ids, marker)
         if declared:
             result.declare(declared)
         return result
+
+    def _draw_end(
+        self,
+        context: ChartContext,
+        result: MarkLayout,
+        rows: tuple[_Sample[Datum], ...],
+        end: _LineLabel | None,
+        key: str | None,
+    ) -> Ellipse | None:
+        if end is None:
+            return None
+        endpoint = end.endpoint
+        point = endpoint.vertex.project(context)
+        radius = self.mark.point_radius
+        stroke = endpoint.paint(context, marker=bool(radius.points))
+        if stroke is None:
+            return None
+        owner: Bounds | Ellipse
+        if radius.points:
+            owner = _marker(point, radius, stroke, key)
+            result.add(owner, visible=end.visible)
+        else:
+            owner = Bounds(point.x, point.y, pt(0), pt(0))
+        assert self.mark.label is not None
+        paint = self.mark.label.paint(
+            rows[endpoint.vertex.index].row, stroke.style, stroke.style
+        )
+        result.labels.append(_point_label(owner, end.text, paint, key, end.visible))
+        return owner if isinstance(owner, Ellipse) else None

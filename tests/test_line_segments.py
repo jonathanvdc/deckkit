@@ -343,3 +343,25 @@ def test_vertex_guides_follow_missing_clipped_isolated_and_repeated_observations
         compiler, mark, *captions, x_scale=LinearScaleSpec(domain=(0, 5))
     )
     assert {n.text for n in labels} == set("1235" if radius else "123") | {"Cost"}
+
+
+def test_vertex_and_end_share_the_clipped_marker_bounds(compiler):
+    from deckkit.annotations import Anchor
+    from deckkit.geometry import RelativePoint
+
+    keys = SeriesKeys("CPU")
+    mark = line(None, label=True, point_radius=pt(10))
+    view = (
+        Chart(mark, x_axis=None, y_axis=None)
+        .frame(width=pt(200), height=pt(40))
+        .key("plot")
+    )
+    labels = [
+        Label(Anchor.descendant("plot", part, RelativePoint.top), text)
+        for part, text in [(keys.vertex(104), "Vertex"), (keys.end(), "End")]
+    ]
+    drawing = compiler.compile_view(Annotated(view, *labels)).drawable
+    positions = {
+        n.text: n.bounds.center for n in drawing.walk() if isinstance(n, DrawableText)
+    }
+    assert positions["Vertex"] == positions["End"]
