@@ -527,3 +527,16 @@ def test_solver_retries_are_local_to_connected_coordinates(axis):
     solved = solve_positions({k: box() for k in "abcd"}, rules)
     assert solved.centers["a"].x == solved.centers["b"].x == pt(0)
     assert getattr(solved.centers["c"], axis).points == pytest.approx(107.1)
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+def test_soft_suggestion_cannot_turn_a_near_singular_equality_into_a_conflict(reverse):
+    bounds = {k: Bounds(pt(-5), pt(0), pt(10), pt(20)) for k in "ab"}
+    rules = [Relation("x", (Term("a"), Term("b", -1.000000001))), AlignX("a", "b")]
+    if reverse:
+        rules.reverse()
+    prefer = Pin("a", x=pt(50), strength="weak")
+    solved = solve_positions(bounds, [*rules, prefer])
+    assert solved.centers["a"].x == solved.centers["b"].x == pt(0)
+    assert solved.unmet[0].constraint == prefer
+    assert solved.penalty == pytest.approx(50)

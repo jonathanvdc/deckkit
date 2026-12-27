@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
+from enum import Enum, auto
 from functools import cached_property
 from math import fsum, ulp
 from types import MappingProxyType
@@ -41,6 +42,12 @@ class PositionSolution:
 
     penalty: float
     """Weighted preference error before filtering tiny diagnostic residuals."""
+
+
+class _Precision(Enum):
+    ORIGINAL = auto()
+    NORMALIZED = auto()
+    EXPANDED = auto()
 
 
 class PositionConflict(ValueError):
@@ -133,7 +140,11 @@ class _Equation:
         return min(1.0, max(weights))
 
     def compile(
-        self, index: int, variables: Mapping[str, kiwi.Variable], *, downscale: bool
+        self,
+        index: int,
+        variables: Mapping[str, kiwi.Variable],
+        *,
+        precision: _Precision,
     ) -> _Clause:
         rule = self.source
         terms = [kiwi.Term(variables[k], weight) for k, weight in self.weights]
@@ -142,7 +153,13 @@ class _Equation:
         measured = kiwi.Expression(terms, self.constant)
         if self.scale < 1:
             measured = measured / self.scale
-        expression = measured / self.scale if downscale and self.scale > 1 else measured
+        expression = measured
+        if precision is _Precision.NORMALIZED and self.scale > 1:
+            expression = measured / self.scale
+        elif precision is _Precision.EXPANDED and rule.strength == "required":
+            # Move coefficient differences above Kiwi's absolute threshold.
+            # A power of two preserves their binary significands.
+            expression = measured * (2**26)
         compiled = kiwi.Constraint(expression, rule.op, rule.strength)
         return _Clause(
             index, rule, compiled, measured, self.constant_ulp / min(1.0, self.scale)
@@ -309,6 +326,10 @@ class _Trial:
         return PositionConflict(tuple(rules[i] for i in indices))
 
 
+class _Inaccurate(Exception):
+    """A solver candidate failed the measured residual check."""
+
+
 @dataclass(frozen=True)
 class _Part:
     axis: Axis
@@ -316,17 +337,23 @@ class _Part:
     rows: tuple[tuple[int, _Equation], ...]
 
     def solve(self, positions: dict[str, Length]) -> list[_Clause] | None:
-        solved = self._attempt(positions, downscale=False)
-        if solved is None and any(row.scale > 1 for _, row in self.rows):
-            solved = self._attempt(positions, downscale=True)
-        return solved
+        try:
+            solved = self._attempt(positions, precision=_Precision.ORIGINAL)
+            if solved is None and any(row.scale > 1 for _, row in self.rows):
+                solved = self._attempt(positions, precision=_Precision.NORMALIZED)
+            return solved
+        except _Inaccurate:
+            try:
+                return self._attempt(positions, precision=_Precision.EXPANDED)
+            except _Inaccurate:
+                return None
 
     def _attempt(
-        self, positions: dict[str, Length], *, downscale: bool
+        self, positions: dict[str, Length], *, precision: _Precision
     ) -> list[_Clause] | None:
         variables = {k: kiwi.Variable(k) for k in self.keys}
         clauses = [
-            row.compile(i, variables, downscale=downscale) for i, row in self.rows
+            row.compile(i, variables, precision=precision) for i, row in self.rows
         ]
         solver = kiwi.Solver()
         try:
@@ -342,7 +369,7 @@ class _Part:
                 clause.relation.strength == "required"
                 and clause.error() > _FEASIBILITY_TOLERANCE
             ):
-                return None
+                raise _Inaccurate
         positions.update((k, pt(v.value())) for k, v in variables.items())
         return clauses
 
