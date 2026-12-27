@@ -468,3 +468,27 @@ def test_explicit_reference_keys_are_checked_on_both_sides():
     for key in ("absent", "a"):
         with pytest.raises(ValueError, match="Unknown|Missing"):
             RelativeLayout([KeepPositions(reference, key)]).layout(_context("a"))
+
+
+def test_soft_reference_collisions_are_free_during_hard_feasibility_search(monkeypatch):
+    from deckkit.constraints import PositionProblem
+    from deckkit.graphs import GraphLayoutResult, KeepPositions
+
+    prior = GraphLayoutResult(
+        {k: Point(pt(i * 50), pt(10)) for i, k in enumerate("abcdef")}
+    )
+    calls = 0
+    original = PositionProblem.try_solve
+
+    def count(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        assert calls <= 8
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(PositionProblem, "try_solve", count)
+    layout = LayeredLayout(
+        constraints=[KeepPositions(prior), Pin("x", x=pt(900)), Pin("y", x=pt(930))]
+    )
+    with pytest.raises(PositionConflict):
+        layout.layout(_context("abcdefxy"))

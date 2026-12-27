@@ -92,7 +92,10 @@ def _reorder(
     def cross(point: Point) -> Length:
         return point.x if vertical else point.y
 
-    constrained = problem.targets("x" if vertical else "y")
+    # Preference-only keys are free during a hard feasibility search.
+    # Requiring a relative order for them can cause factorial work before
+    # the search even considers an unrelated pair of conflicting pins.
+    constrained = problem.targets("x" if vertical else "y", required_only=best is None)
 
     def order(solution: PositionSolution) -> LayerGraph:
         def breadth(k: Vertex) -> Length:
