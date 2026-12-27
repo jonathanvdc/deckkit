@@ -10,6 +10,7 @@ from typing import Literal
 
 from .._routing import Endpoint, RoutingContext, corridor
 from ..geometry import Bounds, PathGeometry, Point
+from ..spatial import interior_interval
 from ..units import Length, pt, require_length
 
 
@@ -223,13 +224,17 @@ class GraphRouter:
 
     def route(self, context: RoutingContext) -> PathGeometry:
         if self.avoid_labels and context.label_obstacles:
+            # Captions fully inside an endpoint are already protected by its
+            # boundary. A feedback edge still traverses its own enclosure.
+            protected = tuple(
+                port.region
+                for side, port in (("start", context.start), ("end", context.end))
+                if side != self.enclosure_end
+            )
             labels = tuple(
                 region.bounds
                 for region in context.label_obstacles
-                if not any(
-                    port.bounds.contains(region.bounds)
-                    for port in (context.start, context.end)
-                )
+                if not any(box.encloses(region) for box in protected)
             )
             return replace(self, obstacles=self.obstacles + labels)._plan(context)
         return self._plan(context)
@@ -252,12 +257,16 @@ class GraphRouter:
                 path = context.via(*bends)
                 # Attachment clips the first and last legs to the boxes.
                 # A later detour must not re-enter an automatic endpoint.
-                if context.start.position is None and _blocked(
-                    path.points[1:], (context.start.bounds,)
-                ):
-                    continue
-                if context.end.position is None and _blocked(
-                    path.points[:-1], (context.end.bounds,)
+                if any(
+                    port.position is None
+                    and any(
+                        interior_interval(port.region, a, b) is not None
+                        for a, b in zip(points, points[1:])
+                    )
+                    for port, points in (
+                        (context.start, path.points[1:]),
+                        (context.end, path.points[:-1]),
+                    )
                 ):
                     continue
                 return path

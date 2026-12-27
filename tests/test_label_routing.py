@@ -71,3 +71,46 @@ def test_ordinary_connector_can_take_a_label_detour_and_ignore_internal_captions
     assert len(scene.layout.find(key="link").path.points) > 2
     with pytest.raises(TypeError, match="avoid_labels"):
         Automatic(avoid_labels=1)
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+def test_feedback_must_avoid_labels_between_a_member_and_its_enclosure(
+    compiler, reverse
+):
+    from deckkit.graphs import NodeGroup, Port
+
+    member = Port("g", "m", side="right")
+    enclosure = Port("g", side="top")
+    endpoints = (member, enclosure) if not reverse else (enclosure, member)
+    graph = Graph(
+        {"g": NodeGroup({"m": box()}, background=Rectangle(), padding=pt(50))},
+        [Edge(*endpoints, key="link", route=Automatic(avoid_labels=True))],
+        layout=ExplicitLayout({"g": Point(pt(100), pt(100))}),
+        annotations=[Label(Anchor("g", offset_x=pt(30)), box(10), key="tag")],
+    )
+    scene = compiler.compile_view(graph, inspect=True).inspect()
+    assert not scene.check(no_overlap("link", "tag"))
+
+
+def test_label_in_an_empty_corner_of_a_rotated_node_is_an_obstacle(compiler):
+    view = Annotated(
+        HStack(
+            Rectangle().frame(width=pt(40), height=pt(10)).key("a").rotation(45),
+            box().key("b"),
+            spacing=pt(120),
+        ),
+        Connector("a", "b", key="link", route=Automatic(avoid_labels=True)),
+        Label(Anchor("a", offset_x=pt(14)), box(4), key="tag"),
+    )
+    scene = compiler.compile_view(view, inspect=True).inspect()
+    assert not scene.check(no_overlap("link", "tag"))
+
+
+def test_flush_internal_caption_does_not_block_the_route_origin(compiler):
+    view = Annotated(
+        HStack(box(32), box(24.8).key("a"), box().key("b"), spacing=pt(20)),
+        Connector("a", "b", key="link", route=Automatic(avoid_labels=True)),
+        Label(Anchor("a"), box(24.8)),
+    )
+    layout = compiler.compile_view(view, inspect=True).layout
+    assert len(layout.find(key="link").path.points) == 2

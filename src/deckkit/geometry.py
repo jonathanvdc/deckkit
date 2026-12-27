@@ -538,6 +538,12 @@ class OrientedBounds:
         vertices = self._intersection(other)
         return self._project(vertices) if self._area(vertices) else ()
 
+    def encloses(self, other: OrientedBounds) -> bool:
+        """Whether the whole rotated rectangle lies inside, allowing flush edges."""
+        return all(
+            self.contains(corner, inset=-POINT_TOLERANCE) for corner in other.corners
+        )
+
     def contains(self, point: Point, *, inset: Length = pt(0)) -> bool:
         """Include boundary points. A positive inset requires interior clearance."""
         local = self._inverse.point(point) if self.angle else point

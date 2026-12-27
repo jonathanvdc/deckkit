@@ -35,10 +35,7 @@ def _crosses(port: Endpoint, other: Endpoint, points: tuple[Point, ...]) -> bool
     if (
         points
         and port.region.contains(points[-1], inset=POINT_TOLERANCE)
-        and all(
-            port.region.contains(corner, inset=-POINT_TOLERANCE)
-            for corner in other.region.corners
-        )
+        and port.region.encloses(other.region)
     ):
         # A member's leg also crosses its own enclosure once.
         points = points[:-1]
