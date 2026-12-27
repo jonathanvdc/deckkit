@@ -32,9 +32,11 @@ from .. import (
     LayoutDimension,
     LayoutExports,
     LayoutOccurrence,
+    LayoutOverflow,
     LayoutPlan,
     LayoutSize,
     LayoutViolation,
+    Measurement,
     ProposedSize,
     SharedWidth,
     SharedWidthGroup,
@@ -323,6 +325,15 @@ class FitFontLayout:
         return selection.wrapping(decisions=LayoutDecisions(font_size=selection.value))
 
 
+def _measure_variant(
+    child: LayoutChild, proposal: ProposedSize, key: Hashable
+) -> Measurement:
+    try:
+        return child.measure(proposal)
+    except LayoutOverflow as error:
+        raise error.in_variant(key) from error
+
+
 @dataclass(frozen=True)
 class VariantLayout:
     """Record the selected key while using the ordinary reservation policies."""
@@ -341,7 +352,7 @@ class VariantLayout:
             plan = self.reservation.measure(proposal, children, context)
             return replace(plan, decisions=replace(plan.decisions, variant=self.key))
         (child,) = children
-        selected = child.measure(proposal)
+        selected = _measure_variant(child, proposal, self.key)
         return LayoutPlan.wrapping(
             selected.place(),
             decisions=LayoutDecisions(variant=self.key),
@@ -364,7 +375,12 @@ class ReservedSizeLayout:
         context: LayoutContext,
     ) -> LayoutPlan:
         # Each view sees the same proposal, including the width for wrapping.
-        plans = [child.measure(proposal) for child in children]
+        plans = [
+            _measure_variant(child, proposal, self.variants[i])
+            if self.variants
+            else child.measure(proposal)
+            for i, child in enumerate(children)
+        ]
         axes = AxisSet.of(self.axes)
         main = plans[0]
         allocation = LayoutSize.maximum(

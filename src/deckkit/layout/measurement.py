@@ -125,7 +125,9 @@ class LayoutOverflow(ValueError):
         required: LayoutDimension | LayoutSize,
         *,
         owner: ViewIdentity | None = None,
+        variants: tuple[Hashable, ...] = (),
     ):
+        self.variants = variants
         self.limit, self.demand = available, required
         pairs: tuple[tuple[LayoutDimension, LayoutDimension], ...]
         self.owner = owner
@@ -169,8 +171,21 @@ class LayoutOverflow(ValueError):
     def failures(self, owner: ViewIdentity) -> tuple[ConstraintFailure, ...]:
         origin = self.owner or owner
         return tuple(
-            ConstraintFailure(origin, origin, a, b, AxisSet.of(a.axis), "exception")
+            ConstraintFailure(
+                origin,
+                origin,
+                a,
+                b,
+                AxisSet.of(a.axis),
+                "exception",
+                variants=self.variants,
+            )
             for a, b in self.comparisons
+        )
+
+    def in_variant(self, key: Hashable) -> LayoutOverflow:
+        return LayoutOverflow(
+            self.limit, self.demand, owner=self.owner, variants=(key, *self.variants)
         )
 
     def propagated(
@@ -181,6 +196,7 @@ class LayoutOverflow(ValueError):
             self.limit.bound(binding) if binding else self.limit,
             self.demand.bound(binding) if binding else self.demand,
             owner=self.owner or owner,
+            variants=self.variants,
         )
 
 

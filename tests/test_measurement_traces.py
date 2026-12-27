@@ -784,3 +784,24 @@ def test_group_preserves_member_policy_constraints(compiler, trace, pad):
         ]
         assert failure.required == pt(90)
         assert failure.transform.x == failure.transform.y == pt(pad)
+
+
+@pytest.mark.parametrize("reserve", [None, "both"])
+def test_exception_during_variant_measurement_reports_the_branch(compiler, reserve):
+    from deckkit.views import Grid, Variants
+
+    chosen = None if reserve is None else "short"
+    inner = Variants(
+        {"short": Text("OK"), None: Grid("hi", columns=(pt(100),))},
+        selection=chosen,
+        reserve=reserve,
+    )
+    outer = Variants({"selected": inner}, selection="selected")
+    view = (
+        ViewThatFits(outer, Text("OK"), axes="width", measurement="proposed")
+        .key("fit")
+        .frame(width=pt(90))
+    )
+    node = compiler.compile_view(view, trace=True).layout.find(key="fit")
+    (failure,) = node.fit.limiting_constraints
+    assert failure.kind == "exception" and failure.variants == ("selected", None)
