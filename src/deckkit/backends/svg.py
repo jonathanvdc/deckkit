@@ -46,6 +46,8 @@ if TYPE_CHECKING:
 
 def _opacity(value: float, inherited: float = 1.0) -> str:
     # Numeric enum members may stringify as names rather than SVG numbers.
+    if inherited == 1 and isinstance(value, int):
+        return str(int(value))
     return str(float(value) * float(inherited))
 
 
