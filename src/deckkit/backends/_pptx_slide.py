@@ -151,7 +151,7 @@ class _SlideWriter:
             containers = self.shape_tree(item.parent, build_index)
             group = containers.add_group_shape()
             group.name = item.node.identity
-            self.names.assign((group,), item.node, item.name, 0)
+            self.names.assign((group,), item.node, item.name, build_index)
             if item.node.metadata.shadow is not None:
                 apply_shadow(
                     group.element.grpSpPr,

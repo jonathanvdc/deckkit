@@ -444,7 +444,7 @@ def add_shapes(
         plain = replace(
             node, metadata=replace(node.metadata, shadow=None, grouped=False)
         )
-        add_shapes(group.shapes, plain, slide_number, name=name)
+        add_shapes(group.shapes, plain, slide_number, name=f"{group.name}/text")
         return (group,)
     backgrounds = (
         tuple(

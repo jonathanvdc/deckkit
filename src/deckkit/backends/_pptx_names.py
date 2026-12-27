@@ -63,14 +63,16 @@ class ShapeNames:
             return
         from pptx.enum.shapes import MSO_SHAPE_TYPE
 
-        for shape in walk_shapes(shapes):
+        roots = tuple(shapes)
+        for shape in walk_shapes(roots):
+            explicit = name if any(shape is root for root in roots) else None
             if (
                 isinstance(node, DrawableRichText)
                 and shape.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE
             ):
-                label = f"{name} · Highlight" if name else "Highlight"
+                label = f"{explicit} · Highlight" if explicit else "Highlight"
             else:
-                label = name or _description(node, shape)
+                label = explicit or _description(node, shape)
             if step:
                 label += f" · Build {step}"
             shape.name = self._unique(label)

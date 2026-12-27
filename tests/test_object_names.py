@@ -156,3 +156,14 @@ def test_editable_group_keeps_text_and_highlight_together(tmp_path):
     (group,) = Presentation(path).slides[0].shapes
     assert group.name == "Summary"
     assert [s.text for s in group.shapes] == ["", "Content"]
+
+
+def test_grouped_rows_keep_their_individual_captions(tmp_path):
+    from pptx import Presentation
+
+    path = tmp_path / "rows.pptx"
+    deck = Deck([Slide(Text("Top\nBottom").preserve_row_positions().grouped("Lines"))])
+    deck.write_pptx(path)
+    (group,) = Presentation(path).slides[0].shapes
+    assert group.name == "Lines"
+    assert [s.name for s in group.shapes] == ["Top", "Bottom"]
