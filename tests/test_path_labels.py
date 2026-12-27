@@ -512,3 +512,33 @@ def test_forwarded_anchor_aliases_do_not_reweight_label_obstacles(compiler):
 
     upper = segment(100, 10, 100, 98)
     assert place(upper) == place(upper.padding(pt(0)))
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+def test_tangent_automatic_labels_use_rotated_geometry_for_lines_and_other_labels(
+    compiler, reverse
+):
+    a, b = Anchor("a"), Anchor("b", offset_y=pt(160))
+    diagram = Annotated(
+        boxes(),
+        Connector(b if reverse else a, a if reverse else b, key="edge"),
+        *(
+            Label(
+                PathAnchor("edge"),
+                Rectangle().frame(width=pt(80), height=pt(12)),
+                rotation="tangent",
+                placement=BesidePath("auto", preferred_side=side, fallback="error"),
+            )
+            for side in ("left_of_path", "right_of_path")
+        ),
+    )
+    compiled = compiler.compile_view(diagram)
+    labels = [n for n in compiled.drawable.walk() if n.metadata.group_rotation]
+    assert len(labels) == 2
+    for label in labels:
+        assert label.metadata.group_rotation == pytest.approx(45)
+    first, second = [n.bounds.center for n in labels]
+    # Both labels can use the nearest lane, one on either side.
+    assert (first.x - second.x).points ** 2 + (
+        first.y - second.y
+    ).points ** 2 == pytest.approx(20**2)

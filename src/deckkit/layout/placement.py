@@ -381,7 +381,9 @@ class ResolvedGeometry:
         if name is None:
             area = self.exports.attachment
             return AnchorGeometry(
-                area.enclosure_in(self.transform) if area is not None else self.bounds,
+                area.region_in(self.transform)
+                if area is not None
+                else OrientedBounds.from_local(self.geometry.bounds, self.transform),
                 self.path,
                 self.obstacle,
                 self.transform,

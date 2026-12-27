@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
-from ..geometry import Bounds, PathGeometry, Transform
+from ..geometry import Bounds, OrientedBounds, PathGeometry, Transform
 from ..identity import ViewIdentity
 
 _IDENTITY = Transform()
@@ -24,12 +24,16 @@ class ExportedAnchor:
 
 @dataclass(frozen=True)
 class AnchorGeometry:
-    bounds: Bounds
+    region: OrientedBounds
     path: PathGeometry | None
     obstacle: bool
     transform: Transform
     visible: bool
     origin: ExportedAnchor | None = None
+
+    @property
+    def bounds(self) -> Bounds:
+        return self.region.bounds
 
 
 @dataclass(frozen=True)
@@ -83,12 +87,17 @@ class LocalAnchor:
 
     def resolve(self, parent: Transform, *, hidden: bool) -> AnchorGeometry | None:
         transform = self.transform.then(parent)
-        shape = self._project(transform)
-        if shape is None:
+        if self.shape is None:
             return None
+        if isinstance(self.shape, PathGeometry):
+            path = transform.path(self.shape) if transform != _IDENTITY else self.shape
+            region = OrientedBounds(path.bounds)
+        else:
+            path = None
+            region = OrientedBounds.from_local(self.shape, transform)
         return AnchorGeometry(
-            shape.bounds if isinstance(shape, PathGeometry) else shape,
-            shape if isinstance(shape, PathGeometry) else None,
+            region,
+            path,
             self.obstacle,
             transform,
             self.visible and not hidden,
@@ -111,8 +120,11 @@ class AttachmentBounds:
             transform=self.transform.then(through),
         )
 
+    def region_in(self, parent: Transform = _IDENTITY) -> OrientedBounds:
+        return OrientedBounds.from_local(self.enclosure, self.transform.then(parent))
+
     def enclosure_in(self, parent: Transform = _IDENTITY) -> Bounds:
-        return self.transform.then(parent).bounds(self.enclosure)
+        return self.region_in(parent).bounds
 
     def visible_in(self, parent: Transform = _IDENTITY) -> Bounds | None:
         return (

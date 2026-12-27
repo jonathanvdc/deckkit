@@ -183,7 +183,7 @@ class ResolvedLabel(ResolvedAnnotation):
                 plan.width,
                 plan.height,
                 (
-                    g.bounds
+                    g.region
                     for g in bounds.values()
                     if g.origin is None
                     and g.obstacle

@@ -7,15 +7,15 @@ from dataclasses import dataclass
 from math import atan2, degrees
 from typing import Literal, Union
 
-from .drawables import Bounds
 from .geometry import (
+    Bounds,
+    OrientedBounds,
     PathGeometry,
     PathSample,
     Point,
     SegmentSelector,
     Vector,
     projected_extent,
-    rotated_size,
 )
 from .units import Length, pt, require_length
 
@@ -109,7 +109,7 @@ def label_center(
     segment: SegmentSelector | None,
     width: Length,
     height: Length,
-    obstacles: Iterable[Bounds],
+    obstacles: Iterable[OrientedBounds],
     routes: Iterable[PathGeometry],
 ) -> tuple[Point, float]:
     angle = tangent_angle(requested) if rotate else 0.0
@@ -132,16 +132,16 @@ def label_center(
     routes = tuple(routes)
     # Allow a little breathing room at bends and arrowheads.
     vertices = tuple(
-        Bounds(p.x - pt(4), p.y - pt(4), pt(8), pt(8))
+        OrientedBounds(Bounds(p.x - pt(4), p.y - pt(4), pt(8), pt(8)))
         for route in routes
         for p in route.points
     )
     lines = [(a, b) for route in routes for a, b in zip(route.points, route.points[1:])]
 
     def score(candidate: _Candidate) -> tuple[float, ...]:
-        box = candidate.bounds
+        box = candidate.region
         overlap = sum(box.overlap_area(b) for b in boxes)
-        crossings = sum(box.clip_interval(a, b) is not None for a, b in lines)
+        crossings = sum(box.interval(a, b) is not None for a, b in lines)
         proximity = sum(box.overlap_area(v) for v in vertices)
         travel = (
             abs((candidate.distance - requested.distance).points)
@@ -161,13 +161,12 @@ def label_center(
     )
     if policy.fallback == "error" and any(score(best)[:3]):
         raise ValueError("No clear placement for automatic path label")
-    return best.bounds.center, best.angle
+    return best.region.box.center, best.region.angle
 
 
 @dataclass(frozen=True)
 class _Candidate:
-    bounds: Bounds
-    angle: float
+    region: OrientedBounds
     distance: Length
     side: PathSide
     extra_gap: Length
@@ -183,7 +182,6 @@ def _candidates(
 ) -> Iterable[_Candidate]:
     for sample in samples:
         angle = tangent_angle(sample) if rotate else 0.0
-        w, h = rotated_size(width, height, angle)
         sides: tuple[PathSide, ...] = (
             preferred,
             "above",
@@ -206,5 +204,7 @@ def _candidates(
             ) * normal.y
             if abs(separation.points) + 1e-8 < (extent + clearance).points:
                 continue
-            box = Bounds(center.x - w / 2, center.y - h / 2, w, h)
-            yield _Candidate(box, angle, sample.distance, side, gap - clearance)
+            box = Bounds(center.x - width / 2, center.y - height / 2, width, height)
+            yield _Candidate(
+                OrientedBounds(box, angle), sample.distance, side, gap - clearance
+            )
