@@ -1117,7 +1117,15 @@ def test_unlinked_child_with_unconstrained_proposal_already_has_tracing(compiler
                 replace(children[0].measure(ProposedSize())).place()
             )
 
-    view = Wrapper(Rectangle().key("inner"))
+    class Plain(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            return LayoutPlan.box(pt(90), pt(40))
+
+    view = Wrapper(Plain().key("inner"))
     node = compiler.compile_view(view, trace=True).layout.find(key="inner")
+    assert node.sizing is None
     assert node.proposal.traced
     assert "no linked measurement" in node.explain()
