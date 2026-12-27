@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 from ..fitting import FitCandidate, FontFitDecision
 from ..identity import KeySegment, RootSegment, ViewIdentity
 from ..layout import AxisSet
+from ..sizing import SizeContribution
 from ..units import Length
-from .trace import SizingInput
 
 if TYPE_CHECKING:
     from .snapshot import LayoutNode
@@ -32,10 +32,20 @@ def _size(value: Length | None) -> str:
     return f"{value.points:g} pt" if value is not None else "unconstrained"
 
 
-def describe_input(item: SizingInput) -> str:
-    if item.has_variant:
-        return f"variant {_value(item.variant)}"
-    return _name(item.measurement.identity)
+def describe_variants(values: tuple[object, ...]) -> str:
+    return " / ".join(f"variant {_value(v)}" for v in values)
+
+
+def describe_size(item: SizeContribution) -> str:
+    if item.variants:
+        return describe_variants(item.variants)
+    if item.operation == "forward" and item.request is not None:
+        return _name(item.request.identity)
+    if item.operation == "maximum":
+        return ", ".join(describe_size(c) for c in item.controlling)
+    if item.operation == "sum":
+        return " + ".join(describe_size(c) for c in item.inputs)
+    return f"{_size(item.extent)} {item.label or item.operation}"
 
 
 def _trial(candidate: FitCandidate[object]) -> str:
@@ -87,14 +97,11 @@ def explain(node: LayoutNode) -> str:
     if node.measurement is None:
         lines.append("Use inspect(trace=True) for measurement history.")
     elif node.measurement.result.sizing:
-        for axis in ("width", "height"):
-            sources = [
-                describe_input(s)
-                for s in node.measurement.result.sizing
-                if getattr(s.controls, axis)
-            ]
-            if sources:
-                lines.append(f"{axis.capitalize()} set by " + ", ".join(sources))
+        sizing = node.measurement.result.sizing
+        for dimension in (sizing.width, sizing.height):
+            lines.append(
+                f"{dimension.axis.capitalize()} set by {describe_size(dimension)}"
+            )
 
     limit = fit.limiting_candidate if fit else None
     prefix = (
@@ -102,8 +109,8 @@ def explain(node: LayoutNode) -> str:
     )
     for constraint in node.limiting_constraints:
         source = (
-            describe_input(constraint.sizing)
-            if constraint.sizing
+            describe_variants(constraint.variants)
+            if constraint.variants
             else _name(constraint.source)
         )
         offset = (

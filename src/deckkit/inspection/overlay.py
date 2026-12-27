@@ -10,7 +10,7 @@ from ..geometry import Bounds, PathGeometry, Point, Transform
 from ..identity import ViewIdentity
 from ..layout import FIRST_BASELINE, LAST_BASELINE
 from ..units import Length, pt
-from ._explanation import describe_input
+from ._explanation import describe_variants
 from .changes import ChangeKind
 from .checks import BoundaryDetails, OverflowDetails
 from .diagnostics import Diagnostic
@@ -126,8 +126,8 @@ class LayoutOverlay:
                 # Rejected alternatives and references have no final placement.
                 target = included.get(c.owner, node)
                 caption = f"{trial} · {c.axis} {c.required.points:g} / {c.available.points:g} pt"
-                if c.sizing and c.sizing.has_variant:
-                    caption += f" · {describe_input(c.sizing)}"
+                if c.variants:
+                    caption += f" · {describe_variants(c.variants)}"
                 labels.setdefault(target.identity, []).append(caption)
 
         color = "#9333ea"

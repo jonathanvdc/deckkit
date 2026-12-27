@@ -31,6 +31,7 @@ from ..layout import (
     Placement,
     ProposedSize,
 )
+from ..sizing import SizeContribution, SizeDerivation
 from ..units import Length, pt
 from ..views.modifier_views import (
     EdgeInsets,
@@ -117,6 +118,7 @@ class PlacementLayout:
                         Bounds(pt(0), pt(0), width, height),
                         placed,
                         subject=child.view_identity,
+                        sizing=measured.plan.sizing,
                         kind="containment",
                     ),
                 )
@@ -445,9 +447,10 @@ class VariantLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
-        if context._trace:
-            context._trace.variant_keys((self.key, *self.reference_keys))
-        plan = self.content.measure(proposal, children, context)
+        content = self.content
+        if isinstance(content, ReservedSizeLayout):
+            content = replace(content, variants=(self.key, *self.reference_keys))
+        plan = content.measure(proposal, children, context)
         return replace(plan, decisions=replace(plan.decisions, variant=self.key))
 
 
@@ -457,6 +460,7 @@ class ReservedSizeLayout:
 
     axes: Axes
     alignment: RelativePoint
+    variants: tuple[Hashable, ...] = ()
 
     def measure(
         self,
@@ -466,29 +470,43 @@ class ReservedSizeLayout:
     ) -> LayoutPlan:
         # Each view sees the same proposal, including the width for wrapping.
         plans = [child.measure(proposal) for child in children]
-        if context._trace:
-            context._trace.reserve(self.axes, plans)
+        axes = AxisSet.of(self.axes)
+        sizing = None
+        if context.tracing:
+            inputs = [
+                context.sizing_of(
+                    p, variants=(self.variants[i],) if self.variants else ()
+                )
+                for i, p in enumerate(plans)
+            ]
+            sizing = SizeDerivation(
+                SizeContribution.maximum("width", [s.width for s in inputs])
+                if axes.width
+                else inputs[0].width,
+                SizeContribution.maximum("height", [s.height for s in inputs])
+                if axes.height
+                else inputs[0].height,
+            )
         main = plans[0]
 
         def dimensions(boxes: list[Bounds]) -> tuple[Length, Length]:
             return (
-                boxes[0].width
-                if not AxisSet.of(self.axes).width
-                else max(b.width for b in boxes),
-                boxes[0].height
-                if not AxisSet.of(self.axes).height
-                else max(b.height for b in boxes),
+                boxes[0].width if not axes.width else max(b.width for b in boxes),
+                boxes[0].height if not axes.height else max(b.height for b in boxes),
             )
 
         width, height = dimensions([p.geometry.bounds for p in plans])
         violations: list[LayoutViolation] = []
-        for child, ref in zip(children[1:], plans[1:]):
+        for i, (child, ref) in enumerate(zip(children[1:], plans[1:]), 1):
             offset = ref.geometry.aligned(width, height, self.alignment)
-            violations.extend(
-                ref.plan.reference_violations(
-                    child.view_identity, Transform(offset.x, offset.y), self.axes
-                )
+            nested = ref.plan.reference_violations(
+                child.view_identity, Transform(offset.x, offset.y), self.axes
             )
+            if self.variants:
+                nested = tuple(
+                    replace(v, variants=(self.variants[i], *v.variants)) for v in nested
+                )
+            violations.extend(nested)
         return _aligned(
             children[0],
             main,
@@ -496,6 +514,7 @@ class ReservedSizeLayout:
             height,
             self.alignment,
             required=dimensions([p.geometry.fitting_bounds for p in plans]),
+            sizing=sizing,
             violations=tuple(violations),
         )
 
@@ -508,6 +527,7 @@ def _aligned(
     alignment: RelativePoint,
     *,
     required: tuple[Length, Length],
+    sizing: SizeDerivation | None = None,
     violations: tuple[LayoutViolation, ...] = (),
 ) -> LayoutPlan:
     offset = measured.geometry.aligned(width, height, alignment)
@@ -525,9 +545,12 @@ def _aligned(
                 geometry.bounds,
                 placement.fitting_bounds,
                 subject=child.view_identity,
+                sizing=measured.plan.sizing,
             ),
         )
-    return LayoutPlan.wrapping(placement, geometry=geometry, violations=violations)
+    return LayoutPlan.wrapping(
+        placement, geometry=geometry, violations=violations, sizing=sizing
+    )
 
 
 @dataclass(frozen=True)

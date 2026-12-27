@@ -225,10 +225,15 @@ def test_reservation_keeps_variant_keys_and_tied_contributors(compiler):
     )
     scene = compiler.compile_view(view, trace=True).inspect()
     m = scene.layout.find(key="slot").measurement
-    assert [s.variant for s in m.result.sizing if s.controls.width] == ["wide", "both"]
-    assert [s.variant for s in m.result.sizing if s.controls.height] == [None, "both"]
-    assert m.result.sizing[0].has_variant and m.result.sizing[0].variant is None
-    assert {c.sizing.variant for c in m.constraints} == {"wide", "both"}
+    assert [s.variants for s in m.result.sizing.width.controlling] == [
+        ("wide",),
+        ("both",),
+    ]
+    assert [s.variants for s in m.result.sizing.height.controlling] == [
+        (None,),
+        ("both",),
+    ]
+    assert {c.variants for c in m.constraints} == {("wide",), ("both",)}
     assert all(scene.layout.get(c.source) is None for c in m.constraints)
 
 
@@ -239,9 +244,9 @@ def test_font_limit_tracks_unplaced_variant_across_participant_wrapper():
     view = slot.fit_font(sizes=[pt(10), pt(18)]).key("fit").frame(width=pt(90))
     scene = Deck([Slide(view)]).inspect(trace=True).slide(1).state()
     (limit,) = scene.layout.find(key="fit").fit.limiting_constraints
-    assert limit.sizing.variant == "long"
-    assert limit.sizing.measurement.role is ChildRole.REFERENCE
-    assert limit.source == limit.sizing.measurement.identity
+    assert limit.variants == ("long",)
+    assert limit.path[-1].request.role is ChildRole.REFERENCE
+    assert limit.source == limit.path[-1].request.identity
 
 
 def test_group_limit_identifies_each_tied_stack_member():
@@ -334,7 +339,7 @@ def test_inner_frame_in_inactive_variant_preserves_its_key_and_reserved_axes():
     assert fit.selected_size == pt(10) and fit.selected.fits
     (constraint,) = fit.limiting_constraints
     assert constraint.axis == "width" and constraint.kind == "extent"
-    assert constraint.sizing.variant == "long"
+    assert constraint.variants == ("long",)
     assert scene.layout.get(constraint.owner) is None
     assert "variant 'long'" in scene.render_svg(overlay=LayoutOverlay(constraints=True))
 
@@ -496,3 +501,19 @@ def test_size_derivation_keeps_maximum_ties_and_additive_terms():
     total = widest.adding(pt(6), "padding")
     assert total.extent == pt(26) and total.inputs[1].label == "padding"
     assert len(tuple(total.paths())) == 2
+
+
+def test_nested_reservations_through_stack_keep_the_entire_variant_path():
+    from deckkit.views import Code, Variants, VStack
+
+    inner = Variants(
+        {"short": Code("a"), "long": Code("0123456789")}, selection="short"
+    )
+    outer = Variants({"a": Code("a"), "nested": VStack(inner)}, selection="a")
+    view = outer.fit_font(sizes=[pt(10), pt(18)]).key("fit").frame(width=pt(90))
+    node = (
+        Deck([Slide(view)]).inspect(trace=True).slide(1).state().layout.find(key="fit")
+    )
+    (cause,) = node.fit.limiting_constraints
+    assert cause.variants == ("nested", "long")
+    assert "variant 'nested' / variant 'long'" in node.explain()

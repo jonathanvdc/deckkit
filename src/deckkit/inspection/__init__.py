@@ -56,7 +56,6 @@ from .trace import (
     MeasurementRequest,
     MeasurementResult,
     MeasurementTrace,
-    SizingInput,
 )
 
 __all__ = [
@@ -103,7 +102,6 @@ __all__ = [
     "Severity",
     "SizeContribution",
     "SizeDerivation",
-    "SizingInput",
     "SlideCheck",
     "SlideInspection",
     "StabilityCheck",

@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ..geometry import RelativePoint
 from ..layout import (
+    Dimension,
     LayoutCapabilities,
     LayoutChild,
     LayoutContext,
@@ -17,6 +18,7 @@ from ..layout import (
     VerticalAlignment,
     resolve_vertical_alignment,
 )
+from ..sizing import SizeContribution, SizeDerivation
 from ..units import Length, pt, require_length
 
 
@@ -180,8 +182,28 @@ class StackLayout:
         extent = max(pt(0), cursor - self.spacing)
         width, height = (extent, other) if horizontal else (other, extent)
         plan = _container(width, height, tuple(placements))
-        if context._trace and not any(stretching):
-            context._trace.stack(plan, horizontal)
+        if context.tracing and placements:
+            inputs = [context.sizing_of(p.measurement) for p in placements]
+            gaps = self.spacing * (len(placements) - 1)
+
+            def derive(axis: Dimension) -> SizeContribution:
+                parts = [item.dimension(axis) for item in inputs]
+                main_axis = (axis == "width") == horizontal
+                derived = (
+                    SizeContribution.total(axis, parts).adding(gaps, "spacing")
+                    if main_axis
+                    else SizeContribution.maximum(axis, parts)
+                )
+                actual = getattr(plan.geometry.fitting_bounds, axis)
+                if derived.extent != actual or (not main_axis and any(stretching)):
+                    return SizeContribution(
+                        axis, actual, "transform", tuple(parts), "placed bounds"
+                    )
+                return derived
+
+            plan = replace(
+                plan, sizing=SizeDerivation(derive("width"), derive("height"))
+            )
         return plan
 
 

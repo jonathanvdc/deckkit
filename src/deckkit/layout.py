@@ -33,7 +33,6 @@ if TYPE_CHECKING:
     from .fitting import FitDecision
     from .inspection import LayoutSnapshot, MeasurementRequest
     from .inspection._recording import TraceRecorder
-    from .inspection.trace import SizingInput
 
 from .drawables import (
     Bounds,
@@ -105,6 +104,8 @@ class LayoutViolation:
     subject: ViewIdentity | None = None
     kind: Literal["extent", "containment"] = "extent"
     _projected: tuple[AxisSet, AxisSet] | None = None
+    sizing: SizeDerivation | None = field(default=None, compare=False, repr=False)
+    variants: tuple[Hashable, ...] = ()
 
     def contribution_for(self, axis: Dimension) -> AxisSet:
         if self._projected is not None:
@@ -113,7 +114,7 @@ class LayoutViolation:
 
     def failures(self, owner: ViewIdentity) -> tuple[ConstraintFailure, ...]:
         cause = self.source or owner
-        return tuple(
+        failures = tuple(
             ConstraintFailure(
                 cause,
                 self.subject or cause,
@@ -124,10 +125,15 @@ class LayoutViolation:
                 self.kind,
                 self.available,
                 self.required,
+                variants=self.variants,
             )
             for axis in DIMENSIONS
             if (mask := self.contribution_for(axis))
         )
+
+        if self.sizing is None:
+            return failures
+        return tuple(result for f in failures for result in self.sizing.attribute(f))
 
     def __post_init__(self) -> None:
         if not self.axes:
@@ -159,7 +165,6 @@ class ConstraintFailure:
     kind: Literal["extent", "containment", "exception"]
     available_bounds: Bounds | None = None
     required_bounds: Bounds | None = None
-    sizing: SizingInput | None = None
     path: tuple[SizeContribution, ...] = ()
     variants: tuple[Hashable, ...] = ()
 
@@ -185,6 +190,7 @@ def assess_fit(
     axes: Axes,
     owner: ViewIdentity,
     violations: tuple[ConstraintFailure, ...],
+    sizing: SizeDerivation | None = None,
 ) -> FitAssessment:
     """Evaluate the same geometry for live plans and detached requests."""
     mask = AxisSet.of(axes)
@@ -203,18 +209,20 @@ def assess_fit(
     exceeded = geometry.exceeds(proposal) & mask
     for axis in DIMENSIONS:
         if exceeded.on(axis):
-            causes.append(
-                ConstraintFailure(
-                    owner,
-                    owner,
-                    axis,
-                    getattr(proposal, axis),
-                    getattr(required, axis),
-                    AxisSet.of(axis),
-                    "extent",
-                    required_bounds=required,
-                )
+            failure = ConstraintFailure(
+                owner,
+                owner,
+                axis,
+                getattr(proposal, axis),
+                getattr(required, axis),
+                AxisSet.of(axis),
+                "extent",
+                required_bounds=required,
             )
+            if sizing:
+                causes.extend(sizing.attribute(failure))
+            else:
+                causes.append(failure)
     return FitAssessment(not affected, affected, tuple(causes))
 
 
@@ -972,11 +980,15 @@ class LayoutPlan:
         evidence = list(self.violations)
         for placement in self.placements:
             if placement.contributes_to_fit and placement.plan.overflow:
-                evidence.extend(
-                    placement.plan.reference_violations(
-                        placement.child.view_identity, placement.transform, "both"
-                    )
+                nested = placement.plan.reference_violations(
+                    placement.child.view_identity, placement.transform, "both"
                 )
+                if self.decisions.has_variant:
+                    nested = tuple(
+                        replace(v, variants=(self.decisions.variant, *v.variants))
+                        for v in nested
+                    )
+                evidence.extend(nested)
         results = []
         for v in evidence:
             contribution = v.overflow.rotated(transform.angle).on(axes)
@@ -1011,14 +1023,21 @@ class LayoutPlan:
 
     def assess(self, proposal: ProposedSize, axes: Axes = "both") -> FitAssessment:
         owner = ViewIdentity.root("measurement")
-        violations = self.reference_violations(owner, Transform(), "both")
         return assess_fit(
             self.geometry,
             self.overflow,
             proposal,
             axes,
             owner,
-            tuple(c for v in violations for c in v.failures(owner)),
+            self.failures(owner),
+            self.sizing,
+        )
+
+    def failures(self, owner: ViewIdentity) -> tuple[ConstraintFailure, ...]:
+        return tuple(
+            c
+            for v in self.reference_violations(owner, Transform(), "both")
+            for c in v.failures(owner)
         )
 
     @classmethod

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable, Iterator
-from dataclasses import dataclass, replace
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from functools import cached_property
 from typing import TYPE_CHECKING, TypedDict
 
@@ -23,22 +23,13 @@ from ..layout import (
     ProposedSize,
     assess_fit,
 )
+from ..sizing import SizeDerivation
 from ..units import Length
 from .queries import Query
 
 if TYPE_CHECKING:
     from ..views import View
     from .snapshot import LayoutNode
-
-
-@dataclass(frozen=True)
-class SizingInput:
-    """A measured input controlling a fitting extent, including ties on either axis."""
-
-    measurement: MeasurementRequest
-    controls: AxisSet
-    variant: Hashable | None = None
-    has_variant: bool = False
 
 
 @dataclass(frozen=True)
@@ -69,7 +60,7 @@ class MeasurementResult:
     overflow: AxisSet
     failure: MeasurementFailure | None = None
     violations: tuple[ConstraintFailure, ...] = ()
-    sizing: tuple[SizingInput, ...] = ()
+    sizing: SizeDerivation | None = None
     fit: FitDecision[object] | None = None
     decisions: LayoutDecisions | None = None
 
@@ -104,32 +95,15 @@ class MeasurementRequest:
         return self.assess(proposal, axes).constraints
 
     def assess(self, proposal: ProposedSize, axes: Axes = "both") -> FitAssessment:
-        assessment = assess_fit(
+        return assess_fit(
             self.result.geometry,
             self.result.overflow,
             proposal,
             axes,
             self.identity,
             self.result.violations,
+            self.result.sizing,
         )
-        if not self.result.sizing:
-            return assessment
-        failures: list[ConstraintFailure] = []
-        for c in assessment.constraints:
-            items = [
-                s
-                for s in self.result.sizing
-                if c.kind == "extent"
-                and c.available_bounds is None
-                and s.controls.on(c.axis)
-            ]
-            if items:
-                failures.extend(
-                    replace(c, source=s.measurement.identity, sizing=s) for s in items
-                )
-            else:
-                failures.append(c)
-        return replace(assessment, constraints=tuple(failures))
 
     @property
     def cache_hit(self) -> bool:
