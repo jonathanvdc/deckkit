@@ -165,12 +165,12 @@ the stack axis. The stack applies its normal spacing around spacers and
 dividers.
 
 Use `.flex(weight)` to divide the remaining space in proportion to each
-child's weight. The weight defaults to 1. A stack respects fixed lengths,
-frame limits, padding and spacer minimums when making these offers. For
-example, in a 100 pt row with no gap, a spacer capped at 20 pt leaves
-80 pt for the other spacer. When the minimums exceed the available space,
-the stack keeps them and can overflow. Intrinsic content such as text
-can still use less than its share.
+child's weight. The weight defaults to 1. Each child responds with its
+actual size. The stack redistributes unused space and makes room for
+children that need more. For example, in a 100 pt row with no gap, a
+spacer capped at 20 pt leaves 80 pt for the other spacer. This also works
+with nested stacks and custom components. When minimums exceed the
+available space, the stack keeps them and can overflow.
 
 Use `HStack(alignment="first_baseline")` to align the first lines of
 mixed-size text, or `"last_baseline"` to align the last lines of multiline

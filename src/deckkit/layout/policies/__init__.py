@@ -8,12 +8,9 @@ from ...fitting import (
     select_first_fitting,
     select_largest_fitting,
 )
-from ..specifications import FlexRange
 from .annotations import AnnotatedLayout, ConnectorLayout
 from .containers import (
-    FlexHeight,
     FlexWeight,
-    FlexWidth,
     OverlayLayout,
     PassthroughLayout,
     StackLayout,
@@ -30,10 +27,7 @@ __all__ = [
     "ConnectorLayout",
     "DescendingSearch",
     "FitSelection",
-    "FlexHeight",
-    "FlexRange",
     "FlexWeight",
-    "FlexWidth",
     "FrameLayout",
     "ImageLayout",
     "OverlayLayout",

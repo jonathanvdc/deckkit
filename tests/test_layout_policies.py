@@ -771,3 +771,41 @@ def test_quarter_turned_divider_stretches_without_displacing_a_spacer(compiler):
     line, box, gap = layout.children
     assert line.bounds.height == pt(20)
     assert line.bounds.width + box.bounds.width + gap.bounds.width == pt(100)
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_flex_negotiates_actual_responses_across_component_boundaries(compiler, trace):
+    from deckkit.views import CompositeView, Variants, ViewThatFits
+
+    class Minimum(CompositeView):
+        def body(self, context):
+            return Spacer(min_length=pt(80))
+
+    class Custom:
+        def measure(self, proposal, children, context):
+            return LayoutPlan.box(pt(80), pt(5))
+
+    box = Rectangle().frame(width=pt(80), height=pt(5))
+    for item in [
+        Minimum(),
+        VStack(box),
+        HStack(Spacer(min_length=pt(80))),
+        Rectangle().reserve_size(Minimum()),
+        Variants({1: Rectangle(), 2: Minimum()}, selection=1),
+        ViewThatFits(box, box),
+        CustomLayoutView(Custom()),
+    ]:
+        row = HStack(item.flex(), Spacer(), spacing=pt(0)).frame(width=pt(100))
+        scene = compiler.compile_view(row, trace=trace, inspect=True)
+        layout = scene.drawable.children[0].children[0]
+        assert [c.bounds.width for c in layout.children] == [pt(80), pt(20)]
+        assert not scene.layout.root.overflow
+
+
+def test_rotated_fixed_spacer_uses_its_actual_cross_axis(compiler):
+    row = HStack(Spacer(pt(20)).rotation(45).flex(), Spacer(), spacing=pt(0))
+    layout = (
+        compiler.compile_view(row.frame(width=pt(100))).drawable.children[0].children[0]
+    )
+    assert layout.bounds.width == pt(100)
+    assert layout.children[0].bounds.width.points == pytest.approx(20 / 2**0.5)

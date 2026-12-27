@@ -22,35 +22,12 @@ from .. import (
     VerticalAlignment,
     resolve_vertical_alignment,
 )
-from ..specifications import FlexRange
 from ._distribution import distribute
 
-FlexWidth = LayoutValueKey("flex width", FlexRange)
-FlexHeight = LayoutValueKey("flex height", FlexRange)
 FlexWeight = LayoutValueKey(
     "flex weight", float, validate=lambda w: require_weight(w, "Flex weight")
 )
 StretchCrossAxis = LayoutValueKey("stretch cross axis", bool)
-
-
-def _flex_shares(
-    children: Sequence[LayoutChild],
-    indices: list[int],
-    remaining: LayoutDimension,
-    axis: StackAxis,
-) -> dict[int, LayoutDimension]:
-    key = FlexWidth if axis == "horizontal" else FlexHeight
-    weights = {i: children[i].traits.preferences.require(FlexWeight) for i in indices}
-
-    def accept(
-        i: int, offer: LayoutDimension
-    ) -> tuple[LayoutDimension, LayoutDimension]:
-        limits = children[i].traits.preferences.get(key)
-        if limits is not None:
-            offer = offer.clamped(limits.minimum, limits.maximum)
-        return offer, offer
-
-    return distribute(remaining, weights, accept)
 
 
 @dataclass(frozen=True)
@@ -116,16 +93,17 @@ class StackLayout:
         )
         plans: dict[int, Measurement] = {}
         gaps = self.spacing * max(0, len(children) - 1)
-        flexible = []
+        weights = {}
         for i, child in enumerate(children):
-            if child.traits.preferences.get(FlexWeight) is not None:
-                flexible.append(i)
+            weight = child.traits.preferences.get(FlexWeight)
+            if available is not None and weight is not None:
+                weights[i] = weight
             else:
                 plans[i] = child.measure(
                     request(None, None if stretching[i] else cross_proposal)
                 )
-        shares = {}
-        if available is not None and flexible:
+
+        if available is not None and weights:
             used = LayoutDimension.total(
                 main_axis,
                 [
@@ -133,13 +111,17 @@ class StackLayout:
                     *(p.allocation.dimension(main_axis) for p in plans.values()),
                 ],
             )
-            shares = _flex_shares(
-                children, flexible, (available - used).clamped(minimum=pt(0)), self.axis
-            )
-        for i in flexible:
-            plans[i] = children[i].measure(
-                request(shares.get(i), None if stretching[i] else cross_proposal)
-            )
+
+            def respond(
+                i: int, offer: LayoutDimension
+            ) -> tuple[LayoutDimension, Measurement]:
+                measured = children[i].measure(
+                    request(offer, None if stretching[i] else cross_proposal)
+                )
+                return measured.allocation.dimension(main_axis), measured
+
+            free = (available - used).clamped(minimum=pt(0))
+            plans.update(distribute(free, weights, respond))
         cross_sizes = [p.allocation.dimension(cross_axis) for p in plans.values()]
         guide_offsets: dict[int, Length] = {}
         if self.vertical_alignment is not None:
@@ -160,7 +142,11 @@ class StackLayout:
         # resolved cross size. Preserve their original main-axis proposals.
         for i, stretches in enumerate(stretching):
             if stretches:
-                plans[i] = children[i].measure(request(shares.get(i), other))
+                first = plans[i].proposal
+                assert first is not None
+                plans[i] = children[i].measure(
+                    request(first.dimension(main_axis), other)
+                )
         origins, extent = LayoutDimension.spaced(
             main_axis,
             [plans[i].allocation.dimension(main_axis) for i in range(len(children))],
