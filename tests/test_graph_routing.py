@@ -62,3 +62,21 @@ def test_feedback_clears_a_reserved_member_outside_the_visible_enclosure(
     (path,) = paths(compiler, graph)
     a, b = path[::-1][:2] if reverse else path[:2]
     assert b.x > a.x and b.y == a.y
+
+
+@pytest.mark.parametrize("horizontal", [True, False])
+@pytest.mark.parametrize("gap", [4, 13, 14, 15, 40])
+def test_short_facing_lanes_do_not_share_a_stub_or_backtrack(compiler, horizontal, gap):
+    a = Port("a", side="right" if horizontal else "bottom")
+    b = Port("b", side="left" if horizontal else "top")
+    center = point(70 + gap, 50) if horizontal else point(50, 70 + gap)
+    graph = Graph(
+        {"a": box(), "b": box()},
+        [Edge(a, b), Edge(a, b)],
+        layout=ExplicitLayout({"a": point(50, 50), "b": center}),
+    )
+    first, second = paths(compiler, graph)
+    assert first != second
+    for path in (first, second):
+        along = [p.x if horizontal else p.y for p in path]
+        assert all(a < b for a, b in zip(along, along[1:]))

@@ -40,7 +40,13 @@ class Automatic:
         return direct
 
 
-def _exit(endpoint: Endpoint, distance: Length, blockers: Sequence[Bounds]) -> Point:
+def _exit(
+    endpoint: Endpoint,
+    distance: Length,
+    blockers: Sequence[Bounds],
+    *,
+    guide: Point | None = None,
+) -> Point:
     """Leave an explicit side anchor along its outward normal."""
     p, pos = endpoint.point, endpoint.position
     if pos is None:
@@ -54,6 +60,14 @@ def _exit(endpoint: Endpoint, distance: Length, blockers: Sequence[Bounds]) -> P
     boundary = endpoint.bounds.point_at(pos)
     inset = max(pt(0), (boundary.x - p.x) * dx, (boundary.y - p.y) * dy)
     origin = Point(p.x + inset * dx, p.y + inset * dy)
+    if guide is not None:
+        # Leave room to reach the guide without overshooting it. Two
+        # facing ports can otherwise share one stub tip and retrace a leg.
+        advance = ((guide.x - origin.x) * dx + (guide.y - origin.y) * dy) / (
+            dx * dx + dy * dy
+        )
+        if advance > pt(0):
+            distance = min(distance, advance / 2)
     target = Point(origin.x + distance * dx, origin.y + distance * dy)
     # Preserve the departure normal even if the full stub would end
     # on or inside a neighbor. Trimming the gap can cross this bend.
@@ -339,8 +353,18 @@ class GraphRouter:
         obstacles = [box.expanded(margin) for box in self.obstacles]
         start, end = context.start, context.end
         distance = margin + context.gap + pt(1)
-        a = _exit(start, distance, [*obstacles, end.bounds])
-        b = _exit(end, distance, [*obstacles, start.bounds])
+        a = _exit(
+            start,
+            distance,
+            [*obstacles, end.bounds],
+            guide=guides[0] if guides else None,
+        )
+        b = _exit(
+            end,
+            distance,
+            [*obstacles, start.bounds],
+            guide=guides[-1] if guides else None,
+        )
         # A side that already faces the other endpoint needs no extra bend.
         if (
             not guides
