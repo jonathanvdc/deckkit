@@ -180,11 +180,12 @@ def _straighten(
         for i, key in enumerate(row)
         if isinstance(key, int)
     }
+    origin = min(cross[key] - breadth[key] / 2 for key in cross)
     span = max(cross[key] + breadth[key] / 2 for key in cross)
     for indices in graph.guides.values():
         if len(indices) < 2:
             continue
-        left, right = pt(0), span
+        left, right = origin, span
         for key in indices:
             row, i = slots[key]
             if i:

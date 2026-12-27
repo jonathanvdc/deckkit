@@ -62,7 +62,7 @@ class LayeredLayout(_Layers):
         points = self._project(graph.layers, boxes, cross, occupied)
         if constraints.positions:
             refined = refine(
-                graph.layers,
+                graph,
                 points,
                 boxes,
                 constraints,

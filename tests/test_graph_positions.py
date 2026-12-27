@@ -209,3 +209,20 @@ def test_preferred_port_alignment_can_yield_to_required_pins(
     (unmet,) = result.unmet
     assert unmet.error == pt(offset) and unmet.relation.strength == "medium"
     assert unmet.relation.axis == axis
+
+
+def _guided_context(width):
+    nodes = dict(_context("ABCabz").nodes)
+    box = Bounds(pt(0), pt(0), pt(width), pt(20))
+    nodes["C"] = NodeGeometry(box, box, box)
+    edges = tuple(LayoutEdge(pair, *pair) for pair in ("Aa", "Bz", "Cb", "az"))
+    return GraphLayoutContext(nodes, edges, ProposedSize())
+
+
+def test_shrinking_a_layer_reclaims_slack_without_compressing_guide_clearances():
+    result = LayeredLayout(constraints=[RightOf("b", "a", gap=pt(40))]).layout(
+        _guided_context(160)
+    )
+    for bend in result.waypoints["Bz"]:
+        for key in "ab":
+            assert abs((bend.x - result.centers[key].x).points) >= 40 - 1e-8

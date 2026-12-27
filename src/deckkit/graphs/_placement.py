@@ -15,9 +15,10 @@ from ..constraints import (
     solve_positions,
 )
 from ..geometry import Bounds, Point
-from ..units import Length
+from ..units import Length, pt
+from ._alignment import _straighten
 from ._constraints import Constraints
-from ._ordering import Vertex
+from ._ordering import LayerGraph, Vertex
 
 
 def _invariants(
@@ -59,41 +60,60 @@ def _invariants(
 
 
 def _move_guides(
-    row: Sequence[Vertex],
+    graph: LayerGraph,
     points: dict[Vertex, Point],
     centers: Mapping[str, Point],
+    boxes: Mapping[Vertex, Bounds],
     vertical: bool,
+    gap: Length,
 ) -> None:
-    # Interpolate displacement between neighboring nodes. Both the old
-    # and new gaps leave room for every guide. Outside guides follow the
-    # nearest node. A translation of the graph translates all its bends.
-    real = [i for i, key in enumerate(row) if isinstance(key, str)]
+    """Keep each guide in its available space after moving the real nodes."""
 
-    def delta(i: int) -> Length:
-        key = str(row[i])
-        a, b = points[key], centers[key]
-        return b.x - a.x if vertical else b.y - a.y
+    def cross(p: Point) -> Length:
+        return p.x if vertical else p.y
 
-    first = centers[str(row[real[0]])]
-    left = right = real[0]
-    remaining = iter(real[1:])
-    for i, key in enumerate(row):
-        if isinstance(key, str):
-            left, right = i, next(remaining, i)
-            continue
-        shift = delta(left)
-        if left != right:
-            shift += (delta(right) - shift) * ((i - left) / (right - left))
-        original = points[key]
-        points[key] = (
-            Point(original.x + shift, first.y)
-            if vertical
-            else Point(first.x, original.y + shift)
-        )
+    breadth = {k: b.width if vertical else b.height for k, b in boxes.items()}
+    coordinates: dict[Vertex, Length] = {k: cross(p) for k, p in centers.items()}
+    for row in graph.layers:
+        nodes = [i for i, key in enumerate(row) if isinstance(key, str)]
+        first = str(row[nodes[0]])
+        last = str(row[nodes[-1]])
+        for i in (*range(nodes[0]), *range(nodes[-1] + 1, len(row))):
+            neighbor = first if i < nodes[0] else last
+            coordinates[row[i]] = (
+                cross(points[row[i]]) + coordinates[neighbor] - cross(points[neighbor])
+            )
+        for i, j in zip(nodes, nodes[1:]):
+            if i + 1 == j:
+                continue
+            a, b = row[i], row[j]
+            # Fit offsets relative to the tightest legal packing. Scale
+            # only slack, never the box widths or minimum clearances.
+            required = (breadth[a] + breadth[b]) / 2 + gap * (j - i)
+            room = coordinates[b] - coordinates[a] - required
+            old = cross(points[b]) - cross(points[a]) - required
+            for k in range(i + 1, j):
+                offset = breadth[a] / 2 + gap * (k - i)
+                if old > pt(0):
+                    slack = cross(points[row[k]]) - cross(points[a]) - offset
+                    fraction = min(1.0, max(0.0, slack.points / old.points))
+                else:
+                    fraction = (k - i) / (j - i)
+                coordinates[row[k]] = coordinates[a] + offset + room * fraction
+    _straighten(graph, coordinates, breadth, gap)
+    for row in graph.layers:
+        anchor = next(centers[k] for k in row if isinstance(k, str))
+        for guide in row:
+            if isinstance(guide, int):
+                points[guide] = (
+                    Point(coordinates[guide], anchor.y)
+                    if vertical
+                    else Point(anchor.x, coordinates[guide])
+                )
 
 
 def refine(
-    layers: Sequence[Sequence[Vertex]],
+    graph: LayerGraph,
     points: dict[Vertex, Point],
     boxes: Mapping[Vertex, Bounds],
     constraints: Constraints,
@@ -106,8 +126,8 @@ def refine(
         for key, box in boxes.items()
         if isinstance(key, str)
     }
-    rules = _invariants(layers, points, constraints, vertical, gap)
+    rules = _invariants(graph.layers, points, constraints, vertical, gap)
     result = solve_positions(bounds, [*rules, *constraints.positions])
-    for row in layers:
-        _move_guides(row, points, result.centers, vertical)
+    if graph.guides:
+        _move_guides(graph, points, result.centers, boxes, vertical, gap)
     return result
