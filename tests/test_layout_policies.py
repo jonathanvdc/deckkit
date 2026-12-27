@@ -809,3 +809,31 @@ def test_rotated_fixed_spacer_uses_its_actual_cross_axis(compiler):
     )
     assert layout.bounds.width == pt(100)
     assert layout.children[0].bounds.width.points == pytest.approx(20 / 2**0.5)
+
+
+@pytest.mark.parametrize("trace", [False, True])
+@pytest.mark.parametrize("sibling", [Spacer(), Rectangle().frame(width=pt(20)).flex()])
+def test_flex_retries_a_rejected_offer_using_the_childs_own_minimum(
+    compiler, trace, sibling
+):
+    from deckkit.views import Grid, GridRow
+
+    item = Grid(GridRow("x"), columns=(pt(65),)).padding(pt(5)).flex()
+    row = HStack(item, sibling, spacing=pt(0)).frame(width=pt(100))
+    scene = compiler.compile_view(row, trace=trace, inspect=True)
+    layout = scene.drawable.children[0].children[0]
+    assert layout.children[0].bounds.width == pt(75)
+    assert layout.children[1].bounds.width == (
+        pt(25) if isinstance(sibling, Spacer) else pt(20)
+    )
+    assert not scene.layout.root.overflow
+
+
+def test_flex_does_not_mask_a_broken_fixed_column(compiler):
+    from deckkit.layout import LayoutOverflow
+    from deckkit.views import Grid, GridRow
+
+    cell = Rectangle().frame(width=pt(65), height=pt(10)).key("oversized")
+    item = Grid(GridRow(cell), columns=(pt(40),)).flex()
+    with pytest.raises(LayoutOverflow, match="oversized"):
+        compiler.compile_view(HStack(item, Spacer()).frame(width=pt(100)))

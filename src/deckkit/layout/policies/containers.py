@@ -13,6 +13,7 @@ from .. import (
     LayoutContext,
     LayoutDependencies,
     LayoutDimension,
+    LayoutOverflow,
     LayoutPlan,
     LayoutSize,
     LayoutValueKey,
@@ -115,9 +116,25 @@ class StackLayout:
             def respond(
                 i: int, offer: LayoutDimension
             ) -> tuple[LayoutDimension, Measurement]:
-                measured = children[i].measure(
-                    request(offer, None if stretching[i] else cross_proposal)
-                )
+                cross = None if stretching[i] else cross_proposal
+                try:
+                    measured = children[i].measure(request(offer, cross))
+                except LayoutOverflow as rejected:
+                    # A grid may reject a finite offer below its minimum.
+                    # Ask the child for its own minimum. A descendant's error
+                    # uses local axes and can exclude padding or other content.
+                    if offer.value == pt(0):
+                        raise
+                    try:
+                        probe = children[i].measure(
+                            request(offer.constant(pt(0), "minimum"), cross)
+                        )
+                    except LayoutOverflow:
+                        raise rejected from None
+                    minimum = probe.allocation.dimension(main_axis)
+                    if minimum.value <= offer.value:
+                        raise
+                    measured = children[i].measure(request(minimum, cross))
                 return measured.allocation.dimension(main_axis), measured
 
             free = (available - used).clamped(minimum=pt(0))
