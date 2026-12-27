@@ -18,6 +18,8 @@ from ...layout.specifications import unbounded
 from ...theme import AccentColor, ColorStyle, PrimaryColor, SpacingUnit
 from ...tokens import DesignToken, TokenResolver
 from ...units import Length, pt, require_length
+from ..spacer import Spacer
+from ..variants import ViewThatFits
 from ..view import View
 from .semantic_view import StyledSemanticView
 
@@ -127,11 +129,15 @@ class EstimateInterval(StyledSemanticView["EstimateInterval.Style"]):
             cap_length=style.cap_length,
             key=lambda row: "interval",
         )
-        return Chart(
+        chart = Chart(
             mark,
             x_scale=LinearScaleSpec(domain=self.domain, nice=False),
             plot_insets=ChartInsets(*((style.padding,) * 4)),
             x_axis=None,
             y_axis=None,
             legend=None,
-        ).frame(ideal_width=style.ideal_width, max_width=unbounded, height=style.height)
+        )
+        # Compact table cells may collapse completely in a narrow column.
+        return ViewThatFits(chart, Spacer()).frame(
+            ideal_width=style.ideal_width, max_width=unbounded, height=style.height
+        )

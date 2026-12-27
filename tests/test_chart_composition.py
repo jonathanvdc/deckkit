@@ -742,3 +742,33 @@ def test_ideal_probe_resolves_chart_anchors_before_final_layout(compiler):
     )
     nodes = compiler.compile_view(view).drawable.walk()
     assert any(isinstance(n, DrawableText) and n.text == "Label" for n in nodes)
+
+
+@pytest.mark.parametrize("trace", [False, True])
+@pytest.mark.parametrize("height", [24, 25, 45, 90])
+def test_fitting_rejects_blank_or_exhausted_charts(compiler, height, trace):
+    from deckkit.views import ViewThatFits
+
+    points = PointMark([1, 2], x=value("x", int), y=value("y", int))
+    view = ViewThatFits(Chart(points), "fallback").frame(
+        width=pt(400), height=pt(height)
+    )
+    nodes = list(compiler.compile_view(view, trace=trace).drawable.walk())
+    assert bool(of_type(nodes, DrawableEllipse)) == (height == 90)
+    assert any(n.text == "fallback" for n in of_type(nodes, DrawableText)) == (
+        height != 90
+    )
+
+
+def test_grid_can_probe_an_annotated_chart_at_zero_width(compiler):
+    from deckkit.annotations import Annotated, Label, PathAnchor
+    from deckkit.views import Grid, GridRow, fr
+
+    mark = LineMark([1, 2], x=value("x", int), y=value("y", int), series="Test")
+    annotated = Annotated(
+        Chart(mark).key("plot").frame(height=pt(180)),
+        Label(PathAnchor.descendant("plot", "series:Test/run:0"), "Label"),
+    )
+    grid = Grid(GridRow(annotated), columns=(fr(1),)).frame(width=pt(400))
+    nodes = compiler.compile_view(grid).drawable.walk()
+    assert any(isinstance(n, DrawableText) and n.text == "Label" for n in nodes)

@@ -19,6 +19,8 @@ from ...layout.specifications import unbounded
 from ...theme import AccentColor, MutedColor, SpacingUnit
 from ...tokens import DesignToken, TokenResolver
 from ...units import Length, pt, require_length
+from ..spacer import Spacer
+from ..variants import ViewThatFits
 from ..view import View
 from .semantic_view import StyledSemanticView
 
@@ -131,7 +133,7 @@ class Sparkline(StyledSemanticView["Sparkline.Style"]):
                 ),
                 trend,
             )
-        return Chart(
+        chart = Chart(
             *marks,
             x_scale=LinearScaleSpec(nice=False),
             y_scale=LinearScaleSpec(domain=self.domain, nice=False),
@@ -139,4 +141,8 @@ class Sparkline(StyledSemanticView["Sparkline.Style"]):
             x_axis=None,
             y_axis=None,
             legend=None,
-        ).frame(ideal_width=style.ideal_width, max_width=unbounded, height=style.height)
+        )
+        # Compact table cells may collapse completely in a narrow column.
+        return ViewThatFits(chart, Spacer()).frame(
+            ideal_width=style.ideal_width, max_width=unbounded, height=style.height
+        )

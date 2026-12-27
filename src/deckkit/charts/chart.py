@@ -95,10 +95,14 @@ class Chart(CompositeView):
         return Canvas(self._render, ideal_size=CanvasSize(pt(320), pt(180)))
 
     def _render(self, canvas: CanvasContext, size: CanvasSize) -> CanvasScene:
+        # Reserve at least one point for each data dimension. The chart
+        # reports a physical requirement even when its decorations fit exactly.
+        size.require(
+            width=self.plot_insets.left + self.plot_insets.right + pt(1),
+            height=self.plot_insets.top + self.plot_insets.bottom + pt(1),
+            reason="Chart insets leave no room for the plot",
+        )
         area = _plot_bounds(size, self.plot_insets)
-        if min(area.width, area.height) <= pt(0):
-            # Layout policies probe compact views with zero extent.
-            return CanvasScene()
         content = self.content.prepare()
         contributions = tuple(content.domain_contributions())
         resolved_color = _resolve_color_scale(contributions, self.color_scale)
@@ -131,8 +135,11 @@ class Chart(CompositeView):
             max(pt(0), provisional_plot.width - left),
             max(pt(0), provisional_plot.height - bottom),
         )
-        if min(plot_bounds.width, plot_bounds.height) <= pt(0):
-            raise ValueError("Chart insets, axes and legend leave no room for the plot")
+        size.require(
+            width=size.width - provisional_plot.width + left + pt(1),
+            height=size.height - provisional_plot.height + bottom + pt(1),
+            reason="Chart insets, axes and legend leave no room for the plot",
+        )
         provisional = ChartContext(
             canvas,
             plot_bounds,
