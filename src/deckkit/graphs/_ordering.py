@@ -151,11 +151,15 @@ class LayerGraph:
                     if not score:
                         return best, initial
         improved = best._refine(orders)
-        if best is not initial and improved.crossings():
+        refined_score = improved.crossings()
+        if best is not initial and refined_score:
             # The one-sided sweep can commit to a local minimum. Keep
             # declaration order as an independent seed when that happens.
-            improved = min(improved, initial._refine(orders), key=LayerGraph.crossings)
-        if improved.crossings() < score:
+            alternative = initial._refine(orders)
+            other = alternative.crossings()
+            if other < refined_score:
+                improved, refined_score = alternative, other
+        if refined_score < score:
             return (improved, initial) if best is initial else (improved, best, initial)
         return (initial,) if best is initial else (best, initial)
 
