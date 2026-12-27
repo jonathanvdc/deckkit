@@ -12,6 +12,7 @@ from .annotations import AnnotatedLayout, ConnectorLayout
 from .containers import OverlayLayout, PassthroughLayout, StackLayout
 from .modifiers import FrameLayout, PaddingLayout, SharedWidthLayout
 from .primitives import CanvasLayout, ImageLayout, ShapeLayout, TextLayout
+from .tracks import TrackAllocation, TrackRequirement, resolve_tracks
 
 __all__ = [
     "AnnotatedLayout",
@@ -30,6 +31,9 @@ __all__ = [
     "SharedWidthLayout",
     "StackLayout",
     "TextLayout",
+    "TrackAllocation",
+    "TrackRequirement",
+    "resolve_tracks",
     "select_first_fitting",
     "select_largest_fitting",
 ]

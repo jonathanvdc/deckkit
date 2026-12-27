@@ -33,7 +33,8 @@ from .geometry import ConnectorGeometry, PathGeometry, Point
 from .identity import KeyScope, ViewIdentity
 from .layout import ChildRole, Layout, LayoutPlan, LayoutSelection, Placement, StackAxis
 from .layout.policies.primitives import CanvasPayload, DividerPayload
-from .layout.policies.table import TableLayout, TableWidths
+from .layout.policies.table import TableLayout
+from .layout.policies.tracks import TrackAllocation
 from .measurement import StyledTextLine, TextFlow
 from .paint import ResolvedLinearGradient
 from .selection import SourceIndex
@@ -312,7 +313,8 @@ class ExpandedTable(ExpandedContainer):
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        widths: tuple[Length, ...] = placement.plan.require_payload(TableWidths).columns
+        tracks = placement.plan.require_payload(TrackAllocation)
+        widths = tuple(d.value for d in tracks.dimensions)
         paint = DrawableMetadata(opacity=metadata.opacity)
 
         def rule(

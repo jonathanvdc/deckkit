@@ -21,32 +21,20 @@ from .. import (
 from .tracks import (
     CellArea,
     ColumnSpec,
-    TrackDemand,
+    TrackAllocation,
+    TrackRequirement,
     cell_widths,
     measure_grid_row,
-    resolve_column_widths,
+    resolve_tracks,
 )
 
 
 @dataclass(frozen=True)
 class RowMetrics:
-    demands: tuple[TrackDemand, ...]
+    requirements: tuple[TrackRequirement, ...]
 
 
-@dataclass(frozen=True)
-class TableWidths:
-    dimensions: tuple[LayoutDimension, ...]
-
-    @property
-    def columns(self) -> tuple[Length, ...]:
-        return tuple(width.value for width in self.dimensions)
-
-    @property
-    def total(self) -> LayoutDimension:
-        return LayoutDimension.total("width", self.dimensions)
-
-
-_COLUMNS = MeasurementKey("table.columns", TableWidths)
+_COLUMNS = MeasurementKey("table.columns", TrackAllocation)
 
 
 @dataclass(frozen=True)
@@ -68,7 +56,7 @@ class TableRowLayout:
         cells = self.row.cells
         tracks = context.environment.get(_COLUMNS)
         if tracks is None:
-            demands = []
+            requirements = []
             for i, (child, cell, column) in enumerate(
                 zip(children, cells, self.columns)
             ):
@@ -88,21 +76,20 @@ class TableRowLayout:
                     ideal = minimum = (
                         child.measure(ProposedSize()).allocation.width + padding
                     )
-                demands.append(TrackDemand(i, i + 1, minimum, ideal))
+                requirements.append(TrackRequirement(i, i + 1, minimum, ideal))
             return LayoutPlan.box(
-                LayoutDimension.total("width", [d.ideal for d in demands]),
+                LayoutDimension.total("width", [d.ideal for d in requirements]),
                 pt(0),
-                payload=RowMetrics(tuple(demands)),
+                payload=RowMetrics(tuple(requirements)),
             )
 
-        x = pt(0)
         areas = []
-        for cell, width in zip(cells, tracks.dimensions):
+        for i, cell in enumerate(cells):
             insets = cell.padding
             areas.append(
                 CellArea(
-                    x,
-                    width,
+                    tracks.origin(i),
+                    tracks.dimensions[i],
                     cell.alignment,
                     insets.leading,
                     insets.top,
@@ -110,11 +97,10 @@ class TableRowLayout:
                     insets.vertical,
                 )
             )
-            x += width.value
         return measure_grid_row(
             children,
             areas,
-            tracks.total,
+            tracks.extent,
             environment=context.environment.without(_COLUMNS),
         )
 
@@ -144,8 +130,7 @@ class TableLayout:
             child.measure(ProposedSize()).plan.require_payload(RowMetrics)
             for child in children
         ]
-        widths = self._column_widths(ideal_rows, proposal)
-        resolved = TableWidths(tuple(widths))
+        resolved = self._tracks(ideal_rows, proposal)
         environment = context.environment.with_value(_COLUMNS, resolved)
         # Track calculations refer to the table's offered width. Forward that
         # parameter unchanged so cached row evidence binds to the same offer.
@@ -158,15 +143,15 @@ class TableLayout:
         )
         placements = tuple(row.place(y=y) for row, y in zip(rows, origins))
         return LayoutPlan.enclosing(
-            LayoutSize(resolved.total, height), placements, payload=resolved
+            LayoutSize(resolved.extent, height), placements, payload=resolved
         )
 
-    def _column_widths(
+    def _tracks(
         self, measured: Sequence[RowMetrics], proposal: ProposedSize
-    ) -> list[LayoutDimension]:
-        demands = []
+    ) -> TrackAllocation:
+        requirements = []
         for index, (row, metrics) in enumerate(zip(self.rows, measured)):
-            for i, demand in enumerate(metrics.demands):
+            for i, demand in enumerate(metrics.requirements):
                 # Keep numbers intact while allowing their headers to wrap.
                 if (
                     index
@@ -180,5 +165,5 @@ class TableLayout:
                             "width", (demand.minimum, demand.ideal)
                         ),
                     )
-                demands.append(demand)
-        return resolve_column_widths(self.columns, demands, proposal)
+                requirements.append(demand)
+        return resolve_tracks(self.columns, requirements, proposal)

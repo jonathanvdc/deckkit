@@ -19,10 +19,10 @@ from .. import (
 from .tracks import (
     CellArea,
     ColumnSpec,
-    TrackDemand,
+    TrackRequirement,
     cell_widths,
     measure_grid_row,
-    resolve_column_widths,
+    resolve_tracks,
 )
 
 
@@ -50,35 +50,28 @@ class GridLayout:
         context: LayoutContext,
     ) -> LayoutPlan:
         slots = (slot for row in self.rows for slot in row)
-        demands = []
+        requirements = []
         for child, slot in zip(children, slots):
             if not slot.contributes_width:
                 continue
             ideal, minimum = cell_widths(child)
-            demands.append(TrackDemand(slot.start, slot.end, minimum, ideal))
-        widths = resolve_column_widths(
-            self.columns, demands, proposal, spacing=self.horizontal_spacing
-        )
-        offsets, extent = LayoutDimension.spaced(
-            "width", widths, self.horizontal_spacing
+            requirements.append(TrackRequirement(slot.start, slot.end, minimum, ideal))
+        tracks = resolve_tracks(
+            self.columns, requirements, proposal, spacing=self.horizontal_spacing
         )
         rows = []
         index = 0
         for row in self.rows:
             areas = [
                 CellArea(
-                    offsets[slot.start],
-                    widths[slot.start]
-                    if slot.end == slot.start + 1
-                    else LayoutDimension.spaced(
-                        "width", widths[slot.start : slot.end], self.horizontal_spacing
-                    )[1],
+                    tracks.origin(slot.start),
+                    tracks.span(slot.start, slot.end),
                     slot.alignment,
                 )
                 for slot in row
             ]
             end = index + len(row)
-            rows.append(measure_grid_row(children[index:end], areas, extent))
+            rows.append(measure_grid_row(children[index:end], areas, tracks.extent))
             index = end
         origins, height = LayoutDimension.spaced(
             "height",
@@ -90,4 +83,6 @@ class GridLayout:
             for plan, y in zip(rows, origins)
             for p in plan.placements
         )
-        return LayoutPlan.enclosing(LayoutSize(extent, height), placements)
+        return LayoutPlan.enclosing(
+            LayoutSize(tracks.extent, height), placements, payload=tracks
+        )

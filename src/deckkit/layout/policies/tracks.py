@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import cached_property
 from math import isfinite
 from typing import Union
 
@@ -51,11 +52,70 @@ ColumnSpec = Union[Length, ColumnWidth, FractionalWidth]
 
 
 @dataclass(frozen=True)
-class TrackDemand:
+class TrackRequirement:
     start: int
     end: int
     minimum: LayoutDimension
     ideal: LayoutDimension
+
+    def __post_init__(self) -> None:
+        if self.start < 0 or self.end <= self.start:
+            raise ValueError("A track requirement must cover at least one column")
+        if self.minimum.axis != "width" or self.ideal.axis != "width":
+            raise ValueError("Column requirements must be widths")
+
+
+@dataclass(frozen=True)
+class TrackAllocation:
+    """Resolved column widths and gaps, including each sizing calculation."""
+
+    dimensions: tuple[LayoutDimension, ...]
+    spacing: Length = pt(0)
+
+    def __post_init__(self) -> None:
+        if self.spacing < pt(0) or any(
+            d.axis != "width" or d.value < pt(0) for d in self.dimensions
+        ):
+            raise ValueError("Tracks require nonnegative widths and spacing")
+
+    @cached_property
+    def _positions(self) -> tuple[tuple[Length, ...], LayoutDimension]:
+        return LayoutDimension.spaced("width", self.dimensions, self.spacing)
+
+    @property
+    def extent(self) -> LayoutDimension:
+        return self._positions[1]
+
+    def origin(self, index: int) -> Length:
+        if index < 0:
+            raise IndexError("Invalid column index")
+        return self._positions[0][index]
+
+    def span(self, start: int, end: int) -> LayoutDimension:
+        """Width of the half-open column interval, including interior gaps."""
+        if not 0 <= start < end <= len(self.dimensions):
+            raise IndexError("Invalid column span")
+        if end == start + 1:
+            return self.dimensions[start]
+        if start == 0 and end == len(self.dimensions):
+            return self.extent
+        return LayoutDimension.spaced(
+            "width", self.dimensions[start:end], self.spacing
+        )[1]
+
+
+def resolve_tracks(
+    columns: Sequence[ColumnSpec],
+    requirements: Sequence[TrackRequirement],
+    proposal: ProposedSize,
+    *,
+    spacing: Length = pt(0),
+) -> TrackAllocation:
+    if any(r.end > len(columns) for r in requirements):
+        raise ValueError("Track requirement extends beyond the columns")
+    return TrackAllocation(
+        tuple(_column_widths(columns, requirements, proposal, spacing=spacing)), spacing
+    )
 
 
 def _total(widths: Sequence[LayoutDimension]) -> LayoutDimension:
@@ -164,9 +224,9 @@ def _fit_columns(
         value = crossing
 
 
-def resolve_column_widths(
+def _column_widths(
     columns: Sequence[ColumnSpec],
-    demands: Sequence[TrackDemand],
+    demands: Sequence[TrackRequirement],
     proposal: ProposedSize,
     *,
     spacing: Length = pt(0),
@@ -182,7 +242,7 @@ def resolve_column_widths(
         else:
             gaps = (end - start - 1) * spacing
             spans.append(
-                TrackDemand(
+                TrackRequirement(
                     start,
                     end,
                     demand.minimum.subtracting(gaps, "spacing").clamped(minimum=pt(0)),

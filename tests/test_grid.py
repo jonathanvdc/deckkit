@@ -376,3 +376,23 @@ def test_grid_reserves_a_cells_full_fitting_height(compiler):
     choice = ViewThatFits(grid, Rectangle().key("fallback"), axes="height")
     layout = compiler.compile_view(choice.frame(height=pt(20)), trace=True).layout
     assert layout.find(view_type=ViewThatFits).children[0].key == "fallback"
+
+
+def test_track_allocation_resolves_origins_and_half_open_spans():
+    from deckkit.layout import LayoutDimension, ProposedSize
+    from deckkit.layout.policies import TrackRequirement, resolve_tracks
+
+    w = LayoutDimension.fixed("width", pt(50), trace=True)
+    demand = TrackRequirement(0, 2, w, w)
+    tracks = resolve_tracks(
+        [pt(20), pt(25), fr(1)], [demand], ProposedSize(pt(100)), spacing=pt(5)
+    )
+    assert tracks.origin(2) == pt(55)
+    assert tracks.span(0, 2).value == pt(50)
+    assert tracks.span(1, 3).value == pt(75)
+    assert tracks.extent.value == pt(100)
+    assert tracks.span(0, 3) is tracks.extent
+    with pytest.raises(IndexError):
+        tracks.span(0, 4)
+    with pytest.raises(ValueError, match="beyond"):
+        resolve_tracks([pt(20)], [demand], ProposedSize())
