@@ -10,12 +10,12 @@ from itertools import groupby
 from typing import Literal, get_args
 
 from ..selection import TextRange, TextSelection
-from ._code_edits import EditUnit, changed_fragments
+from ._code_edits import CodeEditUnit, changed_fragments
 from ._line_matching import match_lines
 from .code_document import CodeDocument, CodeLine
 
 CodeChangeKind = Literal["added", "removed", "moved", "edited", "reindented"]
-Side = Literal["before", "after"]
+CodeChangeSide = Literal["before", "after"]
 
 
 @dataclass(frozen=True)
@@ -34,10 +34,18 @@ class LineChange:
     after: LineReference | None
     kinds: frozenset[CodeChangeKind]
 
-    def on(self, side: Side) -> LineReference | None:
-        if side not in ("before", "after"):
-            raise ValueError("Choose the before or after side")
+    def __post_init__(self) -> None:
+        if self.before is self.after is None:
+            raise ValueError("A line change must contain at least one line")
+
+    def on(self, side: CodeChangeSide) -> LineReference | None:
+        _check_side(side)
         return self.before if side == "before" else self.after
+
+
+def _check_side(side: CodeChangeSide) -> None:
+    if side not in ("before", "after"):
+        raise ValueError("Choose the before or after side")
 
 
 def _rows(document: CodeDocument) -> tuple[CodeLine, ...]:
@@ -125,10 +133,9 @@ class CodeComparison:
         return tuple(row for row in self.alignment if row.kinds)
 
     def _selected(
-        self, kinds: tuple[CodeChangeKind, ...], side: Side
+        self, kinds: tuple[CodeChangeKind, ...], side: CodeChangeSide
     ) -> Iterator[tuple[LineReference, LineChange]]:
-        if side not in ("before", "after"):
-            raise ValueError("Choose the before or after side")
+        _check_side(side)
         if any(k not in get_args(CodeChangeKind) for k in kinds):
             raise ValueError(f"Unknown code change kind in {kinds!r}")
         matches = [
@@ -140,7 +147,7 @@ class CodeComparison:
         yield from sorted(matches, key=lambda item: item[0].number)
 
     def lines(
-        self, *kinds: CodeChangeKind, side: Side = "after"
+        self, *kinds: CodeChangeKind, side: CodeChangeSide = "after"
     ) -> tuple[TextSelection, ...]:
         """A whole-line selection for each contiguous run on the requested side."""
         numbers = (ref.number for ref, _ in self._selected(kinds, side))
@@ -152,7 +159,10 @@ class CodeComparison:
         return tuple(result)
 
     def ranges(
-        self, *kinds: CodeChangeKind, side: Side = "after", unit: EditUnit = "token"
+        self,
+        *kinds: CodeChangeKind,
+        side: CodeChangeSide = "after",
+        unit: CodeEditUnit = "token",
     ) -> tuple[TextRange, ...]:
         """Select changed fragments in source order, omitting empty spans.
 

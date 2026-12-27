@@ -18,6 +18,7 @@ from ..layout.specifications import (
 from ..selection import CodeSelection, Selection, TextRange, TextSelection
 from ..theme import Strikethrough, Underline
 from ..units import fr
+from ._code_edits import CodeEditUnit
 from .build_animation import BuildAnimatedView, BuildSlot
 from .canvas import Canvas
 from .code import (
@@ -28,7 +29,13 @@ from .code import (
     CodeMarks,
     CodeMarkView,
 )
-from .code_comparison import CodeChangeKind, CodeComparison, LineChange, LineReference
+from .code_comparison import (
+    CodeChangeKind,
+    CodeChangeSide,
+    CodeComparison,
+    LineChange,
+    LineReference,
+)
 from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark, CodeSpan
 from .code_evolution import CodeEvolution
 from .constraint_layout import ConstraintLayout
@@ -61,7 +68,9 @@ __all__ = [
     "BuildSlot",
     "Canvas",
     "CodeChangeKind",
+    "CodeChangeSide",
     "CodeComparison",
+    "CodeEditUnit",
     "CodeSelection",
     "ColumnWidth",
     "ConstraintLayout",

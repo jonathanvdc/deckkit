@@ -271,6 +271,40 @@ The [two-slide example](../examples/code_evolution.py) shows both an edit
 sequence and a walkthrough of unchanged code. Export it as an editable
 PowerPoint with `python -m examples.code_evolution output/code-evolution.pptx`.
 
+### Select the parts that changed
+
+Use a `CodeComparison` between two documents to decorate either listing.
+`evolution.changes("new")` returns the comparison used by the default
+change bands. The first version follows an empty document. Pass
+`since="original"` for a direct comparison with any other version.
+
+```python
+from deckkit.themes import Color
+from deckkit.views import Code, CodeEvolution, Underline
+
+versions = CodeEvolution.from_text(("old", "print(total)"), ("new", "print(totals)"))
+changes = versions.changes("new")
+listing = Code(changes.after)
+for part in changes.ranges("edited", unit="grapheme"):
+    listing = listing.decorate(part, Underline(Color("#157A50")))
+```
+
+- `changes.lines("added", "edited")` selects each contiguous run of new or
+  edited lines. Use `side="before"` to select removed lines or original text.
+- `changes.ranges("edited")` selects changed classified spans or plain words
+  within matched lines. A highlighter may merge adjacent tokens of the same
+  kind. Choose `unit="grapheme"` to highlight only the changed characters.
+  Insertions have no range on the old side and deletions have none on the new.
+- `changes.alignment` pairs all lines in result order followed by removals.
+  `changes.changes` skips unchanged pairs. A line can be moved, edited and
+  reindented at once. Moves are relative to a longest subsequence of matched lines
+  that kept their order, so insertions alone cause no moves. When several
+  subsequences tie, a different edit nearby can affect which one counts as stationary.
+
+For a fixed narrative, use line keys and
+`TextSelection.covering_lines(first, last)` to follow the intended statements
+even when a comparison has several equally good alignments.
+
 ## Present terminal output
 
 Use `Terminal` for transcripts. It accepts a plain multiline string or

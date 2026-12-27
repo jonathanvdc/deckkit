@@ -157,7 +157,10 @@ from deckkit.themes import (
 from deckkit.units import FractionalWidth, Length, cm, fr, inch, pt
 from deckkit.views import (
     Code,
+    CodeChangeSide,
+    CodeComparison,
     CodeDocument,
+    CodeEditUnit,
     CodeEvolution,
     CodeHighlighter,
     CodeLine,
@@ -183,6 +186,7 @@ from deckkit.views import (
     State,
     Text,
     TextLine,
+    TextRange,
     TextSelection,
     TextSpan,
     Underline,
@@ -644,6 +648,12 @@ def check_api(compiler: Compiler) -> None:
         Code(doc).decorate(TextSelection.lines(1), LineBand()).decorate("x", Outline()),
         Code,
     )
+    side: CodeChangeSide = "after"
+    unit: CodeEditUnit = "token"
+    delta = CodeEvolution(("first", doc)).changes("first")
+    assert_type(delta, CodeComparison)
+    assert_type(delta.lines("edited", side=side), tuple[TextSelection, ...])
+    assert_type(delta.ranges("edited", unit=unit), tuple[TextRange, ...])
     assert_type(CodeEvolution(("first", doc)).at("first", focus="x"), Code)
     assert_type(
         CodeEvolution(("first", doc)).at("first", axes="both").anchor("term", "x"),

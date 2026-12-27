@@ -11,7 +11,7 @@ from ..measurement import grapheme_ends
 from ..selection import TextRange
 from .code_document import CodeLine
 
-EditUnit = Literal["token", "grapheme"]
+CodeEditUnit = Literal["token", "grapheme"]
 
 
 @dataclass(frozen=True)
@@ -23,8 +23,8 @@ class _Tokens:
         return TextRange(offset + self.boundaries[first], offset + self.boundaries[end])
 
 
-def _tokens(line: CodeLine, unit: EditUnit) -> _Tokens:
-    """Use lexer tokens when available and word runs in plain source."""
+def _tokens(line: CodeLine, unit: CodeEditUnit) -> _Tokens:
+    """Use classified spans when available and word runs in plain source."""
     text = line.text
     i = len(line.indent)
     boundaries = [i]
@@ -53,7 +53,7 @@ def _tokens(line: CodeLine, unit: EditUnit) -> _Tokens:
 
 
 def changed_fragments(
-    old: CodeLine, new: CodeLine, unit: EditUnit, *, before: bool, offset: int
+    old: CodeLine, new: CodeLine, unit: CodeEditUnit, *, before: bool, offset: int
 ) -> Iterator[TextRange]:
     left, right = _tokens(old, unit), _tokens(new, unit)
     matcher = SequenceMatcher(None, left.values, right.values, autojunk=False)
