@@ -422,3 +422,22 @@ def test_subpixel_legs_use_one_rule_for_vertices_paths_and_labels(
     assert {n.text for n in labels} == (
         {"test", "path", "1", "2"} if painted else set()
     )
+
+
+def test_final_insets_can_move_a_direct_label_to_the_previous_stroke(compiler):
+    from deckkit.charts import LinearScaleSpec
+
+    scale = LinearScaleSpec(domain=(0, 1))
+    calls = []
+    mark = LineMark(
+        enumerate((0.3, 0.7, -1, 2.3e-9)),
+        x=value("x", lambda r: r[1]),
+        y=value("y", lambda r: 0.5),
+        point_radius=pt(0),
+        series="S",
+        label=lambda r: calls.append(r[0]) or f"Longer Label {r[0]}",
+    )
+    paths, labels, _ = draw(compiler, mark, x_scale=scale, y_scale=scale)
+    assert paths
+    assert [n.text for n in labels] == ["Longer Label 1"]
+    assert calls == [3, 1]

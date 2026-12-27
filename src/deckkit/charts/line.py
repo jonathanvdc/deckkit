@@ -492,6 +492,14 @@ class _Lines(PreparedChartContent, Generic[Datum]):
         for line, plan in zip(self.series, plans):
             projection = Projection(context)
             category, rows, end = line.category, line.points, plan.end
+            if (
+                end is not None
+                and not self.mark.point_radius.points
+                and end.endpoint.paint(projection, marker=False) is None
+            ):
+                # The fitted label margin can collapse the last subpixel
+                # connection. Keep the measured budget and reselect a row.
+                end = self._end_label(projection, line, plan.locations, plan.eventual)
             keys = (
                 series_keys(
                     self.mark.series or self.mark.y.label, category, self.grouped
