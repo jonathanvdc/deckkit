@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import groupby
 from os import PathLike
-from typing import TYPE_CHECKING, Any, overload
+from typing import TYPE_CHECKING, Any, TypeVar, overload
 
 from .effects import ShadowFallback
 from .structure import DeckOutline, SectionInfo, SlideLocation
 from .theme import Theme
 from .units import Length, pt, require_length
 from .views.slide import Slide
+
+_Address = TypeVar("_Address", bound="int | str")
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -151,14 +153,34 @@ class Deck(Sequence[Slide]):
 
     def __getitem__(self, index: int | slice) -> Slide | Deck:
         if isinstance(index, slice):
-            return Deck(
-                _entries(self.slides[index], self.outline.locations[index]),
-                theme=self.theme,
-                width=self.width,
-                height=self.height,
-                variables=self.variables,
-            )
+            return self._rebuild(self.slides[index], self.outline.locations[index])
         return self.slides[index]
+
+    def _rebuild(
+        self, slides: tuple[Slide, ...], locations: tuple[SlideLocation, ...]
+    ) -> Deck:
+        return Deck(
+            _entries(slides, locations),
+            theme=self.theme,
+            width=self.width,
+            height=self.height,
+            variables=self.variables,
+        )
+
+    def with_notes(
+        self,
+        notes: Mapping[_Address, str | None],
+    ) -> Deck:
+        """Apply sparse speaker notes by key or one-based number."""
+        slides = list(self.slides)
+        updated: set[int] = set()
+        for address, text in notes.items():
+            number = self.outline.slide(address).number
+            if number in updated:
+                raise ValueError(f"Multiple notes for slide {number}")
+            updated.add(number)
+            slides[number - 1] = slides[number - 1].with_notes(text)
+        return self._rebuild(tuple(slides), self.outline.locations)
 
     def compile(
         self,

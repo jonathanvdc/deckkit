@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from copy import copy
 from dataclasses import dataclass, field
+
+from typing_extensions import Self
 
 from ..animation import SlideTimeline
 from ..context import Context
@@ -72,6 +75,18 @@ class Slide(SemanticView):
     def speaker_notes(self) -> str | None:
         """Plain-text speaker notes shared by every build of this slide."""
         return self._speaker_notes
+
+    def with_notes(self, notes: str | None) -> Self:
+        """Replace this slide's notes, preserving subclass fields and modifiers."""
+        if type(self).speaker_notes is not Slide.speaker_notes:
+            raise TypeError(
+                f"{type(self).__name__} overrides speaker_notes and cannot take notes"
+            )
+        if notes is not None and not isinstance(notes, str):
+            raise TypeError("Slide notes must be a string or None")
+        result = copy(self)
+        object.__setattr__(result, "_speaker_notes", notes)
+        return result
 
     def timeline(self) -> SlideTimeline:
         """Describe this slide's authored presentation states and triggers."""

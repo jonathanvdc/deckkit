@@ -127,3 +127,27 @@ def test_authors_can_read_current_location_and_outline_without_leaking_state(com
     assert labels(compiler.compile_slide(Heading(), slide_number=8).initial) == [
         "8 of ?"
     ]
+
+
+def test_attach_notes_by_key_or_number_without_rebuilding_the_authored_views():
+    from deckkit import Section
+    from deckkit.views.slides import TitledSlide
+
+    original = Deck(
+        [
+            Section(
+                "A",
+                [
+                    TitledSlide("First", "Example", notes="draft").key("first"),
+                    Slide("B").key("second"),
+                ],
+            )
+        ]
+    )
+    edited = original.with_notes({"first": None, 2: "More details"})
+    assert edited.outline == original.outline
+    assert original.slide("first").speaker_notes == "draft"
+    assert edited.slide("first").speaker_notes is None
+    assert edited.compile().slide("second").notes == "More details"
+    with pytest.raises(ValueError, match="Multiple notes"):
+        original.with_notes({"first": "one", 1: "two"})
