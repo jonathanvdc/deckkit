@@ -154,7 +154,7 @@ widths, cache and optional trace recorder. The engine returns a
 | Value | Responsibility |
 | --- | --- |
 | `child.occurrence` | Identifies the expanded view, its key, scope, role and policy type. |
-| `child.traits` | Describes visibility, flex weight, minimum size and cross-axis stretching. |
+| `child.traits` | Describes visibility, flex weight, minimum size, cross-axis stretching and explicit guide overrides in the subtree. |
 | `LayoutPlan` | Declares geometry, placements, constraints, exports and decisions. |
 | `LayoutResult` | Holds the resolved exports, active alternatives and fit summary for that occurrence. |
 | `Measurement` | Pairs the result with a child, a proposal and an optional trace request. |

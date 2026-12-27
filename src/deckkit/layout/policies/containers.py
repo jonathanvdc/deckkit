@@ -66,12 +66,19 @@ class StackLayout:
     vertical_alignment: VerticalAlignment | None = None
 
     def dependencies(self, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
-        # Fixed slots with edge alignment preserve monotonicity. Flex shares,
-        # custom guides and cross-axis stretching can change sibling proposals.
-        if any(c.traits.flex or c.traits.stretches_cross_axis for c in children) or (
-            self.vertical_alignment is not None
-            and self.vertical_alignment != resolve_vertical_alignment("top")
+        # Only an unmodified top guide is guaranteed to stay at zero.
+        # An inherited guide can move even if the child's size stays fixed.
+        guide = self.vertical_alignment
+        if (
+            len(children) > 1
+            and guide is not None
+            and (
+                guide != resolve_vertical_alignment("top")
+                or any(guide in c.traits.guide_overrides for c in children)
+            )
         ):
+            return LayoutDependencies.combining(children)
+        if any(c.traits.flex or c.traits.stretches_cross_axis for c in children):
             return LayoutDependencies.combining(children)
         return LayoutDependencies.preserving(children)
 

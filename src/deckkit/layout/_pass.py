@@ -178,6 +178,10 @@ class LayoutPass:
         meta = node.metadata
         segment = node.view_identity.segments[-1]
         assert not isinstance(segment, RootSegment)
+        children = tuple(self._build(c) for c in node.layout_children)
+        guides = {m[1][0] for m in node.modifiers if m[0] == "alignment_guide"}
+        for child in children:
+            guides.update(child.traits.guide_overrides)
         occurrence = LayoutOccurrence(
             node.view_identity,
             meta.key,
@@ -186,16 +190,16 @@ class LayoutPass:
             type(node.layout),
             meta.role,
             LayoutTraits(
-                meta.hidden, meta.flex, meta.flex_minimum, meta.stretches_cross_axis
+                meta.hidden,
+                meta.flex,
+                meta.flex_minimum,
+                meta.stretches_cross_axis,
+                frozenset(guides),
             ),
         )
 
         self.views[occurrence] = node
-        entry = _Entry(
-            node,
-            occurrence,
-            tuple(self._build(c) for c in node.layout_children),
-        )
+        entry = _Entry(node, occurrence, children)
         return _Child(self, entry, self.context.environment)
 
     def run(self, node: ExpandedView, proposal: ProposedSize) -> Measurement:

@@ -293,3 +293,42 @@ def test_empty_group_diagnostic_excludes_nested_independent_groups(compiler):
     ):
         with pytest.raises(ValueError, match="no participants.*fit_font"):
             compiler.compile_view(FontSizeGroup(view, sizes=[pt(16)]))
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_explicit_top_guides_can_make_intermediate_sizes_fit(compiler, trace):
+    # A bottom-aligned line exports a top guide at y=30, 20, 10. Aligning
+    # against y=20 gives row heights of 50, 40, 50, respectively.
+    line = (
+        Text("x", flow="verbatim")
+        .font(size=pt(20), line_height=pt(20))
+        .alignment_guide("top", lambda result: pt(0))
+        .frame(height=pt(40), alignment=RelativePoint.bottom)
+    )
+    square = (
+        Rectangle()
+        .frame(width=pt(40), height=pt(40))
+        .alignment_guide("top", lambda result: result.height / 2)
+    )
+    view = (
+        HStack(line, square)
+        .fit_font(sizes=[pt(10), pt(20), pt(30)])
+        .key("fit")
+        .frame(height=pt(42))
+    )
+    scene = compiler.compile_view(view, inspect=True, trace=trace)
+    assert scene.layout.find(key="fit").decisions.font_size == pt(20)
+    assert not scene.layout.root.overflow
+
+
+def test_ordinary_top_alignment_keeps_binary_search(compiler):
+    view = (
+        HStack(Code("code"), Code("line"))
+        .fit_font(minimum=pt(8), maximum=pt(30))
+        .key("fit")
+        .frame(width=pt(110))
+    )
+    assert (
+        compiler.compile_view(view, trace=True).layout.find(key="fit").fit.strategy
+        == "binary"
+    )

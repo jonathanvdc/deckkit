@@ -33,7 +33,7 @@ from .values import LayoutValues
 if TYPE_CHECKING:
     from ..views import View
     from .evidence import MeasurementRequest
-    from .placement import Placement
+    from .placement import Placement, VerticalAlignment
     from .plans import LayoutPlan, LayoutResult
 
 
@@ -214,6 +214,8 @@ class LayoutTraits:
     flex: float = 0
     flex_minimum: tuple[Length, Length] | None = None
     stretches_cross_axis: bool = False
+    # Explicit guides can reach ancestors through inherited placement offsets.
+    guide_overrides: frozenset[VerticalAlignment] = frozenset()
 
 
 @dataclass(frozen=True, eq=False)
