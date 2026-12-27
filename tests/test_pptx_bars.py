@@ -159,3 +159,50 @@ def test_native_export_cannot_reveal_elided_automatic_labels(tmp_path):
     ).frame(width=pt(100), height=pt(100))
     with pytest.raises(ValueError, match="omits bar labels"):
         Deck([Slide(view)]).write_pptx(tmp_path / "omitted.pptx")
+
+
+def test_sparse_chart_stays_sparse_until_after_excel_limits_are_checked(tmp_path):
+    from deckkit.drawables.chart import DrawableChart
+
+    mark = BarMark(
+        [(1, 2)],
+        x=value("x", lambda r: r[0]),
+        y=value("y", lambda r: r[1]),
+        position="grouped",
+        group=value("series", lambda _: 0),
+        group_domain=range(1000),
+    )
+    chart = Chart(
+        mark,
+        x_scale=BandScaleSpec(domain=tuple(range(1000))),
+        x_axis=None,
+        legend=None,
+        pptx="native",
+    )
+    deck = Deck([Slide(chart)])
+    (source,) = [
+        n
+        for n in deck.compile().slide(1).initial.drawable.walk()
+        if isinstance(n, DrawableChart)
+    ]
+    assert len(source.data.plot.series) == 1000
+    assert sum(len(s.bars) for s in source.data.plot.series) == 1
+    with pytest.raises(ValueError, match="255 series"):
+        deck.write_pptx(tmp_path / "sparse.pptx")
+
+
+def test_empty_declared_color_group_uses_its_ordinal_swatch(tmp_path):
+    from deckkit.charts import OrdinalScaleSpec
+
+    mark = BarMark(
+        [("x", "A", 1)],
+        x=value("x", lambda r: r[0]),
+        y=value("y", lambda r: r[2]),
+        color=value("Team", lambda r: r[1]),
+        position="grouped",
+        group_domain=("A", "B"),
+    )
+    scale = OrdinalScaleSpec([Color("#ABABAB"), Color("#123456")], domain=("A", "B"))
+    chart = _export(tmp_path, mark, color_scale=scale, legend=Legend(title=""))
+    assert chart.series[1].values == (None,)
+    assert str(chart.series[1].format.fill.fore_color.rgb) == "123456"

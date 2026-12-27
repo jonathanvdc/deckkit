@@ -138,7 +138,10 @@ def _workbook(node: DrawableChart, plot: PlotData) -> tuple[Any, _WorkbookData]:
     table.categories = plot.categories
     for bars in plot.series:
         _check_label(node, bars.name)
-        table.add_series(bars.name, bars.values)  # type: ignore[no-untyped-call]
+        values: list[float | None] = [None] * len(plot.categories)
+        for bar in bars.bars:
+            values[bar.index] = bar.value
+        table.add_series(bars.name, values)  # type: ignore[no-untyped-call]
     kind = (
         XL_CHART_TYPE.BAR_CLUSTERED
         if plot.horizontal
@@ -169,9 +172,8 @@ def _style_bars(chart: Any, data: ChartData, plot: BarPlot) -> None:
         if series.color is not None:
             apply_fill(native.format.fill, series.color, 1)
         else:
-            for i, color in enumerate(series.colors):
-                if color is not None:
-                    apply_fill(native.points[i].format.fill, color, 1)
+            for bar in series.bars:
+                apply_fill(native.points[bar.index].format.fill, bar.color, 1)
     if plot.labels:
         bars.has_data_labels = True
         labels = bars.data_labels

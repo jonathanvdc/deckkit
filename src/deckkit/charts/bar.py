@@ -6,7 +6,7 @@ from typing import Generic, Literal
 
 from ..canvas import CanvasText, Rect
 from ..drawables import Bounds
-from ..drawables.chart import BarLabels, BarPlot, BarSeries
+from ..drawables.chart import BarLabels, BarPlot, BarSeries, BarValue
 from ..geometry import Point
 from ..theme import AccentColor, ChartDataLabelTextStyle, ColorStyle, PrimaryColor
 from ..units import Length, pt
@@ -339,10 +339,21 @@ class _Bars(PreparedChartContent, Generic[Datum]):
             return "uses hidden bars"
         if sum(self._values(item)[1] is not None for item in self.data) != len(bars):
             return "uses filtered or clipped bars"
-        table: dict[tuple[Hashable, Hashable], tuple[float | None, str | None]] = {}
+        # Keep sparse observations sparse through measurement and previews.
+        # Only a workbook writer needs a rectangular array of cells.
+        indices = {category: i for i, category in enumerate(band.domain)}
+        cells: dict[Hashable, dict[int, BarValue]] = {}
+        colors: dict[Hashable, set[str]] = {}
+        if grouped and self.mark.color is not None:
+            for item in self.data:
+                colors.setdefault(item.group, set()).add(
+                    context.canvas.color(context.color(item.color)).hex
+                )
         for bar in bars:
-            key = (bar.item.group if grouped else None, bar.category)
-            if key in table:
+            group = bar.item.group if grouped else None
+            index = indices[bar.category]
+            row = cells.setdefault(group, {})
+            if index in row:
                 return "requires at most one bar per category and series"
             if (
                 bar.amount is None
@@ -350,25 +361,27 @@ class _Bars(PreparedChartContent, Generic[Datum]):
                 or not scale.domain[0] <= bar.amount <= scale.domain[1]
             ):
                 return "uses missing or clipped bar annotations"
-            table[key] = (float(bar.amount), context.canvas.color(bar.fill).hex)
-        series = []
-        if not table:
+            fill = context.canvas.color(bar.fill).hex
+            colors.setdefault(group, set()).add(fill)
+            row[index] = BarValue(index, float(bar.amount), fill)
+        if not cells:
             return "requires at least one visible bar"
+        series = []
         for group in groups:
-            entries = [table.get((group, k), (None, None)) for k in band.domain]
             name = str(group) if grouped else self.mark.series
-            colors = tuple(c for _, c in entries)
-            if not any(colors) and grouped and self.mark.color is not None:
-                # An empty series still has a legend swatch. No user fill
-                # function should be called for missing observations.
-                swatches = {
-                    context.canvas.color(context.color(i.color)).hex
-                    for i in self.data
-                    if i.group == group
-                }
-                if len(swatches) == 1:
-                    colors = (swatches.pop(),) * len(entries)
-            series.append(BarSeries(name, tuple(v for v, _ in entries), colors))
+            row = cells.get(group, {})
+            swatches = colors.get(group, set())
+            if (
+                not swatches
+                and grouped
+                and context.color_scale is not None
+                and self.mark.color is not None
+                and (self.mark.group is None or self.mark.group is self.mark.color)
+                and group in context.color_scale
+            ):
+                swatches = {context.canvas.color(context.color(group)).hex}
+            color = next(iter(swatches)) if len(swatches) == 1 else None
+            series.append(BarSeries(name, tuple(row.values()), color))
         # Both gaps are fractions of one bar's width. The outer gap
         # includes the half gutters of the two neighboring inner scales.
         padding = _GROUP_BANDS.padding_inner if grouped else 0

@@ -29,15 +29,17 @@ class LinePlot:
 
 
 @dataclass(frozen=True)
+class BarValue:
+    index: int
+    value: float
+    color: str
+
+
+@dataclass(frozen=True)
 class BarSeries:
     name: str
-    values: tuple[float | None, ...]
-    colors: tuple[str | None, ...]
-
-    @property
-    def color(self) -> str | None:
-        colors = {color for color in self.colors if color is not None}
-        return colors.pop() if len(colors) == 1 else None
+    bars: tuple[BarValue, ...]
+    color: str | None
 
 
 @dataclass(frozen=True)

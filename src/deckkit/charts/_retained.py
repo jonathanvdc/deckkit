@@ -89,7 +89,7 @@ def chart_data(
     if isinstance(plot, str):
         return plot
     if isinstance(plot, BarPlot) and plot.labels:
-        expected_count = sum(v is not None for s in plot.series for v in s.values)
+        expected_count = sum(len(s.bars) for s in plot.series)
         if sum(isinstance(label, CanvasText) for label in labels) != expected_count:
             return "omits bar labels that do not fit"
     canvas = context.canvas
