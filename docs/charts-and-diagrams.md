@@ -337,7 +337,7 @@ speedups = Chart(
         x=value("Kernel", lambda r: r[0]),
         y=value("Speedup", lambda r: r[1]),
         baseline=1,
-        label=DataLabel(text=lambda r: f"{r[1]:g}×", color=AccentColor),
+        label=DataLabel(suffix="×", color=AccentColor),
     ),
     RuleMark(y=1, stroke=Stroke(PrimaryColor, pt(2)), key="parity"),
     x_axis=Axis(grid=False),
@@ -367,6 +367,9 @@ Bars, points and lines accept `label=True`, a function returning text or
 `None`, or a `DataLabel`. The default text is the magnitude for bars, the
 y value for points and the group name for lines. Use
 `DataLabel(position="inside")` to put a bar label inside its free end.
+Literal units can surround either default or custom text, as in
+`DataLabel(prefix="≈", suffix="×")`. A callback returning `None` hides the
+entire label, including its units.
 The default position is `"outside"` for bars and `"end"` for line labels.
 Pass a color, a function of the row or `color="series"` to use the mark’s
 paint. A clipped bar can have its own `clipped_label=DataLabel(...)`.

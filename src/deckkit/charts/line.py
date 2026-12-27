@@ -275,9 +275,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             return None
 
         index, y = endpoint
-        default = (
-            str(category) if self.grouped else self.mark.series or self.mark.y.label
-        )
+        default = category if self.grouped else self.mark.series or self.mark.y.label
         text = self.mark.label.format(rows[index].row, default)
         if text is None:
             return None

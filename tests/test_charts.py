@@ -1209,3 +1209,60 @@ def test_data_label_units_apply_to_default_and_custom_text_and_preserve_omission
     assert custom.format(0, "value") is None
     with pytest.raises(TypeError, match="strings"):
         DataLabel(suffix=2)
+
+
+@pytest.mark.parametrize("kind", [BarMark, PointMark, LineMark])
+def test_affixes_wrap_mark_labels_and_preserve_invalid_text_errors(compiler, kind):
+    from enum import Enum
+
+    class Units(str, Enum):
+        MULTIPLE = "×"
+
+    def labels(spec):
+        chart = Chart(
+            kind(
+                [1, 2],
+                x=value("x", lambda i: i),
+                y=value("Gain", lambda i: i),
+                label=spec,
+            ),
+            x_axis=None,
+            y_axis=None,
+        )
+        return [
+            node.text
+            for node in compiler.compile_view(chart).drawable.walk()
+            if isinstance(node, DrawableText)
+        ]
+
+    assert labels(DataLabel(prefix="≈", suffix=Units.MULTIPLE)) == (
+        ["≈Gain×"] if kind is LineMark else ["≈1×", "≈2×"]
+    )
+    assert labels(DataLabel(text=lambda n: "two" if n == 2 else None, suffix="!")) == [
+        "two!"
+    ]
+    with pytest.raises(TypeError, match="string or None"):
+        labels(DataLabel(text=lambda _: False, suffix="!"))
+
+
+def test_custom_line_label_does_not_format_an_opaque_group(compiler):
+    class Key:
+        def __str__(self):
+            raise AssertionError("Unused default")
+
+    group = Key()
+    view = Chart(
+        LineMark(
+            [1, 2],
+            x=value("n", float),
+            y=value("y", float),
+            group=value("id", lambda _: group),
+            label=DataLabel(text=lambda _: "Series", suffix="!"),
+        ),
+        x_axis=None,
+        y_axis=None,
+    )
+    assert any(
+        isinstance(d, DrawableText) and d.text == "Series!"
+        for d in compiler.compile_view(view).drawable.walk()
+    )

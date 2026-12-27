@@ -52,11 +52,13 @@ class DataLabel(Generic[Datum_contra]):
         if self.position not in (None, "inside", "outside", "end"):
             raise ValueError("Invalid label position")
 
-    def format(self, row: Datum_contra, default: str) -> str | None:
-        text = self.text(row) if self.text is not None else default
+    def format(self, row: Datum_contra, default: object) -> str | None:
+        text = self.text(row) if self.text is not None else str(default)
         if text is None:
             return None
-        return f"{self.prefix}{text}{self.suffix}"
+        if not isinstance(text, str):
+            raise TypeError("DataLabel text callback must return a string or None")
+        return self.prefix + text + self.suffix
 
     def paint(
         self, row: Datum_contra, series: ColorStyle, default: ColorStyle
