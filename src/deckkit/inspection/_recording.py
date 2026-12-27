@@ -15,6 +15,7 @@ from ..layout import (
     ProposedSize,
     _Child,
 )
+from ..units import Length
 from .trace import (
     FitCandidate,
     FitConstraint,
@@ -23,6 +24,7 @@ from .trace import (
     MeasurementFailure,
     MeasurementTrace,
     ProbePhase,
+    SearchStrategy,
 )
 
 
@@ -30,7 +32,10 @@ from .trace import (
 class _Frame:
     index: int
     axes: Axes = "both"
-    probes: list[tuple[int, ProbePhase]] = field(default_factory=list)
+    strategy: SearchStrategy = "first-fit"
+    minimum: Length | None = None
+    maximum: Length | None = None
+    probes: list[tuple[int, ProbePhase, Length | None]] = field(default_factory=list)
 
 
 class TraceRecorder:
@@ -38,11 +43,18 @@ class TraceRecorder:
         self._records: list[MeasurementAttempt | None] = []
         self._stack: list[_Frame] = []
 
-    def candidate(self, axes: Axes, phase: ProbePhase) -> None:
+    def font_search(self, minimum: Length, maximum: Length, monotone: bool) -> None:
+        frame = self._stack[-1]
+        frame.strategy = "binary" if monotone else "descending"
+        frame.minimum, frame.maximum = minimum, maximum
+
+    def candidate(
+        self, axes: Axes, phase: ProbePhase, size: Length | None = None
+    ) -> None:
         """Associate the next child request with this policy's fit decision."""
         frame = self._stack[-1]
         frame.axes = axes
-        frame.probes.append((len(self._records), phase))
+        frame.probes.append((len(self._records), phase, size))
 
     def _fit(
         self, frame: _Frame, result: Measurement, proposal: ProposedSize
@@ -50,7 +62,7 @@ class TraceRecorder:
         (placed,) = result.plan.placements
         selected = placed.measurement._trace_id
         candidates = []
-        for index, phase in frame.probes:
+        for index, phase, size in frame.probes:
             attempt = self._record(index)
             original = attempt.cached_from if attempt.cache_hit else index
             candidates.append(
@@ -58,10 +70,17 @@ class TraceRecorder:
                     phase,
                     attempt,
                     attempt.constraints_for(proposal, frame.axes),
-                    phase != "ideal" and original == selected,
+                    (
+                        result.plan.decisions.font_size == size
+                        if phase == "font"
+                        else phase != "ideal" and original == selected
+                    ),
+                    size,
                 )
             )
-        return FitExplanation(frame.axes, tuple(candidates))
+        return FitExplanation(
+            frame.axes, tuple(candidates), frame.strategy, frame.minimum, frame.maximum
+        )
 
     def _record(self, index: int) -> MeasurementAttempt:
         attempt = self._records[index]

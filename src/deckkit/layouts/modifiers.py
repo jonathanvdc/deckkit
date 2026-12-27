@@ -369,7 +369,13 @@ class FitFontLayout:
     ) -> LayoutPlan:
         (child,) = children
 
+        monotone = child.capabilities.is_monotone(SharedFontSize)
+        if context._trace:
+            context._trace.font_search(self.sizes[0], self.sizes[-1], monotone)
+
         def probe(size: Length) -> Measurement:
+            if context._trace:
+                context._trace.candidate(self.axes, "font", size)
             return child.measure(
                 proposal,
                 environment=context.environment.without(FontSize).with_value(
@@ -382,7 +388,7 @@ class FitFontLayout:
             probe,
             proposal,
             self.axes,
-            monotone=child.capabilities.is_monotone(SharedFontSize),
+            monotone=monotone,
         )
         primary = Placement(child, best)
         return LayoutPlan.wrapping(primary, decisions=LayoutDecisions(font_size=size))

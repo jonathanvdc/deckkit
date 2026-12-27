@@ -157,3 +157,46 @@ def test_caught_overflow_is_evidence_not_a_final_diagnostic(compiler):
     assert failure.source == scene.trace.find(key="rigid").identity
     assert failure.kind == "exception"
     assert not scene.diagnostics
+
+
+def test_font_search_explains_only_tested_sizes_and_real_limiting_step():
+    from deckkit.views import Code
+
+    view = (
+        Code("0123456789")
+        .fit_font(minimum=pt(10), maximum=pt(24), step=pt(1))
+        .key("listing")
+        .frame(width=pt(95))
+    )
+    scene = Deck([Slide(view)]).inspect(trace=True).slide(1).state()
+    node = scene.layout.find(key="listing")
+    fit = node.fit
+    assert fit.minimum == pt(10) and fit.maximum == pt(24)
+    assert fit.selected.font_size == node.decisions.font_size == pt(15)
+    assert fit.strategy == "binary"
+    assert len(fit.candidates) < 15
+    assert tuple(c.measurement for c in fit.candidates) == scene.trace.children(
+        node.measurement
+    )
+    assert fit.limiting_axes.width and not fit.limiting_axes.height
+    (limit,) = fit.limiting_constraints
+    assert limit.required.points == pytest.approx(96)
+    assert limit.available == pt(95)
+    assert not scene.diagnostics
+
+
+def test_failed_minimum_is_selected_and_explained(compiler):
+    from deckkit.views import Code
+
+    view = (
+        Code("0123456789")
+        .fit_font(sizes=[pt(10), pt(18)])
+        .key("listing")
+        .frame(width=pt(30))
+    )
+    scene = compiler.compile_view(view, trace=True).inspect()
+    fit = scene.layout.find(key="listing").fit
+    assert not fit.selected.fits
+    assert fit.selected.font_size == pt(10)
+    assert fit.limiting_constraints == fit.selected.constraints
+    assert scene.diagnostics

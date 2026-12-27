@@ -125,7 +125,8 @@ class MeasurementAttempt:
         return self.cached_from is not None
 
 
-ProbePhase = Literal["ideal", "proposed", "fallback"]
+ProbePhase = Literal["ideal", "proposed", "fallback", "font"]
+SearchStrategy = Literal["first-fit", "binary", "descending"]
 
 
 @dataclass(frozen=True)
@@ -136,6 +137,7 @@ class FitCandidate:
     measurement: MeasurementAttempt
     constraints: tuple[FitConstraint, ...]
     selected: bool
+    font_size: Length | None = None
 
     @property
     def fits(self) -> bool:
@@ -146,6 +148,9 @@ class FitCandidate:
 class FitExplanation:
     axes: Axes
     candidates: tuple[FitCandidate, ...]
+    strategy: SearchStrategy = "first-fit"
+    minimum: Length | None = None
+    maximum: Length | None = None
 
     @property
     def selected(self) -> FitCandidate:
@@ -157,10 +162,32 @@ class FitExplanation:
 
     @property
     def limiting_constraints(self) -> tuple[FitConstraint, ...]:
-        """Explain an overflowing fallback first, then the last rejected choice."""
-        if not self.selected.fits:
-            return self.selected.constraints
-        return self.rejected[-1].constraints if self.rejected else ()
+        """Use the next larger tested size, or the previous alternative."""
+        selected = self.selected
+        if not selected.fits:
+            return selected.constraints
+        rejected = self.rejected
+        if not rejected:
+            return ()
+        if selected.font_size is not None:
+            larger = [
+                c
+                for c in rejected
+                if c.font_size is not None and c.font_size > selected.font_size
+            ]
+            return (
+                min(larger, key=lambda c: c.font_size or pt(0)).constraints
+                if larger
+                else ()
+            )
+        return rejected[-1].constraints
+
+    @property
+    def limiting_axes(self) -> Overflow:
+        result = Overflow()
+        for c in self.limiting_constraints:
+            result |= c.contribution.on(self.axes)
+        return result
 
 
 class _Filters(TypedDict, total=False):
