@@ -7,12 +7,13 @@ from dataclasses import dataclass
 from graphlib import CycleError, TopologicalSorter
 from typing import TypeVar, Union
 
-from ..constraints import PositionConstraint, Relation, Term
+from ..constraints import PositionConstraint
 from ..units import Length, pt
 from .constraints import (
     Align,
     LayerGap,
     LayerOrder,
+    MeasuredAlignment,
     SameLayer,
 )
 from .layout import GraphLayoutContext
@@ -86,24 +87,6 @@ class ConflictPath:
         return cls(start, previous, "".join(path), sum(d for _, _, d in steps))
 
 
-def _alignments(
-    context: GraphLayoutContext,
-    rule: Align,
-    vertical: bool,
-) -> Iterable[tuple[str, str, Length]]:
-    offsets = []
-    for target in rule.targets:
-        if isinstance(target, str):
-            offsets.append(pt(0))
-        else:
-            p = context.port_position(target)
-            center = context.nodes[target.node].reserved.center
-            offsets.append(p.x - center.x if vertical else p.y - center.y)
-    for key, offset in zip(rule.keys[1:], offsets[1:]):
-        # center[key] + offset == center[first] + offsets[0]
-        yield rule.keys[0], key, offsets[0] - offset
-
-
 def _columns(
     pairs: Sequence[tuple[str, str, Length]],
 ) -> tuple[dict[str, str], dict[str, Length]]:
@@ -156,10 +139,11 @@ class Constraints:
     ) -> Constraints:
         nodes = context.nodes
         same: list[tuple[str, str]] = []
-        aligned = []
+        aligned: list[tuple[str, str, Length]] = []
         distances = []
         precedence: list[tuple[str, str]] = []
         positions: list[PositionConstraint] = []
+        required: list[MeasuredAlignment] = []
         for rule in rules:
             if not isinstance(rule, (SameLayer, LayerGap, LayerOrder, Align)):
                 positions.append(rule)
@@ -172,18 +156,14 @@ class Constraints:
             elif isinstance(rule, LayerOrder):
                 precedence.extend(rule._pairs())
             else:
-                for a, b, delta in _alignments(context, rule, vertical):
-                    if rule.strength == "required":
-                        aligned.append((a, b, delta))
-                    else:
-                        positions.append(
-                            Relation(
-                                "x" if vertical else "y",
-                                (Term(b), Term(a, -1)),
-                                value=delta,
-                                strength=rule.strength,
-                            )
-                        )
+                alignment = MeasuredAlignment.resolve(context, rule, vertical=vertical)
+                if rule.strength == "required":
+                    aligned.extend(alignment._pairs())
+                    required.append(alignment)
+                else:
+                    positions.append(alignment)
+        if positions:
+            positions.extend(required)
         columns, shifts = _columns(aligned)
         return cls(
             components(nodes, same),

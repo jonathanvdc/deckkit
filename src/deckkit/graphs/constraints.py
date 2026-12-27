@@ -5,8 +5,10 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-from ..constraints import Strength
+from ..constraints import Axis, Relation, Strength, Term
+from ..units import Length, pt
 from ._keys import _key
+from .layout import GraphLayoutContext
 from .port import Port
 
 
@@ -81,3 +83,49 @@ class Align(_Group):
         keys = tuple(p.node if isinstance(p, Port) else p for p in targets)
         super().__init__(keys[0], keys[1], *keys[2:])
         object.__setattr__(self, "targets", targets)
+
+
+@dataclass(frozen=True)
+class MeasuredAlignment:
+    """The original node and port alignment with its measured offsets."""
+
+    source: Align
+    axis: Axis
+    offsets: tuple[Length, ...]
+
+    @classmethod
+    def resolve(
+        cls, context: GraphLayoutContext, rule: Align, *, vertical: bool
+    ) -> MeasuredAlignment:
+        offsets = []
+        for target in rule.targets:
+            if isinstance(target, str):
+                offsets.append(pt(0))
+            else:
+                p = context.port_position(target)
+                center = context.nodes[target.node].reserved.center
+                offsets.append(p.x - center.x if vertical else p.y - center.y)
+        return cls(rule, "x" if vertical else "y", tuple(offsets))
+
+    def _pairs(self) -> Iterable[tuple[str, str, Length]]:
+        for key, offset in zip(self.source.keys[1:], self.offsets[1:]):
+            yield self.source.keys[0], key, self.offsets[0] - offset
+
+    def relations(self) -> Iterable[Relation]:
+        def name(target: str | Port) -> str:
+            if isinstance(target, str):
+                return repr(target)
+            return (
+                repr(target.node)
+                if target.member is None
+                else f"{target.node!r}.{target.member!r}"
+            )
+
+        for i, (a, b, delta) in enumerate(self._pairs(), 1):
+            yield Relation(
+                self.axis,
+                (Term(b), Term(a, -1)),
+                value=delta,
+                strength=self.source.strength,
+                label=f"alignment of {name(self.source.targets[0])} and {name(self.source.targets[i])}",
+            )

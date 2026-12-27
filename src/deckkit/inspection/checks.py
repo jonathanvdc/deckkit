@@ -145,7 +145,9 @@ def check_positions(scene: SceneInspection) -> Iterator[Diagnostic]:
         )
         for issue in node.decisions.unmet:
             rel = issue.relation
-            items = ", ".join(dict.fromkeys(repr(t.key) for t in rel.terms))
+            items = rel.label or ", ".join(
+                dict.fromkeys(repr(t.key) for t in rel.terms)
+            )
             yield Diagnostic(
                 DiagnosticCode.POSITION_PREFERENCE,
                 Severity.WARNING,

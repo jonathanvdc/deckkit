@@ -22,35 +22,33 @@ from ._constraints import Constraints
 from ._ordering import LayerGraph, Vertex
 
 
+def _separate(a: str, b: str, gap: Length, vertical: bool, label: str) -> Relation:
+    after = RightOf if vertical else Below
+    (relation,) = after(b, a, gap, minimum=True).relations()
+    return replace(relation, label=label)
+
+
 def _invariants(
     layers: Sequence[Sequence[Vertex]],
     points: Mapping[Vertex, Point],
-    constraints: Constraints,
     vertical: bool,
     reverse: bool,
     orders: Sequence[Sequence[tuple[str, str]]],
     gap: Length,
 ) -> Iterator[PositionConstraint]:
     along: Axis = "y" if vertical else "x"
-    across: Axis = "x" if vertical else "y"
-    after = RightOf if vertical else Below
-
-    for key, root in constraints.columns.items():
-        if key != root:
-            yield Relation(
-                across, (Term(key), Term(root, -1)), value=constraints.shifts[key]
-            )
-
     for order in orders:
         for a, b in order:
-            yield after(b, a, gap, minimum=True)
+            yield _separate(a, b, gap, vertical, "layer order")
 
     previous = None
     for layer in layers:
         row = [key for key in layer if isinstance(key, str)]
         first = row[0]
         for key in row[1:]:
-            yield Relation(along, (Term(key), Term(first, -1)))
+            yield Relation(
+                along, (Term(key), Term(first, -1)), label="shared layer center"
+            )
         if previous is not None:
             a, b = previous, first
             distance = (
@@ -59,18 +57,23 @@ def _invariants(
             if reverse:
                 a, b = b, a
                 distance = -distance
-            yield Relation(along, (Term(b), Term(a, -1)), ">=", distance)
+            yield Relation(
+                along,
+                (Term(b), Term(a, -1)),
+                ">=",
+                distance,
+                label="minimum layer spacing",
+            )
         previous = first
 
 
 def _packing(
     graph: LayerGraph, vertical: bool, gap: Length
 ) -> Iterator[PositionConstraint]:
-    after = RightOf if vertical else Below
     for layer in graph.layers:
         row = [(i, key) for i, key in enumerate(layer) if isinstance(key, str)]
         for (i, a), (j, b) in zip(row, row[1:]):
-            yield after(b, a, gap * (j - i), minimum=True)
+            yield _separate(a, b, gap * (j - i), vertical, "node and guide spacing")
 
 
 def _reorder(
@@ -225,9 +228,7 @@ def refine(
         for key, box in boxes.items()
         if isinstance(key, str)
     }
-    rules = _invariants(
-        graph.layers, points, constraints, vertical, reverse, orders, gap
-    )
+    rules = _invariants(graph.layers, points, vertical, reverse, orders, gap)
     problem = PositionProblem(bounds, [*rules, *constraints.positions])
     ordered, result = _reorder(graph, problem, boxes, vertical, gap)
     if graph.guides:

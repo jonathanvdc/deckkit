@@ -309,3 +309,35 @@ def test_tied_soft_preferences_do_not_search_all_sibling_permutations(monkeypatc
         constraints=[Pin(k, x=pt(0), strength="weak") for k in keys]
     ).layout(_context(keys))
     assert result.unmet and len(result.centers) == len(keys)
+
+
+def test_measured_alignment_preserves_port_names_and_original_declarations():
+    from deckkit.graphs import MeasuredAlignment, Port
+    from deckkit.layout import LocalAnchor
+
+    node = _context("a").nodes["a"]
+    from dataclasses import replace
+
+    parent = replace(
+        node, members={k: LocalAnchor(node.reserved) for k in ("start", "end")}
+    )
+    context = GraphLayoutContext(
+        {"a": parent, "b": node}, (LayoutEdge("ab", "a", "b"),), ProposedSize()
+    )
+    rules = [
+        Align(Port("a", key, side="right"), "b", strength="weak")
+        for key in ("start", "end")
+    ]
+    pins = [Pin("a", x=pt(10)), Pin("b", x=pt(10))]
+    result = LayeredLayout(constraints=[*pins, *rules]).layout(context)
+    for issue, rule in zip(result.unmet, rules):
+        assert isinstance(issue.constraint, MeasuredAlignment)
+        assert issue.constraint.source is rule
+    assert len({i.relation.label for i in result.unmet}) == 2
+    hard = Align(Port("a", "start", side="right"), "b")
+    with pytest.raises(PositionConflict) as conflict:
+        LayeredLayout(constraints=[*pins, hard]).layout(context)
+    assert any(
+        isinstance(c, MeasuredAlignment) and c.source is hard
+        for c in conflict.value.constraints
+    )

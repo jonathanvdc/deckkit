@@ -47,9 +47,14 @@ class Relation:
     op: Comparison = "=="
     value: Length = pt(0)
     strength: Strength = "required"
+    label: str | None = None
 
     def __post_init__(self) -> None:
         require_length(self.value)
+        if self.label is not None and (
+            not isinstance(self.label, str) or not self.label.strip()
+        ):
+            raise ValueError("A relation label must be a nonempty string")
         object.__setattr__(self, "terms", tuple(self.terms))
         if not self.terms or not all(isinstance(t, Term) for t in self.terms):
             raise ValueError("A relation needs one or more terms")
