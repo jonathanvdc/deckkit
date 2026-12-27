@@ -68,15 +68,16 @@ class AnnotationContext:
         original = anchor.origin or target
         source = self.bounds.get(original, anchor)
         # Canvas items passed through wrappers still belong to the canvas.
-        host = (
-            original.owner
-            if isinstance(original, ExportedAnchor) and original.owner in self._hosts
-            else None
-        )
+        hosts: tuple[AnchorTarget, ...] = ()
+        if isinstance(original, ExportedAnchor) and original.owner in self._hosts:
+            # The root of a label may itself be the canvas or the wrapper
+            # forwarding its item. Exclude both frames, keeping other labels.
+            hosts = (target, original)
+        owners = {owner_of(t) for t in hosts}
         boxes = (
             g.region
             for key, g in self.bounds.items()
-            if key != host
+            if key not in owners
             and (
                 (include_target_box and g is source)
                 or (g.origin is None and g.obstacle and g.path is None)
@@ -88,7 +89,7 @@ class AnnotationContext:
             if g.origin is None and g.path is not None and (g.obstacle or g is source)
         )
         return Obstacles.collect(
-            chain(self.label_obstacles(), boxes), paths, leader=leader
+            chain(self.label_obstacles(hosts), boxes), paths, leader=leader
         )
 
 

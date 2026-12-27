@@ -616,3 +616,32 @@ def test_canvas_backdrop_can_host_labels_on_connecting_routes(compiler, padding)
         PathAnchor("edge"), "Here", placement=BesidePath(side="auto", fallback="error")
     )
     compiler.compile_view(Annotated(canvas, edge, caption))
+
+
+@pytest.mark.parametrize("wrapped", [False, True])
+@pytest.mark.parametrize("declaration", ["before", "after", "nested"])
+def test_canvas_inside_an_annotation_can_host_its_own_path_label(
+    compiler, wrapped, declaration
+):
+    from deckkit.canvas import CanvasScene, Line
+    from deckkit.views import Canvas
+
+    main = Rectangle().frame(width=pt(200), height=pt(100)).key("a")
+    canvas = Canvas(
+        lambda *_: CanvasScene(Line(point(20, 50), point(180, 50), key="axis"))
+    )
+    host = Label(Anchor("a"), canvas.padding(pt(0)) if wrapped else canvas, key="plot")
+    note = Label(
+        PathAnchor.descendant("plot", "axis"),
+        Rectangle().frame(width=pt(8), height=pt(8)),
+        placement=BesidePath(side="auto", fallback="error"),
+        key="note",
+    )
+    if declaration == "nested":
+        view = Annotated(Annotated(main, host), note)
+    elif declaration == "before":
+        view = Annotated(main, note, host)
+    else:
+        view = Annotated(main, host, note)
+    scene = compiler.compile_view(view, inspect=True)
+    assert scene.layout.find(key="note").bounds.center == point(100, 42)
