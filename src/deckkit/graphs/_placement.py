@@ -294,13 +294,18 @@ class _PackingSearch:
                 best is None or solved.penalty + POINT_TOLERANCE.points < best.penalty
             ):
                 winner, best = choice, solved
-                if not solved.unmet:
+                if solved.penalty <= relaxed.penalty + POINT_TOLERANCE.points:
                     return winner, best
         if best is None:
             # Only hard feasibility warrants exploring alternative orientations.
             winner, best = self._recover(rows)
-        if len(choices) == 2 and best.unmet:
-            return self._improve_rows(winner, best, choices[0], choices[1])
+        if (
+            len(choices) == 2
+            and best.penalty > relaxed.penalty + POINT_TOLERANCE.points
+        ):
+            return self._improve_rows(
+                winner, best, choices[0], choices[1], relaxed.penalty
+            )
         return winner, best
 
     def _improve_rows(
@@ -309,6 +314,7 @@ class _PackingSearch:
         best: PositionSolution,
         first: LayerGraph,
         last: LayerGraph,
+        lower_bound: float,
     ) -> tuple[LayerGraph, PositionSolution]:
         """Try local tie directions without exploring their Cartesian product."""
         for i, (a, b) in enumerate(zip(first.layers, last.layers)):
@@ -326,7 +332,7 @@ class _PackingSearch:
                     and improved.penalty + POINT_TOLERANCE.points < best.penalty
                 ):
                     winner, best = trial, improved
-                    if not best.unmet:
+                    if best.penalty <= lower_bound + POINT_TOLERANCE.points:
                         return winner, best
         return winner, best
 

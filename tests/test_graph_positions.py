@@ -782,3 +782,19 @@ def test_soft_ties_can_improve_a_feasible_hard_fallback():
     ]
     result = LayeredLayout(constraints=rules).layout(context)
     assert not result.unmet
+
+
+def test_order_search_compares_weighted_cost_below_reporting_threshold():
+    from deckkit.constraints import Relation, Term
+    from deckkit.graphs import LayerOrder
+
+    layout = LayeredLayout(
+        node_spacing=pt(1),
+        constraints=[
+            LayerOrder("e", "f"),
+            Pin("f", x=pt(5)),
+            Relation("x", (Term("d", 1e-7),), strength="strong"),
+        ],
+    )
+    result = layout.layout(_fractional_context("efd", 4))
+    assert result.centers["d"].x == pt(0)
