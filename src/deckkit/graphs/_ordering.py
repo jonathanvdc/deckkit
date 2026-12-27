@@ -185,7 +185,9 @@ class LayerGraph:
                 if improved != row:
                     layers[i] = improved
                     pos.update({v: j for j, v in enumerate(improved)})
-                    pending.update(j for j in (i - 1, i, i + 1) if 0 <= j < len(layers))
+                    pending.update(j for j in (i - 1, i + 1) if 0 <= j < len(layers))
+                    if len(row) > _MAX_EXACT_WIDTH:
+                        pending.add(i)
         return replace(self, layers=layers)
 
 
