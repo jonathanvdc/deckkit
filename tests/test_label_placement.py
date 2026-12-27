@@ -300,3 +300,26 @@ def test_sole_target_is_an_obstacle_even_when_offsets_are_negative(compiler):
     )
     layout = compiler.compile_view(view, inspect=True).layout
     assert not layout.find(key="a").bounds.intersection(layout.find(key="note").bounds)
+
+
+def test_scoring_stops_at_the_first_clear_preference(monkeypatch):
+    from deckkit._label_placement import Candidate, Obstacles, choose_position
+    from deckkit.geometry import Bounds, OrientedBounds
+    from deckkit.spatial import Interference
+
+    def candidate(rank):
+        return Candidate(
+            OrientedBounds(Bounds(pt(rank), pt(0), pt(10), pt(10))), (rank,)
+        )
+
+    scored = []
+
+    def score(self, region):
+        scored.append(region)
+        return Interference(0, 0, 0)
+
+    monkeypatch.setattr(Obstacles, "score", score)
+    choose_position(
+        [candidate(1), candidate(0)], Obstacles((), ()), strict=True, description="test"
+    )
+    assert scored == [candidate(0).region]

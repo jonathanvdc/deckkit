@@ -107,13 +107,21 @@ def choose_position(
     description: str,
 ) -> LabelPosition:
     """Rank by geometry before preference. Candidate order breaks ties."""
-    scored = ((obstacles.score(c.region), c) for c in candidates)
-    cost, best = min(scored, key=lambda pair: (pair[0], pair[1].preference))
-    if strict and not cost.clear:
+    # The first clear candidate in preference order is optimal. A long
+    # route can have hundreds of candidates even when its midpoint is free.
+    fallback: tuple[Interference, Candidate] | None = None
+    for candidate in sorted(candidates, key=lambda c: c.preference):
+        cost = obstacles.score(candidate.region)
+        if cost.clear:
+            return LabelPosition(candidate.region.box.center, candidate.region.angle)
+        if fallback is None or cost < fallback[0]:
+            fallback = cost, candidate
+    if fallback is None:
+        raise ValueError(f"No candidates for {description}")
+    cost, best = fallback
+    if strict:
         raise ValueError(f"No clear placement for {description}")
-    return LabelPosition(
-        best.region.box.center, best.region.angle, None if cost.clear else cost
-    )
+    return LabelPosition(best.region.box.center, best.region.angle, cost)
 
 
 Side = Literal["above", "below", "left", "right"]
