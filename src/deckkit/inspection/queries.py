@@ -17,7 +17,7 @@ from ..layout import ChildRole
 from ._filters import _LayoutFilters, _NodeFilters
 
 if TYPE_CHECKING:
-    from .snapshot import LayoutNode, LayoutSnapshot
+    from .snapshot import FontSample, LayoutNode, LayoutSnapshot
 
 _T = TypeVar("_T")
 
@@ -146,6 +146,22 @@ class LayoutQuery(PlacementQuery["LayoutNode"]):
         self, selector: LayoutSelector | None = None, **filters: Unpack[_LayoutFilters]
     ) -> LayoutNode:
         return self._one(self.find_all(selector, **filters), selector or filters)
+
+    def font_samples(
+        self, selector: LayoutSelector | None = None, **filters: Unpack[_LayoutFilters]
+    ) -> tuple[FontSample, ...]:
+        """Collect each visible text run once within all matching subtrees."""
+        if selector is None and not filters:
+            return tuple(sample for node in self.walk() for sample in node.fonts)
+        seen: set[ViewIdentity] = set()
+        result: list[FontSample] = []
+        for root in self._matching(selector_for(selector, filters)):
+            if root.identity in seen:
+                continue
+            for node in root.walk():
+                seen.add(node.identity)
+                result.extend(node.fonts)
+        return tuple(result)
 
     def lookup(self, identity: ViewIdentity) -> LayoutNode:
         return self._one(self._select(lambda node: node.identity == identity), identity)

@@ -19,7 +19,7 @@ from .comparison import DEFAULT_TOLERANCE, BuildComparison
 from .diagnostics import DiagnosticLocation, Diagnostics
 from .overlay import LayoutOverlay, OverlayGroup
 from .queries import DrawingQuery, LayoutRoot
-from .snapshot import LayoutNode, LayoutSnapshot
+from .snapshot import FontSample, LayoutNode, LayoutSnapshot
 from .trace import MeasurementTrace
 
 if TYPE_CHECKING:
@@ -39,10 +39,20 @@ class SceneInspection:
     def trace(self) -> MeasurementTrace | None:
         return self.layout.trace
 
-    def at(self, target: LayoutNode | Drawable | None = None) -> DiagnosticLocation:
+    def at(
+        self, target: LayoutNode | Drawable | FontSample | None = None
+    ) -> DiagnosticLocation:
         """Locate a custom finding on the scene, a placement or an emitted element."""
+        component = None
         if isinstance(target, Drawable):
             node = self.owner(target)
+            component = target.identity
+        elif isinstance(target, FontSample):
+            owner = target.identity.owner
+            node = self.layout.get(owner) if owner else None
+            if node is None or not any(sample is target for sample in node.fonts):
+                raise ValueError("Font sample must belong to the selected scene")
+            component = target.identity.component
         else:
             node = target
             if node is not None:
@@ -53,7 +63,7 @@ class SceneInspection:
             node.identity if node else None,
             node.key if node else None,
             self.location.label,
-            target.identity if isinstance(target, Drawable) else None,
+            component,
             slide_key=self.location.key,
         )
 

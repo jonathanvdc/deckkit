@@ -420,7 +420,7 @@ def _fonts(node: LayoutNode) -> tuple[FontSample, ...] | None:
     return (
         tuple(
             sorted(
-                (sample for n in node.walk() for sample in n.fonts),
+                node.font_samples(),
                 key=lambda s: s.identity.component,
             )
         )

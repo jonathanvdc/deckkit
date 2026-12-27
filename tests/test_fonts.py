@@ -539,3 +539,15 @@ def test_svg_preserves_fixed_pitch_when_webfonts_or_local_files_are_unavailable(
         "deckkit-font-1, 'Source Code Pro', monospace",
         "deckkit-font-2, 'Source Sans 3'",
     ]
+
+
+def test_sample_matches_the_actual_resolved_face_for_each_fallback_run(glyph_fallbacks):
+    compiler, style = glyph_fallbacks
+    scene = compiler.compile_view(Text("A→A").font(style), inspect=True).inspect()
+    samples = scene.layout.font_samples()
+    assert [s.resolved.family for s in samples] == [
+        "Primary Face",
+        "First Face",
+        "Primary Face",
+    ]
+    assert "".join(s.text for s in samples) == "A→A"

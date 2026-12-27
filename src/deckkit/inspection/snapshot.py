@@ -11,6 +11,7 @@ from .._matching import TreeIndex
 from ..drawables import Drawable, DrawableText
 from ..drawables.geometry import drawing_elements
 from ..fitting import FitDecision
+from ..fonts import Font, ResolvedFont
 from ..geometry import Bounds, Point, RelativePoint, Transform
 from ..identity import DrawableIdentity, KeyScope, ViewIdentity
 from ..layout import (
@@ -43,8 +44,13 @@ BoundsKind = Literal["allocation", "visible", "fitting"]
 
 @dataclass(frozen=True)
 class FontSample:
+    """One visible nonblank text component, after shaping and font fallback."""
+
     identity: DrawableIdentity
     size: Length
+    requested: Font
+    resolved: ResolvedFont
+    text: str
 
 
 @dataclass(frozen=True)
@@ -216,7 +222,9 @@ def capture(
             and d.text.strip()
         ):
             fonts.setdefault(element.owner, []).append(
-                FontSample(element.identity, d.font_size)
+                FontSample(
+                    element.identity, d.font_size, d.requested_font, d.font, d.text
+                )
             )
 
     def visit(resolved: ResolvedPlacement) -> LayoutNode:
@@ -254,4 +262,4 @@ def capture(
 
 def distinct_font_sizes(node: LayoutNode) -> tuple[Length, ...]:
     """An explicit aggregate, insensitive to which run uses which size."""
-    return tuple(sorted({font.size for n in node.walk() for font in n.fonts}))
+    return tuple(sorted({font.size for font in node.font_samples()}))
