@@ -15,7 +15,6 @@ from .. import (
     LayoutDimension,
     LayoutPlan,
     MeasurementKey,
-    Placement,
     ProposedSize,
 )
 from .tracks import (
@@ -156,9 +155,7 @@ class TableLayout:
         origins, height = LayoutDimension.spaced(
             "height", [row.allocation.height for row in rows], pt(0)
         )
-        placements = tuple(
-            Placement(child, row, y=y) for child, row, y in zip(children, rows, origins)
-        )
+        placements = tuple(row.place(y=y) for row, y in zip(rows, origins))
         return LayoutPlan.box(resolved.total, height, placements, payload=resolved)
 
     def _column_widths(

@@ -15,7 +15,6 @@ from ..layout import (
     LayoutContext,
     LayoutExports,
     LayoutPlan,
-    Placement,
     ProposedSize,
 )
 from ..theme import AccentColor, ColorStyle, HighlightColor
@@ -110,16 +109,11 @@ class _DecorationLayout:
                     anchors[decoration.name] = box
             layer = child.measure(ProposedSize(box.width, box.height))
             behind.append(
-                Placement(
-                    child,
-                    layer,
-                    box.x,
-                    box.y,
-                    propagates_guides=False,
-                    contributes_to_fit=False,
+                layer.place(
+                    box.x, box.y, propagates_guides=False, contributes_to_fit=False
                 )
             )
-        placement = Placement(primary, measured)
+        placement = measured.place()
         return LayoutPlan.box(
             measured.width,
             measured.height,

@@ -592,8 +592,8 @@ class _DiffLayout:
             index: int, x: Length, width: Length, height: Length
         ) -> Placement:
             child = children[index]
-            return Placement(
-                child, child.measure(ProposedSize(width, height)), x, y, False
+            return child.measure(ProposedSize(width, height)).place(
+                x, y, propagates_guides=False
             )
 
         for row in self.rows:
@@ -634,9 +634,7 @@ class _DiffLayout:
                         measured = text_plans[index]
                         offset = gutter_widths[gutter.column] - measured.width
                         placements.append(
-                            Placement(
-                                children[index],
-                                measured,
+                            measured.place(
                                 x + offset,
                                 y
                                 + style.row_padding
@@ -647,9 +645,7 @@ class _DiffLayout:
                     x += gutter_advances[gutter.column]
                 measured = text_plans[cell.content]
                 placements.append(
-                    Placement(
-                        children[cell.content],
-                        measured,
+                    measured.place(
                         x,
                         y
                         + style.row_padding

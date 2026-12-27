@@ -32,7 +32,7 @@ def test_dimension_aggregations_keep_all_ties_and_validate_axes():
 
 
 def test_proposals_are_numeric_cache_keys_with_independent_origins(compiler):
-    from deckkit.layout import LayoutPlan, Placement
+    from deckkit.layout import LayoutPlan
     from deckkit.views import LayoutView, Rectangle
 
     class Policy:
@@ -44,7 +44,7 @@ def test_proposals_are_numeric_cache_keys_with_independent_origins(compiler):
             second = proposal.replacing(width=pt(100), label="inner")
             assert first == second and hash(first) == hash(second)
             child.measure(first)
-            return LayoutPlan.wrapping(Placement(child, child.measure(second)))
+            return LayoutPlan.wrapping(child.measure(second).place())
 
     class Custom(LayoutView):
         def resolve_layout(self, lookup):
@@ -85,7 +85,7 @@ def test_proposals_are_numeric_cache_keys_with_independent_origins(compiler):
 
 
 def test_custom_layout_gets_padding_and_proposal_evidence_automatically(compiler):
-    from deckkit.layout import LayoutPlan, Placement
+    from deckkit.layout import LayoutPlan
     from deckkit.views import LayoutView, Rectangle
 
     class Pad:
@@ -93,7 +93,7 @@ def test_custom_layout_gets_padding_and_proposal_evidence_automatically(compiler
             (child,) = children
             measured = child.measure(proposal.inset(pt(10), pt(4)))
             return LayoutPlan.wrapping(
-                Placement(child, measured, pt(5), pt(2)),
+                measured.place(pt(5), pt(2)),
                 geometry=measured.geometry.padded(pt(10), pt(4)),
             )
 
@@ -114,13 +114,13 @@ def test_custom_layout_gets_padding_and_proposal_evidence_automatically(compiler
 
 
 def test_declarative_constraints_distinguish_offset_from_extent(compiler):
-    from deckkit.layout import Contains, FitsWithin, LayoutPlan, Placement
+    from deckkit.layout import Contains, FitsWithin, LayoutPlan
     from deckkit.views import LayoutView, Rectangle
 
     class Policy:
         def measure(self, proposal, children, context):
             (child,) = children
-            p = Placement(child, child.measure(proposal), pt(94), pt(-5))
+            p = child.measure(proposal).place(pt(94), pt(-5))
             return LayoutPlan.box(
                 proposal.fixed("width", pt(100), "strip"),
                 pt(20),
@@ -276,14 +276,14 @@ def test_selected_fallback_owns_the_cache_hit(compiler):
 def test_replacing_a_proposed_length_cannot_retain_unrelated_evidence(compiler):
     from dataclasses import replace
 
-    from deckkit.layout import LayoutPlan, Placement
+    from deckkit.layout import LayoutPlan
     from deckkit.views import LayoutView, Rectangle
 
     class Policy:
         def measure(self, proposal, children, context):
             child = children[0]
             return LayoutPlan.wrapping(
-                Placement(child, child.measure(replace(proposal, width=pt(123))))
+                child.measure(replace(proposal, width=pt(123))).place()
             )
 
     class Custom(LayoutView):
@@ -323,7 +323,7 @@ def test_overlay_attribution_shares_probes_without_expanding_all_paths(compiler)
 
 
 def test_live_and_detached_assessment_share_the_measured_origin(compiler):
-    from deckkit.layout import LayoutPlan, Placement, ProposedSize
+    from deckkit.layout import LayoutPlan, ProposedSize
     from deckkit.views import LayoutView, Rectangle
 
     observed = []
@@ -334,7 +334,7 @@ def test_live_and_detached_assessment_share_the_measured_origin(compiler):
             child = children[0]
             measured = child.measure(proposal.replacing(width=pt(80), label="slot"))
             observed.append(measured.assess(limit))
-            return LayoutPlan.wrapping(Placement(child, measured))
+            return LayoutPlan.wrapping(measured.place())
 
     class Custom(LayoutView):
         def resolve_layout(self, lookup):
@@ -397,13 +397,13 @@ def test_rectangles_project_and_combine_actual_edges(angle):
 
 
 def test_container_does_not_assume_its_children_span_the_allocation(compiler):
-    from deckkit.layout import LayoutGeometry, LayoutPlan, Placement
+    from deckkit.layout import LayoutGeometry, LayoutPlan
     from deckkit.views import LayoutView, Rectangle
 
     class Policy:
         def measure(self, proposal, children, context):
             child = children[0]
-            placement = Placement(child, child.measure(proposal), pt(95), pt(0))
+            placement = child.measure(proposal).place(pt(95), pt(0))
             size = LayoutGeometry.box(pt(100), pt(30)).size
             return LayoutPlan(LayoutGeometry.container(size, [placement]), (placement,))
 
@@ -478,7 +478,7 @@ def test_opaque_candidates_and_inputs_never_keep_live_handles(compiler):
 
 
 def test_fresh_proposal_has_local_origins_even_inside_a_wrapper(compiler):
-    from deckkit.layout import LayoutPlan, Placement, ProposedSize
+    from deckkit.layout import LayoutPlan, ProposedSize
     from deckkit.views import LayoutView, Rectangle
 
     shared = ProposedSize(width=pt(123))
@@ -486,7 +486,7 @@ def test_fresh_proposal_has_local_origins_even_inside_a_wrapper(compiler):
     class Policy:
         def measure(self, proposal, children, context):
             child = children[0]
-            return LayoutPlan.wrapping(Placement(child, child.measure(shared)))
+            return LayoutPlan.wrapping(child.measure(shared).place())
 
     class Custom(LayoutView):
         def resolve_layout(self, lookup):
@@ -505,7 +505,7 @@ def test_fresh_proposal_has_local_origins_even_inside_a_wrapper(compiler):
 def test_rebuilding_plan_recomputes_constraints_and_exports(compiler):
     from dataclasses import replace
 
-    from deckkit.layout import FIRST_BASELINE, Contains, LayoutPlan, Placement
+    from deckkit.layout import FIRST_BASELINE, Contains, LayoutPlan
     from deckkit.views import LayoutView, Text
 
     class Custom(LayoutView):
@@ -514,7 +514,7 @@ def test_rebuilding_plan_recomputes_constraints_and_exports(compiler):
 
         def measure(self, proposal, children, context):
             (child,) = children
-            p = Placement(child, child.measure(proposal))
+            p = child.measure(proposal).place()
             plan = LayoutPlan.box(
                 pt(100), pt(60), (p,), constraints=(Contains(p),)
             ).forwarding(p)
@@ -539,7 +539,7 @@ def test_measurement_replacement_drops_stale_evidence_but_decoration_keeps_it(
 ):
     from dataclasses import replace
 
-    from deckkit.layout import LayoutPlan, Placement
+    from deckkit.layout import LayoutPlan
     from deckkit.views import LayoutView, Rectangle
 
     class Custom(LayoutView):
@@ -554,7 +554,7 @@ def test_measurement_replacement_drops_stale_evidence_but_decoration_keeps_it(
             larger = replace(original, plan=LayoutPlan.box(pt(200), pt(20)))
             assert not larger.fits(offer) and not larger.assess(offer).fits
             assert larger._request is None
-            p = Placement(child, original).map_exports(
+            p = original.place().map_exports(
                 lambda _, exports: replace(exports, anchor_available=False)
             )
             assert p.measurement._request is original._request
@@ -654,7 +654,7 @@ def test_interpolated_dimension_retains_offer_and_limits():
 def test_wrapper_evaluates_constraints_once_with_current_allocation_and_placement(
     compiler,
 ):
-    from deckkit.layout import LayoutPlan, Placement
+    from deckkit.layout import LayoutPlan
     from deckkit.views import LayoutView, Rectangle
 
     calls = []
@@ -672,7 +672,7 @@ def test_wrapper_evaluates_constraints_once_with_current_allocation_and_placemen
                     calls.append((available.width.value, placed.plan.width))
 
             return LayoutPlan.wrapping(
-                Placement(child, child.measure(proposal)), constraints=(Check(),)
+                child.measure(proposal).place(), constraints=(Check(),)
             )
 
     compiler.compile_view(Custom(Rectangle().frame(width=pt(50))))

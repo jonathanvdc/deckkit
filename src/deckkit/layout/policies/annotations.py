@@ -135,7 +135,7 @@ class ResolvedConnector(ResolvedAnnotation):
         for name, endpoint in (("start", context.start), ("end", context.end)):
             p = attachment_point(endpoint, path, start=name == "start")
             anchors[name] = Bounds(p.x - box.x, p.y - box.y, pt(0), pt(0))
-        return Placement(child, measurement, box.x, box.y).map_exports(
+        return measurement.place(box.x, box.y).map_exports(
             lambda _, exports: replace(
                 exports,
                 targets=self.targets,
@@ -189,7 +189,7 @@ class ResolvedLabel(ResolvedAnnotation):
         width, height = rotated_size(plan.width, plan.height, angle)
         x = target.x - width * self.alignment.x + (width - plan.width) / 2
         y = target.y - height * self.alignment.y + (height - plan.height) / 2
-        return Placement(child, plan, x, y, rotation=angle)
+        return plan.place(x, y, rotation=angle)
 
 
 class _Anchors:
@@ -291,7 +291,7 @@ class AnnotatedLayout:
         content_child, *annotation_children = children
         main = content_child.measure(proposal)
         anchors = _Anchors()
-        content = Placement(content_child, main)
+        content = main.place()
         anchors.collect(content)
         bounds = anchors.bounds
         annotations = self._annotations_for(main.plan, bounds)
@@ -326,23 +326,20 @@ class AnnotatedLayout:
                             f"Visible annotation depends on an unavailable attachment at {child.identity}"
                         )
                     anchors.unavailable.add(child.view_identity)
-                    annotation_placements[index] = Placement(
+                    annotation_placements[index] = Measurement(
                         child,
-                        Measurement(
-                            None,
-                            LayoutPlan.box(
-                                pt(0),
-                                pt(0),
-                                exports=LayoutExports(
-                                    anchor_available=False,
-                                    targets=annotation.targets
-                                    if isinstance(annotation, ResolvedConnector)
-                                    else None,
-                                ),
+                        None,
+                        LayoutPlan.box(
+                            pt(0),
+                            pt(0),
+                            exports=LayoutExports(
+                                anchor_available=False,
+                                targets=annotation.targets
+                                if isinstance(annotation, ResolvedConnector)
+                                else None,
                             ),
                         ),
-                        hidden=True,
-                    )
+                    ).place(hidden=True)
                     continue
                 if any(target not in bounds for target in annotation.dependencies):
                     deferred.append((index, (annotation, child)))

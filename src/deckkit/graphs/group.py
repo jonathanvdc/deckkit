@@ -17,7 +17,6 @@ from ..layout import (
     LayoutPlan,
     MemberGeometry,
     NodeGeometry,
-    Placement,
     ProposedSize,
 )
 from ..layout.policies import StackLayout
@@ -113,7 +112,7 @@ class _GroupLayout:
         background = children[-1]
         box = plan.anchor_bounds
         frame = background.measure(ProposedSize(box.width, box.height))
-        border = Placement(background, frame, box.x, box.y, propagates_guides=False)
+        border = frame.place(box.x, box.y, propagates_guides=False)
         return replace(plan, placements=(border, *placements))
 
 

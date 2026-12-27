@@ -15,7 +15,6 @@ from .. import (
     LayoutOverflow,
     LayoutPlan,
     MeasurementEnvironment,
-    Placement,
     ProposedSize,
 )
 from ..comparison import TOLERANCE, exceeds
@@ -357,15 +356,13 @@ def measure_grid_row(
         heights.append(outer_height)
     height = LayoutDimension.maximum("height", heights)
     placements = []
-    for child, plan, area in zip(children, plans, areas):
+    for plan, area in zip(plans, areas):
         offset = plan.geometry.aligned(
             area.width.value - area.horizontal_padding,
             height.value - area.vertical_padding,
             area.alignment,
         )
         placements.append(
-            Placement(
-                child, plan, area.x + area.leading + offset.x, area.top + offset.y
-            )
+            plan.place(area.x + area.leading + offset.x, area.top + offset.y)
         )
     return LayoutPlan.box(width, height, tuple(placements))

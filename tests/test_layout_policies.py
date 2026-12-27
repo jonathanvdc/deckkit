@@ -15,7 +15,6 @@ from deckkit.layout import (
     LayoutContext,
     LayoutEngine,
     LayoutPlan,
-    Placement,
     ProposedSize,
 )
 from deckkit.layout.policies import StackLayout
@@ -342,7 +341,9 @@ class DiagonalLayout:
                     )
                 ).plan
             )
-            placements.append(Placement(child, plan, offset, offset))
+            placement = plan.place(offset, offset)
+            assert placement.child is plan.child is child
+            placements.append(placement)
             width = max(width, offset + plan.width)
             height = max(height, offset + plan.height)
         return LayoutPlan.box(width, height, tuple(placements))
@@ -434,9 +435,7 @@ def test_custom_layout_may_place_content_outside_its_bounds(compiler):
     class OverflowingLayout:
         def measure(self, c, children, context):
             plan = children[0].measure(c)
-            return LayoutPlan.box(
-                plan.width, plan.height, (Placement(children[0], plan, pt(20), pt(0)),)
-            )
+            return LayoutPlan.box(plan.width, plan.height, (plan.place(pt(20), pt(0)),))
 
     layout = compiler.compile_view(
         CustomLayoutView(OverflowingLayout(), Text("Outside"))
@@ -455,7 +454,7 @@ def test_custom_layout_may_use_negative_child_offsets(compiler):
             return LayoutPlan.box(
                 plan.width,
                 plan.height,
-                (Placement(children[0], plan, pt(-10), pt(-5)),),
+                (plan.place(pt(-10), pt(-5)),),
             )
 
     layout = compiler.compile_view(
@@ -527,7 +526,7 @@ def test_child_measurements_are_cached_by_proposal_and_environment(compiler):
             assert a.plan is child.measure(proposal, environment=small).plan
             assert a.width < b.width
             assert a.plan is not child.measure(ProposedSize(), environment=small).plan
-            return LayoutPlan.wrapping(Placement(child, a))
+            return LayoutPlan.wrapping(a.place())
 
     tree = CustomLayoutView(Probe(), VStack(Text("Environment")))
     (text,) = (
@@ -594,7 +593,7 @@ def test_hidden_placement_reserves_geometry_and_updates_the_logical_tree(compile
         def measure(self, proposal, children, context):
             (child,) = children
             measured = child.measure(proposal)
-            placement = Placement(child, measured, hidden=True)
+            placement = measured.place(hidden=True)
             assert placement.is_hidden and not child.hidden
             return LayoutPlan.wrapping(placement)
 
@@ -616,8 +615,8 @@ def test_repeated_child_placement_is_ambiguous(compiler, inspect):
     class Twice:
         def measure(self, proposal, children, context):
             (child,) = children
-            first = Placement(child, child.measure(proposal))
-            second = Placement(child, child.measure(ProposedSize()), pt(100))
+            first = child.measure(proposal).place()
+            second = child.measure(ProposedSize()).place(pt(100))
             return LayoutPlan.box(pt(200), pt(40), (first, second))
 
     with pytest.raises(ValueError, match="placed child .*more than once"):

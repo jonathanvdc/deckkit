@@ -15,7 +15,6 @@ from .. import (
     LayoutPlan,
     LayoutSize,
     Measurement,
-    Placement,
     ProposedSize,
     StackAxis,
     VerticalAlignment,
@@ -160,7 +159,7 @@ class StackLayout:
             self.spacing,
         )
         placements = []
-        for i, child in enumerate(children):
+        for i in range(len(children)):
             measured = plans[i]
             cross_offset = guide_offsets.get(
                 i,
@@ -168,9 +167,7 @@ class StackLayout:
                 * self.cross_alignment,
             )
             placements.append(
-                Placement(
-                    child,
-                    measured,
+                measured.place(
                     origins[i] if horizontal else cross_offset,
                     cross_offset if horizontal else origins[i],
                     propagates_guides=not stretching[i],
@@ -201,13 +198,11 @@ class OverlayLayout:
         allocation = LayoutSize.maximum([initial, *(p.allocation for p in plans)])
         width, height = allocation.width.value, allocation.height.value
         placements = tuple(
-            Placement(
-                child,
-                measured,
+            measured.place(
                 (width - measured.width) * self.alignment.x,
                 (height - measured.height) * self.alignment.y,
             )
-            for child, measured in zip(children, plans)
+            for measured in plans
         )
         return LayoutPlan(LayoutGeometry.container(allocation, placements), placements)
 
@@ -224,5 +219,5 @@ class PassthroughLayout:
     ) -> LayoutPlan:
         (child,) = children
         measured = child.measure(proposal)
-        primary = Placement(child, measured)
+        primary = measured.place()
         return LayoutPlan.wrapping(primary)

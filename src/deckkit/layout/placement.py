@@ -67,7 +67,6 @@ def resolve_vertical_alignment(
 
 @dataclass(frozen=True)
 class Placement:
-    child: LayoutChild
     measurement: Measurement
     x: Length = pt(0)
     y: Length = pt(0)
@@ -76,6 +75,10 @@ class Placement:
     contributes_to_fit: bool = True
     forwards_shadow: bool = False
     hidden: bool = False
+
+    @property
+    def child(self) -> LayoutChild:
+        return self.measurement.child
 
     @property
     def plan(self) -> LayoutPlan:
@@ -117,9 +120,9 @@ class Placement:
         updated = replace(plan, declared_exports=exports, placements=children)
         request = self.measurement._request
         measured = (
-            Measurement._recorded(updated, request)
+            Measurement._recorded(self.child, updated, request)
             if request
-            else Measurement(self.measurement.proposal, updated)
+            else Measurement(self.child, self.measurement.proposal, updated)
         )
         return replace(self, measurement=measured)
 

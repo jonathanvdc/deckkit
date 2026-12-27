@@ -207,7 +207,7 @@ def test_rejects_updates_in_every_adaptive_candidate(compiler, index):
 
 
 def test_layout_preserves_ordinary_children_and_all_active_alternatives(compiler):
-    from deckkit.layout import ChildRole, LayoutPlan, Placement
+    from deckkit.layout import ChildRole, LayoutPlan
     from deckkit.views import LayoutView
 
     class Menu(LayoutView):
@@ -223,7 +223,7 @@ def test_layout_preserves_ordinary_children_and_all_active_alternatives(compiler
                 pt(200),
                 pt(120),
                 tuple(
-                    Placement(c, c.measure(proposal), y=pt(i * 40))
+                    c.measure(proposal).place(y=pt(i * 40))
                     for i, c in enumerate((title, two, one))
                 ),
             )

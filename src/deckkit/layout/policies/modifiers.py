@@ -33,7 +33,6 @@ from .. import (
     LayoutPlan,
     LayoutSize,
     LayoutViolation,
-    Placement,
     ProposedSize,
     SharedWidthGroup,
 )
@@ -69,10 +68,8 @@ class LayeredLayout:
                 stack_axis=None,
             )
         )
-        foreground = Placement(primary, main)
-        secondary = Placement(
-            decoration,
-            layer,
+        foreground = main.place()
+        secondary = layer.place(
             (main.width - layer.width) * self.alignment.x,
             (main.height - layer.height) * self.alignment.y,
             propagates_guides=False,
@@ -106,13 +103,8 @@ class PlacementLayout:
             x -= measured.width * self.anchor.x
             y -= measured.height * self.anchor.y
             geometry = geometry.filling(proposal)
-        placement = Placement(
-            child,
-            measured,
-            x,
-            y,
-            propagates_guides=self.anchor is not None,
-            forwards_shadow=True,
+        placement = measured.place(
+            x, y, propagates_guides=self.anchor is not None, forwards_shadow=True
         )
         axes = AxisSet(proposal.width is not None, proposal.height is not None)
         return LayoutPlan(
@@ -151,7 +143,7 @@ class PaddingLayout:
         insets = self.insets
         measured = child.measure(proposal.inset(insets.horizontal, insets.vertical))
         return LayoutPlan.wrapping(
-            Placement(child, measured, insets.leading, insets.top),
+            measured.place(insets.leading, insets.top),
             geometry=measured.geometry.padded(insets.horizontal, insets.vertical),
         )
 
@@ -226,7 +218,6 @@ class FrameLayout:
             return LayoutSize(horizontal.apply(size.width), vertical.apply(size.height))
 
         return LayoutPlan.framing(
-            child,
             measured,
             frame(measured.allocation),
             s.alignment,
@@ -282,7 +273,7 @@ class FontParticipantLayout:
             proposal, environment=context.environment.with_value(FontSize, size)
         )
         return LayoutPlan.wrapping(
-            Placement(child, measured), decisions=LayoutDecisions(font_size=size)
+            measured.place(), decisions=LayoutDecisions(font_size=size)
         )
 
 
@@ -347,7 +338,7 @@ class VariantLayout:
         (child,) = children
         selected = child.measure(proposal)
         return LayoutPlan.wrapping(
-            Placement(child, selected),
+            selected.place(),
             decisions=LayoutDecisions(variant=self.key),
             geometry=selected.geometry.variant(self.key),
         )
@@ -405,7 +396,6 @@ class ReservedSizeLayout:
                 )
             violations.extend(nested)
         return LayoutPlan.framing(
-            children[0],
             main,
             allocation,
             self.alignment,
@@ -427,7 +417,7 @@ class RotationLayout:
         context: LayoutContext,
     ) -> LayoutPlan:
         (child,) = children
-        return LayoutPlan.rotating(child, child.measure(proposal), self.degrees)
+        return LayoutPlan.rotating(child.measure(proposal), self.degrees)
 
 
 @dataclass(frozen=True)
@@ -454,5 +444,5 @@ class SharedWidthLayout:
         return LayoutPlan.box(
             width,
             plan.allocation.height,
-            (Placement(child, plan, (width.value - plan.width) / 2),),
+            (plan.place((width.value - plan.width) / 2),),
         )

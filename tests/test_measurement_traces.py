@@ -8,7 +8,7 @@ import pytest
 
 from deckkit import Deck
 from deckkit.backends import svg
-from deckkit.layout import ChildRole, LayoutPlan, Placement, ProposedSize
+from deckkit.layout import ChildRole, LayoutPlan, ProposedSize
 from deckkit.units import pt
 from deckkit.views import LayoutView, Rectangle, Slide, Text, ViewThatFits
 
@@ -26,7 +26,7 @@ def test_tracing_is_per_build_opt_in_and_detached(compiler):
             a = child.measure(proposal)
             hit = child.measure(proposal)
             assert hit is not a and hit.plan is a.plan
-            return LayoutPlan.wrapping(Placement(child, a))
+            return LayoutPlan.wrapping(a.place())
 
     class Probe(LayoutView):
         def resolve_layout(self, lookup):
@@ -444,7 +444,7 @@ def test_delegated_choice_can_add_placements_without_changing_trace_semantics(co
                 proposal, children[:2], context
             )
             badge = children[2]
-            extra = Placement(badge, badge.measure(proposal), contributes_to_fit=False)
+            extra = badge.measure(proposal).place(contributes_to_fit=False)
             return replace(body, placements=(*body.placements, extra))
 
     class Decorated(LayoutView):
@@ -659,7 +659,7 @@ def test_custom_policy_can_record_explicit_choices_with_intervening_measurements
                 observe=search.observe("normal", "proposed") if search else None,
             )
             fit = FitDecision(search.axes, search.candidates, 0) if search else None
-            return LayoutPlan.wrapping(Placement(child, chosen), fit=fit)
+            return LayoutPlan.wrapping(chosen.place(), fit=fit)
 
     class Custom(LayoutView):
         def resolve_layout(self, lookup):

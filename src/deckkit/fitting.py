@@ -19,7 +19,6 @@ from .layout import (
     LayoutPlan,
     Measurement,
     MeasurementEnvironment,
-    Placement,
     ProposedSize,
 )
 
@@ -178,13 +177,16 @@ class FitSelection(Generic[_T_co]):
     """The winning value and live measurement, with optional detached evidence."""
 
     value: _T_co
-    child: LayoutChild
     measurement: Measurement
     decision: FitDecision[object] | None
 
+    @property
+    def child(self) -> LayoutChild:
+        return self.measurement.child
+
     def wrapping(self, *, decisions: LayoutDecisions | None = None) -> LayoutPlan:
         return LayoutPlan.wrapping(
-            Placement(self.child, self.measurement),
+            self.measurement.place(),
             decisions=decisions or LayoutDecisions(),
             fit=self.decision,
         )
@@ -232,7 +234,7 @@ def select_first_fitting(
             search.index(child.view_identity),
             measurement,
         )
-    return FitSelection(child.view_identity, child, measured, decision)
+    return FitSelection(child.view_identity, measured, decision)
 
 
 class SearchStrategy(Protocol):
@@ -335,4 +337,4 @@ def select_largest_fitting(
             tuple(c.value for c in search.candidates),
         )
         decision = describe(tested) if describe else tested
-    return FitSelection(candidates[index], child, measured, decision)
+    return FitSelection(candidates[index], measured, decision)

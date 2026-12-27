@@ -420,7 +420,7 @@ def test_rasterized_group_updates_shadow_only_at_build_boundaries(compiler, tmp_
 
 
 def test_custom_wrapper_can_forward_shadow_without_engine_registration(compiler):
-    from deckkit.layout import LayoutPlan, Placement
+    from deckkit.layout import LayoutPlan
     from deckkit.views import LayoutView
 
     class Wrapper(LayoutView):
@@ -429,7 +429,7 @@ def test_custom_wrapper_can_forward_shadow_without_engine_registration(compiler)
 
         def measure(self, proposal, children, context):
             (child,) = children
-            return LayoutPlan.wrapping(Placement(child, child.measure(proposal)))
+            return LayoutPlan.wrapping(child.measure(proposal).place())
 
     root = compiler.compile_view(Wrapper(Rectangle()).shadow(LIFT)).drawable.children[0]
     assert root.metadata.shadow is None

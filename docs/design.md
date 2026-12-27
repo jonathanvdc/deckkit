@@ -133,7 +133,7 @@ allocation or pass a `LayoutGeometry` to `LayoutPlan(geometry, placements)`.
 Each call to `measured = child.measure(proposal)` returns a fresh
 `Measurement`. Equivalent calls share `measured.plan` while retaining
 their own proposal and request identity. Pass the measurement to
-`Placement(child, measured, x, y)`. A policy may measure a child repeatedly
+`measured.place(x, y)`. A policy may measure a child repeatedly
 but may place each supplied child at most once. Repeated occurrences need
 distinct child identities. Use finite, nonnegative dimensions. Negative
 offsets and paint outside the allocation are allowed. A proposal is advisory, and clipping is explicit.
@@ -160,7 +160,7 @@ To decorate anchors, paths or cutouts while keeping that association, use
 and declared exports and returns updated exports. Pass `recursive=True` to
 apply the same function to descendants.
 
-A layout can set `Placement(..., hidden=True)` to suppress painting while
+A layout can set `measured.place(hidden=True)` to suppress painting while
 retaining the child’s size, identity and anchors. `placement.is_hidden`
 includes the child’s own visibility. Only the final placement updates
 the logical tree used for builds. A layout that exports named geometry
@@ -215,7 +215,7 @@ record how each length was obtained during traced rendering. For example,
 a wrapper can reserve 5 pt on each side and 2 pt above and below its child.
 
 ```python
-from deckkit.layout import LayoutPlan, Placement
+from deckkit.layout import LayoutPlan
 from deckkit.units import pt
 
 
@@ -224,7 +224,7 @@ class Inset:
         (child,) = children
         measured = child.measure(proposal.inset(pt(10), pt(4)))
         return LayoutPlan.wrapping(
-            Placement(child, measured, pt(5), pt(2)),
+            measured.place(pt(5), pt(2)),
             geometry=measured.geometry.padded(pt(10), pt(4)),
         )
 ```

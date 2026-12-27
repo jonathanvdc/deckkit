@@ -110,7 +110,7 @@ class _Child:
             if cached is None:
                 cached = _Computation(self._compute(proposal, context))
                 self._cache[key] = cached
-            return Measurement(proposal, cached.plan)
+            return Measurement(self, proposal, cached.plan)
         reference = recorder.begin(proposal)
         plan = None
         failure = None
@@ -132,7 +132,7 @@ class _Child:
                 observe(request)
         if cached is None:
             self._cache[key] = _Computation(plan, request.result)
-        return Measurement._recorded(plan, request)
+        return Measurement._recorded(self, plan, request)
 
     def _compute(self, proposal: ProposedSize, context: LayoutContext) -> LayoutPlan:
         try:
@@ -340,7 +340,6 @@ class LayoutEngine:
             from ..inspection.trace import MeasurementTrace
 
             snapshot = capture(
-                child,
                 measurement,
                 canvas,
                 MeasurementTrace(recorder.finish()) if recorder else None,

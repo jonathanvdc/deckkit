@@ -356,7 +356,7 @@ def test_evidence_survives_rotation_and_measurement_only_references():
 
 
 def test_resolved_anchors_distinguish_unavailable_and_hidden_geometry(compiler):
-    from deckkit.layout import LayoutExports, LayoutPlan, Placement
+    from deckkit.layout import LayoutExports, LayoutPlan
     from deckkit.views import LayoutView
 
     class Unavailable(LayoutView):
@@ -369,7 +369,7 @@ def test_resolved_anchors_distinguish_unavailable_and_hidden_geometry(compiler):
             return LayoutPlan.box(
                 size.width,
                 size.height,
-                (Placement(child, size),),
+                (size.place(),),
                 exports=LayoutExports(
                     anchors={"unused": size.plan.bounds}, anchor_available=False
                 ),
@@ -461,7 +461,7 @@ def test_reference_axes_follow_fitting_through_nested_rotations(compiler):
 
 
 def test_custom_layout_can_report_multiple_constraints(compiler):
-    from deckkit.layout import AxisSet, LayoutPlan, LayoutViolation, Placement
+    from deckkit.layout import AxisSet, LayoutPlan, LayoutViolation
     from deckkit.views import LayoutView
 
     class Strip(LayoutView):
@@ -472,7 +472,7 @@ def test_custom_layout_can_report_multiple_constraints(compiler):
             from deckkit.layout import LayoutRect
 
             slot = Bounds(pt(0), pt(0), pt(20), pt(30))
-            placements = tuple(Placement(c, c.measure(proposal)) for c in children)
+            placements = tuple(c.measure(proposal).place() for c in children)
             violations = tuple(
                 LayoutViolation(
                     AxisSet(width=True),

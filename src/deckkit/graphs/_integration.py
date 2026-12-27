@@ -15,7 +15,6 @@ from ..layout import (
     LayoutChild,
     LayoutContext,
     LayoutPlan,
-    Placement,
     ProposedSize,
 )
 from ..layout.policies.annotations import (
@@ -120,10 +119,8 @@ class _NodeLayout:
             right - left,
             bottom - top,
             tuple(
-                Placement(
-                    child, measured, b.x - left, b.y - top, propagates_guides=False
-                )
-                for child, measured, b in zip(children, plans.values(), frames)
+                measured.place(b.x - left, b.y - top, propagates_guides=False)
+                for measured, b in zip(plans.values(), frames)
             ),
             payload=_NodeRouting(
                 edges=self.edges,

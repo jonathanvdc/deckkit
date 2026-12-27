@@ -165,7 +165,6 @@ class LayoutSnapshot(LayoutQuery):
 
 
 def capture(
-    child: _Child,
     measurement: Measurement,
     canvas: Drawable,
     trace: MeasurementTrace | None = None,
@@ -228,7 +227,7 @@ def capture(
             children=tuple(visit(p, resolved, offer) for p in measured.plan.placements),
         )
 
-    return LayoutSnapshot(canvas.bounds, visit(Placement(child, measurement)), trace)
+    return LayoutSnapshot(canvas.bounds, visit(measurement.place()), trace)
 
 
 def distinct_font_sizes(node: LayoutNode) -> tuple[Length, ...]:

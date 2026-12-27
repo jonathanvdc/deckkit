@@ -29,7 +29,6 @@ from ...layout import (
     LayoutChild,
     LayoutContext,
     LayoutPlan,
-    Placement,
     ProposedSize,
 )
 from ...layout.specifications import EdgeInsets, FrameMaximum, unbounded
@@ -456,7 +455,7 @@ class _TerminalContentLayout:
         for index, (child, plan, code) in enumerate(zip(children, plans, is_code)):
             if code:
                 plan = child.measure(resolved)
-            placements.append(Placement(child, plan, y=y))
+            placements.append(plan.place(y=y))
             y += plan.height
             if index == 0 and self.has_header:
                 y += self.header_spacing

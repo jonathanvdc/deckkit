@@ -31,7 +31,6 @@ from ..layout import (
     LayoutContext,
     LayoutExports,
     LayoutPlan,
-    Placement,
     ProposedSize,
 )
 from ..measurement import tab_width
@@ -405,7 +404,7 @@ class _CodeLayout:
             )
             text_placements = []
             edges = [pt(0)]
-            for index, (child, measured) in enumerate(zip(texts, plans)):
+            for index, measured in enumerate(plans):
                 indent = indents.get(index)
                 baseline = measured.plan.vertical_guide(FIRST_BASELINE)
                 offset = (
@@ -414,11 +413,8 @@ class _CodeLayout:
                     else pt(0)
                 )
                 if indent is not None and index in self.painted_indents:
-                    child_indent = indent_children[self.indented_lines.index(index)]
                     indent_placements.append(
-                        Placement(
-                            child_indent,
-                            indent,
+                        indent.place(
                             pt(0),
                             edges[-1]
                             + offset
@@ -427,9 +423,7 @@ class _CodeLayout:
                         )
                     )
                 text_placements.append(
-                    Placement(
-                        child,
-                        measured,
+                    measured.place(
                         indent.width if indent is not None else pt(0),
                         edges[-1] + offset,
                     )
@@ -442,7 +436,7 @@ class _CodeLayout:
         else:
             measured = plans[0]
             width = measured.width
-            text_placements = [Placement(texts[0], measured)]
+            text_placements = [measured.place()]
         # Indentation reserves space but is not painted. Include its geometry
         # when a selection starts in the leading whitespace of an animated row.
         corners: dict[str, list[Point]] = {}

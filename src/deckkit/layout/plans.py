@@ -21,7 +21,7 @@ from .constraints import (
 )
 from .dimensions import LayoutDimension, LayoutRect, LayoutSize
 from .geometry import LayoutGeometry
-from .measurement import LayoutChild, Measurement
+from .measurement import Measurement
 from .placement import (
     LayoutDecisions,
     LayoutExports,
@@ -160,14 +160,10 @@ class LayoutPlan:
         )
 
     @classmethod
-    def rotating(
-        cls, child: LayoutChild, measurement: Measurement, degrees: float
-    ) -> LayoutPlan:
+    def rotating(cls, measurement: Measurement, degrees: float) -> LayoutPlan:
         allocation = measurement.geometry.allocation.rotated_size(degrees)
         width, height = allocation.width.value, allocation.height.value
-        p = Placement(
-            child,
-            measurement,
+        p = measurement.place(
             (width - measurement.width) / 2,
             (height - measurement.height) / 2,
             rotation=degrees,
@@ -176,12 +172,11 @@ class LayoutPlan:
             LayoutRect.box(allocation),
             p.projected,
         )
-        return cls(geometry, (p,), forward_from=child.view_identity)
+        return cls(geometry, (p,), forward_from=measurement.child.view_identity)
 
     @classmethod
     def framing(
         cls,
-        child: LayoutChild,
         measured: Measurement,
         allocation: LayoutSize,
         alignment: RelativePoint = RelativePoint.center,
@@ -197,7 +192,7 @@ class LayoutPlan:
             size, alignment
         )
         geometry = LayoutGeometry(LayoutRect.box(allocation), fit)
-        p = Placement(child, measured, offset.x, offset.y)
+        p = measured.place(offset.x, offset.y)
         return cls.wrapping(
             p, geometry=geometry, violations=violations, constraints=(FitsWithin(p),)
         )

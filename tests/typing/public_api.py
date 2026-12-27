@@ -111,7 +111,6 @@ from deckkit.layout import (
     LayoutRect,
     LayoutSize,
     Measurement,
-    Placement,
     ProposedSize,
 )
 from deckkit.layout.policies import (
@@ -211,9 +210,7 @@ class CustomLayout:
             select_largest_fitting([1, 2], child, constraints, strategy=BinarySearch()),
             FitSelection[int],
         )
-        return LayoutPlan.box(
-            measured.width, measured.height, (Placement(child, measured),)
-        )
+        return LayoutPlan.box(measured.width, measured.height, (measured.place(),))
 
 
 @dataclass(frozen=True, init=False)

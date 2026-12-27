@@ -19,7 +19,7 @@ from typing import (
 from ..fonts import FontResolver
 from ..identity import ViewIdentity
 from ..measurement import TextMeasurer
-from ..units import Length
+from ..units import Length, pt
 from .axes import Axes
 from .constraints import FitAssessment, assess_fit
 from .dimensions import LayoutDimension, LayoutSize
@@ -30,6 +30,7 @@ from .provenance import SizeContribution
 if TYPE_CHECKING:
     from ._recording import TraceRecorder
     from .evidence import MeasurementRequest
+    from .placement import Placement
     from .plans import LayoutPlan
 
 
@@ -208,6 +209,7 @@ class LayoutChild(Protocol):
 class Measurement:
     """The proposal and its result. Synthetic placements can have no proposal."""
 
+    child: LayoutChild
     proposal: ProposedSize | None
     plan: LayoutPlan
     _request: MeasurementRequest | None = field(
@@ -215,11 +217,38 @@ class Measurement:
     )
 
     @classmethod
-    def _recorded(cls, plan: LayoutPlan, request: MeasurementRequest) -> Measurement:
+    def _recorded(
+        cls, child: LayoutChild, plan: LayoutPlan, request: MeasurementRequest
+    ) -> Measurement:
         # A structural replacement is a new measurement and drops this association.
-        value = cls(request.local_proposal, plan)
+        value = cls(child, request.local_proposal, plan)
         object.__setattr__(value, "_request", request)
         return value
+
+    def place(
+        self,
+        x: Length = pt(0),
+        y: Length = pt(0),
+        *,
+        propagates_guides: bool = True,
+        rotation: float = 0,
+        contributes_to_fit: bool = True,
+        forwards_shadow: bool = False,
+        hidden: bool = False,
+    ) -> Placement:
+        """Place the child that produced this measurement."""
+        from .placement import Placement
+
+        return Placement(
+            self,
+            x,
+            y,
+            propagates_guides=propagates_guides,
+            rotation=rotation,
+            contributes_to_fit=contributes_to_fit,
+            forwards_shadow=forwards_shadow,
+            hidden=hidden,
+        )
 
     @property
     def width(self) -> Length:
