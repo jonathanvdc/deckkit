@@ -163,6 +163,13 @@ class LegendLayout:
     x_limits: tuple[Length, Length]
     y_limits: tuple[Length, Length]
 
+    @property
+    def axis_frame(self) -> Bounds:
+        """Space available to axis decorations including any spare insets."""
+        left, right = self.x_limits
+        top, bottom = self.y_limits
+        return Bounds(left, top, right - left, bottom - top)
+
 
 def resolve_legend(
     scale: OrdinalScale[Hashable, ColorStyle] | None,

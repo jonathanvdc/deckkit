@@ -1,12 +1,12 @@
 import pytest
 
 from deckkit.canvas import Stroke
-from deckkit.charts import Axis, Chart, LinearScaleSpec, RuleMark
+from deckkit.charts import Axis, Chart, ChartInsets, LinearScaleSpec, RuleMark
 from deckkit.drawables import DrawableLine, DrawableText
 from deckkit.units import pt
 
 
-def _draw(compiler, x, y):
+def _draw(compiler, x, y, **kwargs):
     scale = LinearScaleSpec(domain=(0, 10))
     chart = Chart(
         RuleMark(x=-1),
@@ -14,6 +14,7 @@ def _draw(compiler, x, y):
         y_scale=scale,
         x_axis=x,
         y_axis=y,
+        **kwargs,
     ).frame(width=pt(180), height=pt(100))
     nodes = list(compiler.compile_view(chart).drawable.walk())
     return (
@@ -55,7 +56,10 @@ def test_grid_only_never_measures_or_elides_hidden_labels(compiler):
         tick_count=30,
     )
     lines, labels = _draw(compiler, grid, None)
-    assert not labels and len(lines) > 15
+    assert not labels
+    assert [line.bounds.x.points for line in lines] == pytest.approx(
+        [12 + 156 * i / 20 for i in range(1, 20)]
+    )
     assert all(line.bounds.height == pt(76) for line in lines)
 
 
@@ -63,3 +67,27 @@ def test_grid_only_never_measures_or_elides_hidden_labels(compiler):
 def test_optional_strokes_reject_booleans(name):
     with pytest.raises(TypeError, match=name):
         Axis(**{name: False})
+
+
+def test_heavy_axis_strokes_leave_space_for_text_and_respect_chart_edges(compiler):
+    stroke = Stroke(width=pt(8), line_cap="round", dash=(pt(2), pt(1)))
+    (left, right), _ = _draw(
+        compiler,
+        Axis(
+            line=None, grid=False, tick_mark=stroke, ticks=(0, 10), label_policy="none"
+        ),
+        None,
+        plot_insets=ChartInsets(pt(0), pt(0), pt(0), pt(0)),
+    )
+    assert left.width == pt(8) and left.dash == stroke.dash and left.line_cap == "round"
+    assert left.start.x == pt(4) and right.start.x == pt(176)
+    assert left.end.y == right.end.y == pt(96)
+    (axis,), (title,) = _draw(
+        compiler, None, Axis("Title", ticks=(), line=Stroke(width=pt(20)))
+    )
+    assert title.bounds.x + title.bounds.width == axis.bounds.x - pt(12)
+
+
+def test_grid_rejects_an_unsupported_custom_stroke():
+    with pytest.raises(TypeError, match="grid"):
+        Axis(grid=Stroke())

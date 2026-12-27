@@ -146,7 +146,9 @@ class Chart(CompositeView):
         vertical = MeasuredAxis.measure(
             canvas, provisional_y, self.y_axis, "y", legend.y_limits
         )
-        axes = AxisLayout.fit(size, provisional_plot, horizontal, vertical)
+        axes = AxisLayout.fit(
+            size, provisional_plot, legend.axis_frame, horizontal, vertical
+        )
         plot_bounds = axes.plot
         provisional = ChartContext(
             canvas,

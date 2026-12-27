@@ -24,6 +24,8 @@ AXIS_WIDTH = pt(1)
 _AXIS_STROKE = Stroke(ChartAxisColor, AXIS_WIDTH)
 _TICK_LENGTH = pt(4)
 _LABEL_GAP = pt(2)
+_LABEL_CLEARANCE = pt(6)
+_CORNER = _LABEL_CLEARANCE - _LABEL_GAP
 _TITLE_GAP = pt(6)
 
 
@@ -41,6 +43,8 @@ class Axis:
 
     def __post_init__(self) -> None:
         check_tick_count(self.tick_count)
+        if not isinstance(self.grid, bool):
+            raise TypeError("Axis.grid must be a boolean")
         if self.formatter is not None and not callable(self.formatter):
             raise TypeError("Axis formatter must be callable")
         for name, stroke in (("line", self.line), ("tick_mark", self.tick_mark)):
@@ -53,6 +57,10 @@ class Axis:
 
 
 DEFAULT_AXIS = Axis()
+
+
+def _cap(stroke: Stroke | None) -> Length:
+    return stroke.width / 2 if stroke and stroke.line_cap != "butt" else pt(0)
 
 
 @dataclass(frozen=True)
@@ -115,16 +123,29 @@ class MeasuredAxis:
         return _TICK_LENGTH if self.spec.tick_mark and self.ticks else pt(0)
 
     @property
-    def label_offset(self) -> Length:
-        return self.tick_length + (
-            _LABEL_GAP if self.tick_length > pt(0) else _TITLE_GAP
+    def end_ink(self) -> Length:
+        """Space along the axis for the line caps and outermost tick strokes."""
+        tick = self.spec.tick_mark
+        return max(
+            _cap(self.spec.line), tick.width / 2 if tick and self.ticks else pt(0)
         )
 
+    @property
+    def line_depth(self) -> Length:
+        return self.spec.line.width / 2 if self.spec.line else pt(0)
+
+    @property
+    def tick_depth(self) -> Length:
+        return self.tick_length + (_cap(self.spec.tick_mark) if self.ticks else pt(0))
+
+    @property
+    def label_offset(self) -> Length:
+        return max(_LABEL_CLEARANCE, max(self.tick_depth, self.line_depth) + _LABEL_GAP)
+
     def title_offset(self, label_depth: Length) -> Length:
-        depth = (
-            self.label_offset + label_depth if label_depth > pt(0) else self.tick_length
-        )
-        return depth + _TITLE_GAP
+        if label_depth > pt(0):
+            return self.label_offset + label_depth + _TITLE_GAP
+        return self.label_offset
 
     @property
     def thickness(self) -> Length:
@@ -135,7 +156,7 @@ class MeasuredAxis:
         if self.spec.title:
             return self.title_offset(tick) + self.title.height
         return (
-            self.label_offset + tick + _LABEL_GAP if tick > pt(0) else self.tick_length
+            self.label_offset + tick + _LABEL_GAP if tick > pt(0) else self.tick_depth
         )
 
 
@@ -157,30 +178,52 @@ class AxisLayout:
         cls,
         size: CanvasSize,
         area: Bounds,
+        frame: Bounds,
         horizontal: MeasuredAxis | None,
         vertical: MeasuredAxis | None,
     ) -> AxisLayout:
-        bottom = horizontal.thickness if horizontal else pt(0)
-        left = vertical.thickness if vertical else pt(0)
+        # A stroke may use the existing blank inset. Only shrink the plot
+        # where an end cap or a wide tick would leave the chart.
+        x_ink = horizontal.end_ink if horizontal else pt(0)
+        y_ink = vertical.end_ink if vertical else pt(0)
+        right = max(pt(0), area.x + area.width + x_ink - (frame.x + frame.width))
+        top = max(pt(0), frame.y + y_ink - area.y)
+        left = max(
+            vertical.thickness if vertical else pt(0),
+            frame.x + max(x_ink, vertical.line_depth if vertical else pt(0)) - area.x,
+        )
+        bottom = max(
+            horizontal.thickness if horizontal else pt(0),
+            area.y
+            + area.height
+            + max(y_ink, horizontal.line_depth if horizontal else pt(0))
+            - (frame.y + frame.height),
+        )
         size.require(
-            width=size.width - area.width + left + pt(1),
-            height=size.height - area.height + bottom + pt(1),
+            width=size.width - area.width + left + right + pt(1),
+            height=size.height - area.height + top + bottom + pt(1),
             reason="Chart insets, axes and legend leave no room for the plot",
         )
-        plot = Bounds(area.x + left, area.y, area.width - left, area.height - bottom)
+        plot = Bounds(
+            area.x + left,
+            area.y + top,
+            area.width - left - right,
+            area.height - bottom - top,
+        )
         if horizontal and vertical:
             # Give the corner to the x labels if the y title and mandatory
             # ticks can fit above it. Otherwise keep the x text to the right.
             top, limit = vertical.limits
-            corner = plot.y + plot.height + pt(4)
+            corner = plot.y + plot.height + _CORNER
             if vertical.minimum_length > corner - top:
                 start, end = horizontal.limits
                 horizontal = replace(
-                    horizontal, limits=(max(start, plot.x - pt(4)), end)
+                    horizontal, limits=(max(start, plot.x - _CORNER), end)
                 )
-            elif horizontal.title_center(
-                plot.center.x
-            ) - horizontal.title.width / 2 < plot.x - pt(4):
+            elif (
+                horizontal.title_center(plot.center.x) - horizontal.title.width / 2
+                < plot.x - _CORNER
+            ):
                 vertical = replace(vertical, limits=(top, min(limit, corner)))
         for axis in (horizontal, vertical):
             if axis is not None:
@@ -205,12 +248,12 @@ def _lower_axes(
     if horizontal:
         result.extend(_draw_axis(plot, horizontal, x_ticks))
     if vertical and any(
-        exceeds(plot.x - pt(4), t.center - t.bounds.width / 2) for t in x_ticks
+        exceeds(plot.x - _CORNER, t.center - t.bounds.width / 2) for t in x_ticks
     ):
         # Give a wide x tick the lower-left corner without shifting any data.
         top, bottom = vertical.limits
         vertical = replace(
-            vertical, limits=(top, min(bottom, plot.y + plot.height + pt(4)))
+            vertical, limits=(top, min(bottom, plot.y + plot.height + _CORNER))
         )
     y_ticks = _tick_items(vertical, y_scale) if vertical else ()
     if vertical:
