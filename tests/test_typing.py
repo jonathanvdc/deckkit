@@ -429,3 +429,49 @@ def test_reveal_slot_can_hand_off_a_slot_that_showed_temporary_content(compiler)
         node.text: delay for delay, node in _insertions(slide.animation.builds[0])
     }
     assert timings == pytest.approx({".": 0.08, "O": 0.38, "OK": 0.48})
+
+
+def test_nested_reveal_waits_for_all_parallel_slots(compiler):
+    from deckkit.animation import Endpoint, WithPrevious
+    from deckkit.views import CompositeView, VStack
+
+    class Child(CompositeView, BuildAnimatedView[int]):
+        def build_state(self, context):
+            return context.state["step"]
+
+        def body(self, context):
+            return VStack(BuildSlot("slow", "ABCDE"), BuildSlot("fast", "FAST"))
+
+        def animate_build(self, change, context):
+            return LocalAnimation(
+                (
+                    LocalStep((TypeSlot("slow", Typing(interval=0.1)),)),
+                    LocalStep((SetSlot("fast", Endpoint.AFTER),), WithPrevious(0.1)),
+                )
+            )
+
+    class Parent(Slide, BuildAnimatedView[int]):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def build_state(self, context):
+            return context.state["step"]
+
+        def body(self, context):
+            return VStack(
+                BuildSlot("child", Child()), BuildSlot("done", "DONE")
+            ).hidden(when=context.state["step"] == 0)
+
+        def animate_build(self, change, context):
+            return LocalAnimation(
+                (
+                    LocalStep((RevealSlot("child"),)),
+                    LocalStep((SetSlot("done", Endpoint.AFTER),), AfterPrevious(0.1)),
+                )
+            )
+
+    (build,) = compiler.compile_slide(Parent()).animation.builds
+    timings = {node.text: delay for delay, node in _insertions(build)}
+    assert timings["FAST"] == pytest.approx(0.1)
+    assert timings["ABCDE"] == pytest.approx(0.5)
+    assert timings["DONE"] == pytest.approx(0.6)

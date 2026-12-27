@@ -804,7 +804,9 @@ def _local_effects(
                 raise ValueError(
                     f"{owner}: animation for build slot {name!r} must finish at its authored endpoint"
                 )
-        return end, owned
+        # AfterPrevious uses the last step. A parent revealing this entire
+        # component must wait for every slot, including longer parallel work.
+        return max((slot.end for slot in slots.values()), default=origin), owned
 
     for owner in plans:
         if owner not in played:
