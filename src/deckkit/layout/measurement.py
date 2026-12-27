@@ -229,6 +229,7 @@ class LayoutOccurrence:
     layout_type: type[Layout]
     role: ChildRole
     traits: LayoutTraits
+    keyed_descendants: tuple[ViewIdentity, ...] = field(default=(), repr=False)
 
 
 @dataclass(frozen=True)

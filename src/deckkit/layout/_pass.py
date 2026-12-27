@@ -180,8 +180,15 @@ class LayoutPass:
         assert not isinstance(segment, RootSegment)
         children = tuple(self._build(c) for c in node.layout_children)
         guides = {m[1][0] for m in node.modifiers if m[0] == "alignment_guide"}
+        keyed = []
         for child in children:
             guides.update(child.traits.guide_overrides)
+            # Keys are scoped, so a keyed descendant need not have its
+            # structural parent's identity as a prefix.
+            if child.occurrence.scope == meta.key_scope:
+                if child.occurrence.key is not None:
+                    keyed.append(child.view_identity)
+                keyed.extend(child.occurrence.keyed_descendants)
         occurrence = LayoutOccurrence(
             node.view_identity,
             meta.key,
@@ -196,6 +203,7 @@ class LayoutPass:
                 meta.stretches_cross_axis,
                 frozenset(guides),
             ),
+            tuple(keyed),
         )
 
         self.views[occurrence] = node

@@ -33,6 +33,7 @@ from .. import (
     LayoutContext,
     LayoutDependencies,
     LayoutExports,
+    LayoutOccurrence,
     LayoutPlan,
     LayoutResult,
     LocalAnchor,
@@ -207,6 +208,17 @@ class _Anchors:
             isinstance(target, ExportedAnchor) and target.owner in self.unavailable
         )
 
+    def is_pending(self, target: AnchorTarget) -> bool:
+        if target in self.bounds:
+            return False
+        if isinstance(target, ExportedAnchor) and target.owner in self.bounds:
+            raise ValueError(f"Unknown attachment {target.name!r} on {target.owner}")
+        return True
+
+    def suppress(self, occurrence: LayoutOccurrence) -> None:
+        self.unavailable.add(occurrence.identity)
+        self.unavailable.update(occurrence.keyed_descendants)
+
     def collect(
         self,
         item: Placement,
@@ -220,7 +232,7 @@ class _Anchors:
         identity = resolved.occurrence.identity
         root = resolved.anchor()
         if root is None:
-            self.unavailable.add(identity)
+            self.suppress(resolved.occurrence)
         else:
             self.bounds[identity] = root
             for name, local in resolved.exports.anchors.items():
@@ -309,7 +321,7 @@ class AnnotatedLayout:
                         raise ValueError(
                             f"Visible annotation depends on an unavailable attachment at {child.identity}"
                         )
-                    anchors.unavailable.add(child.view_identity)
+                    anchors.suppress(child.occurrence)
                     annotation_placements[index] = Measurement(
                         child,
                         None,
@@ -325,7 +337,9 @@ class AnnotatedLayout:
                         ).resolve(child.view_identity),
                     ).place(hidden=True)
                     continue
-                if any(target not in bounds for target in annotation.dependencies):
+                if any(
+                    anchors.is_pending(target) for target in annotation.dependencies
+                ):
                     deferred.append((index, (annotation, child)))
                     continue
                 placement = annotation.place(child, bounds, container)

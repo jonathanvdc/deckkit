@@ -289,3 +289,32 @@ def test_annotation_retains_main_content_size_derivation(compiler):
     assert node.sizing.width.extent == pt(80)
     assert node.sizing.width.request.identity == node.find(key="box").identity
     assert node.sizing.height.extent == pt(20)
+
+
+@pytest.mark.parametrize("order", ["direct", "forward", "nested"])
+def test_unavailable_annotation_suppresses_keyed_descendants(compiler, order):
+    from deckkit.graphs import NodeGroup, Port
+    from deckkit.views import HStack
+
+    group = NodeGroup(
+        {"gone": Rectangle().hidden(), "keep": Text("a")}, reserve_hidden=False
+    ).key("g")
+    caption = Label(Port("g", "gone"), HStack(Text("cue").key("mark")), key="caption")
+    follower = Label(Anchor("mark"), Text("note"), key="follower")
+    if order == "nested":
+        view = Annotated(Annotated(group, caption), follower)
+    else:
+        labels = (follower, caption) if order == "forward" else (caption, follower)
+        view = Annotated(group, *labels)
+    scene = compiler.compile_view(view, inspect=True)
+    for key in ("caption", "follower"):
+        item = scene.layout.find(key=key)
+        assert item.hidden and not item.anchors_available
+
+
+def test_missing_named_anchor_is_not_a_dependency_cycle(compiler):
+    view = Annotated(
+        Text("text").key("owner"), Label(Anchor.descendant("owner", "missing"), "note")
+    )
+    with pytest.raises(ValueError, match="Unknown attachment 'missing'.*owner"):
+        compiler.compile_view(view)
