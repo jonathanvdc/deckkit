@@ -293,6 +293,7 @@ def test_table_exports_native_cells_with_borders_styles_and_alignment(
     pptx.render(CompiledDeck.from_views(compiled), output)
     shapes = Presentation(output).slides[0].shapes
     assert len(shapes) == 1 and shapes[0].has_table
+    assert shapes[0].name.startswith("Table")
     native = shapes[0].table
     assert native.first_row
     assert [column.width.pt for column in native.columns] == [163, 99]

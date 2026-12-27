@@ -10,6 +10,7 @@ from ..drawables import Drawable, DrawableGroup, DrawableRichText, DrawableText
 from ..identity import KeySegment
 from ..measurement import grapheme_ends
 from ._pptx_drawing import walk_shapes
+from ._pptx_native import NativeGraphic
 
 ShapeNameMode = Literal["readable", "identity"]
 
@@ -28,7 +29,8 @@ def _description(node: Drawable, shape: Any) -> str:
         return "Slide number"
     if shape.has_text_frame and (caption := _caption(shape.text)):
         return caption
-    kind = type(node).__name__.removeprefix("Drawable")
+    source = node.source if isinstance(node, NativeGraphic) else node
+    kind = type(source).__name__.removeprefix("Drawable")
     owner = node.metadata.owner
     if owner is not None:
         for part in reversed(owner.segments):
