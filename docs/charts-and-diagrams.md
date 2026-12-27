@@ -658,8 +658,9 @@ exception for invalid inputs that changing the available size cannot fix.
 
 Use `CanvasScene(..., clip=bounds)` to clip the scene. Pass
 `CanvasItem(element, clip=bounds)` from `deckkit.canvas` for a local clip
-that intersects the scene clip. Keys on lines and open polylines follow
-the visible run. When the clip splits a path into several runs, the key
+that intersects the scene clip. Keys on lines and unfilled open polylines follow
+the visible run. Filled paths export the bounds of the visible fill,
+including any implicit closing edge. When the clip splits a path into several runs, the key
 exports their combined bounds. A fully clipped path has no available
 anchor. Explicit guide anchors remain independent of painted elements.
 

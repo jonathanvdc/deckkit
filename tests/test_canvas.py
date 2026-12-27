@@ -1099,3 +1099,12 @@ def test_tangent_clip_suppresses_empty_fills_but_retains_a_line(compiler):
         isinstance(n, (DrawablePath, DrawableEllipse)) for n in result.drawable.walk()
     )
     assert any(isinstance(n, DrawableLine) for n in result.drawable.walk())
+
+
+def test_filled_open_path_exports_a_region_even_without_a_clip():
+    path = Path(
+        (MoveTo(_point(0, 0)), LineTo(_point(80, 0)), LineTo(_point(40, 60))),
+        fill=AccentColor,
+        key="triangle",
+    )
+    assert CanvasScene(path).anchors["triangle"] == Bounds(pt(0), pt(0), pt(80), pt(60))

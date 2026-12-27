@@ -340,8 +340,8 @@ follow the rotation. The content remains editable as a group in PowerPoint.
 ### Named paths
 
 `PathAnchor.descendant("plot", "trend", segment=-1)` samples the last leg of a
-keyed Canvas line or open polyline. Custom layouts and `CanvasScene.anchors`
-can also export a `PathGeometry` alongside ordinary bounds. Curved and closed
+keyed Canvas line or unfilled open polyline. Custom layouts and `CanvasScene.anchors`
+can also export a `PathGeometry` alongside ordinary bounds. Curved, filled and closed
 Canvas paths export bounds only. Inline gaps require a painted, unfilled line
 or polyline. Presentations receive gaps in `placement.exports.cutouts` by export
 name, with `None` identifying the primary path.
