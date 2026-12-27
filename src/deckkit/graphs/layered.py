@@ -13,6 +13,7 @@ from ._alignment import coordinates
 from ._constraints import Constraint, Constraints
 from ._layers import _Layers
 from ._ordering import LayerGraph, Vertex
+from ._placement import refine
 from ._ranking import ranks as assign_ranks
 from .constraints import Align, LayerGap, LayerOrder, SameLayer
 from .layout import GraphLayoutContext, GraphLayoutResult
@@ -31,7 +32,9 @@ class LayeredLayout(_Layers):
             raise ValueError("LayeredLayout ordering must be automatic or declared")
         rules = tuple(self.constraints)
         for rule in rules:
-            if not isinstance(rule, (SameLayer, LayerGap, LayerOrder, Align)):
+            if not isinstance(
+                rule, (SameLayer, LayerGap, LayerOrder, Align)
+            ) and not callable(getattr(rule, "relations", None)):
                 raise TypeError(f"Unsupported LayeredLayout constraint {rule!r}")
         object.__setattr__(self, "constraints", rules)
 
@@ -57,10 +60,23 @@ class LayeredLayout(_Layers):
             graph, breadth, self.node_spacing, columns, constraints.shifts, rows, orders
         )
         points = self._project(graph.layers, boxes, cross, occupied)
-        centers = {k: points[k] for k in context.nodes}
-        if not graph.guides:
-            return GraphLayoutResult(centers)
-        return GraphLayoutResult(centers, self._waypoints(graph, points, boxes))
+        if constraints.positions:
+            refined = refine(
+                graph.layers,
+                points,
+                boxes,
+                constraints,
+                self.direction in ("down", "up"),
+                self.node_spacing,
+            )
+            return GraphLayoutResult(
+                refined.centers,
+                self._waypoints(graph, points, boxes),
+                unmet=refined.unmet,
+            )
+        return GraphLayoutResult(
+            {k: points[k] for k in context.nodes}, self._waypoints(graph, points, boxes)
+        )
 
     def _waypoints(
         self,
@@ -68,6 +84,8 @@ class LayeredLayout(_Layers):
         points: Mapping[Vertex, Point],
         boxes: Mapping[Vertex, Bounds],
     ) -> dict[str, tuple[Point, ...]]:
+        if not graph.guides:
+            return {}
         # Traverse the full thickness of each skipped layer along its reserved
         # channel. Diagonal transitions happen in the gaps between layers.
         vertical = self.direction in ("up", "down")

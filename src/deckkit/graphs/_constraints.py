@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from graphlib import CycleError, TopologicalSorter
 from typing import TypeVar, Union
 
+from ..constraints import PositionConstraint
 from ..units import Length, pt
 from .constraints import (
     Align,
@@ -16,7 +17,7 @@ from .constraints import (
 )
 from .layout import GraphLayoutContext
 
-Constraint = Union[SameLayer, LayerGap, LayerOrder, Align]
+Constraint = Union[SameLayer, LayerGap, LayerOrder, Align, PositionConstraint]
 _Group = TypeVar("_Group")
 _Key = TypeVar("_Key", bound=Union[str, int])
 
@@ -139,6 +140,7 @@ class Constraints:
     precedence: list[tuple[str, str]]
     columns: Mapping[str, str]
     shifts: Mapping[str, Length]
+    positions: tuple[PositionConstraint, ...]
 
     @classmethod
     def compile(
@@ -153,7 +155,11 @@ class Constraints:
         aligned = []
         distances = []
         precedence: list[tuple[str, str]] = []
+        positions: list[PositionConstraint] = []
         for rule in rules:
+            if not isinstance(rule, (SameLayer, LayerGap, LayerOrder, Align)):
+                positions.append(rule)
+                continue
             rule._check(nodes)
             if isinstance(rule, SameLayer):
                 same.extend((rule.keys[0], k) for k in rule.keys[1:])
@@ -164,7 +170,14 @@ class Constraints:
             else:
                 aligned.append(rule)
         columns, shifts = _columns(context, aligned, vertical)
-        return cls(components(nodes, same), distances, precedence, columns, shifts)
+        return cls(
+            components(nodes, same),
+            distances,
+            precedence,
+            columns,
+            shifts,
+            tuple(positions),
+        )
 
     def orders(
         self, group: Callable[[str], _Group], requirement: str

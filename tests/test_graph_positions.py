@@ -3,7 +3,16 @@ import pytest
 from deckkit.constraints import AlignX, AlignY, Below, Pin, PositionConflict, RightOf
 from deckkit.drawables import DrawableRectangle
 from deckkit.geometry import Bounds, Point
-from deckkit.graphs import Edge, Graph, GraphLayoutContext, NodeGeometry, RelativeLayout
+from deckkit.graphs import (
+    Align,
+    Edge,
+    Graph,
+    GraphLayoutContext,
+    LayeredLayout,
+    LayoutEdge,
+    NodeGeometry,
+    RelativeLayout,
+)
 from deckkit.layout import ProposedSize
 from deckkit.units import pt
 from deckkit.views import Rectangle
@@ -78,3 +87,49 @@ def test_position_rules_and_result_evidence_are_snapshotted():
     assert layout.layout(_context("ab")) == layout.layout(_context("ab"))
     with pytest.raises(TypeError, match="PreferenceViolation"):
         GraphLayoutResult({}, unmet=[Pin("a", x=pt(20))])
+
+
+@pytest.mark.parametrize("direction", ["up", "down", "left", "right"])
+def test_pinned_layer_carries_long_edge_bends_and_preserves_spacing(direction):
+    from dataclasses import replace
+
+    context = replace(
+        _context("abc"),
+        edges=(
+            LayoutEdge("ab", "a", "b"),
+            LayoutEdge("bc", "b", "c"),
+            LayoutEdge("ac", "a", "c"),
+        ),
+    )
+    pin = Pin("b", x=pt(-120), y=pt(180))
+    result = LayeredLayout(direction, constraints=[pin]).layout(context)
+    a, b, c = (result.centers[k] for k in "abc")
+    assert b == Point(pt(-120), pt(180))
+    start, end = result.waypoints["ac"]
+    if direction in ("up", "down"):
+        assert start.x == end.x and abs((start.x - b.x).points) >= 40
+        assert {start.y, end.y} == {b.y - pt(10), b.y + pt(10)}
+        path = (a.y, start.y, end.y, c.y)
+    else:
+        assert start.y == end.y and abs((start.y - b.y).points) >= 30
+        assert {start.x, end.x} == {b.x - pt(20), b.x + pt(20)}
+        path = (a.x, start.x, end.x, c.x)
+    assert sorted(path, reverse=direction in ("up", "left")) == list(path)
+
+
+def test_partial_positions_respect_hard_alignment_and_preference_evidence():
+    from dataclasses import replace
+
+    context = replace(_context("abc"), edges=(LayoutEdge("ab", "a", "b"),))
+    pref = Pin("b", x=pt(20), strength="strong")
+    result = LayeredLayout(
+        constraints=[Align("a", "b"), Pin("a", x=pt(180)), pref]
+    ).layout(context)
+    assert result.centers["a"].x == result.centers["b"].x == pt(180)
+    assert result.unmet[0].constraint is pref
+    assert result.unmet[0].error == pt(160)
+    assert abs((result.centers["c"].x - pt(180)).points) >= 60
+    with pytest.raises(PositionConflict):
+        LayeredLayout(constraints=[Pin("b", y=pt(50)), Pin("a", y=pt(10))]).layout(
+            context
+        )
