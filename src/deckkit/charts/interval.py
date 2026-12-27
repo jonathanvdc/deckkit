@@ -13,11 +13,11 @@ from ..geometry import Point
 from ..theme import AccentColor, ColorStyle, PrimaryColor
 from ..units import Length, pt, require_length
 from .content import (
-    ChartContent,
     ChartOverflow,
     DomainContribution,
     MarkLayout,
     MarkMeasurement,
+    PreparedChartContent,
     Value,
 )
 from .context import ChartContext
@@ -28,7 +28,7 @@ _DEFAULT_STROKE = Stroke(AccentColor, pt(1.5))
 
 
 @dataclass(frozen=True)
-class IntervalMark(ChartContent, Generic[Datum]):
+class IntervalMark(PreparedChartContent, Generic[Datum]):
     """Show a point estimate and interval for each category."""
 
     data: tuple[Datum, ...]

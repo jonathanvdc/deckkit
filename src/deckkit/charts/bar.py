@@ -20,11 +20,11 @@ from ._marks import (
     _with_color,
 )
 from .content import (
-    ChartContent,
     ChartOverflow,
     DomainContribution,
     MarkLayout,
     MarkMeasurement,
+    PreparedChartContent,
     Value,
 )
 from .context import ChartContext
@@ -33,7 +33,7 @@ from .scales import BandScale, BandScaleSpec
 
 
 @dataclass(frozen=True)
-class BarMark(ChartContent, Generic[Datum]):
+class BarMark(PreparedChartContent, Generic[Datum]):
     """Draw bars, optionally grouping each category by group or color.
 
     A visibility predicate filters drawing only. Hidden rows still contribute

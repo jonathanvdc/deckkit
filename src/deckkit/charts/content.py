@@ -141,7 +141,19 @@ class MarkLayout:
 
 
 class ChartContent(ABC):
+    """A mark or composition that can be evaluated once for a chart."""
+
+    @abstractmethod
+    def prepare(self) -> PreparedChartContent:
+        """Capture the observations shared by all passes of this render."""
+        raise NotImplementedError
+
+
+class PreparedChartContent(ChartContent):
     """Contribute domains, measure with resolved domains, then lay out marks."""
+
+    def prepare(self) -> PreparedChartContent:
+        return self
 
     @abstractmethod
     def domain_contributions(self) -> Iterable[DomainContribution]:
@@ -163,6 +175,14 @@ class CompositeChartContent(ChartContent):
         if not all(isinstance(child, ChartContent) for child in children):
             raise TypeError("Composite chart children must be ChartContent values")
         object.__setattr__(self, "children", tuple(children))
+
+    def prepare(self) -> PreparedChartContent:
+        return _PreparedComposite(tuple(child.prepare() for child in self.children))
+
+
+@dataclass(frozen=True)
+class _PreparedComposite(PreparedChartContent):
+    children: tuple[PreparedChartContent, ...]
 
     def domain_contributions(self) -> Iterable[DomainContribution]:
         return (
@@ -189,6 +209,6 @@ class CompositeChartContent(ChartContent):
 
 
 def chart_content(children: Sequence[ChartContent]) -> ChartContent:
-    if len(children) == 1:
+    if len(children) == 1 and isinstance(children[0], ChartContent):
         return children[0]
     return CompositeChartContent(*children)

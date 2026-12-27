@@ -21,12 +21,12 @@ from ._marks import (
     _with_color,
 )
 from .content import (
-    ChartContent,
     ChartOverflow,
     DomainContribution,
     DomainKind,
     MarkLayout,
     MarkMeasurement,
+    PreparedChartContent,
     Value,
 )
 from .context import ChartContext
@@ -43,7 +43,7 @@ class _LineLabel:
 
 
 @dataclass(frozen=True)
-class LineMark(ChartContent, Generic[Datum]):
+class LineMark(PreparedChartContent, Generic[Datum]):
     """Connect observations in input order within each group (defaults to color).
 
     Missing or hidden observations break only their own line. All rows still

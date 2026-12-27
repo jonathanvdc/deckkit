@@ -7,7 +7,6 @@ from deckkit.charts import (
     BandScaleSpec,
     BarMark,
     Chart,
-    ChartContent,
     ChartInsets,
     CompositeChartContent,
     DataLabel,
@@ -20,6 +19,7 @@ from deckkit.charts import (
     MarkLayout,
     OrdinalScaleSpec,
     PointMark,
+    PreparedChartContent,
     RuleMark,
     nice_ticks,
     value,
@@ -44,7 +44,7 @@ from deckkit.theme import (
 from deckkit.units import pt
 
 
-class SampleContent(ChartContent):
+class SampleContent(PreparedChartContent):
     def __init__(self, key: str):
         self.key = key
 
@@ -105,7 +105,10 @@ def test_ordinal_scale_cycles_outputs_over_inferred_domain():
 def test_chart_content_composes_domains_and_canvas_elements():
     content = CompositeChartContent(SampleContent("a"), SampleContent("b"))
 
-    assert [item.values for item in content.domain_contributions()] == [(1, 2), (1, 2)]
+    assert [item.values for item in content.prepare().domain_contributions()] == [
+        (1, 2),
+        (1, 2),
+    ]
 
 
 def test_value_encoding_extracts_typed_values():
@@ -118,7 +121,7 @@ def test_value_encoding_extracts_typed_values():
 def test_chart_resolves_scales_in_final_frame_and_clips_content(compiler):
     observed = []
 
-    class RecordingContent(ChartContent):
+    class RecordingContent(PreparedChartContent):
         def domain_contributions(self):
             return (
                 DomainContribution.categorical("x", ("a", "b")),
@@ -143,7 +146,7 @@ def test_chart_resolves_scales_in_final_frame_and_clips_content(compiler):
 
 
 def test_chart_rejects_mixed_domain_kinds(compiler):
-    class MixedContent(ChartContent):
+    class MixedContent(PreparedChartContent):
         def domain_contributions(self):
             return (
                 DomainContribution.categorical("x", ("a",)),
@@ -162,7 +165,7 @@ def test_chart_rejects_mixed_domain_kinds(compiler):
 def test_chart_axes_measure_labels_and_lower_outside_plot_clip(compiler):
     observed = []
 
-    class AxisContent(ChartContent):
+    class AxisContent(PreparedChartContent):
         def domain_contributions(self):
             return (
                 DomainContribution.categorical("x", ("First", "Second")),

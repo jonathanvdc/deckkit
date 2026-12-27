@@ -19,12 +19,12 @@ from ._marks import (
     _with_color,
 )
 from .content import (
-    ChartContent,
     ChartOverflow,
     DomainContribution,
     DomainKind,
     MarkLayout,
     MarkMeasurement,
+    PreparedChartContent,
     Value,
 )
 from .context import ChartContext
@@ -32,7 +32,7 @@ from .labels import DataLabel, LabelSpec, resolve_label
 
 
 @dataclass(frozen=True)
-class PointMark(ChartContent, Generic[Datum]):
+class PointMark(PreparedChartContent, Generic[Datum]):
     """Plot observations, optionally labeling selected points in their fill color.
 
     The label accessor returns one line of text or None to skip a point.

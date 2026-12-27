@@ -6,12 +6,12 @@ from dataclasses import dataclass
 from ..canvas import Line, Stroke
 from ..geometry import Point
 from ._marks import _DEFAULT_LINE_STROKE, PositionValue
-from .content import ChartContent, DomainContribution, MarkLayout
+from .content import DomainContribution, MarkLayout, PreparedChartContent
 from .context import ChartContext
 
 
 @dataclass(frozen=True)
-class RuleMark(ChartContent):
+class RuleMark(PreparedChartContent):
     """Draw a vertical (x) or horizontal (y) reference across the plot."""
 
     x: PositionValue | None = None

@@ -98,7 +98,8 @@ class Chart(CompositeView):
         return Canvas(self._render)
 
     def _render(self, canvas: CanvasContext, size: CanvasSize) -> CanvasScene:
-        contributions = tuple(self.content.domain_contributions())
+        content = self.content.prepare()
+        contributions = tuple(content.domain_contributions())
         resolved_color = _resolve_color_scale(contributions, self.color_scale)
         provisional_plot, legend_elements = layout_legend(
             canvas,
@@ -136,7 +137,7 @@ class Chart(CompositeView):
             ),
             resolved_color,
         )
-        inset = self.content.measure(provisional).fit(plot_bounds)
+        inset = content.measure(provisional).fit(plot_bounds)
         x_range = (
             plot_bounds.x + inset.left,
             plot_bounds.x + plot_bounds.width - inset.right,
@@ -150,7 +151,7 @@ class Chart(CompositeView):
             x_scale=replace(provisional_x, output=x_range),
             y_scale=replace(provisional_y, output=y_range),
         )
-        layout = self.content.layout(chart_context)
+        layout = content.layout(chart_context)
         # Clip paths at domain boundaries. Symbols centered on a boundary
         # may extend into the space specifically reserved for their radii.
         data = chart_context.data_bounds

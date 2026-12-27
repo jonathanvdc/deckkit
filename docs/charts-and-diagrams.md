@@ -366,7 +366,8 @@ paint. A clipped bar can have its own `clipped_label=DataLabel(...)`.
 
 ## Extend chart layout
 
-A custom `ChartContent` supplies `domain_contributions()` and
+For a mark with fixed values, subclass `PreparedChartContent` and implement
+`domain_contributions()` and
 `layout(context)`. Optionally implement `measure(context)` to return a
 `MarkMeasurement` with separate `ChartOverflow` values for required
 `geometry` and optional `labels`. The chart resolves domains before
@@ -380,6 +381,12 @@ Canvas elements and `LabelRequest(text, mark)` values, where `text` is a
 `CanvasText` at the preferred anchor and `mark` is the symbol’s bounds.
 Add hidden marks with `layout.add(element, visible=False)` to reserve
 space during automatic label placement.
+
+For a data-driven mark, subclass `ChartContent` and implement `prepare()`.
+Return a `PreparedChartContent` with the observations for this render.
+DeckKit calls `prepare()` once before resolving scales, so domains,
+measurement and drawing can all use the same data. This also works inside
+`CompositeChartContent`.
 
 ## Label selected points
 

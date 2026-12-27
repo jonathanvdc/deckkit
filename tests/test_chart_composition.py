@@ -10,6 +10,7 @@ from deckkit.charts import (
     Chart,
     ChartContent,
     ChartOverflow,
+    CompositeChartContent,
     DataLabel,
     IntervalMark,
     LabelRequest,
@@ -22,6 +23,7 @@ from deckkit.charts import (
     MarkMeasurement,
     OrdinalScaleSpec,
     PointMark,
+    PreparedChartContent,
     RuleMark,
     value,
 )
@@ -224,7 +226,7 @@ def test_hidden_and_missing_points_preserve_positions(compiler):
 
 
 def test_custom_content_can_measure_and_request_labels(compiler):
-    class Custom(ChartContent):
+    class Custom(PreparedChartContent):
         def domain_contributions(self):
             return ()
 
@@ -399,3 +401,30 @@ def test_color_domain_covers_all_series_even_if_not_drawn(compiler, mark_type, m
     )
     with pytest.raises(ValueError, match="color domain.*'absent'"):
         draw(compiler, mark, color_scale=OrdinalScaleSpec((RED,), domain=("known",)))
+
+
+def test_nested_marks_prepare_once_per_render(compiler):
+    events = []
+
+    class Spec(ChartContent):
+        def prepare(self):
+            events.append("prepare")
+            return Snapshot()
+
+    class Snapshot(PreparedChartContent):
+        def domain_contributions(self):
+            events.append("domains")
+            return ()
+
+        def measure(self, context):
+            events.append("measure")
+            return MarkMeasurement()
+
+        def layout(self, context):
+            events.append("layout")
+            return MarkLayout()
+
+    spec = CompositeChartContent(CompositeChartContent(Spec()), RuleMark(x=0))
+    for _ in range(2):
+        draw(compiler, spec)
+    assert events == ["prepare", "domains", "measure", "layout"] * 2
