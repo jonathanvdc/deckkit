@@ -96,21 +96,10 @@ class _NodeLayout:
                 else:
                     graph.port_bounds(port)
         if labels is not None:
-            spaces = dict(labels.entries)
-            graph = replace(
-                graph,
-                edges=tuple(
-                    replace(edge, label_space=spaces[edge.key])
-                    if edge.key in spaces
-                    and all(
-                        graph.port_bounds(port) is not None
-                        for port in (edge.source_port, edge.target_port)
-                        if port is not None
-                    )
-                    else edge
-                    for edge in self.edges
-                ),
-            )
+            by_identity = {
+                plan.child.view_identity: nodes[key] for key, plan in plans.items()
+            }
+            graph = replace(graph, edges=labels.apply(self.edges, by_identity))
         result = graph.place(self.strategy)
         arranged = Arrangement.centered(plans, result.centers)
         offset = arranged.offset
@@ -154,7 +143,7 @@ class _EdgeLayout(AnnotatedLayout):
     ) -> Measurement:
         if not self.requests:
             return content.measure(proposal)
-        spaces = measure_spaces(self.requests, annotations)
+        spaces = measure_spaces(self.requests, annotations, self.annotations)
         return content.measure(
             proposal, environment=context.environment.with_value(SPACES, spaces)
         )

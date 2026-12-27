@@ -182,3 +182,51 @@ def test_unavailable_label_does_not_reject_graph_during_preflight(compiler):
     )
     layout = compiler.compile_view(graph, inspect=True).layout
     assert not layout.find(key="caption").anchors_available
+
+
+@pytest.mark.parametrize("via", ["key", "port", "waypoint", "indirect"])
+def test_suppressed_edges_drop_reservations_even_through_other_routes(compiler, via):
+    from deckkit.annotations import Connector, Polyline
+    from deckkit.graphs import NodeGroup, Port
+    from deckkit.layout import LayoutExports, LayoutPlan
+    from deckkit.views import LayoutView
+
+    class Placeholder(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            return LayoutPlan.box(
+                pt(20), pt(20), exports=LayoutExports(anchor_available=False)
+            )
+
+    start = Placeholder()
+    source = Port("a") if via == "port" else "a"
+    route = "straight"
+    annotations = [Label(PathAnchor("link"), box(200), key="caption")]
+    if via in ("waypoint", "indirect"):
+        start = NodeGroup({"gone": box().hidden(), "keep": box()}, reserve_hidden=False)
+        missing = Port("a", "gone")
+        if via == "indirect":
+            annotations.append(Connector(missing, "b", key="other"))
+            missing = PathAnchor("other")
+        route = Polyline(missing)
+    diagram = Graph(
+        {"a": start, "b": box()},
+        [
+            Edge(
+                source,
+                "b",
+                key="link",
+                visible=False,
+                route=route,
+                label_clearance=pt(5),
+            )
+        ],
+        layout=LayeredLayout("right"),
+        annotations=annotations,
+    )
+    layout = compiler.compile_view(diagram, inspect=True).layout
+    assert not layout.find(key="caption").anchors_available
+    first = layout.find(key="a").bounds
+    assert layout.find(key="b").bounds.x - first.x - first.width == pt(36)

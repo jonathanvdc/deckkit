@@ -86,6 +86,13 @@ class ResolvedAnnotation(ABC):
     inherit_visibility: bool = False
 
     @property
+    def inputs(self) -> tuple[AnchorTarget, ...]:
+        """All attachment dependencies, including inherited visibility."""
+        if not self.inherit_visibility:
+            return self.dependencies
+        return tuple(dict.fromkeys((*self.dependencies, *self.visibility_dependencies)))
+
+    @property
     def visibility_dependencies(self) -> tuple[AnchorTarget, ...]:
         """Additional ordering inputs when visibility is inherited.
 

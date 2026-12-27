@@ -37,13 +37,6 @@ class _Task:
     child: LayoutChild
 
     @property
-    def dependencies(self) -> tuple[AnchorTarget, ...]:
-        plan = self.annotation
-        if not plan.inherit_visibility:
-            return plan.dependencies
-        return tuple(dict.fromkeys((*plan.dependencies, *plan.visibility_dependencies)))
-
-    @property
     def group_route(self) -> GroupedRoute | None:
         if isinstance(self.annotation, ResolvedConnector) and isinstance(
             self.annotation.route, GroupedRoute
@@ -193,7 +186,7 @@ class _Schedule:
         self.has_labels = any(isinstance(t.annotation, ResolvedLabel) for t in tasks)
         producers = {owner: task.index for task in tasks for owner in task.owners}
         for task in tasks:
-            for target in task.dependencies:
+            for target in task.annotation.inputs:
                 state = anchors.state(target)
                 self.inputs[task.index].register(state)
                 if state is AttachmentState.PENDING:
@@ -325,7 +318,7 @@ def place_annotations(
                 task.describe_dependency(target)
                 for task in tasks
                 if task.index not in schedule.placements
-                for target in task.dependencies
+                for target in task.annotation.inputs
                 if anchors.state(target) is AttachmentState.PENDING
             }
         )
