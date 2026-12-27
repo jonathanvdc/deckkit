@@ -212,6 +212,12 @@ Labels and other edges are not obstacles. An authored
 route such as `"straight"`, `Orthogonal()` or `Polyline(...)` bypasses
 automatic routing.
 
+Use [a shared channel](connectors.md#share-a-channel) to specify a common
+track across a gap or beyond the graph boundary. For example,
+`OuterChannel("return", "right")` keeps a return path outside the full
+reserved layout as members appear. Use ports facing the selected side.
+An exterior channel may connect a member to its own enclosure.
+
 Parallel automatic edges with the same source and target fan out in input
 order. Long DAG edges get separate routing channels. Give each edge its
 own key to label it or retain its identity when reordering. Hidden edges

@@ -134,3 +134,23 @@ def test_channel_degeneracy_is_translation_invariant(y):
     with pytest.raises(ValueError, match="distinct entry"):
         OuterChannel("loop", "left").route(near)
     assert len(Channel("v", "vertical").route(near).points) == 2
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+def test_returns_may_connect_an_enclosed_member_to_its_container(reverse):
+    from deckkit.geometry import RelativePoint
+
+    outer = Bounds(pt(0), pt(0), pt(50), pt(60))
+    inner = Bounds(pt(5), pt(5), pt(40), pt(20))
+    ports = [
+        Endpoint(b.point_at(RelativePoint.right), b, RelativePoint.right)
+        for b in [outer, inner]
+    ]
+    a, b = reversed(ports) if reverse else ports
+    path = OuterChannel("retry", "right").route(RoutingContext(a, b, pt(0), outer))
+    assert path.points == (
+        a.point,
+        Point(pt(62), a.point.y),
+        Point(pt(62), b.point.y),
+        b.point,
+    )

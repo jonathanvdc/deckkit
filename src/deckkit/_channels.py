@@ -26,12 +26,19 @@ def _extent(port: Endpoint, axis: _Axis) -> tuple[Length, Length]:
     return min(low, p), max(high, p)
 
 
-def _crosses(port: Endpoint, points: tuple[Point, ...]) -> bool:
+def _crosses(port: Endpoint, other: Endpoint, points: tuple[Point, ...]) -> bool:
     if port.position is not None and port.region.contains(
         port.point, inset=POINT_TOLERANCE
     ):
         # An explicit interior anchor must exit its own box once.
         points = points[1:]
+    if (
+        points
+        and port.region.contains(points[-1], inset=POINT_TOLERANCE)
+        and all(port.region.contains(corner) for corner in other.region.corners)
+    ):
+        # A member's leg also crosses its own enclosure once.
+        points = points[:-1]
     return any(
         interior_interval(port.region, a, b) is not None
         for a, b in zip(points, points[1:])
@@ -63,7 +70,9 @@ def _paths(
             path = r.via()
         else:
             path = r.via(p, q)
-        if _crosses(r.start, path.points) or _crosses(r.end, path.points[::-1]):
+        if _crosses(r.start, r.end, path.points) or _crosses(
+            r.end, r.start, path.points[::-1]
+        ):
             raise ValueError(
                 f"Channel {group!r} would cross an endpoint on connector {i + 1}. "
                 "Choose a different side or move the ports."

@@ -355,7 +355,8 @@ exit legs. `OuterChannel` places the shared leg beyond a side of the
 container, including hidden content that still reserves space.
 
 ```python
-from deckkit.annotations import Annotated, Channel, Connector, OuterChannel
+from deckkit.annotations import Anchor, Annotated, Channel, Connector, OuterChannel
+from deckkit.geometry import RelativePoint
 from deckkit.units import pt
 from deckkit.views import HStack, Text, VStack
 
@@ -365,15 +366,17 @@ wiring = Annotated(
         VStack(Text("Raw").key("raw"), Text("Model").key("model"), spacing=pt(50)),
         Text("Review").key("review"),
         spacing=pt(80),
+        alignment="center",
     ),
-    Connector("raw", "review", route=inputs),
-    Connector("model", "review", route=inputs),
+    Connector("raw", Anchor("review", RelativePoint(0, 0.25)), route=inputs),
+    Connector("model", Anchor("review", RelativePoint(0, 0.75)), route=inputs),
     Connector("review", "raw", route=OuterChannel("retry", "top")),
 )
 ```
 
 The same policies work on graph edges. Choose distinct ports to separate
-the legs at a common endpoint. Use `spacing=pt(0)` (the default) for
+the legs at a common endpoint. An aligned pair goes straight across.
+Use `spacing=pt(0)` (the default) for
 one shared track. Positive spacing assigns parallel tracks in declaration
 order, top to bottom, left to right, or from the inside out for a return.
 Each gap leaves room for the connector’s endpoint trim. `OuterChannel`
