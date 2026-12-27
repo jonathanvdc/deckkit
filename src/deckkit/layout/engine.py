@@ -147,7 +147,7 @@ class _Child:
                 observe(request)
         if cached is None:
             self._cache[key] = _Computation(plan, request.result)
-        return Measurement(request.local_proposal, plan, request)
+        return Measurement._recorded(plan, request)
 
     def _compute(self, proposal: ProposedSize, context: LayoutContext) -> LayoutPlan:
         try:

@@ -131,21 +131,18 @@ class ResolvedConnector(ResolvedAnnotation):
             raise TypeError("Connector routes must return PathGeometry")
         box = path.bounds
         measurement = child.measure(ProposedSize(box.width, box.height))
-        plan = measurement.plan
         anchors = {}
         for name, endpoint in (("start", context.start), ("end", context.end)):
             p = attachment_point(endpoint, path, start=name == "start")
             anchors[name] = Bounds(p.x - box.x, p.y - box.y, pt(0), pt(0))
-        plan = replace(
-            plan,
-            declared_exports=replace(
-                plan.declared_exports,
+        return Placement(child, measurement, box.x, box.y).map_exports(
+            lambda _, exports: replace(
+                exports,
                 targets=self.targets,
                 path=path.translated(-box.x, -box.y),
                 anchors=anchors,
-            ),
+            )
         )
-        return Placement(child, replace(measurement, plan=plan), box.x, box.y)
 
 
 @dataclass(frozen=True)
@@ -259,20 +256,17 @@ def _apply_cutouts(
     placement: Placement, cutouts: Mapping[ViewIdentity, dict[str | None, list[Cutout]]]
 ) -> Placement:
     """Copy only affected plans. Paths and their cutouts both use local coordinates."""
-    plan = placement.plan
-    holes = cutouts.get(placement.child.view_identity)
-    if holes:
-        merged = dict(plan.exports.cutouts)
+
+    def apply(identity: ViewIdentity, exports: LayoutExports) -> LayoutExports:
+        holes = cutouts.get(identity)
+        if not holes:
+            return exports
+        merged = dict(exports.cutouts)
         for name, additions in holes.items():
             merged[name] = (*merged.get(name, ()), *additions)
-        plan = replace(
-            plan, declared_exports=replace(plan.declared_exports, cutouts=merged)
-        )
-    if plan.placements:
-        children = tuple(_apply_cutouts(p, cutouts) for p in plan.placements)
-        if any(a is not b for a, b in zip(children, plan.placements)):
-            plan = replace(plan, placements=children)
-    return placement if plan is placement.plan else placement.with_plan(plan)
+        return replace(exports, cutouts=merged)
+
+    return placement.map_exports(apply, recursive=True)
 
 
 @dataclass(frozen=True)

@@ -530,3 +530,33 @@ def test_rebuilding_plan_recomputes_constraints_and_exports(compiler):
             return plan
 
     compiler.compile_view(Custom(Text("A").frame(width=pt(80), height=pt(40))))
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_measurement_replacement_drops_stale_evidence_but_decoration_keeps_it(
+    compiler, trace
+):
+    from dataclasses import replace
+    from deckkit.layout import LayoutPlan, Placement
+    from deckkit.views import LayoutView, Rectangle
+
+    class Custom(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            child = children[0]
+            offer = proposal.replacing(width=pt(100))
+            original = child.measure(offer)
+            assert original.fits(offer)
+            larger = replace(original, plan=LayoutPlan.box(pt(200), pt(20)))
+            assert not larger.fits(offer) and not larger.assess(offer).fits
+            assert larger._request is None
+            p = Placement(child, original).map_exports(
+                lambda _, exports: replace(exports, anchor_available=False)
+            )
+            assert p.measurement._request is original._request
+            assert not p.plan.exports.anchor_available
+            return LayoutPlan.wrapping(p)
+
+    compiler.compile_view(Custom(Rectangle().frame(width=pt(80))), trace=trace)

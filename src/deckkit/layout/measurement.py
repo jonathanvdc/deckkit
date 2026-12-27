@@ -21,7 +21,7 @@ from ..identity import ViewIdentity
 from ..measurement import TextMeasurer
 from ..units import Length
 from .axes import Axes
-from .constraints import FitAssessment
+from .constraints import FitAssessment, assess_fit
 from .dimensions import LayoutDimension, LayoutSize
 from .geometry import LayoutGeometry
 from .proposals import ProposedSize
@@ -204,7 +204,16 @@ class Measurement:
 
     proposal: ProposedSize | None
     plan: LayoutPlan
-    _request: MeasurementRequest | None = field(default=None, compare=False, repr=False)
+    _request: MeasurementRequest | None = field(
+        default=None, init=False, compare=False, repr=False
+    )
+
+    @classmethod
+    def _recorded(cls, plan: LayoutPlan, request: MeasurementRequest) -> Measurement:
+        # A structural replacement is a new measurement and drops this association.
+        value = cls(request.local_proposal, plan)
+        object.__setattr__(value, "_request", request)
+        return value
 
     @property
     def width(self) -> Length:
@@ -253,9 +262,18 @@ class Measurement:
         return self.plan.fits(proposal, axes)
 
     def assess(self, proposal: ProposedSize, axes: Axes = "both") -> FitAssessment:
-        if self._request is not None:
-            return self._request.assess(proposal, axes)
-        return self.plan.assess(proposal, axes)
+        if self._request is None:
+            return self.plan.assess(proposal, axes)
+        owner = self._request.identity
+        binding = self._request.proposal.binding
+        return assess_fit(
+            binding.geometry(self.plan.geometry),
+            self.plan.overflow,
+            proposal,
+            axes,
+            owner,
+            tuple(binding.failure(v) for v in self.plan.failures(owner)),
+        )
 
 
 @runtime_checkable

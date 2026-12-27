@@ -98,8 +98,30 @@ class Placement:
     def projected(self) -> LayoutRect:
         return self.measurement.geometry.fitting.transformed(self.transform)
 
-    def with_plan(self, plan: LayoutPlan) -> Placement:
-        return replace(self, measurement=replace(self.measurement, plan=plan))
+    def map_exports(
+        self,
+        transform: Callable[[ViewIdentity, LayoutExports], LayoutExports],
+        *,
+        recursive: bool = False,
+    ) -> Placement:
+        """Decorate exports without changing the measured geometry or trace."""
+        plan = self.plan
+        exports = transform(self.child.view_identity, plan.declared_exports)
+        children = plan.placements
+        if recursive and children:
+            mapped = tuple(p.map_exports(transform, recursive=True) for p in children)
+            if any(a is not b for a, b in zip(mapped, children)):
+                children = mapped
+        if children is plan.placements and exports is plan.declared_exports:
+            return self
+        updated = replace(plan, declared_exports=exports, placements=children)
+        request = self.measurement._request
+        measured = (
+            Measurement._recorded(updated, request)
+            if request
+            else Measurement(self.measurement.proposal, updated)
+        )
+        return replace(self, measurement=measured)
 
     @property
     def is_hidden(self) -> bool:
