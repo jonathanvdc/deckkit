@@ -757,5 +757,21 @@ def test_coverage_warnings_belong_to_accepted_lines(make_font):
     with pytest.warns(UserWarning, match="missing glyphs in '→'") as warnings:
         layout_styled_text(
             PillowMeasurer(), resolver, (StyledTextLine((span,)),), pt(13), "wrapped"
-        )
+        ).check_coverage()
+    assert len(warnings) == 1
+
+
+def test_canvas_coverage_warns_only_for_painted_legend_lines():
+    from deckkit.charts import Chart, Legend, LegendEntry, RuleMark
+    from deckkit.themes import Color
+
+    legend = Legend(
+        position="top",
+        entries=(LegendEntry("a b c d e f g ❄ h i j k l m n", Color("#dd0000")),),
+    )
+    chart = Chart(RuleMark(y=1), x_axis=None, y_axis=None, legend=legend).frame(
+        width=pt(65), height=pt(700)
+    )
+    with pytest.warns(UserWarning, match="missing glyphs.*❄") as warnings:
+        Compiler(ClarityTheme()).compile_view(chart)
     assert len(warnings) == 1

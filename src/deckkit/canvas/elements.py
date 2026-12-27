@@ -199,6 +199,7 @@ class CanvasText(CanvasElement):
         metadata: DrawableMetadata,
     ) -> Drawable:
         metrics = self._measure(context)
+        metrics.check_coverage()
         content_bounds = translate_bounds(self._local_bounds(metrics), origin)
         bounds = _rotated_bounds(content_bounds, self.rotation)
         return measured_text_drawable(

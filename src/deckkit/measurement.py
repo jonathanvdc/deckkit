@@ -210,6 +210,13 @@ class MeasuredRichText:
     width: Length
     height: Length
 
+    _missing: tuple[RunMeasurement, ...] = field(default=(), repr=False, compare=False)
+
+    def check_coverage(self) -> None:
+        """Issue missing glyph warnings for the chosen layout after probing."""
+        for measurement in self._missing:
+            measurement.check_coverage()
+
     @cached_property
     def logical_line_starts(self) -> tuple[int, ...]:
         """Visual row indices delimiting each authored line and the end."""
@@ -559,12 +566,9 @@ class _LinePaint:
         x = row.indent
         runs: list[MeasuredTextRun] = []
         for item in row.pieces:
-            item.measurement.check_coverage()
             runs.extend(self._runs(item, x))
             x += item.width
         trimmed = row.separator
-        if trimmed is not None:
-            trimmed.measurement.check_coverage()
         wrap_space = None if trimmed is None else next(self._runs(trimmed, pt(0)))
         height, baseline = row.metrics()
         return MeasuredTextLine(
@@ -592,6 +596,7 @@ def layout_styled_text(
 
     shaper = _Shaper(measurer, resolver, width, font_sample)
     visual_lines: list[MeasuredTextLine] = []
+    missing = []
     offset = 0
     for line in lines:
         authored = _align_graphemes(line)
@@ -599,12 +604,20 @@ def layout_styled_text(
         local = breaks.within(offset, paint.end) if breaks else ()
         rows = shaper.rows(_merge_metrics(authored), offset, flow, local)
         for index, row in enumerate(rows):
+            if row.separator and row.separator.measurement.missing_glyphs:
+                missing.append(row.separator.measurement)
+            missing.extend(
+                piece.measurement
+                for piece in row.pieces
+                if piece.measurement.missing_glyphs
+            )
             visual_lines.append(paint.position(row, offset if index == 0 else None))
         offset = paint.end + 1  # Logical newline
     return MeasuredRichText(
         tuple(visual_lines),
         max((line.width for line in visual_lines), default=pt(0)),
         sum((line.height for line in visual_lines), pt(0)),
+        tuple(missing),
     )
 
 

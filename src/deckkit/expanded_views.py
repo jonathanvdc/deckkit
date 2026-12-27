@@ -363,6 +363,7 @@ class ExpandedText(ExpandedPrimitive):
     ) -> Drawable:
         geometry = placement.presentation_data(TextGeometry)
         measured = geometry.measured
+        measured.check_coverage()
         text = self.text
         if self.indent_end:
             offset, geometry = geometry.position_indent(self.indent_end)
