@@ -353,3 +353,23 @@ def test_required_rows_with_small_coefficients_are_order_independent():
     zero = Relation("x", (Term("a", 1e-7),))
     for rules in ([pin, zero], [zero, pin]):
         assert PositionProblem({"a": box()}, rules).try_solve() is None
+
+
+def test_trial_penalty_is_independent_of_variable_allocation_order():
+    from itertools import permutations
+
+    from deckkit.constraints import Relation, Term
+
+    rules = [
+        Pin("a", x=pt(100)),
+        Pin("b", x=pt(0.1)),
+        Pin("c", x=pt(-100)),
+        Relation(
+            "x",
+            (Term("a", 1e6), Term("b"), Term("c", 1e6)),
+            value=pt(0.1),
+            strength="strong",
+        ),
+    ]
+    for keys in permutations("abc"):
+        assert solve_positions({k: box() for k in keys}, rules).penalty == 0

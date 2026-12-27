@@ -56,7 +56,8 @@ class _Clause:
 
     def error(self) -> float:
         """Unsigned distance outside the permitted half-space or equality."""
-        value = self.compiled.expression().value()
+        expr = self.compiled.expression()
+        value = fsum([expr.constant(), *(t.value() for t in expr.terms())])
         if self.relation.op == ">=":
             return max(0.0, -value)
         if self.relation.op == "<=":
