@@ -52,8 +52,7 @@ class AnnotationContext:
         return tuple(
             box
             for occurrence, box in self._labels
-            if occurrence.identity not in owners
-            and owners.isdisjoint(occurrence.keyed_descendants)
+            if owners.isdisjoint(occurrence.anchor_owners)
         )
 
     def obstacles(
@@ -135,8 +134,7 @@ class AnchorScope:
         return AttachmentState.PENDING
 
     def suppress(self, occurrence: LayoutOccurrence) -> None:
-        self.unavailable.add(occurrence.identity)
-        self.unavailable.update(occurrence.keyed_descendants)
+        self.unavailable.update(occurrence.anchor_owners)
 
     def collect(
         self,

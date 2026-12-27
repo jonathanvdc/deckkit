@@ -9,7 +9,6 @@ from heapq import heapify, heappop, heappush
 
 from ...._routing import GroupedRoute, group_paths
 from ....drawables import Bounds
-from ....identity import ViewIdentity
 from ....units import pt
 from ... import LayoutChild, LayoutExports, LayoutPlan, Measurement, Placement
 from ._plans import ResolvedAnnotation, ResolvedConnector, ResolvedLabel
@@ -54,11 +53,6 @@ class _Task:
         if isinstance(self.annotation, ResolvedLabel) and self.annotation.automatic:
             return _Phase.AUTOMATIC_LABEL
         return _Phase.FIXED
-
-    @property
-    def owners(self) -> tuple[ViewIdentity, ...]:
-        occurrence = self.child.occurrence
-        return (occurrence.identity, *occurrence.keyed_descendants)
 
     def describe_dependency(self, target: AnchorTarget) -> str:
         policy = self.group_route
@@ -184,7 +178,11 @@ class _Schedule:
         self.ranked = False
         self.unplaceable: set[int] = set()
         self.has_labels = any(isinstance(t.annotation, ResolvedLabel) for t in tasks)
-        producers = {owner: task.index for task in tasks for owner in task.owners}
+        producers = {
+            owner: task.index
+            for task in tasks
+            for owner in task.child.occurrence.anchor_owners
+        }
         for task in tasks:
             for target in task.annotation.inputs:
                 state = anchors.state(target)

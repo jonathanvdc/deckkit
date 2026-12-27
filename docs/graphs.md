@@ -306,7 +306,11 @@ padding, edge `gap` and `label_clearance`. Zero requests measurement
 with no extra clearance. The default `None` skips measurement.
 
 Parallel edges and multiple captions share the largest request. Hidden
-captions reserve space across builds. The usual `layer_spacing` still
+captions reserve space across builds. Edges with unavailable nodes or
+node members drop their request, including when a waypoint depends
+on one. An attachment supplied by a later annotation can disappear
+after the graph is laid out. Its reserved space then remains.
+The usual `layer_spacing` still
 applies as a minimum. Long edges can use space across several layers.
 Edges with `constrain=False` do not move nodes.
 

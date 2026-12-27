@@ -109,7 +109,11 @@ def measure_spaces(
     children: Sequence[LayoutChild],
     plans: tuple[ResolvedAnnotation, ...],
 ) -> EdgeSpaces:
-    producers = {child.view_identity: plan for child, plan in zip(children, plans)}
+    producers = {
+        key: plan
+        for child, plan in zip(children, plans)
+        for key in child.occurrence.anchor_owners
+    }
     inputs: dict[str, frozenset[AnchorTarget]] = {}
     spaces: dict[str, LabelSpace] = {}
     for request in requests:

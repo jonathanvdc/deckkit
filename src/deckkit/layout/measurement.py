@@ -274,6 +274,11 @@ class LayoutOccurrence:
     traits: LayoutTraits
     keyed_descendants: tuple[ViewIdentity, ...] = field(default=(), repr=False)
 
+    @property
+    def anchor_owners(self) -> tuple[ViewIdentity, ...]:
+        """This child and the descendants addressable from its enclosing scope."""
+        return (self.identity, *self.keyed_descendants)
+
 
 @dataclass(frozen=True)
 class SharedWidth:
