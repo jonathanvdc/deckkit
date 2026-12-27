@@ -127,9 +127,9 @@ def _describe(a: object, b: object, tolerance: Length | None) -> str:
         isinstance(a, tuple)
         and isinstance(b, tuple)
         and a
-        and isinstance(a[0], FontSizeSample)
         and b
-        and isinstance(b[0], FontSizeSample)
+        and all(type(sample) is FontSizeSample for sample in a)
+        and all(type(sample) is FontSizeSample for sample in b)
     ):
         current = {f.identity: f.size for f in b}
         for f in a:
@@ -159,7 +159,8 @@ def _changed(a: object, b: object, tolerance: Length | None) -> bool:
     if isinstance(a, tuple) and isinstance(b, tuple):
         return len(a) != len(b) or any(_changed(x, y, tolerance) for x, y in zip(a, b))
     if isinstance(a, FontSizeSample) and isinstance(b, FontSizeSample):
-        return a.identity != b.identity or differs(a.size, b.size, tolerance)
+        # Full font samples carry additional exact evidence beyond the size.
+        return differs(a.size, b.size, tolerance) or replace(a, size=b.size) != b
     raise TypeError("A length tolerance requires length or geometry measurements")
 
 

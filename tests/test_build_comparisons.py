@@ -800,3 +800,25 @@ def test_size_diagnostics_ignore_what_the_components_say():
         assert not slide.check(
             stable_font_size(key="source", from_step=1, tolerance=tolerance)
         )
+
+
+def test_custom_font_metrics_preserve_rich_evidence_and_mixed_tuple_types():
+    from deckkit.inspection import stable
+
+    slide = builds(
+        *(
+            Text("fixed").font(family=family, size=pt(15)).key("txt")
+            for family in ("Source Sans 3", "Source Code Pro")
+        )
+    )
+    for tolerance in (pt(0), None):
+        assert slide.check(
+            stable(key="txt", measure=lambda n: n.font_samples(), tolerance=tolerance)
+        )
+        mixed = stable(
+            key="txt",
+            measure=lambda n: (n.font_samples()[0], n.bounds.width),
+            tolerance=tolerance,
+        )
+        (finding,) = slide.check(mixed)
+        assert "changed from" in finding.message

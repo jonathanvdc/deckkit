@@ -39,4 +39,4 @@ class _Window(_LayoutFilters, total=False):
 
 
 class _Options(_Window, total=False):
-    tolerance: Length
+    tolerance: Length | None
