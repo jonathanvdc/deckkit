@@ -43,3 +43,13 @@ def test_compiled_and_inspected_locations_follow_reordered_slides(compiler):
     reverse = CompiledDeck(compiled.slides[::-1])
     assert reverse.slide("walk").states[-1].location.number == 2
     assert compiled.slide("walk").location.number == 1
+
+
+def test_export_accepts_keys_and_reports_the_physical_slide_on_error(tmp_path):
+    deck = Deck([Slide("one"), Slide("two").key("target")])
+    path = deck.write_svg(tmp_path / "target.svg", slide="target")
+    assert "two" in path.read_text()
+    with pytest.raises(IndexError, match="step 1 is out of range for slide 2"):
+        deck.write_svg(path, slide="target", step=1)
+    with pytest.raises(KeyError, match="missing"):
+        deck.write_svg(path, slide="missing")

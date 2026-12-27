@@ -30,10 +30,9 @@ from ..drawables import (
 from ..effects import ResolvedShadow
 from ..fonts import ResolvedFont
 from ..paint import ResolvedLinearGradient
-from ..structure import SlideLocation
 from ..units import Length, pt
 from ._font_embedding import open_embeddable_font
-from ._slide_states import select_slide, select_state, state_paths
+from ._slide_states import state_paths
 
 if TYPE_CHECKING:
     from ..animation._playback import Frame, Placement
@@ -117,14 +116,14 @@ def write_svg(
     deck: CompiledDeck,
     path: str | PathLike[str],
     *,
-    slide: int = 1,
+    slide: int | str = 1,
     step: int = 0,
     embed_fonts: bool = False,
 ) -> Path:
     """Write one state from an already compiled deck."""
-    compiled = select_slide(deck, slide)
-    state = select_state(compiled, slide, step)
-    with SlideLocation(slide, compiled.label).context(step):
+    compiled = deck.slide(slide)
+    state = compiled.state(step)
+    with compiled.location.context(step):
         return _write_scene(state.drawable, Path(path), {} if embed_fonts else None)
 
 

@@ -10,7 +10,6 @@ from typing import Any
 from ..compiler import CompiledDeck
 from ..effects import ShadowFallback
 from ..fonts import EmbeddedFont
-from ..structure import SlideLocation
 from ._pptx_fonts import collect_embedded_fonts, embed_font_parts
 from ._pptx_shadows import prepare as prepare_shadows
 from ._pptx_slide import render_slide
@@ -41,10 +40,7 @@ def render(
         raise ValueError("At least one slide is required")
     first = deck.slides[0].initial.drawable
     prs = _new_presentation(first.bounds.width.points, first.bounds.height.points)
-    locations = [
-        SlideLocation(number, slide.label)
-        for number, slide in enumerate(deck.slides, start=1)
-    ]
+    locations = deck.outline.locations
     for location, compiled_slide in zip(locations, deck.slides):
         with location.context():
             layout = compiled_slide.initial.drawable

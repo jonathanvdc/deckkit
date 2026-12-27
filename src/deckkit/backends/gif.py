@@ -12,11 +12,9 @@ from typing import TYPE_CHECKING
 from PIL import Image, ImageChops
 
 from ..animation._playback import Playback
-from ..structure import SlideLocation
 from . import svg
 from ._raster import Rasterizer
 from ._raster import rasterizer as _rasterizer
-from ._slide_states import select_slide
 
 if TYPE_CHECKING:
     from ..compiler import CompiledDeck, CompiledSlide
@@ -64,7 +62,7 @@ def write_gif(
     deck: CompiledDeck,
     path: str | PathLike[str],
     *,
-    slide: int = 1,
+    slide: int | str = 1,
     width: int | None = None,
     click_hold: float = 1,
     end_hold: float = 2,
@@ -72,7 +70,7 @@ def write_gif(
     rasterizer: Rasterizer = "librsvg",
 ) -> Path:
     """Replay one compiled slide with automatic pauses at presenter clicks."""
-    compiled = select_slide(deck, slide)
+    compiled = deck.slide(slide)
     hold = _milliseconds(click_hold, "click_hold")
     final_hold = _milliseconds(end_hold, "end_hold")
     if crop is not None and (
@@ -80,7 +78,7 @@ def write_gif(
     ):
         raise TypeError("GIF crop must be four integer pixel coordinates")
     target = Path(path)
-    location = SlideLocation(slide, compiled.label)
+    location = compiled.location
     with (
         location.context(),
         _rasterizer(_artwork(compiled), width, rasterizer) as convert,

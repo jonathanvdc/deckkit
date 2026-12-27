@@ -5,6 +5,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 from ._bundled_fonts import DefaultFontResolver
+from ._selection import state_at
 from .animation import (
     AnimationProgram,
     SlideTimeline,
@@ -141,6 +142,9 @@ class CompiledSlide:
     @property
     def is_animated(self) -> bool:
         return bool(self.animation.builds)
+
+    def state(self, step: int = 0) -> CompiledView:
+        return state_at(self.states, self.location.number, step)
 
     def inspect(self) -> SlideInspection:
         from .inspection.report import inspect_slide

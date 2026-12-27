@@ -6,19 +6,10 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .._selection import slide_at, state_at
 from ..structure import SlideLocation
 
 if TYPE_CHECKING:
-    from ..compiler import CompiledDeck, CompiledSlide, CompiledView
-
-
-def select_slide(deck: CompiledDeck, number: int) -> CompiledSlide:
-    return slide_at(deck.slides, number)
-
-
-def select_state(slide: CompiledSlide, number: int, step: int) -> CompiledView:
-    return state_at(slide.states, number, step)
+    from ..compiler import CompiledDeck, CompiledView
 
 
 def state_paths(
@@ -26,7 +17,7 @@ def state_paths(
 ) -> Iterator[tuple[SlideLocation, int, CompiledView, Path]]:
     directory.mkdir(parents=True, exist_ok=True)
     for number, slide in enumerate(deck.slides, start=1):
-        location = SlideLocation(number, slide.label)
+        location = slide.location
         states = slide.states if all_states else (slide.initial,)
         for step, state in enumerate(states):
             yield (
