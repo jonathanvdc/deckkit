@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from math import copysign
-from typing import Literal
+from typing import Literal, final
 
 from .._routing import Endpoint, RoutingContext, corridor
 from ..geometry import Bounds, PathGeometry, Point
@@ -14,7 +14,10 @@ from ..units import POINT_TOLERANCE, Length, pt, require_length
 from ._detours import NUDGE, blocked, detour, on_axis_segment, square_detour
 from ._detours import distance as point_distance
 
+Topology = Literal["link", "loop", "from_enclosure", "to_enclosure"]
 
+
+@final
 @dataclass(frozen=True)
 class Automatic:
     """Follow layout guides and detour around graph nodes or reserved labels.
@@ -36,7 +39,10 @@ class Automatic:
     def route(self, context: RoutingContext) -> PathGeometry:
         direct = context.via(*context.waypoints)
         if self.avoid_labels and context.label_obstacles:
-            return GraphRouter((), self).route(context, direct=direct)
+            router = GraphRouter((), self)
+            boxes = router.label_boxes(context)
+            if blocked(direct.points, tuple(b.expanded(self.clearance) for b in boxes)):
+                return replace(router, obstacles=boxes).plan(context)
         return direct
 
 
@@ -146,8 +152,8 @@ def _perimeter(a: Point, b: Point, track: Bounds) -> tuple[list[Point], list[Poi
 class GraphRouter:
     obstacles: tuple[Bounds, ...]
     policy: Automatic
-    loop: bool = False
-    enclosure_end: Literal["start", "end"] | None = None
+    topology: Topology = "link"
+    key: str | None = None
     index: int = 0
     count: int = 1
 
@@ -159,13 +165,16 @@ class GraphRouter:
     def clearance(self) -> Length:
         return self.policy.clearance
 
-    def _label_boxes(self, context: RoutingContext) -> tuple[Bounds, ...]:
+    def label_boxes(self, context: RoutingContext) -> tuple[Bounds, ...]:
         # Captions fully inside an endpoint are already protected by its
         # boundary. A feedback edge still traverses its own enclosure.
         protected = tuple(
             port
-            for side, port in (("start", context.start), ("end", context.end))
-            if side != self.enclosure_end
+            for side, port in (
+                ("from_enclosure", context.start),
+                ("to_enclosure", context.end),
+            )
+            if side != self.topology
         )
         return tuple(
             region.bounds
@@ -181,29 +190,23 @@ class GraphRouter:
             )
         )
 
-    def route(
-        self, context: RoutingContext, *, direct: PathGeometry | None = None
-    ) -> PathGeometry:
+    def route(self, context: RoutingContext) -> PathGeometry:
         router = self
         if self.avoid_labels and context.label_obstacles:
-            router = replace(
-                self, obstacles=self.obstacles + self._label_boxes(context)
-            )
-        if direct is not None and not blocked(
-            direct.points,
-            tuple(box.expanded(self.clearance) for box in router.obstacles),
-        ):
-            return direct
-        return router._plan(context)
+            router = replace(self, obstacles=self.obstacles + self.label_boxes(context))
+        try:
+            return router.plan(context)
+        except ValueError as exc:
+            raise ValueError(f"Edge {self.key!r}. {exc}") from exc
 
-    def _plan(self, context: RoutingContext) -> PathGeometry:
+    def plan(self, context: RoutingContext) -> PathGeometry:
         # If all attempts to follow a layout guide hit obstacles, fall back
         # to the same policies that would apply without any guides.
         if context.waypoints:
             path = self._via(context, context.waypoints)
             if path is not None:
                 return path
-        if self.enclosure_end or self.loop:
+        if self.topology != "link":
             return self._feedback(context)
         if self.count > 1:
             lane = self._lane(context)
@@ -286,7 +289,7 @@ class GraphRouter:
 
     def _feedback(self, context: RoutingContext) -> PathGeometry:
         """Exit via a clear side and return along an exterior track."""
-        reverse = self.enclosure_end == "start"
+        reverse = self.topology == "from_enclosure"
         inner, outer = (
             (context.end, context.start) if reverse else (context.start, context.end)
         )

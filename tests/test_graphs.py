@@ -2370,13 +2370,13 @@ def test_enclosed_endpoint_requires_an_explicit_route_to_cross_an_obstacle(compi
     def graph(route):
         return Graph(
             {"a": box(), "b": box(), "c": box(100, 60)},
-            [Edge("a", "b", route=route)],
+            [Edge("a", "b", key="obstructed", route=route)],
             layout=ExplicitLayout(
                 {"a": point(60, 60), "b": point(180, 60), "c": point(60, 60)}
             ),
         )
 
-    with pytest.raises(ValueError, match="No clear automatic route"):
+    with pytest.raises(ValueError, match="obstructed.*No clear automatic route"):
         compiler.compile_view(graph(Automatic()))
     (edge,) = nodes(compiler.compile_view(graph("straight")), DrawableConnector)
     assert edge.start == point(80, 60) and edge.end == point(160, 60)

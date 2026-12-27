@@ -221,7 +221,7 @@ class _Nodes(LayoutView):
                     LayoutEdge(
                         str(edge.key),
                         *edge.endpoints,
-                        automatic=isinstance(edge.route, Automatic),
+                        automatic=type(edge.route) is Automatic,
                         constrain=edge.constrain,
                         source_port=as_port(edge.start),
                         target_port=as_port(edge.end),

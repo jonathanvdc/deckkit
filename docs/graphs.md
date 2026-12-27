@@ -206,7 +206,8 @@ including custom ones. Set `route=Automatic(clearance=pt(10))` on an
 
 Hidden nodes reserve their space. The router can reduce clearance or
 discard an obstructed guide if necessary. If it cannot find a clear path,
-for instance because a node encloses an endpoint, it raises `ValueError`.
+for instance because a node encloses an endpoint, it raises `ValueError`
+with the edge key.
 Use `route="straight"` to allow an edge to cross intervening nodes.
 Other edges are not obstacles. To keep an automatic edge clear of labels,
 use `Edge("a", "b", route=Automatic(avoid_labels=True))`. DeckKit resolves
@@ -215,7 +216,8 @@ that retain their size. It routes around their enclosing rectangles, then
 resolves labels that depend on that path. A label inside an endpoint and
 a label that the connector itself targets stay reachable.
 An authored route such as `"straight"`, `Orthogonal()` or `Polyline(...)` bypasses
-automatic routing.
+automatic routing. To provide your own policy, implement the
+`ConnectorRoute` protocol. `Automatic` is a final class.
 
 Use [a shared channel](connectors.md#share-a-channel) to specify a common
 track across a gap or beyond the graph boundary. For example,

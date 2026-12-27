@@ -14,8 +14,22 @@ from ..layout.policies.annotations import (
     ResolvedConnector,
     ResolvedPathAnchor,
 )
-from ._routing import Automatic, GraphRouter
+from ._routing import Automatic, GraphRouter, Topology
 from .layout import LayoutEdge, NodeGeometry
+
+
+def _topology(link: LayoutEdge) -> Topology:
+    if link.source != link.target:
+        return "link"
+    source = link.source_port.member if link.source_port else None
+    target = link.target_port.member if link.target_port else None
+    if source == target:
+        return "loop"
+    if source is None:
+        return "from_enclosure"
+    if target is None:
+        return "to_enclosure"
+    return "link"
 
 
 def _obstacles(
@@ -69,9 +83,9 @@ def route_connections(
         return anchor.target, port.point, port.departure
 
     lanes = {
-        key: (attachment(edge.start), attachment(edge.end))
-        for key, edge in connections.items()
-        if isinstance(edge.route, Automatic)
+        link.key: (attachment(edge.start), attachment(edge.end))
+        for link in links
+        if link.automatic and (edge := connections.get(link.key)) is not None
     }
     counts = Counter(lanes.values())
     seen = dict.fromkeys(lanes.values(), 0)
@@ -81,16 +95,12 @@ def route_connections(
             continue
         edge = connections[link.key]
         assert isinstance(edge.route, Automatic)
-        source = link.source_port.member if link.source_port else None
-        target = link.target_port.member if link.target_port else None
         pair = lanes[link.key]
-        same_node = link.source == link.target
-        feedback = same_node and (source is None) != (target is None)
         route = GraphRouter(
             _obstacles(boxes, members, link),
             edge.route,
-            loop=same_node and source == target,
-            enclosure_end=("start" if source is None else "end") if feedback else None,
+            topology=_topology(link),
+            key=link.key,
             index=seen[pair],
             count=counts[pair],
         )
