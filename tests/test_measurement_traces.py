@@ -91,6 +91,9 @@ def test_proposal_and_inner_constraints_have_distinct_owners(compiler):
     assert not root.constraints_for(root.proposal, "width")
     (rotated,) = root.constraints_for(root.proposal, "height")
     assert rotated.axis == "width" and rotated.contribution.height
+    assert rotated.available_source.extent == pt(100)
+    assert rotated.available_source.label == "frame"
+    assert rotated.path[0].extent == pt(130)
 
 
 def test_decorations_do_not_contribute_constraints(compiler):

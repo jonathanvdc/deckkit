@@ -107,6 +107,19 @@ class LayoutViolation:
     sizing: SizeDerivation | None = field(default=None, compare=False, repr=False)
     variants: tuple[Hashable, ...] = ()
 
+    available_sizing: SizeDerivation | None = field(
+        default=None, compare=False, repr=False
+    )
+
+    def bound(self, offer: ProposedSize) -> LayoutViolation:
+        return replace(
+            self,
+            sizing=self.sizing.bound(offer) if self.sizing else None,
+            available_sizing=self.available_sizing.bound(offer)
+            if self.available_sizing
+            else None,
+        )
+
     def contribution_for(self, axis: Dimension) -> AxisSet:
         if self._projected is not None:
             return self._projected[0 if axis == "width" else 1]
@@ -126,6 +139,9 @@ class LayoutViolation:
                 self.available,
                 self.required,
                 variants=self.variants,
+                available_source=self.available_sizing.dimension(axis)
+                if self.available_sizing
+                else None,
             )
             for axis in DIMENSIONS
             if (mask := self.contribution_for(axis))
@@ -167,6 +183,19 @@ class ConstraintFailure:
     required_bounds: Bounds | None = None
     path: tuple[SizeContribution, ...] = ()
     variants: tuple[Hashable, ...] = ()
+
+    available_source: SizeContribution | None = field(
+        default=None, compare=False, repr=False
+    )
+
+    def bound(self, offer: ProposedSize) -> ConstraintFailure:
+        return replace(
+            self,
+            path=tuple(step.bound(offer) for step in self.path),
+            available_source=self.available_source.bound(offer)
+            if self.available_source
+            else None,
+        )
 
     @property
     def offset(self) -> Length:
@@ -218,6 +247,7 @@ def assess_fit(
                 AxisSet.of(axis),
                 "extent",
                 required_bounds=required,
+                available_source=proposal.source(axis),
             )
             if sizing:
                 causes.extend(sizing.attribute(failure))
@@ -1201,7 +1231,7 @@ class FitsWithin:
             required,
             subject=p.child.view_identity,
             kind=self.kind,
-            sizing=p.projected_size.sizing if p.rotation else p.plan.sizing,
+            sizing=p.projected_size.sizing,
         )
 
     @property
@@ -1224,10 +1254,14 @@ class Contains(FitsWithin):
 
 
 def _evaluate(
-    constraints: Sequence[LayoutConstraint], available: Bounds
+    constraints: Sequence[LayoutConstraint], geometry: LayoutGeometry
 ) -> tuple[LayoutViolation, ...]:
     return tuple(
-        v for rule in constraints if (v := rule.evaluate(available)) is not None
+        replace(v, available_sizing=geometry.allocation.sizing)
+        if v.available_sizing is None and v.available == geometry.bounds
+        else v
+        for rule in constraints
+        if (v := rule.evaluate(geometry.bounds)) is not None
     )
 
 
@@ -1271,7 +1305,7 @@ class LayoutPlan:
             placements,
             payload,
             exports or LayoutExports(),
-            violations + _evaluate(constraints, geometry.bounds),
+            violations + _evaluate(constraints, geometry),
         )
 
     @property
@@ -1283,7 +1317,12 @@ class LayoutPlan:
         return self.geometry.bounds.height
 
     def reference_violations(
-        self, source: ViewIdentity, transform: Transform, axes: Axes
+        self,
+        source: ViewIdentity,
+        transform: Transform,
+        axes: Axes,
+        *,
+        offer: ProposedSize | None = None,
     ) -> tuple[LayoutViolation, ...]:
         """Preserve evidence from measured-only children without retaining their plans."""
         if not self.overflow.rotated(transform.angle).on(axes):
@@ -1295,7 +1334,10 @@ class LayoutPlan:
         for placement in self.placements:
             if placement.contributes_to_fit and placement.plan.overflow:
                 nested = placement.plan.reference_violations(
-                    placement.child.view_identity, placement.transform, "both"
+                    placement.child.view_identity,
+                    placement.transform,
+                    "both",
+                    offer=placement.measurement.proposal,
                 )
                 if self.decisions.has_variant:
                     nested = tuple(
@@ -1309,7 +1351,7 @@ class LayoutPlan:
             if contribution:
                 results.append(
                     replace(
-                        v,
+                        v.bound(offer) if offer else v,
                         source=v.source or source,
                         transform=v.transform.then(transform),
                         contribution=contribution,
@@ -1422,7 +1464,7 @@ class LayoutPlan:
         return cls(
             replace(geometry, sizing=sizing) if sizing else geometry,
             (replace(primary, forwards_shadow=True),),
-            violations=violations + _evaluate(constraints, geometry.bounds),
+            violations=violations + _evaluate(constraints, geometry),
             decisions=decisions,
             fit=fit,
         ).forwarding(primary)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cached_property
 from typing import TYPE_CHECKING, TypedDict
 
@@ -88,6 +88,7 @@ class MeasurementRequest:
     proposal: ProposedSize
     environment: tuple[EnvironmentOverride, ...]
     result: MeasurementResult
+    _input: ProposedSize = field(repr=False, compare=False)
 
     @property
     def sizing(self) -> SizeDerivation | None:
@@ -108,14 +109,19 @@ class MeasurementRequest:
         return self.assess(proposal, axes).constraints
 
     def assess(self, proposal: ProposedSize, axes: Axes = "both") -> FitAssessment:
+        return self._assess(self.proposal, proposal, axes)
+
+    def _assess(
+        self, measured: ProposedSize, tested: ProposedSize, axes: Axes
+    ) -> FitAssessment:
         return assess_fit(
             self.result.geometry,
             self.result.overflow,
-            proposal,
+            tested,
             axes,
             self.identity,
-            self.result.violations,
-            self.result.sizing.bound(proposal) if self.result.sizing else None,
+            tuple(v.bound(measured) for v in self.result.violations),
+            self.result.sizing.bound(measured) if self.result.sizing else None,
         )
 
     @property

@@ -26,7 +26,7 @@ from .trace import (
 class TraceRecorder:
     def __init__(self) -> None:
         self._records: list[MeasurementRequest | None] = []
-        self._stack: list[tuple[int, ProposedSize]] = []
+        self._stack: list[tuple[int, ProposedSize, ProposedSize]] = []
         self._scope = object()
 
     def _record(self, index: int) -> MeasurementRequest:
@@ -36,9 +36,9 @@ class TraceRecorder:
 
     def begin(self, proposal: ProposedSize) -> _MeasurementRef:
         index = len(self._records)
-        parent, offer = self._stack[-1] if self._stack else (None, None)
+        parent, offer = self._stack[-1][:2] if self._stack else (None, None)
         self._records.append(None)
-        self._stack.append((index, proposal._bound(offer)))
+        self._stack.append((index, proposal._bound(offer), proposal))
         return _MeasurementRef(self._scope, index, parent)
 
     def complete(
@@ -49,7 +49,7 @@ class TraceRecorder:
         result: Measurement | None,
         error: LayoutOverflow | None,
     ) -> MeasurementRequest:
-        index, offer = self._stack.pop()
+        index, offer, original = self._stack.pop()
         assert reference.index == index and reference.scope is self._scope
         failure = (
             MeasurementFailure(error.identity, error.available, error.required)
@@ -89,6 +89,7 @@ class TraceRecorder:
             offer,
             environment,
             computed,
+            original,
         )
 
         return self._record(index)

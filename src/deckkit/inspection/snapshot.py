@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 from typing import TYPE_CHECKING, Literal, cast
 
@@ -67,24 +67,23 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
     contributes_to_fit: bool
     children: tuple[LayoutNode, ...]
 
-    @property
+    @cached_property
     def fit(self) -> FitDecision[object] | None:
-        return self.measurement.result.fit if self.measurement else None
+        fit = self.measurement.result.fit if self.measurement else None
+        return fit.bound(self.proposal) if fit and self.proposal else fit
 
     @property
     def constraints(self) -> tuple[ConstraintFailure, ...]:
         """Failures in this placement against its actual proposal."""
         return (
-            self.measurement.assess(self.proposal).constraints
+            self.measurement._assess(self.proposal, self.proposal, "both").constraints
             if self.measurement and self.proposal
             else ()
         )
 
     @property
     def sizing(self) -> SizeDerivation | None:
-        if self.measurement and self.measurement.result.sizing and self.proposal:
-            return self.measurement.result.sizing.bound(self.proposal)
-        return None
+        return self.geometry.sizing
 
     def explain(self) -> str:
         """Describe local geometry and any recorded sizing and fitting decisions."""
@@ -193,8 +192,13 @@ def capture(
         item = cast("_Child", placement.child)
         measured = placement.measurement
         offer = measured.proposal
+        geometry = measured.plan.geometry
+        violations = measured.plan.violations
         if trace and offer is not None:
             offer = offer._bound(parent_offer)
+            if geometry.sizing:
+                geometry = replace(geometry, sizing=geometry.sizing.bound(offer))
+            violations = tuple(v.bound(offer) for v in violations)
         resolved = placement.resolve(parent)
         meta = item.node.metadata
         segment = item.view_identity.segments[-1]
@@ -211,8 +215,8 @@ def capture(
             local_transform=placement.transform,
             decisions=measured.plan.decisions,
             fonts=tuple(fonts.get(item.view_identity, ())),
-            geometry=measured.geometry,
-            violations=measured.plan.violations,
+            geometry=geometry,
+            violations=violations,
             overflow=measured.plan.overflow,
             local_overflow=measured.plan.local_overflow,
             transform=resolved.transform,

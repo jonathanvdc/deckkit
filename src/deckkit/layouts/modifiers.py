@@ -407,7 +407,10 @@ class ReservedSizeLayout:
         for i, (child, ref) in enumerate(zip(children[1:], plans[1:]), 1):
             offset = ref.geometry.aligned(width, height, self.alignment)
             nested = ref.plan.reference_violations(
-                child.view_identity, Transform(offset.x, offset.y), self.axes
+                child.view_identity,
+                Transform(offset.x, offset.y),
+                self.axes,
+                offer=ref.proposal,
             )
             if self.variants:
                 nested = tuple(

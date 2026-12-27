@@ -75,6 +75,28 @@ class FitDecision(Generic[_T_co]):
         if not 0 <= self.selected_index < len(self.candidates):
             raise ValueError("Selected index must refer to a tested candidate")
 
+    def bound(self, proposal: ProposedSize) -> FitDecision[_T_co]:
+        """Resolve the local evidence of a shared decision at one placement."""
+
+        def bind(p: MeasurementProbe) -> MeasurementProbe:
+            a = p.assessment
+            if not a.constraints:
+                return p
+            return replace(
+                p,
+                assessment=replace(
+                    a, constraints=tuple(c.bound(proposal) for c in a.constraints)
+                ),
+            )
+
+        return replace(
+            self,
+            candidates=tuple(
+                replace(c, probes=tuple(bind(p) for p in c.probes))
+                for c in self.candidates
+            ),
+        )
+
     @property
     def selected(self) -> FitCandidate[_T_co]:
         return self.candidates[self.selected_index]
@@ -152,7 +174,9 @@ class FitSearch(Generic[_Value]):
     ) -> Callable[[MeasurementRequest], None]:
         def record(request: MeasurementRequest) -> None:
             probe = MeasurementProbe(
-                phase, request, request.assess(self.proposal, self.axes)
+                phase,
+                request,
+                request._assess(request._input, self.proposal, self.axes),
             )
             if self._candidates and self._candidates[-1].value == value:
                 last = self._candidates[-1]

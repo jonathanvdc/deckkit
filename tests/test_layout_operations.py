@@ -64,6 +64,25 @@ def test_proposals_are_numeric_cache_keys_with_independent_origins(compiler):
     assert a.sizing.width.operation == "clamp"
     assert b.sizing.width.label == placed.sizing.width.label == "inner"
 
+    from deckkit.views import ViewThatFits
+
+    choice = ViewThatFits(
+        Rectangle().frame(width=pt(110)), Rectangle(), axes="width"
+    ).key("choice")
+    repeated = compiler.compile_view(
+        Custom(choice.padding(pt(2)).key("parent")), trace=True
+    ).inspect()
+    assert repeated.layout.find(key="parent").measurement.cache_hit
+    node = repeated.layout.find(key="choice")
+    (cause,) = node.fit.limiting_constraints
+    assert cause.available == pt(96) and cause.required == pt(110)
+    assert cause.available_source.inputs[0].inputs[0].label == "inner"
+    # The descendant was measured only during the first request.
+    assert (
+        node.measurement.proposal.source("width").inputs[0].inputs[0].operation
+        == "clamp"
+    )
+
 
 def test_custom_layout_gets_padding_and_proposal_evidence_automatically(compiler):
     from deckkit.layout import LayoutPlan, Placement
@@ -200,7 +219,16 @@ def test_largest_fit_supports_non_font_proposals(compiler, monotone):
     node = compiler.compile_view(view, trace=True).layout.find(key="scale")
     assert isinstance(node.fit, LargestFitDecision)
     assert node.fit.selected.value == 60 and node.fit.limiting_candidate.value == 80
-    assert node.fit.limiting_constraints[0].available == pt(65)
+    (limit,) = node.fit.limiting_constraints
+    assert limit.available == pt(65)
+    assert limit.available_source.label == "frame"
+    assert limit.path[0].extent == pt(80)
+    assert limit.path[0].label == "fixed"
+    assert limit.available_source.extent == pt(65)
+    rejected = node.fit.limiting_candidate.outcome.request
+    assert rejected.assess(node.proposal, "width").constraints[0].path[0].extent == pt(
+        80
+    )
     assert "Selected 60 using" in node.explain()
     assert (
         compiler.compile_view(view, inspect=True).layout.find(key="scale").geometry
