@@ -316,6 +316,43 @@ fingerprint uses the code, severity, source and message. Supply a hashable
 `group_key` to group by evidence in place of the message. In CI, call
 `issues.raise_for_errors()` to raise `DiagnosticError` with the errors.
 
+## Check font choices
+
+A listing can retain its size even if a theme or glyph fallback changes
+the face. Check the visible runs of every code view across the builds.
+
+```python
+from deckkit import Deck
+from deckkit.inspection import minimum_font_size, require_font
+from deckkit.units import pt
+from deckkit.views import Code, Slide, Text, VStack
+
+sample = Deck([Slide(VStack(Text("Input"), Code("a + b").key("expr")))])
+proof = sample.inspect()
+font_issues = proof.check(
+    require_font(view_type=Code, fixed_pitch=True),
+    minimum_font_size(pt(12), key="expr"),
+)
+assert not font_issues
+font_scene = proof.slide(1).state()
+(run,) = font_scene.layout.font_samples(key="expr")
+assert run.resolved.fixed_pitch
+assert run.text == "a + b"
+```
+
+`font_samples` accepts the same selectors as `find_all`. It includes each
+visible, nonblank text run in the matching subtrees once, including
+generated labels. Each sample retains the request, resolved face, text
+and final size. Use `font_scene.at(run)` in a custom diagnostic. A scope with
+no visible text yields no samples. Check that the result is nonempty
+when the content itself must be present.
+
+`require_font(family="Source Code Pro", view_type=Code)` compares the
+measured typographic family case-insensitively. The `fixed_pitch`
+condition uses the font file's declaration. An unknown pitch fails
+either explicit pitch requirement. These checks describe the faces used
+during layout. A recipient's viewer may substitute another font.
+
 ## Check spacing and collisions
 
 Spatial checks are opt-in. Select the roles whose overlap would actually

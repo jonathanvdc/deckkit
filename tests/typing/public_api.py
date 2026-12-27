@@ -783,6 +783,17 @@ def check_api(compiler: Compiler) -> None:
     assert_type(owner.bounds_in(kind="visible"), Optional[Bounds])
     assert_type(owner.anchor("term"), Optional[AnchorGeometry])
     assert_type(scene.drawing.find_all(within=owner), tuple[Drawable, ...])
+    from deckkit.fonts import ResolvedFont
+    from deckkit.inspection import DiagnosticLocation, FontSample, require_font
+
+    samples = scene.layout.font_samples(view_type=Code)
+    assert_type(samples, tuple[FontSample, ...])
+    assert_type(samples[0].resolved, ResolvedFont)
+    assert_type(samples[0].resolved.fixed_pitch, Optional[bool])
+    assert_type(scene.at(samples[0]), DiagnosticLocation)
+    assert_type(
+        report.check(require_font(view_type=Code, fixed_pitch=True)), Diagnostics
+    )
     assert_type(report.check(minimum_font_size(pt(14))).filter(step=0), Diagnostics)
     assert_type(scene.render_svg(root=0, overlay=LayoutOverlay(keys=True)), str)
     slide_report = report.slide(1)
