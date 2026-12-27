@@ -523,3 +523,12 @@ def test_unproven_measurer_cannot_skip_larger_sizes_that_fit():
         .frame(width=pt(100), height=pt(33))
     )
     assert _text(compiler, view).font_size == pt(16)
+
+
+def test_small_positive_minimum_does_not_round_to_zero_pixels(compiler):
+    view = (
+        Text("one", flow="verbatim")
+        .fit_font(minimum=pt(0.1), maximum=pt(20))
+        .frame(width=pt(15))
+    )
+    assert _text(compiler, view).font_size > pt(0.1)

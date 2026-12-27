@@ -166,7 +166,10 @@ class PillowMeasurer:
     @lru_cache(maxsize=128)
     def _font(path: str, index: int, size: float) -> ImageFont.FreeTypeFont:
         return ImageFont.truetype(
-            path, round(size * 4), index=index, layout_engine=ImageFont.Layout.BASIC
+            path,
+            max(1, round(size * 4)),
+            index=index,
+            layout_engine=ImageFont.Layout.BASIC,
         )
 
     @staticmethod
