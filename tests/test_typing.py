@@ -726,7 +726,10 @@ def test_reordering_lines_after_typing_does_not_constrain_powerpoint_paint_order
     path = tmp_path / "typed.pptx"
     pptx.render(CompiledDeck((slide,)), path)
     reopened = pytest.importorskip("pptx").Presentation(path)
-    assert reopened.slides[0].element.xpath(".//p:animMotion")
+    assert (
+        len(set(reopened.slides[0].element.xpath(".//p:animMotion//p:spTgt/@spid")))
+        == 2
+    )
 
 
 def test_reordering_typed_components_after_their_reveal_uses_leaf_motion(
@@ -750,4 +753,10 @@ def test_reordering_typed_components_after_their_reveal_uses_leaf_motion(
 
     slide = compiler.compile_slide(Listings())
     assert not slide.animation.motion_spaces
-    pptx.render(CompiledDeck((slide,)), tmp_path / "typed-swap.pptx")
+    path = tmp_path / "typed-swap.pptx"
+    pptx.render(CompiledDeck((slide,)), path)
+    reopened = pytest.importorskip("pptx").Presentation(path)
+    assert (
+        len(set(reopened.slides[0].element.xpath(".//p:animMotion//p:spTgt/@spid")))
+        == 2
+    )

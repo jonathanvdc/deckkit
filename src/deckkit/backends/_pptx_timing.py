@@ -63,8 +63,7 @@ def _effect_targets(
             (PptxBehaviorKind.DISAPPEAR, previous),
             (PptxBehaviorKind.APPEAR, incoming),
         )
-        # A native action is fixed on its shape. Finish a move before
-        # exchanging that shape for one with the new destination.
+        # Finish a move before exchanging its shape for a new link or layer.
         return ((kind, previous), *swap) if kind is PptxBehaviorKind.MOTION else swap
     return ((kind, incoming),)
 

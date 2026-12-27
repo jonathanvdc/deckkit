@@ -406,6 +406,14 @@ def _regroup(
                 )
             if original.replacement is not None:
                 continue
+            if old.parent == new.parent and original.kind in (
+                PptxBehaviorKind.MOTION,
+                PptxBehaviorKind.DISCRETE,
+            ):
+                # As for retargeted links, finish the original motion before
+                # swapping in the shape at its new stacking position.
+                behaviors[index] = replace(original, replacement=new.node)
+                continue
         # A layer change requires a new native shape even if an authored
         # content update was superseded and the two visible states are equal.
         replacement = PptxBehavior(
