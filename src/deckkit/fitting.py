@@ -307,6 +307,13 @@ class BinarySearch:
         return low
 
 
+@dataclass(frozen=True)
+class _RankedTrial(Generic[_Value]):
+    value: _Value
+    result: Measurement | LayoutRejection
+    fits: bool
+
+
 def select_largest_fitting(
     candidates: Sequence[_Value],
     child: LayoutChild,
@@ -324,44 +331,48 @@ def select_largest_fitting(
     Binary search requires monotone fit. By default visit candidates from the
     highest rank downward, stopping on the first success.
     """
-    if not candidates:
+    count = len(candidates)
+    if count == 0:
         raise ValueError("At least one candidate is required")
     if strategy is None:
         strategy = DescendingSearch()
     search = FitSearch[int](proposal, axes)
-    trials: dict[int, Measurement | LayoutRejection] = {}
+    trials: dict[int, _RankedTrial[_Value]] = {}
 
     def fits(index: int) -> bool:
-        if not 0 <= index < len(candidates):
+        if not 0 <= index < count:
             raise IndexError("Search rank outside candidate domain")
         if index not in trials:
             value = candidates[index]
             offer = propose(value) if propose else proposal
             inputs = environment(value) if environment else None
-            trials[index] = child.probe(
+            result = child.probe(
                 offer, environment=inputs, observe=search.observe(index, phase)
             )
-        trial = trials[index]
-        return isinstance(trial, Measurement) and trial.fits(proposal, axes)
+            trials[index] = _RankedTrial(
+                value,
+                result,
+                isinstance(result, Measurement) and result.fits(proposal, axes),
+            )
+        return trials[index].fits
 
-    index = strategy.select(len(candidates), fits)
-    measured = trials.get(index)
-    if isinstance(measured, LayoutRejection) and index == 0:
-        raise measured.exception()
-    if not isinstance(measured, Measurement) or (
-        index and not measured.fits(proposal, axes)
-    ):
+    index = strategy.select(count, fits)
+    selected = trials.get(index)
+    if selected is None or (index and not selected.fits):
         raise ValueError("Strategy must select a tested fit or the measured fallback")
+    measured = selected.result
+    if isinstance(measured, LayoutRejection):
+        raise measured.exception()
     decision: FitDecision[object] | None = None
     if search.candidates:
         tested = LargestFitDecision(
             search.axes,
             tuple(
-                FitCandidate(candidates[c.value], c.probes) for c in search.candidates
+                FitCandidate(trials[c.value].value, c.probes) for c in search.candidates
             ),
             search.index(index),
             strategy.name,
             tuple(c.value for c in search.candidates),
         )
         decision = describe(tested) if describe else tested
-    return FitSelection(candidates[index], measured, decision)
+    return FitSelection(selected.value, measured, decision)

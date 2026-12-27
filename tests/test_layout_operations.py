@@ -1102,3 +1102,43 @@ def test_embedding_a_plan_starts_a_new_output_boundary(padding):
     assert plan.values.require(slot).bounds.x == pt(0)
     with pytest.raises(ValueError, match="padding"):
         plan.embedded(padding=pt(-1))
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_lazy_selection_keeps_the_exact_candidate_it_measured(compiler, trace):
+    from deckkit.layout.policies import select_largest_fitting
+    from deckkit.views import LayoutView, Rectangle
+
+    samples = []
+
+    class Domain:
+        def __len__(self):
+            return 1000
+
+        def __getitem__(self, index):
+            value = object()
+            samples.append((index, value))
+            return value
+
+    class Policy:
+        def measure(self, proposal, children, context):
+            seen = []
+
+            def offer(value):
+                seen.append(value)
+                return proposal
+
+            selection = select_largest_fitting(
+                Domain(), children[0], proposal, propose=offer
+            )
+            assert samples == [(999, selection.value)]
+            assert selection.value is seen[0]
+            if trace:
+                assert selection.decision.selected.value is selection.value
+            return selection.wrapping()
+
+    class Custom(LayoutView):
+        def resolve_layout(self, lookup):
+            return Policy()
+
+    compiler.compile_view(Custom(Rectangle()), trace=trace)
