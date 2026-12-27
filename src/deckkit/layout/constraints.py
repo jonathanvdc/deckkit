@@ -14,7 +14,7 @@ from ..units import Length, pt
 from .axes import DIMENSIONS, Axes, AxisSet, Dimension
 from .dimensions import LayoutDimension, LayoutRect
 from .proposals import ProposedSize
-from .provenance import Binding, SizeContribution
+from .provenance import ProposalBinding, SizeExpression
 
 if TYPE_CHECKING:
     from .geometry import LayoutGeometry
@@ -46,7 +46,7 @@ class LayoutViolation:
     def required(self) -> Bounds:
         return self.content.bounds
 
-    def bound(self, binding: Binding) -> LayoutViolation:
+    def bound(self, binding: ProposalBinding) -> LayoutViolation:
         return replace(
             self, frame=self.frame.bound(binding), content=self.content.bound(binding)
         )
@@ -118,14 +118,14 @@ class ConstraintFailure:
     kind: Literal["extent", "containment", "exception"]
     available_bounds: Bounds | None = None
     required_bounds: Bounds | None = None
-    path: tuple[SizeContribution, ...] = ()
+    path: tuple[SizeExpression, ...] = ()
     variants: tuple[Hashable, ...] = ()
 
     def __post_init__(self) -> None:
         if self.limit.axis != self.demand.axis:
             raise ValueError("Cannot compare different axes")
 
-    def bound(self, binding: Binding) -> ConstraintFailure:
+    def bound(self, binding: ProposalBinding) -> ConstraintFailure:
         return replace(
             self, limit=self.limit.bound(binding), demand=self.demand.bound(binding)
         )
@@ -143,11 +143,11 @@ class ConstraintFailure:
         return self.demand.value
 
     @property
-    def available_source(self) -> SizeContribution | None:
+    def available_source(self) -> SizeExpression | None:
         return self.limit.source
 
     @property
-    def required_source(self) -> SizeContribution | None:
+    def required_source(self) -> SizeExpression | None:
         return self.demand.source
 
     @property
@@ -164,7 +164,7 @@ class FitAssessment:
     limiting_axes: AxisSet
     failures: tuple[ConstraintFailure, ...]
 
-    def bound(self, binding: Binding) -> FitAssessment:
+    def bound(self, binding: ProposalBinding) -> FitAssessment:
         if not self.failures:
             return self
         return replace(self, failures=tuple(f.bound(binding) for f in self.failures))

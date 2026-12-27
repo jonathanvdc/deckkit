@@ -88,8 +88,8 @@ from deckkit.inspection import (
     MeasurementTrace,
     PlacementComparison,
     SceneInspection,
-    SizeContribution,
     SizeDerivation,
+    SizeExpression,
     SlideInspection,
     StabilityCheck,
     for_each,
@@ -655,9 +655,9 @@ def check_api(compiler: Compiler) -> None:
     assert_type(node.fit, Optional[FitDecision[object]])
     assert_type(node.sizing, Optional[SizeDerivation])
     if node.proposal:
-        assert_type(node.proposal.source("width"), Optional[SizeContribution])
+        assert_type(node.proposal.source("width"), Optional[SizeExpression])
     for cause in node.constraints:
-        assert_type(cause.available_source, Optional[SizeContribution])
+        assert_type(cause.available_source, Optional[SizeExpression])
     if isinstance(node.fit, FontFitDecision):
         assert_type(node.fit.selected_size, Length)
     if isinstance(node.fit, AlternativeFitDecision):

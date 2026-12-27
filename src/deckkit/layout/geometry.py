@@ -12,7 +12,7 @@ from ..units import Length, pt
 from .comparison import matches
 from .dimensions import LayoutDimension, LayoutRect, LayoutSize
 from .proposals import ProposedSize
-from .provenance import Binding, SizeDerivation
+from .provenance import ProposalBinding, SizeDerivation
 
 if TYPE_CHECKING:
     from .placement import Placement
@@ -41,7 +41,7 @@ class LayoutGeometry:
     def sizing(self) -> SizeDerivation | None:
         return self.size.sizing
 
-    def bound(self, binding: Binding) -> LayoutGeometry:
+    def bound(self, binding: ProposalBinding) -> LayoutGeometry:
         return self.map_rectangles(lambda rect: rect.bound(binding))
 
     def map_rectangles(

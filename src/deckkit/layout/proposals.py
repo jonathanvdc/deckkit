@@ -9,7 +9,7 @@ from functools import cached_property
 from ..units import Length, pt
 from .axes import Axes, AxisSet, Dimension, StackAxis
 from .dimensions import LayoutDimension
-from .provenance import Binding, SizeContribution
+from .provenance import ProposalBinding, SizeExpression
 
 
 class _Keep(Enum):
@@ -69,7 +69,7 @@ class ProposedSize:
         d = self.dimension(axis)
         return d.value if d else None
 
-    def source(self, axis: Dimension) -> SizeContribution | None:
+    def source(self, axis: Dimension) -> SizeExpression | None:
         d = self.dimension(axis)
         return d.source if d else None
 
@@ -83,15 +83,15 @@ class ProposedSize:
         return self.dimension(axis) or self.fixed(axis, fallback, "fallback")
 
     @cached_property
-    def binding(self) -> Binding:
-        return Binding(self)
+    def binding(self) -> ProposalBinding:
+        return ProposalBinding(self)
 
     def _local(self) -> ProposedSize:
         def parameter(d: LayoutDimension | None) -> LayoutDimension | None:
             if d is None:
                 return None
             return LayoutDimension(
-                d.axis, d.value, SizeContribution(d.axis, d.value, "proposal")
+                d.axis, d.value, SizeExpression(d.axis, d.value, "proposal")
             )
 
         return replace(

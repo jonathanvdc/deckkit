@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from .proposals import ProposedSize
 
 
-class Binding:
+class ProposalBinding:
     """Resolve one symbolic calculation in the context of one concrete offer.
 
     A derived expression keeps its template and this binding. Only callers
@@ -27,9 +27,9 @@ class Binding:
         self._width = proposal.source("width")
         self._height = proposal.source("height")
         self.symbolic = any(d and d._has_parameter for d in (self._width, self._height))
-        self._memo: dict[SizeContribution, SizeContribution] = {}
+        self._memo: dict[SizeExpression, SizeExpression] = {}
 
-    def resolve(self, expr: SizeContribution) -> SizeContribution:
+    def resolve(self, expr: SizeExpression) -> SizeExpression:
         if not expr._has_parameter:
             return expr
         if expr.operation == "proposal":
@@ -48,12 +48,12 @@ class Binding:
 
 @dataclass(frozen=True)
 class _BoundInputs:
-    binding: Binding
-    template: SizeContribution
+    binding: ProposalBinding
+    template: SizeExpression
 
 
 @dataclass(frozen=True, eq=False)
-class SizeContribution:
+class SizeExpression:
     """A dimension and the inputs used by the policy to derive it."""
 
     axis: Dimension
@@ -72,9 +72,7 @@ class SizeContribution:
         "difference",
         "proposal",
     ]
-    _operands: tuple[SizeContribution, ...] | _BoundInputs = field(
-        default=(), repr=False
-    )
+    _operands: tuple[SizeExpression, ...] | _BoundInputs = field(default=(), repr=False)
     label: str | None = None
     request: MeasurementRequest | None = field(default=None, repr=False)
     variants: tuple[Hashable, ...] = ()
@@ -94,14 +92,14 @@ class SizeContribution:
         )
 
     @cached_property
-    def inputs(self) -> tuple[SizeContribution, ...]:
+    def inputs(self) -> tuple[SizeExpression, ...]:
         raw = self._operands
         if isinstance(raw, _BoundInputs):
             return tuple(raw.binding.resolve(i) for i in raw.template.inputs)
         return raw
 
     @property
-    def controlling(self) -> tuple[SizeContribution, ...]:
+    def controlling(self) -> tuple[SizeExpression, ...]:
         if self.operation in ("maximum", "minimum"):
             return tuple(i for i in self.inputs if i.extent == self.extent)
         if (
@@ -112,10 +110,10 @@ class SizeContribution:
             return ()
         return self.inputs
 
-    def paths(self) -> Iterator[tuple[SizeContribution, ...]]:
+    def paths(self) -> Iterator[tuple[SizeExpression, ...]]:
         """Attribute each contributing computation once per axis and variant."""
         stack: list[
-            tuple[SizeContribution, tuple[SizeContribution, ...], tuple[Hashable, ...]]
+            tuple[SizeExpression, tuple[SizeExpression, ...], tuple[Hashable, ...]]
         ] = [(self, (), ())]
         visited: set[tuple[object, Dimension, tuple[Hashable, ...]]] = set()
         while stack:
@@ -158,8 +156,8 @@ class SizeContribution:
 
 @dataclass(frozen=True)
 class SizeDerivation:
-    width: SizeContribution
-    height: SizeContribution
+    width: SizeExpression
+    height: SizeExpression
 
-    def dimension(self, axis: Dimension) -> SizeContribution:
+    def dimension(self, axis: Dimension) -> SizeExpression:
         return self.width if axis == "width" else self.height

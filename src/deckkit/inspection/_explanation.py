@@ -12,7 +12,7 @@ from ..fitting import FitCandidate, LargestFitDecision
 from ..identity import KeySegment, RootSegment, ViewIdentity
 from ..layout import DIMENSIONS, AxisSet, ConstraintFailure
 from ..layout.comparison import exceeds
-from ..layout.provenance import SizeContribution
+from ..layout.provenance import SizeExpression
 from ..units import Length, pt
 
 if TYPE_CHECKING:
@@ -40,7 +40,7 @@ def describe_variants(values: tuple[object, ...]) -> str:
     return " / ".join(f"variant {_value(v)}" for v in values)
 
 
-def _term_key(item: SizeContribution) -> object:
+def _term_key(item: SizeExpression) -> object:
     # The same measured child may tie itself in minimum and ideal probes,
     # including after adding the same cell padding.
     if item.request:
@@ -54,9 +54,9 @@ def _term_key(item: SizeContribution) -> object:
     return item
 
 
-def _distinct_extrema(part: SizeContribution) -> tuple[SizeContribution, ...]:
+def _distinct_extrema(part: SizeExpression) -> tuple[SizeExpression, ...]:
     # A second pass over the same children can tie the first maximum.
-    winners: dict[object, SizeContribution] = {}
+    winners: dict[object, SizeExpression] = {}
     expanded = set()
     pending = list(part.controlling)
     while pending:
@@ -71,7 +71,7 @@ def _distinct_extrema(part: SizeContribution) -> tuple[SizeContribution, ...]:
     return tuple(reversed(winners.values()))
 
 
-def _visible_term(part: SizeContribution) -> SizeContribution:
+def _visible_term(part: SizeExpression) -> SizeExpression:
     """Skip transparent wrappers before charging the explanation budget."""
     while not part.variants:
         if part.operation in ("maximum", "minimum"):
@@ -92,12 +92,12 @@ def _visible_term(part: SizeContribution) -> SizeContribution:
     return part
 
 
-def describe_size(item: SizeContribution) -> str:
+def describe_size(item: SizeExpression) -> str:
     """Show a compact calculation, stopping at named views and variants."""
     budget = 32
 
     def join(
-        items: tuple[SizeContribution, ...], separator: str, nested: bool = False
+        items: tuple[SizeExpression, ...], separator: str, nested: bool = False
     ) -> str:
         parts = []
         for entry in items:
@@ -107,7 +107,7 @@ def describe_size(item: SizeContribution) -> str:
             parts.append(term(entry, nested))
         return separator.join(parts)
 
-    def term(part: SizeContribution, nested: bool = False) -> str:
+    def term(part: SizeExpression, nested: bool = False) -> str:
         nonlocal budget
         budget -= 1
         part = _visible_term(part)

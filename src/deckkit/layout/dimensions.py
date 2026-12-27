@@ -11,7 +11,7 @@ from ..geometry import Bounds, RelativePoint, Transform, _components
 from ..units import Length, pt, require_length
 from .axes import AxisSet
 from .comparison import exceeds
-from .provenance import Binding, SizeContribution, SizeDerivation
+from .provenance import ProposalBinding, SizeDerivation, SizeExpression
 
 if TYPE_CHECKING:
     from .axes import Dimension
@@ -24,7 +24,7 @@ class LayoutDimension:
 
     axis: Dimension
     value: Length
-    source: SizeContribution | None = field(default=None, compare=False, repr=False)
+    source: SizeExpression | None = field(default=None, compare=False, repr=False)
 
     def __post_init__(self) -> None:
         require_length(self.value)
@@ -45,10 +45,10 @@ class LayoutDimension:
         return cls(
             axis,
             value,
-            SizeContribution(axis, value, "fixed", label=label) if trace else None,
+            SizeExpression(axis, value, "fixed", label=label) if trace else None,
         )
 
-    def bound(self, binding: Binding) -> LayoutDimension:
+    def bound(self, binding: ProposalBinding) -> LayoutDimension:
         source = binding.resolve(self.source) if self.source else None
         return self if source is self.source else replace(self, source=source)
 
@@ -61,8 +61,8 @@ class LayoutDimension:
     def constant(self, value: Length, label: str | None = None) -> LayoutDimension:
         return self.fixed(self.axis, value, label=label, trace=self.source is not None)
 
-    def evidence(self) -> SizeContribution:
-        return self.source or SizeContribution(self.axis, self.value, "fixed")
+    def evidence(self) -> SizeExpression:
+        return self.source or SizeExpression(self.axis, self.value, "fixed")
 
     def _operand(
         self, other: LayoutDimension | Length, label: str | None = None
@@ -88,7 +88,7 @@ class LayoutDimension:
         value = self.value - right.value
         source = None
         if self.source or right.source:
-            source = SizeContribution(
+            source = SizeExpression(
                 self.axis, value, "difference", (self.evidence(), right.evidence())
             )
         return LayoutDimension(self.axis, value, source)
@@ -115,11 +115,11 @@ class LayoutDimension:
             if len(items) > 1 and gap != pt(0):
                 parts = (
                     *parts,
-                    SizeContribution(
+                    SizeExpression(
                         axis, gap * (len(items) - 1), "fixed", label="spacing"
                     ),
                 )
-            source = SizeContribution(axis, value, "sum", parts)
+            source = SizeExpression(axis, value, "sum", parts)
         return tuple(origins), cls(axis, value, source)
 
     def on_axis(self, axis: Dimension) -> LayoutDimension:
@@ -127,7 +127,7 @@ class LayoutDimension:
         if axis == self.axis:
             return self
         source = (
-            SizeContribution(
+            SizeExpression(
                 axis,
                 self.value,
                 "transform",
@@ -144,7 +144,7 @@ class LayoutDimension:
     ) -> LayoutDimension:
         source = None
         if self.source:
-            source = SizeContribution(
+            source = SizeExpression(
                 self.axis, value, operation, (self.source,), factor=factor
             )
         return LayoutDimension(self.axis, value, source)
@@ -175,7 +175,7 @@ class LayoutDimension:
         value = self.value + (upper.value - self.value) * fraction
         source = None
         if any(d.source for d in items):
-            source = SizeContribution(
+            source = SizeExpression(
                 self.axis,
                 value,
                 "interpolate",
@@ -198,7 +198,7 @@ class LayoutDimension:
             value = min(maximum, value)
         source = None
         if self.source:
-            source = SizeContribution(
+            source = SizeExpression(
                 self.axis,
                 value,
                 "clamp",
@@ -224,9 +224,7 @@ class LayoutDimension:
             value = (max if op == "maximum" else min)(values, default=pt(0))
         source = None
         if any(i.source for i in items):
-            source = SizeContribution(
-                axis, value, op, tuple(i.evidence() for i in items)
-            )
+            source = SizeExpression(axis, value, op, tuple(i.evidence() for i in items))
         return cls(axis, value, source)
 
     @classmethod
@@ -260,7 +258,7 @@ class LayoutSize:
     def dimension(self, axis: Dimension) -> LayoutDimension:
         return self.width if axis == "width" else self.height
 
-    def bound(self, binding: Binding) -> LayoutSize:
+    def bound(self, binding: ProposalBinding) -> LayoutSize:
         return LayoutSize(self.width.bound(binding), self.height.bound(binding))
 
     def variant(self, key: Hashable) -> LayoutSize:
@@ -308,7 +306,7 @@ class LayoutRect:
     width: LayoutDimension
     height: LayoutDimension
 
-    def bound(self, binding: Binding) -> LayoutRect:
+    def bound(self, binding: ProposalBinding) -> LayoutRect:
         return LayoutRect(
             self.x.bound(binding),
             self.y.bound(binding),

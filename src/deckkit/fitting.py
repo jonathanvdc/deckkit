@@ -24,7 +24,7 @@ from .layout import (
 
 if TYPE_CHECKING:
     from .layout.evidence import MeasurementRequest
-    from .layout.provenance import Binding
+    from .layout.provenance import ProposalBinding
 
 
 MeasurementPhase = Literal["ideal", "proposed", "fallback", "font"]
@@ -38,7 +38,7 @@ class MeasurementProbe:
     request: MeasurementRequest
     assessment: FitAssessment
 
-    def bound(self, binding: Binding) -> MeasurementProbe:
+    def bound(self, binding: ProposalBinding) -> MeasurementProbe:
         return replace(self, assessment=self.assessment.bound(binding))
 
 
@@ -53,7 +53,7 @@ class FitCandidate(Generic[_T_co]):
         if not self.probes:
             raise ValueError("A candidate requires at least one probe")
 
-    def bound(self, binding: Binding) -> FitCandidate[_T_co]:
+    def bound(self, binding: ProposalBinding) -> FitCandidate[_T_co]:
         return replace(self, probes=tuple(p.bound(binding) for p in self.probes))
 
     @property
@@ -79,7 +79,7 @@ class FitDecision(Generic[_T_co]):
         if not 0 <= self.selected_index < len(self.candidates):
             raise ValueError("Selected index must refer to a tested candidate")
 
-    def bound(self, binding: Binding) -> FitDecision[_T_co]:
+    def bound(self, binding: ProposalBinding) -> FitDecision[_T_co]:
         return replace(
             self, candidates=tuple(c.bound(binding) for c in self.candidates)
         )

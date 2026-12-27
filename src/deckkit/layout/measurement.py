@@ -26,7 +26,7 @@ from .constraints import ConstraintFailure, FitAssessment, assess_fit
 from .dimensions import LayoutDimension, LayoutSize
 from .geometry import LayoutGeometry
 from .proposals import ProposedSize
-from .provenance import Binding, SizeContribution
+from .provenance import ProposalBinding, SizeExpression
 
 if TYPE_CHECKING:
     from ._recording import TraceRecorder
@@ -174,7 +174,7 @@ class LayoutOverflow(ValueError):
         )
 
     def propagated(
-        self, owner: ViewIdentity, binding: Binding | None
+        self, owner: ViewIdentity, binding: ProposalBinding | None
     ) -> LayoutOverflow:
         """Translate a local comparison into the calling policy's coordinates."""
         return LayoutOverflow(
@@ -332,7 +332,7 @@ class Measurement:
             return geometry
 
         def forward(d: LayoutDimension) -> LayoutDimension:
-            source = SizeContribution(
+            source = SizeExpression(
                 d.axis,
                 d.value,
                 "forward",

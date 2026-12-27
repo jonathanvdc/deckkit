@@ -17,7 +17,7 @@ from ..layout.evidence import (
     MeasurementResult,
     OpaqueValue,
 )
-from ..layout.provenance import SizeContribution, SizeDerivation
+from ..layout.provenance import SizeDerivation, SizeExpression
 from .changes import ChangeKind
 from .checks import (
     BoundaryDetails,
@@ -102,8 +102,8 @@ __all__ = [
     "SceneCheck",
     "SceneInspection",
     "Severity",
-    "SizeContribution",
     "SizeDerivation",
+    "SizeExpression",
     "SlideCheck",
     "SlideInspection",
     "StabilityCheck",
