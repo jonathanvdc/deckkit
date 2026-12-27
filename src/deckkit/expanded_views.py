@@ -214,14 +214,15 @@ class ExpandedCanvas(ExpandedPrimitive):
             raise ValueError("InlinePath requires a painted Canvas element")
 
         def draw(index: int, element: CanvasElement, part: int) -> Drawable:
-            # Keep generated segments outside the user key. An authored key
-            # may itself contain slashes, colons or a fragment-like suffix.
             if element.key is None:
                 component = f"element:{index}"
-            elif element.key in placement.exports.cutouts:
-                component = f"fragment:{part}/key:{element.key}"
             else:
-                component = f"key:{element.key}"
+                # A length-delimited key stays readable even when charts use
+                # slashes. A longer key cannot impersonate a generated text
+                # run or any other suffix appended to this component.
+                component = f"named:{len(element.key)}/key:{element.key}"
+                if element.key in placement.exports.cutouts:
+                    component = f"fragment:{part}/{component}"
             drawable = element.make_drawable(
                 f"{self.identity}/{component}",
                 origin,

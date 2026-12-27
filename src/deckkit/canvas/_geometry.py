@@ -8,6 +8,8 @@ from ..units import pt
 
 
 def validate_key(key: str | None) -> None:
+    if key is not None and not isinstance(key, str):
+        raise TypeError("Canvas element keys must be strings")
     if key is not None and not key:
         raise ValueError("Canvas element keys must not be empty")
 

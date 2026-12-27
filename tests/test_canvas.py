@@ -643,3 +643,32 @@ def test_forwarding_composes_rotations_before_projecting_rectangles(compiler, an
     assert outer.height == inner.height == source.height
     assert outer.x.points == pytest.approx(inner.x.points)
     assert outer.y.points == pytest.approx(inner.y.points)
+
+
+def test_canvas_keys_cannot_impersonate_generated_text_runs():
+    from deckkit import Compiler
+    from deckkit.inspection import BuildComparison
+    from deckkit.themes import ClarityTheme
+
+    compiler = Compiler(ClarityTheme())
+
+    font = Typography(
+        Font("Source Sans 3"), pt(10), fallback_fonts=(Font("Source Code Pro"),)
+    )
+    suffix = "axis/line:0/run:0"
+    scene = CanvasScene(
+        CanvasText("A─", _point(0, 0), font, key="axis"),
+        CanvasText("A", _point(0, 25), key=suffix),
+        CanvasText("A", _point(0, 50), key=suffix + "/line:0/run:0"),
+    )
+    view = Canvas(lambda *_: scene).key("plot")
+    a, b = (compiler.compile_view(view, inspect=True) for _ in range(2))
+    assert not compiler.changes(a, b)
+    diff = BuildComparison.between(a.inspect(), b.inspect())
+    plot = diff.find(key="plot")
+    assert not plot.kinds
+    assert plot.before.anchor(suffix) is not None
+    identities = [f.identity for f in plot.before.fonts]
+    assert len(identities) == len(set(identities)) == 4
+    with pytest.raises(TypeError, match="keys must be strings"):
+        CanvasText("A", _point(0, 0), key=123)
