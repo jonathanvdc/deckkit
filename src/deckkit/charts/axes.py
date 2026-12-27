@@ -16,7 +16,8 @@ from ..theme import (
 )
 from ..units import Length, pt
 from .context import ResolvedPositionScale
-from .scales import BandScale, LogScale, nice_ticks
+from .scales import BandScale, LogScale
+from .ticks import check_tick_count, nice_ticks
 
 
 def _format_tick(value: object) -> str:
@@ -34,8 +35,7 @@ class Axis:
     label_rotation: float = 0.0
 
     def __post_init__(self) -> None:
-        if self.tick_count < 2:
-            raise ValueError("Axis tick count must be at least two")
+        check_tick_count(self.tick_count)
         if not callable(self.formatter):
             raise TypeError("Axis formatter must be callable")
         if self.label_policy not in ("automatic", "all"):

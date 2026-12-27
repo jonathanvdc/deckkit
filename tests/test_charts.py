@@ -1033,3 +1033,49 @@ def test_line_mark_rejects_invalid_channel_and_style_inputs(compiler):
         LineMark([1], visible=False, **args)
     with pytest.raises(TypeError, match="Stroke"):
         compiler.compile_view(Chart(LineMark([1], stroke=lambda r: pt(1), **args)))
+
+
+@pytest.mark.parametrize(
+    "domain",
+    [
+        (0.3, 0.6),
+        (0.0, 0.1 + 0.2),
+        (1e-15, 5e-15),
+        (1.7e12, 1.7e12 + 1),
+        (1.0, 1.0000000000000002),
+    ],
+)
+def test_nice_domains_enclose_even_narrow_or_rounded_values(domain):
+    from decimal import localcontext
+
+    with localcontext() as ctx:
+        ctx.prec = 4
+        lower, upper = LinearScaleSpec().infer_domain(domain)
+        ticks = nice_ticks((lower, upper))
+    assert lower <= domain[0] < domain[1] <= upper
+    assert len(ticks) >= 2
+    assert list(ticks) == sorted(set(ticks))
+    assert all(lower <= v <= upper for v in ticks)
+    assert nice_ticks((0.3, 0.6))[-1] == 0.6
+
+
+def test_rounding_axis_limits_cannot_drop_a_point(compiler):
+    chart = Chart(
+        PointMark([0, 0.1 + 0.2], x=value("x", float), y=value("y", float)),
+        x_axis=None,
+        y_axis=None,
+    )
+    scene = compiler.compile_view(chart.frame(width=pt(320), height=pt(200)))
+    assert (
+        len([n for n in scene.drawable.walk() if isinstance(n, DrawableEllipse)]) == 2
+    )
+
+
+@pytest.mark.parametrize("count", [True, 1, 2.5, float("inf")])
+def test_tick_counts_must_be_integers(count):
+    with pytest.raises(ValueError, match="tick count"):
+        Axis(tick_count=count)
+    with pytest.raises(ValueError, match="tick count"):
+        LinearScaleSpec(tick_count=count)
+    with pytest.raises(ValueError, match="tick count"):
+        nice_ticks((0, 1), count)

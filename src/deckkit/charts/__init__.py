@@ -30,10 +30,8 @@ from .scales import (
     LogScaleSpec,
     OrdinalScale,
     OrdinalScaleSpec,
-    nice_domain,
-    nice_step,
-    nice_ticks,
 )
+from .ticks import nice_domain, nice_step, nice_ticks
 
 __all__ = [
     "Axis",
