@@ -21,15 +21,6 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
-class _MeasurementRef:
-    """A producing request in exactly one layout pass."""
-
-    scope: object
-    index: int
-    parent: int | None
-
-
-@dataclass(frozen=True)
 class OpaqueValue:
     """Type information retained in place of an arbitrary live object."""
 

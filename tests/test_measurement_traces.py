@@ -711,3 +711,47 @@ def test_failed_grid_probe_retains_nested_offer_and_track_sources(compiler):
     assert cause.required == pt(105)
     summary = node.explain()
     assert "left" in summary and "right" in summary and "5 pt spacing" in summary
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_overflow_inside_group_background_binds_to_local_offer(compiler, trace):
+    from deckkit.graphs import NodeGroup
+    from deckkit.views import Grid
+
+    trial = NodeGroup(
+        {"tag": Rectangle().frame(width=pt(50), height=pt(20))},
+        background=Grid("hi", columns=(pt(100),)),
+    )
+    view = (
+        ViewThatFits(trial, Text("OK").key("ok"), axes="width")
+        .key("choice")
+        .frame(width=pt(90))
+    )
+    scene = compiler.compile_view(view, inspect=True, trace=trace).inspect()
+    assert scene.layout.find(key="ok").visible
+    if trace:
+        (failure,) = scene.layout.find(key="choice").fit.limiting_constraints
+        assert failure.available == failure.available_source.extent == pt(50)
+        assert failure.required == pt(100)
+
+
+def test_caught_overflow_leaves_reusable_proposal_free_of_trace_state(compiler):
+    from deckkit.views import Grid
+
+    slot = ProposedSize(width=pt(50))
+
+    class Slot(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            return LayoutPlan.wrapping(children[0].measure(slot).place())
+
+    trial = Slot(Grid("hi", columns=(pt(100),)))
+    choice = ViewThatFits(trial, Text("OK"), axes="width").key("choice")
+    for width in (pt(90), pt(140)):
+        node = compiler.compile_view(choice.frame(width=width), trace=True).layout.find(
+            key="choice"
+        )
+        assert node.fit.limiting_constraints[0].available == pt(50)
+    assert "binding" not in vars(slot)

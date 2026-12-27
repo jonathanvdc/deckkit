@@ -293,21 +293,23 @@ class LayoutPass:
                     raise error.propagated(child.view_identity, None) from error
                 cache.results[key] = cached
             return Measurement(child, proposal, cached.result)
-        reference = recorder.begin(proposal)
+        pending = recorder.begin(proposal)
         result = None
         failure = None
         try:
             result = (
                 cached.result
                 if cached
-                else self._compute(child, proposal._local(), context)
+                else self._compute(child, pending.local_proposal._local(), context)
             )
         except LayoutOverflow as exc:
             failure = exc
-            raise exc.propagated(child.view_identity, proposal.binding) from exc
+            raise exc.propagated(
+                child.view_identity, pending.local_proposal.binding
+            ) from exc
         finally:
             request = recorder.complete(
-                reference,
+                pending,
                 child,
                 context,
                 result,

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import cast
 
 from ..fitting import FitDecision
@@ -15,7 +15,6 @@ from .evidence import (
     MeasurementResult,
     OpaqueValue,
     SnapshotValue,
-    _MeasurementRef,
 )
 from .measurement import LayoutChild, LayoutContext, LayoutOverflow
 from .plans import LayoutResult
@@ -40,36 +39,49 @@ def _detach(decision: FitDecision[object] | None) -> FitDecision[object] | None:
     )
 
 
+@dataclass(frozen=True)
+class _PendingRequest:
+    index: int
+    parent: int | None
+    local_proposal: ProposedSize
+    proposal: ProposedSize
+
+
 class TraceRecorder:
     def __init__(self) -> None:
         self._records: list[MeasurementRequest | None] = []
-        self._stack: list[tuple[int, ProposedSize, ProposedSize]] = []
-        self._scope = object()
+        self._stack: list[_PendingRequest] = []
 
     def _record(self, index: int) -> MeasurementRequest:
         attempt = self._records[index]
         assert attempt is not None
         return attempt
 
-    def begin(self, proposal: ProposedSize) -> _MeasurementRef:
-        index = len(self._records)
-        parent, offer = self._stack[-1][:2] if self._stack else (None, None)
-        self._records.append(None)
+    def begin(self, proposal: ProposedSize) -> _PendingRequest:
+        parent = self._stack[-1] if self._stack else None
         local = proposal._input("canvas" if parent is None else "proposal")
-        self._stack.append((index, local._bound(offer), local))
-        return _MeasurementRef(self._scope, index, parent)
+        pending = _PendingRequest(
+            len(self._records),
+            parent.index if parent else None,
+            local,
+            local._bound(parent.proposal if parent else None),
+        )
+        self._records.append(None)
+        self._stack.append(pending)
+        return pending
 
     def complete(
         self,
-        reference: _MeasurementRef,
+        pending: _PendingRequest,
         child: LayoutChild,
         context: LayoutContext,
         result: LayoutResult | None,
         error: LayoutOverflow | None,
         cached: MeasurementResult | None,
     ) -> MeasurementRequest:
-        index, offer, original = self._stack.pop()
-        assert reference.index == index and reference.scope is self._scope
+        current = self._stack.pop()
+        assert current is pending
+        index = pending.index
         occurrence = child.occurrence
         environment = tuple(
             EnvironmentOverride(
@@ -87,16 +99,16 @@ class TraceRecorder:
         )
         self._records[index] = MeasurementRequest(
             index,
-            reference.parent,
+            pending.parent,
             child.view_identity,
             occurrence.key,
             occurrence.view_type,
             occurrence.layout_type,
             occurrence.role,
-            offer,
+            pending.proposal,
             environment,
             computed,
-            original,
+            pending.local_proposal,
         )
 
         return self._record(index)
