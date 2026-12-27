@@ -76,11 +76,12 @@ class LayeredLayout(_Layers):
             rows,
             orders,
         )
-        points = self._project(graph.layers, boxes, cross, occupied)
+        projection = self._project(graph.layers, boxes, cross, occupied)
+        points = projection.points
         centers: Mapping[str, Point]
         unmet: tuple[PreferenceViolation, ...] = ()
         if constraints.positions:
-            graph, result = refine(graph, points, geometry, constraints, orders)
+            graph, result = refine(graph, projection, geometry, constraints, orders)
             centers, unmet = result.centers, result.unmet
         else:
             centers = {k: points[k] for k in context.nodes}

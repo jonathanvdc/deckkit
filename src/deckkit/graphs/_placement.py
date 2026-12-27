@@ -18,10 +18,9 @@ from ..constraints import (
     RightOf,
     Term,
 )
-from ..geometry import Point
 from ..units import POINT_TOLERANCE, Length, matches, pt
 from ._constraints import Constraints
-from ._layers import LayerGeometry
+from ._layers import LayerGeometry, Projection
 from ._ordering import LayerGraph, RowPrecedence, Vertex
 
 
@@ -33,7 +32,7 @@ def _separate(a: str, b: str, gap: Length, vertical: bool, label: str) -> Relati
 
 def _invariants(
     layers: Sequence[Sequence[Vertex]],
-    points: Mapping[Vertex, Point],
+    projection: Projection[Vertex],
     geometry: LayerGeometry,
     orders: Sequence[Sequence[tuple[str, str]]],
 ) -> Iterator[PositionConstraint]:
@@ -43,7 +42,6 @@ def _invariants(
         for a, b in order:
             yield _separate(a, b, gap, axes.vertical, "layer order")
 
-    previous = None
     for layer in layers:
         row = [key for key in layer if isinstance(key, str)]
         first = row[0]
@@ -51,20 +49,14 @@ def _invariants(
             yield Relation(
                 along, (Term(key), Term(first, -1)), label="shared layer center"
             )
-        if previous is not None:
-            a, b = previous, first
-            distance = axes.along(points[b]) - axes.along(points[a])
-            if axes.reverse:
-                a, b = b, a
-                distance = -distance
-            yield Relation(
-                along,
-                (Term(b), Term(a, -1)),
-                ">=",
-                distance,
-                label="minimum layer spacing",
-            )
-        previous = first
+    for distance in projection.distances:
+        yield Relation(
+            along,
+            (Term(distance.second), Term(distance.first, -1)),
+            ">=",
+            distance.minimum,
+            label=distance.label,
+        )
 
 
 def _precedence(rule: Relation, geometry: LayerGeometry) -> tuple[str, str] | None:
@@ -386,18 +378,19 @@ class _PackingSearch:
 
 def refine(
     graph: LayerGraph,
-    points: Mapping[Vertex, Point],
+    projection: Projection[Vertex],
     geometry: LayerGeometry,
     constraints: Constraints,
     orders: Sequence[Sequence[tuple[str, str]]],
 ) -> tuple[LayerGraph, PositionSolution]:
     """Solve authored relations subject to the discrete placement decisions."""
+    points = projection.points
     bounds = {
         key: box.translated(points[key].x - box.center.x, points[key].y - box.center.y)
         for key, box in geometry.boxes.items()
         if isinstance(key, str)
     }
-    rules = _invariants(graph.layers, points, geometry, orders)
+    rules = _invariants(graph.layers, projection, geometry, orders)
     problem = PositionProblem(bounds, [*rules, *constraints.positions])
     axis: Axis = "x" if geometry.axes.vertical else "y"
     return _PackingSearch(

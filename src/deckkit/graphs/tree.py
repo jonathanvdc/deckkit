@@ -134,5 +134,5 @@ class TreeLayout(_Layers):
         return GraphLayoutResult(
             self._project(
                 layers, {k: n.reserved for k, n in context.nodes.items()}, cross
-            )
+            ).points
         )
