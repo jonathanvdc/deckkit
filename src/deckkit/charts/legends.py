@@ -18,7 +18,7 @@ from ..canvas import (
 from ..drawables import Bounds
 from ..geometry import Point
 from ..theme import ChartLegendTextStyle, ColorStyle
-from ..units import Length, pt
+from ..units import Length, pt, exceeds
 from .content import DomainContribution
 from .scales import OrdinalScale
 
@@ -131,7 +131,7 @@ def _entry(
         if color is None
         else (pt(18) if symbol == "line" else _SWATCH) + _LABEL_GAP
     )
-    lines = _wrap(text, lambda line: size(line).width + sample <= available)
+    lines = _wrap(text, lambda line: not exceeds(size(line).width + sample, available))
     metrics = [size(line) for line in lines]
     height = max(b.height for b in metrics)
     width = max(b.width for b in metrics) + sample
@@ -225,7 +225,7 @@ def layout_legend(
         if (
             not rows
             or not horizontal
-            or rows[-1].width + _ITEM_GAP + entry.width > area.width
+            or exceeds(rows[-1].width + _ITEM_GAP + entry.width, area.width)
         ):
             rows.append(_Row())
         rows[-1].append(entry)

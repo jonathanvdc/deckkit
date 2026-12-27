@@ -1039,3 +1039,25 @@ def test_extra_obstacles_can_protect_the_label_margin(compiler):
             )
 
     assert not of_type(draw(compiler, Custom()), DrawableText)
+
+
+@pytest.mark.parametrize("count", [1, 2])
+def test_legend_fits_whole_entries_within_point_tolerance(compiler, count):
+    label = "Start 40\u00a0MB"
+
+    def legend(n):
+        return Legend(
+            position="bottom",
+            entries=tuple(LegendEntry(label, color) for color in (RED, BLUE)[:n]),
+        )
+
+    wide = draw(compiler, RuleMark(y=1), legend=legend(1), width=800)
+    (word,) = of_type(wide, DrawableText)
+    # Two chart insets, one swatch and gap per entry, and inter-entry gaps.
+    available = 24 + count * (word.content_bounds.width.points + 18) + (count - 1) * 20
+    tight = draw(
+        compiler, RuleMark(y=1), legend=legend(count), width=available - 1e-8, height=90
+    )
+    labels = of_type(tight, DrawableText)
+    assert len(labels) == count
+    assert len({text.bounds.y for text in labels}) == 1
