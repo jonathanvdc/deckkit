@@ -81,6 +81,12 @@ def _wrap(text: str, fits: Callable[[str], bool]) -> tuple[str, ...]:
     result: list[str] = []
     first = 0
     last = len(boundaries) - 1
+
+    def skip_spaces(index: int) -> int:
+        while index < last and spaces[index]:
+            index += 1
+        return index
+
     while first < last:
         # Bracket this line locally. Measuring the full remaining suffix on
         # every line is quadratic for a long legend in a narrow frame.
@@ -91,6 +97,11 @@ def _wrap(text: str, fits: Callable[[str], bool]) -> tuple[str, ...]:
             if hi == last:
                 return (*result, text[boundaries[first] :])
             hi = min(last, first + 2 * (hi - first))
+        if spaces[first]:
+            # Retain authored padding while the entire label fits. Drop it
+            # before allowing that padding to force a break within a word.
+            first = skip_spaces(first)
+            continue
         while hi - lo > 1:
             mid = (lo + hi) // 2
             if fits(text[boundaries[first] : boundaries[mid]]):
@@ -106,11 +117,8 @@ def _wrap(text: str, fits: Callable[[str], bool]) -> tuple[str, ...]:
         trim = split
         while trim > first and spaces[trim - 1]:
             trim -= 1
-        if trim > first:
-            result.append(text[boundaries[first] : boundaries[trim]])
-        first = split
-        while first < last and spaces[first]:
-            first += 1
+        result.append(text[boundaries[first] : boundaries[trim]])
+        first = skip_spaces(split)
     return tuple(result) or ("",)
 
 
