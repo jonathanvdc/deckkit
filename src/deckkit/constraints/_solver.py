@@ -114,10 +114,23 @@ def solve_positions(
                 solver.addConstraint(item.compiled)
         except kiwi.UnsatisfiableConstraint:
             raise _conflict(clauses, rules) from None
+    # A single low weight for stays cannot guarantee tie breaking. A
+    # small change to a fractionally positioned item can move its neighbor
+    # by many points. Preserve the authored solution before adding stays.
+    solver.updateVariables()
+    for item in clauses:
+        if item.relation.strength == "required":
+            continue
+        relation = item.compiled
+        if relation.violated():
+            expression = relation.expression()
+            solver.addConstraint(kiwi.Constraint(expression - expression.value(), "=="))
+        else:
+            solver.addConstraint(relation | "required")
     for key, box in boxes.items():
         preferred = sizes[key].center
         for variable, target in ((box.x, preferred.x), (box.y, preferred.y)):
-            solver.addConstraint((variable == target.points) | 0.001)
+            solver.addConstraint((variable == target.points) | "weak")
     solver.updateVariables()
     centers = {k: Point(pt(b.x.value()), pt(b.y.value())) for k, b in boxes.items()}
     unmet = []

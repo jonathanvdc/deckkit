@@ -74,7 +74,8 @@ relaxed preferences, their relations and the error in points.
 
 Define `relations()` returning an iterable of `Relation` values, or
 pass one directly. Each term takes a key, a multiplier and an anchor
-fraction. This example places the center of a caption 12 points right
+fraction. Use finite multipliers of magnitude at least `1e-7` so the
+solver can distinguish them from zero. This example places the center of a caption 12 points right
 of a box's left edge.
 
 ```python

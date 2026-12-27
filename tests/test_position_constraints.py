@@ -205,3 +205,16 @@ def test_axis_specific_rules_are_immutable_and_small_coefficients_rejected():
         rule.axis = "y"
     with pytest.raises(ValueError, match="1e-7"):
         Term(0, 1e-9)
+
+
+def test_weak_authored_pin_outranks_input_positions_even_at_large_leverage():
+    solution = solve_positions(
+        {k: box() for k in "abc"},
+        [
+            Pin("a", x=pt(0)),
+            Pin("b", x=pt(0.05), strength="weak"),
+            Between("b", "a", "c", axis="x", fraction=0.0005),
+        ],
+    )
+    assert not solution.unmet
+    assert solution.centers["c"].x.points == pytest.approx(100)
