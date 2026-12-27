@@ -484,9 +484,7 @@ def test_mutable_series_use_current_categories_for_paths_and_labels(compiler):
     )
     colors = OrdinalScaleSpec((RED, BLUE), domain=("A", "B"))
     for expected in [("A", "B"), ("B", "A")]:
-        nodes = draw(
-            compiler, mark, color_scale=colors, y_scale=LinearScaleSpec(domain=(0, 3))
-        )
+        nodes = draw(compiler, mark, color_scale=colors)
         assert [(t.text, t.color) for t in of_type(nodes, DrawableText)] == [
             (k, {"A": "#DD0000", "B": "#0000DD"}[k]) for k in expected
         ]

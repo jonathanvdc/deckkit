@@ -48,6 +48,14 @@ class Length:
             return Length(self.points / other)
         return NotImplemented
 
+    def interpolate(self, other: Length, t: float) -> Length:
+        """Interpolate or extrapolate, preserving both endpoints exactly."""
+        if t == 0:
+            return self
+        if t == 1:
+            return other
+        return self + (other - self) * t
+
     def __neg__(self) -> Length:
         return Length(-self.points)
 

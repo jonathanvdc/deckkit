@@ -25,7 +25,7 @@ class Point:
             return self
         if t == 1:
             return b
-        return Point(self.x + (b.x - self.x) * t, self.y + (b.y - self.y) * t)
+        return Point(self.x.interpolate(b.x, t), self.y.interpolate(b.y, t))
 
 
 @dataclass(frozen=True)

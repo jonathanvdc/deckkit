@@ -87,7 +87,7 @@ class LinearScale:
             position = value / 2 - lower / 2
             span = upper / 2 - lower / 2
         amount = position / span
-        return self.output[0] + (self.output[1] - self.output[0]) * amount
+        return self.output[0].interpolate(self.output[1], amount)
 
     def ticks(self, tick_count: int = 5) -> tuple[float, ...]:
         """Prefer round ticks, falling back to both limits on a sparse grid."""
@@ -181,7 +181,7 @@ class LogScale:
     def __call__(self, value: float) -> Length:
         lower, upper = self.domain
         amount = _log_ratio(_positive(value), lower) / _log_ratio(upper, lower)
-        return self.output[0] + (self.output[1] - self.output[0]) * amount
+        return self.output[0].interpolate(self.output[1], amount)
 
     def ticks(self, tick_count: int = 5) -> tuple[float, ...]:
         """Return major powers, spacing them farther apart for wide domains."""

@@ -1131,3 +1131,10 @@ def test_categorical_scales_index_their_domain_once():
 def test_band_scale_requires_finite_outer_padding(padding):
     with pytest.raises(ValueError, match="outer padding"):
         BandScaleSpec(padding_outer=padding)
+
+
+@pytest.mark.parametrize("spec", [LinearScaleSpec, LogScaleSpec])
+def test_reversed_range_keeps_the_exact_chart_endpoint(spec):
+    limits = pt(193.838), pt(26.162)
+    scale = spec(domain=(1, 2)).resolve((), limits)
+    assert (scale(1), scale(2)) == limits
