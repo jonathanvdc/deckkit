@@ -560,3 +560,50 @@ def test_measurement_replacement_drops_stale_evidence_but_decoration_keeps_it(
             return LayoutPlan.wrapping(p)
 
     compiler.compile_view(Custom(Rectangle().frame(width=pt(80))), trace=trace)
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_search_can_probe_overflowing_fallback_first(compiler, trace):
+    from deckkit.layout import LayoutOverflow, LayoutPlan
+    from deckkit.layout.policies import select_largest_fitting
+    from deckkit.views import LayoutView
+
+    calls = []
+
+    class Ascending:
+        name = "ascending"
+
+        def select(self, count, fits):
+            assert not fits(0)
+            return max((i for i in range(count) if fits(i)), default=0)
+
+    class Content(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            width = proposal.width.value
+            calls.append(width)
+            if width < pt(15):
+                raise LayoutOverflow(None, (width, pt(20)), (pt(15), None))
+            return LayoutPlan.box(pt(15), pt(20))
+
+    class Custom(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            return select_largest_fitting(
+                widths,
+                children[0],
+                proposal,
+                strategy=Ascending(),
+                propose=lambda w: proposal.replacing(width=pt(w)),
+            ).wrapping()
+
+    widths = [10, 20]
+    compiler.compile_view(Custom(Content()), trace=trace)
+    assert calls == [pt(10), pt(20)]
+    widths = [10, 12]
+    with pytest.raises(LayoutOverflow, match="only 10 pt"):
+        compiler.compile_view(Custom(Content()), trace=trace)

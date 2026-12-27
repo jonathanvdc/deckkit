@@ -285,7 +285,7 @@ def select_largest_fitting(
     if strategy is None:
         strategy = DescendingSearch()
     search = FitSearch[int](proposal, axes)
-    trials: dict[int, Measurement | None] = {}
+    trials: dict[int, Measurement | LayoutOverflow] = {}
 
     def fits(index: int) -> bool:
         if not 0 <= index < len(candidates):
@@ -298,16 +298,18 @@ def select_largest_fitting(
                 trials[index] = child.measure(
                     offer, environment=inputs, observe=search.observe(index, phase)
                 )
-            except LayoutOverflow:
-                if index == 0:
-                    raise
-                trials[index] = None
+            except LayoutOverflow as error:
+                trials[index] = error
         trial = trials[index]
-        return trial is not None and trial.fits(proposal, axes)
+        return isinstance(trial, Measurement) and trial.fits(proposal, axes)
 
     index = strategy.select(len(candidates), fits)
     measured = trials.get(index)
-    if measured is None or (index and not measured.fits(proposal, axes)):
+    if isinstance(measured, LayoutOverflow) and index == 0:
+        raise measured
+    if not isinstance(measured, Measurement) or (
+        index and not measured.fits(proposal, axes)
+    ):
         raise ValueError("Strategy must select a tested fit or the measured fallback")
     decision: FitDecision[object] | None = None
     if search.candidates:
