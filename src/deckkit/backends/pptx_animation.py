@@ -6,7 +6,6 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from enum import Enum
 
-from .._diagnostics import SlideLocation
 from ..animation import (
     AfterPrevious,
     AnimationProgram,
@@ -23,6 +22,7 @@ from ..animation._timing import (
 )
 from ..compiler import CompiledSlide
 from ..drawables import Bounds, Drawable
+from ..structure import SlideLocation
 
 
 class PptxTrigger(str, Enum):

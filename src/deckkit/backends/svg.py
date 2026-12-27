@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from xml.etree.ElementTree import Element, SubElement, tostring
 
-from .._diagnostics import SlideLocation
 from ..drawables import (
     Bounds,
     Drawable,
@@ -31,6 +30,7 @@ from ..drawables import (
 from ..effects import ResolvedShadow
 from ..fonts import ResolvedFont
 from ..paint import ResolvedLinearGradient
+from ..structure import SlideLocation
 from ..units import Length, pt
 from ._font_embedding import open_embeddable_font
 from ._slide_states import select_slide, select_state, state_paths

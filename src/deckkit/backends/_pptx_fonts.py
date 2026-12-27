@@ -13,9 +13,9 @@ from typing import TYPE_CHECKING
 from fontTools.ttLib import TTFont
 
 from .._bundled_fonts import is_bundled_face
-from .._diagnostics import SlideLocation
 from ..drawables import Drawable, DrawableText
 from ..fonts import EmbeddedFont, FontEmbeddingError, FontFile
+from ..structure import SlideLocation
 from ._font_embedding import open_embeddable_font
 
 if TYPE_CHECKING:

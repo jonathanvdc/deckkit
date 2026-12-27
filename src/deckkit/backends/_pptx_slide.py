@@ -6,10 +6,10 @@ from collections.abc import Set as AbstractSet
 from dataclasses import replace
 from typing import Any
 
-from .._diagnostics import SlideLocation
 from ..compiler import CompiledSlide
 from ..drawables import Bounds, Drawable, DrawableGroup
 from ..effects import ResolvedShadow
+from ..structure import SlideLocation
 from ..units import pt
 from ._pptx_drawing import apply_shadow, emu
 from ._pptx_order import (

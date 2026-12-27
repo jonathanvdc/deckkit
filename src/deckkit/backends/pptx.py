@@ -7,10 +7,10 @@ from itertools import chain
 from os import PathLike
 from typing import Any
 
-from .._diagnostics import SlideLocation
 from ..compiler import CompiledDeck
 from ..effects import ShadowFallback
 from ..fonts import EmbeddedFont
+from ..structure import SlideLocation
 from ._pptx_fonts import collect_embedded_fonts, embed_font_parts
 from ._pptx_shadows import prepare as prepare_shadows
 from ._pptx_slide import render_slide

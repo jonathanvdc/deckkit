@@ -5,7 +5,6 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 from ._bundled_fonts import DefaultFontResolver
-from ._diagnostics import SlideLocation
 from .animation import (
     AnimationProgram,
     SlideTimeline,
@@ -24,6 +23,7 @@ from .identity import TypeNames
 from .layout import LayoutContext, LayoutEngine
 from .measurement import PillowMeasurer, TextMeasurer
 from .reconcile import Change, reconcile, with_geometry
+from .structure import SlideLocation
 from .theme import Theme
 from .units import Length, pt, require_length
 from .views import Context, Environment, Slide, State, View

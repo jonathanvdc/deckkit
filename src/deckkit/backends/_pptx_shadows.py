@@ -7,7 +7,6 @@ from io import BytesIO
 
 from PIL import Image
 
-from .._diagnostics import SlideLocation
 from ..animation import EffectInstance, EffectKind, VisualState
 from ..animation._changes import effect_kind
 from ..compiler import CompiledSlide
@@ -26,6 +25,7 @@ from ..drawables import (
     DrawableText,
 )
 from ..effects import ShadowFallback
+from ..structure import SlideLocation
 from . import svg
 from ._raster import rsvg_convert
 

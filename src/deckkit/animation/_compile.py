@@ -6,10 +6,10 @@ from collections.abc import Callable
 from functools import partial
 from typing import TYPE_CHECKING
 
-from .._diagnostics import SlideLocation
 from ..expanded_views import ExpandedComponent, ExpandedView
 from ..identity import ViewIdentity
 from ..layout import LayoutEngine
+from ..structure import SlideLocation
 from . import (
     AnimationProgram,
     BuildChange,

@@ -9,10 +9,10 @@ from os import PathLike
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .._diagnostics import SlideLocation
 from .._selection import slide_at, state_at
 from ..animation import StepEnum
 from ..drawables import Drawable
+from ..structure import SlideLocation
 from ..units import Length
 from .checks import Check, SceneCheck, SceneRule, check_boundaries, check_layout
 from .comparison import DEFAULT_TOLERANCE, BuildComparison

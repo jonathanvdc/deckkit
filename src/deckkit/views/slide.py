@@ -77,5 +77,13 @@ class Slide(SemanticView):
         """Describe this slide's authored presentation states and triggers."""
         return SlideTimeline.static()
 
+    @property
+    def slide_key(self) -> str | None:
+        """The last key assigned to this slide, independent of its deck position."""
+        for modifier in reversed(self._modifiers):
+            if modifier[0] == "key":
+                return modifier[1]
+        return None
+
     def _diagnostic_label(self) -> str | None:
         return None if type(self) is Slide else type(self).__name__

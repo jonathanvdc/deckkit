@@ -8,6 +8,7 @@ from os import PathLike
 from typing import TYPE_CHECKING, Any, overload
 
 from .effects import ShadowFallback
+from .structure import DeckOutline, SlideLocation
 from .theme import Theme
 from .units import Length, pt, require_length
 from .views.slide import Slide
@@ -29,6 +30,7 @@ class Deck(Sequence[Slide]):
     """An ordered presentation. Each deck defaults to its own Clarity theme."""
 
     slides: tuple[Slide, ...]
+    outline: DeckOutline
     theme: Theme
     width: Length
     height: Length
@@ -61,11 +63,19 @@ class Deck(Sequence[Slide]):
         require_length(height)
         if width.points <= 0 or height.points <= 0:
             raise ValueError("Deck dimensions must be positive")
+        outline = DeckOutline(
+            tuple(SlideLocation.for_slide(slide, n) for n, slide in enumerate(items, 1))
+        )
+        object.__setattr__(self, "outline", outline)
         object.__setattr__(self, "slides", items)
         object.__setattr__(self, "theme", theme)
         object.__setattr__(self, "width", width)
         object.__setattr__(self, "height", height)
         object.__setattr__(self, "variables", registered_variables)
+
+    def slide(self, number: int | str) -> Slide:
+        """Select by one-based number or key. Sequence indexing stays zero-based."""
+        return self.slides[self.outline.slide(number).number - 1]
 
     def __len__(self) -> int:
         return len(self.slides)

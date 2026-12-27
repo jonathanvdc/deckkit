@@ -6,7 +6,7 @@ from os import PathLike
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .._diagnostics import SlideLocation
+from ..structure import SlideLocation
 from . import svg
 from ._raster import Rasterizer
 from ._raster import rasterizer as _rasterizer

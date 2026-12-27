@@ -6,8 +6,8 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from .._diagnostics import SlideLocation
 from .._selection import slide_at, state_at
+from ..structure import SlideLocation
 
 if TYPE_CHECKING:
     from ..compiler import CompiledDeck, CompiledSlide, CompiledView

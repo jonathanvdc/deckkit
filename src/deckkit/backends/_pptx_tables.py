@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
-from .._diagnostics import SlideLocation
 from ..drawables import (
     Drawable,
     DrawableGroup,
@@ -14,6 +13,7 @@ from ..drawables import (
     DrawableText,
 )
 from ..drawables.table import DrawableTable, DrawableTableRow
+from ..structure import SlideLocation
 from ._pptx_drawing import apply_font, apply_indent, apply_stroke, rgb_color
 
 if TYPE_CHECKING:
