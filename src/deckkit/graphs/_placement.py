@@ -256,7 +256,7 @@ class _PackingSearch:
     def solve(self) -> tuple[LayerGraph, PositionSolution]:
         """Prefer the crossing-minimizing order, then try the suggested centers."""
         best = self._fit(self.graph)
-        if best is not None and best.penalty <= POINT_TOLERANCE.points:
+        if best is not None and best.penalty == 0:
             return self.graph, best
         # The continuous problem bounds the best possible preference score.
         # Its explanation is independent of any tentative sibling order.
@@ -265,10 +265,7 @@ class _PackingSearch:
             capacity = tuple(_capacity(self.graph, self.geometry, self.problem))
             if capacity:
                 relaxed = self.problem.solve(capacity)
-        if (
-            best is not None
-            and relaxed.penalty + POINT_TOLERANCE.points >= best.penalty
-        ):
+        if best is not None and relaxed.penalty >= best.penalty:
             return self.graph, best
         rows = self._rows(relaxed)
         first = rows.order(self.graph, _Order.PREFERRED_FIRST)
@@ -282,19 +279,14 @@ class _PackingSearch:
             if choice.layers == self.graph.layers:
                 continue
             solved = self._fit(choice)
-            if solved is not None and (
-                best is None or solved.penalty + POINT_TOLERANCE.points < best.penalty
-            ):
+            if solved is not None and (best is None or solved.penalty < best.penalty):
                 winner, best = choice, solved
-                if solved.penalty <= relaxed.penalty + POINT_TOLERANCE.points:
+                if solved.penalty <= relaxed.penalty:
                     return winner, best
         if best is None:
             # Only hard feasibility warrants exploring alternative orientations.
             winner, best = self._recover(rows)
-        if (
-            len(choices) == 2
-            and best.penalty > relaxed.penalty + POINT_TOLERANCE.points
-        ):
+        if len(choices) == 2 and best.penalty > relaxed.penalty:
             return self._improve_rows(
                 winner, best, choices[0], choices[1], relaxed.penalty
             )
@@ -319,12 +311,9 @@ class _PackingSearch:
                 layers[i] = row
                 trial = replace(winner, layers=layers)
                 improved = self._fit(trial)
-                if (
-                    improved is not None
-                    and improved.penalty + POINT_TOLERANCE.points < best.penalty
-                ):
+                if improved is not None and improved.penalty < best.penalty:
                     winner, best = trial, improved
-                    if best.penalty <= lower_bound + POINT_TOLERANCE.points:
+                    if best.penalty <= lower_bound:
                         return winner, best
         return winner, best
 

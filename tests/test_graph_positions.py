@@ -787,7 +787,8 @@ def test_soft_ties_can_improve_a_feasible_hard_fallback():
     assert not result.unmet
 
 
-def test_order_search_compares_weighted_cost_below_reporting_threshold():
+@pytest.mark.parametrize("strength", ["strong", "medium", "weak"])
+def test_order_search_compares_weighted_cost_below_reporting_threshold(strength):
     from deckkit.constraints import Relation, Term
     from deckkit.graphs import LayerOrder
 
@@ -796,7 +797,7 @@ def test_order_search_compares_weighted_cost_below_reporting_threshold():
         constraints=[
             LayerOrder("e", "f"),
             Pin("f", x=pt(5)),
-            Relation("x", (Term("d", 1e-7),), strength="strong"),
+            Relation("x", (Term("d", 1e-7),), strength=strength),
         ],
     )
     result = layout.layout(_fractional_context("efd", 4))
