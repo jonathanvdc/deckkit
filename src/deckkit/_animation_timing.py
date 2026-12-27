@@ -147,9 +147,28 @@ class _Click:
 
     def __init__(self) -> None:
         self.tracks: dict[str, list[_Write]] = {}
-        self.slots: dict[str, tuple[int, int]] = {}
+        self.slot_ends: dict[str, int] = {}
 
-    def add(self, source: EffectInstance, step: int, origin: int) -> _Write | None:
+    def build(
+        self, sources: tuple[EffectInstance, ...], step: int, origin: int
+    ) -> list[_Write]:
+        writes = []
+        ends: dict[str, int] = {}
+        for source in sources:
+            write = self._add(source, step, origin)
+            if write is None:
+                continue
+            writes.append(write)
+            slot = source.local_slot
+            if slot is not None:
+                if write.event.start_ms < self.slot_ends.get(slot, 0):
+                    raise ScheduleError(step, f"Overlapping animations for slot {slot}")
+                ends[slot] = max(ends.get(slot, 0), write.event.end_ms)
+        # Events within one update can run in parallel, in any paint order.
+        self.slot_ends.update(ends)
+        return writes
+
+    def _add(self, source: EffectInstance, step: int, origin: int) -> _Write | None:
         start = origin + round(_animation(source).delay * 1000)
         track = self.tracks.setdefault(source.identity, [])
         before = source.before
@@ -177,12 +196,6 @@ class _Click:
                 return None
             source = replace(source, kind=kind, before=before)
         event = ScheduledEffect.at(source, step, origin)
-        slot = source.local_slot
-        if slot is not None:
-            old_step, end = self.slots.get(slot, (step, 0))
-            if old_step != step and end > start:
-                raise ScheduleError(step, f"Overlapping animations for slot {slot}")
-            self.slots[slot] = (step, max(end, event.end_ms))
         write = _Write(step, event)
         track.append(write)
         return write
@@ -206,17 +219,14 @@ def schedule(
             )
         else:
             raise TypeError(f"Unsupported build trigger: {type(trigger).__name__}")
-        end = start
-        writes = []
-        for source in build.effects:
-            write = click.add(source, step, start)
-            if write is not None:
-                writes.append(write)
-                event = write.event
-                end = max(
-                    end,
-                    event.start_ms + max(minimum_duration_ms, event.timing.duration_ms),
-                )
+        writes = click.build(build.effects, step, start)
+        end = max(
+            (
+                w.event.start_ms + max(minimum_duration_ms, w.event.timing.duration_ms)
+                for w in writes
+            ),
+            default=start,
+        )
         pending.append((trigger, start, end, writes))
     return tuple(
         ScheduledBuild(

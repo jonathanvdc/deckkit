@@ -562,3 +562,54 @@ def test_slot_timing_respects_fallback_without_blocking_static_compilation(
         change, done = plan_slide(slide).builds[0].behaviors
         assert change.duration_ms == 0
         assert done.delay_ms == 300
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_concurrent_slot_validation_uses_all_child_intervals(compiler, reverse):
+    from deckkit.animation import TimelineStep, Transition, WithPrevious
+    from deckkit.backends.pptx_animation import PptxLoweringError, plan_slide
+    from deckkit.views import ZStack
+
+    class Reveal(Slide, BuildAnimatedView[int]):
+        def timeline(self):
+            return SlideTimeline(
+                State(step=0),
+                (
+                    TimelineStep(State(step=1)),
+                    TimelineStep(State(step=2), WithPrevious(0.1)),
+                ),
+            )
+
+        def build_state(self, context):
+            return context.state["step"]
+
+        def body(self, context):
+            step = context.state["step"]
+            delayed = replace(
+                Transition.fade(), animation=Animation.smooth(0.1, delay=0.7)
+            )
+            layers = [
+                Text("B").key("b").hidden(when=step < 2).transition(delayed),
+                Text("C")
+                .key("c")
+                .hidden(when=step < 2)
+                .transition(Transition.fade(0.2)),
+            ]
+            if reverse:
+                layers.reverse()
+            return BuildSlot(
+                "child",
+                ZStack(
+                    Text("A")
+                    .key("a")
+                    .hidden(when=step < 1)
+                    .transition(Transition.fade(0.6)),
+                    *layers,
+                ),
+            )
+
+        def animate_build(self, change, context):
+            return LocalAnimation((LocalStep((RevealSlot("child"),)),))
+
+    with pytest.raises(PptxLoweringError, match="Overlapping animations for slot"):
+        plan_slide(compiler.compile_slide(Reveal()))
