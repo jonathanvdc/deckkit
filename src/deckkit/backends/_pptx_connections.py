@@ -75,7 +75,9 @@ def _members(
         if isinstance(node, DrawableGroup):
             for child in node.children:
                 visit(child, path)
-        elif isinstance(
+        # Generated decoration (such as a raster shadow) has no source
+        # owner and must neither receive nor veto an attachment.
+        elif owner is not None and isinstance(
             node,
             (
                 DrawableRectangle,

@@ -177,3 +177,26 @@ def test_superseded_straight_wire_does_not_bind_a_group(tmp_path):
     shapes = _export(tmp_path, Cutout())
     (group,) = [s for s in shapes if hasattr(s, "shapes")]
     assert not _refs(group)
+
+
+@pytest.mark.parametrize("offset", [0, 4])
+def test_shadow_images_cannot_receive_or_veto_an_attachment(tmp_path, offset):
+    from deckkit.effects import Shadow, ShadowFallback
+
+    def box(w):
+        return Rectangle().frame(width=pt(w), height=pt(20))
+
+    a = (
+        ZStack(box(20), box(10))
+        .shadow(Shadow(pt(0), x=pt(offset)))
+        .frame(width=pt(20 + 2 * offset), height=pt(20))
+        .key("a")
+    )
+    view = Annotated(HStack(a, box(20).key("b"), spacing=pt(20)), Connector("a", "b"))
+    path = tmp_path / "shadow.pptx"
+    Deck([Slide(view)]).write_pptx(path, shadow_fallback=ShadowFallback.RASTERIZE)
+    shadow, first, _, last, wire = Presentation(path).slides[0].shapes
+    assert hasattr(shadow, "image")
+    assert _refs(wire) == ([(first.shape_id, 3)] if not offset else []) + [
+        (last.shape_id, 1)
+    ]
