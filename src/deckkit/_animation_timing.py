@@ -8,6 +8,7 @@ from enum import Enum
 from ._visual_changes import effect_kind
 from .animation import (
     AfterPrevious,
+    Animation,
     AnimationProgram,
     Easing,
     EffectInstance,
@@ -48,9 +49,13 @@ def same_size(before: Bounds, after: Bounds) -> bool:
     )
 
 
+def _animation(effect: EffectInstance) -> Animation:
+    return effect.transition.animation if effect.transition else effect.animation
+
+
 def resolve_timing(effect: EffectInstance) -> EffectTiming:
     transition = effect.transition
-    animation = transition.animation if transition else effect.animation
+    animation = _animation(effect)
     duration = round(animation.duration * 1000)
     delay = round(animation.delay * 1000)
     reason = None
@@ -130,15 +135,70 @@ class ScheduleError(ValueError):
         super().__init__(message)
 
 
+@dataclass
+class _Write:
+    step: int
+    event: ScheduledEffect
+    superseded: bool = False
+
+
+class _Click:
+    """Resolve overlapping updates before their durations affect later triggers."""
+
+    def __init__(self) -> None:
+        self.tracks: dict[str, list[_Write]] = {}
+        self.slots: dict[str, tuple[int, int]] = {}
+
+    def add(self, source: EffectInstance, step: int, origin: int) -> _Write | None:
+        start = origin + round(_animation(source).delay * 1000)
+        track = self.tracks.setdefault(source.identity, [])
+        before = source.before
+        while track and track[-1].step != step:
+            previous = track[-1]
+            if previous.event.end_ms <= start:
+                break
+            if (
+                previous.event.start_ms < start
+                or source.local_slot
+                or previous.event.source.local_slot
+            ):
+                raise ScheduleError(
+                    step,
+                    f"Overlapping animations for {source.identity} in steps {previous.step} and {step}",
+                )
+            # An update which hasn't started can be replaced. Reclassify
+            # against the last artwork that will actually reach the screen.
+            previous.superseded = True
+            track.pop()
+            before = previous.event.source.before
+        if before is not source.before:
+            kind = effect_kind(before, source.after)
+            if kind is None:
+                return None
+            source = replace(source, kind=kind, before=before)
+        event = ScheduledEffect.at(source, step, origin)
+        slot = source.local_slot
+        if slot is not None:
+            old_step, end = self.slots.get(slot, (step, 0))
+            if old_step != step and end > start:
+                raise ScheduleError(step, f"Overlapping animations for slot {slot}")
+            self.slots[slot] = (step, max(end, event.end_ms))
+        write = _Write(step, event)
+        track.append(write)
+        return write
+
+
 def schedule(
     program: AnimationProgram, *, minimum_duration_ms: int = 0
 ) -> tuple[ScheduledBuild, ...]:
     """Resolve a timeline on the target's clock, independent of click holds."""
-    result = []
+    pending = []
     start = end = 0
+    click = _Click()
     for step, build in enumerate(program.builds, 1):
         trigger = build.trigger
         if isinstance(trigger, OnAdvance):
+            click = _Click()
             start = 0
         elif isinstance(trigger, (AfterPrevious, WithPrevious)):
             start = (end if isinstance(trigger, AfterPrevious) else start) + round(
@@ -147,75 +207,20 @@ def schedule(
         else:
             raise TypeError(f"Unsupported build trigger: {type(trigger).__name__}")
         end = start
-        effects = []
-        for effect in build.effects:
-            event = ScheduledEffect.at(effect, step, start)
-            effects.append(event)
-            end = max(
-                end, event.start_ms + max(minimum_duration_ms, event.timing.duration_ms)
-            )
-        result.append(ScheduledBuild(trigger, start, end, tuple(effects)))
-    if not any(isinstance(b.trigger, WithPrevious) for b in result):
-        return tuple(result)
-    return _resolve_overlaps(result)
-
-
-def _resolve_overlaps(builds: list[ScheduledBuild]) -> tuple[ScheduledBuild, ...]:
-    """Remove pending writes superseded by a later build on the same click.
-
-    Keep authored timing boundaries for subsequent triggers. A replacement
-    starts from the artwork that actually reached the screen.
-    """
-    tracks: dict[str, list[tuple[int, int, ScheduledEffect]]] = {}
-    slots: dict[str, tuple[int, int]] = {}
-    removed: set[tuple[int, int]] = set()
-    resolved: list[ScheduledBuild] = []
-    for step, build in enumerate(builds, 1):
-        if isinstance(build.trigger, OnAdvance):
-            tracks.clear()
-            slots.clear()
-        events: list[ScheduledEffect] = []
-        for event in sorted(build.effects, key=lambda e: e.start_ms):
-            slot = event.source.local_slot
-            if slot is not None:
-                previous_step, end = slots.get(slot, (step, 0))
-                if previous_step != step and end > event.start_ms:
-                    raise ScheduleError(step, f"Overlapping animations for slot {slot}")
-                slots[slot] = (step, max(end, event.end_ms))
-        for event in build.effects:
-            track = tracks.setdefault(event.source.identity, [])
-            before = event.source.before
-            while track and track[-1][0] != step:
-                old_step, index, previous = track[-1]
-                if previous.end_ms <= event.start_ms:
-                    break
-                if (
-                    previous.start_ms < event.start_ms
-                    or event.source.local_slot
-                    or previous.source.local_slot
-                ):
-                    raise ScheduleError(
-                        step,
-                        f"Overlapping animations for {event.source.identity} in steps {old_step} and {step}",
-                    )
-                track.pop()
-                removed.add((old_step, index))
-                before = previous.source.before
-            if before is not event.source.before:
-                kind = effect_kind(before, event.source.after)
-                if kind is None:
-                    continue
-                source = replace(event.source, kind=kind, before=before)
-                event = ScheduledEffect.at(source, step, build.start_ms)
-            track.append((step, len(events), event))
-            events.append(event)
-        resolved.append(replace(build, effects=tuple(events)))
+        writes = []
+        for source in build.effects:
+            write = click.add(source, step, start)
+            if write is not None:
+                writes.append(write)
+                event = write.event
+                end = max(
+                    end,
+                    event.start_ms + max(minimum_duration_ms, event.timing.duration_ms),
+                )
+        pending.append((trigger, start, end, writes))
     return tuple(
-        replace(
-            build,
-            effects=tuple(
-                e for i, e in enumerate(build.effects) if (step, i) not in removed
-            ),
+        ScheduledBuild(
+            trigger, start, end, tuple(w.event for w in writes if not w.superseded)
         )
-        for step, build in enumerate(resolved, 1)
+        for trigger, start, end, writes in pending
     )

@@ -1112,3 +1112,46 @@ def test_active_effect_cannot_be_interrupted_by_another_build_on_same_target(com
         ValueError, match="Overlapping animations.*label.*steps 1 and 2"
     ):
         Playback(slide, 100)
+
+
+@pytest.mark.parametrize("fallback", [FallbackPolicy.DISCRETE, FallbackPolicy.ERROR])
+def test_after_previous_uses_duration_of_resolved_move(compiler, fallback):
+    from deckkit._playback import Playback
+
+    class Status(Slide):
+        def timeline(self):
+            return SlideTimeline(
+                State(text="Ready", x=0),
+                (
+                    TimelineStep(
+                        State(text="Wait", x=0), animation=Animation.discrete(delay=0.5)
+                    ),
+                    TimelineStep(
+                        State(text="Ready", x=120),
+                        WithPrevious(0.1),
+                        Animation.linear(0.8, fallback=fallback),
+                    ),
+                    TimelineStep(
+                        State(text="Ready", x=120, done=True), AfterPrevious(0.1)
+                    ),
+                ),
+            )
+
+        def body(self, context):
+            return VStack(
+                Text(context.state["text"])
+                .key("status")
+                .offset(x=pt(context.state["x"])),
+                Text("Done")
+                .key("done")
+                .hidden(when=not context.state.get("done", False)),
+            )
+
+    slide = compiler.compile_slide(Status())
+    first, move, done = plan_slide(slide).builds
+    assert not first.behaviors
+    assert move.behaviors[0].kind is PptxBehaviorKind.MOTION
+    assert done.start_ms == 1000
+    playback = Playback(slide, 100)
+    assert playback.starts == [0, 100, 200, 1100]
+    assert playback.ends[-2] == 1000
