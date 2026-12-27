@@ -427,9 +427,9 @@ def test_undeclared_policy_guides_require_conservative_search(compiler, trace):
     assert not scene.layout.root.overflow
 
     class Broken(Guide):
-        guide_exports = ()
+        dependencies = staticmethod(LayoutDependencies.boxes)
 
-    with pytest.raises(ValueError, match="undeclared guide"):
+    with pytest.raises(ValueError, match="simple box"):
         compiler.compile_view(Broken(Rectangle()))
 
 
@@ -462,7 +462,6 @@ def test_local_fit_monotonicity_alone_does_not_compose_across_siblings(compiler)
     from deckkit.views import LayoutView
 
     class Badge(LayoutView):
-        guide_exports = ()
         dependencies = staticmethod(LayoutDependencies.preserving)
 
         def resolve_layout(self, lookup):

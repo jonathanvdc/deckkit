@@ -52,8 +52,6 @@ class CellLayout:
 
 @dataclass(frozen=True)
 class TableRowLayout:
-    guide_exports = ()
-
     @staticmethod
     def dependencies(children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
         return LayoutDependencies.combining(children).reading(_COLUMNS)
@@ -129,8 +127,6 @@ class TableRowLayout:
 
 @dataclass(frozen=True)
 class TableLayout:
-    guide_exports = ()
-
     @staticmethod
     def dependencies(children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
         return LayoutDependencies.combining(children).providing(_COLUMNS)

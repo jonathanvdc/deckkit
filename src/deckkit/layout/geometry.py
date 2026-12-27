@@ -24,6 +24,16 @@ class LayoutGeometry:
     fitting: LayoutRect
 
     @property
+    def is_box(self) -> bool:
+        """Whether the fitting bounds fill the local allocation."""
+        a, b = self.allocation, self.fitting
+        return (
+            a.x.value == pt(0)
+            and a.y.value == pt(0)
+            and (a is b or (a.contains(b) and b.contains(a)))
+        )
+
+    @property
     def bounds(self) -> Bounds:
         return self.allocation.bounds
 

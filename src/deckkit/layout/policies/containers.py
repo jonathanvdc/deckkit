@@ -35,23 +35,17 @@ StretchCrossAxis = LayoutValueKey("stretch cross axis", bool)
 
 @dataclass(frozen=True)
 class StackLayout:
-    guide_exports = ()
     axis: StackAxis = "horizontal"
     spacing: Length = pt(16)
     cross_alignment: float = 0.0
     vertical_alignment: VerticalAlignment | None = None
 
     def dependencies(self, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
-        # Only an unmodified top guide is guaranteed to stay at zero.
-        # An inherited guide can move even if the child's size stays fixed.
         guide = self.vertical_alignment
         if (
             len(children) > 1
             and guide is not None
-            and (
-                guide != resolve_vertical_alignment("top")
-                or any(c.traits.may_override(guide) for c in children)
-            )
+            and guide != resolve_vertical_alignment("top")
         ):
             return LayoutDependencies.combining(children)
         if any(
@@ -242,7 +236,6 @@ class _StackMeasurement:
 
 @dataclass(frozen=True)
 class OverlayLayout:
-    guide_exports = ()
     dependencies = staticmethod(LayoutDependencies.combining)
 
     alignment: RelativePoint = RelativePoint.center
@@ -273,7 +266,6 @@ class OverlayLayout:
 
 @dataclass(frozen=True)
 class PassthroughLayout:
-    guide_exports = ()
     forwarded_values: tuple[LayoutValueKey[Any], ...] = ()
     forwarded_preferences: tuple[LayoutValueKey[Any], ...] = ()
     dependencies = staticmethod(LayoutDependencies.boxes)

@@ -31,7 +31,7 @@ from .values import LayoutValues, _TypedKey
 if TYPE_CHECKING:
     from ..views import View
     from .evidence import MeasurementRequest
-    from .placement import Placement, VerticalAlignment
+    from .placement import Placement
     from .plans import LayoutPlan, LayoutResult
 
 
@@ -203,13 +203,7 @@ class LayoutTraits:
     """Information used by a parent when arranging a child."""
 
     hidden: bool = False
-    # Explicit guides can reach ancestors through inherited placement offsets.
-    guide_overrides: frozenset[VerticalAlignment] | None = None
     preferences: LayoutValues = field(default_factory=LayoutValues)
-
-    def may_override(self, guide: VerticalAlignment) -> bool:
-        """An undeclared policy can introduce any guide during measurement."""
-        return self.guide_overrides is None or guide in self.guide_overrides
 
 
 @dataclass(frozen=True, eq=False)
@@ -322,8 +316,9 @@ class LayoutDependencies:
     def boxes(cls, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
         """Compose boxes whose allocation and fitting rectangle grow together.
 
-        Even an input-independent child can upset a placement calculation if
-        its fitting rectangle moves separately from its allocated bounds.
+        Simple boxes occupy their allocation, use the default top guide,
+        and grow componentwise for each monotone input. Even an input-independent
+        sibling can affect alignment if it supplies a different fitting origin.
         """
         if not all(c.dependencies.simple_box for c in children):
             return cls.combining(children)

@@ -21,6 +21,7 @@ from .measurement import (
     MeasurementEnvironment,
     SharedWidthGroup,
 )
+from .placement import resolve_vertical_alignment
 from .plans import LayoutResult
 from .proposals import ProposedSize
 
@@ -134,6 +135,11 @@ class DependencyResolver:
         declared = dependencies_of(
             policy, tuple(self.resolved[c.occurrence] for c in child.entry.children)
         )
+        if declared.simple_box and any(
+            m[0] == "alignment_guide" and m[1][0] == resolve_vertical_alignment("top")
+            for m in child.entry.node.modifiers
+        ):
+            declared = replace(declared, simple_box=False)
         for group in self.reads.get(child.occurrence, ()):
             declared = declared.including_width(self._group_inputs(group))
         self.resolved[child.occurrence] = _ChildInfo(child.occurrence, declared)
@@ -179,15 +185,8 @@ class LayoutPass:
         segment = node.view_identity.segments[-1]
         assert not isinstance(segment, RootSegment)
         children = tuple(self._build(c) for c in node.layout_children)
-        # The absence of a declaration is not a promise of no guide exports.
-        declared = getattr(node.layout, "guide_exports", None)
-        guides = set(declared) if declared is not None else None
         keyed = []
         for child in children:
-            if child.traits.guide_overrides is None:
-                guides = None
-            elif guides is not None:
-                guides.update(child.traits.guide_overrides)
             # Keys are scoped, so a keyed descendant need not have its
             # structural parent's identity as a prefix.
             if child.occurrence.scope == meta.key_scope:
@@ -198,8 +197,6 @@ class LayoutPass:
         for modifier in node.modifiers:
             if modifier[0] == "layout_preference":
                 preferences = preferences.merging(modifier[1])
-            elif modifier[0] == "alignment_guide" and guides is not None:
-                guides.add(modifier[1][0])
         occurrence = LayoutOccurrence(
             node.view_identity,
             meta.key,
@@ -207,11 +204,7 @@ class LayoutPass:
             segment.view_type,
             type(node.layout),
             meta.role,
-            LayoutTraits(
-                meta.hidden,
-                frozenset(guides) if guides is not None else None,
-                preferences,
-            ),
+            LayoutTraits(meta.hidden, preferences),
             tuple(keyed),
         )
 
@@ -335,10 +328,13 @@ class LayoutPass:
                 raise ValueError(
                     f"Layout at {child.identity} placed an unrelated child"
                 )
-        if plan.exports.vertical_guides and any(
-            not child.traits.may_override(g) for g in plan.exports.vertical_guides
+        if child.dependencies.simple_box and (
+            not plan.geometry.is_box
+            or resolve_vertical_alignment("top") in plan.exports.vertical_guides
         ):
-            raise ValueError(f"Layout at {child.identity} exported an undeclared guide")
+            raise ValueError(
+                f"Layout at {child.identity} violated its simple box declaration"
+            )
         result = plan.resolve(child.view_identity, proposal=proposal)
         for modifier in node.modifiers:
             if modifier[0] == "alignment_guide":

@@ -72,7 +72,6 @@ class _Decoration:
 
 @dataclass(frozen=True)
 class _DecorationLayout:
-    guide_exports = ()
     decorations: tuple[_Decoration, ...]
     leading: Length
     trailing: Length

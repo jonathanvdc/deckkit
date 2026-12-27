@@ -260,13 +260,11 @@ changing alternatives can violate this property. The conservative search tests r
 in descending order. An independent sizing scope can exclude inputs it fully
 overrides from its dependencies.
 
-Policies can declare the vertical guides they introduce in a
-`guide_exports` tuple. Set `guide_exports = ()` on a layout that only
-inherits guides from its children. The pass includes child guides and
-`.alignment_guide()` modifiers automatically. Without a declaration, a
-parent aligning several children conservatively assumes the policy might
-override any guide. An inherited offset can make an intermediate font size
-fit even if both larger and smaller sizes overflow.
+A simple box fills its allocation for fitting, has a default top guide
+and grows in each dimension as a monotone input increases. If a policy
+moves content independently of its allocation or overrides the top guide,
+use `combining`, or `preserving` if it preserves fit locally. An authored
+`.alignment_guide("top", ...)` automatically disables the box guarantee.
 
 A policy can add an input with `dependencies.reading(key)`. Set
 `required=True` to identify a participant that expects an enclosing scope

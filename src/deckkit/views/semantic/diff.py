@@ -524,7 +524,6 @@ class _DiffListing(LayoutView):
 
 @dataclass(frozen=True)
 class _DiffLayout:
-    guide_exports = ()
     dependencies = staticmethod(LayoutDependencies.combining)
 
     rows: tuple[_Row, ...]
