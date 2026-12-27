@@ -744,24 +744,9 @@ class Placement:
             annotation or not self.plan.placements,
         )
 
-    @property
-    def projected_size(self) -> LayoutSize:
-        size = self.measurement.size
-        if not self.rotation:
-            return size
-        fit = self.fitting_bounds
-
-        def project(axis: Dimension) -> LayoutDimension:
-            parts = [
-                d
-                for d in (size.width, size.height)
-                if AxisSet.of(d.axis).rotated(self.rotation).on(axis)
-            ]
-            return LayoutDimension.projected(
-                axis, getattr(fit, axis), parts, f"rotation {self.rotation:g}°"
-            )
-
-        return LayoutSize(project("width"), project("height"))
+    @cached_property
+    def projected(self) -> LayoutRect:
+        return self.measurement.geometry.fitting.transformed(self.transform)
 
     def with_plan(self, plan: LayoutPlan) -> Placement:
         return replace(self, measurement=replace(self.measurement, plan=plan))
@@ -924,49 +909,50 @@ class LayoutGeometry:
         cls, allocation: LayoutSize, placements: Sequence[Placement]
     ) -> LayoutGeometry:
         """Keep allocation and the union of participating content distinct."""
-        if all(
-            p.contributes_to_fit and p.plan.geometry.fitting_bounds == p.plan.bounds
-            for p in placements
+        rectangles = [p.projected for p in placements if p.contributes_to_fit]
+        allocated = LayoutRect.box(allocation)
+
+        # A stack spanning its allocation can retain its more informative
+        # spacing and guide arithmetic. Check the actual projected edges.
+        def matches(a: Length, b: Length) -> bool:
+            # Accumulating stack gaps and adding the final edge can differ by a few ulps.
+            return abs(a.points - b.points) <= 1e-9
+
+        if (
+            rectangles
+            and all(
+                p.contributes_to_fit
+                and p.plan.geometry.bounds == p.plan.geometry.fitting_bounds
+                for p in placements
+            )
+            and matches(min(r.x.value for r in rectangles), pt(0))
+            and matches(min(r.y.value for r in rectangles), pt(0))
+            and matches(
+                max(r.x.value + r.width.value for r in rectangles),
+                allocation.width.value,
+            )
+            and matches(
+                max(r.y.value + r.height.value for r in rectangles),
+                allocation.height.value,
+            )
         ):
-            return cls.box(allocation.width, allocation.height)
-        return cls.enclosing(allocation, placements)
+            return cls(allocated, allocated)
+        return cls(allocated, LayoutRect.union(rectangles))
 
     @classmethod
     def enclosing(
         cls, allocation: LayoutSize, placements: Sequence[Placement]
     ) -> LayoutGeometry:
-        """Use the union of projected content as the fitting rectangle."""
-        contributors = [p for p in placements if p.contributes_to_fit]
-        fit = cls.union(contributors)
-
-        def project(axis: Dimension) -> LayoutDimension:
-            return LayoutDimension.projected(
-                axis,
-                getattr(fit, axis),
-                [p.projected_size.dimension(axis) for p in contributors],
-                "placed bounds",
-            )
-
         return cls(
             LayoutRect.box(allocation),
-            LayoutRect.box(
-                LayoutSize(project("width"), project("height")), fit.x, fit.y
-            ),
+            LayoutRect.union([p.projected for p in placements if p.contributes_to_fit]),
         )
 
     @staticmethod
     def union(placements: Sequence[Placement]) -> Bounds:
-        boxes = (p.fitting_bounds for p in placements if p.contributes_to_fit)
-        return Bounds.enclosing(
-            tuple(
-                corner
-                for box in boxes
-                for corner in (
-                    Point(box.x, box.y),
-                    Point(box.x + box.width, box.y + box.height),
-                )
-            )
-        )
+        return LayoutRect.union(
+            [p.projected for p in placements if p.contributes_to_fit]
+        ).bounds
 
     def variant(self, key: Hashable) -> LayoutGeometry:
         return self.map_rectangles(lambda rect: rect.sized(rect.size.variant(key)))
@@ -1237,7 +1223,7 @@ class FitsWithin:
             required,
             subject=p.child.view_identity,
             kind=self.kind,
-            sizing=p.projected_size.sizing,
+            sizing=p.projected.size.sizing,
         )
 
     @property
@@ -1405,9 +1391,8 @@ class LayoutPlan:
     def rotating(
         cls, child: LayoutChild, measurement: Measurement, degrees: float
     ) -> LayoutPlan:
-        from .geometry import rotated_size
-
-        width, height = rotated_size(measurement.width, measurement.height, degrees)
+        allocation = measurement.geometry.allocation.rotated_size(degrees)
+        width, height = allocation.width.value, allocation.height.value
         p = Placement(
             child,
             measurement,
@@ -1416,8 +1401,8 @@ class LayoutPlan:
             rotation=degrees,
         )
         geometry = LayoutGeometry(
-            LayoutRect.from_bounds(Bounds(pt(0), pt(0), width, height)),
-            LayoutRect.box(p.projected_size, p.fitting_bounds.x, p.fitting_bounds.y),
+            LayoutRect.box(allocation),
+            p.projected,
         )
         return cls(geometry, (p,)).forwarding(p)
 

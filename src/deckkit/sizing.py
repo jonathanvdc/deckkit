@@ -7,7 +7,7 @@ from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import TYPE_CHECKING, Literal
 
-from .geometry import Bounds, RelativePoint
+from .geometry import Bounds, RelativePoint, Transform, _components
 from .units import Length, pt, require_length
 
 if TYPE_CHECKING:
@@ -322,21 +322,22 @@ class LayoutDimension:
             source = SizeContribution(axis, value, "sum", parts)
         return tuple(origins), cls(axis, value, source)
 
-    @classmethod
-    def projected(
-        cls,
-        axis: Dimension,
-        extent: Length,
-        inputs: Sequence[LayoutDimension],
-        label: str,
-    ) -> LayoutDimension:
-        """The extent of an already transformed rectangle in its new coordinates."""
-        source = None
-        if any(d.source for d in inputs):
-            source = SizeContribution(
-                axis, extent, "transform", tuple(d.evidence() for d in inputs), label
+    def on_axis(self, axis: Dimension) -> LayoutDimension:
+        """Express a projected component in the destination coordinate system."""
+        if axis == self.axis:
+            return self
+        source = (
+            SizeContribution(
+                axis,
+                self.value,
+                "transform",
+                (self.source,),
+                label=f"projected {self.axis}",
             )
-        return cls(axis, extent, source)
+            if self.source
+            else None
+        )
+        return LayoutDimension(axis, self.value, source)
 
     def _scaled(
         self, value: Length, factor: float, operation: Literal["multiply", "divide"]
@@ -543,3 +544,42 @@ class LayoutRect:
             offer.width or self.width,
             offer.height or self.height,
         )
+
+    def rotated_size(self, degrees: float) -> LayoutSize:
+        c, s = map(abs, _components(degrees))
+        if not s:
+            return self.size
+        if not c:
+            return LayoutSize(
+                self.height.on_axis("width"), self.width.on_axis("height")
+            )
+        return LayoutSize(
+            self.width * c + self.height.on_axis("width") * s,
+            self.height * c + self.width.on_axis("height") * s,
+        )
+
+    def transformed(self, transform: Transform) -> LayoutRect:
+        if not transform.angle:
+            return self.translated(transform.x, transform.y)
+        c, s = _components(transform.angle)
+        x, y = self.x + self.width / 2, self.y + self.height / 2
+        center_x = x * c - y.on_axis("width") * s + transform.x
+        center_y = x.on_axis("height") * s + y * c + transform.y
+        size = self.rotated_size(transform.angle)
+        return LayoutRect(
+            center_x - size.width / 2,
+            center_y - size.height / 2,
+            size.width,
+            size.height,
+        )
+
+    @classmethod
+    def union(cls, rectangles: Sequence[LayoutRect]) -> LayoutRect:
+        """Enclose the extremal edges, including the origins of displaced children."""
+        if len(rectangles) == 1:
+            return rectangles[0]
+        left = LayoutDimension.minimum("width", [r.x for r in rectangles])
+        top = LayoutDimension.minimum("height", [r.y for r in rectangles])
+        right = LayoutDimension.maximum("width", [r.x + r.width for r in rectangles])
+        bottom = LayoutDimension.maximum("height", [r.y + r.height for r in rectangles])
+        return cls(left, top, right - left, bottom - top)

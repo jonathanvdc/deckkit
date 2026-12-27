@@ -367,3 +367,43 @@ def test_allocation_and_fitting_keep_independent_origins(compiler):
     assert rects.fitting.width.value == pt(40)
     assert rects.allocation.width.source.inputs[0].inputs[0].label == "slot"
     assert rects.fitting.width.source.inputs[0].inputs[0].label == "content"
+
+
+@pytest.mark.parametrize("angle", [0, 45, 90, -30, 180])
+def test_rectangles_project_and_combine_actual_edges(angle):
+    from deckkit.geometry import Transform
+    from deckkit.sizing import LayoutRect, LayoutSize
+
+    size = LayoutSize(
+        LayoutDimension.fixed("width", pt(20), trace=True),
+        LayoutDimension.fixed("height", pt(10), trace=True),
+    )
+    r = LayoutRect.box(size, pt(5), pt(10))
+    transform = Transform(pt(95), pt(-4), angle)
+    assert r.transformed(transform).bounds == transform.bounds(r.bounds)
+    combined = LayoutRect.union([r, r.translated(pt(95), pt(0))])
+    assert combined.width.value == pt(115)
+    assert combined.width.source.operation == "difference"
+    assert combined.width.source.inputs[0].operation == "maximum"
+
+
+def test_container_does_not_assume_its_children_span_the_allocation(compiler):
+    from deckkit.layout import LayoutGeometry, LayoutPlan, Placement
+    from deckkit.views import LayoutView, Rectangle
+
+    class Policy:
+        def measure(self, proposal, children, context):
+            child = children[0]
+            placement = Placement(child, child.measure(proposal), pt(95), pt(0))
+            size = LayoutGeometry.box(pt(100), pt(30)).size
+            return LayoutPlan(LayoutGeometry.container(size, [placement]), (placement,))
+
+    class Custom(LayoutView):
+        def resolve_layout(self, lookup):
+            return Policy()
+
+    geometry = compiler.compile_view(
+        Custom(Rectangle().frame(width=pt(20), height=pt(20))), trace=True
+    ).layout.root.geometry
+    assert geometry.fitting_bounds.x == pt(95)
+    assert geometry.fitting_bounds.width == pt(20)
