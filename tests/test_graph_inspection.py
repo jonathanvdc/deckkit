@@ -89,7 +89,7 @@ def test_reserved_and_unavailable_endpoints(reserve):
             1: NodeGroup({"m": Text("x").hidden(), "y": "y"}, reserve_hidden=reserve),
             2: "x",
         },
-        [Edge(Port(1, "m"), 2, key=0)],
+        [Edge(Port(1, "m"), Port(2, attachment=Distributed("top")), key=0)],
         layout=LayeredLayout(),
     )
     edge = inspect(graph).layout.graph().edge(0)
@@ -98,6 +98,7 @@ def test_reserved_and_unavailable_endpoints(reserve):
     assert (edge.source.point is not None) == reserve
     assert (edge.source.anchor is not None) == reserve
     assert edge.target.anchor is not None
+    assert (edge.target.assigned is not None) == reserve
     assert (edge.path is not None) == reserve
 
 
@@ -172,3 +173,21 @@ def test_misrouted_edge_reports_wrong_boundary_and_fixed_slot():
     assert issues[0].details.assigned is None
     assert issues[1].details.assigned != issues[1].details.actual
     assert scene.render_svg(overlay=LayoutOverlay(checks=(valid_attachments(),)))
+
+
+def test_snapshot_detaches_port_and_attachment_subclass_state():
+    class CustomPort(Port):
+        pass
+
+    class CustomPolicy(Distributed):
+        pass
+
+    port = CustomPort("a", attachment=CustomPolicy("bottom"))
+    port.state = []
+    port.attachment.state = []
+    edge = Edge(port, "b", key="link")
+    graph = Graph({"a": "A", "b": "B"}, [edge], layout=LayeredLayout())
+    value = inspect(graph).layout.graph().edge("link").source.port
+    assert type(value) is Port
+    assert type(value.attachment) is Distributed
+    assert value == Port("a", attachment=Distributed("bottom"))

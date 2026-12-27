@@ -194,13 +194,16 @@ class _EdgeLayout(AnnotatedLayout):
         routing = content.result.values.require(_ROUTING)
 
         def bind(
-            key: str, port: Port | None, anchor: ResolvedAnchor | ResolvedPathAnchor
+            key: str,
+            port: Port | None,
+            anchor: ResolvedAnchor | ResolvedPathAnchor,
+            routed: bool,
         ) -> PortBinding:
             assert isinstance(anchor, ResolvedAnchor)
             region = bounds.get(anchor.target)
             assigned = (
                 anchor.endpoint(region).point
-                if region is not None and anchor.position is not None
+                if routed and region is not None and anchor.position is not None
                 else None
             )
             return PortBinding(port or Port(key), assigned)
@@ -208,12 +211,13 @@ class _EdgeLayout(AnnotatedLayout):
         edges = []
         for link, (annotation, placement) in zip(routing.edges, placed):
             assert isinstance(annotation, ResolvedConnector)
+            routed = placement.exports.path is not None
             edges.append(
                 EdgeBinding(
                     link.key,
                     placement.child.view_identity,
-                    bind(link.source, link.source_port, annotation.start),
-                    bind(link.target, link.target_port, annotation.end),
+                    bind(link.source, link.source_port, annotation.start, routed),
+                    bind(link.target, link.target_port, annotation.end, routed),
                 )
             )
         decisions = GraphDecisions(
