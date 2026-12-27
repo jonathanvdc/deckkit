@@ -389,3 +389,24 @@ def test_native_tables_allow_unrelated_builds_but_require_static_cells(
     else:
         pptx.render(deck, output)
         assert any(shape.has_table for shape in Presentation(output).slides[0].shapes)
+
+
+def test_table_tracks_are_scoped_to_the_row_including_nested_tables(compiler):
+    from deckkit.layout import ProposedSize
+    from deckkit.layout.policies.table import TableRowLayout
+
+    inner = Table(["a"], columns=[TableColumn("Inner", str, width=pt(80))])
+    table = Table(
+        ["b"],
+        columns=[
+            TableColumn("Outer", str, width=pt(180), cell=lambda _: inner.key("nested"))
+        ],
+    )
+    scene = compiler.compile_view(table, trace=True).inspect()
+    assert scene.layout.find(key="nested").bounds.width == pt(80)
+    rows = scene.layout.find_all(layout_type=TableRowLayout)
+    assert len(rows) == 4
+    for row in rows:
+        assert type(row.proposal) is ProposedSize
+        assert [v.name for v in row.measurement.environment] == ["table.columns"]
+        assert all(not cell.measurement.environment for cell in row.children)

@@ -15,6 +15,7 @@ from .. import (
     LayoutContext,
     LayoutOverflow,
     LayoutPlan,
+    MeasurementEnvironment,
     Placement,
     ProposedSize,
 )
@@ -288,13 +289,17 @@ def _cell_widths(child: LayoutChild) -> tuple[Length, Length]:
 
 
 def _measure_grid_row(
-    children: Sequence[LayoutChild], areas: Sequence[_CellArea], width: Length
+    children: Sequence[LayoutChild],
+    areas: Sequence[_CellArea],
+    width: Length,
+    *,
+    environment: MeasurementEnvironment | None = None,
 ) -> LayoutPlan:
     plans = []
     height = pt(0)
     for child, area in zip(children, areas):
         inner_width = max(pt(0), area.width - area.horizontal_padding)
-        plan = child.measure(ProposedSize(width=inner_width))
+        plan = child.measure(ProposedSize(width=inner_width), environment=environment)
         outer_height = plan.height + area.vertical_padding
         if plan.geometry.fitting_bounds.width > inner_width + _EPSILON:
             raise LayoutOverflow(

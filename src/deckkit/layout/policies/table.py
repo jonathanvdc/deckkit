@@ -13,6 +13,7 @@ from .. import (
     LayoutChild,
     LayoutContext,
     LayoutPlan,
+    MeasurementKey,
     Placement,
     ProposedSize,
 )
@@ -36,14 +37,15 @@ class TableWidths:
     columns: tuple[Length, ...]
 
 
-@dataclass(frozen=True)
-class _RowProposal(ProposedSize):
-    columns: tuple[Length, ...] = ()
+_COLUMNS = MeasurementKey("table.columns", TableWidths)
 
 
 @dataclass(frozen=True)
 class TableRowLayout:
-    capabilities = staticmethod(LayoutCapabilities.combining)
+    @staticmethod
+    def capabilities(children: Sequence[LayoutChild]) -> LayoutCapabilities:
+        keys = LayoutCapabilities.combining(children).dependencies
+        return LayoutCapabilities(None if keys is None else keys | {_COLUMNS})
 
     row: TableRowGeometry
     columns: tuple[ColumnSpec, ...]
@@ -55,7 +57,8 @@ class TableRowLayout:
         context: LayoutContext,
     ) -> LayoutPlan:
         cells = self.row.cells
-        if not isinstance(proposal, _RowProposal):
+        tracks = context.environment.get(_COLUMNS)
+        if tracks is None:
             natural, minimums = [], []
             for child, cell, column in zip(children, cells, self.columns):
                 horizontal = cell.padding.horizontal
@@ -82,7 +85,7 @@ class TableRowLayout:
 
         x = pt(0)
         areas = []
-        for cell, width in zip(cells, proposal.columns):
+        for cell, width in zip(cells, tracks.columns):
             padding = cell.padding
             areas.append(
                 _CellArea(
@@ -96,12 +99,17 @@ class TableRowLayout:
                 )
             )
             x += width
-        return _measure_grid_row(children, areas, x)
+        return _measure_grid_row(
+            children, areas, x, environment=context.environment.without(_COLUMNS)
+        )
 
 
 @dataclass(frozen=True)
 class TableLayout:
-    capabilities = staticmethod(LayoutCapabilities.combining)
+    @staticmethod
+    def capabilities(children: Sequence[LayoutChild]) -> LayoutCapabilities:
+        keys = LayoutCapabilities.combining(children).dependencies
+        return LayoutCapabilities(None if keys is None else keys - {_COLUMNS})
 
     columns: tuple[ColumnSpec, ...]
     numeric: tuple[bool, ...]
@@ -122,14 +130,15 @@ class TableLayout:
             for child in children
         ]
         widths = self._column_widths(ideal_rows, proposal)
-        row_proposal = _RowProposal(
-            width=proposal.fixed("width", sum(widths, pt(0)), "columns"),
-            columns=tuple(widths),
+        resolved = TableWidths(tuple(widths))
+        environment = context.environment.with_value(_COLUMNS, resolved)
+        row_proposal = ProposedSize(
+            width=proposal.fixed("width", sum(widths, pt(0)), "columns")
         )
         y = pt(0)
         placements = []
         for child in children:
-            plan = child.measure(row_proposal)
+            plan = child.measure(row_proposal, environment=environment)
             placements.append(Placement(child, plan, y=y))
             y += plan.height
         assert row_proposal.width is not None
@@ -137,7 +146,7 @@ class TableLayout:
             row_proposal.width,
             y,
             tuple(placements),
-            payload=TableWidths(tuple(widths)),
+            payload=resolved,
         )
 
     def _column_widths(
