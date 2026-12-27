@@ -241,7 +241,7 @@ def expand_view(
             animated = value if isinstance(value, BuildAnimatedView) else None
             expanded = ExpandedComponent(
                 metadata,
-                PassthroughLayout(),
+                PassthroughLayout(value.forwarded_layout_values),
                 (
                     visit(
                         body,

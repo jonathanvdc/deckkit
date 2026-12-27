@@ -303,7 +303,12 @@ def line_count(child, proposal):
 
 Use immutable values. `get(key)` returns `None` for an absent key.
 `require(key)` raises `KeyError`. Outputs stay local unless a wrapper
-passes `values=measured.values`. For private drawing data, pass
+passes `values=measured.values`. To forward only specific keys, use
+`values=measured.values.selecting(LineCount)`. On a `CompositeView`, declare
+`forwarded_layout_values = (LineCount,)` to publish that value from its
+body when available. The built-in `Table` uses this for `ResolvedTracks`.
+
+For private drawing data, pass
 `presentation_data=metrics` to the plan and retrieve it with
 `placement.presentation_data(Metrics)` in the presentation.
 

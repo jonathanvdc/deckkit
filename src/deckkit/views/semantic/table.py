@@ -17,7 +17,7 @@ from ...geometry import RelativePoint
 from ...identity import ViewIdentity
 from ...layout import Layout
 from ...layout.policies.table import CellLayout, TableLayout, TableRowLayout
-from ...layout.policies.tracks import ColumnSpec, ColumnWidth
+from ...layout.policies.tracks import ColumnSpec, ColumnWidth, ResolvedTracks
 from ...layout.specifications import EdgeInsets, padding_insets
 from ...theme import (
     AccentColor,
@@ -196,6 +196,8 @@ class _TableGrid(LayoutView):
 @dataclass(frozen=True, init=False)
 class Table(StyledSemanticView["Table.Style"], Generic[RowT]):
     """Arrange typed rows in a shared grid with editable shape export by default."""
+
+    forwarded_layout_values = (ResolvedTracks,)
 
     @dataclass(frozen=True)
     class Style:

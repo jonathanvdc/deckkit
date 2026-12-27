@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from ...geometry import RelativePoint
 from ...units import Length, pt, require_length
@@ -14,6 +15,7 @@ from .. import (
     LayoutDimension,
     LayoutPlan,
     LayoutSize,
+    LayoutValueKey,
     Measurement,
     ProposedSize,
     StackAxis,
@@ -215,6 +217,7 @@ class OverlayLayout:
 
 @dataclass(frozen=True)
 class PassthroughLayout:
+    forwarded_values: tuple[LayoutValueKey[Any], ...] = ()
     dependencies = staticmethod(LayoutDependencies.preserving)
 
     def measure(
@@ -226,4 +229,8 @@ class PassthroughLayout:
         (child,) = children
         measured = child.measure(proposal)
         primary = measured.place()
+        if self.forwarded_values:
+            return LayoutPlan.wrapping(
+                primary, values=measured.values.selecting(*self.forwarded_values)
+            )
         return LayoutPlan.wrapping(primary)

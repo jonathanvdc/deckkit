@@ -491,3 +491,38 @@ def test_content_sized_table_wraps_custom_text_like_plain_text(compiler, trace):
     actual = wrap(Text)
     assert len(actual) > 1
     assert actual == wrap(None)
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_table_publishes_its_column_widths_to_the_parent_only(compiler, trace):
+    from deckkit.layout import LayoutPlan
+    from deckkit.layout.policies import ResolvedTracks
+    from deckkit.views import CompositeView, LayoutView
+
+    table = Table(
+        ["cell"],
+        columns=(
+            TableColumn("Label", str, width=fr(1)),
+            TableColumn("Other", str, width=fr(2)),
+        ),
+    )
+
+    class Private(CompositeView):
+        def body(self, context):
+            return table
+
+    class First(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            direct, wrapped = children
+            offer = proposal.replacing(width=pt(390), label="tracks")
+            assert wrapped.measure(offer).values.get(ResolvedTracks) is None
+            tracks = direct.measure(offer).values.require(ResolvedTracks)
+            return LayoutPlan.box(tracks.span(0, 1), pt(10))
+
+    scene = compiler.compile_view(First(table, Private()), inspect=True, trace=trace)
+    assert scene.layout.root.bounds.width == pt(130)
+    if trace:
+        assert "390 pt tracks" in scene.layout.root.explain()

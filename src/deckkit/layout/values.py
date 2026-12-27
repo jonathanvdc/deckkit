@@ -48,6 +48,10 @@ class LayoutValues:
             return self
         return LayoutValues(tuple((k, k._bound(v, binding)) for k, v in self._items))
 
+    def selecting(self, *keys: LayoutValueKey[Any]) -> LayoutValues:
+        """Retain only the published outputs named by a wrapper."""
+        return LayoutValues(tuple(pair for pair in self._items if pair[0] in keys))
+
     def with_value(self, key: LayoutValueKey[_T], value: _T) -> LayoutValues:
         others = tuple(pair for pair in self._items if pair[0] is not key)
         return LayoutValues((*others, (key, value)))
