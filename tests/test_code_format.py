@@ -401,3 +401,24 @@ def test_grapheme_tabs_retain_codepoint_offsets_through_expansion():
     assert expand_tabs(text) == ("e\u0301   b", (1, 2, 3, 3, 3, 4), 5)
     assert logical_columns("👨‍👩‍👧‍👦\t")[-1] == 4
     assert expand_tabs(text, initial=2, offset=5) == ("e\u0301 b", (6, 7, 8, 9), 5)
+
+
+@pytest.mark.parametrize("animate_lines", [True, False])
+def test_pptx_keeps_grapheme_tabs_in_editable_code(tmp_path, animate_lines):
+    from deckkit import CompiledDeck, Compiler
+    from deckkit.backends import pptx
+    from deckkit.themes import ClarityTheme
+    from deckkit.views import Code
+
+    presentation = pytest.importorskip("pptx").Presentation
+    view = Code("é\tb\ne\u0301\tb", animate_lines=animate_lines)
+    compiled = Compiler(ClarityTheme()).compile_view(view)
+    path = tmp_path / "tabs.pptx"
+    pptx.render(CompiledDeck.from_views(compiled), path)
+    rows = [
+        row
+        for shape in presentation(path).slides[0].shapes
+        if shape.has_text_frame
+        for row in shape.text.splitlines()
+    ]
+    assert rows == ["é   b", "e\u0301   b"]
