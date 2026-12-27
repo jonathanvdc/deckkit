@@ -107,3 +107,47 @@ def test_distribution_solves_for_equal_clearances_between_different_shapes():
     with pytest.raises(PositionConflict) as problem:
         solve_positions(boxes, [Pin(0, x=pt(5)), Pin(3, x=pt(90)), dist])
     assert problem.value.constraints[-1] is dist
+
+
+def test_relative_view_uses_intrinsic_sizes_and_hidden_reservations(compiler):
+    from deckkit.views import ConstraintLayout, Rectangle
+
+    layout = ConstraintLayout(
+        {
+            "a": Rectangle().frame(width=pt(10), height=pt(20)),
+            "b": Rectangle().frame(width=pt(40), height=pt(30)).hidden(),
+        },
+        [RightOf("b", "a", gap=pt(25)), AlignY("a", "b")],
+    )
+    measured = compiler.compile_view(layout, inspect=True).layout
+    a, b = measured.find(key="a"), measured.find(key="b")
+    assert b.hidden and a.bounds.center.y == b.bounds.center.y
+    assert b.bounds.x - a.bounds.x == pt(35)
+    assert measured.root.bounds.width == pt(75)
+
+
+def test_named_guide_is_a_measured_anchor_for_connectors(compiler):
+    from deckkit.annotations import Anchor, Annotated, Connector
+    from deckkit.views import ConstraintLayout, Rectangle
+
+    diagram = ConstraintLayout(
+        {"a": Rectangle().frame(width=pt(10), height=pt(10))},
+        [Pin("a", pt(0), pt(0)), RightOf("exit", "a", gap=pt(20)), AlignY("exit", "a")],
+        guides=["exit"],
+    ).key("layout")
+    view = Annotated(
+        diagram,
+        Connector(Anchor("a"), Anchor.descendant("layout", "exit"), key="arrow"),
+    )
+    layout = compiler.compile_view(view, inspect=True).layout
+    assert layout.find(key="arrow").path.length == pt(25)
+    assert layout.find(key="layout").bounds.width == pt(10)
+
+
+def test_named_items_and_guides_cannot_shadow_each_other():
+    from deckkit.views import ConstraintLayout
+
+    with pytest.raises(ValueError, match="distinct"):
+        ConstraintLayout({1: "one"}, [], guides=["1"])
+    with pytest.raises(ValueError, match="Duplicate"):
+        ConstraintLayout({1: "one", "1": "also one"}, [])

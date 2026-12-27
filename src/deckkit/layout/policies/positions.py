@@ -1,0 +1,80 @@
+"""Position intrinsically measured children in a shared plane."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from ...constraints import PositionConstraint, solve_positions
+from ...geometry import Bounds
+from ...units import pt
+from .. import (
+    Arrangement,
+    LayoutChild,
+    LayoutContext,
+    LayoutDependencies,
+    LayoutExports,
+    LayoutPlan,
+    LocalAnchor,
+    ProposedSize,
+)
+
+
+@dataclass(frozen=True)
+class PositionLayout:
+    """Apply linear position constraints to a fixed set of measured boxes."""
+
+    keys: tuple[str, ...]
+    constraints: tuple[PositionConstraint, ...]
+    guides: tuple[str, ...] = ()
+
+    dependencies = staticmethod(LayoutDependencies.combining)
+
+    def __post_init__(self) -> None:
+        names = (*self.keys, *self.guides)
+        if len(set(names)) != len(names):
+            raise ValueError("Layout items and guides require distinct names")
+
+    def measure(
+        self,
+        proposal: ProposedSize,
+        children: Sequence[LayoutChild],
+        context: LayoutContext,
+    ) -> LayoutPlan:
+        if len(children) != len(self.keys):
+            raise ValueError("PositionLayout needs one key per child")
+        measurements = {
+            k: child.measure(ProposedSize()) for k, child in zip(self.keys, children)
+        }
+        boxes = {k: m.result.bounds for k, m in measurements.items()}
+        boxes.update({name: Bounds(pt(0), pt(0), pt(0), pt(0)) for name in self.guides})
+        result = solve_positions(boxes, self.constraints)
+        centers = result.centers
+        arranged = Arrangement.normalized(
+            tuple(
+                m.place(
+                    centers[k].x - m.width / 2,
+                    centers[k].y - m.height / 2,
+                    propagates_guides=False,
+                )
+                for k, m in measurements.items()
+            ),
+            include_origin=True,
+        )
+        anchors = {
+            name: LocalAnchor(
+                Bounds(
+                    centers[name].x + arranged.offset.x,
+                    centers[name].y + arranged.offset.y,
+                    pt(0),
+                    pt(0),
+                ),
+                obstacle=False,
+            )
+            for name in self.guides
+        }
+        return LayoutPlan(
+            arranged.geometry,
+            arranged.placements,
+            exports=LayoutExports(anchors=anchors),
+        )

@@ -30,6 +30,7 @@ from .code import (
 )
 from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark, CodeSpan
 from .code_evolution import CodeEvolution
+from .constraint_layout import ConstraintLayout
 from .decorations import LineBand, Outline
 from .divider import Divider
 from .ellipse import Ellipse
@@ -60,6 +61,7 @@ __all__ = [
     "Canvas",
     "CodeSelection",
     "ColumnWidth",
+    "ConstraintLayout",
     "Context",
     "Divider",
     "Edge",

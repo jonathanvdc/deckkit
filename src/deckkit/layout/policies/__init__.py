@@ -17,6 +17,7 @@ from .containers import (
     StretchCrossAxis,
 )
 from .modifiers import FrameLayout, PaddingLayout, SharedWidthLayout
+from .positions import PositionLayout
 from .primitives import CanvasLayout, ImageLayout, ShapeLayout, TextLayout
 from .tracks import ResolvedTracks, TrackAllocation, TrackRequirement, resolve_tracks
 
@@ -33,6 +34,7 @@ __all__ = [
     "OverlayLayout",
     "PaddingLayout",
     "PassthroughLayout",
+    "PositionLayout",
     "ResolvedTracks",
     "SearchStrategy",
     "ShapeLayout",
