@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from typing import Protocol, runtime_checkable
+from collections.abc import Callable, Sequence
+from typing import Protocol
 
 from .measurement import (
     Layout,
@@ -15,7 +15,6 @@ from .measurement import (
 from .values import LayoutValues
 
 
-@runtime_checkable
 class DeclaresDependencies(Protocol):
     """Describe inputs and search guarantees from resolved child information."""
 
@@ -24,7 +23,6 @@ class DeclaresDependencies(Protocol):
     ) -> LayoutDependencies: ...
 
 
-@runtime_checkable
 class DeclaresRelationships(Protocol):
     """Register shared widths before resolving participant inputs."""
 
@@ -33,12 +31,21 @@ class DeclaresRelationships(Protocol):
     ) -> Sequence[SharedWidth]: ...
 
 
+class DeclaresPreferences(Protocol):
+    """Publish static values for a parent policy before it measures children."""
+
+    def preferences(self, children: Sequence[LayoutOccurrence]) -> LayoutValues: ...
+
+
 def dependencies_of(
     policy: Layout, children: Sequence[LayoutChildInfo]
 ) -> LayoutDependencies:
     """Use conservative dependencies for policies without an explicit declaration."""
-    if isinstance(policy, DeclaresDependencies):
-        return policy.dependencies(children)
+    hook: Callable[[Sequence[LayoutChildInfo]], LayoutDependencies] | None = getattr(
+        policy, "dependencies", None
+    )
+    if callable(hook):
+        return hook(children)
     # Opaque wrappers may read any input. Their children still need
     # the same enclosing scopes as they would under a known container.
     return LayoutDependencies.union(
@@ -50,22 +57,21 @@ def relationships_of(
     policy: Layout, children: Sequence[LayoutOccurrence]
 ) -> Sequence[SharedWidth]:
     """Collect the relationships declared for these occurrences, if any."""
-    if isinstance(policy, DeclaresRelationships):
-        return policy.relationships(children)
+    hook: Callable[[Sequence[LayoutOccurrence]], Sequence[SharedWidth]] | None = (
+        getattr(policy, "relationships", None)
+    )
+    if callable(hook):
+        return hook(children)
     return ()
-
-
-@runtime_checkable
-class DeclaresPreferences(Protocol):
-    """Publish static values for a parent policy before it measures children."""
-
-    def preferences(self, children: Sequence[LayoutOccurrence]) -> LayoutValues: ...
 
 
 def preferences_of(
     policy: Layout, children: Sequence[LayoutOccurrence]
 ) -> LayoutValues:
     """Only pass child preferences through wrappers that opt into forwarding."""
-    if isinstance(policy, DeclaresPreferences):
-        return policy.preferences(children)
+    hook: Callable[[Sequence[LayoutOccurrence]], LayoutValues] | None = getattr(
+        policy, "preferences", None
+    )
+    if callable(hook):
+        return hook(children)
     return LayoutValues()

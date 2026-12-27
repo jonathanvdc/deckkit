@@ -168,3 +168,19 @@ def test_relayout_clears_a_previously_selected_alternative(compiler):
     assert len(narrow.expanded_tree.layout_children) == 1
     again = compiler.layout_engine.layout_result(narrow.expanded_tree, pt(960), pt(100))
     assert again.expanded_tree.children == wide.expanded_tree.children
+
+
+def test_plain_measure_policy_can_use_declaration_names_for_data(compiler):
+    from deckkit.layout import LayoutValues
+
+    class Data(Policy):
+        preferences = LayoutValues()
+        relationships = ()
+        dependencies = frozenset()
+
+        def measure(self, proposal, children, context):
+            return LayoutPlan.box(pt(20), pt(10))
+
+    assert compiler.compile_view(Data(), inspect=True).layout.root.bounds.width == pt(
+        20
+    )
