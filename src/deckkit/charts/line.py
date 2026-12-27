@@ -6,6 +6,7 @@ from itertools import groupby
 from typing import Generic, Union
 
 from ..canvas import Ellipse, LineTo, MoveTo, Path, Stroke
+from ..canvas._contours import clip_segment
 from ..drawables import Bounds
 from ..drawables.chart import LinePlot, LineSeries
 from ..geometry import Point
@@ -42,11 +43,91 @@ from .scales import BandScale
 
 
 @dataclass(frozen=True)
-class _LineLabel:
+class _Vertex:
     index: int
-    ordinate: float
+    x: PositionValue
+    y: float
+
+    def in_domain(self, context: ChartContext) -> bool:
+        return context.contains("x", self.x) and context.contains("y", self.y)
+
+    def project(self, context: ChartContext) -> Point:
+        return Point(context.center("x", self.x), context.position("y", self.y))
+
+
+@dataclass(frozen=True)
+class _Run:
+    vertices: tuple[_Vertex, ...]
+    stroke: Stroke
+    visible: bool
+
+    def endpoint(self, context: ChartContext, *, marker: bool) -> _Vertex | None:
+        if marker:
+            return next(
+                (v for v in reversed(self.vertices) if v.in_domain(context)), None
+            )
+        # A boundary touch alone leaves no painted stroke to label.
+        for i in reversed(range(1, len(self.vertices))):
+            a, b = self.vertices[i - 1 : i + 1]
+            if not (a.in_domain(context) or b.in_domain(context)):
+                continue
+            if clip_segment(
+                a.project(context), b.project(context), context.data_bounds
+            ):
+                return b if b.in_domain(context) else a
+        return None
+
+    def draw(
+        self,
+        result: MarkLayout,
+        context: ChartContext,
+        key: str | None,
+        radius: Length,
+        end: _LineLabel | None,
+    ) -> None:
+        first = self.vertices[0]
+        if len(self.vertices) > 1:
+            points = tuple(v.project(context) for v in self.vertices)
+            result.add(
+                Path(
+                    (MoveTo(points[0]), *(LineTo(p) for p in points[1:])),
+                    stroke=self.stroke,
+                    key=key,
+                ),
+                visible=self.visible,
+            )
+        elif (
+            radius.points
+            and first.in_domain(context)
+            and (end is None or first != end.vertex)
+        ):
+            result.add(
+                _marker(first.project(context), radius, self.stroke, key),
+                visible=self.visible,
+            )
+
+
+def _marker(point: Point, radius: Length, stroke: Stroke, key: str | None) -> Ellipse:
+    return Ellipse(
+        Bounds(point.x - radius, point.y - radius, radius * 2, radius * 2),
+        fill=stroke.style,
+        fill_opacity=stroke.opacity,
+        key=key,
+    )
+
+
+@dataclass(frozen=True)
+class _LineLabel:
+    vertex: _Vertex
     text: str
     visible: bool
+    stroke: Stroke
+
+
+@dataclass(frozen=True)
+class _LinePlan:
+    runs: tuple[_Run, ...]
+    end: _LineLabel | None
 
 
 @dataclass(frozen=True)
@@ -234,103 +315,87 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             )
         return LinePlot(tuple(lines)) if lines else "requires at least one line"
 
-    def _present(
-        self,
-        context: ChartContext,
-        datum: _Sample[Datum],
-        *,
-        include_hidden: bool = False,
-    ) -> bool:
-        x = datum.x
-        return (
-            x is not None
-            and (not isinstance(context.x_scale, BandScale) or context.contains("x", x))
-            and (include_hidden or datum.visible)
-        )
+    def _runs(self, context: ChartContext, line: _Series[Datum]) -> Iterable[_Run]:
+        stroke = self._stroke(context, line)
 
-    def _endpoint(
-        self,
-        context: ChartContext,
-        rows: Sequence[_Sample[Datum]],
-        *,
-        include_hidden: bool,
-    ) -> tuple[int, float] | None:
-        def ordinate(index: int) -> float | None:
-            row = rows[index]
-            if not self._present(context, row, include_hidden=include_hidden):
-                return None
-            return row.y
-
-        for index in reversed(range(len(rows))):
-            y = ordinate(index)
+        def status(entry: tuple[int, _Sample[Datum]]) -> bool | None:
+            _, row = entry
             if (
-                y is None
-                or not context.contains("y", y)
-                or not context.contains("x", rows[index].x)
+                row.y is None
+                or row.x is None
+                or (
+                    isinstance(context.x_scale, BandScale)
+                    and not context.contains("x", row.x)
+                )
             ):
+                return None
+            return row.visible
+
+        for visible, entries in groupby(enumerate(line.points), status):
+            if visible is None:
                 continue
-            # A zero radius suppresses isolated observations. In that case
-            # the endpoint must belong to a connected run.
-            if self.mark.point_radius == pt(0) and (
-                (index == 0 or ordinate(index - 1) is None)
-                and (index + 1 == len(rows) or ordinate(index + 1) is None)
-            ):
-                continue
-            return index, y
-        return None
+            vertices = tuple(
+                _Vertex(i, row.x, row.y)
+                for i, row in entries
+                if row.x is not None and row.y is not None
+            )
+            yield _Run(vertices, stroke, visible)
 
     def _end_label(
-        self,
-        context: ChartContext,
-        category: Hashable | None,
-        rows: Sequence[_Sample[Datum]],
+        self, context: ChartContext, line: _Series[Datum], runs: tuple[_Run, ...]
     ) -> _LineLabel | None:
-        if self.mark.label is None:
+        spec = self.mark.label
+        if spec is None:
             return None
-        endpoint = self._endpoint(context, rows, include_hidden=False)
-        visible = endpoint is not None
-        if not visible and self.mark.visible is not None:
-            # Reserve the final position while a series is waiting to appear.
-            endpoint = self._endpoint(context, rows, include_hidden=True)
-        if endpoint is None:
-            return None
+        # Reserve a label on the last hidden run only while no visible run
+        # supports a label. Text callbacks run once for the chosen endpoint.
+        for visible in (True, False):
+            for run in reversed(runs):
+                if run.visible != visible:
+                    continue
+                end = run.endpoint(context, marker=bool(self.mark.point_radius.points))
+                if end is None:
+                    continue
+                text = spec.resolve_text(
+                    line.points[end.index].row, lambda: self._series_name(line.category)
+                )
+                return (
+                    _LineLabel(end, text, visible, run.stroke)
+                    if text is not None
+                    else None
+                )
+        return None
 
-        index, y = endpoint
-        text = self.mark.label.resolve_text(
-            rows[index].row, lambda: self._series_name(category)
-        )
-        if text is None:
-            return None
-        return _LineLabel(index, y, text, visible)
+    def _plan(self, context: ChartContext, line: _Series[Datum]) -> _LinePlan:
+        runs = tuple(self._runs(context, line))
+        return _LinePlan(runs, self._end_label(context, line, runs))
 
     def plan(self, context: ChartContext) -> MarkPlan:
+        plans = tuple(self._plan(context, line) for line in self.series)
         width = max(
-            (line.stroke.width for line in self.series),
+            (run.stroke.width for plan in plans for run in plan.runs),
             default=pt(0),
         )
         inset = max(width / 2, self.mark.point_radius)
-        ends = tuple(
-            self._end_label(context, line.category, line.points) for line in self.series
+        labels = (
+            (self.mark.point_radius, plan.end.text)
+            for plan in plans
+            if plan.end is not None
         )
-        labels = ((self.mark.point_radius, end.text) for end in ends if end is not None)
         return MarkPlan(
-            lambda final: self._layout(final, ends),
+            lambda final: self._layout(final, plans),
             ChartOverflow(inset, inset, inset, inset),
             _point_label_overflow(context, labels),
             plot_data=self._plot_data,
         )
 
     def _layout(
-        self, context: ChartContext, ends: tuple[_LineLabel | None, ...]
+        self, context: ChartContext, plans: tuple[_LinePlan, ...]
     ) -> MarkLayout:
         result = MarkLayout()
         declared: list[str] = []
-        for line, end in zip(self.series, ends):
-            category, rows, stroke = (
-                line.category,
-                line.points,
-                self._stroke(context, line),
-            )
+        for line, plan in zip(self.series, plans):
+            category, rows, end = line.category, line.points, plan.end
             keys = (
                 series_keys(
                     self.mark.series or self.mark.y.label, category, self.grouped
@@ -346,84 +411,27 @@ class _Lines(PreparedChartContent, Generic[Datum]):
                 if keys
                 else ()
             )
-            self._add_runs(result, context, rows, stroke, names, end)
+            for run in plan.runs:
+                name = names[run.vertices[0].index] if names else None
+                run.draw(result, context, name, self.mark.point_radius, end)
             declared.extend(names)
             key = keys.end() if keys and self.mark.label is not None else None
             declared.extend(datum_parts(key, label=True, leader=True))
             if end is None:
                 continue
-            x = context.center("x", rows[end.index].x)
-            y = context.position("y", end.ordinate)
-            r = self.mark.point_radius
-            bounds = Bounds(x - r, y - r, r * 2, r * 2)
-            owner: Bounds | Ellipse = bounds
-            if r > pt(0):
-                owner = Ellipse(
-                    bounds, fill=stroke.style, fill_opacity=stroke.opacity, key=key
-                )
+            point = end.vertex.project(context)
+            radius = self.mark.point_radius
+            owner: Bounds | Ellipse
+            if radius.points:
+                owner = _marker(point, radius, end.stroke, key)
                 result.add(owner, visible=end.visible)
+            else:
+                owner = Bounds(point.x, point.y, pt(0), pt(0))
             assert self.mark.label is not None
             paint = self.mark.label.paint(
-                rows[end.index].row, stroke.style, stroke.style
+                rows[end.vertex.index].row, end.stroke.style, end.stroke.style
             )
             result.labels.append(_point_label(owner, end.text, paint, key, end.visible))
         if declared:
             result.declare(declared)
         return result
-
-    def _add_runs(
-        self,
-        result: MarkLayout,
-        context: ChartContext,
-        rows: Sequence[_Sample[Datum]],
-        stroke: Stroke,
-        names: Sequence[str],
-        end: _LineLabel | None,
-    ) -> None:
-        def status(entry: tuple[int, _Sample[Datum]]) -> bool | None:
-            _, datum = entry
-            if datum.y is None or not self._present(
-                context, datum, include_hidden=True
-            ):
-                return None
-            return datum.visible
-
-        for visible, entries in groupby(enumerate(rows), status):
-            if visible is None:
-                continue
-            run = tuple(entries)
-            index, first = run[0]
-            points = tuple(
-                Point(context.center("x", datum.x), context.position("y", datum.y))
-                for _, datum in run
-                if datum.y is not None
-            )
-            key = names[index] if names else None
-            if len(points) > 1:
-                result.add(
-                    Path(
-                        (MoveTo(points[0]), *(LineTo(p) for p in points[1:])),
-                        stroke=stroke,
-                        key=key,
-                    ),
-                    visible=visible,
-                )
-                continue
-            radius = self.mark.point_radius
-            if (
-                radius == pt(0)
-                or (end is not None and index == end.index)
-                or not context.contains("x", first.x)
-                or not context.contains("y", first.y)
-            ):
-                continue
-            point = points[0]
-            result.add(
-                Ellipse(
-                    Bounds(point.x - radius, point.y - radius, radius * 2, radius * 2),
-                    fill=stroke.style,
-                    fill_opacity=stroke.opacity,
-                    key=key,
-                ),
-                visible=visible,
-            )

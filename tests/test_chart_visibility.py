@@ -320,3 +320,35 @@ def test_an_observation_that_no_longer_starts_a_run_suppresses_path_callouts(
         isinstance(n, DrawableText) and n.text == "Inactive"
         for n in compiler.compile_view(Annotated(plot, caption)).drawable.walk()
     )
+
+
+@pytest.mark.parametrize("policy", ["automatic", "all"])
+@pytest.mark.parametrize("values", [(-1, 0), (1, 2), (0.4, 0.4)])
+@pytest.mark.parametrize("radius", [0, 3])
+def test_markerless_label_requires_a_nonempty_visible_stroke(
+    compiler, policy, values, radius
+):
+    from deckkit.charts import LinearScaleSpec, SeriesKeys
+
+    scale = LinearScaleSpec(domain=(0, 1))
+    mark = LineMark(
+        values,
+        x=value("x", float),
+        y=value("Cost", lambda x: 0.5),
+        series="cpu",
+        point_radius=pt(radius),
+        label=True,
+    )
+    label = Anchor.descendant("chart", SeriesKeys("cpu").end(part="label"))
+    plot = Chart(
+        mark,
+        x_axis=None,
+        y_axis=None,
+        x_scale=scale,
+        y_scale=scale,
+        label_policy=policy,
+    ).key("chart")
+    drawing = compiler.compile_view(Annotated(plot, Label(label, "Follows"))).drawable
+    captions = [n.text for n in drawing.walk() if isinstance(n, DrawableText)]
+    assert ("cpu" in captions) == bool(radius)
+    assert ("Follows" in captions) == bool(radius)
