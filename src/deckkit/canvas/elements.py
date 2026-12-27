@@ -26,7 +26,7 @@ from ..paint import validate_opacity
 from ..theme import ColorStyle, ForegroundColor, TextStyle, Typography
 from ..tokens import DesignToken
 from ..units import Length, pt, require_length
-from ._contours import clipped_ellipse, clipped_runs
+from ._contours import clip_contours, clipped_runs, ellipse_contour
 from ._geometry import (
     point_bounds,
     translate_bounds,
@@ -300,8 +300,12 @@ class Ellipse(CanvasElement):
         return self.bounds
 
     def clip_anchor(self, shape: Bounds | PathGeometry, clip: Bounds) -> Bounds | None:
-        points = clipped_ellipse(self.bounds, clip)
-        return Bounds.enclosing(points) if len(points) >= 3 else None
+        return clip_contours(
+            (ellipse_contour(self.bounds),),
+            clip,
+            filled=self.fill is not None,
+            stroked=self.stroke is not None,
+        ).bounds
 
     def make_drawable(
         self,

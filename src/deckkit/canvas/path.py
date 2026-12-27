@@ -21,7 +21,7 @@ from ..geometry import PathGeometry, Point
 from ..paint import validate_opacity
 from ..theme import ColorStyle
 from ..units import Length, pt, require_length
-from ._contours import clipped_contours, flatten_path
+from ._contours import clip_contours, flatten_path
 from ._geometry import translate_point, validate_key
 from .context import CanvasContext
 from .elements import CanvasElement
@@ -238,11 +238,12 @@ class Path(CanvasElement):
     ) -> Bounds | PathGeometry | None:
         if isinstance(shape, PathGeometry):
             return super().clip_anchor(shape, clip)
-        contours = clipped_contours(
-            self._local_commands(), clip, filled=self.fill is not None
-        )
-        points = tuple(point for contour in contours for point in contour)
-        return Bounds.enclosing(points) if points else None
+        return clip_contours(
+            flatten_path(self._local_commands()),
+            clip,
+            filled=self.fill is not None,
+            stroked=self.stroke is not None,
+        ).bounds
 
     def segments(self) -> Iterable[tuple[Point, Point]]:
         """Approximate the stroke centerline using the same contours as clipping."""

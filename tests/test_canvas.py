@@ -1138,3 +1138,47 @@ def test_coincident_stroke_uses_same_tolerance_as_its_attachment(compiler):
     result = compiler.compile_view(Canvas(lambda *_: scene))
     assert scene.anchors["rule"] is not None
     assert any(isinstance(n, DrawableLine) for n in result.drawable.walk())
+
+
+def test_hollow_ellipse_clipped_inside_does_not_invent_an_outline(compiler):
+    shape = Ellipse(
+        Bounds(pt(0), pt(0), pt(100), pt(100)), fill=None, stroke=Stroke(), key="ring"
+    )
+    scene = CanvasScene(shape, clip=Bounds(pt(40), pt(40), pt(10), pt(10)))
+    assert scene.anchors["ring"] is None
+    result = compiler.compile_view(Canvas(lambda *_: scene))
+    assert not any(
+        isinstance(n, (DrawablePath, DrawableEllipse)) for n in result.drawable.walk()
+    )
+
+
+@pytest.mark.parametrize("left,width,count", [(50, 60, 2), (100, 10, 1), (20, 60, 2)])
+def test_crop_never_outlines_the_cut_or_closes_an_open_stroke(
+    compiler, left, width, count
+):
+    path = Path(
+        (
+            MoveTo(_point(0, 0)),
+            LineTo(_point(100, 0)),
+            LineTo(_point(100, 100)),
+            LineTo(_point(0, 100)),
+        ),
+        fill=AccentColor,
+        stroke=Stroke(width=pt(3)),
+        key="box",
+    )
+    scene = CanvasScene(path, clip=Bounds(pt(left), pt(0), pt(width), pt(100)))
+    result = compiler.compile_view(Canvas(lambda *_: scene))
+    layers = [n for n in result.drawable.walk() if isinstance(n, DrawablePath)]
+    assert len(layers) == count
+    assert len({p.identity for p in layers}) == count
+    assert scene.anchors["box"] is not None
+    if count == 2:
+        assert layers[0].fill and not layers[0].stroke
+    stroke = layers[-1]
+    assert stroke.stroke and not stroke.fill
+    assert stroke.stroke_width == pt(3)
+    for a, b in zip(stroke.commands, stroke.commands[1:]):
+        if isinstance(b, PathLine):
+            assert a.point.y == b.point.y or a.point.x == b.point.x == pt(100)
+    assert all(not isinstance(c, PathClose) for c in stroke.commands)

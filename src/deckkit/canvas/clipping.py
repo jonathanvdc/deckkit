@@ -10,6 +10,7 @@ from ..drawables import (
     DrawableEllipse,
     DrawableGroup,
     DrawableLine,
+    DrawableMetadata,
     DrawablePath,
     DrawablePathCommand,
     DrawableRectangle,
@@ -20,7 +21,15 @@ from ..drawables import (
     PathMove,
 )
 from ..geometry import Point
-from ._contours import clip_segment, clipped_contours, clipped_ellipse, encloses
+from ..units import pt
+from ._contours import (
+    ClippedContours,
+    clip_contours,
+    clip_segment,
+    ellipse_contour,
+    encloses,
+    flatten_path,
+)
 
 
 def clip_drawable(node: Drawable, clip: Bounds) -> Drawable:
@@ -51,21 +60,19 @@ def clip_drawable(node: Drawable, clip: Bounds) -> Drawable:
             return _empty(node)
         start, end = segment
         return replace(node, bounds=Bounds.enclosing(segment), start=start, end=end)
-    if isinstance(node, DrawableEllipse):
-        return _polygon_drawable(node, clipped_ellipse(node.content_bounds, clip))
-    if isinstance(node, DrawablePath):
-        commands: list[DrawablePathCommand] = []
-        for run in clipped_contours(node.commands, clip, filled=node.fill is not None):
-            commands.append(PathMove(run[0]))
-            commands.extend(PathLine(point) for point in run[1:])
-            if node.fill is not None:
-                commands.append(PathClose())
-        if not commands:
-            return _empty(node)
-        bounds = Bounds.enclosing(
-            tuple(p for command in commands for p in command.points)
+    if isinstance(node, (DrawableEllipse, DrawablePath)):
+        contours = (
+            (ellipse_contour(node.content_bounds),)
+            if isinstance(node, DrawableEllipse)
+            else flatten_path(node.commands)
         )
-        return replace(node, bounds=bounds, commands=tuple(commands))
+        geometry = clip_contours(
+            contours,
+            clip,
+            filled=node.fill is not None,
+            stroked=node.stroke is not None,
+        )
+        return _paint_contours(node, geometry)
     if isinstance(node, (DrawableText, DrawableRichText)):
         return node if node.bounds.intersection(clip) is not None else _empty(node)
     return node
@@ -75,27 +82,42 @@ def _empty(node: Drawable) -> DrawableGroup:
     return DrawableGroup(node.identity, node.bounds, node.metadata, ())
 
 
-def _polygon_drawable(
-    node: DrawableEllipse | DrawablePath, points: tuple[Point, ...]
+def _paint_contours(
+    node: DrawableEllipse | DrawablePath, contours: ClippedContours
 ) -> Drawable:
-    if len(points) < 3:
+    bounds = contours.bounds
+    if bounds is None:
         return _empty(node)
-    commands: tuple[DrawablePathCommand, ...] = (
-        PathMove(points[0]),
-        *(PathLine(point) for point in points[1:]),
-        PathClose(),
-    )
-    return DrawablePath(
-        node.identity,
-        Bounds.enclosing(points),
-        node.metadata,
-        commands,
-        node.fill,
-        node.stroke,
-        node.stroke_width,
-        node.dash,
-        node.fill_opacity,
-        node.stroke_opacity,
-        node.line_cap,
-        node.line_join,
+    split = bool(contours.fills and contours.strokes)
+
+    def path(runs: tuple[tuple[Point, ...], ...], *, fill: bool) -> DrawablePath:
+        commands: list[DrawablePathCommand] = []
+        for run in runs:
+            commands.append(PathMove(run[0]))
+            commands.extend(PathLine(p) for p in run[1:])
+            if fill:
+                commands.append(PathClose())
+        part = "fill" if fill else "stroke"
+        return DrawablePath(
+            f"{node.identity}/{part}" if split else node.identity,
+            Bounds.enclosing(tuple(p for run in runs for p in run)),
+            DrawableMetadata(owner=node.metadata.owner) if split else node.metadata,
+            tuple(commands),
+            node.fill if fill else None,
+            None if fill else node.stroke,
+            pt(0) if fill else node.stroke_width,
+            () if fill else node.dash,
+            node.fill_opacity,
+            node.stroke_opacity,
+            node.line_cap,
+            node.line_join,
+        )
+
+    if not contours.fills:
+        return path(contours.strokes, fill=False)
+    area = path(contours.fills, fill=True)
+    if not contours.strokes:
+        return area
+    return DrawableGroup(
+        node.identity, bounds, node.metadata, (area, path(contours.strokes, fill=False))
     )

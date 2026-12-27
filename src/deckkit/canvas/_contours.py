@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from math import cos, pi, sin
 
 from ..drawables import (
@@ -105,10 +106,8 @@ def flatten_path(
         yield tuple(result)
 
 
-def clipped_ellipse(bounds: Bounds, clip: Bounds) -> tuple[Point, ...]:
-    """Use one polygon for partially clipped ellipses in all consumers."""
-    if bounds.intersection(clip) is None:
-        return ()
+def ellipse_contour(bounds: Bounds) -> tuple[Point, ...]:
+    """Approximate an ellipse as a closed contour when it needs clipping."""
     center = Point(
         bounds.x + bounds.width / 2,
         bounds.y + bounds.height / 2,
@@ -120,20 +119,39 @@ def clipped_ellipse(bounds: Bounds, clip: Bounds) -> tuple[Point, ...]:
         )
         for i in range(48)
     )
-    return _clip_polygon(points, clip)
+    return (*points, points[0])
 
 
-def clipped_contours(
-    commands: Iterable[DrawablePathCommand], clip: Bounds, *, filled: bool
-) -> Iterable[tuple[Point, ...]]:
-    """Return clipped contours, closing open subpaths implicitly for fills."""
-    for points in flatten_path(commands):
+@dataclass(frozen=True)
+class ClippedContours:
+    """Open strokes and closed fills have different behavior at the crop edge."""
+
+    fills: tuple[tuple[Point, ...], ...]
+    strokes: tuple[tuple[Point, ...], ...]
+
+    @property
+    def bounds(self) -> Bounds | None:
+        points = tuple(p for run in (*self.fills, *self.strokes) for p in run)
+        return Bounds.enclosing(points) if points else None
+
+
+def clip_contours(
+    contours: Iterable[tuple[Point, ...]], clip: Bounds, *, filled: bool, stroked: bool
+) -> ClippedContours:
+    fills = []
+    strokes: list[tuple[Point, ...]] = []
+    for points in contours:
         if filled:
             polygon = _clip_polygon(points, clip)
-            if len(polygon) >= 3:
-                yield polygon
-        else:
-            yield from clipped_runs(points, clip)
+            if polygon:
+                fills.append(polygon)
+        if stroked:
+            strokes.extend(
+                run
+                for run in clipped_runs(points, clip)
+                if any(v != run[0] for v in run)
+            )
+    return ClippedContours(tuple(fills), tuple(strokes))
 
 
 def _clip_polygon(points: tuple[Point, ...], clip: Bounds) -> tuple[Point, ...]:
