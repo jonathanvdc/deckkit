@@ -294,7 +294,10 @@ for part in changes.ranges("edited", unit="grapheme"):
 - `changes.ranges("edited")` selects changed classified spans or plain words
   within matched lines. A highlighter may merge adjacent tokens of the same
   kind. Choose `unit="grapheme"` to highlight only the changed characters.
-  Insertions have no range on the old side and deletions have none on the new.
+  The example replaces the word `total` with `totals` at word granularity.
+  At grapheme granularity it inserts just `s`, with no corresponding range
+  on the old side. Ranges omit empty spans. Whole-line selections include
+  a final empty logical row, even when a conventional diff omits it.
 - `changes.alignment` pairs all lines in result order followed by removals.
   `changes.changes` skips unchanged pairs. A line can be moved, edited and
   reindented at once. Moves are relative to a longest subsequence of matched lines
