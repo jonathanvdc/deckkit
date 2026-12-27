@@ -152,24 +152,24 @@ class PositionProblem:
             k: _Box(kiwi.Variable(k + ".x"), kiwi.Variable(k + ".y"), b.width, b.height)
             for k, b in sizes.items()
         }
-        clauses: list[_Clause] = []
         pairs = (
             *self._rules,
             *((rule, tuple(rule.relations())) for rule in additional),
         )
         rules = tuple(rule for rule, _ in pairs)
-        for i, (_, relations) in enumerate(pairs):
-            # Minimize conflicts by complete declaration. A later clause of
-            # this same rule may make an earlier reported rule redundant.
-            group = [_Clause(i, rel, _compile(rel, boxes)) for rel in relations]
-            clauses.extend(group)
-            try:
-                for item in group:
-                    solver.addConstraint(item.compiled)
-            except kiwi.UnsatisfiableConstraint:
-                if not explain:
-                    return None
-                raise _conflict(clauses, rules) from None
+        # Validate the whole trial before treating a conflict as recoverable.
+        clauses = [
+            _Clause(i, rel, _compile(rel, boxes))
+            for i, (_, relations) in enumerate(pairs)
+            for rel in relations
+        ]
+        try:
+            for item in clauses:
+                solver.addConstraint(item.compiled)
+        except kiwi.UnsatisfiableConstraint:
+            if not explain:
+                return None
+            raise _conflict(clauses, rules) from None
         return _finish(solver, boxes, sizes, clauses, rules)
 
 

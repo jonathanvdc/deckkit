@@ -89,3 +89,32 @@ inset = Relation("x", (Term("caption"), Term("box", -1, at=0)), "==", pt(12))
 `Bounds` and returns centers and unmet preferences. Input positions
 serve as tie breakers when this preserves the authored optimum. The solution is in the solver's original local
 coordinates before a view translates it into its enclosing box.
+
+## Compare placement alternatives
+
+Use `PositionProblem` to try several arrangements of the same boxes.
+Each trial starts from the original measurements. Shared declarations
+expand to relations once. For example, consider either order of two nodes
+and keep the feasible one with the smallest weighted preference error.
+
+```python
+from deckkit.constraints import Pin, PositionProblem, RightOf
+from deckkit.geometry import Bounds
+from deckkit.units import pt
+
+box = Bounds(pt(0), pt(0), pt(40), pt(20))
+problem = PositionProblem(
+    {"a": box, "b": box},
+    [Pin("a", x=pt(20)), Pin("b", x=pt(90), strength="strong")],
+)
+choices = [
+    problem.try_solve([RightOf("a", "b", gap=pt(30))]),
+    problem.try_solve([RightOf("b", "a", gap=pt(30))]),
+]
+best = min((s for s in choices if s is not None), key=lambda s: s.penalty)
+```
+
+`try_solve` returns `None` for conflicting requirements. Invalid keys
+still raise errors. Use `problem.solve(extra_rules)` to identify a minimal
+conflict. The penalty includes small errors below the reporting threshold
+for `unmet`. Compare it only between trials with the same preferences.

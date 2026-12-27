@@ -305,3 +305,11 @@ def test_position_problem_ranks_trials_by_weighted_errors_before_reporting_toler
     assert zero.penalty < one.penalty
     assert one.penalty == pytest.approx(1.2)
     assert len(one.unmet) == 1
+
+
+def test_rejected_placement_trial_cannot_mask_an_unknown_target():
+    from deckkit.constraints import PositionProblem
+
+    problem = PositionProblem({0: box()}, [Pin(0, x=pt(5))])
+    with pytest.raises(ValueError, match="missing"):
+        problem.try_solve([Pin(0, x=pt(6)), Pin("missing", x=pt(0))])
