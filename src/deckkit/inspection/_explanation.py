@@ -235,8 +235,10 @@ class ConstraintDescription:
         return f"{prefix}{source} needs {_size(c.required)} of {c.axis}{detail}, {_size(c.available)} available{owner}{excess}."
 
 
-def descriptions(node: LayoutNode) -> Iterator[ConstraintDescription]:
-    for cause in node.constraints:
+def descriptions(
+    node: LayoutNode, *, local: bool = False
+) -> Iterator[ConstraintDescription]:
+    for cause in node.local_constraints if local else node.constraints:
         yield ConstraintDescription(cause)
     fit = node.fit
     if fit:

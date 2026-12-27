@@ -95,6 +95,7 @@ class LayoutViolation:
                 self.available,
                 self.required,
                 variants=self.variants,
+                transform=self.transform,
             )
             for axis in DIMENSIONS
             if (mask := self.contribution_for(axis))
@@ -127,6 +128,7 @@ class ConstraintFailure:
     required_bounds: Bounds | None = None
     path: tuple[SizeExpression, ...] = ()
     variants: tuple[Hashable, ...] = ()
+    transform: Transform = field(default_factory=Transform)
 
     def __post_init__(self) -> None:
         if self.limit.axis != self.demand.axis:

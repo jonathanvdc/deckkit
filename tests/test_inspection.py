@@ -534,3 +534,42 @@ def test_rotated_sizing_reference_warns_only_on_contributing_local_axes(
         pt(30),
         pt(30),
     ]
+
+    if trace:
+        (constraints,) = LayoutOverlay(
+            bounds=False, diagnostics=False, constraints=True
+        ).build(scene)
+        slot = scene.layout.find(key="slot")
+        assert constraints.identity == slot.identity
+        assert not scene.layout.root.local_constraints
+        assert scene.layout.root.constraints
+        (cause,) = slot.local_constraints
+        assert cause.axis == "height" and cause.contribution.width
+        assert [m.caption for m in constraints.marks if m.caption] == [
+            "height 150 / 90 pt · variant 'large'"
+        ]
+
+
+def test_constraint_overlay_projects_edge_of_unplaced_reference(compiler):
+    from deckkit.inspection import LayoutOverlay
+
+    ref = (
+        Rectangle()
+        .frame(width=pt(10), height=pt(10))
+        .position(x=pt(99), y=pt(10))
+        .frame(width=pt(100), height=pt(20))
+        .rotation(90)
+    )
+    view = (
+        Rectangle()
+        .frame(width=pt(10), height=pt(10))
+        .reserve_size(ref, axes="height")
+        .key("slot")
+    )
+    scene = compiler.compile_view(view, trace=True).inspect()
+    (group,) = LayoutOverlay(bounds=False, diagnostics=False, constraints=True).build(
+        scene
+    )
+    (edge,) = [mark.shape for mark in group.marks if mark.layer == "constraint-edge"]
+    assert edge.bounds.width == pt(10)
+    assert edge.bounds.height == pt(0)

@@ -17,6 +17,7 @@ from ..layout import (
     AxisSet,
     ChildRole,
     ConstraintFailure,
+    FitSummary,
     Layout,
     LayoutDecisions,
     LayoutViolation,
@@ -79,6 +80,16 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
             if self.measurement and self.proposal
             else ()
         )
+
+    @cached_property
+    def local_constraints(self) -> tuple[ConstraintFailure, ...]:
+        """Failures introduced here, including measurements without a placement."""
+        if self.measurement is None or self.proposal is None:
+            return ()
+        if not self.overflow or not self.children:
+            return self.constraints
+        local = FitSummary(self.identity, self.geometry, self.violations)
+        return local.assess(self.proposal).constraints
 
     @property
     def sizing(self) -> SizeDerivation | None:

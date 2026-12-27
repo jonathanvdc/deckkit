@@ -116,6 +116,12 @@ Use `node.fit` on the placement that makes the choice, such as a
 their applied font size through `node.decisions.font_size`.
 
 - `node.constraints` describes the selected placement against its own proposal.
+  `node.local_constraints` excludes failures propagated from placed
+  descendants. It includes sizing references owned by this placement,
+  even if the reference itself has no drawing. The overlay uses this
+  distinction to label the reserving placement once. For a containment
+  failure, `failure.transform` projects the local edge into the coordinates
+  of the placement being tested.
   `fit.limiting_constraints` explains what limited the choice. A width-only
   search can succeed while the chosen view still exceeds its height.
 - `fit.candidates` contains the choices tested in execution order. See

@@ -115,13 +115,12 @@ class LayoutOverlay:
         edges: dict[ViewIdentity, list[OverlayMark]] = {}
         color = "#9333ea"
         for node in included.values():
-            for description in descriptions(node):
+            for description in descriptions(node, local=True):
                 c = description.failure
-                if description.trial is None and c.owner != node.identity:
-                    continue
-                target = included.get(c.owner, node)
+                target = included.get(c.owner, node) if description.trial else node
                 labels.setdefault(target.identity, {})[description.caption] = None
-                # Only actual placements have a reliable slide transform.
+                # A local violation, including a sizing reference, carries
+                # its projection into the reserving node’s coordinates.
                 box = c.required_bounds
                 if description.trial is not None or box is None:
                     continue
@@ -133,7 +132,11 @@ class LayoutOverlay:
                         y = box.y if edge == "top" else box.y + box.height
                         points = (Point(box.x, y), Point(box.x + box.width, y))
                     edges.setdefault(target.identity, []).append(
-                        OverlayMark("constraint-edge", PathGeometry(points), color)
+                        OverlayMark(
+                            "constraint-edge",
+                            c.transform.path(PathGeometry(points)),
+                            color,
+                        )
                     )
 
         for identity, captions in labels.items():
