@@ -178,7 +178,7 @@ def test_flex_space_records_other_members_and_spacing(compiler):
 
 
 def test_custom_selection_automatically_groups_ideal_and_actual_probes(compiler):
-    from deckkit.layouts import select_first_fitting
+    from deckkit.layout.policies import select_first_fitting
     from deckkit.views import LayoutView, Rectangle, Text
 
     class Policy:
@@ -207,7 +207,11 @@ def test_custom_selection_automatically_groups_ideal_and_actual_probes(compiler)
 @pytest.mark.parametrize("monotone", [False, True])
 def test_largest_fit_supports_non_font_proposals(compiler, monotone):
     from deckkit.inspection import LargestFitDecision
-    from deckkit.layouts import BinarySearch, DescendingSearch, select_largest_fitting
+    from deckkit.layout.policies import (
+        BinarySearch,
+        DescendingSearch,
+        select_largest_fitting,
+    )
     from deckkit.views import LayoutView, Rectangle
 
     class Policy:
@@ -247,7 +251,7 @@ def test_largest_fit_supports_non_font_proposals(compiler, monotone):
 
 
 def test_selected_fallback_owns_the_cache_hit(compiler):
-    from deckkit.layouts import select_largest_fitting
+    from deckkit.layout.policies import select_largest_fitting
     from deckkit.views import LayoutView, Rectangle
 
     class Policy:
@@ -416,7 +420,7 @@ def test_container_does_not_assume_its_children_span_the_allocation(compiler):
 
 def test_candidate_container_does_not_determine_the_domain(compiler):
     from deckkit.inspection import LargestFitDecision
-    from deckkit.layouts import select_largest_fitting
+    from deckkit.layout.policies import select_largest_fitting
     from deckkit.views import FontSizeSet, LayoutView, Rectangle
 
     class Policy:
@@ -443,7 +447,7 @@ def test_opaque_candidates_and_inputs_never_keep_live_handles(compiler):
 
     from deckkit.inspection import OpaqueValue
     from deckkit.layout import MeasurementKey
-    from deckkit.layouts import select_largest_fitting
+    from deckkit.layout.policies import select_largest_fitting
     from deckkit.views import LayoutView, Rectangle
 
     refs = []

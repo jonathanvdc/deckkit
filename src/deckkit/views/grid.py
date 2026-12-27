@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from ..geometry import RelativePoint
 from ..identity import ViewIdentity
 from ..layout import Layout
-from ..layouts.grid import ColumnSpec, ColumnWidth, GridLayout, _GridSlot
+from ..layout.policies.grid import ColumnSpec, ColumnWidth, GridLayout, _GridSlot
 from ..units import FractionalWidth, Length, pt, require_length
 from .layout_view import LayoutView
 from .view import View, _as_view

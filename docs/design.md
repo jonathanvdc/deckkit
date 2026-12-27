@@ -244,7 +244,7 @@ Read `.bounds` for plain numeric coordinates.
 ### Select a fitting candidate
 
 ```python
-from deckkit.layouts import select_first_fitting, select_largest_fitting
+from deckkit.layout.policies import select_first_fitting, select_largest_fitting
 
 
 class CompactWidth:
@@ -270,7 +270,7 @@ An ideal probe tests the child's natural size before remeasuring a
 promising candidate with the actual proposal. Largest-fit takes a sequence
 in ascending preference order. It tries the highest rank first and uses
 the lowest as fallback. The default `DescendingSearch()` handles disjoint
-intervals of fitting values. Use `BinarySearch()` from `deckkit.layouts` only when
+intervals of fitting values. Use `BinarySearch()` from `deckkit.layout.policies` only when
 every smaller rank must fit once a rank fits. Supply `environment=` to
 vary measurement inputs for each value. Both searches test against the
 original proposal, including when a probe receives a different offer.

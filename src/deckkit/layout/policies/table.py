@@ -5,9 +5,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from ..canvas import Stroke
-from ..drawables.table import TableRowGeometry
-from ..layout import (
+from ...canvas import Stroke
+from ...drawables.table import TableRowGeometry
+from ...units import FractionalWidth, Length, pt
+from .. import (
     LayoutCapabilities,
     LayoutChild,
     LayoutContext,
@@ -15,7 +16,6 @@ from ..layout import (
     Placement,
     ProposedSize,
 )
-from ..units import FractionalWidth, Length, pt
 from .grid import (
     ColumnSpec,
     _cell_widths,

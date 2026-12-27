@@ -16,8 +16,8 @@ from .expanded_views import (
 )
 from .identity import KeyScope, ScopedKey, ViewIdentity
 from .layout import ChildRole
+from .layout.policies.table import TableLayout
 from .layouts import PassthroughLayout
-from .layouts.table import TableLayout
 from .views import (
     CompositeView,
     Context,

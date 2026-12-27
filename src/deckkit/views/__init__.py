@@ -7,7 +7,7 @@ from ..context import (
     State,
 )
 from ..layout import Axes, AxisSet, VerticalAlignment
-from ..layouts.grid import ColumnWidth
+from ..layout.policies.grid import ColumnWidth
 from ..selection import CodeSelection, TextRange, TextSelection
 from ..theme import Strikethrough, Underline
 from ..units import fr

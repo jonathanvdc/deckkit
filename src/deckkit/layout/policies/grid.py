@@ -7,8 +7,9 @@ from dataclasses import dataclass
 from math import isfinite
 from typing import Union
 
-from ..geometry import RelativePoint
-from ..layout import (
+from ...geometry import RelativePoint
+from ...units import FractionalWidth, Length, pt, require_length
+from .. import (
     LayoutCapabilities,
     LayoutChild,
     LayoutContext,
@@ -17,7 +18,6 @@ from ..layout import (
     Placement,
     ProposedSize,
 )
-from ..units import FractionalWidth, Length, pt, require_length
 
 _EPSILON = pt(1e-6)
 

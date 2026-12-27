@@ -114,7 +114,7 @@ from deckkit.layout import (
     Placement,
     ProposedSize,
 )
-from deckkit.layouts import (
+from deckkit.layout.policies import (
     BinarySearch,
     FitSelection,
     select_first_fitting,

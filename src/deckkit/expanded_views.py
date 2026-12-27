@@ -32,8 +32,8 @@ from .effects import ResolvedShadow, resolve_shadow
 from .geometry import ConnectorGeometry, PathGeometry, Point
 from .identity import KeyScope, ViewIdentity
 from .layout import ChildRole, Layout, LayoutPlan, LayoutSelection, StackAxis
+from .layout.policies.table import TableLayout, TableWidths
 from .layouts.primitives import CanvasPayload, DividerPayload
-from .layouts.table import TableLayout, TableWidths
 from .measurement import StyledTextLine, TextFlow
 from .paint import ResolvedLinearGradient
 from .selection import SourceIndex
