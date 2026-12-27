@@ -302,26 +302,34 @@ def test_authored_mark_keys_cannot_collide_with_generated_bands(compiler):
     compiler.compile_view(after)
 
 
-def test_version_formatting_measures_all_wrapped_peers_once(compiler):
-    versions = CodeEvolution.from_text(
-        ("short", "f(a, second)"), ("long", "f(first, second)")
-    )
+def test_version_formatting_measures_all_wrapped_peers_once():
+    from deckkit import Compiler
+    from deckkit.themes import ClarityTheme
+
+    compiler = Compiler(ClarityTheme())
+    versions = CodeEvolution.from_text(("short", "x"), ("long", "f(first, second)"))
     applied = []
 
-    def layout(name, listing):
+    def layout(name, formatting):
         applied.append(name)
-        return listing.soft_breaks("second", align_after="(")
+        return (
+            formatting.soft_breaks("second", align_after="(")
+            if name == "long"
+            else formatting
+        )
 
     formatted = versions.formatted(layout)
 
-    def measure(name):
-        listing = formatted.at(name, axes="both", focus=1).frame(width=pt(130))
+    def measure(name, axes=None):
+        listing = formatted.at(name, axes=axes, focus=1).frame(width=pt(130))
         inspected = compiler.compile_view(listing, inspect=True)
         return inspected.layout.find(view_type=Code).bounds
 
-    left, right = measure("short"), measure("long")
+    left, right = measure("short", "both"), measure("long", "both")
     assert left.width == right.width <= pt(130)
-    assert left.height == right.height
+    assert (
+        measure("short").height < measure("long").height == left.height == right.height
+    )
     assert applied == ["short", "long"]
     assert versions.changes("long") == formatted.changes("long")
 
@@ -348,10 +356,39 @@ def test_evolution_reserves_space_for_version_specific_range_typography(compiler
     )
     with pytest.raises(TypeError, match="before"):
         versions.formatted(lambda name, listing: None)
-    for transform in (
-        lambda c: Code("new"),
-        lambda c: c.font(size=pt(10)),
-        lambda c: c.type_in(),
-    ):
-        with pytest.raises(ValueError, match="before"):
-            versions.formatted(lambda name, listing, f=transform: f(listing))
+    with pytest.raises(TypeError, match="CodeFormat"):
+        versions.formatted(lambda name, listing: Code("new"))
+
+
+def test_formatting_preserves_document_identity_and_reports_the_failing_version():
+    from deckkit.views import CodeDocument, CodeFormat
+
+    versions = CodeEvolution.from_text(("one", "print(x)"), ("two", "print(y)"))
+    with pytest.raises(ValueError, match="two.*'x'"):
+        versions.formatted(lambda _, fmt: fmt.soft_breaks("x"))
+    with pytest.raises(ValueError, match="one.*document"):
+        versions.formatted(lambda _, fmt: CodeFormat(CodeDocument.from_text("z")))
+    with pytest.raises(TypeError, match="CodeDocument"):
+        CodeFormat("x")
+
+
+def test_formatted_code_reuses_resolved_selections_and_keeps_line_keys(compiler):
+    from deckkit.themes import SpanStyle
+    from deckkit.views import CodeDocument, CodeFormat, CodeSelection
+
+    doc = CodeDocument((CodeLine("return one + two", key="result"),))
+    style = SpanStyle(text_role="value")
+    versions = (
+        CodeEvolution(("only", doc))
+        .formatted(lambda _, fmt: fmt.soft_breaks("two"))
+        .formatted(
+            lambda _, fmt: fmt.style(CodeSelection.within("result", "one"), style)
+        )
+    )
+    single = CodeFormat(doc).soft_breaks("two").style("one", style)
+    for view in (versions.at("only", focus="one"), Code(single)):
+        assert view.lines[0].key == "result"
+        inspected = compiler.compile_view(view, inspect=True)
+        assert [s.text for s in inspected.layout.font_samples(text_role="value")] == [
+            "one"
+        ]

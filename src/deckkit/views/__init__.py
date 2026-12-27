@@ -38,6 +38,7 @@ from .code_comparison import (
 )
 from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark, CodeSpan
 from .code_evolution import CodeEvolution
+from .code_format import CodeFormat
 from .constraint_layout import ConstraintLayout
 from .decorations import LineBand, Outline
 from .divider import Divider
@@ -71,6 +72,7 @@ __all__ = [
     "CodeChangeSide",
     "CodeComparison",
     "CodeEditUnit",
+    "CodeFormat",
     "CodeSelection",
     "ColumnWidth",
     "ConstraintLayout",

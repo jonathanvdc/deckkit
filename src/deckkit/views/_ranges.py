@@ -30,6 +30,14 @@ class _RangeStyle:
     style: SpanStyle
 
 
+def range_styles(
+    selected: ResolvedSelection, style: SpanStyle
+) -> tuple[_RangeStyle, ...]:
+    if not isinstance(style, SpanStyle):
+        raise TypeError("Expected a SpanStyle")
+    return tuple(_RangeStyle(r, style) for r in selected.ranges)
+
+
 @dataclass(frozen=True, init=False)
 class _TextRanges(View):
     _highlight_whole_lines: ClassVar[bool] = False
@@ -76,14 +84,12 @@ class _TextRanges(View):
         *,
         key: str | None = None,
     ) -> Self:
-        if not isinstance(style, SpanStyle):
-            raise TypeError("Expected a SpanStyle")
         return self._with_style(self.source.resolve(selection), style, key)
 
     def _with_style(
         self, selected: ResolvedSelection, style: SpanStyle, key: str | None
     ) -> Self:
-        styles = (_RangeStyle(r, style) for r in selected.ranges)
+        styles = range_styles(selected, style)
         result = self._copy()
         object.__setattr__(result, "_range_styles", (*self._range_styles, *styles))
         return result._with_anchor(key, selected) if key is not None else result

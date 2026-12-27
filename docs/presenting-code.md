@@ -279,9 +279,12 @@ calls = CodeEvolution.from_text(
 preview = calls.at("short", axes="both").frame(width=pt(130))
 ```
 
-Return the supplied listing with its source intact. Apply common view
-modifiers like `.font()` and `.frame()` after `.at()`. Formatting applied
-after `.at()` changes only the selected source. If each version needs
+The callback receives a version name and a `CodeFormat`. Call `.style()`
+and `.soft_breaks()` on that value and return the resulting format for the
+same document. A `CodeFormat` can also be used directly in `Code(formatting)`.
+Apply common view modifiers like `.font(for_role=CodeTextStyle, size=pt(16))`
+and `.frame()` after `.at()`. Range styles and breaks applied after `.at()`
+change only the selected version. If each version needs
 different size-changing view modifiers,
 measure the styled views together with
 [Variants](authoring.md#select-a-variant).

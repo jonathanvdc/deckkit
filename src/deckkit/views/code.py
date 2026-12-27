@@ -9,7 +9,6 @@ from hashlib import blake2b
 
 from typing_extensions import Self
 
-from .._line_breaks import NO_BREAKS, Breaks
 from ..animation import (
     BuildChange,
     LocalAnimation,
@@ -34,14 +33,14 @@ from ..layout import (
     Placement,
     ProposedSize,
 )
-from ..selection import Selection, SourceIndex, TextSelection
+from ..selection import SourceIndex, TextSelection
 from ..theme import AccentColor, CodeTextStyle, Color
 from ..tokens import DesignToken
 from ..units import Length, pt, require_length
-from ._code_breaks import resolve_breaks
 from ._ranges import _TextRanges
 from .build_animation import BuildAnimatedView, BuildSlot
 from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark
+from .code_format import CodeFormat, _SoftBreaks
 from .composite_view import CompositeView
 from .decorations import DecoratedText, LineBand
 from .layout_view import LayoutView
@@ -111,19 +110,18 @@ def _resolve_code_line(
 
 
 @dataclass(frozen=True, init=False)
-class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
+class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]], _SoftBreaks):
     """Syntax-aware code text without block-level decoration."""
 
     _highlight_whole_lines = True
     document: CodeDocument
     animate_lines: bool
     _typing: Typing | None
-    _breaks: Breaks = NO_BREAKS
     _reservation: SizeReservationSpec | None = None
 
     def __init__(
         self,
-        content: str | CodeLine | CodeDocument,
+        content: str | CodeLine | CodeDocument | CodeFormat,
         *lines: CodeLine,
         language: str | None = None,
         animate_lines: bool = False,
@@ -132,6 +130,12 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
             document = CodeDocument((content, *lines), language)
         elif lines:
             raise TypeError("Additional CodeLine values require a CodeLine first")
+        elif isinstance(content, CodeFormat):
+            if language is not None:
+                raise ValueError("Set the language on the document")
+            document = content.document
+            object.__setattr__(self, "_breaks", content._breaks)
+            object.__setattr__(self, "_range_styles", content._styles)
         elif isinstance(content, CodeDocument):
             if language is not None:
                 raise ValueError("Set the language on the document")
@@ -139,7 +143,9 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
         elif isinstance(content, str):
             document = CodeDocument.from_text(content, language=language)
         else:
-            raise TypeError("Expected source text, CodeLine or CodeDocument")
+            raise TypeError(
+                "Expected source text, CodeLine, CodeDocument or CodeFormat"
+            )
         object.__setattr__(self, "document", document)
         object.__setattr__(self, "animate_lines", animate_lines)
         object.__setattr__(self, "_typing", None)
@@ -173,32 +179,6 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
             CodeDocument.from_text(source, language=language, highlighter=highlighter),
             animate_lines=animate_lines,
         )
-
-    def soft_breaks(
-        self,
-        *before: Selection,
-        indent: int | None = None,
-        align_after: Selection | None = None,
-        grouped: bool = False,
-    ) -> Self:
-        """Allow wrapping before selected tokens, retaining all source offsets.
-
-        Indent relative to the original line (four spaces by default) or
-        align with the caret after a delimiter. A grouped set breaks together.
-        """
-        points = resolve_breaks(self.source, before, indent, align_after, grouped)
-        result = self._copy()
-        object.__setattr__(result, "_breaks", Breaks((*self._breaks.points, *points)))
-        return result
-
-    def _with_line_identities(self, lines: Sequence[CodeLine]) -> Self:
-        """Install evolution keys and marks without disturbing source offsets."""
-        document = CodeDocument(tuple(lines) or (CodeLine(),), self.language)
-        if document.text != self.text:
-            raise ValueError("Line identities cannot change the code source")
-        result = self._copy()
-        object.__setattr__(result, "document", document)
-        return result
 
     def _reserving(self, spec: SizeReservationSpec) -> Self:
         # Apply the reservation inside the Code scope so text modifiers,

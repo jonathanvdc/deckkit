@@ -14,6 +14,7 @@ from ..selection import Selection, TextSelection
 from .code import Code
 from .code_comparison import CodeComparison
 from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark, _scope
+from .code_format import CodeFormat
 from .decorations import Outline
 from .modifier_views import SizeReservationSpec
 
@@ -23,7 +24,7 @@ class _Version:
     index: int
     comparison: CodeComparison
     keys: tuple[str, ...]
-    listing: Code
+    formatting: CodeFormat
 
     @property
     def document(self) -> CodeDocument:
@@ -117,9 +118,7 @@ class CodeEvolution:
                 document = replace(document, language=language)
             comparison = CodeComparison(previous, document)
             keys = _line_keys(comparison, keys, index, reserved)
-            prepared[name] = _Version(
-                index, comparison, keys, Code(document, animate_lines=True)
-            )
+            prepared[name] = _Version(index, comparison, keys, CodeFormat(document))
             previous = document
         object.__setattr__(self, "language", language)
         object.__setattr__(self, "_versions", MappingProxyType(prepared))
@@ -144,7 +143,9 @@ class CodeEvolution:
             )
         )
 
-    def formatted(self, format_listing: Callable[[str, Code], Code]) -> CodeEvolution:
+    def formatted(
+        self, format_listing: Callable[[str, CodeFormat], CodeFormat]
+    ) -> CodeEvolution:
         """Apply source-preserving formatting once to every named version.
 
         Use soft_breaks and range styles here so size reservations measure
@@ -152,22 +153,17 @@ class CodeEvolution:
         """
         versions = {}
         for name, version in self._versions.items():
-            listing = format_listing(name, version.listing)
-            if not isinstance(listing, Code):
-                raise TypeError(f"Format for {name!r} must return a Code listing")
-            if listing.document is not version.document or not listing.animate_lines:
+            try:
+                formatting = format_listing(name, version.formatting)
+            except ValueError as error:
+                raise ValueError(f"Formatting version {name!r}: {error}") from error
+            if not isinstance(formatting, CodeFormat):
+                raise TypeError(f"Format for {name!r} must return CodeFormat")
+            if formatting.document is not version.document:
                 raise ValueError(
-                    f"Format for {name!r} must preserve the source listing"
+                    f"Format for {name!r} must preserve the source document"
                 )
-            if (
-                listing._modifiers
-                or listing._typing is not None
-                or listing._reservation is not None
-            ):
-                raise ValueError(
-                    f"Apply view modifiers and typing after at(), outside the format for {name!r}"
-                )
-            versions[name] = replace(version, listing=listing)
+            versions[name] = replace(version, formatting=formatting)
         result = copy(self)
         object.__setattr__(result, "_versions", MappingProxyType(versions))
         return result
@@ -237,13 +233,13 @@ class CodeEvolution:
                 )
             )
         listing = (
-            selected.listing._with_line_identities(lines)
+            Code(selected.formatting._keyed(tuple(lines)), animate_lines=True)
             .animation(Animation.smooth(fallback=FallbackPolicy.CROSSFADE))
             .transition(Transition.fade())
         )
         if axes is not None:
             references = tuple(
-                other.listing
+                Code(other.formatting, animate_lines=True)
                 for other in self._versions.values()
                 if other is not selected
             )

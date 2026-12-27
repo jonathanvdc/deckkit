@@ -169,6 +169,7 @@ from deckkit.views import (
     CodeDocument,
     CodeEditUnit,
     CodeEvolution,
+    CodeFormat,
     CodeHighlighter,
     CodeLine,
     CodeSelection,
@@ -690,6 +691,13 @@ def check_api(compiler: Compiler) -> None:
     )
     side: CodeChangeSide = "after"
     unit: CodeEditUnit = "token"
+    formatting = CodeFormat(doc).soft_breaks("x").style("x", SpanStyle(weight="bold"))
+    assert_type(formatting, CodeFormat)
+    assert_type(Code(formatting), Code)
+    assert_type(
+        CodeEvolution(("first", doc)).formatted(lambda _, fmt: fmt.soft_breaks("x")),
+        CodeEvolution,
+    )
     delta = CodeEvolution(("first", doc)).changes("first")
     assert_type(delta, CodeComparison)
     assert_type(delta.lines("edited", side=side), tuple[TextSelection, ...])
