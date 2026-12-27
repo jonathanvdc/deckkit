@@ -139,3 +139,21 @@ def test_feedback_fits_inside_tight_neighbors(compiler, gap, count):
             pt(90 - gap) < p.x < pt(110 + gap) and pt(90 - gap) < p.y < pt(110 + gap)
             for p in path
         )
+
+
+@pytest.mark.parametrize("side", ["top", "bottom", "left", "right"])
+@pytest.mark.parametrize("member", [True, False])
+def test_coincident_fixed_exits_take_a_local_turn_without_retracing(
+    compiler, side, member
+):
+    group = NodeGroup({"m": box()}, padding=pt(5))
+    a, b = Port("g", "m" if member else None, side=side), Port("g", side=side)
+    graph = Graph(
+        {"g": group}, [Edge(a, b)], layout=ExplicitLayout({"g": point(100, 100)})
+    )
+    ((start, p, q, end),) = paths(compiler, graph)
+    if side in ("left", "right"):
+        assert p.x == q.x and p.y < start.y < q.y
+    else:
+        assert p.y == q.y and p.x < start.x < q.x
+    assert (start == end) != member

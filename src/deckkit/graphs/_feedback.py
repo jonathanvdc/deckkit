@@ -130,6 +130,15 @@ def tracks(
                 yield Tracks(box, margin, d + margin, pitch)
 
 
+def _split_turn(p: Point, track: Bounds) -> tuple[Point, Point]:
+    """Fan out coincident fixed exits on the local side of the track."""
+    if p.x in (track.x, track.x + track.width):
+        spread = min(pt(8), (p.y - track.y) / 2, (track.y + track.height - p.y) / 2)
+        return Point(p.x, p.y - spread), Point(p.x, p.y + spread)
+    spread = min(pt(8), (p.x - track.x) / 2, (track.x + track.width - p.x) / 2)
+    return Point(p.x - spread, p.y), Point(p.x + spread, p.y)
+
+
 def feedback_paths(
     context: RoutingContext,
     track: Bounds,
@@ -152,8 +161,13 @@ def feedback_paths(
     destinations = list(approaches(outer))
     for start, prefix in approaches(inner):
         for end, suffix in destinations:
-            if start == end and (inner.position is None or outer.position is None):
-                continue
+            if start == end:
+                if inner.position is None or outer.position is None:
+                    continue
+                if not prefix and not suffix:
+                    first, second = _split_turn(start, track)
+                    yield context.via(first, second)
+                    yield context.via(second, first)
             for bends in _perimeter(start, end, track):
                 route = [*prefix, *bends, *reversed(suffix)]
                 yield context.via(*(reversed(route) if reverse else route))

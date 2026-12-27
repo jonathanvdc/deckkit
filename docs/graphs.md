@@ -136,7 +136,10 @@ label anchor.
 Layouts still see the enclosing node keys as `source` and `target`.
 `LayoutEdge.source_port` and `target_port` preserve explicit ports.
 Automatic routing avoids other members in the same group and bundles
-parallel edges by port pair. To connect different members of one node
+parallel edges by measured attachment and departure direction. Two identical
+fixed ports can share a local return bend. Choose different positions
+with `Side(..., at=...)` for separate perpendicular exits.
+To connect different members of one node
 in a DAG, use `constrain=False` to exclude that edge from ranking.
 
 ### Distribute ports along a side
