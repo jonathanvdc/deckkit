@@ -803,3 +803,26 @@ def test_canvas_callback_errors_still_surface_in_fitting(compiler):
 
     with pytest.raises(ValueError, match="invalid input"):
         compiler.compile_view(ViewThatFits(Canvas(broken), "fallback"))
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_use_final_flex_offer_after_a_rejected_trial(compiler, trace):
+    from deckkit.layout import LayoutOverflow
+    from deckkit.views import HStack, Rectangle
+
+    def panel(context, size):
+        size.require(width=pt(100))
+        return (Rect(Bounds(pt(0), pt(0), size.width, size.height), key="panel"),)
+
+    view = HStack(
+        Canvas(panel).flex(), Rectangle().frame(width=pt(20)).flex(), spacing=pt(0)
+    )
+    nodes = compiler.compile_view(
+        view.frame(width=pt(160), height=pt(40)), trace=trace
+    ).drawable.walk()
+    assert next(
+        n for n in nodes if n.identity.endswith("key:panel")
+    ).bounds.width == pt(140)
+    with pytest.raises(LayoutOverflow) as failed:
+        compiler.compile_view(view.frame(width=pt(110), height=pt(40)), trace=trace)
+    assert failed.value.available[0] == pt(90)

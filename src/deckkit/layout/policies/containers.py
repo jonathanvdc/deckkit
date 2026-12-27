@@ -151,12 +151,20 @@ class _StackMeasurement:
 
         def respond(
             i: int, offer: LayoutDimension
-        ) -> tuple[LayoutDimension, Measurement]:
-            measured = self.flexible(i, offer, stretch)
+        ) -> tuple[LayoutDimension, Measurement | LayoutOverflow]:
+            try:
+                measured = self.flexible(i, offer, stretch)
+            except LayoutOverflow as rejected:
+                # A capped sibling may still release space. Keep this child
+                # active without guessing a minimum from a nested constraint.
+                return offer, rejected
             return measured.allocation.dimension(self.main), measured
 
         free = (available - used).clamped(minimum=pt(0))
-        self.plans.update(distribute(free, self.weights, respond))
+        for i, result in distribute(free, self.weights, respond).items():
+            if isinstance(result, LayoutOverflow):
+                raise result
+            self.plans[i] = result
 
     def alignment(self) -> tuple[LayoutDimension, dict[int, Length]]:
         sizes = [p.allocation.dimension(self.cross) for p in self.plans.values()]
