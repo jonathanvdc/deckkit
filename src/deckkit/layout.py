@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from .fitting import FitDecision
     from .inspection import LayoutSnapshot, MeasurementRequest
     from .inspection._recording import TraceRecorder
+    from .inspection.trace import MeasurementResult
 
 from .drawables import (
     Bounds,
@@ -1605,6 +1606,12 @@ class _SharedWidthLayout:
         )
 
 
+@dataclass(frozen=True)
+class _Computation:
+    plan: LayoutPlan
+    evidence: MeasurementResult | None = None
+
+
 class _Child:
     def __init__(
         self,
@@ -1633,7 +1640,9 @@ class _Child:
         if isinstance(node.layout, _SharedWidthLayout):
             (child,) = self.children
             shared_widths.setdefault(node.layout.group, []).append(child)
-        self._cache: dict[tuple[ProposedSize, MeasurementEnvironment], Measurement] = {}
+        self._cache: dict[
+            tuple[ProposedSize, MeasurementEnvironment], _Computation
+        ] = {}
 
     def _bound(self, context: LayoutContext) -> _Child:
         if self.context.environment == context.environment:
@@ -1659,31 +1668,31 @@ class _Child:
         cached = self._cache.get(key)
         if recorder is None:
             if cached is None:
-                cached = Measurement(proposal, self._compute(proposal, context))
+                cached = _Computation(self._compute(proposal, context))
                 self._cache[key] = cached
-            return cached
+            return Measurement(proposal, cached.plan)
         reference = recorder.begin(proposal)
-        result = cached
+        plan = None
         failure = None
         try:
-            if result is None:
-                result = Measurement(
-                    proposal, self._compute(proposal._local(), context)
-                )
+            plan = cached.plan if cached else self._compute(proposal._local(), context)
         except LayoutOverflow as exc:
             failure = exc
             raise
         finally:
-            request = recorder.complete(reference, self, context, result, failure)
-            if observe is not None and (result is not None or failure is not None):
+            request = recorder.complete(
+                reference,
+                self,
+                context,
+                plan,
+                failure,
+                cached.evidence if cached else None,
+            )
+            if observe is not None and (plan is not None or failure is not None):
                 observe(request)
-        if cached is not None and proposal is cached.proposal:
-            return cached
-        # The plan is reusable. A distinct offer must travel with its placement.
-        measured = Measurement(proposal, result.plan, request)
         if cached is None:
-            self._cache[key] = measured
-        return measured
+            self._cache[key] = _Computation(plan, request.result)
+        return Measurement(proposal, plan, request)
 
     def _compute(self, proposal: ProposedSize, context: LayoutContext) -> LayoutPlan:
         try:

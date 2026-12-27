@@ -239,3 +239,26 @@ def test_largest_fit_supports_non_font_proposals(compiler, monotone):
         compiler.compile_view(view, inspect=True).layout.find(key="scale").geometry
         == node.geometry
     )
+
+
+def test_selected_fallback_owns_the_cache_hit(compiler):
+    from deckkit.layouts import select_largest_fitting
+    from deckkit.views import LayoutView, Rectangle
+
+    class Policy:
+        def measure(self, proposal, children, context):
+            return select_largest_fitting([1, 2], children[0], proposal).wrapping()
+
+    class Custom(LayoutView):
+        def resolve_layout(self, lookup):
+            return Policy()
+
+    view = (
+        Custom(Rectangle().frame(width=pt(150)).key("child"))
+        .key("choice")
+        .frame(width=pt(90))
+    )
+    layout = compiler.compile_view(view, trace=True).layout
+    selected = layout.find(key="choice").fit.selected.outcome.request
+    assert selected.cache_hit
+    assert layout.find(key="child").measurement is selected

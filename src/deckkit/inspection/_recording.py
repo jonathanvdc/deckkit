@@ -8,7 +8,7 @@ from ..layout import (
     ConstraintFailure,
     LayoutContext,
     LayoutOverflow,
-    Measurement,
+    LayoutPlan,
     ProposedSize,
     _Child,
 )
@@ -46,8 +46,9 @@ class TraceRecorder:
         reference: _MeasurementRef,
         child: _Child,
         context: LayoutContext,
-        result: Measurement | None,
+        result: LayoutPlan | None,
         error: LayoutOverflow | None,
+        cached: MeasurementResult | None,
     ) -> MeasurementRequest:
         index, offer, original = self._stack.pop()
         assert reference.index == index and reference.scope is self._scope
@@ -58,7 +59,6 @@ class TraceRecorder:
         )
         segment = child.view_identity.segments[-1]
         assert not isinstance(segment, RootSegment)
-        source = result._request if result else None
         environment = tuple(
             EnvironmentOverride(
                 key.name,
@@ -74,8 +74,8 @@ class TraceRecorder:
             )
         )
         computed = (
-            source.result
-            if source is not None
+            cached
+            if cached is not None
             else self._result(index, child, result, failure)
         )
         self._records[index] = MeasurementRequest(
@@ -98,12 +98,12 @@ class TraceRecorder:
         self,
         index: int,
         child: _Child,
-        result: Measurement | None,
+        result: LayoutPlan | None,
         failure: MeasurementFailure | None,
     ) -> MeasurementResult:
         violations: tuple[ConstraintFailure, ...] = ()
-        if result and result.plan.overflow:
-            violations = result.plan.failures(child.view_identity)
+        if result and result.overflow:
+            violations = result.failures(child.view_identity)
         elif failure:
             origin = child.view_identity
             if failure.identity != child.identity:
@@ -130,12 +130,12 @@ class TraceRecorder:
             )
         return MeasurementResult(
             index,
-            result.plan.geometry if result else None,
-            result.plan.overflow if result else AxisSet(),
+            result.geometry if result else None,
+            result.overflow if result else AxisSet(),
             failure=failure,
             violations=violations,
-            fit=result.plan.fit if result else None,
-            decisions=result.plan.decisions if result else None,
+            fit=result.fit if result else None,
+            decisions=result.decisions if result else None,
         )
 
     def finish(self) -> MeasurementTrace:

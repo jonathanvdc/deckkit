@@ -329,11 +329,18 @@ class DiagonalLayout:
                 )
             )
             # Identical proposals return the already measured plan.
-            assert plan is child.measure(
-                ProposedSize(
-                    None if constraints.width is None else constraints.width - offset,
-                    None if constraints.height is None else constraints.height - offset,
-                )
+            assert (
+                plan.plan
+                is child.measure(
+                    ProposedSize(
+                        None
+                        if constraints.width is None
+                        else constraints.width - offset,
+                        None
+                        if constraints.height is None
+                        else constraints.height - offset,
+                    )
+                ).plan
             )
             placements.append(Placement(child, plan, offset, offset))
             width = max(width, offset + plan.width)
@@ -517,9 +524,9 @@ def test_child_measurements_are_cached_by_proposal_and_environment(compiler):
             b = child.measure(proposal, environment=large)
             assert a.proposal == proposal
             assert isinstance(a.plan, LayoutPlan)
-            assert a is child.measure(proposal, environment=small)
+            assert a.plan is child.measure(proposal, environment=small).plan
             assert a.width < b.width
-            assert a is not child.measure(ProposedSize(), environment=small)
+            assert a.plan is not child.measure(ProposedSize(), environment=small).plan
             return LayoutPlan.wrapping(Placement(child, a))
 
     tree = CustomLayoutView(Probe(), VStack(Text("Environment")))
@@ -569,7 +576,7 @@ def test_custom_layout_cache_defaults_to_all_values_and_honors_dependencies(comp
                 b = child.measure(
                     proposal, environment=env.with_value(unrelated, pt(5))
                 )
-                assert (a is b) == (child is children[1])
+                assert (a.plan is b.plan) == (child is children[1])
                 assert child.measure(
                     proposal, environment=env.with_value(spacing, pt(4))
                 ).width == pt(4)
