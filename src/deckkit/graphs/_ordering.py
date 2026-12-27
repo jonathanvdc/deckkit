@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from bisect import bisect_right, insort
+from bisect import bisect_left, bisect_right, insort
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from heapq import heapify, heappop, heappush
@@ -149,4 +149,72 @@ class LayerGraph:
                     score = current
                     if not score:
                         return best, initial
+        improved = best._refine(orders)
+        if improved.crossings() < score:
+            return (improved, initial) if best is initial else (improved, best, initial)
         return (initial,) if best is initial else (best, initial)
+
+    def _refine(self, orders: Sequence[Sequence[tuple[str, str]]]) -> LayerGraph:
+        """Consider both neighbors when a one-sided barycenter sweep stalls."""
+        layers = list(self.layers)
+        pos = {v: i for row in layers for i, v in enumerate(row)}
+        for sweep in (range(len(layers)), reversed(range(len(layers)))):
+            for i in sweep:
+                row = layers[i]
+                if len(row) < 2:
+                    continue
+                parents = [sorted(pos[k] for k in self.incoming[v]) for v in row]
+                children = [sorted(pos[k] for k in self.outgoing[v]) for v in row]
+                layers[i] = _refine_row(row, orders[i], parents, children)
+                pos.update({v: j for j, v in enumerate(layers[i])})
+        return replace(self, layers=layers)
+
+
+def _refine_row(
+    row: list[Vertex],
+    pairs: Sequence[tuple[str, str]],
+    parents: list[list[int]],
+    children: list[list[int]],
+) -> list[Vertex]:
+    """Minimize inversions against fixed neighbors with stable tie breaking."""
+    index = {key: i for i, key in enumerate(row)}
+    required = {(index[a], index[b]) for a, b in pairs}
+
+    def cost(i: int, j: int) -> int:
+        # Shared endpoints never cross, so count strictly earlier neighbors.
+        return sum(
+            bisect_left(fan[j], p) for fan in (parents, children) for p in fan[i]
+        )
+
+    n = len(row)
+    if n > 9:
+        # Adjacent swaps preserve transitive precedence if no explicit
+        # relation links the two neighbors. Bound the work for wide ranks.
+        order = list(range(n))
+        for k in range(n - 1):
+            a, b = order[k], order[k + 1]
+            if (a, b) not in required and cost(b, a) < cost(a, b):
+                order[k], order[k + 1] = b, a
+        return [row[i] for i in order]
+
+    costs = [[cost(i, j) for j in range(n)] for i in range(n)]
+    before = [0] * n
+    for a, b in required:
+        before[b] |= 1 << a
+    # All prefixes containing the same set incur the same future costs.
+    # Keep only the cheapest legal prefix per subset. Lexicographic ties
+    # preserve the current order when crossings cannot be improved.
+    choices: dict[int, tuple[int, tuple[int, ...]]] = {0: (0, ())}
+    for mask in range((1 << n) - 1):
+        if mask not in choices:
+            continue
+        total, prefix = choices[mask]
+        for j in range(n):
+            bit = 1 << j
+            if mask & bit or before[j] & ~mask:
+                continue
+            candidate = (total + sum(costs[i][j] for i in prefix), (*prefix, j))
+            target = mask | bit
+            if target not in choices or candidate < choices[target]:
+                choices[target] = candidate
+    return [row[i] for i in choices[(1 << n) - 1][1]]
