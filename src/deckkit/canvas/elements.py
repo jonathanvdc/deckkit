@@ -26,6 +26,7 @@ from ..paint import validate_opacity
 from ..theme import ColorStyle, ForegroundColor, TextStyle, Typography
 from ..tokens import DesignToken
 from ..units import Length, pt, require_length
+from ._contours import clipped_ellipse, clipped_runs
 from ._geometry import (
     point_bounds,
     translate_bounds,
@@ -33,7 +34,6 @@ from ._geometry import (
     validate_bounds,
     validate_key,
 )
-from .clipping import clipped_ellipse, clipped_runs
 from .context import CanvasContext
 from .style import Stroke
 

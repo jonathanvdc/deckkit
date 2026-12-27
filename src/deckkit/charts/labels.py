@@ -18,7 +18,7 @@ from ..canvas import (
     Rect,
     Stroke,
 )
-from ..canvas.clipping import clip_segment
+from ..canvas._contours import clip_segment
 from ..drawables import Bounds
 from ..geometry import OrientedBounds, Point
 from ..theme import ColorStyle

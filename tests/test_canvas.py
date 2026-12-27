@@ -1108,3 +1108,25 @@ def test_filled_open_path_exports_a_region_even_without_a_clip():
         key="triangle",
     )
     assert CanvasScene(path).anchors["triangle"] == Bounds(pt(0), pt(0), pt(80), pt(60))
+
+
+def test_translation_rounding_does_not_flatten_an_enclosed_curve(compiler):
+    path = Path(
+        (MoveTo(_point(0.1, 10)), QuadraticTo(_point(61.4, 110), _point(0.1, 80))),
+        key="curve",
+    )
+    scene = CanvasScene(path, clip=Bounds(pt(0.1), pt(0), pt(61.3), pt(120)))
+    view = (
+        Canvas(lambda *_: scene)
+        .key("clip")
+        .frame(width=pt(130), height=pt(140))
+        .padding(pt(5))
+    )
+    label = Label(Anchor.descendant("clip", "curve"), "Curve")
+    result = compiler.compile_view(Annotated(view, label))
+    (drawn,) = [n for n in result.drawable.walk() if isinstance(n, DrawablePath)]
+    (caption,) = [
+        n.bounds for n in result.drawable.walk() if isinstance(n, DrawableText)
+    ]
+    assert isinstance(drawn.commands[-1], PathQuadratic)
+    assert drawn.bounds.center == caption.center

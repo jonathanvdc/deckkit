@@ -11,6 +11,7 @@ from ..drawables import DrawableGroup
 from ..geometry import Bounds, PathGeometry
 from ..layout import LocalAnchor
 from ..units import pt
+from ._contours import encloses
 from ._geometry import validate_bounds
 from .context import CanvasContext, CanvasSize
 from .elements import CanvasElement
@@ -53,7 +54,7 @@ class CanvasItem:
         if not self.clip.width.points or not self.clip.height.points:
             return None
         bounds = shape if isinstance(shape, Bounds) else shape.bounds
-        if self.clip.contains(bounds):
+        if encloses(self.clip, bounds):
             return shape
         return self.element.clip_anchor(shape, self.clip)
 

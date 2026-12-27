@@ -21,8 +21,8 @@ from ..geometry import PathGeometry, Point
 from ..paint import validate_opacity
 from ..theme import ColorStyle
 from ..units import Length, pt, require_length
+from ._contours import clipped_contours, flatten_path
 from ._geometry import translate_point, validate_key
-from .clipping import clipped_contours, flatten_path
 from .context import CanvasContext
 from .elements import CanvasElement
 from .style import Stroke
