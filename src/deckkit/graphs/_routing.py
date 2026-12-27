@@ -11,7 +11,9 @@ from typing import Literal
 from .._routing import Endpoint, RoutingContext, corridor
 from ..geometry import Bounds, PathGeometry, Point
 from ..spatial import interior_interval
-from ..units import Length, pt, require_length
+from ..units import POINT_TOLERANCE, Length, pt, require_length
+
+_NUDGE = POINT_TOLERANCE * 10
 
 
 @dataclass(frozen=True)
@@ -71,7 +73,7 @@ def _detour(a: Point, b: Point, obstacles: list[Bounds]) -> list[Point] | None:
     # Nudge corners outside the closed rectangles so boundary runs are legal.
     vertices = [a, b]
     for box in obstacles:
-        outer = box.expanded(pt(1e-5))
+        outer = box.expanded(_NUDGE)
         vertices.extend(
             Point(x, y)
             for x in (outer.x, outer.x + outer.width)
@@ -156,13 +158,14 @@ def _exit(endpoint: Endpoint, distance: Length, blockers: Sequence[Bounds]) -> P
     # An offset anchor may be inside its box. Allow the stub to reach
     # the requested side before counting clearance from that boundary.
     boundary = endpoint.bounds.point_at(pos)
-    distance += max(pt(0), (boundary.x - p.x) * dx, (boundary.y - p.y) * dy)
-    target = Point(p.x + distance * dx, p.y + distance * dy)
+    inset = max(pt(0), (boundary.x - p.x) * dx, (boundary.y - p.y) * dy)
+    origin = Point(p.x + inset * dx, p.y + inset * dy)
+    target = Point(origin.x + distance * dx, origin.y + distance * dy)
     # Preserve the departure normal even if the full stub would end
     # on or inside a neighbor. Trimming the gap can cross this bend.
-    hits = (box.clip_interval(p, target, include_touch=True) for box in blockers)
+    hits = (box.clip_interval(origin, target, include_touch=True) for box in blockers)
     first = min((hit[0] for hit in hits if hit and hit[0] > 0), default=None)
-    return target if first is None else p.interpolate(target, first / 2)
+    return target if first is None else origin.interpolate(target, first / 2)
 
 
 def _exits(endpoint: Endpoint, track: Bounds) -> list[Point]:
@@ -340,7 +343,7 @@ class GraphRouter:
             if lo > distance:
                 break
             if hi > passed:
-                distance += hi - max(lo, passed) + 1e-5
+                distance += hi - max(lo, passed) + _NUDGE.points
                 passed = hi
         return (Point(mid.x + pt(nx * distance), mid.y + pt(ny * distance)),)
 

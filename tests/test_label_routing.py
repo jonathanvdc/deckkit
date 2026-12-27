@@ -267,3 +267,21 @@ def test_parallel_lane_order_survives_a_blocked_midpoint(compiler, size, count):
     guides = [p.sample(0.5).point.y for p in paths]
     assert all(a < b for a, b in zip(guides, guides[1:]))
     assert not scene.check(*(no_overlap(k, "tag") for k in keys))
+
+
+@pytest.mark.parametrize("gap", [0, 3])
+def test_inset_port_can_turn_in_the_gap_just_outside_its_boundary(compiler, gap):
+    view = Annotated(
+        HStack(box().key("a"), box().key("b"), spacing=pt(100)),
+        Connector(
+            Anchor("a", RelativePoint.right, offset_x=pt(-6)),
+            Anchor("b", RelativePoint.left),
+            gap=pt(gap),
+            key="link",
+            route=Automatic(avoid_labels=True),
+        ),
+        Label(Anchor("a", offset_x=pt(16 + gap)), box(10), key="tag"),
+    )
+    scene = compiler.compile_view(view, inspect=True).inspect()
+    assert not scene.check(no_overlap("link", "tag"))
+    assert scene.layout.find(key="link").path.points[1].x > pt(20)
