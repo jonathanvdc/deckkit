@@ -458,6 +458,19 @@ class OrientedBounds:
         overlap = self.bounds.overlap_area(other.bounds)
         if not overlap or (self.angle % 90 == 0 and other.angle % 90 == 0):
             return overlap
+        vertices = self._intersection(other)
+        area = (
+            abs(
+                fsum(
+                    x * v - y * u
+                    for (x, y), (u, v) in zip(vertices, vertices[1:] + vertices[:1])
+                )
+            )
+            / 2
+        )
+        return 0.0 if area < 1e-10 else area
+
+    def _intersection(self, other: OrientedBounds) -> list[tuple[float, float]]:
         # Work about this box's center to keep the numbers small.
         c, s = _components(other.angle - self.angle)
         center = self._inverse.point(other.box.center)
@@ -471,16 +484,37 @@ class OrientedBounds:
         for axis, size in enumerate((self.box.width, self.box.height)):
             for sign in (-1, 1):
                 vertices = _clip_polygon(vertices, axis, size.points / 2, sign)
-        area = (
-            abs(
-                fsum(
-                    x * v - y * u
-                    for (x, y), (u, v) in zip(vertices, vertices[1:] + vertices[:1])
-                )
-            )
-            / 2
+        return vertices
+
+    @cached_property
+    def corners(self) -> tuple[Point, ...]:
+        """Clockwise vertices, starting at the original top left."""
+        return self._project(
+            [
+                (x * self.box.width.points / 2, y * self.box.height.points / 2)
+                for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))
+            ]
         )
-        return 0.0 if area < 1e-10 else area
+
+    def _project(self, vertices: list[tuple[float, float]]) -> tuple[Point, ...]:
+        center = self.box.center
+        transform = Transform(center.x, center.y, self.angle)
+        return tuple(transform.point(Point(pt(x), pt(y))) for x, y in vertices)
+
+    def intersection_polygon(self, other: OrientedBounds) -> tuple[Point, ...]:
+        """Vertices of the shared area in enclosing coordinates."""
+        if not self.overlap_area(other):
+            return ()
+        return self._project(self._intersection(other))
+
+    def contains(self, point: Point, *, inset: Length = pt(0)) -> bool:
+        """Include boundary points. A positive inset requires interior clearance."""
+        local = self._inverse.point(point) if self.angle else point
+        box = self.box
+        return (
+            box.x + inset <= local.x <= box.x + box.width - inset
+            and box.y + inset <= local.y <= box.y + box.height - inset
+        )
 
     def interval(self, a: Point, b: Point) -> tuple[float, float] | None:
         if self.angle:
