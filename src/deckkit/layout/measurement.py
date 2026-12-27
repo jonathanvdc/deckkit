@@ -118,7 +118,9 @@ class LayoutOverflow(ValueError):
         *,
         owner: ViewIdentity | None = None,
         variants: tuple[Hashable, ...] = (),
+        reason: str | None = None,
     ):
+        self.reason = reason
         self.variants = variants
         self.limit, self.demand = available, required
         pairs: tuple[tuple[LayoutDimension, LayoutDimension], ...]
@@ -154,6 +156,8 @@ class LayoutOverflow(ValueError):
             f"but only {a.value.points:,.6g} pt is available."
             for a, b in self.comparisons
         )
+        if reason:
+            details = f"{reason}. {details}"
         path = f"\nView path: {self.identity}" if self.identity else ""
         super().__init__(
             f"{details} Shorten content, increase its frame, or allocate flexible space."
@@ -177,7 +181,11 @@ class LayoutOverflow(ValueError):
 
     def in_variant(self, key: Hashable) -> LayoutOverflow:
         return LayoutOverflow(
-            self.limit, self.demand, owner=self.owner, variants=(key, *self.variants)
+            self.limit,
+            self.demand,
+            owner=self.owner,
+            variants=(key, *self.variants),
+            reason=self.reason,
         )
 
     def propagated(
@@ -189,6 +197,7 @@ class LayoutOverflow(ValueError):
             self.demand.bound(binding) if binding else self.demand,
             owner=self.owner or owner,
             variants=self.variants,
+            reason=self.reason,
         )
 
 

@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 
 from ..._font_fitting import FontSize
 from ...canvas import CanvasContext, CanvasRenderer, CanvasScene, CanvasSize, scene_from
+from ...canvas.context import CanvasOverflow
 from ...context import Environment
 from ...measurement import (
     StyledTextLine,
@@ -26,7 +27,9 @@ from .. import (
     LayoutDimension,
     LayoutExports,
     LayoutOccurrence,
+    LayoutOverflow,
     LayoutPlan,
+    LayoutSize,
     LayoutValues,
     LocalAnchor,
     ProposedSize,
@@ -256,9 +259,19 @@ class CanvasLayout:
         canvas_context = CanvasContext(
             self.environment, context.measurer, context.font_resolver
         )
-        scene = scene_from(
-            self.renderer(canvas_context, CanvasSize(width.value, height.value))
-        )
+        try:
+            scene = scene_from(
+                self.renderer(canvas_context, CanvasSize(width.value, height.value))
+            )
+        except CanvasOverflow as failed:
+            raise LayoutOverflow(
+                LayoutSize(width, height),
+                LayoutSize(
+                    width.constant(failed.minimum.width, failed.reason),
+                    height.constant(failed.minimum.height, failed.reason),
+                ),
+                reason=failed.reason,
+            ) from failed
         return LayoutPlan.box(
             width,
             height,

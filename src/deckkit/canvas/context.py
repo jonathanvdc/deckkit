@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from ..context import Environment
 from ..theme import Color, ColorStyle, ForegroundColor
-from ..units import Length, pt, require_length
+from ..units import Length, exceeds, pt, require_length
 
 if TYPE_CHECKING:
     from ..fonts import FontResolver
@@ -22,6 +22,27 @@ class CanvasSize:
         require_length(self.height)
         if self.width < pt(0) or self.height < pt(0):
             raise ValueError("Canvas dimensions must be non-negative")
+
+    def require(
+        self,
+        *,
+        width: Length = pt(0),
+        height: Length = pt(0),
+        reason: str = "Canvas content does not fit",
+    ) -> None:
+        """Reject an insufficient offer without treating a sizing probe as a render error."""
+        minimum = CanvasSize(width, height)
+        if exceeds(width, self.width) or exceeds(height, self.height):
+            raise CanvasOverflow(minimum, reason)
+
+
+class CanvasOverflow(ValueError):
+    """A renderer rejected its size. CanvasLayout supplies proposal evidence."""
+
+    def __init__(self, minimum: CanvasSize, reason: str):
+        self.minimum = minimum
+        self.reason = reason
+        super().__init__(reason)
 
 
 @dataclass(frozen=True)

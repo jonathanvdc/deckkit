@@ -764,3 +764,42 @@ def test_canvas_ideal_size_only_applies_to_unspecified_dimensions(compiler):
     assert measure() == ideal
     assert measure(width=pt(0)) == CanvasSize(pt(0), pt(60))
     assert measure(height=pt(20)) == CanvasSize(pt(80), pt(20))
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_canvas_size_requirement_rejects_only_insufficient_proposals(compiler, trace):
+    from deckkit.layout import LayoutOverflow
+    from deckkit.views import ViewThatFits
+
+    def panel(context, size):
+        size.require(width=pt(100), height=pt(40), reason="Plot too small")
+        yield CanvasText("plot", _point(0, 0))
+
+    def render(width):
+        view = ViewThatFits(Canvas(panel), "fallback").frame(
+            width=pt(width), height=pt(40)
+        )
+        return next(
+            n.text
+            for n in compiler.compile_view(view, trace=trace).drawable.walk()
+            if isinstance(n, DrawableText)
+        )
+
+    assert render(99) == "fallback"
+    assert render(100) == "plot"
+    with pytest.raises(LayoutOverflow, match="Plot too small") as rejected:
+        compiler.compile_view(
+            Canvas(panel).frame(width=pt(60), height=pt(50)), trace=trace
+        )
+    assert rejected.value.required == (pt(100), None)
+    assert rejected.value.available == (pt(60), pt(50))
+
+
+def test_canvas_callback_errors_still_surface_in_fitting(compiler):
+    from deckkit.views import ViewThatFits
+
+    def broken(context, size):
+        raise ValueError("invalid input")
+
+    with pytest.raises(ValueError, match="invalid input"):
+        compiler.compile_view(ViewThatFits(Canvas(broken), "fallback"))
