@@ -385,3 +385,17 @@ def test_reference_behind_bars_does_not_reorder_categories(compiler):
     assert first.bounds.x < second.bounds.x < last.bounds.x
     (rule,) = of_type(nodes, DrawableLine)
     assert rule.start.x == last.bounds.x + last.bounds.width / 2
+
+
+@pytest.mark.parametrize("mark_type", [LineMark, BarMark, PointMark])
+@pytest.mark.parametrize("missing", [True, False])
+def test_color_domain_covers_all_series_even_if_not_drawn(compiler, mark_type, missing):
+    mark = mark_type(
+        ["known", "absent"],
+        x=value("x", lambda _: 1),
+        y=value("y", lambda row: None if row == "absent" and missing else 1),
+        visible=lambda row: missing or row == "known",
+        color=value("series", str),
+    )
+    with pytest.raises(ValueError, match="color domain.*'absent'"):
+        draw(compiler, mark, color_scale=OrdinalScaleSpec((RED,), domain=("known",)))

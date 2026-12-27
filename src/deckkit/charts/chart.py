@@ -281,4 +281,9 @@ def _resolve_color_scale(
             Color("#7C3AED"),
         )
     )
-    return scale_spec.resolve(values)
+    scale = scale_spec.resolve(values)
+    if scale_spec.domain is not None:
+        for category in values:
+            if category not in scale:
+                raise ValueError(f"Chart color domain is missing category {category!r}")
+    return scale
