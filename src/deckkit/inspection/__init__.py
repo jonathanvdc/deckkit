@@ -44,6 +44,14 @@ from .overlay import ComparisonOverlay, LayoutOverlay, OverlayGroup, OverlayMark
 from .queries import DrawingQuery, LayoutRoot, LayoutSelector
 from .report import DeckInspection, SceneInspection, SlideInspection
 from .snapshot import FontSample, LayoutNode, LayoutSnapshot, distinct_font_sizes
+from .spatial import (
+    SpatialConflict,
+    SpatialPair,
+    minimum_clearance,
+    no_crossings,
+    no_overlap,
+    spatial_pairs,
+)
 from .stability import (
     StabilityCheck,
     StabilityDetails,
@@ -107,6 +115,8 @@ __all__ = [
     "SizeExpression",
     "SlideCheck",
     "SlideInspection",
+    "SpatialConflict",
+    "SpatialPair",
     "StabilityCheck",
     "StabilityDetails",
     "StabilityFailure",
@@ -114,7 +124,11 @@ __all__ = [
     "check_layout",
     "distinct_font_sizes",
     "for_each",
+    "minimum_clearance",
     "minimum_font_size",
+    "no_crossings",
+    "no_overlap",
+    "spatial_pairs",
     "stable",
     "stable_anchor",
     "stable_bounds",

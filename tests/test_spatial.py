@@ -49,3 +49,100 @@ def test_proximity_uses_oriented_boxes_and_slide_coordinates():
         assert a.contains(vertex, inset=pt(-1e-7))
         assert other.contains(vertex, inset=pt(-1e-7))
     assert not proximity(a, path((-4, 0), (12, 0)).transformed(turn)).overlaps
+
+
+def _scene(hidden=False):
+    from deckkit import Deck
+    from deckkit.views import Rectangle, Slide, ZStack
+
+    def square(key, x):
+        return (
+            Rectangle()
+            .frame(width=pt(10), height=pt(10))
+            .key(key)
+            .hidden(when=hidden and key == "b")
+            .position(x=pt(x), y=pt(40))
+        )
+
+    return (
+        Deck(
+            [
+                Slide(
+                    ZStack(square("a", 40), square("b", 46), square("c", 59)).key(
+                        "scope"
+                    )
+                )
+            ]
+        )
+        .inspect()
+        .slide(1)
+        .state()
+    )
+
+
+def test_selectors_respect_order_exclusions_and_hidden_views():
+    from deckkit.inspection import (
+        LayoutSelector,
+        minimum_clearance,
+        no_overlap,
+        spatial_pairs,
+    )
+
+    scene = _scene()
+    keys = LayoutSelector(where=lambda n: n.key in ("a", "b", "c"))
+    pairs = list(spatial_pairs(scene.layout, keys, within="scope"))
+    assert [(p.first.key, p.second.key) for p in pairs] == [
+        ("a", "b"),
+        ("a", "c"),
+        ("b", "c"),
+    ]
+    assert len(list(spatial_pairs(scene.layout, keys, "b"))) == 2
+    assert len(scene.check(no_overlap(keys))) == 1
+    assert not scene.check(no_overlap(keys, exclude=lambda a, b: b.key == "b"))
+    assert not scene.check(minimum_clearance("b", "c", pt(3)))
+    (finding,) = scene.check(minimum_clearance("b", "c", pt(4)))
+    assert finding.details.proximity.distance == pt(3)
+    assert finding.details.other == scene.layout.find(key="c").identity
+    hidden = _scene(True)
+    assert not hidden.check(no_overlap(keys))
+    assert len(hidden.check(no_overlap(keys, include_hidden=True))) == 1
+
+
+def test_crossing_rules_measure_route_instead_of_path_bounds():
+    from deckkit import Deck
+    from deckkit.annotations import Annotated, Connector
+    from deckkit.inspection import no_crossings
+    from deckkit.views import Rectangle, Slide, ZStack
+
+    def square(key, x, y):
+        return (
+            Rectangle()
+            .frame(width=pt(10), height=pt(10))
+            .key(key)
+            .position(x=pt(x), y=pt(y))
+        )
+
+    scene = (
+        Deck(
+            [
+                Slide(
+                    Annotated(
+                        ZStack(
+                            square("a", 10, 10),
+                            square("b", 90, 90),
+                            square("hit", 50, 50),
+                            square("miss", 12, 77),
+                        ),
+                        Connector("a", "b", key="edge"),
+                    )
+                )
+            ]
+        )
+        .inspect()
+        .slide(1)
+        .state()
+    )
+    (finding,) = scene.check(no_crossings("edge", "hit"))
+    assert len(finding.details.proximity.intersection) == 2
+    assert not scene.check(no_crossings("edge", "miss"))
+    assert not scene.check(no_crossings("a", "a"))
