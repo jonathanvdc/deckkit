@@ -10,6 +10,7 @@ from typing_extensions import TypeAlias
 from ..drawables import DrawableGroup
 from ..geometry import Bounds, PathGeometry, Point
 from ..layout import LocalAnchor
+from ..layout.anchors import AnchorValue
 from ..units import Length, pt
 from ._contours import clip_segment, encloses
 from ._geometry import validate_bounds
@@ -80,7 +81,7 @@ class CanvasScene:
     def __init__(
         self,
         *elements: CanvasElement | CanvasItem,
-        anchors: Mapping[str, Bounds | PathGeometry | LocalAnchor | None] | None = None,
+        anchors: Mapping[str, AnchorValue] | None = None,
         clip: Bounds | None = None,
     ) -> None:
         if clip is not None:

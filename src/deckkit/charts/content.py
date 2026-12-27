@@ -8,8 +8,8 @@ from typing import Generic, Literal, TypeVar
 from ..canvas import CanvasElement, CanvasItem, Line, Path
 from ..drawables import Bounds
 from ..drawables.chart import PlotData
-from ..geometry import PathGeometry
 from ..layout import LocalAnchor
+from ..layout.anchors import AnchorValue
 from ..units import Length, pt, require_length
 from .context import ChartContext
 from .labels import LabelRequest
@@ -149,7 +149,7 @@ class MarkLayout:
         obstacles: Iterable[Bounds | CanvasElement | CanvasItem] = (),
         *,
         background: Iterable[CanvasElement] = (),
-        anchors: Mapping[str, Bounds | PathGeometry | LocalAnchor | None] | None = None,
+        anchors: Mapping[str, AnchorValue] | None = None,
     ) -> None:
         self.elements = list(elements)
         self.labels = list(labels)
@@ -164,9 +164,7 @@ class MarkLayout:
         """Retain a named attachment when a mark is completely clipped."""
         return cls(anchors={key: None} if key is not None else {})
 
-    def anchor(
-        self, name: str, shape: Bounds | PathGeometry | LocalAnchor | None
-    ) -> None:
+    def anchor(self, name: str, shape: AnchorValue) -> None:
         """Export a guide, or declare an attachment unavailable after clipping."""
         if name in self.anchors:
             raise ValueError(f"Duplicate chart anchor {name!r}")

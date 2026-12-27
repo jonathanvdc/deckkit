@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from typing import Union
 
 from ..geometry import Bounds, OrientedBounds, PathGeometry, Transform
 from ..identity import ViewIdentity
@@ -134,3 +135,6 @@ class AttachmentBounds:
             if self.visible is not None
             else None
         )
+
+
+AnchorValue = Union[Bounds, PathGeometry, LocalAnchor, None]

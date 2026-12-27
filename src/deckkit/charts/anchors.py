@@ -5,14 +5,15 @@ from __future__ import annotations
 from collections.abc import Callable, Hashable
 from dataclasses import dataclass
 from math import isfinite
-from typing import Literal, Union
+from typing import Literal
 
-from ..geometry import Bounds, PathGeometry
+from ..geometry import Bounds
+from ..layout.anchors import AnchorValue
 from ..units import Length, exceeds, pt
 from .context import ChartContext
 from .scales import BandScale
 
-PlotAnchor = Callable[[ChartContext], Union[Bounds, PathGeometry, None]]
+PlotAnchor = Callable[[ChartContext], AnchorValue]
 
 
 @dataclass(frozen=True)

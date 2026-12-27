@@ -588,7 +588,13 @@ def check_api(compiler: Compiler) -> None:
         Chart(
             bars,
             x_axis=Axis(line=Stroke(), tick_mark=None, label_policy="none"),
-            anchors={"event": event, "data": lambda ctx: ctx.data_bounds},
+            anchors={
+                "event": event,
+                "data": lambda ctx: ctx.data_bounds,
+                "later": lambda ctx: LocalAnchor(
+                    ctx.data_bounds, visible=False, obstacle=False
+                ),
+            },
         ),
         Chart,
     )

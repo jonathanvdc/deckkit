@@ -192,3 +192,24 @@ def test_clipped_reference_suppresses_callouts_and_preserves_key_conflicts(compi
     ):
         with pytest.raises(ValueError, match="Duplicate chart anchor"):
             compiler.compile_view(duplicate)
+
+
+def test_plot_anchor_callback_can_export_a_hidden_guide(compiler):
+    from deckkit.layout import LocalAnchor
+
+    view = Chart(
+        PointMark([0, 1], x=value("x", float), y=value("y", float)),
+        anchors={
+            "future": lambda ctx: LocalAnchor(
+                ctx.data_bounds, visible=False, obstacle=False
+            )
+        },
+    ).key("plot")
+    anchor = Anchor.descendant("plot", "future")
+    scene = compiler.compile_view(
+        Annotated(
+            view, Label(anchor, "Hidden"), Label(anchor, "Override", visible=True)
+        )
+    )
+    texts = {n.text for n in scene.drawable.walk() if isinstance(n, DrawableText)}
+    assert "Hidden" not in texts and "Override" in texts
