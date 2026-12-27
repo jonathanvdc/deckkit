@@ -673,8 +673,8 @@ def test_native_wrapped_separators_retain_their_own_style_and_validation(tmp_pat
     label = Text("hello gemm").style("gemm", SpanStyle(face=CodeFont))
     parts = render(label, 120)
     assert parts == render(label, 240)
-    assert [text for text, _ in parts] == ["hello", " ", "gemm"]
-    assert parts[1][1] == parts[0][1] != parts[-1][1]
+    assert [text for text, _ in parts] == ["hello ", "gemm"]
+    assert parts[0][1] != parts[-1][1]
     with pytest.raises(ValueError, match="highlights"):
         render(label.highlight(" "), 120)
     with pytest.raises(ValueError, match="fixed text row"):

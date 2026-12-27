@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from itertools import groupby
 from typing import Any
 
 from ..drawables import Drawable, DrawableLine, DrawableRichText, DrawableText
 from ..drawables.table import DrawableTable, DrawableTableRow
+from ..fonts import ResolvedFont
+from ..measurement import MeasuredTextRun
+from ..units import Length
 from ._pptx_drawing import apply_font, apply_stroke, rgb_color
 from ._pptx_native import incompatible
 
@@ -85,6 +89,10 @@ def _cell_text(
     return node
 
 
+def _run_style(run: MeasuredTextRun) -> tuple[ResolvedFont, Length, str, bool]:
+    return run.font, run.font_size, run.color, run.explicit_typeface
+
+
 def _write_cell_text(
     cell: Any, node: DrawableText | DrawableRichText, alignment: Any
 ) -> None:
@@ -113,19 +121,13 @@ def _write_cell_text(
         paragraph.line_spacing = (
             Pt(lines[0].height.points) if len(heights) == 1 else 1.0
         )
-        for line in lines:
-            for part in line.reflow_runs():
-                run = paragraph.add_run()
-                run.text = part.text
-                apply_font(
-                    run.font,
-                    part.font,
-                    part.font_size,
-                    part.color,
-                    1,
-                    None,
-                    explicit_typeface=part.explicit_typeface,
-                )
+        # The editor can rewrap after a resize. Merge adjacent equivalent
+        # formatting regardless of where the measured line ended.
+        parts = (part for line in lines for part in line.reflow_runs())
+        for (face, size, color, explicit), group in groupby(parts, _run_style):
+            run = paragraph.add_run()
+            run.text = "".join(part.text for part in group)
+            apply_font(run.font, face, size, color, 1, None, explicit_typeface=explicit)
 
 
 def add_native_table(shapes: Any, node: DrawableTable, name: str | None) -> Any:
