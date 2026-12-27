@@ -727,7 +727,9 @@ def test_legend_breaks_oversized_words_only_at_grapheme_boundaries():
         "b",
     )
     for limit in (0, 5):
-        assert _wrap("  40\u00a0MB", lambda part: len(part) <= limit) == ("40\u00a0MB",)
+        assert _wrap("  40\u00a0MB", lambda part, limit=limit: len(part) <= limit) == (
+            "40\u00a0MB",
+        )
     label = "é✍️👩‍💻"
     assert _wrap(label, lambda part: len(part) <= 3) == ("é", "✍️", "👩‍💻")
     assert _wrap("foo bar  baz", lambda part: len(part) <= 6) == ("foo", "bar", "baz")
