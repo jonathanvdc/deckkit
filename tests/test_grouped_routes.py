@@ -201,3 +201,15 @@ def test_joint_routers_can_read_boxes_excluding_their_own_attachments(compiler):
     )
     compiler.compile_view(view)
     assert measured and all(counts == (2, 1, 1) for counts in measured)
+
+
+def test_mistyped_label_preference_does_not_accidentally_opt_in(compiler):
+    class Wrong:
+        def avoid_labels(self):
+            return False
+
+        def route(self, context):
+            return context.via()
+
+    with pytest.raises(TypeError, match="avoid_labels must be a boolean"):
+        compiler.compile_view(Annotated(row(), Connector("a", "b", route=Wrong())))

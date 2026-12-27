@@ -3,6 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import cached_property
 from typing import Union
 
 from ..._label_placement import Beside, LabelPosition, Obstacles
@@ -95,7 +96,7 @@ class ResolvedAnnotation(ABC):
     def place(
         self,
         child: LayoutChild,
-        bounds: Mapping[AnchorTarget, AnchorGeometry],
+        anchors: _Anchors,
         container: Bounds,
     ) -> Placement:
         raise NotImplementedError
@@ -109,11 +110,15 @@ class ResolvedConnector(ResolvedAnnotation):
     gap: Length
     waypoints: tuple[Point | ResolvedAnchor | ResolvedPathAnchor, ...]
     inherit_visibility: bool = True
-    label_obstacles: tuple[OrientedBounds, ...] = ()
 
-    @property
+    @cached_property
     def avoid_labels(self) -> bool:
-        return isinstance(self.route, LabelAwareRoute) and self.route.avoid_labels
+        if not isinstance(self.route, LabelAwareRoute):
+            return False
+        value = self.route.avoid_labels
+        if not isinstance(value, bool):
+            raise TypeError("Route avoid_labels must be a boolean")
+        return value
 
     @property
     def targets(self) -> ConnectorTargets:
@@ -149,15 +154,14 @@ class ResolvedConnector(ResolvedAnnotation):
     def place(
         self,
         child: LayoutChild,
-        bounds: Mapping[AnchorTarget, AnchorGeometry],
+        anchors: _Anchors,
         container: Bounds,
     ) -> Placement:
-        context = self.routing_context(bounds, container)
+        context = self.routing_context(anchors, container)
         return self.place_path(child, self.route.route(context))
 
-    def routing_context(
-        self, bounds: Mapping[AnchorTarget, AnchorGeometry], container: Bounds
-    ) -> RoutingContext:
+    def routing_context(self, anchors: _Anchors, container: Bounds) -> RoutingContext:
+        bounds = anchors.bounds
         return RoutingContext(
             _endpoint(self.start, bounds),
             _endpoint(self.end, bounds),
@@ -167,7 +171,7 @@ class ResolvedConnector(ResolvedAnnotation):
                 p if isinstance(p, Point) else _endpoint(p, bounds).point
                 for p in self.waypoints
             ),
-            self.label_obstacles,
+            anchors.label_obstacles(self) if self.avoid_labels else (),
         )
 
     def place_path(self, child: LayoutChild, route: PathGeometry) -> Placement:
@@ -224,9 +228,10 @@ class ResolvedLabel(ResolvedAnnotation):
     def place(
         self,
         child: LayoutChild,
-        bounds: Mapping[AnchorTarget, AnchorGeometry],
+        anchors: _Anchors,
         container: Bounds,
     ) -> Placement:
+        bounds = anchors.bounds
         plan = child.measure(
             ProposedSize()
             if isinstance(self.placement, Beside)
@@ -420,20 +425,6 @@ class _Task:
             and self.annotation.avoid_labels
         )
 
-    def with_obstacles(self, anchors: _Anchors) -> _Task:
-        if (
-            isinstance(self.annotation, ResolvedConnector)
-            and self.annotation.avoid_labels
-        ):
-            return replace(
-                self,
-                annotation=replace(
-                    self.annotation,
-                    label_obstacles=anchors.label_obstacles(self.annotation),
-                ),
-            )
-        return self
-
     @property
     def order(self) -> tuple[int, int]:
         if self.after_labels:
@@ -523,19 +514,19 @@ def _schedule(tasks: Sequence[_Task]) -> list[list[_Task]]:
 
 def _place_ready(
     batch: Sequence[_Task],
-    bounds: Mapping[AnchorTarget, AnchorGeometry],
+    anchors: _Anchors,
     container: Bounds,
 ) -> tuple[Placement, ...]:
     policy = batch[0].group_route
     if policy is None:
         (task,) = batch
-        return (task.annotation.place(task.child, bounds, container),)
+        return (task.annotation.place(task.child, anchors, container),)
     connectors = []
     for task in batch:
         assert isinstance(task.annotation, ResolvedConnector)
         connectors.append(task.annotation)
     paths = group_paths(
-        policy, tuple(c.routing_context(bounds, container) for c in connectors)
+        policy, tuple(c.routing_context(anchors, container) for c in connectors)
     )
     return tuple(
         c.place_path(t.child, path) for c, t, path in zip(connectors, batch, paths)
@@ -581,10 +572,8 @@ def _place_annotations(
             ):
                 deferred.append(active)
                 continue
-            if active[0].after_labels:
-                active = [task.with_obstacles(anchors) for task in active]
             for task, placement in zip(
-                active, _place_ready(active, anchors.bounds, container)
+                active, _place_ready(active, anchors, container)
             ):
                 placements[task.index] = task.publish(placement, anchors)
         if len(placements) == previous:
