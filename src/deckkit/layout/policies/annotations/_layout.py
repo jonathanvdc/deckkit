@@ -20,6 +20,7 @@ from ... import (
     LayoutPlan,
     LayoutResult,
     LayoutValues,
+    Measurement,
     PathCutouts,
     Placement,
     PlacementLayer,
@@ -37,6 +38,16 @@ class AnnotatedLayout:
     annotations: tuple[ResolvedAnnotation, ...]
     background_indices: frozenset[int] = frozenset()
 
+    def _measure_content(
+        self,
+        content: LayoutChild,
+        proposal: ProposedSize,
+        annotations: Sequence[LayoutChild],
+        context: LayoutContext,
+    ) -> Measurement:
+        """Allow the content policy to account for intrinsic annotation sizes."""
+        return content.measure(proposal)
+
     def _annotations_for(
         self, main: LayoutResult, bounds: Mapping[AnchorTarget, AnchorGeometry]
     ) -> tuple[ResolvedAnnotation, ...]:
@@ -50,7 +61,9 @@ class AnnotatedLayout:
         context: LayoutContext,
     ) -> LayoutPlan:
         content_child, *annotation_children = children
-        main = content_child.measure(proposal)
+        main = self._measure_content(
+            content_child, proposal, annotation_children, context
+        )
         anchors = AnchorScope()
         content = main.place()
         anchors.collect(content)

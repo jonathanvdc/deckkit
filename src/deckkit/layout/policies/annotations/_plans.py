@@ -207,6 +207,7 @@ class ResolvedLabel(ResolvedAnnotation):
     priority: int = 0
     contributes_to_fit: bool = False
     leader: bool = False
+    intrinsic: bool = False
 
     @property
     def leader_origin(self) -> ResolvedAnchor | ResolvedPathAnchor:
@@ -238,7 +239,7 @@ class ResolvedLabel(ResolvedAnnotation):
         bounds, container = context.bounds, context.container
         plan = child.measure(
             ProposedSize()
-            if isinstance(self.placement, Beside)
+            if self.intrinsic or isinstance(self.placement, Beside)
             else ProposedSize(container.width, container.height)
         )
         obstacles = (
