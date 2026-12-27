@@ -168,3 +168,36 @@ def test_custom_selection_automatically_groups_ideal_and_actual_probes(compiler)
     assert (
         compiler.compile_view(view, inspect=True).layout.find(key="choice").fit is None
     )
+
+
+@pytest.mark.parametrize("monotone", [False, True])
+def test_largest_fit_supports_non_font_proposals(compiler, monotone):
+    from deckkit.inspection import LargestFitDecision
+    from deckkit.layouts import select_largest_fitting
+    from deckkit.views import LayoutView, Rectangle
+
+    class Policy:
+        def measure(self, proposal, children, context):
+            return select_largest_fitting(
+                [20, 40, 60, 80, 100],
+                children[0],
+                proposal,
+                axes="width",
+                propose=lambda w: proposal.replacing(width=pt(w)),
+                monotone=monotone,
+            ).wrapping()
+
+    class Scale(LayoutView):
+        def resolve_layout(self, lookup):
+            return Policy()
+
+    view = Scale(Rectangle()).key("scale").frame(width=pt(65))
+    node = compiler.compile_view(view, trace=True).layout.find(key="scale")
+    assert isinstance(node.fit, LargestFitDecision)
+    assert node.fit.selected.value == 60 and node.fit.limiting_candidate.value == 80
+    assert node.fit.limiting_constraints[0].available == pt(65)
+    assert "Selected 60 using" in node.explain()
+    assert (
+        compiler.compile_view(view, inspect=True).layout.find(key="scale").geometry
+        == node.geometry
+    )

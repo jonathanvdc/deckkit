@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING
 
-from ..fitting import FitCandidate, FontFitDecision
+from ..fitting import FitCandidate, FontFitDecision, LargestFitDecision
 from ..identity import KeySegment, RootSegment, ViewIdentity
 from ..layout import AxisSet, ConstraintFailure
 from ..sizing import SizeContribution
@@ -60,6 +60,8 @@ def describe_size(item: SizeContribution) -> str:
 def _trial(candidate: FitCandidate[object]) -> str:
     if isinstance(candidate.value, Length):
         return _size(candidate.value)
+    if not isinstance(candidate.value, ViewIdentity):
+        return _value(candidate.value)
     return f"{_name(candidate.outcome.request.identity)} ({candidate.outcome.phase})"
 
 
@@ -165,6 +167,8 @@ def explain(node: LayoutNode) -> str:
             else "height"
         )
         policy = f"first-fit on {axes}"
+        if isinstance(fit, LargestFitDecision):
+            policy = f"{fit.strategy} on {axes}"
         if isinstance(fit, FontFitDecision):
             policy = f"{fit.strategy} on {axes} from {_size(fit.sizes[0])} to {_size(fit.sizes[-1])}"
         lines.append(f"Selected {_trial(fit.selected)} using {policy}")

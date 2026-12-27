@@ -8,9 +8,8 @@ from .._font_fitting import (
     FontSizeRange,
     FontSizeSet,
     SharedFontSize,
-    select_font_plan,
 )
-from ..fitting import FitSearch, FontFitDecision, select_first_fitting
+from ..fitting import select_first_fitting, select_largest_fitting
 from ..geometry import Bounds, RelativePoint, Transform
 from ..layout import (
     Axes,
@@ -25,7 +24,6 @@ from ..layout import (
     LayoutExports,
     LayoutPlan,
     LayoutViolation,
-    Measurement,
     Placement,
     ProposedSize,
 )
@@ -326,38 +324,16 @@ class FitFontLayout:
     ) -> LayoutPlan:
         (child,) = children
 
-        monotone = child.capabilities.is_monotone(SharedFontSize)
-        search = FitSearch[Length](proposal, self.axes) if context.tracing else None
-
-        def probe(size: Length) -> Measurement:
-            return child.measure(
-                proposal,
-                observe=search.observe(size, "font") if search else None,
-                environment=context.environment.without(FontSize).with_value(
-                    SharedFontSize, size
-                ),
-            )
-
-        size, best = select_font_plan(
+        base = context.environment.without(FontSize)
+        selection = select_largest_fitting(
             self.sizes,
-            probe,
+            child,
             proposal,
-            self.axes,
-            monotone=monotone,
+            axes=self.axes,
+            environment=lambda size: base.with_value(SharedFontSize, size),
+            monotone=child.capabilities.is_monotone(SharedFontSize),
         )
-        primary = Placement(child, best)
-        fit = None
-        if search:
-            fit = FontFitDecision(
-                search.axes,
-                search.candidates,
-                search.index(size),
-                self.sizes,
-                "binary" if monotone else "descending",
-            )
-        return LayoutPlan.wrapping(
-            primary, decisions=LayoutDecisions(font_size=size), fit=fit
-        )
+        return selection.wrapping(decisions=LayoutDecisions(font_size=selection.value))
 
 
 @dataclass(frozen=True)

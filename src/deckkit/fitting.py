@@ -19,6 +19,7 @@ from .layout import (
     LayoutOverflow,
     LayoutPlan,
     Measurement,
+    MeasurementEnvironment,
     Placement,
     ProposedSize,
 )
@@ -112,23 +113,30 @@ class AlternativeFitDecision(FitDecision[ViewIdentity]):
 
 
 @dataclass(frozen=True)
-class FontFitDecision(FitDecision[Length]):
-    sizes: FontSizeRange | FontSizeSet
+class LargestFitDecision(FitDecision[_T_co]):
     strategy: Literal["binary", "descending"]
+    ranks: tuple[int, ...]
+
+    @property
+    def limiting_candidate(self) -> FitCandidate[_T_co] | None:
+        if not self.selected.fits:
+            return self.selected
+        selected = self.ranks[self.selected_index]
+        larger = [
+            (rank, c)
+            for rank, c in zip(self.ranks, self.candidates)
+            if rank > selected and not c.fits
+        ]
+        return min(larger, key=lambda pair: pair[0])[1] if larger else None
+
+
+@dataclass(frozen=True)
+class FontFitDecision(LargestFitDecision[Length]):
+    sizes: FontSizeRange | FontSizeSet
 
     @property
     def selected_size(self) -> Length:
         return self.selected.value
-
-    @property
-    def limiting_candidate(self) -> FitCandidate[Length] | None:
-        if not self.selected.fits:
-            return self.selected
-        return min(
-            (c for c in self.rejected if c.value > self.selected_size),
-            key=lambda c: c.value,
-            default=None,
-        )
 
 
 class FitSearch(Generic[_Value]):
@@ -222,3 +230,112 @@ def select_first_fitting(
             measurement,
         )
     return FitSelection(child.view_identity, child, measured, decision)
+
+
+def _largest_index(
+    count: int,
+    probe: Callable[[int], Measurement],
+    proposal: ProposedSize,
+    axes: Axes,
+    *,
+    monotone: bool,
+) -> tuple[int, Measurement]:
+    last = count - 1
+
+    def candidate(index: int) -> Measurement | None:
+        try:
+            plan = probe(index)
+        except LayoutOverflow:
+            return None
+        return plan if plan.fits(proposal, axes) else None
+
+    if last:
+        largest = candidate(last)
+        if largest is not None:
+            return last, largest
+    if not monotone:
+        # Wrapping, alternative selection and user layouts can create
+        # multiple disjoint intervals of feasible sizes.
+        for index in range(last - 1, 0, -1):
+            trial = candidate(index)
+            if trial is not None:
+                return index, trial
+    # A failing minimum must retain its normal bounds or diagnostic.
+    low = 0
+    best = probe(low)
+    if monotone and best.fits(proposal, axes):
+        high = last
+        while high - low > 1:
+            mid = (low + high) // 2
+            trial = candidate(mid)
+            if trial is None:
+                high = mid
+            else:
+                low, best = mid, trial
+    return low, best
+
+
+def select_largest_fitting(
+    candidates: Sequence[_Value],
+    child: LayoutChild,
+    proposal: ProposedSize,
+    *,
+    axes: Axes = "both",
+    propose: Callable[[_Value], ProposedSize] | None = None,
+    environment: Callable[[_Value], MeasurementEnvironment] | None = None,
+    monotone: bool = False,
+) -> FitSelection[_Value]:
+    """Try a domain in ascending preference order, with its first item as fallback.
+
+    Binary search requires monotone fit. By default visit candidates from the
+    highest rank downward, stopping on the first success.
+    """
+    if not candidates:
+        raise ValueError("At least one candidate is required")
+    search = FitSearch[int](proposal, axes)
+    phase: MeasurementPhase = (
+        "font" if isinstance(candidates, (FontSizeRange, FontSizeSet)) else "proposed"
+    )
+
+    def probe(index: int) -> Measurement:
+        value = candidates[index]
+        return child.measure(
+            propose(value) if propose else proposal,
+            environment=environment(value) if environment else None,
+            observe=search.observe(index, phase),
+        )
+
+    index, measured = _largest_index(
+        len(candidates), probe, proposal, axes, monotone=monotone
+    )
+    decision: FitDecision[object] | None = None
+    if search.candidates:
+        ranks = tuple(c.value for c in search.candidates)
+        selected = search.index(index)
+        strategy: Literal["binary", "descending"] = (
+            "binary" if monotone else "descending"
+        )
+        if isinstance(candidates, (FontSizeRange, FontSizeSet)):
+            decision = FontFitDecision(
+                search.axes,
+                tuple(
+                    FitCandidate(candidates[c.value], c.probes)
+                    for c in search.candidates
+                ),
+                selected,
+                strategy,
+                ranks,
+                candidates,
+            )
+        else:
+            decision = LargestFitDecision(
+                search.axes,
+                tuple(
+                    FitCandidate(candidates[c.value], c.probes)
+                    for c in search.candidates
+                ),
+                selected,
+                strategy,
+                ranks,
+            )
+    return FitSelection(candidates[index], child, measured, decision)

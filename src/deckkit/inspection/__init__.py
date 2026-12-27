@@ -6,6 +6,7 @@ from ..fitting import (
     FitDecision,
     FitSearch,
     FontFitDecision,
+    LargestFitDecision,
     MeasurementPhase,
     MeasurementProbe,
 )
@@ -83,6 +84,7 @@ __all__ = [
     "FontFitDecision",
     "FontSample",
     "FontSizeDetails",
+    "LargestFitDecision",
     "LayoutNode",
     "LayoutOverlay",
     "LayoutSelector",

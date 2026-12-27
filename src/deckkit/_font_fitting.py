@@ -2,18 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from math import ceil
 from typing import overload
 
 from .layout import (
-    Axes,
-    LayoutOverflow,
-    Measurement,
     MeasurementKey,
-    ProposedSize,
 )
 from .units import Length, pt, require_length
 
@@ -109,46 +105,3 @@ def font_sizes(
     if minimum is None or maximum is None:
         raise ValueError("Font fitting requires both minimum and maximum")
     return FontSizeRange(minimum, maximum, pt(0.1) if step is None else step)
-
-
-def select_font_plan(
-    sizes: Sequence[Length],
-    probe: Callable[[Length], Measurement],
-    proposal: ProposedSize,
-    axes: Axes,
-    *,
-    monotone: bool,
-) -> tuple[Length, Measurement]:
-    last = len(sizes) - 1
-
-    def candidate(index: int) -> Measurement | None:
-        try:
-            plan = probe(sizes[index])
-        except LayoutOverflow:
-            return None
-        return plan if plan.fits(proposal, axes) else None
-
-    if last:
-        largest = candidate(last)
-        if largest is not None:
-            return sizes[last], largest
-    if not monotone:
-        # Wrapping, alternative selection and user layouts can create
-        # multiple disjoint intervals of feasible sizes.
-        for index in range(last - 1, 0, -1):
-            trial = candidate(index)
-            if trial is not None:
-                return sizes[index], trial
-    # A failing minimum must retain its normal bounds or diagnostic.
-    low = 0
-    best = probe(sizes[low])
-    if monotone and best.fits(proposal, axes):
-        high = last
-        while high - low > 1:
-            mid = (low + high) // 2
-            trial = candidate(mid)
-            if trial is None:
-                high = mid
-            else:
-                low, best = mid, trial
-    return sizes[low], best
