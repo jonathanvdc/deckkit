@@ -917,3 +917,23 @@ def test_rejected_cache_hits_rebind_local_comparisons_and_raise_fresh_errors(com
         "second",
     ]
     assert [e.rejection.limit.width.source.label for e in caught] == ["first", "second"]
+
+
+def test_rejected_inner_canvas_keeps_its_local_offer(compiler):
+    from deckkit.canvas import CanvasSize
+    from deckkit.views import Canvas
+
+    def panel(context, size):
+        slot = CanvasSize(size.width / 2, size.height)
+        slot.require(width=pt(80), reason="Panel heading")
+        return ()
+
+    view = (
+        ViewThatFits(Canvas(panel), "ok")
+        .key("choice")
+        .frame(width=pt(120), height=pt(70))
+    )
+    choice = compiler.compile_view(view, trace=True).layout.find(key="choice")
+    (failure,) = choice.fit.limiting_constraints
+    assert failure.available == pt(60) and failure.required == pt(80)
+    assert failure.available_source.label == "local canvas"

@@ -33,13 +33,14 @@ class CanvasSize:
         """Reject an insufficient offer without treating a sizing probe as a render error."""
         minimum = CanvasSize(width, height)
         if exceeds(width, self.width) or exceeds(height, self.height):
-            raise CanvasOverflow(minimum, reason)
+            raise CanvasOverflow(self, minimum, reason)
 
 
 class CanvasOverflow(ValueError):
     """A renderer rejected its size. CanvasLayout supplies proposal evidence."""
 
-    def __init__(self, minimum: CanvasSize, reason: str):
+    def __init__(self, available: CanvasSize, minimum: CanvasSize, reason: str):
+        self.available = available
         self.minimum = minimum
         self.reason = reason
         super().__init__(reason)

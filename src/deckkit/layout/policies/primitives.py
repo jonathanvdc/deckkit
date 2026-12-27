@@ -259,13 +259,20 @@ class CanvasLayout:
         canvas_context = CanvasContext(
             self.environment, context.measurer, context.font_resolver
         )
+        size = CanvasSize(width.value, height.value)
         try:
-            scene = scene_from(
-                self.renderer(canvas_context, CanvasSize(width.value, height.value))
-            )
+            scene = scene_from(self.renderer(canvas_context, size))
         except CanvasOverflow as failed:
+            # Only the original offer has the proposal's provenance. A
+            # renderer can independently check a smaller local panel.
+            available = LayoutSize(width, height)
+            if failed.available is not size:
+                available = LayoutSize(
+                    width.constant(failed.available.width, "local canvas"),
+                    height.constant(failed.available.height, "local canvas"),
+                )
             raise LayoutOverflow(
-                LayoutSize(width, height),
+                available,
                 LayoutSize(
                     width.constant(failed.minimum.width, failed.reason),
                     height.constant(failed.minimum.height, failed.reason),
