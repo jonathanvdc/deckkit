@@ -106,3 +106,22 @@ def test_reference_survives_roundoff_at_the_data_boundary(compiler):
     (line,) = [n for n in nodes if isinstance(n, DrawableLine)]
     (caption,) = [n for n in nodes if isinstance(n, DrawableText)]
     assert caption.bounds.center.y.points == pytest.approx(line.start.y.points)
+
+
+def test_named_background_does_not_block_external_automatic_callouts(compiler):
+    from deckkit.annotations import Beside
+    from deckkit.charts import PlotPoint
+
+    plot = _view(
+        RegionMark(PlotRegion(), key="window"), anchors={"point": PlotPoint(0.5, 0.5)}
+    )
+    caption = Label(
+        Anchor.descendant("plot", "point"),
+        "Value",
+        placement=Beside("right", fallback="error"),
+    )
+    result = compiler.compile_view(Annotated(plot, caption))
+    assert any(
+        isinstance(n, DrawableText) and n.text == "Value"
+        for n in result.drawable.walk()
+    )

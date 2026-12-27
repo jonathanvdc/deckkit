@@ -7,6 +7,7 @@ from deckkit.annotations import Anchor, Annotated, Connector, Label
 from deckkit.backends import pptx, svg
 from deckkit.canvas import (
     ArcTo,
+    CanvasItem,
     CanvasPathCommand,
     CanvasScene,
     CanvasText,
@@ -966,3 +967,13 @@ def test_canvas_can_declare_unavailable_attachments(compiler):
     assert not any(isinstance(n, DrawableText) for n in result.drawable.walk())
     with pytest.raises(TypeError, match="location"):
         CanvasScene(anchors={"location": 42})
+
+
+def test_scene_clipping_preserves_item_obstacle_policy():
+    item = CanvasItem(Line(_point(0, 5), _point(20, 5), key="guide"), obstacle=False)
+    scene = CanvasScene(item, clip=Bounds(pt(4), pt(0), pt(10), pt(10)))
+    guide = scene.attachments(None)["guide"]
+    assert guide.bounds == Bounds(pt(4), pt(5), pt(10), pt(0))
+    assert not guide.obstacle
+    with pytest.raises(TypeError, match="obstacle"):
+        CanvasItem(item.element, obstacle=1)

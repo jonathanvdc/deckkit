@@ -287,12 +287,7 @@ class CanvasLayout:
         return LayoutPlan.box(
             width,
             height,
-            exports=LayoutExports(
-                anchors={
-                    name: LocalAnchor(value)
-                    for name, value in scene.measured_anchors(canvas_context).items()
-                }
-            ),
+            exports=LayoutExports(anchors=scene.attachments(canvas_context)),
             presentation_data=CanvasPayload(canvas_context, scene),
         )
 

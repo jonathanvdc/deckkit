@@ -305,7 +305,11 @@ def _obstacles(
         ),
         # A wrapper re-exports its child's route. Score only the
         # original so adding a wrapper cannot change its weight.
-        (g.path for g in bounds.values() if g.origin is None and g.path is not None),
+        (
+            g.path
+            for g in bounds.values()
+            if g.origin is None and g.path is not None and (g.obstacle or g is source)
+        ),
         leader=leader,
     )
 

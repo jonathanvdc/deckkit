@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Union
 
@@ -9,6 +9,7 @@ from typing_extensions import TypeAlias
 
 from ..drawables import DrawableGroup
 from ..geometry import Bounds, PathGeometry
+from ..layout import LocalAnchor
 from ..units import pt
 from ._geometry import validate_bounds
 from .clipping import clipped_runs
@@ -22,8 +23,11 @@ class CanvasItem:
 
     element: CanvasElement
     clip: Bounds | None = None
+    obstacle: bool = True
 
     def __post_init__(self) -> None:
+        if not isinstance(self.obstacle, bool):
+            raise TypeError("CanvasItem.obstacle must be a boolean")
         if not isinstance(self.element, CanvasElement):
             raise TypeError("CanvasScene elements must be CanvasElement values")
         if self.clip is not None:
@@ -34,11 +38,9 @@ class CanvasItem:
     def clipped(self, bounds: Bounds) -> CanvasItem:
         """Restrict this item's geometry while retaining its key if fully hidden."""
         if self.clip is None:
-            return CanvasItem(self.element, bounds)
+            return replace(self, clip=bounds)
         overlap = bounds.intersection(self.clip)
-        return CanvasItem(
-            self.element, overlap or Bounds(bounds.x, bounds.y, pt(0), pt(0))
-        )
+        return replace(self, clip=overlap or Bounds(bounds.x, bounds.y, pt(0), pt(0)))
 
     def anchor_geometry(
         self, context: CanvasContext | None
@@ -128,9 +130,20 @@ class CanvasScene:
     ) -> Mapping[str, Bounds | PathGeometry | None]:
         return MappingProxyType(
             {
-                **self._anchors,
+                name: anchor.geometry
+                for name, anchor in self.attachments(context).items()
+            }
+        )
+
+    def attachments(self, context: CanvasContext | None) -> Mapping[str, LocalAnchor]:
+        """Export local shape and placement behavior for each named attachment."""
+        return MappingProxyType(
+            {
+                **{name: LocalAnchor(value) for name, value in self._anchors.items()},
                 **{
-                    item.element.key: item.anchor_geometry(context)
+                    item.element.key: LocalAnchor(
+                        item.anchor_geometry(context), obstacle=item.obstacle
+                    )
                     for item in self.items
                     if item.element.key is not None
                 },
