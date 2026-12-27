@@ -1016,3 +1016,18 @@ def test_explicit_guide_flags_are_booleans(flag):
 
     with pytest.raises(TypeError, match="booleans"):
         LocalAnchor(None, **{flag: "false"})
+
+
+@pytest.mark.parametrize("width", [4, 180])
+def test_partial_text_clip_keeps_the_full_painted_attachment(compiler, width):
+    text = CanvasText("W" * 10, _point(10, 10), key="heading")
+
+    def render(ctx, size):
+        item = CanvasItem(text, clip=Bounds(pt(10), pt(10), pt(width), pt(40)))
+        assert item.anchor_geometry(ctx) == text.measured_anchor_bounds(ctx)
+        return CanvasScene(item)
+
+    assert any(
+        isinstance(n, DrawableText)
+        for n in compiler.compile_view(Canvas(render)).drawable.walk()
+    )

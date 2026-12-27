@@ -14,7 +14,7 @@ from ..units import pt
 from ._geometry import validate_bounds
 from .clipping import clipped_runs
 from .context import CanvasContext, CanvasSize
-from .elements import CanvasElement
+from .elements import CanvasElement, CanvasText
 
 
 @dataclass(frozen=True)
@@ -54,7 +54,14 @@ class CanvasItem:
         if not self.clip.width.points or not self.clip.height.points:
             return None
         if isinstance(shape, Bounds):
-            return shape if self.clip.contains(shape) else self.clip.intersection(shape)
+            if self.clip.contains(shape):
+                return shape
+            overlap = self.clip.intersection(shape)
+            # Both vector backends retain editable text as a complete shape
+            # whenever any of its measured text rectangle remains in view.
+            if overlap is not None and isinstance(self.element, CanvasText):
+                return shape
+            return overlap
         if self.clip.contains(shape.bounds):
             return shape
         runs = tuple(clipped_runs(shape.points, self.clip))
