@@ -328,20 +328,20 @@ class GraphRouter:
         # blocked guide would otherwise collapse both links onto one detour.
         nx, ny = (-dy, dx) if offset > 0 else (dy, -dx)
         distance = abs(offset)
-        spans = []
-        for box in self.obstacles:
-            outer = box.expanded(self.clearance)
-            radius = (abs(nx) * outer.width.points + abs(ny) * outer.height.points) / 2
-            projection = (
-                nx * (outer.center.x - mid.x).points
-                + ny * (outer.center.y - mid.y).points
-            )
-            spans.append((projection - radius, projection + radius, outer))
-        for lo, hi, outer in sorted(spans, key=lambda item: item[0]):
-            if lo <= distance <= hi:
-                probe = Point(mid.x + pt(nx * distance), mid.y + pt(ny * distance))
-                if outer.clip_interval(probe, probe) is not None:
-                    distance = hi + abs(offset)
+        # Measure successive offsets in free space, skipping the union of
+        # blocked intervals. A displaced lane cannot catch its next neighbor.
+        toward = Point(mid.x + pt(nx), mid.y + pt(ny))
+        hits = (
+            box.expanded(self.clearance).ray_interval(mid, toward)
+            for box in self.obstacles
+        )
+        passed = 0.0
+        for lo, hi in sorted(hit for hit in hits if hit is not None):
+            if lo > distance:
+                break
+            if hi > passed:
+                distance += hi - max(lo, passed) + 1e-5
+                passed = hi
         return (Point(mid.x + pt(nx * distance), mid.y + pt(ny * distance)),)
 
     def _feedback(self, context: RoutingContext) -> PathGeometry:

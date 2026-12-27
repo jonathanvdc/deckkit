@@ -250,3 +250,20 @@ def test_routes_unlock_independent_labels_regardless_of_declaration_order(
     scene = compiler.compile_view(graph, inspect=True).inspect()
     assert not scene.check(no_overlap("one", "tag"))
     assert len(scene.layout.find(key="two").path.points) == 2
+
+
+@pytest.mark.parametrize("size", [12, 12.0001, 22, 37])
+@pytest.mark.parametrize("count", [4, 6])
+def test_parallel_lane_order_survives_a_blocked_midpoint(compiler, size, count):
+    keys = [f"wire{i}" for i in range(count)]
+    graph = Graph(
+        {"a": box(), "b": box()},
+        [Edge("a", "b", key=k, route=Automatic(avoid_labels=True)) for k in keys],
+        layout=ExplicitLayout({"a": Point(pt(0), pt(0)), "b": Point(pt(160), pt(0))}),
+        annotations=[Label(Anchor("a", offset_x=pt(80)), box(size), key="tag")],
+    )
+    scene = compiler.compile_view(graph, inspect=True).inspect()
+    paths = [scene.layout.find(key=k).path for k in keys]
+    guides = [p.sample(0.5).point.y for p in paths]
+    assert all(a < b for a, b in zip(guides, guides[1:]))
+    assert not scene.check(*(no_overlap(k, "tag") for k in keys))
