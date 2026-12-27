@@ -11,6 +11,7 @@ from ._path_labels import BesidePath, InlinePath, PathPlacement
 from ._routing import (
     ConnectorRoute,
     Endpoint,
+    GroupedRoute,
     Orthogonal,
     Route,
     RoutingContext,
@@ -57,6 +58,7 @@ __all__ = [
     "ConnectorRoute",
     "EdgeEndpoint",
     "Endpoint",
+    "GroupedRoute",
     "InlinePath",
     "Label",
     "Orthogonal",

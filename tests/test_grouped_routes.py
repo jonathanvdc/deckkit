@@ -1,0 +1,95 @@
+"""Joint routing preserves independent connector geometry and dependencies."""
+
+from dataclasses import dataclass
+
+import pytest
+
+from deckkit.annotations import (
+    Anchor,
+    Annotated,
+    Connector,
+    GroupedRoute,
+    Label,
+    PathAnchor,
+)
+from deckkit.geometry import Point, RelativePoint
+from deckkit.graphs import NodeGroup, Port
+from deckkit.units import pt
+from deckkit.views import HStack, Rectangle, Text
+
+
+@dataclass(frozen=True)
+class Rungs(GroupedRoute):
+    pitch: int = 10
+
+    def route_group(self, requests):
+        y = max(r.container.height for r in requests) + pt(10 * len(requests))
+        return tuple(
+            r.via(
+                Point(r.start.point.x, y + pt(i * self.pitch)),
+                Point(r.end.point.x, y + pt(i * self.pitch)),
+            )
+            for i, r in enumerate(requests)
+        )
+
+
+def row():
+    return HStack(
+        Rectangle().frame(width=pt(20), height=pt(20)).key("a"),
+        Rectangle().frame(width=pt(20), height=pt(20)).key("b"),
+        spacing=pt(80),
+    )
+
+
+def test_joint_routing_waits_for_all_inputs_and_keeps_order_across_layers(compiler):
+    view = Annotated(
+        row(),
+        Label(PathAnchor("second"), "middle", key="sample"),
+        Connector("a", "b", route=Rungs("pair"), key="first", gap=pt(2)),
+        Connector("later", "b", route=Rungs("pair"), key="second", layer="background"),
+        Connector("a", "b", route=Rungs("solo"), key="third"),
+        Label(Anchor("a", RelativePoint.bottom), "X", key="later"),
+    )
+    layout = compiler.compile_view(view, inspect=True).layout
+    first, second, third = (
+        layout.find(key=k).path for k in ("first", "second", "third")
+    )
+    assert first.points[1].y == third.points[1].y + pt(10)
+    assert first.points[1].y == second.points[1].y - pt(10)
+    assert first.points[0].y == third.points[0].y + pt(2)
+    assert layout.find(key="sample").bounds.center == second.sample(0.5).point
+
+
+def test_hidden_routes_keep_slots_while_unavailable_routes_are_suppressed(compiler):
+    group = NodeGroup(
+        {"gone": Rectangle().hidden(), "keep": Text("a")}, reserve_hidden=False
+    ).key("g")
+    policy = Rungs("paths")
+    view = Annotated(
+        HStack(row(), group),
+        Connector("a", "b", route=policy, visible=False, key="hidden"),
+        Connector(Port("g", "gone"), "b", route=policy, key="removed"),
+        Connector("a", "b", route=policy, key="visible"),
+    )
+    layout = compiler.compile_view(view, inspect=True).layout
+    assert not layout.find(key="removed").anchors_available
+    hidden, visible = (layout.find(key=k) for k in ("hidden", "visible"))
+    assert hidden.hidden and visible.visible
+    assert hidden.path.points[1].y + pt(10) == visible.path.points[1].y
+
+
+def test_group_cycles_conflicts_and_invalid_results_are_actionable(compiler):
+    class Broken(GroupedRoute):
+        def route_group(self, requests):
+            return ()
+
+    with pytest.raises(ValueError, match="nonempty"):
+        Rungs("  ")
+    pair = Connector("a", "b", route=Rungs("pair"), key="first")
+    for extra, reason in (
+        (Connector(PathAnchor("first"), "b", route=Rungs("pair")), "cycle"),
+        (Connector("b", "a", route=Rungs("pair", 99)), "Conflicting"),
+        (Connector("a", "b", route=Broken("broken")), "0 paths for 1"),
+    ):
+        with pytest.raises(ValueError, match=reason):
+            compiler.compile_view(Annotated(row(), pair, extra))

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol, Union, runtime_checkable
 
@@ -29,6 +31,40 @@ class ConnectorRoute(Protocol):
     """Return an attached path. DeckKit trims the gap at both ends afterward."""
 
     def route(self, context: RoutingContext) -> PathGeometry: ...
+
+
+@dataclass(frozen=True)
+class GroupedRoute(ABC):
+    """Plan a named group of connectors together within an annotation scope."""
+
+    group: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.group, str) or not self.group.strip():
+            raise ValueError("A route group needs a nonempty name")
+
+    @abstractmethod
+    def route_group(
+        self, requests: tuple[RoutingContext, ...]
+    ) -> Sequence[PathGeometry]:
+        """Return one attached path per request in declaration order."""
+        raise NotImplementedError
+
+    def route(self, context: RoutingContext) -> PathGeometry:
+        return group_paths(self, (context,))[0]
+
+
+def group_paths(
+    route: GroupedRoute, requests: tuple[RoutingContext, ...]
+) -> tuple[PathGeometry, ...]:
+    paths = tuple(route.route_group(requests))
+    if len(paths) != len(requests):
+        raise ValueError(
+            f"Route group {route.group!r} returned {len(paths)} paths for {len(requests)} connectors"
+        )
+    if any(not isinstance(p, PathGeometry) for p in paths):
+        raise TypeError(f"Route group {route.group!r} must return PathGeometry values")
+    return paths
 
 
 @dataclass(frozen=True)

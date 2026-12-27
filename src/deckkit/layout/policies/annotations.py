@@ -12,7 +12,14 @@ from ..._path_labels import (
     automatic,
     path_position,
 )
-from ..._routing import ConnectorRoute, Endpoint, RoutingContext, Straight
+from ..._routing import (
+    ConnectorRoute,
+    Endpoint,
+    GroupedRoute,
+    RoutingContext,
+    Straight,
+    group_paths,
+)
 from ...drawables import Bounds
 from ...geometry import (
     OrientedBounds,
@@ -370,6 +377,14 @@ class _Task:
     child: LayoutChild
 
     @property
+    def group_route(self) -> GroupedRoute | None:
+        if isinstance(self.annotation, ResolvedConnector) and isinstance(
+            self.annotation.route, GroupedRoute
+        ):
+            return self.annotation.route
+        return None
+
+    @property
     def order(self) -> tuple[int, int]:
         if isinstance(self.annotation, ResolvedLabel) and self.annotation.automatic:
             return (1, -self.annotation.priority)
@@ -415,6 +430,46 @@ class _Task:
         return placement
 
 
+def _schedule(tasks: Sequence[_Task]) -> list[list[_Task]]:
+    groups: dict[str, list[_Task]] = {}
+    pending: list[list[_Task]] = []
+    for task in tasks:
+        policy = task.group_route
+        if policy is None:
+            pending.append([task])
+            continue
+        if policy.group not in groups:
+            groups[policy.group] = []
+            pending.append(groups[policy.group])
+        batch = groups[policy.group]
+        if batch and policy != batch[0].group_route:
+            raise ValueError(f"Conflicting policies for route group {policy.group!r}")
+        batch.append(task)
+    pending.sort(key=lambda batch: batch[0].order)
+    return pending
+
+
+def _place_ready(
+    batch: Sequence[_Task],
+    bounds: Mapping[AnchorTarget, AnchorGeometry],
+    container: Bounds,
+) -> tuple[Placement, ...]:
+    policy = batch[0].group_route
+    if policy is None:
+        (task,) = batch
+        return (task.annotation.place(task.child, bounds, container),)
+    connectors = []
+    for task in batch:
+        assert isinstance(task.annotation, ResolvedConnector)
+        connectors.append(task.annotation)
+    paths = group_paths(
+        policy, tuple(c.routing_context(bounds, container) for c in connectors)
+    )
+    return tuple(
+        c.place_path(t.child, path) for c, t, path in zip(connectors, batch, paths)
+    )
+
+
 def _place_annotations(
     annotations: Sequence[ResolvedAnnotation],
     children: Sequence[LayoutChild],
@@ -422,31 +477,44 @@ def _place_annotations(
     container: Bounds,
 ) -> dict[int, Placement]:
     """Resolve forward references and let automatic labels see all ready obstacles."""
-    pending = [_Task(i, a, c) for i, (a, c) in enumerate(zip(annotations, children))]
-    pending.sort(key=lambda task: task.order)
+    pending = _schedule(
+        [_Task(i, a, c) for i, (a, c) in enumerate(zip(annotations, children))]
+    )
     placements: dict[int, Placement] = {}
     while pending:
-        deferred: list[_Task] = []
-        for position, task in enumerate(pending):
-            if task.order[0] and deferred and len(deferred) < position:
+        previous = len(placements)
+        deferred: list[list[_Task]] = []
+        for position, batch in enumerate(pending):
+            if batch[0].order[0] and deferred and len(placements) > previous:
                 # Retry forward references unlocked by this pass first.
                 deferred.extend(pending[position:])
                 break
-            empty = task.suppress_if_unavailable(anchors)
-            if empty is not None:
-                placements[task.index] = empty
-            elif any(
-                anchors.is_pending(target) for target in task.annotation.dependencies
+            active = []
+            for task in batch:
+                empty = task.suppress_if_unavailable(anchors)
+                if empty is not None:
+                    placements[task.index] = empty
+                else:
+                    active.append(task)
+            if not active:
+                continue
+            if any(
+                anchors.is_pending(target)
+                for task in active
+                for target in task.annotation.dependencies
             ):
-                deferred.append(task)
-            else:
-                placement = task.annotation.place(task.child, anchors.bounds, container)
+                deferred.append(active)
+                continue
+            for task, placement in zip(
+                active, _place_ready(active, anchors.bounds, container)
+            ):
                 placements[task.index] = task.publish(placement, anchors)
-        if len(deferred) == len(pending):
+        if len(placements) == previous:
             unresolved = sorted(
                 {
                     str(anchor)
-                    for task in deferred
+                    for batch in deferred
+                    for task in batch
                     for anchor in task.annotation.dependencies
                     if anchor not in anchors.bounds
                 }

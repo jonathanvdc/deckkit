@@ -362,3 +362,38 @@ For example, `Polyline(Anchor("test", RelativePoint.bottom, offset_y=pt(20)))`
 keeps the bend 20 points below Test when the layout changes. Custom routers
 can declare a `waypoints` tuple like `WaypointRoute`. DeckKit resolves its
 dependencies before calling the router with `context.waypoints` in order.
+
+### Plan several routes together
+
+Subclass `GroupedRoute` to choose paths using all the measured endpoints in
+a named group. The same policy works for ordinary connectors and graph
+edges. Return one attached path per request, in declaration order. For
+example, the following router keeps all the turns below the lowest node.
+
+```python
+from deckkit.annotations import GroupedRoute, RoutingContext
+from deckkit.geometry import PathGeometry, Point
+from deckkit.units import pt
+
+
+class ReturnPath(GroupedRoute):
+    def route_group(
+        self, requests: tuple[RoutingContext, ...]
+    ) -> tuple[PathGeometry, ...]:
+        track = max(r.container.height for r in requests) + pt(16)
+        return tuple(
+            r.via(Point(r.start.point.x, track), Point(r.end.point.x, track))
+            for r in requests
+        )
+
+
+returns = ReturnPath("retries")
+```
+
+Pass `route=returns` to every member. Group names are local to the enclosing
+`Annotated` or graph. All policies with the same group name must compare
+equal. Hidden connectors with measured endpoints keep their slots.
+Suppressed connectors with unavailable endpoints drop out. Routing waits
+for every dependency, so one path in a group cannot depend on another
+path in the same group. Each connector keeps its own gap, paint, identity,
+labels, and layer.

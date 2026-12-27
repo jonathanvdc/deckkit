@@ -1047,3 +1047,16 @@ assert_type(Text("Home").link_to("home", tooltip="Show agenda"), Text)
 
 assert_type(Text("Body").named("Caption"), Text)
 assert_type(Text("Body").grouped("Panel"), Text)
+
+
+def grouped_routes() -> None:
+    from deckkit.annotations import Connector, GroupedRoute, RoutingContext
+    from deckkit.geometry import PathGeometry
+
+    class Routes(GroupedRoute):
+        def route_group(
+            self, requests: tuple[RoutingContext, ...]
+        ) -> tuple[PathGeometry, ...]:
+            return tuple(r.via() for r in requests)
+
+    assert_type(Connector("a", "b", route=Routes("bus")), Connector)
