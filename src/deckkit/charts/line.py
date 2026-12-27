@@ -175,7 +175,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             return replace(line.stroke, style=context.color(line.points[0].color))
         return line.stroke
 
-    def plot_data(self, context: ChartContext) -> LinePlot | str:
+    def _plot_data(self, context: ChartContext) -> LinePlot | str:
         if self.mark.label is not None:
             return "uses direct line labels"
         lines = []
@@ -299,6 +299,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             lambda final: self._layout(final, ends),
             ChartOverflow(inset, inset, inset, inset),
             _point_label_overflow(context, labels),
+            plot_data=self._plot_data,
         )
 
     def _layout(

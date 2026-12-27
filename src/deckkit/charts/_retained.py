@@ -17,7 +17,7 @@ from ..theme import (
     Typography,
 )
 from .axes import Axis
-from .content import PreparedChartContent
+from .content import MarkPlan
 from .context import ChartContext
 from .legends import Legend
 from .scales import LinearScale
@@ -33,7 +33,7 @@ def _axis(scale: LinearScale, spec: Axis | None) -> ChartAxis:
 
 
 def chart_data(
-    content: PreparedChartContent,
+    plan: MarkPlan,
     context: ChartContext,
     x: Axis | None,
     y: Axis | None,
@@ -48,7 +48,9 @@ def chart_data(
             spec.ticks is not None or spec.formatter is not None or spec.label_rotation
         ):
             return f"uses custom {name}-axis ticks, formatting or rotation"
-    plot = content.plot_data(context)
+    if plan.plot_data is None:
+        return "requires a supported single plot"
+    plot = plan.plot_data(context)
     if isinstance(plot, str):
         return plot
     if legend and (legend.title or legend.entries is not None):

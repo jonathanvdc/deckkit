@@ -195,7 +195,7 @@ class Chart(CompositeView):
         )
         if self.pptx == "native":
             data_model = chart_data(
-                content, chart_context, self.x_axis, self.y_axis, self.legend
+                plan, chart_context, self.x_axis, self.y_axis, self.legend
             )
             return ChartScene(data_model, *elements)
         return CanvasScene(*elements)

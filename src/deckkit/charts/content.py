@@ -110,6 +110,7 @@ class MarkPlan:
 
     geometry: ChartOverflow = ChartOverflow()
     labels: ChartOverflow = ChartOverflow()
+    plot_data: Callable[[ChartContext], LinePlot | str] | None = None
 
     def fit(self, plot: Bounds) -> ChartOverflow:
         # Drop optional insets one dimension at a time. If even the symbols
@@ -162,10 +163,6 @@ class PreparedChartContent(ChartContent):
     @abstractmethod
     def domain_contributions(self) -> Iterable[DomainContribution]:
         raise NotImplementedError
-
-    def plot_data(self, context: ChartContext) -> LinePlot | str:
-        """Describe a single editable plot or explain why it needs vector layers."""
-        return "requires a supported single plot"
 
     @abstractmethod
     def plan(self, context: ChartContext) -> MarkPlan:

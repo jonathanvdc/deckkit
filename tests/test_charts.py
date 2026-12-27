@@ -1188,11 +1188,12 @@ def test_prepared_lines_retain_values_without_re_evaluating_channels(compiler):
         context = ChartContext(
             canvas, Bounds(pt(0), pt(0), size.width, size.height), scale, scale
         )
-        plot = prepared.plot_data(context)
+        plan = prepared.plan(context)
+        plot = plan.plot_data(context)
         assert isinstance(plot, LinePlot)
         (series,) = plot.series
         assert series.name == "Cost" and series.points == ((2, 4), (4, 8))
-        return prepared.plan(context).layout(context).elements
+        return plan.layout(context).elements
 
     compiler.compile_view(Canvas(scene))
     assert calls == [2, 4]
