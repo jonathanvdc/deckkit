@@ -8,7 +8,8 @@ from dataclasses import dataclass
 from typing import Literal, Protocol, Union, runtime_checkable
 
 from .geometry import Bounds, OrientedBounds, PathGeometry, Point, RelativePoint
-from .units import Length, pt, require_length
+from .spatial import interior_interval
+from .units import POINT_TOLERANCE, Length, pt, require_length
 
 
 @dataclass(frozen=True)
@@ -160,6 +161,37 @@ class Endpoint:
     def extent(self) -> Bounds:
         """Space up to and including a port offset outside its owner."""
         return Bounds.union((self.bounds, Bounds.enclosing((self.point,))))
+
+
+def crosses_endpoint(
+    port: Endpoint, other: Endpoint, points: tuple[Point, ...]
+) -> bool:
+    """Does the attached route re-enter the endpoint it starts from?"""
+    if port.position is not None and port.region.contains(
+        port.point, inset=POINT_TOLERANCE
+    ):
+        # An interior anchor can take several bends around labels
+        # before its first exit. Only later re-entry is a crossing.
+        first = next(
+            (
+                i
+                for i, p in enumerate(points)
+                if not port.region.contains(p, inset=POINT_TOLERANCE)
+            ),
+            len(points),
+        )
+        points = points[first:]
+    if (
+        points
+        and port.region.contains(points[-1], inset=POINT_TOLERANCE)
+        and port.region.encloses(other.region)
+    ):
+        # A member's leg also crosses its own enclosure once.
+        points = points[:-1]
+    return any(
+        interior_interval(port.region, a, b) is not None
+        for a, b in zip(points, points[1:])
+    )
 
 
 def _boundary_distance(

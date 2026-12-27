@@ -5,10 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-from ._routing import Endpoint, GroupedRoute, RoutingContext
+from ._routing import Endpoint, GroupedRoute, RoutingContext, crosses_endpoint
 from .geometry import Bounds, PathGeometry, Point
-from .spatial import interior_interval
-from .units import POINT_TOLERANCE, Length, exceeds, matches, pt, require_length
+from .units import Length, exceeds, matches, pt, require_length
 
 _Axis = Literal["horizontal", "vertical"]
 _Side = Literal["left", "right", "top", "bottom"]
@@ -18,25 +17,6 @@ def _span(box: Bounds, axis: _Axis) -> tuple[Length, Length]:
     if axis == "horizontal":
         return box.y, box.y + box.height
     return box.x, box.x + box.width
-
-
-def _crosses(port: Endpoint, other: Endpoint, points: tuple[Point, ...]) -> bool:
-    if port.position is not None and port.region.contains(
-        port.point, inset=POINT_TOLERANCE
-    ):
-        # An explicit interior anchor must exit its own box once.
-        points = points[1:]
-    if (
-        points
-        and port.region.contains(points[-1], inset=POINT_TOLERANCE)
-        and port.region.encloses(other.region)
-    ):
-        # A member's leg also crosses its own enclosure once.
-        points = points[:-1]
-    return any(
-        interior_interval(port.region, a, b) is not None
-        for a, b in zip(points, points[1:])
-    )
 
 
 def _paths(
@@ -66,7 +46,7 @@ def _paths(
             path = r.via()
         else:
             path = r.via(p, q)
-        if _crosses(r.start, r.end, path.points) or _crosses(
+        if crosses_endpoint(r.start, r.end, path.points) or crosses_endpoint(
             r.end, r.start, path.points[::-1]
         ):
             raise ValueError(

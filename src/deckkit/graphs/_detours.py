@@ -150,3 +150,15 @@ def square_detour(path: list[Point], obstacles: list[Bounds]) -> list[Point]:
         if PathGeometry(tuple(simplified)).length <= limit:
             best = simplified[1:-1]
     return best
+
+
+def retraces(points: Sequence[Point]) -> bool:
+    """Detect a bend that immediately doubles back over the previous leg."""
+    for a, b, c in zip(points, points[1:], points[2:]):
+        x, y = (b.x - a.x).points, (b.y - a.y).points
+        u, v = (c.x - b.x).points, (c.y - b.y).points
+        if x * u + y * v < 0 and abs(x * v - y * u) <= POINT_TOLERANCE.points * min(
+            hypot(x, y), hypot(u, v)
+        ):
+            return True
+    return False

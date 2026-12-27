@@ -96,3 +96,17 @@ def test_equivalent_side_and_offset_ports_receive_distinct_lanes(compiler):
     first, second = paths(compiler, graph)
     assert first[0] == second[0] == point(60, 55)
     assert first != second
+
+
+@pytest.mark.parametrize("x", [52, 75])
+def test_unusable_self_loop_guides_fall_back_to_an_exterior_route(compiler, x):
+    from deckkit.graphs import GraphLayoutResult
+
+    class Guided:
+        def layout(self, context):
+            return GraphLayoutResult({"a": point(50, 50)}, {"loop": (point(x, 50),)})
+
+    graph = Graph({"a": box()}, [Edge("a", "a", key="loop")], layout=Guided())
+    (path,) = paths(compiler, graph)
+    assert len(path) >= 4
+    assert path[0] != path[-1]

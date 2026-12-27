@@ -7,11 +7,10 @@ from dataclasses import dataclass, replace
 from math import copysign
 from typing import Literal, final
 
-from .._routing import Endpoint, RoutingContext, corridor
+from .._routing import Endpoint, RoutingContext, corridor, crosses_endpoint
 from ..geometry import Bounds, PathGeometry, Point
-from ..spatial import interior_interval
 from ..units import POINT_TOLERANCE, Length, pt, require_length
-from ._detours import NUDGE, blocked, detour, on_axis_segment, square_detour
+from ._detours import NUDGE, blocked, detour, on_axis_segment, retraces, square_detour
 from ._detours import distance as point_distance
 
 Topology = Literal["link", "loop", "from_enclosure", "to_enclosure"]
@@ -221,29 +220,34 @@ class GraphRouter:
             )
         return path
 
+    def _valid(
+        self, context: RoutingContext, path: PathGeometry, obstacles: Sequence[Bounds]
+    ) -> bool:
+        """Check only the exposed path after both boundaries have attached."""
+        a, b = context.start, context.end
+        points = path.points
+        if blocked(points, obstacles):
+            return False
+        if self.topology != "from_enclosure" and crosses_endpoint(a, b, points):
+            return False
+        if self.topology != "to_enclosure" and crosses_endpoint(b, a, points[::-1]):
+            return False
+        if self.topology != "link":
+            outer = a if self.topology == "from_enclosure" else b
+            if not any(not outer.region.contains(p) for p in points[1:-1]):
+                return False
+        return not retraces(points)
+
     def _via(
         self, context: RoutingContext, guides: tuple[Point, ...]
     ) -> PathGeometry | None:
         for margin in dict.fromkeys((self.clearance, pt(0))):
-            bends = self._route(context, guides, margin)
-            if bends is None:
-                continue
-            path = context.via(*bends)
-            # Attachment clips the first and last legs to the boxes.
-            # A later detour must not re-enter an automatic endpoint.
-            if any(
-                port.position is None
-                and any(
-                    interior_interval(port.region, a, b) is not None
-                    for a, b in zip(points, points[1:])
-                )
-                for port, points in (
-                    (context.start, path.points[1:]),
-                    (context.end, path.points[:-1]),
-                )
-            ):
-                continue
-            return path
+            obstacles = [box.expanded(margin) for box in self.obstacles]
+            bends = self._route(context, guides, margin, obstacles)
+            if bends is not None:
+                path = context.via(*bends)
+                if self._valid(context, path, obstacles):
+                    return path
         return None
 
     def _lane(self, context: RoutingContext) -> tuple[Point, ...]:
@@ -340,8 +344,7 @@ class GraphRouter:
                     for bends in _perimeter(start, end, track):
                         route = [*prefix, *bends, *reversed(suffix)]
                         path = context.via(*(reversed(route) if reverse else route))
-                        # A sibling may cover the invisible center of the enclosure.
-                        if blocked(path.points, obstacles):
+                        if not self._valid(context, path, obstacles):
                             continue
                         if best is None or path.length < best.length:
                             best = path
@@ -352,9 +355,13 @@ class GraphRouter:
         )
 
     def _route(
-        self, context: RoutingContext, guides: tuple[Point, ...], margin: Length
+        self,
+        context: RoutingContext,
+        guides: tuple[Point, ...],
+        margin: Length,
+        obstacles: list[Bounds],
     ) -> list[Point] | None:
-        obstacles = [box.expanded(margin) for box in self.obstacles]
+        obstacles = obstacles.copy()
         start, end = context.start, context.end
         distance = margin + context.gap + pt(1)
         a = _exit(
