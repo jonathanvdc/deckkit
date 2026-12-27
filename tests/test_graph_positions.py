@@ -133,3 +133,21 @@ def test_partial_positions_respect_hard_alignment_and_preference_evidence():
         LayeredLayout(constraints=[Pin("b", y=pt(50)), Pin("a", y=pt(10))]).layout(
             context
         )
+
+
+def test_required_pins_and_directional_gaps_inform_sibling_order():
+    from deckkit.geometry import RelativePoint
+
+    layout = LayeredLayout(
+        constraints=[
+            Pin("b", x=pt(20), anchor=RelativePoint.left),
+            Pin("a", x=pt(100)),
+            RightOf("b", "c", gap=pt(25)),
+        ]
+    )
+    centers = layout.layout(_context("abc")).centers
+    assert [centers[key].x for key in "abc"] == [pt(100), pt(40), pt(-25)]
+    result = LayeredLayout("left", constraints=[Below("a", "b", gap=pt(30))]).layout(
+        _context("ab")
+    )
+    assert result.centers["a"].y - result.centers["b"].y == pt(50)

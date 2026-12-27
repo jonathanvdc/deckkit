@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from graphlib import CycleError, TopologicalSorter
 from typing import TypeVar, Union
 
-from ..constraints import PositionConstraint
+from ..constraints import Below, Pin, PositionConstraint, RightOf
 from ..units import Length, pt
 from .constraints import (
     Align,
@@ -141,6 +141,8 @@ class Constraints:
     columns: Mapping[str, str]
     shifts: Mapping[str, Length]
     positions: tuple[PositionConstraint, ...]
+    pins: Mapping[str, Length]
+    separations: tuple[tuple[str, str], ...]
 
     @classmethod
     def compile(
@@ -156,9 +158,32 @@ class Constraints:
         distances = []
         precedence: list[tuple[str, str]] = []
         positions: list[PositionConstraint] = []
+        pins: dict[str, Length] = {}
+        separations: list[tuple[str, str]] = []
         for rule in rules:
             if not isinstance(rule, (SameLayer, LayerGap, LayerOrder, Align)):
                 positions.append(rule)
+                if (
+                    isinstance(rule, Pin)
+                    and rule.strength == "required"
+                    and str(rule.key) in nodes
+                ):
+                    value = rule.x if vertical else rule.y
+                    if value is not None:
+                        box = nodes[str(rule.key)].reserved
+                        offset = (
+                            box.width * (rule.anchor.x - 0.5)
+                            if vertical
+                            else box.height * (rule.anchor.y - 0.5)
+                        )
+                        pins[str(rule.key)] = value - offset
+                if (
+                    isinstance(rule, (RightOf, Below))
+                    and rule.strength == "required"
+                    and rule.gap >= pt(0)
+                    and rule.axis == ("x" if vertical else "y")
+                ):
+                    separations.append((str(rule.reference), str(rule.key)))
                 continue
             rule._check(nodes)
             if isinstance(rule, SameLayer):
@@ -177,6 +202,8 @@ class Constraints:
             columns,
             shifts,
             tuple(positions),
+            pins,
+            tuple(separations),
         )
 
     def orders(
@@ -196,8 +223,20 @@ class Constraints:
         orders = self.orders(
             rows.__getitem__, "in the same layer. Use SameLayer to group them"
         )
+        # Absolute pins and directional gaps already imply a sibling
+        # order. Encode it before optimizing crossings to avoid a spurious
+        # conflict in the subsequent continuous solve.
+        for a, b in self.separations:
+            if a in rows and rows[a] == rows.get(b):
+                orders.setdefault(rows[a], []).append((a, b))
+        previous: dict[int, str] = {}
+        for key in sorted(self.pins, key=self.pins.__getitem__):
+            row = rows[key]
+            if row in previous and self.pins[key] != self.pins[previous[row]]:
+                orders.setdefault(row, []).append((previous[row], key))
+            previous[row] = key
         if declared:
-            previous: dict[int, str] = {}
+            previous.clear()
             for key, row in rows.items():
                 if row in previous:
                     orders.setdefault(row, []).append((previous[row], key))
