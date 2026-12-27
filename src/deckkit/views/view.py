@@ -50,7 +50,6 @@ Modifier = Union[
     tuple[Literal["animation"], Animation],
     tuple[Literal["transition"], Transition],
     tuple[Literal["tokens"], Mapping[DesignToken[Any], TokenAssignment[Any]]],
-    tuple[Literal["flex"], float],
     tuple[Literal["layout_preference"], "LayoutValues"],
     tuple[Literal["boundary"], bool],
     tuple[Literal["hidden"], bool],
@@ -217,17 +216,8 @@ class View:
         return any(m[0] == "hidden" and m[1] for m in self._modifiers)
 
     @property
-    def _layout_flex(self) -> float:
-        return next((m[1] for m in reversed(self._modifiers) if m[0] == "flex"), 0.0)
-
-    @property
     def _layout_flex_minimum(self) -> tuple[Length, Length] | None:
         return None
-
-    @property
-    def _layout_stretches_cross_axis(self) -> bool:
-        """Request a stack's resolved cross size independently of the main size."""
-        return False
 
     def padding(
         self, amount: Length | EdgeInsets = pt(16), *, edges: EdgeSet | None = None
@@ -328,8 +318,10 @@ class View:
         return self._with(("layout_preference", LayoutValues().with_value(key, value)))
 
     def flex(self, weight: float = 1) -> Self:
+        from ..layout.policies import FlexWeight
+
         require_weight(weight, "Flex weight")
-        return self._with(("flex", float(weight)))
+        return self.layout_preference(FlexWeight, float(weight))
 
     def hidden(self, *, when: bool = True) -> Self:
         """Keep this view in layout while hiding its rendered content."""

@@ -26,19 +26,9 @@ from .view import View, _as_view
 
 class _ContentModifier(LayoutView):
     @property
-    def _layout_flex(self) -> float:
-        child = self.children[0]
-        return super()._layout_flex or (0.0 if child is None else child._layout_flex)
-
-    @property
     def _layout_flex_minimum(self) -> tuple[Length, Length] | None:
         child = self.children[0]
         return None if child is None else child._layout_flex_minimum
-
-    @property
-    def _layout_stretches_cross_axis(self) -> bool:
-        child = self.children[0]
-        return child is not None and child._layout_stretches_cross_axis
 
 
 @dataclass(frozen=True, init=False)

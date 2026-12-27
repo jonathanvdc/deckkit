@@ -35,6 +35,7 @@ from .. import (
     LayoutOverflow,
     LayoutPlan,
     LayoutSize,
+    LayoutValues,
     LayoutViolation,
     Measurement,
     ProposedSize,
@@ -51,8 +52,13 @@ from ..specifications import (
 )
 
 
+def _content_preferences(children: Sequence[LayoutOccurrence]) -> LayoutValues:
+    return children[0].traits.preferences
+
+
 @dataclass(frozen=True)
 class LayeredLayout:
+    preferences = staticmethod(_content_preferences)
     dependencies = staticmethod(LayoutDependencies.combining)
 
     alignment: RelativePoint
@@ -88,6 +94,7 @@ class LayeredLayout:
 
 @dataclass(frozen=True)
 class PlacementLayout:
+    preferences = staticmethod(_content_preferences)
     dependencies = staticmethod(LayoutDependencies.combining)
 
     x: Length
@@ -129,6 +136,7 @@ class PlacementLayout:
 
 @dataclass(frozen=True, init=False)
 class PaddingLayout:
+    preferences = staticmethod(_content_preferences)
     dependencies = staticmethod(LayoutDependencies.preserving)
 
     insets: EdgeInsets
@@ -197,6 +205,7 @@ class _FrameAxis:
 
 @dataclass(frozen=True)
 class FrameLayout:
+    preferences = staticmethod(_content_preferences)
     dependencies = staticmethod(LayoutDependencies.preserving)
 
     spec: FrameSpec
@@ -250,6 +259,8 @@ class ViewThatFitsLayout:
 
 @dataclass(frozen=True)
 class FontParticipantLayout:
+    preferences = staticmethod(_content_preferences)
+
     def dependencies(self, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
         (child,) = children
         inner = child.dependencies
@@ -286,6 +297,7 @@ class FontParticipantLayout:
 
 @dataclass(frozen=True)
 class FitFontLayout:
+    preferences = staticmethod(_content_preferences)
     sizes: FontSizeRange | FontSizeSet
     axes: Axes
 
@@ -362,6 +374,7 @@ class VariantLayout:
 
 @dataclass(frozen=True)
 class ReservedSizeLayout:
+    preferences = staticmethod(_content_preferences)
     dependencies = staticmethod(LayoutDependencies.preserving)
 
     axes: Axes
@@ -422,6 +435,7 @@ class ReservedSizeLayout:
 
 @dataclass(frozen=True)
 class RotationLayout:
+    preferences = staticmethod(_content_preferences)
     dependencies = staticmethod(LayoutDependencies.combining)
 
     degrees: float

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ...geometry import RelativePoint
-from ...units import Length, pt, require_length
+from ...units import Length, pt, require_length, require_weight
 from .. import (
     Dimension,
     LayoutChild,
@@ -24,6 +24,9 @@ from .. import (
 )
 from ._distribution import Share, distribute
 
+FlexWeight = LayoutValueKey("flex weight", float)
+StretchCrossAxis = LayoutValueKey("stretch cross axis", bool)
+
 
 def _flex_shares(
     children: Sequence[LayoutChild],
@@ -36,7 +39,9 @@ def _flex_shares(
     for i in indices:
         traits = children[i].traits
         floor = (traits.flex_minimum or (pt(0), pt(0)))[dimension]
-        shares[i] = Share(traits.flex, remaining.constant(floor, "flex minimum"))
+        weight = traits.preferences.require(FlexWeight)
+        require_weight(weight, "Flex weight")
+        shares[i] = Share(weight, remaining.constant(floor, "flex minimum"))
     return distribute(remaining, shares)
 
 
@@ -60,7 +65,11 @@ class StackLayout:
             )
         ):
             return LayoutDependencies.combining(children)
-        if any(c.traits.flex or c.traits.stretches_cross_axis for c in children):
+        if any(
+            c.traits.preferences.get(FlexWeight) is not None
+            or c.traits.preferences.get(StretchCrossAxis) is True
+            for c in children
+        ):
             return LayoutDependencies.combining(children)
         return LayoutDependencies.preserving(children)
 
@@ -93,12 +102,14 @@ class StackLayout:
             width, height = (value, cross_size) if horizontal else (cross_size, value)
             return proposal.replacing(width=width, height=height, stack_axis=self.axis)
 
-        stretching = tuple(child.traits.stretches_cross_axis for child in children)
+        stretching = tuple(
+            child.traits.preferences.get(StretchCrossAxis) for child in children
+        )
         plans: dict[int, Measurement] = {}
         gaps = self.spacing * max(0, len(children) - 1)
         flexible = []
         for i, child in enumerate(children):
-            if child.traits.flex:
+            if child.traits.preferences.get(FlexWeight) is not None:
                 flexible.append(i)
             else:
                 plans[i] = child.measure(

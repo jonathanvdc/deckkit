@@ -9,7 +9,13 @@ from ...fitting import (
     select_largest_fitting,
 )
 from .annotations import AnnotatedLayout, ConnectorLayout
-from .containers import OverlayLayout, PassthroughLayout, StackLayout
+from .containers import (
+    FlexWeight,
+    OverlayLayout,
+    PassthroughLayout,
+    StackLayout,
+    StretchCrossAxis,
+)
 from .modifiers import FrameLayout, PaddingLayout, SharedWidthLayout
 from .primitives import CanvasLayout, ImageLayout, ShapeLayout, TextLayout
 from .tracks import ResolvedTracks, TrackAllocation, TrackRequirement, resolve_tracks
@@ -21,6 +27,7 @@ __all__ = [
     "ConnectorLayout",
     "DescendingSearch",
     "FitSelection",
+    "FlexWeight",
     "FrameLayout",
     "ImageLayout",
     "OverlayLayout",
@@ -31,6 +38,7 @@ __all__ = [
     "ShapeLayout",
     "SharedWidthLayout",
     "StackLayout",
+    "StretchCrossAxis",
     "TextLayout",
     "TrackAllocation",
     "TrackRequirement",

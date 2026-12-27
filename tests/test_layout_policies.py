@@ -664,7 +664,7 @@ def test_layout_preferences_are_static_scoped_and_typed(compiler):
     compiler.compile_view(
         CustomLayoutView(
             Parent(),
-            leaf.layout_preference(order, 3).layout_preference(order, 4),
+            leaf.layout_preference(order, 3).padding(pt(3)).layout_preference(order, 4),
             leaf,
             HStack(leaf),
         )
@@ -672,3 +672,13 @@ def test_layout_preferences_are_static_scoped_and_typed(compiler):
     assert observations == [[4, 1, None]]
     with pytest.raises(TypeError, match="order requires int"):
         leaf.layout_preference(order, "later")
+
+
+def test_outer_weight_overrides_spacer_and_forwarded_flex(compiler):
+    stack = HStack(
+        Spacer().flex(4).padding(pt(0)).flex(2),
+        Rectangle().flex().background(Rectangle().flex(8)),
+        spacing=pt(0),
+    )
+    layout = compiler.compile_view(stack).drawable.children[0]
+    assert [child.bounds.width for child in layout.children] == [pt(640), pt(320)]

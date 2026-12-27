@@ -24,10 +24,6 @@ class Divider(PrimitiveView):
         if self.orientation not in (None, "horizontal", "vertical"):
             raise ValueError("Divider orientation must be horizontal or vertical")
 
-    @property
-    def _layout_stretches_cross_axis(self) -> bool:
-        return True
-
     def expand(self, context: Context, metadata: ExpandedMetadata) -> ExpandedDivider:
         stroke = resolve_stroke(self.stroke, context.environment)
         return ExpandedDivider(

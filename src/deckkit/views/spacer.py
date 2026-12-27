@@ -31,10 +31,6 @@ class Spacer(LayoutView):
         super().__init__()
 
     @property
-    def _layout_flex(self) -> float:
-        return super()._layout_flex or (1.0 if self.length is None else 0.0)
-
-    @property
     def _layout_flex_minimum(self) -> tuple[Length, Length]:
         minimum = self.length if self.length is not None else self.min_length
         return minimum, minimum

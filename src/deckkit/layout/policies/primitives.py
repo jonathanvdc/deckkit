@@ -25,11 +25,14 @@ from .. import (
     LayoutDependencies,
     LayoutDimension,
     LayoutExports,
+    LayoutOccurrence,
     LayoutPlan,
+    LayoutValues,
     LocalAnchor,
     ProposedSize,
     StackAxis,
 )
+from .containers import FlexWeight, StretchCrossAxis
 
 
 @dataclass(frozen=True)
@@ -168,6 +171,9 @@ class DividerLayout:
     thickness: Length
     orientation: StackAxis | None
 
+    def preferences(self, children: Sequence[LayoutOccurrence]) -> LayoutValues:
+        return LayoutValues().with_value(StretchCrossAxis, True)
+
     def measure(
         self,
         proposal: ProposedSize,
@@ -202,6 +208,11 @@ class SpacerLayout:
 
     length: Length | None
     minimum: Length
+
+    def preferences(self, children: Sequence[LayoutOccurrence]) -> LayoutValues:
+        if self.length is None:
+            return LayoutValues().with_value(FlexWeight, 1.0)
+        return LayoutValues()
 
     def measure(
         self,
