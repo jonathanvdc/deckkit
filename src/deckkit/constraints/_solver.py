@@ -10,7 +10,7 @@ from types import MappingProxyType
 
 import kiwisolver as kiwi
 
-from .._keys import K, keyed
+from .._keys import K, components, keyed
 from ..geometry import Bounds, Point
 from ..units import POINT_TOLERANCE, Length, pt, require_length
 from ._model import Axis, PositionConstraint, Relation, _check_weight
@@ -78,12 +78,6 @@ class _Clause:
 
 
 @dataclass(frozen=True)
-class _Box:
-    x: kiwi.Variable
-    y: kiwi.Variable
-
-
-@dataclass(frozen=True)
 class _Equation:
     """A measured relation in center coordinates, independent of any solver trial."""
 
@@ -139,13 +133,10 @@ class _Equation:
         return min(1.0, max(weights))
 
     def compile(
-        self, index: int, boxes: Mapping[str, _Box], *, downscale: bool
+        self, index: int, variables: Mapping[str, kiwi.Variable], *, downscale: bool
     ) -> _Clause:
         rule = self.source
-        terms = [
-            kiwi.Term(boxes[k].x if rule.axis == "x" else boxes[k].y, weight)
-            for k, weight in self.weights
-        ]
+        terms = [kiwi.Term(variables[k], weight) for k, weight in self.weights]
         # Never weaken the residual test when rescaling a solver trial.
         # Expand small coefficients to the same precision as unit rows.
         measured = kiwi.Expression(terms, self.constant)
@@ -260,36 +251,51 @@ class _Trial:
     rows: tuple[tuple[int, _Equation], ...]
 
     def solve(self, rules: tuple[PositionConstraint, ...]) -> PositionSolution | None:
-        result = self._attempt(rules, downscale=False)
-        # Kiwi uses absolute tolerances. Keep small differences between
-        # large rows intact during elimination. If large residuals suggest
-        # a conflict, retry with the common scale factored out.
-        if result is None and any(row.scale > 1 for _, row in self.rows):
-            return self._attempt(rules, downscale=True)
-        return result
-
-    def _attempt(
-        self, rules: tuple[PositionConstraint, ...], *, downscale: bool
-    ) -> PositionSolution | None:
-        boxes = {
-            k: _Box(kiwi.Variable(k + ".x"), kiwi.Variable(k + ".y"))
-            for k in self.sizes
+        axes: dict[Axis, dict[str, Length]] = {
+            "x": {k: b.center.x for k, b in self.sizes.items()},
+            "y": {k: b.center.y for k, b in self.sizes.items()},
         }
-        clauses = [row.compile(i, boxes, downscale=downscale) for i, row in self.rows]
-        solver = kiwi.Solver()
-        try:
-            for clause in clauses:
-                solver.addConstraint(clause.compiled)
-        except kiwi.UnsatisfiableConstraint:
-            return None
-        solution = _finish(solver, boxes, self.sizes, clauses, rules)
-        # Validate the actual result, including weak input tie-breakers.
-        for clause in clauses:
-            if clause.relation.strength != "required":
-                continue
-            if clause.error() > _FEASIBILITY_TOLERANCE:
+        preferences: list[_Clause] = []
+        for part in self._parts():
+            solved = part.solve(axes[part.axis])
+            if solved is None:
                 return None
-        return solution
+            preferences.extend(c for c in solved if c.relation.strength != "required")
+        centers = {k: Point(axes["x"][k], axes["y"][k]) for k in self.sizes}
+        unmet = []
+        costs = []
+        for clause in sorted(preferences, key=lambda c: c.index):
+            error = pt(clause.error())
+            costs.append(clause.compiled.strength() * error.points)
+            if error > POINT_TOLERANCE:
+                index, _ = self.rows[clause.index]
+                unmet.append(PreferenceViolation(rules[index], clause.relation, error))
+        return PositionSolution(MappingProxyType(centers), tuple(unmet), fsum(costs))
+
+    def _parts(self) -> Iterator[_Part]:
+        """Keep precision retries and tie breakers local to connected variables."""
+        for axis in ("x", "y"):
+            rows = [
+                (i, row)
+                for i, (_, row) in enumerate(self.rows)
+                if row.source.axis == axis
+            ]
+            if not rows:
+                continue
+            links = (
+                (row.weights[0][0], k) for _, row in rows for k, _ in row.weights[1:]
+            )
+            groups = components(self.sizes, links)
+            parts: dict[str | None, list[tuple[int, _Equation]]] = {}
+            for i, row in rows:
+                group = groups[row.weights[0][0]] if row.weights else None
+                parts.setdefault(group, []).append((i, row))
+            members: dict[str, list[str]] = {}
+            for k, group in groups.items():
+                members.setdefault(group, []).append(k)
+            for group, equations in parts.items():
+                keys = tuple(members[group]) if group is not None else ()
+                yield _Part(axis, keys, tuple(equations))
 
     def conflict(self, rules: tuple[PositionConstraint, ...]) -> PositionConflict:
         """Minimize by declaration, using the same feasibility test as placement."""
@@ -303,39 +309,53 @@ class _Trial:
         return PositionConflict(tuple(rules[i] for i in indices))
 
 
-def _finish(
-    solver: kiwi.Solver,
-    boxes: Mapping[str, _Box],
-    sizes: Mapping[str, Bounds],
-    clauses: list[_Clause],
-    rules: tuple[PositionConstraint, ...],
-) -> PositionSolution:
+@dataclass(frozen=True)
+class _Part:
+    axis: Axis
+    keys: tuple[str, ...]
+    rows: tuple[tuple[int, _Equation], ...]
+
+    def solve(self, positions: dict[str, Length]) -> list[_Clause] | None:
+        solved = self._attempt(positions, downscale=False)
+        if solved is None and any(row.scale > 1 for _, row in self.rows):
+            solved = self._attempt(positions, downscale=True)
+        return solved
+
+    def _attempt(
+        self, positions: dict[str, Length], *, downscale: bool
+    ) -> list[_Clause] | None:
+        variables = {k: kiwi.Variable(k) for k in self.keys}
+        clauses = [
+            row.compile(i, variables, downscale=downscale) for i, row in self.rows
+        ]
+        solver = kiwi.Solver()
+        try:
+            for clause in clauses:
+                solver.addConstraint(clause.compiled)
+        except kiwi.UnsatisfiableConstraint:
+            return None
+        _suggest(
+            solver, clauses, [v == positions[k].points for k, v in variables.items()]
+        )
+        for clause in clauses:
+            if (
+                clause.relation.strength == "required"
+                and clause.error() > _FEASIBILITY_TOLERANCE
+            ):
+                return None
+        positions.update((k, pt(v.value())) for k, v in variables.items())
+        return clauses
+
+
+def _suggest(
+    solver: kiwi.Solver, clauses: list[_Clause], stays: list[kiwi.Constraint]
+) -> None:
     # First optimize the author's preferences. Adding low-weight stays
     # can change that optimum in high-leverage systems. Compare the total
     # cost instead of freezing individual residuals as extra equalities,
     # which would discard valid ties and amplify floating-point error.
-    def penalty() -> float:
-        return fsum(
-            c.compiled.strength() * c.error()
-            for c in clauses
-            if c.relation.strength != "required"
-        )
-
     solver.updateVariables()
     baseline = [(c, c.error()) for c in clauses if c.relation.strength != "required"]
-    involved = {
-        t.variable().name()
-        for clause in clauses
-        for t in clause.compiled.expression().terms()
-    }
-    stays = []
-    for key, box in boxes.items():
-        origin = sizes[key].center
-        for var, value in ((box.x, origin.x), (box.y, origin.y)):
-            if var.name() in involved:
-                stays.append(var == value.points)
-            else:
-                solver.addConstraint(var == value.points)
 
     def suggest(group: list[kiwi.Constraint]) -> None:
         # Lowering a secondary weight alone can still overwhelm a nearly
@@ -362,13 +382,3 @@ def _finish(
             suggest(group[middle:])
 
     suggest(stays)
-    centers = {k: Point(pt(b.x.value()), pt(b.y.value())) for k, b in boxes.items()}
-    unmet = []
-    for clause in clauses:
-        if clause.relation.strength != "required":
-            error = pt(clause.error())
-            if error > POINT_TOLERANCE:
-                unmet.append(
-                    PreferenceViolation(rules[clause.index], clause.relation, error)
-                )
-    return PositionSolution(MappingProxyType(centers), tuple(unmet), penalty())

@@ -513,3 +513,17 @@ def test_offsets_exclude_chains_and_almost_balanced_coefficients():
     ]
     problem = PositionProblem({k: box() for k in "abcd"}, rules)
     assert problem.minimum_offsets("x") == {("a", "b"): pt(10), ("b", "c"): pt(10)}
+
+
+@pytest.mark.parametrize("axis", ["x", "y"])
+def test_solver_retries_are_local_to_connected_coordinates(axis):
+    rules = [
+        Relation("x", (Term("a", 100), Term("b", -100.0000005))),
+        Relation("x", (Term("a", 100), Term("b", -100))),
+        Pin("c", **{axis: pt(107.1)}),
+        Pin("d", **{axis: pt(137.2)}),
+        Relation(axis, (Term("d", 1e8), Term("c", -1e8)), value=pt(30.1e8)),
+    ]
+    solved = solve_positions({k: box() for k in "abcd"}, rules)
+    assert solved.centers["a"].x == solved.centers["b"].x == pt(0)
+    assert getattr(solved.centers["c"], axis).points == pytest.approx(107.1)
