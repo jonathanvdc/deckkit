@@ -53,3 +53,39 @@ def test_export_accepts_keys_and_reports_the_physical_slide_on_error(tmp_path):
         deck.write_svg(path, slide="target", step=1)
     with pytest.raises(KeyError, match="missing"):
         deck.write_svg(path, slide="missing")
+
+
+def test_sections_survive_reversal_partial_slices_and_expansion():
+    from deckkit import Section
+    from deckkit.animation import SlideTimeline
+
+    class Animated(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+    deck = Deck(
+        [
+            Slide("Cover"),
+            Section("Intro", [Animated("a").key("a"), Slide("b")], key="intro"),
+            Section("Intro", [Slide("c")], key="closer"),
+        ]
+    )
+    assert deck.outline.slide(1).section is None
+    assert deck.outline.section("intro").slide_numbers == range(2, 4)
+    assert deck.section("intro")[0] is deck.slide("a")
+    assert deck[2:].outline.section("intro").slide_count == 1
+    assert deck[::-1].outline.section("intro").number == 2
+    assert deck.compile().outline == deck.outline
+    expanded = deck.compile().expanding_steps()
+    assert expanded.outline.section("intro").slide_numbers == range(2, 5)
+    assert expanded.outline.section("closer").first_slide == 5
+
+
+def test_empty_or_ambiguous_sections_are_rejected():
+    from deckkit import Section
+
+    with pytest.raises(ValueError, match="at least one"):
+        Section("No slides", [])
+    section = Section("S", [Slide("X")], key="s")
+    with pytest.raises(ValueError, match="Duplicate section key"):
+        Deck([section, section])

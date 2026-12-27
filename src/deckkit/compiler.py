@@ -74,11 +74,13 @@ class CompiledDeck:
 
     def __post_init__(self) -> None:
         # A compiled deck can be assembled from independent slides or builds.
-        slides = tuple(slide._at(number) for number, slide in enumerate(self.slides, 1))
-        object.__setattr__(self, "slides", slides)
-        object.__setattr__(
-            self, "outline", DeckOutline(tuple(s.location for s in slides))
+        outline = DeckOutline.reindex(slide.location for slide in self.slides)
+        slides = tuple(
+            slide._at(location)
+            for slide, location in zip(self.slides, outline.locations)
         )
+        object.__setattr__(self, "slides", slides)
+        object.__setattr__(self, "outline", outline)
 
     def slide(self, number: int | str) -> CompiledSlide:
         return self.slides[self.outline.slide(number).number - 1]
@@ -131,10 +133,9 @@ class CompiledSlide:
     def label(self) -> str | None:
         return self.location.label
 
-    def _at(self, number: int) -> CompiledSlide:
-        if self.location.number == number:
+    def _at(self, location: SlideLocation) -> CompiledSlide:
+        if self.location == location:
             return self
-        location = replace(self.location, number=number)
         return replace(
             self, states=tuple(replace(v, location=location) for v in self.states)
         )

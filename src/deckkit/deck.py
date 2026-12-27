@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
+from itertools import groupby
 from os import PathLike
 from typing import TYPE_CHECKING, Any, overload
 
 from .effects import ShadowFallback
-from .structure import DeckOutline, SlideLocation
+from .structure import DeckOutline, SectionInfo, SlideLocation
 from .theme import Theme
 from .units import Length, pt, require_length
 from .views.slide import Slide
@@ -26,6 +27,66 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True, init=False)
+class Section:
+    """A titled group of slides, with an optional stable key."""
+
+    title: str
+    slides: tuple[Slide, ...]
+    key: str | None
+
+    def __init__(
+        self, title: str, slides: Iterable[Slide], *, key: str | None = None
+    ) -> None:
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError("Section title must be a nonempty string")
+        if key is not None and (not isinstance(key, str) or not key.strip()):
+            raise ValueError("Section key must be a nonempty string")
+        items = tuple(slides)
+        if not items:
+            raise ValueError("Section must contain at least one slide")
+        if not all(isinstance(v, Slide) for v in items):
+            raise TypeError("Section entries must be Slide instances")
+        object.__setattr__(self, "title", title)
+        object.__setattr__(self, "slides", items)
+        object.__setattr__(self, "key", key)
+
+
+def _flatten(
+    entries: Iterable[Slide | Section],
+) -> tuple[tuple[Slide, ...], DeckOutline]:
+    items: list[Slide] = []
+    locations = []
+    number = 0
+    for entry in entries:
+        section = None
+        if isinstance(entry, Section):
+            number += 1
+            section = SectionInfo(
+                entry.title, entry.key, number, len(items) + 1, len(entry.slides)
+            )
+            slides = entry.slides
+        elif isinstance(entry, Slide):
+            slides = (entry,)
+        else:
+            raise TypeError("Deck entries must be Slide or Section instances")
+        for slide in slides:
+            items.append(slide)
+            locations.append(SlideLocation.for_slide(slide, len(items), section))
+    return tuple(items), DeckOutline(tuple(locations))
+
+
+def _entries(
+    slides: tuple[Slide, ...], locations: tuple[SlideLocation, ...]
+) -> Iterator[Slide | Section]:
+    for section, group in groupby(zip(slides, locations), lambda item: item[1].section):
+        members = (slide for slide, _ in group)
+        if section is None:
+            yield from members
+        else:
+            yield Section(section.title, members, key=section.key)
+
+
+@dataclass(frozen=True, init=False)
 class Deck(Sequence[Slide]):
     """An ordered presentation. Each deck defaults to its own Clarity theme."""
 
@@ -38,7 +99,7 @@ class Deck(Sequence[Slide]):
 
     def __init__(
         self,
-        slides: Iterable[Slide],
+        slides: Iterable[Slide | Section],
         *,
         theme: Theme | None = None,
         width: Length = pt(960),
@@ -47,9 +108,7 @@ class Deck(Sequence[Slide]):
     ) -> None:
         from .variables import Variable
 
-        items = tuple(slides)
-        if any(not isinstance(slide, Slide) for slide in items):
-            raise TypeError("Deck entries must be Slide instances")
+        items, outline = _flatten(slides)
         if theme is None:
             from .themes import ClarityTheme
 
@@ -63,9 +122,6 @@ class Deck(Sequence[Slide]):
         require_length(height)
         if width.points <= 0 or height.points <= 0:
             raise ValueError("Deck dimensions must be positive")
-        outline = DeckOutline(
-            tuple(SlideLocation.for_slide(slide, n) for n, slide in enumerate(items, 1))
-        )
         object.__setattr__(self, "outline", outline)
         object.__setattr__(self, "slides", items)
         object.__setattr__(self, "theme", theme)
@@ -76,6 +132,11 @@ class Deck(Sequence[Slide]):
     def slide(self, number: int | str) -> Slide:
         """Select by one-based number or key. Sequence indexing stays zero-based."""
         return self.slides[self.outline.slide(number).number - 1]
+
+    def section(self, key: str) -> Deck:
+        """Return the section as an independently compilable deck."""
+        numbers = self.outline.section(key).slide_numbers
+        return self[numbers.start - 1 : numbers.stop - 1]
 
     def __len__(self) -> int:
         return len(self.slides)
@@ -91,7 +152,7 @@ class Deck(Sequence[Slide]):
     def __getitem__(self, index: int | slice) -> Slide | Deck:
         if isinstance(index, slice):
             return Deck(
-                self.slides[index],
+                _entries(self.slides[index], self.outline.locations[index]),
                 theme=self.theme,
                 width=self.width,
                 height=self.height,

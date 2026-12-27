@@ -7,6 +7,13 @@ at the package root.
 """
 
 from .compiler import CompiledDeck, CompiledSlide, CompiledView, Compiler
-from .deck import Deck
+from .deck import Deck, Section
 
-__all__ = ["CompiledDeck", "CompiledSlide", "CompiledView", "Compiler", "Deck"]
+__all__ = [
+    "CompiledDeck",
+    "CompiledSlide",
+    "CompiledView",
+    "Compiler",
+    "Deck",
+    "Section",
+]

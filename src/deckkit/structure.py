@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
+from itertools import groupby
 from typing import TYPE_CHECKING
 
 from ._selection import slide_at
@@ -15,14 +16,32 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
+class SectionInfo:
+    """A contiguous slide range with one-based section and slide numbers."""
+
+    title: str
+    key: str | None
+    number: int
+    first_slide: int
+    slide_count: int
+
+    @property
+    def slide_numbers(self) -> range:
+        return range(self.first_slide, self.first_slide + self.slide_count)
+
+
+@dataclass(frozen=True)
 class SlideLocation:
     number: int
     label: str | None = None
     key: str | None = None
+    section: SectionInfo | None = None
 
     @classmethod
-    def for_slide(cls, slide: Slide, number: int) -> SlideLocation:
-        return cls(number, slide._diagnostic_label(), slide.slide_key)
+    def for_slide(
+        cls, slide: Slide, number: int, section: SectionInfo | None = None
+    ) -> SlideLocation:
+        return cls(number, slide._diagnostic_label(), slide.slide_key, section)
 
     @contextmanager
     def context(self, step: int | None = None) -> Iterator[None]:
@@ -79,6 +98,43 @@ class DeckOutline:
                 if location.key in seen:
                     raise ValueError(f"Duplicate slide key {location.key!r}")
                 seen.add(location.key)
+
+        section_keys = [s.key for s in self.sections if s.key is not None]
+        if len(set(section_keys)) != len(section_keys):
+            raise ValueError("Duplicate section key")
+
+    @classmethod
+    def reindex(cls, locations: Iterable[SlideLocation]) -> DeckOutline:
+        """Renumber a selection or expansion, keeping contiguous sections together."""
+        result: list[SlideLocation] = []
+        number = 0
+        for section, group in groupby(locations, lambda loc: loc.section):
+            batch = tuple(group)
+            if section is not None:
+                number += 1
+                section = replace(
+                    section,
+                    number=number,
+                    first_slide=len(result) + 1,
+                    slide_count=len(batch),
+                )
+            for item in batch:
+                result.append(replace(item, number=len(result) + 1, section=section))
+        return cls(tuple(result))
+
+    @cached_property
+    def sections(self) -> tuple[SectionInfo, ...]:
+        return tuple(
+            loc.section
+            for loc in self.locations
+            if loc.section and loc.section.first_slide == loc.number
+        )
+
+    def section(self, key: str) -> SectionInfo:
+        for section in self.sections:
+            if section.key == key:
+                return section
+        raise KeyError(f"Unknown section key {key!r}")
 
     @cached_property
     def _by_key(self) -> dict[str, SlideLocation]:
