@@ -125,3 +125,12 @@ def test_named_background_does_not_block_external_automatic_callouts(compiler):
         isinstance(n, DrawableText) and n.text == "Value"
         for n in result.drawable.walk()
     )
+
+
+def test_fill_opacity_must_be_serializable_as_a_number():
+    from decimal import Decimal
+    from fractions import Fraction
+
+    for alpha in [True, Decimal("0.2"), Fraction(1, 2)]:
+        with pytest.raises(TypeError, match="opacity"):
+            RegionMark(PlotRegion(), fill_opacity=alpha)

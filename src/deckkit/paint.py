@@ -9,6 +9,14 @@ from .context import Environment
 from .theme import Color, ColorStyle
 
 
+def validate_opacity(value: float) -> None:
+    """Check numeric values before they enter composite paint or export markup."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError("Paint opacity must be an int or float")
+    if not 0 <= value <= 1:
+        raise ValueError("Paint opacity must be between zero and one")
+
+
 @dataclass(frozen=True)
 class GradientStop:
     color: ColorStyle
@@ -18,8 +26,7 @@ class GradientStop:
     def __post_init__(self) -> None:
         if not 0 <= self.offset <= 1:
             raise ValueError("Gradient offsets must be between zero and one")
-        if not 0 <= self.opacity <= 1:
-            raise ValueError("Gradient opacity must be between zero and one")
+        validate_opacity(self.opacity)
 
 
 @dataclass(frozen=True)

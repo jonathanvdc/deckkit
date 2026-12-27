@@ -9,6 +9,7 @@ from typing import Union
 from typing_extensions import TypeAlias
 
 from .context import Environment
+from .paint import validate_opacity
 from .theme import Color, ColorStyle
 from .tokens import DesignToken
 from .units import Length, pt, require_length
@@ -31,8 +32,7 @@ class Shadow:
             require_length(value)
         if self.radius < pt(0):
             raise ValueError("Shadow radius must be nonnegative")
-        if not 0 <= self.opacity <= 1:
-            raise ValueError("Shadow opacity must be between zero and one")
+        validate_opacity(self.opacity)
         if not isinstance(self.color, (Color, DesignToken)):
             raise TypeError("Shadow color must be a Color or a color token")
 

@@ -3,11 +3,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ..canvas import Stroke
-from ..canvas._geometry import validate_opacity
 from ..canvas.elements import Ellipse as CanvasEllipse
 from ..context import Context
 from ..drawables import Bounds
 from ..expanded_views import ExpandedDrawing, ExpandedMetadata
+from ..paint import validate_opacity
 from ..theme import ColorStyle, ForegroundColor
 from ..units import pt
 from ._drawing import expand_drawing

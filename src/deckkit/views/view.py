@@ -391,7 +391,7 @@ class View:
 
     def opacity(self, amount: float) -> Self:
         """Multiply the opacity of the fills, strokes, text, and images in this view."""
-        from ..canvas._geometry import validate_opacity
+        from ..paint import validate_opacity
 
         validate_opacity(amount)
         return self._with(("opacity", float(amount)))

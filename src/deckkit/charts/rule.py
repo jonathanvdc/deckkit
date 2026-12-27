@@ -2,11 +2,11 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from math import isfinite
 from typing import Literal
 
 from ..canvas import Line, Rect, Stroke
 from ..geometry import Point
+from ..paint import validate_opacity
 from ..theme import AccentColor, ColorStyle
 from ._marks import _DEFAULT_LINE_STROKE, PositionValue
 from .anchors import PlotFraction, PlotRegion, plot_coordinate
@@ -77,8 +77,7 @@ class RegionMark(PreparedChartContent):
     def __post_init__(self) -> None:
         if not isinstance(self.region, PlotRegion):
             raise TypeError("RegionMark requires a PlotRegion")
-        if not isfinite(self.fill_opacity) or not 0 <= self.fill_opacity <= 1:
-            raise ValueError("RegionMark fill opacity must be between zero and one")
+        validate_opacity(self.fill_opacity)
 
     def domain_contributions(self) -> Iterable[DomainContribution]:
         if self.include_in_domain:

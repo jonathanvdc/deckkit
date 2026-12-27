@@ -1,7 +1,7 @@
 from dataclasses import dataclass
-from math import isfinite
 from typing import Literal
 
+from ..paint import validate_opacity
 from ..theme import ColorStyle, ForegroundColor
 from ..units import Length, pt, require_length
 
@@ -23,8 +23,7 @@ class Stroke:
             require_length(segment)
             if segment <= pt(0):
                 raise ValueError("Stroke dash lengths must be positive")
-        if not isfinite(self.opacity) or not 0 <= self.opacity <= 1:
-            raise ValueError("Canvas opacity must be between zero and one")
+        validate_opacity(self.opacity)
         if self.line_cap not in ("butt", "round", "square"):
             raise ValueError("Unknown Canvas stroke line cap")
         if self.line_join not in ("miter", "round", "bevel"):

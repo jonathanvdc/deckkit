@@ -18,9 +18,10 @@ from ..drawables import (
 )
 from ..effects import ShadowStyle
 from ..geometry import PathGeometry, Point
+from ..paint import validate_opacity
 from ..theme import ColorStyle
 from ..units import Length, pt, require_length
-from ._geometry import translate_point, validate_key, validate_opacity
+from ._geometry import translate_point, validate_key
 from .clipping import flatten_path
 from .context import CanvasContext
 from .elements import CanvasElement

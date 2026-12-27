@@ -22,6 +22,7 @@ from ..measurement import (
     StyledTextSpan,
     layout_styled_text,
 )
+from ..paint import validate_opacity
 from ..theme import ColorStyle, ForegroundColor, TextStyle, Typography
 from ..tokens import DesignToken
 from ..units import Length, pt, require_length
@@ -31,7 +32,6 @@ from ._geometry import (
     translate_point,
     validate_bounds,
     validate_key,
-    validate_opacity,
 )
 from .context import CanvasContext
 from .style import Stroke
