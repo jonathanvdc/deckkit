@@ -22,6 +22,8 @@ class PlotFraction:
     value: float
 
     def __post_init__(self) -> None:
+        if isinstance(self.value, bool) or not isinstance(self.value, (int, float)):
+            raise TypeError("Plot fraction must be an int or float")
         if not 0 <= self.value <= 1:
             raise ValueError("Plot fraction must be between zero and one")
 

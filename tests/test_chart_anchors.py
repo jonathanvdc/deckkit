@@ -160,3 +160,14 @@ def test_region_can_use_one_band_and_a_fraction(compiler):
 )
 def test_empty_regions_are_unavailable(compiler, region):
     assert not any(isinstance(n, DrawableRectangle) for n in _draw(compiler, region))
+
+
+def test_invalid_guide_geometry_fails_early(compiler):
+    from decimal import Decimal
+    from deckkit.geometry import Bounds
+
+    for value in [True, Decimal("0.2")]:
+        with pytest.raises(TypeError, match="fraction"):
+            PlotFraction(value)
+    with pytest.raises(ValueError, match="non-negative"):
+        _draw(compiler, lambda _: Bounds(pt(0), pt(0), pt(-1), pt(10)))

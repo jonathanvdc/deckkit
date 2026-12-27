@@ -72,9 +72,13 @@ annotated = Annotated(
   the center of a whole band, even when it contains several bars.
 - `PlotFraction(0)` selects the left or bottom of the data area. `PlotFraction(1)`
   selects the right or top. Fractions measure physical distance on that scale.
-- Attachments leave domains unchanged. A point outside either domain suppresses
-  dependent annotations. A point inside the domain still exists when a nearby
-  mark is hidden. To reveal the label with a build, set `Label(visible=...)`.
+- Attachments leave domains unchanged. Labels and connector endpoints inherit
+  visibility by default. A point outside either domain hides them. Forcing a
+  label to `visible=True` or routing a visible wire through an unavailable
+  waypoint raises an error.
+- A point inside the domain still exists when a mark there is hidden.
+  To reveal a label while respecting clipping, use
+  `Label(..., visible=None if revealed else False)`.
 - For custom geometry, supply a function from `ChartContext` to `Bounds`,
   `PathGeometry` or `None`. A callback such as `lambda ctx: ctx.data_bounds`
   exports the data area itself. Paths support `PathAnchor` sampling. Cutting a

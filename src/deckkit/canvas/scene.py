@@ -92,7 +92,9 @@ class CanvasScene:
                 raise TypeError("Canvas anchor names must be strings")
             if not name:
                 raise ValueError("Canvas anchor names must not be empty")
-            if value is not None and not isinstance(value, (Bounds, PathGeometry)):
+            if isinstance(value, Bounds):
+                validate_bounds(value)
+            elif value is not None and not isinstance(value, PathGeometry):
                 raise TypeError(
                     f"Canvas anchor {name!r} must be Bounds, PathGeometry or None"
                 )
