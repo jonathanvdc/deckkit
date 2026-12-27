@@ -425,16 +425,25 @@ def add_shapes(
     if isinstance(node, NativeTable):
         return (add_native_table(shapes, node, name),)
     shadow = node.metadata.shadow
-    if (
-        shadow is not None
-        and isinstance(node, DrawableRichText)
-        and any(isinstance(child, DrawableRectangle) for child in node.children)
+    highlighted = isinstance(node, DrawableRichText) and any(
+        isinstance(child, DrawableRectangle) for child in node.children
+    )
+    rows = (
+        isinstance(node, (DrawableText, DrawableRichText))
+        and node.text_placement == "rows"
+        and len(node.metrics.lines) > 1
+    )
+    if (highlighted and shadow is not None) or (
+        node.metadata.grouped and (highlighted or rows)
     ):
-        # The text and its highlights paint a single silhouette.
+        # Text split into runs and highlights still represents one object.
         group = shapes.add_group_shape()
         group.name = name or node.identity
-        apply_shadow(group.element.grpSpPr, shadow, "a:scene3d", "a:extLst")
-        plain = replace(node, metadata=replace(node.metadata, shadow=None))
+        if shadow is not None:
+            apply_shadow(group.element.grpSpPr, shadow, "a:scene3d", "a:extLst")
+        plain = replace(
+            node, metadata=replace(node.metadata, shadow=None, grouped=False)
+        )
         add_shapes(group.shapes, plain, slide_number, name=name)
         return (group,)
     backgrounds = (

@@ -140,3 +140,19 @@ def test_canvas_group_label_stays_on_the_group(tmp_path):
     group = Presentation(path).slides[0].shapes[0]
     assert group.name == "Diagram"
     assert group.shapes[0].name == "Rectangle"
+
+
+def test_editable_group_keeps_text_and_highlight_together(tmp_path):
+    from pptx import Presentation
+
+    from deckkit.themes import Color
+    from deckkit.views import TextLine
+
+    view = Text(TextLine("Content", background_style=Color("#ABCDEF"))).grouped(
+        "Summary"
+    )
+    path = tmp_path / "highlight.pptx"
+    Deck([Slide(view)]).write_pptx(path)
+    (group,) = Presentation(path).slides[0].shapes
+    assert group.name == "Summary"
+    assert [s.text for s in group.shapes] == ["", "Content"]
