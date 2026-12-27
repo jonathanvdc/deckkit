@@ -23,7 +23,14 @@ from ._font_metrics import (
     baseline_offset,
     missing_clusters,
 )
-from ._line_breaks import NO_BREAKS, BreakPoint, Breaks, RowMetrics, plan_rows
+from ._line_breaks import (
+    NO_BREAKS,
+    BreakPoint,
+    Breaks,
+    RowMetrics,
+    plan_rows,
+    wrap_words,
+)
 from .fonts import Font, FontResolver, ResolvedFont
 from .units import Length, exceeds, pt
 
@@ -320,38 +327,15 @@ def layout_styled_text(
             )
             start += len(value)
 
-    def words(
-        line: StyledTextLine, offset: int
-    ) -> list[tuple[_TextPiece | None, list[_TextPiece]]]:
-        result: list[tuple[_TextPiece | None, list[_TextPiece]]] = []
-        pending_space: _TextPiece | None = None
-        current: list[_TextPiece] = []
+    def parts(line: StyledTextLine, offset: int) -> Iterator[tuple[bool, _TextPiece]]:
         for span in line.spans:
             for start, end, space in word_parts(span.text):
-                value = span.text[start:end]
-                if space:
-                    if current:
-                        result.append((pending_space, current))
-                        current = []
-                        pending_space = None
-                    # Keep the first inter-word space even if one whitespace
-                    # sequence crosses multiple typography spans.
-                    if pending_space is None:
-                        pending_space = next(
-                            measure_pieces(" ", span, (offset + start + 1,))
-                        )
-                else:
-                    current.extend(
-                        measure_pieces(
-                            value,
-                            span,
-                            tuple(range(offset + start + 1, offset + end + 1)),
-                        )
-                    )
+                value = " " if space else span.text[start:end]
+                first = offset + start + 1
+                offsets = tuple(range(first, first + len(value)))
+                for piece in measure_pieces(value, span, offsets):
+                    yield space, piece
             offset += len(span.text)
-        if current:
-            result.append((pending_space, current))
-        return result
 
     def preserved(line: StyledTextLine, offset: int, column: int) -> list[_TextPiece]:
         result: list[_TextPiece] = []
@@ -526,40 +510,19 @@ def layout_styled_text(
                     line_start,
                 )
             continue
-        current: list[_TextPiece] = []
-        current_width = pt(0)
-        wrap_space = None
-        for separator, word in words(logical, line_start):
-            separator_width = (
-                separator.width if separator is not None and current else pt(0)
+        for trimmed, pieces in wrap_words(parts(logical, line_start), width):
+            wrap_space = (
+                None
+                if trimmed is None
+                else WrapSpace(next(paint_runs(trimmed, pt(0))), trimmed.offsets[0])
             )
-            word_width = sum((item.width for item in word), pt(0))
-            if current and exceeds(current_width + separator_width + word_width, width):
-                add_visual_line(
-                    current,
-                    logical.background,
-                    logical.spans[0],
-                    line_start,
-                    wrap_space=wrap_space,
-                )
-                assert separator is not None
-                wrap_space = WrapSpace(
-                    next(paint_runs(separator, pt(0))), separator.offsets[0]
-                )
-                current, current_width = [], pt(0)
-                separator_width = pt(0)
-            if separator is not None and current:
-                current.append(separator)
-                current_width += separator_width
-            current.extend(word)
-            current_width += word_width
-        add_visual_line(
-            current,
-            logical.background,
-            logical.spans[0],
-            line_start,
-            wrap_space=wrap_space,
-        )
+            add_visual_line(
+                pieces,
+                logical.background,
+                logical.spans[0],
+                line_start,
+                wrap_space=wrap_space,
+            )
     return MeasuredRichText(
         tuple(visual_lines),
         max((line.width for line in visual_lines), default=pt(0)),

@@ -15,6 +15,7 @@ from ._characters import (
     expand_tabs,
     word_parts,
 )
+from ._line_breaks import wrap_words
 from .fonts import ResolvedFont
 from .units import Length, pt, require_length
 
@@ -116,7 +117,6 @@ class PillowMeasurer:
         )
 
     @staticmethod
-    @lru_cache(maxsize=2048)
     def measure(
         text: str,
         face: ResolvedFont,
@@ -127,87 +127,96 @@ class PillowMeasurer:
     ) -> MeasuredText:
         require_length(size)
         require_length(width)
-        font = PillowMeasurer._font(face.path, face.index, size.points)
-        shaping_font = _shaping_font(face.path, face.index)
 
-        carets: list[float] = []
+        def shape(value: str) -> MeasuredText:
+            return _measure_line(value, face, size, line_spacing)
 
-        def length(value: str, *, check_coverage: bool = False) -> float:
-            if not value:
-                return 0.0
-            buffer = _shape(value, shaping_font)
-            if check_coverage and any(
-                info.codepoint == 0 for info in buffer.glyph_infos
-            ):
-                warn(
-                    f"Measured font {font.getname()} is missing glyphs in {value!r}",
-                    stacklevel=2,
-                )
-            # Keep the advance at each source boundary from this shaping
-            # pass. Divide a multi-character cluster across its source units.
-            if flow == "verbatim" and check_coverage and len(lines) == 1:
-                advances: dict[int, int] = {}
-                for info, pos in zip(buffer.glyph_infos, buffer.glyph_positions):
-                    advances[info.cluster] = (
-                        advances.get(info.cluster, 0) + pos.x_advance
-                    )
-                stops = sorted(advances) + [len(value)]
-                total = 0
-                carets.append(0.0)
-                for a, b in zip(stops, stops[1:]):
-                    for i in range(1, b - a + 1):
-                        carets.append(
-                            (total + advances[a] * i / (b - a))
-                            * size.points
-                            / shaping_font.face.upem
-                        )
-                    total += advances[a]
-            return float(
-                sum(p.x_advance for p in buffer.glyph_positions)
-                * size.points
-                / shaping_font.face.upem
-            )
-
+        paragraphs = text.split("\n")
         if flow == "verbatim":
-            lines = [
-                expand_tabs(row)[0] if "\t" in row else row for row in text.split("\n")
+            rows = [
+                shape(expand_tabs(row)[0] if "\t" in row else row) for row in paragraphs
             ]
+            if len(rows) == 1:
+                return rows[0]
         else:
-            lines = []
-            for paragraph in text.split("\n"):
-                line = ""
-                for a, b, space in word_parts(paragraph):
-                    if space:
-                        continue
-                    word = paragraph[a:b]
-                    candidate = f"{line} {word}" if line else word
-                    if line and length(candidate) > width.points:
-                        lines.append(line)
-                        line = word
-                    else:
-                        line = candidate
-                lines.append(line)
-        ascent, descent = (v / 4 for v in font.getmetrics())
-        line_height = (ascent + descent) * line_spacing
-        family, style = font.getname()
-        cap_height = shaping_font.get_metric_position(hb.OTMetricsTag.CAP_HEIGHT)
-        if cap_height is None or cap_height <= 0:
-            glyph = shaping_font.get_nominal_glyph(ord("H"))
-            extents = (
-                shaping_font.get_glyph_extents(glyph) if glyph is not None else None
-            )
-            cap_height = extents.y_bearing if extents is not None else None
-        return MeasuredText(
-            tuple(lines),
-            pt(max((length(line, check_coverage=True) for line in lines), default=0)),
-            pt(len(lines) * line_height),
-            pt(ascent),
-            pt(line_height),
-            family or face.family,
-            style or "Regular",
-            pt(cap_height * size.points / shaping_font.face.upem)
-            if cap_height is not None and cap_height > 0
-            else None,
-            descent=pt(descent),
-            carets=tuple(carets),
+            rows = []
+            for paragraph in paragraphs:
+                parts = (
+                    (space, shape(" " if space else paragraph[a:b]))
+                    for a, b, space in word_parts(paragraph)
+                )
+                for _, pieces in wrap_words(parts, width):
+                    row = pieces[0] if pieces else shape("")
+                    if len(pieces) > 1:
+                        row = replace(
+                            row,
+                            lines=("".join(p.lines[0] for p in pieces),),
+                            width=sum((p.width for p in pieces), pt(0)),
+                            carets=(),
+                        )
+                    rows.append(row)
+        return replace(
+            rows[0],
+            lines=tuple(row.lines[0] for row in rows),
+            width=max(row.width for row in rows),
+            height=rows[0].line_height * len(rows),
+            carets=(),
         )
+
+
+def _carets(
+    value: str, font: hb.Font, size: Length, name: tuple[str | None, str | None]
+) -> tuple[float, ...]:
+    if not value:
+        return (0.0,)
+    buffer = _shape(value, font)
+    if any(info.codepoint == 0 for info in buffer.glyph_infos):
+        warn(f"Measured font {name} is missing glyphs in {value!r}", stacklevel=3)
+    # Keep advances from a single shaping pass. Divide a multi-character
+    # cluster across its source units in logical order.
+    advances: dict[int, int] = {}
+    for info, pos in zip(buffer.glyph_infos, buffer.glyph_positions):
+        advances[info.cluster] = advances.get(info.cluster, 0) + pos.x_advance
+    stops = sorted(advances) + [len(value)]
+    total = 0
+    carets = [0.0]
+    for a, b in zip(stops, stops[1:]):
+        for i in range(1, b - a + 1):
+            carets.append(
+                (total + advances[a] * i / (b - a)) * size.points / font.face.upem
+            )
+        total += advances[a]
+    return tuple(carets)
+
+
+@lru_cache(maxsize=2048)
+def _measure_line(
+    text: str, face: ResolvedFont, size: Length, line_spacing: float
+) -> MeasuredText:
+    """Intrinsic glyph advances are independent of the layout proposal."""
+    font = PillowMeasurer._font(face.path, face.index, size.points)
+    shaping_font = _shaping_font(face.path, face.index)
+    name = font.getname()
+    carets = _carets(text, shaping_font, size, name)
+    ascent, descent = (v / 4 for v in font.getmetrics())
+    line_height = (ascent + descent) * line_spacing
+    family, style = name
+    cap_height = shaping_font.get_metric_position(hb.OTMetricsTag.CAP_HEIGHT)
+    if cap_height is None or cap_height <= 0:
+        glyph = shaping_font.get_nominal_glyph(ord("H"))
+        extents = shaping_font.get_glyph_extents(glyph) if glyph is not None else None
+        cap_height = extents.y_bearing if extents is not None else None
+    return MeasuredText(
+        (text,),
+        pt(carets[-1]),
+        pt(line_height),
+        pt(ascent),
+        pt(line_height),
+        family or face.family,
+        style or "Regular",
+        pt(cap_height * size.points / shaping_font.face.upem)
+        if cap_height is not None and cap_height > 0
+        else None,
+        descent=pt(descent),
+        carets=carets,
+    )

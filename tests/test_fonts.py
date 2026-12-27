@@ -620,3 +620,52 @@ def test_explicit_and_fallback_faces_produce_the_same_line_box():
     assert automatic.runs[-1].font == explicit.runs[-1].font
     assert automatic.height == explicit.height
     assert automatic.baseline == explicit.baseline
+
+
+def test_verbatim_shaping_is_reused_across_proposals(make_font, monkeypatch):
+    from deckkit import _font_metrics
+
+    request = Font("Intrinsic advances")
+    face = FileFontResolver({request: str(make_font(request.family))}).resolve(request)
+    calls = []
+    shape = _font_metrics._shape
+
+    def track(text, font):
+        calls.append(text)
+        return shape(text, font)
+
+    monkeypatch.setattr(_font_metrics, "_shape", track)
+    for width in (10, 100, 200):
+        metrics = PillowMeasurer.measure("AA", face, pt(20), pt(width), flow="verbatim")
+        assert metrics.width == pt(24)
+        assert metrics.carets == (0, 12, 24)
+    assert calls == ["AA"]
+
+
+@pytest.mark.parametrize("margin", [-1e-4, -1e-8, 0, 1])
+def test_plain_and_styled_words_share_wrapping_and_shaping(font, margin):
+    from deckkit.measurement import StyledTextLine, StyledTextSpan, layout_styled_text
+
+    request = Font("Fixture")
+    resolver = FileFontResolver({request: font})
+    face = resolver.resolve(request)
+    size = pt(20)
+    measure = PillowMeasurer.measure
+    exact = sum(
+        (measure(value, face, size, pt(100), flow="verbatim").width for value in "A A"),
+        pt(0),
+    )
+    limit = exact + pt(margin)
+    text = " A   A \n\n A"
+    plain = measure(text, face, size, limit)
+    lines = tuple(
+        StyledTextLine((StyledTextSpan(line, request, size, 1.1, "#000000"),))
+        for line in text.split("\n")
+    )
+    styled = layout_styled_text(PillowMeasurer(), resolver, lines, limit, "wrapped")
+    assert plain.lines == tuple(
+        "".join(run.text for run in line.runs) for line in styled.lines
+    )
+    assert plain.width == styled.width
+    assert plain.height.points == pytest.approx(styled.height.points)
+    assert len(plain.lines) == (4 if margin < -1e-6 else 3)

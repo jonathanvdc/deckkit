@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from heapq import heappop, heappush
+from typing import Protocol, TypeVar
 
 from .units import Length, exceeds, pt
 
@@ -212,3 +213,55 @@ class _Plan:
             (*self.rows, row),
             overflow,
         )
+
+
+class _Measured(Protocol):
+    @property
+    def width(self) -> Length: ...
+
+
+_Piece = TypeVar("_Piece", bound=_Measured)
+
+
+def _words(
+    parts: Iterable[tuple[bool, _Piece]],
+) -> Iterator[tuple[_Piece | None, list[_Piece]]]:
+    """A word can span many shaped pieces. Preserve its first preceding space."""
+    separator: _Piece | None = None
+    word: list[_Piece] = []
+    for space, piece in parts:
+        if not space:
+            word.append(piece)
+            continue
+        if word:
+            yield separator, word
+            word = []
+            separator = piece
+    if word:
+        yield separator, word
+
+
+def wrap_words(
+    parts: Iterable[tuple[bool, _Piece]], limit: Length
+) -> Iterator[tuple[_Piece | None, list[_Piece]]]:
+    """Pack whole words, retaining a dropped space for each continuation.
+
+    Each input pairs a collapsible-space flag with a shaped fragment. Reuse
+    its actual advance even when adjacent fragments have different fonts.
+    """
+    trimmed: _Piece | None = None
+    row: list[_Piece] = []
+    width = pt(0)
+    for separator, word in _words(parts):
+        advance = sum((item.width for item in word), pt(0))
+        if separator is not None:
+            if exceeds(width + separator.width + advance, limit):
+                yield trimmed, row
+                trimmed = separator
+                row, width = [], pt(0)
+            else:
+                row.append(separator)
+                width += separator.width
+        row.extend(word)
+        width += advance
+    yield trimmed, row
