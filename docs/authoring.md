@@ -879,7 +879,10 @@ should follow every wrapped line. The default wrapped flow uses whitespace
 breaks and collapses ordinary space sequences. Use a nonbreaking space
 (`"40\u00a0MB"`), a narrow nonbreaking space (`"40\u202fMB"`) or a
 figure space (`"40\u2007MB"`) to keep a value and its unit together, even
-across style changes. Choose `flow="verbatim"` to preserve spaces and line breaks. If text
+across style changes. Legends also keep such words intact. Allow enough
+width for the whole word and its swatch.
+
+Choose `flow="verbatim"` to preserve spaces and line breaks. If text
 is too long for the available width, adjust the text, layout, or typography
 explicitly.
 

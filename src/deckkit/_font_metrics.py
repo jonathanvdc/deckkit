@@ -68,7 +68,8 @@ class TextMeasurer(Protocol):
     """Measure in points. Verbatim text retains its intrinsic width.
 
     The optional carets on a single verbatim line give advances in points at
-    source boundaries, starting with zero and ending at the measured width.
+    character boundaries in the returned line after tab expansion, starting
+    with zero and ending at the measured width.
     """
 
     def measure(
