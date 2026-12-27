@@ -27,8 +27,10 @@ from ..drawables import (
     PathMove,
     PathQuadratic,
 )
+from ..drawables.chart import DrawableChart
 from ..geometry import Point
 from ..units import pt
+from ._pptx_charts import add_native_chart
 from ._pptx_drawing import (
     apply_fill,
     apply_font,
@@ -424,6 +426,8 @@ def add_shapes(
         group.shapes._recalculate_extents()
         return (group,)
     if isinstance(node, NativeGraphic):
+        if isinstance(node.source, DrawableChart):
+            return (add_native_chart(shapes, node.source, name),)
         return (add_native_table(shapes, node.source, name),)
     shadow = node.metadata.shadow
     highlighted = isinstance(node, DrawableRichText) and any(

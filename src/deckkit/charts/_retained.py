@@ -1,0 +1,102 @@
+"""Retain resolved chart semantics without capturing author callbacks."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from math import isfinite
+
+from ..canvas import CanvasElement, CanvasItem, CanvasScene
+from ..drawables import DrawableGroup
+from ..drawables.chart import ChartAxis, ChartData, ChartText, DrawableChart
+from ..theme import (
+    ChartAxisColor,
+    ChartAxisTitleTextStyle,
+    ChartGridColor,
+    ChartLegendTextStyle,
+    ChartTickTextStyle,
+    Typography,
+)
+from .axes import Axis
+from .content import PreparedChartContent
+from .context import ChartContext
+from .legends import Legend
+from .scales import LinearScale
+
+
+def _axis(scale: LinearScale, spec: Axis | None) -> ChartAxis:
+    if spec is None:
+        return ChartAxis(scale.domain, False, None, False, None)
+    ticks = scale.ticks(spec.tick_count)
+    step = ticks[1] - ticks[0] if len(ticks) > 1 else 0
+    interval = step if isfinite(step) and step > 0 else None
+    return ChartAxis(scale.domain, True, spec.title, spec.grid, interval)
+
+
+def chart_data(
+    content: PreparedChartContent,
+    context: ChartContext,
+    x: Axis | None,
+    y: Axis | None,
+    legend: Legend | None,
+) -> ChartData | str:
+    if not isinstance(context.x_scale, LinearScale) or not isinstance(
+        context.y_scale, LinearScale
+    ):
+        return "requires linear numeric axes"
+    for name, spec in (("x", x), ("y", y)):
+        if spec and (
+            spec.ticks is not None or spec.formatter is not None or spec.label_rotation
+        ):
+            return f"uses custom {name}-axis ticks, formatting or rotation"
+    plot = content.plot_data(context)
+    if isinstance(plot, str):
+        return plot
+    if legend and (legend.title or legend.entries is not None):
+        return "uses a custom legend"
+    position = None
+    if legend and context.color_scale:
+        if tuple(str(k) for k in context.color_scale.domain) != tuple(
+            s.name for s in plot.series
+        ):
+            return "requires one legend entry per series in plot order"
+        position = legend.position
+    canvas = context.canvas
+    env = canvas.environment
+    ink = canvas.color(ChartAxisColor).hex
+
+    def text(style: Typography, color: str) -> ChartText:
+        return ChartText(canvas.font_resolver.resolve(style.font), style.size, color)
+
+    return ChartData(
+        plot,
+        _axis(context.x_scale, x),
+        _axis(context.y_scale, y),
+        position,
+        text(env[ChartTickTextStyle], ink),
+        text(env[ChartAxisTitleTextStyle], ink),
+        text(env[ChartLegendTextStyle], canvas.color().hex),
+        ink,
+        canvas.color(ChartGridColor).hex,
+    )
+
+
+@dataclass(frozen=True, init=False)
+class ChartScene(CanvasScene):
+    chart: ChartData | str
+
+    def __init__(
+        self, chart: ChartData | str, *elements: CanvasElement | CanvasItem
+    ) -> None:
+        super().__init__(*elements)
+        object.__setattr__(self, "chart", chart)
+
+    def make_group(self, group: DrawableGroup, *, fragmented: bool) -> DrawableChart:
+        chart = "uses inline cutouts" if fragmented else self.chart
+        return DrawableChart(
+            group.identity,
+            group.bounds,
+            group.metadata,
+            group.children,
+            chart if isinstance(chart, ChartData) else None,
+            chart if isinstance(chart, str) else None,
+        )

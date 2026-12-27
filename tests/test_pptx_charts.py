@@ -1,0 +1,149 @@
+from io import BytesIO
+from xml.etree import ElementTree
+from zipfile import ZipFile
+
+import pytest
+from pptx import Presentation
+from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
+
+from deckkit import Deck
+from deckkit.animation import SlideTimeline
+from deckkit.charts import (
+    Axis,
+    Chart,
+    Legend,
+    LinearScaleSpec,
+    LineMark,
+    OrdinalScaleSpec,
+    value,
+)
+from deckkit.themes import Color
+from deckkit.units import pt
+from deckkit.views import Slide, Text, VStack
+
+
+def _line(*, factor=1, **kwargs):
+    return LineMark(
+        [("Old", 1, 4), ("New", 2, 6), ("Old", 3, 8), ("Old", 9, 10), ("New", 9, 7)],
+        x=value("Size", lambda r: r[1]),
+        y=value("Cost", lambda r: r[2] * factor),
+        color=value("Series", lambda r: r[0]),
+        **kwargs,
+    )
+
+
+def _chart(*, factor=1, **kwargs):
+    return Chart(
+        _line(factor=factor),
+        pptx="native",
+        x_axis=Axis(title="Size", grid=False),
+        y_axis=Axis(title="Cost"),
+        x_scale=LinearScaleSpec(domain=(0, 10)),
+        y_scale=LinearScaleSpec(domain=(0, 20)),
+        color_scale=OrdinalScaleSpec([Color("#114488"), Color("#D27512")]),
+        legend=Legend(position="bottom", title=""),
+        **kwargs,
+    ).frame(width=pt(500), height=pt(280))
+
+
+def test_native_chart_preserves_numeric_spacing_style_and_editable_data(tmp_path):
+    deck = Deck([Slide(_chart().named("Trend"))])
+    path = tmp_path / "lines.pptx"
+    deck.write_pptx(path)
+    (shape,) = Presentation(path).slides[0].shapes
+    assert shape.name == "Trend" and shape.width.pt == 500 and shape.height.pt == 280
+    chart = shape.chart
+    assert chart.chart_type == XL_CHART_TYPE.XY_SCATTER_LINES_NO_MARKERS
+    assert [s.name for s in chart.series] == ["Old", "New"]
+    first, second = chart.series
+    assert first.values == (4, 8, 10) and second.values == (6, 7)
+    assert str(second.format.line.color.rgb) == "D27512"
+    assert first.format.line.width.pt == 1.5
+    assert chart.legend.position == XL_LEGEND_POSITION.BOTTOM
+    x, y = chart.category_axis, chart.value_axis
+    assert (
+        x.axis_title.text_frame.text == "Size"
+        and y.axis_title.text_frame.text == "Cost"
+    )
+    assert x.maximum_scale == 10 and y.maximum_scale == 20
+    assert y.has_major_gridlines and not x.has_major_gridlines
+    with ZipFile(path) as package:
+        xml = ElementTree.fromstring(package.read("ppt/charts/chart1.xml"))
+        assert [float(v.text) for v in xml.findall(".//{*}xVal//{*}v")] == [
+            1,
+            3,
+            9,
+            2,
+            9,
+        ]
+        (workbook,) = [name for name in package.namelist() if name.endswith(".xlsx")]
+        with ZipFile(BytesIO(package.read(workbook))) as data:
+            sheet = ElementTree.fromstring(data.read("xl/worksheets/sheet1.xml"))
+            assert [
+                float(cell.find("{*}v").text)
+                for cell in sheet.findall(".//{*}c")
+                if cell.get("t", "n") == "n"
+            ] == [1, 4, 3, 8, 9, 10, 2, 6, 9, 7]
+            strings = ElementTree.fromstring(data.read("xl/sharedStrings.xml"))
+            assert [v.text for v in strings.findall(".//{*}t")] == ["Old", "New"]
+
+
+def test_shapes_remain_default_and_svg_keeps_measured_geometry(tmp_path):
+    from deckkit.backends import svg
+
+    def build(mode):
+        return Deck(
+            [Slide(Chart(_line(), **mode).frame(width=pt(520), height=pt(300)))]
+        )
+
+    plain, native = build({}), build({"pptx": "native"})
+    assert svg.render(plain.compile().slide(1).initial.drawable) == svg.render(
+        native.compile().slide(1).initial.drawable
+    )
+    path = tmp_path / "chart.pptx"
+    plain.write_pptx(path)
+    with ZipFile(path) as package:
+        assert not any(name.startswith("ppt/charts") for name in package.namelist())
+    with pytest.raises(ValueError, match="pptx"):
+        Chart(_line(), pptx="yes")
+
+
+@pytest.mark.parametrize(
+    "chart, reason",
+    [
+        (Chart(_line(label=True), pptx="native"), "direct line labels"),
+        (Chart(_line(), x_axis=Axis(formatter=str), pptx="native"), "custom x-axis"),
+        (Chart(_line(), legend=Legend(title="Custom"), pptx="native"), "custom legend"),
+        (Chart(_line(visible=lambda v: v[0] == "New"), pptx="native"), "visible"),
+        (
+            Chart(_line(), y_scale=LinearScaleSpec(domain=(0, 8)), pptx="native"),
+            "clipped",
+        ),
+    ],
+)
+def test_native_chart_does_not_silently_lose_unsupported_content(
+    chart, reason, tmp_path
+):
+    deck = Deck([Slide("Introduction"), Slide(chart)])
+    with pytest.raises(ValueError, match=f"Slide 2.*chart.*{reason}.*pptx='shapes'"):
+        deck.write_pptx(tmp_path / "chart.pptx")
+
+
+@pytest.mark.parametrize("dynamic", [False, True])
+def test_only_static_native_chart_is_allowed_in_an_animated_slide(tmp_path, dynamic):
+    class Report(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            step = context.state["step"]
+            return VStack(Text(str(step)), _chart(factor=1 + step if dynamic else 1))
+
+    path = tmp_path / "chart.pptx"
+    deck = Deck([Report()])
+    if dynamic:
+        with pytest.raises(ValueError, match="changes across slide builds"):
+            deck.write_pptx(path)
+    else:
+        deck.write_pptx(path)
+        assert sum(s.has_chart for s in Presentation(path).slides[0].shapes) == 1

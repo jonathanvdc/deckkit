@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 
 from ..compiler import CompiledSlide
 from ..drawables import Drawable, DrawableGroup
+from ..drawables.chart import DrawableChart
 from ..drawables.table import DrawableTable
 from ..structure import SlideLocation
 
@@ -14,12 +15,13 @@ from ..structure import SlideLocation
 class NativeGraphic(Drawable):
     """A single export item replacing the graphic's vector layers."""
 
-    source: DrawableTable
+    source: DrawableTable | DrawableChart
 
 
-def incompatible(source: DrawableTable, reason: str) -> ValueError:
+def incompatible(source: DrawableTable | DrawableChart, reason: str) -> ValueError:
+    kind = "table" if isinstance(source, DrawableTable) else "chart"
     return ValueError(
-        f"Native PowerPoint table {source.identity} {reason}. Use pptx='shapes' for this table."
+        f"Native PowerPoint {kind} {source.identity} {reason}. Use pptx='shapes' for this {kind}."
     )
 
 
@@ -31,7 +33,7 @@ def lower_native_graphics(
         {
             node.identity: node
             for node in state.drawable.walk()
-            if isinstance(node, DrawableTable)
+            if isinstance(node, (DrawableTable, DrawableChart))
         }
         for state in slide.states
     ]
@@ -59,7 +61,7 @@ def lower_native_graphics(
             targets.setdefault(effect.identity, step)
             if effect.local_slot is not None and effect.after is not None:
                 for child in effect.after.drawable.walk():
-                    if isinstance(child, DrawableTable):
+                    if isinstance(child, (DrawableTable, DrawableChart)):
                         with location.context(step):
                             raise incompatible(child, "contains animated content")
     if not graphics:
@@ -78,7 +80,7 @@ def lower_native_graphics(
                 raise incompatible(graphic, "contains animated content")
 
     def lower(node: Drawable) -> Drawable:
-        if isinstance(node, DrawableTable):
+        if isinstance(node, (DrawableTable, DrawableChart)):
             return NativeGraphic(node.identity, node.bounds, node.metadata, node)
         if isinstance(node, DrawableGroup):
             children = tuple(lower(child) for child in node.children)

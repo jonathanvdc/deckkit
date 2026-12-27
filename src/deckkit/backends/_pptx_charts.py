@@ -1,0 +1,78 @@
+"""Write native, workbook-backed PowerPoint charts."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from ..drawables.chart import ChartAxis, ChartData, ChartText, DrawableChart
+from ..units import pt
+from ._pptx_drawing import apply_font, apply_stroke
+from ._pptx_native import incompatible
+
+
+def _style(target: Any, style: ChartText) -> None:
+    apply_font(target, style.font, style.size, style.color, 1, None)
+
+
+def _axis(target: Any, spec: ChartAxis, data: ChartData) -> None:
+    from pptx.enum.chart import XL_AXIS_CROSSES, XL_TICK_MARK
+
+    target.minimum_scale, target.maximum_scale = spec.domain
+    target.crosses = XL_AXIS_CROSSES.MINIMUM
+    target.visible = spec.visible
+    target.has_major_gridlines = spec.grid
+    if spec.interval:
+        target.major_unit = spec.interval
+    if spec.grid:
+        apply_stroke(target.major_gridlines.format.line, data.grid_color, pt(0.75))
+    if not spec.visible:
+        return
+    apply_stroke(target.format.line, data.axis_color, pt(1))
+    target.major_tick_mark = XL_TICK_MARK.NONE
+    _style(target.tick_labels.font, data.ticks)
+    if spec.title:
+        target.has_title = True
+        frame = target.axis_title.text_frame
+        frame.text = spec.title
+        _style(frame.paragraphs[0].font, data.titles)
+
+
+def add_native_chart(shapes: Any, node: DrawableChart, name: str | None) -> Any:
+    from pptx.chart.data import XyChartData
+    from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
+    from pptx.util import Pt
+
+    data = node.data
+    assert data is not None
+    sheet = XyChartData()  # type: ignore[no-untyped-call]
+    for line in data.plot.series:
+        if line.name.startswith(("=", "{=")):
+            raise incompatible(node, "uses a formula-like series name")
+        series = sheet.add_series(line.name)  # type: ignore[no-untyped-call]
+        for x, y in line.points:
+            series.add_data_point(x, y)
+    box = node.bounds
+    shape = shapes.add_chart(
+        XL_CHART_TYPE.XY_SCATTER_LINES_NO_MARKERS,
+        Pt(box.x.points),
+        Pt(box.y.points),
+        Pt(box.width.points),
+        Pt(box.height.points),
+        sheet,
+    )
+    shape.name = name or node.identity
+    chart = shape.chart
+    _style(chart.font, data.ticks)
+    for native, line in zip(chart.series, data.plot.series):
+        apply_stroke(native.format.line, line.color, line.width)
+    _axis(chart.category_axis, data.x, data)
+    _axis(chart.value_axis, data.y, data)
+    chart.has_legend = data.legend is not None
+    if data.legend:
+        chart.legend.position = {
+            "right": XL_LEGEND_POSITION.RIGHT,
+            "top": XL_LEGEND_POSITION.TOP,
+            "bottom": XL_LEGEND_POSITION.BOTTOM,
+        }[data.legend]
+        _style(chart.legend.font, data.labels)
+    return shape

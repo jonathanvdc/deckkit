@@ -4,7 +4,15 @@ from collections.abc import Hashable
 from dataclasses import dataclass, replace
 from typing import Literal, Union, cast
 
-from ..canvas import CanvasContext, CanvasItem, CanvasScene, CanvasSize, Line, Path
+from ..canvas import (
+    CanvasContext,
+    CanvasElement,
+    CanvasItem,
+    CanvasScene,
+    CanvasSize,
+    Line,
+    Path,
+)
 from ..context import Context
 from ..drawables import Bounds
 from ..theme import AccentColor, Color, ColorStyle, MutedColor, PrimaryColor
@@ -12,6 +20,7 @@ from ..units import Length, pt, require_length
 from ..views.canvas import Canvas
 from ..views.composite_view import CompositeView
 from ..views.view import View
+from ._retained import ChartScene, chart_data
 from .axes import DEFAULT_AXIS, Axis, AxisLayout, MeasuredAxis
 from .content import ChartContent, DomainContribution, chart_content
 from .context import ChartContext, ResolvedPositionScale
@@ -60,6 +69,7 @@ class Chart(CompositeView):
     y_axis: Axis | None
     legend: Legend | None
     label_policy: Literal["all", "automatic"]
+    pptx: Literal["shapes", "native"]
 
     def __init__(
         self,
@@ -72,7 +82,11 @@ class Chart(CompositeView):
         y_axis: Axis | None = DEFAULT_AXIS,
         legend: Legend | None = DEFAULT_LEGEND,
         label_policy: Literal["all", "automatic"] = "all",
+        pptx: Literal["shapes", "native"] = "shapes",
     ) -> None:
+        if pptx not in ("shapes", "native"):
+            raise ValueError("Chart.pptx must be 'shapes' or 'native'")
+        object.__setattr__(self, "pptx", pptx)
         if not content:
             raise ValueError("Chart requires at least one ChartContent value")
         if label_policy not in ("all", "automatic"):
@@ -174,7 +188,17 @@ class Chart(CompositeView):
         )
         clipped = (*marks, *(CanvasItem(e, plot_bounds) for e in labels))
         axis_elements = axes.elements(chart_context.x_scale, chart_context.y_scale)
-        return CanvasScene(*axis_elements, *clipped, *legend.elements)
+        elements: tuple[CanvasElement | CanvasItem, ...] = (
+            *axis_elements,
+            *clipped,
+            *legend.elements,
+        )
+        if self.pptx == "native":
+            data_model = chart_data(
+                content, chart_context, self.x_axis, self.y_axis, self.legend
+            )
+            return ChartScene(data_model, *elements)
+        return CanvasScene(*elements)
 
 
 def _plot_bounds(size: CanvasSize, insets: ChartInsets) -> Bounds:
