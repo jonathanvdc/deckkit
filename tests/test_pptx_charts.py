@@ -353,3 +353,33 @@ def test_native_chart_anchor_uses_the_exported_manual_plot_area(tmp_path):
     assert marker.top + marker.height / 2 == pytest.approx(
         plot.top + plot.height * (component("y") + component("h") * 0.25), abs=1
     )
+
+
+@pytest.mark.parametrize("title", ["Ɓ", "xƁ", "x", None])
+def test_native_chart_never_substitutes_the_primary_for_a_used_fallback(
+    tmp_path, title
+):
+    from deckkit.fonts import Font
+    from deckkit.theme import ChartAxisTitleTextStyle, Typography
+
+    view = Chart(
+        _line(), pptx="native", x_axis=Axis(title=title), y_axis=None, legend=None
+    ).with_token(
+        ChartAxisTitleTextStyle,
+        Typography(
+            Font("Source Code Pro"), pt(15), fallback_fonts=(Font("Source Sans 3"),)
+        ),
+    )
+    deck = Deck([Slide(view)])
+    path = tmp_path / "title.pptx"
+    if title and "Ɓ" in title:
+        scene = deck.inspect().slide(1).state()
+        assert any(
+            "Ɓ" in run.text and run.resolved.family == "Source Sans 3"
+            for run in scene.layout.font_samples()
+        )
+        with pytest.raises(ValueError, match="fallback font.*Ɓ.*pptx='shapes'"):
+            deck.write_pptx(path)
+    else:
+        deck.write_pptx(path)
+        assert Presentation(path).slides[0].shapes[0].has_chart

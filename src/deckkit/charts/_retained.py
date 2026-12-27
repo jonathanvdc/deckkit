@@ -6,8 +6,8 @@ from collections.abc import Hashable, Mapping
 from dataclasses import dataclass, replace
 from math import isclose, isfinite
 
-from ..canvas import CanvasElement, CanvasItem, CanvasScene
-from ..drawables import DrawableGroup
+from ..canvas import CanvasElement, CanvasItem, CanvasScene, CanvasText
+from ..drawables import DrawableGroup, DrawableText
 from ..drawables.chart import BarPlot, ChartAxis, ChartData, ChartText, DrawableChart
 from ..layout import LocalAnchor
 from ..theme import (
@@ -164,8 +164,39 @@ class ChartScene(CanvasScene):
         super().__init__(*elements, anchors=anchors)
         object.__setattr__(self, "chart", chart)
 
+    def _resolved_data(self, group: DrawableGroup) -> ChartData | str:
+        """Check the actual painted faces against each native text style."""
+        data = self.chart
+        if isinstance(data, str):
+            return data
+        styles = {
+            ChartTickTextStyle: data.ticks,
+            ChartAxisTitleTextStyle: data.titles,
+            ChartLegendTextStyle: data.legend_text,
+            ChartDataLabelTextStyle: data.label_text,
+        }
+        # Without cutouts each visible canvas element emits one child.
+        # A declared fallback chain is harmless until a run uses it.
+        elements = (item.element for item in self.items if item.visible)
+        for element, child in zip(elements, group.children):
+            if not isinstance(element, CanvasText):
+                continue
+            style = (
+                None
+                if isinstance(element.typography, Typography)
+                else styles.get(element.typography)
+            )
+            if style is None:
+                return "uses unsupported chart text styling"
+            if any(
+                isinstance(run, DrawableText) and run.font != style.font
+                for run in child.walk()
+            ):
+                return f"uses a fallback font in {element.text!r}"
+        return data
+
     def make_group(self, group: DrawableGroup, *, fragmented: bool) -> DrawableChart:
-        chart = "uses inline cutouts" if fragmented else self.chart
+        chart = "uses inline cutouts" if fragmented else self._resolved_data(group)
         return DrawableChart(
             group.identity,
             group.bounds,
