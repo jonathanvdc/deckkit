@@ -36,7 +36,7 @@ from ..layout import (
 )
 from ..selection import SourceIndex, TextSelection
 from ..theme import AccentColor, CodeTextStyle, Color, TextStyle, Typography
-from ..tokens import DesignToken, TokenOverrides
+from ..tokens import DesignToken, TokenAssignment, TokenOverrides
 from ..units import Length, pt, require_length
 from ._ranges import _TextRanges
 from .build_animation import BuildAnimatedView, BuildSlot
@@ -100,7 +100,9 @@ CodeMarkRegionStyle = DesignToken[CodeMarkRegion](
 
 
 def _listing_typography(
-    typography: Typography, *, code_role: Typography | None = None
+    typography: Typography,
+    *,
+    code_role: Typography | TokenAssignment[Typography] | None = None,
 ) -> TokenOverrides:
     # Bind both roles at the listing boundary. Re-evaluating CodeTextStyle
     # inside generated text could apply a transform of TextStyle twice.

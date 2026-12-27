@@ -447,11 +447,15 @@ class Diff(StyledSemanticView["Diff.Style"]):
             rows.append(label(style.empty_message, "empty"))
 
         policy = _DiffLayout(tuple(rows), style, self.width)
+        # Only an explicit inline code role needs the enclosing typography.
+        # A complete Diff.Style can stand alone on a minimal theme.
+        outer = context.environment
         return (
             _DiffListing(policy, children)
             .with_tokens(
                 _listing_typography(
-                    style.typography, code_role=context.environment[CodeTextStyle]
+                    style.typography,
+                    code_role=CodeTextStyle.transform(lambda _: outer[CodeTextStyle]),
                 )
             )
             .background(Rectangle(fill=style.background))

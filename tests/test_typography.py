@@ -737,3 +737,25 @@ def test_custom_diff_typography_respects_explicit_inline_code_role():
         ("x", pt(13)),
         (" y", pt(30)),
     ]
+
+
+def test_complete_diff_style_does_not_require_an_unused_code_role():
+    from deckkit.themes import MutedColor, PrimaryColor, Theme
+    from deckkit.views.semantic import Diff
+
+    compiler = Compiler(
+        Theme(
+            {
+                PrimaryColor: Color("#777777"),
+                MutedColor: Color("#666666"),
+                SurfaceColor: Color("#333333"),
+            }
+        )
+    )
+    view = Diff.from_text("foo", "bar").style(
+        Diff.Style(Typography(Font("Source Sans 3"), pt(30)))
+    )
+    runs = compiler.compile_view(view, inspect=True).layout.font_samples(
+        text_role="code"
+    )
+    assert {s.size for s in runs} == {pt(30)}
