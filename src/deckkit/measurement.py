@@ -327,13 +327,25 @@ def layout_styled_text(
             start += len(value)
 
     def parts(line: StyledTextLine, offset: int) -> Iterator[tuple[bool, _TextPiece]]:
+        has_word = False
+        pending: tuple[StyledTextSpan, int] | None = None
         for span in line.spans:
             for start, end, space in word_parts(span.text):
-                value = " " if space else span.text[start:end]
                 first = offset + start + 1
-                offsets = tuple(range(first, first + len(value)))
-                for piece in measure_pieces(value, span, offsets):
-                    yield space, piece
+                if space:
+                    # Resolve just the first space between words. Discarded
+                    # whitespace must not require an otherwise unused font.
+                    if has_word and pending is None:
+                        pending = span, first
+                    continue
+                if pending:
+                    style, position = pending
+                    yield True, next(measure_pieces(" ", style, (position,)))
+                    pending = None
+                offsets = tuple(range(first, offset + end + 1))
+                for piece in measure_pieces(span.text[start:end], span, offsets):
+                    yield False, piece
+                has_word = True
             offset += len(span.text)
 
     def preserved(line: StyledTextLine, offset: int, column: int) -> list[_TextPiece]:

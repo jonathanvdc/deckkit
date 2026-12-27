@@ -669,3 +669,16 @@ def test_plain_and_styled_words_share_wrapping_and_shaping(font, margin):
     assert plain.width == styled.width
     assert plain.height.points == pytest.approx(styled.height.points)
     assert len(plain.lines) == (4 if margin < -1e-6 else 3)
+
+
+def test_discarded_spaces_do_not_require_unused_faces(compiler):
+    from deckkit.views import TextLine, TextSpan
+
+    def line(space):
+        ignored = TextSpan(space, style=SpanStyle(face=Font("Missing")))
+        return Text(TextLine(ignored, "peak ", ignored, "40\u00a0MB", ignored))
+
+    result = compiler.compile_view(line(" "))
+    assert result.drawable.children[0].metrics.lines == ("peak 40\u00a0MB",)
+    with pytest.raises(FontNotFoundError, match="Missing"):
+        compiler.compile_view(line("\u00a0"))

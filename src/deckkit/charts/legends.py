@@ -18,7 +18,7 @@ from ..canvas import (
 from ..drawables import Bounds
 from ..geometry import Point
 from ..theme import ChartLegendTextStyle, ColorStyle
-from ..units import Length, pt, exceeds
+from ..units import Length, exceeds, pt
 from .content import DomainContribution
 from .scales import OrdinalScale
 
