@@ -231,3 +231,30 @@ CurrentSlide = DesignToken[SlideLocation](
 CurrentOutline = DesignToken[Optional[DeckOutline]](
     "presentation.outline", lambda _: None, value_type=(DeckOutline, type(None))
 )
+
+
+@dataclass(frozen=True)
+class SlideLink:
+    """An internal navigation action. Resolve keys against the final deck."""
+
+    slide: str | None = None
+    section: str | None = None
+    tooltip: str | None = None
+
+    def __post_init__(self) -> None:
+        if (self.slide is None) == (self.section is None):
+            raise ValueError("A link needs exactly one slide or section key")
+        key = self.slide if self.slide is not None else self.section
+        if not isinstance(key, str) or not key.strip():
+            raise ValueError("Link targets must be nonempty keys")
+        if self.tooltip is not None and not isinstance(self.tooltip, str):
+            raise TypeError("Link tooltip must be a string")
+
+    def resolve(self, outline: DeckOutline) -> SlideLocation:
+        try:
+            if self.slide is not None:
+                return outline.slide(self.slide)
+            assert self.section is not None
+            return outline.slide(outline.section(self.section).first_slide)
+        except KeyError as exc:
+            raise ValueError(f"Unresolved link. {exc.args[0]}") from exc

@@ -39,6 +39,7 @@ if TYPE_CHECKING:
         VerticalAlignmentName,
     )
     from ..layout.specifications import EdgeInsets, EdgeSet, FrameMaximum
+    from ..structure import SlideLink
     from ..variables import Occurrence
 
 T = TypeVar("T")
@@ -47,6 +48,7 @@ T = TypeVar("T")
 # Tagged tuples preserve the relationship between modifier names and payloads.
 Modifier = Union[
     tuple[Literal["key"], str],
+    tuple[Literal["link"], "SlideLink"],
     tuple[Literal["animation"], Animation],
     tuple[Literal["transition"], Transition],
     tuple[Literal["tokens"], Mapping[DesignToken[Any], TokenAssignment[Any]]],
@@ -131,6 +133,18 @@ class View:
 
     def key(self, value: str | int) -> Self:
         return self._with(("key", str(value)))
+
+    def link_to(
+        self,
+        slide: str | None = None,
+        *,
+        section: str | None = None,
+        tooltip: str | None = None,
+    ) -> Self:
+        """Make the visible contents jump to a slide or section by key."""
+        from ..structure import SlideLink
+
+        return self._with(("link", SlideLink(slide, section, tooltip)))
 
     def with_token(
         self, token: DesignToken[T], assignment: T | TokenAssignment[T]

@@ -2,6 +2,10 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ..structure import SlideLink
 
 from ..animation import Animation, Transition
 from ..effects import ResolvedShadow
@@ -28,6 +32,7 @@ class DrawableMetadata:
     group_name: str | None = None
     group_rotation: float = 0.0
     shadow_clip: Bounds | None = None
+    link: SlideLink | None = None
     owner: ViewIdentity | None = field(default=None, compare=False, repr=False)
     text_source: TextSource | None = field(default=None, compare=False, repr=False)
 

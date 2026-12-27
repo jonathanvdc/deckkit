@@ -37,6 +37,7 @@ from .text_geometry import TextGeometry
 from .units import Length, pt
 
 if TYPE_CHECKING:
+    from .structure import SlideLink
     from .views.view import Modifier
 
 
@@ -61,6 +62,7 @@ class ExpandedMetadata:
     shadow: ResolvedShadow | None = field(default=None, metadata={"tracked": True})
     role: ChildRole = ChildRole.CONTENT
     grouped: bool = field(default=False, metadata={"tracked": True})
+    link: SlideLink | None = field(default=None, metadata={"tracked": True})
 
 
 @dataclass(frozen=True)

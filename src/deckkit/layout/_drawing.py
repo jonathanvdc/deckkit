@@ -14,6 +14,7 @@ from .placement import ResolvedPlacement
 
 if TYPE_CHECKING:
     from ..expanded_views import ExpandedView
+    from ..structure import SlideLink
 
 
 def draw(
@@ -23,12 +24,13 @@ def draw(
     parent_y: Length = pt(0),
     opacity: float = 1.0,
     shadow: ResolvedShadow | None = None,
+    link: SlideLink | None = None,
 ) -> Drawable:
     item = resolved.placement
     child = item.child
     x, y = parent_x + item.x, parent_y + item.y
     bounds = Bounds(x, y, item.result.width, item.result.height)
-    drawable = _draw_body(resolved, views, bounds, opacity, shadow)
+    drawable = _draw_body(resolved, views, bounds, opacity, shadow, link)
     if item.rotation:
         transform = Transform.rotation(item.rotation, bounds.center)
         return DrawableGroup(
@@ -48,16 +50,19 @@ def _draw_body(
     bounds: Bounds,
     opacity: float,
     shadow: ResolvedShadow | None,
+    link: SlideLink | None,
 ) -> Drawable:
     item = resolved.placement
     node = views[resolved.occurrence]
     child = item.child
     opacity *= node.metadata.opacity
+    link = node.metadata.link or link
     metadata = DrawableMetadata(
         node.animation,
         node.transition,
         node.animation_boundary,
         opacity,
+        link=link,
         owner=child.view_identity,
     )
     if resolved.hidden:
@@ -70,7 +75,7 @@ def _draw_body(
         if placement.forwards_shadow and primary.metadata.shadow is None:
             child_shadow, shadow = shadow, None
     children = tuple(
-        draw(placement, views, bounds.x, bounds.y, opacity, child_shadow)
+        draw(placement, views, bounds.x, bounds.y, opacity, child_shadow, link)
         for placement in resolved.children
     )
     drawable = node.make_drawable(
