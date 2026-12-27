@@ -45,7 +45,7 @@ reference use the correct width even when its target appears on a later slide.
 See [Number and reference content](variables.md) for the authoring API.
 
 [Layout](../src/deckkit/layout/) proposes sizes, measures the expanded
-tree, and places the measured plans. Geometry stays in physical
+tree, and places the measured children. Geometry stays in physical
 `Length` values through placement. The text measurer uses HarfBuzz for
 shaped advances and Pillow's FreeType metrics for vertical measurement.
 Both measurements use the resolved font file and face index.
@@ -137,34 +137,52 @@ presentation chooses how to draw the measured cells.
 Return `LayoutPlan.box(width, height, placements)` for a rectangular
 allocation or pass a `LayoutGeometry` to `LayoutPlan(geometry, placements)`.
 Each call to `measured = child.measure(proposal)` returns a fresh
-`Measurement`. Equivalent calls share `measured.plan` while retaining
+`Measurement`. Equivalent calls share `measured.result` while retaining
 their own proposal and request identity. Call `measured.place(x, y)` to
 place the child that produced the measurement. A policy may measure a child repeatedly
 but may place each supplied child at most once. Repeated occurrences need
 distinct child identities. Use finite, nonnegative dimensions. Negative
 offsets and paint outside the allocation are allowed. A proposal is advisory, and clipping is explicit.
 
-The plan keeps layout decisions separate from rendering data.
+### From policy to drawing
 
-- `geometry` contains local allocation and fitting rectangles.
-- `violations` records local constraint failures and `overflow` summarizes
-  all fitting failures that contribute to this plan.
-- `exports` holds named anchors, alignment guides, path geometry, cutouts
-  and optional graph node geometry. Pass `exports=LayoutExports(anchors=...)`
-  to `LayoutPlan.box`. The direct constructor accepts `declared_exports`
-  and `declared_violations`. Read the combined results via `plan.exports`
-  and `plan.violations`.
-- `decisions.alternatives` records the active alternatives from the final placements.
-- `payload` can hold an immutable, policy-specific value such as text metrics.
-  Retrieve it with `plan.require_payload(MyPayload)` during placement.
+Each call to `LayoutEngine.layout_result` starts a fresh
+[layout pass](../src/deckkit/layout/_pass.py). The pass owns the shared
+widths, cache and optional trace recorder. The engine returns a
+`LayoutOutput` with the selected expanded tree, drawing and optional snapshot.
 
-Rebuilding a plan with `dataclasses.replace` reevaluates its constraints,
-inherited guides and forwarded geometry against the current placements.
-Replacing the plan in a `Measurement` drops the original trace association.
+| Value | Responsibility |
+| --- | --- |
+| `child.occurrence` | Identifies the expanded view, its key, scope, role and policy type. |
+| `child.traits` | Describes visibility, flex weight, minimum size and cross-axis stretching. |
+| `LayoutPlan` | Declares geometry, placements, constraints, exports and decisions. |
+| `LayoutResult` | Holds the resolved exports, active alternatives and fit summary for that occurrence. |
+| `Measurement` | Pairs the result with a child, a proposal and an optional trace request. |
+| `Placement` | Positions the measurement in its parent's coordinate system. |
+| `ResolvedPlacement` | Applies ancestor transforms, visibility, decorations and proposal bindings. |
+
+A policy can use `dataclasses.replace` to revise a plan before returning it.
+The pass calls `plan.resolve(owner)` once on a cache miss. It evaluates
+constraints, inherits guides, forwards named geometry and records selected
+alternatives in `result.decisions.alternatives`. For an intermediate plan
+that needs these operations, call `resolve` with its owning `ViewIdentity`.
+
+Pass local geometry via `exports=LayoutExports(anchors=...)` and local
+failures via `violations=...`. Read the combined geometry from
+`measured.result.exports`. Local failures are in `measured.result.violations`.
+The `FitSummary` in `measured.result.summary` includes contributing
+descendant failures. Replacing a result in a measurement drops its trace
+association. The result must belong to the same child.
+
+Call `placement.resolve().walk()` to traverse the placed subtree in
+enclosing coordinates. The renderer and inspector share the resolved
+root. Inspection copies out the geometry and detached measurement
+evidence so a snapshot can outlive the pass.
+
 Use `placement.decorated(PlacementDecoration(...))` for anchors, paths or
 cutouts. To target descendants, pass a mapping from view identities to
 decorations to `placement.decorating_subtree(...)`. Rendering and inspection
-walk `placement.children` and use `placement.exports`. The measured plan
+read the resulting `placement.exports`. The measured result
 and its trace remain unchanged.
 
 A layout can set `measured.place(hidden=True)` to suppress painting while
@@ -207,22 +225,46 @@ group. Return `SharedWidthLayout(group)` from `deckkit.layout.policies`
 to center one child in the widest ideal width of all participants.
 `ItemList` uses this policy for its marker column.
 
-A custom policy can return
-`LayoutDependencies(shared_widths=((group, children[0]),))` from
-`dependencies(self, children)`. Each participant must be a direct child.
-A reader without a participant can declare `width_groups=frozenset({group})`.
-During measurement, call `context.shared_width(group)` to obtain a
-`LayoutDimension`.
+A custom policy can define `relationships(self, children)`. Its arguments
+are direct child occurrences. Return `(SharedWidth(group, children[0]),)`
+to contribute the first child's ideal width or `(SharedWidth(group),)`
+to read the group without contributing. During measurement, call
+`context.shared_width(group)` to obtain a `LayoutDimension`.
 
-The engine registers participants across the tree, then propagates
-their inputs to readers and ancestors. Keep `dependencies` pure. The
-engine can call it again after resolving a sibling's inputs, and group
-membership must stay the same. Each pass caches the maximum by the
-inputs read by the participants. Changing a shared width can improve
-or worsen fit, so the engine drops monotonicity for those inputs.
+The pass registers every relationship before it evaluates
+`dependencies(self, children)` once per occurrence in dependency order.
+This second method receives layout handles and can read the effective
+dependencies of each child. The resolver propagates participant inputs to
+readers and ancestors. It rejects missing participants and circular
+dependencies. A change to a shared width can improve or worsen fit, so the
+resolver drops monotonicity for inputs that affect the shared width.
 
-A participant must be able to measure its ideal width independently of
-the result. The engine reports circular dependencies.
+### Publish layout values
+
+A parent can read typed values published by a measured child. Define the
+key once so the two policies share its identity. For example, a child
+can publish a count and a parent can read it during measurement.
+
+```python
+from deckkit.layout import LayoutPlan, LayoutValueKey, LayoutValues
+
+LineCount = LayoutValueKey("line count", int)
+
+
+def line_plan(width, height, lines):
+    values = LayoutValues().with_value(LineCount, len(lines))
+    return LayoutPlan.box(width, height, values=values)
+
+
+def line_count(child, proposal):
+    return child.measure(proposal).values.require(LineCount)
+```
+
+Use immutable values. `get(key)` returns `None` for an absent key.
+`require(key)` raises `KeyError`. Outputs stay local unless a wrapper
+passes `values=measured.values`. For private drawing data, pass
+`presentation_data=metrics` to the plan and retrieve it with
+`placement.presentation_data(Metrics)` in the presentation.
 
 ### Lay out columns
 
@@ -236,6 +278,8 @@ the minimum and preferred widths, then distributes the available space.
 The resulting `TrackAllocation` gives the offset of a column through
 `origin(index)` and the width of a cell through `span(start, end)`.
 Spans include their interior gaps. Use `extent` for the overall width.
+Both policies publish the allocation under the `ResolvedTracks` key
+from `deckkit.layout.policies`.
 
 ### Compose traceable measurements
 
@@ -351,7 +395,7 @@ associate individual requests with candidates.
 
 ### Adaptive layouts
 
-Use `plan.fits(proposal, axes)` to check a candidate. Use
+Use `measured.fits(proposal, axes)` to check a candidate. Use
 `measured.assess(proposal, axes)` for the verdict, limiting axes and failures.
 `AxisSet` supports union with `|`, intersection with `&` and
 `rotated(degrees)`. Authoring methods also accept `"width"`, `"height"`
@@ -367,6 +411,13 @@ when the full allocation and any protrusions must fit. Fit and containment
 checks tolerate differences of up to 0.000001 pt from arithmetic rounding.
 Measurement cache keys keep the exact proposals.
 
+For children with arbitrary offsets, `Arrangement.normalized(placements)`
+shifts their enclosing rectangle to the origin. It returns `geometry`,
+`placements` and the translation `offset` for any related waypoints.
+Use `include_origin=True` to preserve space between the authored origin
+and the first child. Annotations can reserve space while leaving fit to
+the content by setting `contributes_to_fit=False`.
+
 A proposal alone is advisory. To constrain a placement, pass
 `constraints=(FitsWithin(placement, "width"),)` to `LayoutPlan`,
 `LayoutPlan.box` or `LayoutPlan.wrapping`. `FitsWithin` checks projected
@@ -379,7 +430,7 @@ a frame and `LayoutPlan.rotating` for a rotated child.
 
 Child overflow propagates unless a placement declares
 `contributes_to_fit=False`. Sizing references can pass along violation
-evidence via `plan.reference_violations`. If measurement cannot produce a plan, raise
+evidence via `measured.projected_violations(transform, axes)`. If measurement cannot produce a plan, raise
 `LayoutOverflow(available, required)` with two dimensions on the same
 axis or two `LayoutSize` values. The failed probe retains the originating
 view and the two sides of each failed comparison. See [layout inspection](inspection.md) for examples of
@@ -392,7 +443,7 @@ single-child wrapper can also set
 `forwards_shadow=True` on its placement.
 
 A `LayoutView` policy receives ordinary children, then `references`, then
-`alternatives`. Each child exposes a `ChildRole`. References and alternatives
+`alternatives`. Each child exposes a `ChildRole` through `child.occurrence.role`. References and alternatives
 have private key scopes. References are measurement-only. Placing one or more
 alternatives adds them to the logical children in placement order, alongside
 the permanent content. The final plan determines which alternatives

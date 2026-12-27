@@ -519,7 +519,10 @@ Calling `inspect()` on a deck compiled without snapshots raises `ValueError`
 when a state has no snapshot. The compiler's `compile_view`, `compile_slide`
 and `compile_deck` methods also accept `inspect=True`. Each resulting
 `CompiledView.layout` holds an immutable snapshot, detached from layout
-plans and measurement caches.
+results and measurement caches. A traced `node.measurement.result.summary`
+keeps the owning identity and the comparisons for that computation.
+Use `node.measurement.assess(proposal)` to bind the summary to the request
+before testing a new offer.
 
 ```python
 from deckkit import Compiler
