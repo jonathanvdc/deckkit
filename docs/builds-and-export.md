@@ -331,7 +331,9 @@ To type across separate text blocks in one `LocalStep`, give the slots the
 same `Typing` and pass `preceding_graphemes` to `TypeSlot`. Count earlier
 characters in the sequence, including separators. For example, with
 three characters per step and five preceding characters, the second
-batch includes the first character in this slot.
+batch includes the first character in this slot. A slot with an empty
+suffix can show its prefix immediately. The slide's next `AfterPrevious`
+build still waits for the preceding batches to finish.
 
 Slots with custom updates must finish at their authored destination. The
 compiler reconciles the rest of the view as usual.

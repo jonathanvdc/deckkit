@@ -227,6 +227,7 @@ def schedule(
             ),
             default=start,
         )
+        end = max(end, start + build.minimum_duration_ms)
         pending.append((trigger, start, end, writes))
     return tuple(
         ScheduledBuild(

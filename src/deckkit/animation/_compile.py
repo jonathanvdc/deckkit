@@ -20,7 +20,7 @@ from . import (
     TimelineStep,
 )
 from ._changes import effect_kind
-from ._local import local_effects
+from ._local import LocalPlayback, local_effects
 from ._scene import (
     BuildPair,
     BuildScene,
@@ -36,14 +36,13 @@ if TYPE_CHECKING:
 
 def _compile_build(
     step: TimelineStep,
-    local_effects: tuple[EffectInstance, ...],
-    claimed: frozenset[str],
+    local: LocalPlayback,
     pair: BuildPair,
 ) -> BuildProgram:
     groups = pair.spaces.keys()
     old, new = pair.before.items, pair.after.items
     effects = pair.group_effects()
-    for identity in sorted((old.keys() | new.keys()) - claimed - groups):
+    for identity in sorted((old.keys() | new.keys()) - local.claimed - groups):
         a, b = old.get(identity), new.get(identity)
         space = pair.space_for(identity)
         left = visual_state(a.drawable, space, pair.before.step) if a else None
@@ -65,7 +64,7 @@ def _compile_build(
                 space=space.identity if space else None,
             )
         )
-    return BuildProgram(step.trigger, (*effects, *local_effects))
+    return BuildProgram(step.trigger, (*effects, *local.effects), local.completion_ms)
 
 
 def _build_participants(
@@ -168,7 +167,7 @@ def compile_animation(
                     members[index],
                 ),
             )
-            local, claimed = local_effects(
+            local = local_effects(
                 local_plans[index - 1],
                 participants[index - 1][1],
                 participants[index][1],
@@ -176,5 +175,5 @@ def compile_animation(
                 pair,
                 partial(resolve, index),
             )
-            programs.append(_compile_build(step, local, claimed, pair))
+            programs.append(_compile_build(step, local, pair))
     return AnimationProgram(tuple(programs), tuple(spaces.values()))

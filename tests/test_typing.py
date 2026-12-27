@@ -783,3 +783,60 @@ def test_slot_motion_preserves_fractional_origins_during_replacement(compiler):
     slide = compiler.compile_slide(Slots())
     assert len(slide.animation.motion_spaces) == 1
     assert any(e.local_slot for e in slide.animation.builds[0].effects)
+
+
+def test_slide_after_previous_waits_for_a_slot_even_when_its_suffix_is_empty(compiler):
+    from deckkit.animation import TimelineStep
+    from deckkit.animation._timing import schedule
+    from deckkit.backends.pptx_animation import plan_slide
+
+    class Sequence(Slide, BuildAnimatedView[int]):
+        def timeline(self):
+            return SlideTimeline(
+                State(step=0),
+                (
+                    TimelineStep(State(step=1)),
+                    TimelineStep(State(step=2), AfterPrevious()),
+                ),
+            )
+
+        def build_state(self, context):
+            return context.state["step"]
+
+        def body(self, context):
+            step = self.build_state(context)
+            return HStack(
+                BuildSlot("a", Text("a")).hidden(when=step == 0),
+                BuildSlot("b", Text(TextLine("$", TextBoundary("input")))).hidden(
+                    when=step == 0
+                ),
+                Text("end").hidden(when=step < 2),
+            )
+
+        def animate_build(self, change, context):
+            if change.after != 1:
+                return None
+            typing = Typing(0.125, 1)
+            return LocalAnimation(
+                (
+                    LocalStep(
+                        (
+                            TypeSlot("a", typing),
+                            TypeSlot(
+                                "b",
+                                typing,
+                                from_boundary="input",
+                                preceding_graphemes=2,
+                            ),
+                        )
+                    ),
+                )
+            )
+
+    compiled = compiler.compile_slide(Sequence())
+    assert [e.animation.delay for e in compiled.animation.builds[0].effects] == [
+        0.125,
+        0,
+    ]
+    assert schedule(compiled.animation)[1].start_ms == 250
+    assert plan_slide(compiled).builds[1].start_ms == 250

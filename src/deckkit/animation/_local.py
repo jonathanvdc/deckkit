@@ -195,6 +195,13 @@ def _begin_slot_playback(
     )
 
 
+@dataclass(frozen=True)
+class LocalPlayback:
+    effects: tuple[EffectInstance, ...]
+    claimed: frozenset[str]
+    completion_ms: int
+
+
 def local_effects(
     plans: dict[str, LocalAnimation],
     old_slots: dict[tuple[str, str], BuildSlotEndpoint],
@@ -202,7 +209,7 @@ def local_effects(
     engine: LayoutEngine,
     pair: BuildPair,
     resolve: Callable[[ExpandedView], ExpandedView],
-) -> tuple[tuple[EffectInstance, ...], frozenset[str]]:
+) -> LocalPlayback:
     effects: list[EffectInstance] = []
     claimed: set[str] = set()
     played: set[str] = set()
@@ -328,7 +335,9 @@ def local_effects(
         # component must wait for every slot, including longer parallel work.
         return max((slot.end for slot in slots.values()), default=origin), owned
 
+    completion = 0.0
     for owner in plans:
         if owner not in played:
-            play(owner, 0.0)
-    return tuple(effects), frozenset(claimed)
+            end, _ = play(owner, 0.0)
+            completion = max(completion, end)
+    return LocalPlayback(tuple(effects), frozenset(claimed), round(completion * 1000))

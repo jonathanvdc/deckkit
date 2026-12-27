@@ -60,6 +60,8 @@ class MotionSpace:
 class BuildProgram:
     trigger: Trigger
     effects: tuple[EffectInstance, ...]
+    # A local sequence can end with a pause or a visually identical endpoint.
+    minimum_duration_ms: int = 0
 
 
 @dataclass(frozen=True)
