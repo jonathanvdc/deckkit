@@ -1067,3 +1067,14 @@ def joint_routing() -> None:
 
     assert_type(Connector("a", "b", route=Channel("inputs", "vertical")), Connector)
     assert_type(Edge("b", "a", route=OuterChannel("returns", "right")), Edge)
+
+
+def measured_label_route() -> None:
+    from deckkit.annotations import LabelAwareRoute, RoutingContext
+    from deckkit.geometry import OrientedBounds
+
+    def labels(request: RoutingContext) -> tuple[OrientedBounds, ...]:
+        return request.label_obstacles
+
+    router: LabelAwareRoute = Automatic(avoid_labels=True)
+    assert_type(router.avoid_labels, bool)

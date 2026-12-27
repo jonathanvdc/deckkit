@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from heapq import heappop, heappush
 from math import copysign, hypot, inf
 from typing import Literal
@@ -18,14 +18,18 @@ class Automatic:
     """Follow layout guides and detour around other graph nodes."""
 
     clearance: Length = pt(6)
+    avoid_labels: bool = False
 
     def __post_init__(self) -> None:
+        if not isinstance(self.avoid_labels, bool):
+            raise TypeError("avoid_labels must be a boolean")
         require_length(self.clearance)
         if self.clearance < pt(0):
             raise ValueError("Automatic clearance must be nonnegative")
 
     def route(self, context: RoutingContext) -> PathGeometry:
-        # Outside a graph there are no measured obstacles.
+        if self.avoid_labels and context.label_obstacles:
+            return GraphRouter((), self).route(context)
         return context.via(*context.waypoints)
 
 
@@ -203,13 +207,34 @@ def _perimeter(a: Point, b: Point, track: Bounds) -> tuple[list[Point], list[Poi
 @dataclass(frozen=True)
 class GraphRouter:
     obstacles: tuple[Bounds, ...]
-    clearance: Length
+    policy: Automatic
     loop: bool = False
     enclosure_end: Literal["start", "end"] | None = None
     index: int = 0
     count: int = 1
 
+    @property
+    def avoid_labels(self) -> bool:
+        return self.policy.avoid_labels
+
+    @property
+    def clearance(self) -> Length:
+        return self.policy.clearance
+
     def route(self, context: RoutingContext) -> PathGeometry:
+        if self.avoid_labels and context.label_obstacles:
+            labels = tuple(
+                region.bounds
+                for region in context.label_obstacles
+                if not any(
+                    port.bounds.contains(region.bounds)
+                    for port in (context.start, context.end)
+                )
+            )
+            return replace(self, obstacles=self.obstacles + labels)._plan(context)
+        return self._plan(context)
+
+    def _plan(self, context: RoutingContext) -> PathGeometry:
         suggested = context.waypoints
         if not suggested:
             if self.enclosure_end or self.loop:

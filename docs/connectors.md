@@ -410,7 +410,9 @@ A custom route can set `avoid_labels = True` to implement `LabelAwareRoute`.
 DeckKit schedules it after independent labels and supplies their measured
 rectangles in `context.label_obstacles`, including any rotations. Labels
 attached to this route are placed later. The route chooses how to use the
-rectangles.
+rectangles. For a built-in implementation, set
+`route=Automatic(avoid_labels=True)` from `deckkit.graphs` on a connector
+or graph edge.
 
 ### Plan several routes together
 

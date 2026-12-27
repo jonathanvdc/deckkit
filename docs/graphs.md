@@ -208,8 +208,13 @@ Hidden nodes reserve their space. The router can reduce clearance or
 discard an obstructed guide if necessary. If it cannot find a clear path,
 for instance because a node encloses an endpoint, it raises `ValueError`.
 Use `route="straight"` to allow an edge to cross intervening nodes.
-Labels and other edges are not obstacles. An authored
-route such as `"straight"`, `Orthogonal()` or `Polyline(...)` bypasses
+Other edges are not obstacles. To keep an automatic edge clear of labels,
+use `Edge("a", "b", route=Automatic(avoid_labels=True))`. DeckKit resolves
+independent labels first, including automatic placements and hidden labels
+that retain their size. It routes around their enclosing rectangles, then
+resolves labels that depend on that path. A label inside an endpoint and
+a label that the connector itself targets stay reachable.
+An authored route such as `"straight"`, `Orthogonal()` or `Polyline(...)` bypasses
 automatic routing.
 
 Use [a shared channel](connectors.md#share-a-channel) to specify a common

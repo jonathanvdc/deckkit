@@ -75,7 +75,7 @@ def route_connections(
         feedback = same_node and (source is None) != (target is None)
         route = GraphRouter(
             _obstacles(boxes, members, link),
-            edge.route.clearance,
+            edge.route,
             loop=same_node and source == target,
             enclosure_end=("start" if source is None else "end") if feedback else None,
             index=seen[pair],
