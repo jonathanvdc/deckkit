@@ -107,3 +107,17 @@ def test_rigid_motion_preserves_distance_and_longest_segment_ties():
     assert mapped.sample(at=pt(100)).segment == 1
     assert mapped.sample(at=pt(100)).point == motion.point(point(100, 0))
     assert mapped.translated(pt(91.71), pt(87.2)).lengths == path.lengths
+
+
+def test_trim_walks_past_bends_and_keeps_only_the_remaining_vertices():
+    path = PathGeometry((point(0, 0), point(3, 4), point(3, 10), point(7, 10)))
+    assert path.trimmed(pt(0), pt(0)) is path
+    assert path.trimmed(pt(6), pt(1)).points == (
+        point(3, 5),
+        point(3, 10),
+        point(6, 10),
+    )
+    assert path.trimmed(pt(5), pt(4)).points == (point(3, 4), point(3, 10))
+    assert path.trimmed(pt(12), pt(18)).points == (point(3, 5),) * 2
+    with pytest.raises(ValueError, match="nonnegative"):
+        path.trimmed(pt(-1), pt(0))

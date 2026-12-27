@@ -245,6 +245,26 @@ class PathGeometry:
     def length(self) -> Length:
         return self.distances[-1]
 
+    def trimmed(self, start: Length, end: Length) -> PathGeometry:
+        """Remove arc lengths at the two ends, collapsing exhausted paths in place."""
+        require_length(start)
+        require_length(end)
+        if start.points < 0 or end.points < 0:
+            raise ValueError("Path trim distances must be nonnegative")
+        if not start.points and not end.points:
+            return self
+        if start + end >= self.length:
+            meeting = self.sample(start / (start + end)).point
+            return PathGeometry((meeting, meeting))
+        finish = self.length - end
+        return PathGeometry(
+            (
+                self.sample(start).point,
+                *(p for p, d in zip(self.points, self.distances) if start < d < finish),
+                self.sample(finish).point,
+            )
+        )
+
     def transformed(self, transform: Transform) -> PathGeometry:
         """Rigid motions preserve arc lengths, segment boundaries and ties."""
         points = tuple(transform.point(p) for p in self.points)
