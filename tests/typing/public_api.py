@@ -1114,3 +1114,35 @@ def measured_label_route() -> None:
 
     router: LabelAwareRoute = Automatic(avoid_labels=True)
     assert_type(router.avoid_labels, bool)
+
+
+def custom_annotation() -> None:
+    from deckkit.annotations import Annotation
+    from deckkit.layout import AnchorGeometry, Placement
+    from deckkit.layout.policies.annotations import (
+        AnnotationContext,
+        ResolvedAnnotation,
+    )
+
+    class Corner(Annotation):
+        @property
+        def view(self) -> Text:
+            return Text("Note")
+
+        def resolve(self, lookup: Callable[[str], ViewIdentity]) -> ResolvedAnnotation:
+            target = lookup("corner")
+
+            class Plan(ResolvedAnnotation):
+                dependencies = (target,)
+                inherit_visibility = True
+
+                def place(
+                    self, child: LayoutChild, context: AnnotationContext
+                ) -> Placement:
+                    assert_type(context.bounds[target], AnchorGeometry)
+                    box = assert_type(context.container, Bounds)
+                    return child.measure(ProposedSize()).place(box.x, box.y)
+
+            return Plan()
+
+    assert_type(Annotated(Text("A").key("corner"), Corner()), Annotated)

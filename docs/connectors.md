@@ -459,7 +459,8 @@ Group names are local to the enclosing
 equal. Use `@dataclass(frozen=True)` for policies that add fields so
 equality includes their configuration. Hidden connectors with measured
 endpoints keep their slots.
-Suppressed connectors with unavailable endpoints drop out. Routing waits
+Suppressed connectors with unavailable endpoints drop out. The first
+declaration still sets the group’s position in a priority tie. Routing waits
 for every dependency, so one path in a group cannot depend on another
 path in the same group. Each connector keeps its own gap, paint, identity,
 labels, and layer.
@@ -517,3 +518,64 @@ distant view can have extra space between its edge and the bracket.
 If the caption plus padding could cover the span, use `BesidePath`
 to keep both tips visible. A bracket and its label
 inherit endpoint visibility just like other connectors.
+
+
+## Place a view from multiple anchors
+
+An `Annotation` provides the view. Its `resolve` method looks up the keys
+once and returns a `ResolvedAnnotation`. Here a badge sits halfway between
+two centers even if the two boxes have different widths.
+
+```python
+from collections.abc import Callable
+
+from deckkit.annotations import Annotated, Annotation
+from deckkit.identity import ViewIdentity
+from deckkit.layout import LayoutChild, Placement, ProposedSize
+from deckkit.layout.policies.annotations import AnnotationContext, ResolvedAnnotation
+from deckkit.units import pt
+from deckkit.views import HStack, Text
+
+
+class Midpoint(Annotation):
+    @property
+    def view(self) -> Text:
+        return Text("+")
+
+    def resolve(self, lookup: Callable[[str], ViewIdentity]) -> ResolvedAnnotation:
+        a, b = lookup("a"), lookup("b")
+
+        class Badge(ResolvedAnnotation):
+            dependencies = (a, b)
+            inherit_visibility = True
+
+            def place(
+                self, child: LayoutChild, context: AnnotationContext
+            ) -> Placement:
+                start = context.bounds[a].bounds.center
+                end = context.bounds[b].bounds.center
+                size = child.measure(ProposedSize())
+                return size.place(
+                    (start.x + end.x - size.width) / 2,
+                    (start.y + end.y - size.height) / 2,
+                )
+
+        return Badge()
+
+
+terms = HStack(Text("Cost").key("a"), Text("Tax").key("b"), spacing=pt(72))
+equation = Annotated(terms, Midpoint())
+```
+
+The current hook takes `place(child, context)`. Older implementations
+can read the former `bounds` and `container` arguments from `context.bounds`
+and `context.container`. The mapping is live and read-only. Use it during
+placement and declare every geometry input in `dependencies`. Independent
+annotations may still be pending. A custom plan runs as soon as its
+inputs settle, before automatic labels and routes that avoid labels.
+
+With `inherit_visibility = True`, `visibility_dependencies` defaults to
+all geometry inputs. Override it to follow a subset or additional targets.
+A hidden target preserves the placement. An unavailable visibility target
+suppresses the annotation and its attachments. If a later route needs
+to avoid the entire caption, use `Label` so the frame is reserved.
