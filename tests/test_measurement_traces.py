@@ -805,3 +805,28 @@ def test_exception_during_variant_measurement_reports_the_branch(compiler, reser
     node = compiler.compile_view(view, trace=True).layout.find(key="fit")
     (failure,) = node.fit.limiting_constraints
     assert failure.kind == "exception" and failure.variants == ("selected", None)
+
+
+def test_combined_dimensions_only_name_a_common_variant(compiler):
+    from deckkit.views import HStack, Variants
+
+    def box(w, h):
+        return Rectangle().frame(width=pt(w), height=pt(h))
+
+    def failure(candidate):
+        view = (
+            ViewThatFits(candidate, Text("OK"), axes="width")
+            .key("choice")
+            .frame(width=pt(90))
+        )
+        node = compiler.compile_view(view, trace=True).layout.find(key="choice")
+        (cause,) = node.fit.limiting_constraints
+        assert cause.path[-1].operation == "sum"
+        return cause
+
+    square = Variants({"small": box(10, 10), "large": box(120, 120)}, selection="small")
+    split = Variants({"wide": box(120, 10), "tall": box(10, 120)}, selection="wide")
+    assert failure(square.rotation(45)).variants == ("large",)
+    assert failure(split.rotation(45)).variants == ()
+    # Same spelling in unrelated occurrences must not imply the same branch.
+    assert failure(HStack(square, square)).variants == ()

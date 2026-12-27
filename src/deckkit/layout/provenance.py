@@ -112,6 +112,9 @@ class SizeExpression:
 
     def paths(self) -> Iterator[tuple[SizeExpression, ...]]:
         """Attribute each contributing computation once per axis and variant."""
+        return self._paths(expand_totals=False)
+
+    def _paths(self, *, expand_totals: bool) -> Iterator[tuple[SizeExpression, ...]]:
         stack: list[
             tuple[SizeExpression, tuple[SizeExpression, ...], tuple[Hashable, ...]]
         ] = [(self, (), ())]
@@ -131,11 +134,39 @@ class SizeExpression:
                     i for i in inputs if i.operation != "fixed" or not i.label
                 )
             if not inputs or (
-                len(inputs) > 1 and current.operation not in ("maximum", "minimum")
+                not expand_totals
+                and len(inputs) > 1
+                and current.operation not in ("maximum", "minimum")
             ):
                 yield path
             else:
                 stack.extend((child, path, variants) for child in reversed(inputs))
+
+    @cached_property
+    def _shared_variants(self) -> tuple[Hashable, ...]:
+        """Branches shared by all terms of a total, scoped by occurrence.
+
+        A projection can combine two dimensions from one variant. An additive
+        layout can just as easily combine unrelated variants with the same key.
+        Keep the total as the cause in both cases.
+        """
+        common: list[tuple[object, Hashable]] | None = None
+        for path in self._paths(expand_totals=True):
+            branches: list[tuple[object, Hashable]] = [
+                (step.request.identity if step.request else step, key)
+                for step in path[1:]
+                for key in step.variants
+            ]
+            if common is None:
+                common = branches
+            else:
+                for i, branch in enumerate(common):
+                    if i >= len(branches) or branch != branches[i]:
+                        del common[i:]
+                        break
+            if not common:
+                return ()
+        return tuple(key for _, key in common or ())
 
     def attribute(self, cause: ConstraintFailure) -> Iterator[ConstraintFailure]:
         seen = set()
@@ -144,6 +175,8 @@ class SizeExpression:
             named = [s for s in sources if s.key is not None]
             source = (named or sources)[-1].identity if sources else cause.source
             variants = tuple(v for step in path for v in step.variants)
+            if len(path[-1].inputs) > 1:
+                variants += path[-1]._shared_variants
             # Separate passes may measure the same contributor under different offers.
             key = (source, variants, path[-1].axis)
             if key in seen:
