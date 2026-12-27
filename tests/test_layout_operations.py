@@ -112,3 +112,13 @@ def test_declarative_constraints_distinguish_offset_from_extent(compiler):
     assert failure.axis == "width" and failure.kind == "containment"
     assert failure.offset == pt(94)
     assert scene.layout.root.overflow.width and not scene.layout.root.overflow.height
+
+
+def test_fixed_and_clamped_offers_are_explained_from_the_parent(compiler):
+    from deckkit.views import Text
+
+    view = Text("a").key("inside").frame(max_width=pt(60)).frame(width=pt(90))
+    child = compiler.compile_view(view, trace=True).layout.find(key="inside")
+    offered = child.proposal.source("width")
+    assert offered.operation == "clamp" and offered.extent == pt(60)
+    assert offered.inputs[0].extent == pt(90) and offered.inputs[0].label == "frame"

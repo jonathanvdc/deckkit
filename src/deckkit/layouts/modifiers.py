@@ -19,13 +19,11 @@ from ..layout import (
     Contains,
     Dimension,
     FitMeasurement,
-    FitsWithin,
     LayoutCapabilities,
     LayoutChild,
     LayoutContext,
     LayoutDecisions,
     LayoutExports,
-    LayoutGeometry,
     LayoutOverflow,
     LayoutPlan,
     LayoutViolation,
@@ -33,7 +31,7 @@ from ..layout import (
     Placement,
     ProposedSize,
 )
-from ..sizing import SizeContribution, SizeDerivation
+from ..sizing import LayoutDimension, LayoutSize, SizeContribution, SizeDerivation
 from ..units import Length, pt
 from ..views.modifier_views import (
     EdgeInsets,
@@ -177,40 +175,44 @@ def _clamp(
 
 @dataclass(frozen=True)
 class _FrameAxis:
-    proposed: Length | None
-    exact: Length | None
+    offered: LayoutDimension | None
+    fixed: LayoutDimension | None
     minimum: Length | None
-    ideal: Length | None
-    maximum: FrameMaximum | None
+    maximum: Length | None
 
-    def child_proposal(self) -> Length | None:
-        if self.exact is not None:
-            return self.exact
-        value = self.ideal if self.proposed is None else self.proposed
-        return None if value is None else _clamp(value, self.minimum, self.maximum)
+    @classmethod
+    def resolve(
+        cls,
+        proposal: ProposedSize,
+        axis: Dimension,
+        exact: Length | None,
+        minimum: Length | None,
+        ideal: Length | None,
+        maximum: FrameMaximum | None,
+    ) -> _FrameAxis:
+        offered = proposal.dimension(axis)
+        if exact is not None:
+            fixed = proposal.fixed(axis, exact, "frame")
+            return cls(fixed, fixed, None, None)
+        limit = maximum if isinstance(maximum, Length) else None
+        use_ideal = offered is None and ideal is not None
+        if offered is None and ideal is not None:
+            offered = proposal.fixed(axis, ideal, "ideal frame")
+        if offered and (minimum is not None or limit is not None):
+            offered = offered.clamped(minimum, limit, label="frame")
+        return cls(
+            offered,
+            offered if maximum is unbounded or use_ideal else None,
+            minimum,
+            limit,
+        )
 
-    def fixed_extent(self) -> Length | None:
-        if self.exact is not None:
-            return self.exact
-        if self.maximum is unbounded and self.proposed is not None:
-            return max(self.proposed, self.minimum or pt(0))
-        if self.proposed is None and self.ideal is not None:
-            return _clamp(self.ideal, self.minimum, self.maximum)
-        return None
-
-    def extent(self, child: Length) -> Length:
-        fixed = self.fixed_extent()
-        return fixed if fixed is not None else _clamp(child, self.minimum, self.maximum)
-
-    def derive(self, child: SizeContribution) -> SizeContribution:
-        fixed = self.fixed_extent()
-        if fixed is not None:
-            return SizeContribution(child.axis, fixed, "fixed", label="frame")
+    def apply(self, child: LayoutDimension) -> LayoutDimension:
+        if self.fixed:
+            return self.fixed
         if self.minimum is None and self.maximum is None:
             return child
-        return SizeContribution(
-            child.axis, self.extent(child.extent), "clamp", (child,), "frame"
-        )
+        return child.clamped(self.minimum, self.maximum, label="frame")
 
 
 @dataclass(frozen=True)
@@ -227,37 +229,25 @@ class FrameLayout:
     ) -> LayoutPlan:
         (child,) = children
         s = self.spec
-        horizontal = _FrameAxis(
-            proposal.width, s.width, s.min_width, s.ideal_width, s.max_width
+        horizontal = _FrameAxis.resolve(
+            proposal, "width", s.width, s.min_width, s.ideal_width, s.max_width
         )
-        vertical = _FrameAxis(
-            proposal.height, s.height, s.min_height, s.ideal_height, s.max_height
+        vertical = _FrameAxis.resolve(
+            proposal, "height", s.height, s.min_height, s.ideal_height, s.max_height
         )
         measured = child.measure(
-            ProposedSize(
-                horizontal.child_proposal(),
-                vertical.child_proposal(),
-                proposal.stack_axis,
-            )
+            proposal.replacing(width=horizontal.offered, height=vertical.offered)
         )
 
-        def dimensions(box: Bounds) -> tuple[Length, Length]:
-            return horizontal.extent(box.width), vertical.extent(box.height)
+        def frame(size: LayoutSize) -> LayoutSize:
+            return LayoutSize(horizontal.apply(size.width), vertical.apply(size.height))
 
-        required = dimensions(measured.geometry.fitting_bounds)
-        sizing = None
-        if context.tracing:
-            source = context.sizing_of(measured)
-            sizing = SizeDerivation(
-                horizontal.derive(source.width), vertical.derive(source.height)
-            )
-        return _aligned(
+        return LayoutPlan.framing(
             child,
             measured,
-            *dimensions(measured.geometry.bounds),
+            frame(measured.allocation),
             s.alignment,
-            required=required,
-            sizing=sizing,
+            required=frame(measured.size),
         )
 
 
@@ -433,9 +423,7 @@ class VariantLayout:
         return LayoutPlan.wrapping(
             Placement(child, selected),
             decisions=LayoutDecisions(variant=self.key),
-            sizing=context.sizing_of(selected, variants=(self.key,))
-            if context.tracing
-            else None,
+            sizing=selected.size.variant(self.key).sizing,
         )
 
 
@@ -456,31 +444,19 @@ class ReservedSizeLayout:
         # Each view sees the same proposal, including the width for wrapping.
         plans = [child.measure(proposal) for child in children]
         axes = AxisSet.of(self.axes)
-        sizing = None
-        if context.tracing:
-            inputs = [
-                context.sizing_of(
-                    p, variants=(self.variants[i],) if self.variants else ()
-                )
-                for i, p in enumerate(plans)
-            ]
-            sizing = SizeDerivation(
-                SizeContribution.maximum("width", [s.width for s in inputs])
-                if axes.width
-                else inputs[0].width,
-                SizeContribution.maximum("height", [s.height for s in inputs])
-                if axes.height
-                else inputs[0].height,
-            )
         main = plans[0]
-
-        def dimensions(boxes: list[Bounds]) -> tuple[Length, Length]:
-            return (
-                boxes[0].width if not axes.width else max(b.width for b in boxes),
-                boxes[0].height if not axes.height else max(b.height for b in boxes),
-            )
-
-        width, height = dimensions([p.geometry.bounds for p in plans])
+        allocation = LayoutSize.maximum(
+            [p.allocation for p in plans], width=axes.width, height=axes.height
+        )
+        required = LayoutSize.maximum(
+            [
+                p.size.variant(self.variants[i]) if self.variants else p.size
+                for i, p in enumerate(plans)
+            ],
+            width=axes.width,
+            height=axes.height,
+        )
+        width, height = allocation.width.value, allocation.height.value
         violations: list[LayoutViolation] = []
         for i, (child, ref) in enumerate(zip(children[1:], plans[1:]), 1):
             offset = ref.geometry.aligned(width, height, self.alignment)
@@ -492,43 +468,14 @@ class ReservedSizeLayout:
                     replace(v, variants=(self.variants[i], *v.variants)) for v in nested
                 )
             violations.extend(nested)
-        return _aligned(
+        return LayoutPlan.framing(
             children[0],
             main,
-            width,
-            height,
+            allocation,
             self.alignment,
-            required=dimensions([p.geometry.fitting_bounds for p in plans]),
-            sizing=sizing,
+            required=required,
             violations=tuple(violations),
         )
-
-
-def _aligned(
-    child: LayoutChild,
-    measured: Measurement,
-    width: Length,
-    height: Length,
-    alignment: RelativePoint,
-    *,
-    required: tuple[Length, Length],
-    sizing: SizeDerivation | None = None,
-    violations: tuple[LayoutViolation, ...] = (),
-) -> LayoutPlan:
-    offset = measured.geometry.aligned(width, height, alignment)
-    geometry = LayoutGeometry.box(
-        width,
-        height,
-        fitting_bounds=measured.geometry.aligned_fit(offset, required, alignment),
-    )
-    placement = Placement(child, measured, offset.x, offset.y)
-    return LayoutPlan.wrapping(
-        placement,
-        geometry=geometry,
-        violations=violations,
-        constraints=(FitsWithin(placement),),
-        sizing=sizing,
-    )
 
 
 @dataclass(frozen=True)

@@ -270,6 +270,16 @@ class LayoutSize:
     width: LayoutDimension
     height: LayoutDimension
 
+    def variant(self, key: Hashable) -> LayoutSize:
+        def mark(d: LayoutDimension) -> LayoutDimension:
+            if not d.source:
+                return d
+            return replace(
+                d, source=replace(d.source, variants=(key, *d.source.variants))
+            )
+
+        return LayoutSize(mark(self.width), mark(self.height))
+
     @property
     def sizing(self) -> SizeDerivation | None:
         if self.width.source is None and self.height.source is None:

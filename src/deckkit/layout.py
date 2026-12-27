@@ -292,6 +292,13 @@ class ProposedSize:
             return None
         return self._sources[0 if axis == "width" else 1]
 
+    def fixed(
+        self, axis: Dimension, value: Length, label: str = "fixed"
+    ) -> LayoutDimension:
+        return LayoutDimension.fixed(
+            axis, value, label=label, trace=self._sources is not None
+        )
+
     def dimension(self, axis: Dimension) -> LayoutDimension | None:
         value = self.width if axis == "width" else self.height
         return (
@@ -1315,6 +1322,30 @@ class LayoutPlan:
             c
             for v in self.reference_violations(owner, Transform(), "both")
             for c in v.failures(owner)
+        )
+
+    @classmethod
+    def framing(
+        cls,
+        child: LayoutChild,
+        measured: Measurement,
+        allocation: LayoutSize,
+        alignment: RelativePoint = RelativePoint.center,
+        *,
+        required: LayoutSize | None = None,
+        violations: tuple[LayoutViolation, ...] = (),
+    ) -> LayoutPlan:
+        """Align content and constrain its fitting extent within an allocation."""
+        width, height = allocation.width.value, allocation.height.value
+        size = required or allocation
+        offset = measured.geometry.aligned(width, height, alignment)
+        fit = measured.geometry.aligned_fit(
+            offset, (size.width.value, size.height.value), alignment
+        )
+        geometry = LayoutGeometry(Bounds(pt(0), pt(0), width, height), fit, size.sizing)
+        p = Placement(child, measured, offset.x, offset.y)
+        return cls.wrapping(
+            p, geometry=geometry, violations=violations, constraints=(FitsWithin(p),)
         )
 
     @classmethod
