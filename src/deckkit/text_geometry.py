@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from bisect import bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 from itertools import accumulate
 
@@ -30,6 +30,46 @@ class TextGeometry:
         if not 1 <= number < len(starts):
             raise ValueError("Expected a one-based logical line")
         return range(starts[number - 1], starts[number])
+
+    def position_indent(self, end: int) -> tuple[Length, TextGeometry]:
+        """Express plain leading space as an offset after shaping and wrapping.
+
+        Keep source offsets on the remaining glyphs so a typing prefix still
+        follows the authored text. Painted indentation belongs to the run.
+        """
+        first, *rest = self.measured.lines
+        offsets = self.measured.source_offsets
+        count = bisect_right(offsets[0], end)
+        if count == 0 or count == len(offsets[0]) or first.background is not None:
+            return pt(0), self
+        shift = self._x(0, count)
+        if shift <= pt(0) or any(line.indent < shift for line in rest):
+            return pt(0), self
+        body = []
+        skip = count
+        for run in first.runs:
+            if skip and (run.background or run.underline or run.strikethrough):
+                return pt(0), self
+            if skip >= len(run.text):
+                skip -= len(run.text)
+            else:
+                body.append(run.sliced(skip, len(run.text), self.measurer))
+                skip = 0
+        lines = tuple(
+            replace(
+                line,
+                runs=tuple(replace(r, x=r.x - shift) for r in line.runs),
+                width=line.width - shift,
+            )
+            for line in (replace(first, runs=tuple(body)), *rest)
+        )
+        measured = replace(
+            self.measured,
+            lines=lines,
+            width=self.measured.width - shift,
+            source_offsets=(offsets[0][count:], *offsets[1:]),
+        )
+        return shift, replace(self, measured=measured)
 
     def prefix_counts(self, end: int) -> list[int]:
         counts = [bisect_right(row, end) for row in self.measured.source_offsets]

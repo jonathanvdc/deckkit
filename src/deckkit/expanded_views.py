@@ -345,6 +345,7 @@ class ExpandedText(ExpandedPrimitive):
     is_slide_number: bool = field(default=False, metadata={"tracked": True})
     boundaries: tuple[tuple[str, int], ...] = ()
     preserve_rows: bool = False
+    position_indent: int = 0
 
     @property
     def text(self) -> str:
@@ -360,6 +361,14 @@ class ExpandedText(ExpandedPrimitive):
         children: tuple[Drawable, ...],
     ) -> Drawable:
         geometry = placement.presentation_data(TextGeometry)
+        text = self.text
+        if self.position_indent:
+            offset, geometry = geometry.position_indent(self.position_indent)
+            if offset.points:
+                bounds = replace(
+                    bounds, x=bounds.x + offset, width=bounds.width - offset
+                )
+                text = text[self.position_indent :]
         return measured_text_drawable(
             self.identity,
             bounds,
@@ -371,7 +380,7 @@ class ExpandedText(ExpandedPrimitive):
                 ),
             ),
             bounds,
-            self.text,
+            text,
             geometry.measured,
             geometry.measured.width,
             gradient=self.gradient,

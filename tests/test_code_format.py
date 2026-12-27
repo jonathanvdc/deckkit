@@ -422,3 +422,38 @@ def test_pptx_keeps_grapheme_tabs_in_editable_code(tmp_path, animate_lines):
         for row in shape.text.splitlines()
     ]
     assert rows == ["é   b", "e\u0301   b"]
+
+
+@pytest.mark.parametrize("paint_indent", [False, True])
+def test_large_indent_shapes_the_first_row_before_animated_continuations(
+    compiler, paint_indent
+):
+    from dataclasses import replace
+
+    from deckkit.themes import CodeTextStyle, SpanStyle
+    from deckkit.views import Code, TextRange
+
+    font = compiler.environment[CodeTextStyle]
+
+    def geometry(animate):
+        code = Code("  f(hello, world)\nend", animate_lines=animate).style(
+            TextRange(0, 2), SpanStyle(font=replace(font, size=pt(44)))
+        )
+        if paint_indent:
+            code = code.highlight(TextRange(0, 2))
+        listing = (
+            code.soft_breaks("world", align_after="(")
+            .anchor("arg", "world")
+            .anchor("last", "end")
+            .anchor("start", "f")
+            .key("listing")
+        )
+        anchors = (
+            compiler.compile_view(listing.frame(width=pt(140)), inspect=True)
+            .layout.find(key="listing")
+            .anchors
+        )
+        assert anchors["arg"].bounds.y > anchors["start"].bounds.y
+        return tuple(anchors[k].bounds for k in ("arg", "last", "start"))
+
+    assert geometry(True) == geometry(False)

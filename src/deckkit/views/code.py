@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from hashlib import blake2b
 
 from typing_extensions import Self
 
-from .._characters import logical_columns
 from .._line_breaks import NO_BREAKS, Breaks
 from ..animation import (
     AfterPrevious,
@@ -25,7 +24,6 @@ from ..drawables import Bounds
 from ..geometry import Point
 from ..identity import ViewIdentity
 from ..layout import (
-    FIRST_BASELINE,
     Layout,
     LayoutChild,
     LayoutContext,
@@ -43,7 +41,7 @@ from ..units import Length, pt, require_length
 from ._code_breaks import resolve_breaks
 from ._ranges import _TextRanges
 from .build_animation import BuildAnimatedView, BuildSlot
-from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark, indent_end
+from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark
 from .composite_view import CompositeView
 from .decorations import DecoratedText, LineBand
 from .layout_view import LayoutView
@@ -270,67 +268,32 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
         lines = _styled_lines(lines, self._range_styles)
         names = self._text_names()
         if self.animate_lines:
-            texts, indents = self._animated_text(lines, names)
+            texts = []
+            for i, (line, name) in enumerate(zip(lines, names)):
+                start = self.source.starts[i]
+                end = start + len(self.lines[i].text)
+                texts.append(
+                    Text(line, flow="verbatim")
+                    .font(CodeTextStyle)
+                    ._row_slice(
+                        i + 1, start, len(self.lines[i].indent), self._range_anchors
+                    )
+                    .preserve_row_positions()
+                    ._with_breaks(self._breaks.project(start, end))
+                    .key(name)
+                )
         else:
             text = Text(lines[0], *lines[1:], flow="verbatim").font(CodeTextStyle)
             text = text._with_breaks(self._breaks)
             for name, selected in self._range_anchors:
                 text = text._with_anchor(f"range:{name}", selected)
-            texts, indents = [text], {}
+            texts = [text]
         content: Sequence[View] = (
             [BuildSlot(name, text) for name, text in zip(names, texts)]
             if self._typing is not None
             else texts
         )
-        layout = _CodeLayout(
-            tuple(indents),
-            tuple(
-                i
-                for i in indents
-                if any(
-                    any(
-                        (
-                            span.style.background,
-                            span.style.underline,
-                            span.style.strikethrough,
-                        )
-                    )
-                    for span in indents[i].lines[0].spans
-                )
-            ),
-        )
-        return _CodeListing(layout, *content, *indents.values())
-
-    def _animated_text(
-        self, lines: Sequence[TextLine], names: Sequence[str]
-    ) -> tuple[list[Text], dict[int, Text]]:
-        texts: list[Text] = []
-        indents: dict[int, Text] = {}
-        for i, (line, name) in enumerate(zip(lines, names)):
-            start = self.source.starts[i]
-            end = start + len(self.lines[i].text)
-            prefix, main = _split_indent(line)
-            # Keep an explicit alignment target inside leading whitespace
-            # with its row. Other indents can move as a separate placement.
-            if prefix and self._breaks:
-                body_start = start + sum(len(span.text) for span in prefix)
-                if any(b.align < body_start for b in self._breaks.within(start, end)):
-                    prefix, main = (), line
-            column = 0
-            if prefix:
-                indent = Text(TextLine(*prefix), flow="verbatim").font(CodeTextStyle)
-                indents[i] = indent._row_slice(i + 1, start, 0, self._range_anchors)
-                column = logical_columns(indent.text)[-1]
-                start += len(indent.text)
-            texts.append(
-                Text(main, flow="verbatim")
-                .font(CodeTextStyle)
-                ._row_slice(i + 1, start, column, self._range_anchors)
-                .preserve_row_positions()
-                ._with_breaks(self._breaks.project(start, end))
-                .key(name)
-            )
-        return texts, indents
+        return _CodeListing(*content)
 
     def _marks(self, context: Context) -> list[tuple[CodeMarkRun, str, View]]:
         marks: list[tuple[CodeMarkRun, str, View]] = []
@@ -357,27 +320,6 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
         return marks
 
 
-def _split_indent(line: TextLine) -> tuple[tuple[TextSpan, ...], TextLine]:
-    # Keep legacy backgrounds attached to their original text geometry.
-    if line.background_style is not None:
-        return (), line
-    offset = indent_end("".join(span.text for span in line.spans))
-    if not offset:
-        return (), line
-    prefix = []
-    for index, span in enumerate(line.spans):
-        if offset:
-            prefix.append(replace(span, text=span.text[:offset]))
-        if offset < len(span.text):
-            remaining = (
-                replace(span, text=span.text[offset:]),
-                *line.spans[index + 1 :],
-            )
-            return tuple(prefix), TextLine(*remaining)
-        offset -= len(span.text)
-    return (), line
-
-
 @dataclass(frozen=True)
 class _CodeMark(CompositeView):
     view: View
@@ -392,22 +334,13 @@ class _DecoratedCode(DecoratedText):
 
 
 class _CodeListing(LayoutView):
-    def __init__(self, layout: _CodeLayout, *children: View) -> None:
-        super().__init__(*children)
-        object.__setattr__(self, "_layout", layout)
-
-    _layout: _CodeLayout
-
     def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> Layout:
-        return self._layout
+        return _CodeLayout()
 
 
 @dataclass(frozen=True)
 class _CodeLayout:
     dependencies = staticmethod(LayoutDependencies.boxes)
-
-    indented_lines: tuple[int, ...]
-    painted_indents: tuple[int, ...]
 
     def measure(
         self,
@@ -415,10 +348,7 @@ class _CodeLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
-        text_count = len(children) - len(self.indented_lines)
-        indents = dict(zip(self.indented_lines, children[text_count:]))
         text_placements = []
-        indent_placements = []
         corners: dict[str, list[Point]] = {}
 
         def add_ranges(placed: Placement) -> None:
@@ -430,32 +360,13 @@ class _CodeLayout:
                     points.extend((Point(x, y), Point(x + box.width, y + box.height)))
 
         width = height = pt(0)
-        for index, child in enumerate(children[:text_count]):
-            indent = indents[index].measure(proposal) if index in indents else None
-            offer = (
-                proposal.remaining(width=indent.allocation.width, label="indentation")
-                if indent
-                else proposal
-            )
-            text = child.measure(offer)
-            x = pt(0)
-            y = height
-            if indent is not None:
-                baseline = text.result.vertical_guide(FIRST_BASELINE)
-                leading = indent.result.vertical_guide(FIRST_BASELINE)
-                placed = indent.place(pt(0), height + max(pt(0), baseline - leading))
-                # Unpainted whitespace still exports selection geometry.
-                add_ranges(placed)
-                if index in self.painted_indents:
-                    indent_placements.append(placed)
-                x = indent.width
-                y = height + max(pt(0), leading - baseline)
-                height = placed.y + indent.height
-            body = text.place(x, y)
+        for child in children:
+            text = child.measure(proposal)
+            body = text.place(pt(0), height)
             text_placements.append(body)
             add_ranges(body)
-            width = max(width, x + text.width)
-            height = max(height, y + text.height)
+            width = max(width, text.width)
+            height += text.height
 
         anchors = {
             k: LocalAnchor(Bounds.enclosing(tuple(points)))
@@ -464,6 +375,6 @@ class _CodeLayout:
         return LayoutPlan.box(
             width,
             height,
-            (*indent_placements, *text_placements),
+            tuple(text_placements),
             exports=LayoutExports(anchors=anchors),
         )

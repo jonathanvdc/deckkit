@@ -142,7 +142,7 @@ class Text(_TextRanges, PrimitiveView):
     flow: TextFlow = "wrapped"
     fill: LinearGradient | None = None
     _preserve_rows: bool = False
-    _initial_column: int = 0
+    _position_indent: int = 0
     _breaks: Breaks = NO_BREAKS
 
     def __init__(
@@ -212,11 +212,11 @@ class Text(_TextRanges, PrimitiveView):
         self,
         row: int,
         start: int,
-        initial_column: int,
+        position_indent: int,
         anchors: tuple[tuple[str, ResolvedSelection], ...],
     ) -> Self:
         result = self._copy()
-        object.__setattr__(result, "_initial_column", initial_column)
+        object.__setattr__(result, "_position_indent", position_indent)
         object.__setattr__(
             result,
             "_range_anchors",
@@ -300,7 +300,6 @@ class Text(_TextRanges, PrimitiveView):
                 self.flow,
                 base_size=context.environment[TextStyle].size,
                 range_anchors=self._range_anchors,
-                initial_column=self._initial_column,
                 breaks=self._breaks,
             ),
             self.flow,
@@ -308,6 +307,7 @@ class Text(_TextRanges, PrimitiveView):
             self.fill.resolve(context.environment) if self.fill is not None else None,
             boundaries=self.source.boundaries,
             preserve_rows=self._preserve_rows or bool(self._range_anchors),
+            position_indent=self._position_indent,
         )
 
 

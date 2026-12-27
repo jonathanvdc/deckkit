@@ -77,10 +77,10 @@ def test_indentation_highlight_does_not_change_type_in_steps(compiler):
             return listing.type_in().hidden(when=context.state["step"] == 0)
 
     code = Code("\tx\ty", animate_lines=True)
-    for listing in (
-        code,
-        code.highlight(TextSelection.literal("\t", occurrence=1)),
-        code.highlight("x"),
+    for listing, first in (
+        (code, 2),
+        (code.highlight(TextSelection.literal("\t", occurrence=1)), 1),
+        (code.highlight("x"), 2),
     ):
         effects = compiler.compile_slide(Demo()).animation.builds[0].effects
         timings = [
@@ -88,7 +88,7 @@ def test_indentation_highlight_does_not_change_type_in_steps(compiler):
             for effect in effects
             if effect.kind == EffectKind.INSERT and effect.local_slot
         ]
-        assert len(timings) == 3
+        assert timings == pytest.approx([i * 0.055 for i in range(first, 5)])
 
 
 def test_color_boundaries_do_not_change_shaping_or_wrap(compiler):

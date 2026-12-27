@@ -44,7 +44,6 @@ class TextLayout:
     styled_lines: tuple[StyledTextLine, ...]
     flow: TextFlow = "wrapped"
     font_sample: str = ""
-    initial_column: int = 0
     range_anchors: tuple[tuple[str, ResolvedSelection], ...] = ()
 
     base_size: Length | None = None
@@ -92,7 +91,6 @@ class TextLayout:
             proposal.width.value if proposal.width is not None else pt(1_000_000_000),
             self.flow,
             font_sample=self.font_sample,
-            initial_column=self.initial_column,
             breaks=self.breaks,
         )
         guides = {}

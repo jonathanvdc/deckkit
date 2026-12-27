@@ -443,7 +443,6 @@ def layout_styled_text(
     flow: TextFlow,
     *,
     font_sample: str = "",
-    initial_column: int = 0,
     breaks: Breaks = NO_BREAKS,
 ) -> MeasuredRichText:
     """Shape and wrap styled logical lines into positioned visual runs."""
@@ -635,9 +634,8 @@ def layout_styled_text(
         line_start = offset
         offset += sum(len(span.text) for span in logical.spans) + 1  # Logical newline.
         if flow == "verbatim":
-            column = initial_column if not line_start else 0
             local = breaks.within(line_start, offset - 1) if breaks else ()
-            original = preserved(logical, line_start, column)
+            original = preserved(logical, line_start, 0)
             if local and exceeds(sum((p.width for p in original), pt(0)), width):
                 style = next(
                     (span for span in logical.spans if span.text.strip()),
@@ -647,7 +645,6 @@ def layout_styled_text(
                 for pieces, indent in _reflow(
                     logical,
                     line_start,
-                    column,
                     local,
                     width,
                     space,
@@ -698,7 +695,6 @@ def layout_styled_text(
 def _reflow(
     line: StyledTextLine,
     start: int,
-    column: int,
     breaks: tuple[BreakPoint, ...],
     width: Length,
     space: Length,
@@ -707,7 +703,7 @@ def _reflow(
     original: list[_TextPiece],
 ) -> Iterator[tuple[list[_TextPiece], Length]]:
     """Shape candidate rows in their own context, retaining logical tab stops."""
-    columns = logical_columns("".join(s.text for s in line.spans), column)
+    columns = logical_columns("".join(s.text for s in line.spans))
     spans = []
     left = start
     for span in line.spans:
