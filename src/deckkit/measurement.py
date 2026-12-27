@@ -16,7 +16,7 @@ import uharfbuzz as hb
 from PIL import ImageFont
 from regex import compile as compile_regex
 
-from ._line_breaks import BreakPoint, RowMetrics, plan_rows
+from ._line_breaks import NO_BREAKS, BreakPoint, Breaks, RowMetrics, plan_rows
 from .fonts import Font, FontResolver, ResolvedFont
 from .units import Length, exceeds, pt, require_length
 
@@ -433,7 +433,7 @@ def layout_styled_text(
     *,
     font_sample: str = "",
     initial_column: int = 0,
-    breaks: tuple[BreakPoint, ...] = (),
+    breaks: Breaks = NO_BREAKS,
 ) -> MeasuredRichText:
     """Shape and wrap styled logical lines into positioned visual runs."""
 
@@ -641,7 +641,7 @@ def layout_styled_text(
         offset += sum(len(span.text) for span in logical.spans) + 1  # Logical newline.
         if flow == "verbatim":
             column = initial_column if not line_start else 0
-            local = tuple(b for b in breaks if line_start < b.offset < offset - 1)
+            local = breaks.within(line_start, offset - 1) if breaks else ()
             if local:
                 space = next(measure_pieces(" ", logical.spans[0])).width
                 for pieces, indent in _reflow(

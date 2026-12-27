@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
+from functools import cached_property
 from heapq import heappop, heappush
 
 from .units import Length, exceeds, pt
@@ -20,6 +22,41 @@ class BreakPoint:
 
     def shifted(self, offset: int) -> BreakPoint:
         return replace(self, offset=self.offset + offset, align=self.align + offset)
+
+
+@dataclass(frozen=True)
+class Breaks:
+    """An ordered set of possible break positions in one source."""
+
+    points: tuple[BreakPoint, ...] = ()
+
+    def __post_init__(self) -> None:
+        points = tuple(sorted(self.points, key=lambda p: p.offset))
+        if len({p.offset for p in points}) != len(points):
+            raise ValueError("Duplicate code break position")
+        object.__setattr__(self, "points", points)
+
+    def __bool__(self) -> bool:
+        return bool(self.points)
+
+    @cached_property
+    def offsets(self) -> tuple[int, ...]:
+        return tuple(p.offset for p in self.points)
+
+    def within(self, start: int, end: int) -> tuple[BreakPoint, ...]:
+        return self.points[
+            bisect_right(self.offsets, start) : bisect_left(self.offsets, end)
+        ]
+
+    def project(self, start: int, end: int) -> Breaks:
+        return (
+            Breaks(tuple(p.shifted(-start) for p in self.within(start, end)))
+            if self
+            else self
+        )
+
+
+NO_BREAKS = Breaks()
 
 
 @dataclass(frozen=True)

@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from ..._font_fitting import FontSize
-from ..._line_breaks import BreakPoint
+from ..._line_breaks import NO_BREAKS, Breaks
 from ...canvas import CanvasContext, CanvasRenderer, CanvasScene, CanvasSize, scene_from
 from ...canvas.context import CanvasOverflow
 from ...context import Environment
@@ -48,7 +48,7 @@ class TextLayout:
     range_anchors: tuple[tuple[str, ResolvedSelection], ...] = ()
 
     base_size: Length | None = None
-    breaks: tuple[BreakPoint, ...] = ()
+    breaks: Breaks = NO_BREAKS
 
     def dependencies(self, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
         keys = frozenset((FontSize,))

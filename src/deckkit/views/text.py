@@ -6,7 +6,7 @@ from functools import cached_property
 
 from typing_extensions import Self
 
-from .._line_breaks import BreakPoint
+from .._line_breaks import NO_BREAKS, Breaks
 from ..animation import (
     BuildChange,
     LocalAnimation,
@@ -144,7 +144,7 @@ class Text(_TextRanges, PrimitiveView):
     fill: LinearGradient | None = None
     _preserve_rows: bool = False
     _initial_column: int = 0
-    _breaks: tuple[BreakPoint, ...] = ()
+    _breaks: Breaks = NO_BREAKS
 
     def __init__(
         self,
@@ -229,7 +229,9 @@ class Text(_TextRanges, PrimitiveView):
         )
         return result
 
-    def _with_breaks(self, breaks: tuple[BreakPoint, ...]) -> Self:
+    def _with_breaks(self, breaks: Breaks) -> Self:
+        if not breaks:
+            return self
         result = self.preserve_row_positions()
         object.__setattr__(result, "_breaks", breaks)
         return result

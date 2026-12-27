@@ -9,7 +9,7 @@ from hashlib import blake2b
 
 from typing_extensions import Self
 
-from .._line_breaks import BreakPoint
+from .._line_breaks import NO_BREAKS, Breaks
 from ..animation import (
     AfterPrevious,
     BuildChange,
@@ -121,7 +121,7 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
     document: CodeDocument
     animate_lines: bool
     _typing: Typing | None
-    _breaks: tuple[BreakPoint, ...] = ()
+    _breaks: Breaks = NO_BREAKS
     _reservation: SizeReservationSpec | None = None
 
     def __init__(
@@ -190,11 +190,8 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
         align with the caret after a delimiter. A grouped set breaks together.
         """
         points = resolve_breaks(self.source, before, indent, align_after, grouped)
-        merged = sorted((*self._breaks, *points), key=lambda p: p.offset)
-        if len({p.offset for p in merged}) != len(merged):
-            raise ValueError("Duplicate code break position")
         result = copy(self)
-        object.__setattr__(result, "_breaks", tuple(merged))
+        object.__setattr__(result, "_breaks", Breaks((*self._breaks.points, *points)))
         return result
 
     def _reserving(self, spec: SizeReservationSpec) -> Self:
@@ -277,8 +274,7 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
             texts, indents = self._animated_text(lines, names)
         else:
             text = Text(lines[0], *lines[1:], flow="verbatim").font(CodeTextStyle)
-            if self._breaks:
-                text = text._with_breaks(self._breaks)
+            text = text._with_breaks(self._breaks)
             for name, selected in self._range_anchors:
                 text = text._with_anchor(f"range:{name}", selected)
             texts, indents = [text], {}
@@ -314,9 +310,7 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
         for i, (line, name) in enumerate(zip(lines, names)):
             start = self.source.starts[i]
             end = start + len(self.lines[i].text)
-            breaks = tuple(
-                b.shifted(-start) for b in self._breaks if start < b.offset < end
-            )
+            breaks = self._breaks.project(start, end)
             # A reflowed line needs the full width to budget its continuation
             # rows. Its indentation is already part of the measured source.
             prefix, main = ((), line) if breaks else _split_indent(line)
@@ -331,6 +325,7 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
                 Text(main, flow="verbatim")
                 .font(CodeTextStyle)
                 ._row_slice(i + 1, start, column, self._range_anchors)
+                .preserve_row_positions()
                 ._with_breaks(breaks)
                 .key(name)
             )

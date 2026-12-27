@@ -1,4 +1,4 @@
-from deckkit._line_breaks import BreakPoint, RowMetrics, plan_rows
+from deckkit._line_breaks import BreakPoint, Breaks, RowMetrics, plan_rows
 from deckkit.units import matches, pt
 
 
@@ -50,7 +50,7 @@ def test_measured_rows_preserve_authored_source_and_tab_positions(compiler):
     source = "a\tword\tb"
     view = (
         Text(source, flow="verbatim")
-        ._with_breaks((BreakPoint(2, 1),))
+        ._with_breaks(Breaks((BreakPoint(2, 1),)))
         .frame(width=pt(90))
     )
     scene = compiler.compile_view(view)
@@ -80,7 +80,7 @@ def test_export_preserves_indentation_without_synthetic_source_spaces(
     source = "prefix(arguments)"
     content = (
         Text(source, flow="verbatim")
-        ._with_breaks((BreakPoint(7, 0, 2),))
+        ._with_breaks(Breaks((BreakPoint(7, 0, 2),)))
         .frame(width=pt(100))
     )
     compiled = compiler.compile_view(content)
@@ -249,3 +249,23 @@ def test_dense_interleaved_groups_do_not_require_exhaustive_search():
     rows = plan_rows(0, 41, points, pt(21), monospace, pt(1))
     assert len(rows) == 3
     assert rows[1].end - rows[0].end == count
+
+
+def test_font_fitting_can_choose_a_bigger_font_on_two_rows(compiler):
+    from deckkit.views import Code, FontSizeRange
+
+    def fit(height):
+        call = Code("call(first, second)").soft_breaks("second", align_after="(")
+        view = (
+            call.fit_font(FontSizeRange(pt(8), pt(20)))
+            .key("call")
+            .frame(width=pt(150), height=pt(height))
+        )
+        return (
+            compiler.compile_view(view, inspect=True, trace=True)
+            .layout.find(key="call")
+            .fit.selected_size
+        )
+
+    assert fit(60) == pt(20)
+    assert fit(33) < fit(60)
