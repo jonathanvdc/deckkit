@@ -164,3 +164,28 @@ def test_omitted_data_label_suppresses_dependent_annotation(compiler):
     caption = Label(Anchor.descendant("chart", "label:series:Cost/datum:1"), "Missing")
     result = compiler.compile_view(Annotated(view, caption))
     assert not any(isinstance(n, DrawableText) for n in result.drawable.walk())
+
+
+@pytest.mark.parametrize("width", [317, 318, 319])
+def test_inside_label_never_collides_with_its_own_clipped_bar(compiler, width):
+    from deckkit.charts import BandScaleSpec, DataLabel
+
+    bars = BarMark(
+        [1, 2],
+        x=value("x", str),
+        y=value("y", float),
+        label=DataLabel(position="inside"),
+    )
+    chart = Chart(
+        bars,
+        x_axis=None,
+        y_axis=None,
+        legend=None,
+        label_policy="automatic",
+        x_scale=BandScaleSpec(padding_outer=0),
+    ).frame(width=pt(width), height=pt(220))
+    assert [
+        n.text
+        for n in compiler.compile_view(chart).drawable.walk()
+        if isinstance(n, DrawableText)
+    ] == ["1", "2"]

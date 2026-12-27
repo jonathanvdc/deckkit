@@ -255,19 +255,24 @@ def place_labels(
         return layer
     occupied: list[OrientedBounds] = []
     segments: list[SegmentObstacle] = []
+    # Inside labels refer to their owner by its original Bounds object.
+    # Keep its clipped counterpart so we ignore exactly that obstacle.
+    clipped_owners: dict[int, Bounds | None] = {}
     for entry in obstacles:
         if isinstance(entry, Bounds):
             occupied.append(OrientedBounds(entry))
             continue
         item = entry if isinstance(entry, CanvasItem) else CanvasItem(entry)
-        if not item.obstacle:
-            continue
         element = item.element
         if isinstance(element, (Rect, Ellipse, CanvasText)):
             shape = item.anchor_geometry(canvas)
-            if isinstance(shape, Bounds):
+            if isinstance(element, (Rect, Ellipse)) and shape is not element.bounds:
+                clipped_owners[id(element.bounds)] = (
+                    shape if isinstance(shape, Bounds) else None
+                )
+            if item.obstacle and isinstance(shape, Bounds):
                 occupied.append(OrientedBounds(shape))
-        else:
+        elif item.obstacle:
             clip = item.clip or data
             if not clip.width.points or not clip.height.points:
                 continue
@@ -281,12 +286,15 @@ def place_labels(
     for i, label in enumerate(labels):
         preferred = label.preferred
         inside = label.kind == "inside"
+        owner = clipped_owners.get(id(label.mark), label.mark) if inside else None
         collisions = Obstacles(tuple(occupied), tuple(segments))
         for box in _candidates(label, tops.get(i, preferred.y), plot):
-            if not _contains(plot, box) or (inside and not _contains(label.mark, box)):
+            if not _contains(plot, box) or (
+                inside and (owner is None or not _contains(owner, box))
+            ):
                 continue
             region = OrientedBounds(box.expanded(_GAP))
-            if not collisions.clear(region, ignore=label.mark if inside else None):
+            if not collisions.clear(region, ignore=owner):
                 continue
             leader = _leader(label, box)
             if leader is not None:
