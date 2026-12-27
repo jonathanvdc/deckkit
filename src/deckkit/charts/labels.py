@@ -27,15 +27,18 @@ _EPSILON = pt(1e-7)
 
 
 Datum = TypeVar("Datum")
+Datum_contra = TypeVar("Datum_contra", contravariant=True)
 
 
 @dataclass(frozen=True)
-class DataLabel(Generic[Datum]):
+class DataLabel(Generic[Datum_contra]):
     """Use a mark's default text and color unless overridden."""
 
-    text: Callable[[Datum], str | None] | None = None
+    text: Callable[[Datum_contra], str | None] | None = None
     position: Literal["inside", "outside", "end"] | None = None
-    color: ColorStyle | Callable[[Datum], ColorStyle] | Literal["series"] | None = None
+    color: (
+        ColorStyle | Callable[[Datum_contra], ColorStyle] | Literal["series"] | None
+    ) = None
 
     def __post_init__(self) -> None:
         if self.text is not None and not callable(self.text):
@@ -43,7 +46,9 @@ class DataLabel(Generic[Datum]):
         if self.position not in (None, "inside", "outside", "end"):
             raise ValueError("Invalid label position")
 
-    def paint(self, row: Datum, series: ColorStyle, default: ColorStyle) -> ColorStyle:
+    def paint(
+        self, row: Datum_contra, series: ColorStyle, default: ColorStyle
+    ) -> ColorStyle:
         if self.color is None:
             return default
         if self.color == "series":

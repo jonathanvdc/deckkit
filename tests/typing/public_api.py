@@ -513,6 +513,11 @@ def check_api(compiler: Compiler) -> None:
     assert_type(timings, Table[Timing])
     assert_type(timings.style(alternate_row=None), Table[Timing])
     duration: Value[Timing, int] = value("Duration", lambda row: row.ms)
+    generic_label: DataLabel[object] = DataLabel(text=str)
+    assert_type(
+        PointMark([Timing("Parse", 38)], x=duration, y=duration, label=generic_label),
+        PointMark[Timing],
+    )
     pass_name: Value[Timing, str] = value("Pass", lambda row: row.label)
     bars = BarMark(
         [Timing("Parse", 38)],
