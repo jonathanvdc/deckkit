@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from ..drawables import (
+    DrawableGroup,
     DrawableRichText,
     DrawableText,
 )
@@ -30,7 +31,6 @@ from ._changes import effect_kind
 from ._scene import (
     BuildPair,
     BuildSlotEndpoint,
-    animation_index,
     visual_state,
 )
 from ._timing import resolve_timing
@@ -146,10 +146,11 @@ def _slot_target(
         y=bounds.y,
         opacity=endpoint.node.metadata.opacity,
     )
-    return {
-        identity: visual_state(item.drawable, slot.space, slot.step)
-        for identity, item in animation_index(artwork, Animation.discrete()).items()
-    }
+    # A temporary view enters and leaves as one unit. Retain its hierarchy
+    # for group effects, editing and previews, even in a moving slot.
+    if all(isinstance(node, DrawableGroup) for node in artwork.walk()):
+        return {}
+    return {artwork.identity: visual_state(artwork, slot.space, slot.step)}
 
 
 def _begin_slot_playback(

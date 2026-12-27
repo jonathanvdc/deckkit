@@ -110,7 +110,6 @@ class _SlideWriter:
                 self.add_shape(
                     behavior.replacement,
                     (step, index),
-                    name=_version_name(behavior.identity, step),
                     local_slot=behavior.local_slot,
                     geometry=behavior.after,
                 )
@@ -168,11 +167,17 @@ class _SlideWriter:
         tree: Any,
         node: Drawable,
         build_index: int,
-        name: str | None,
         label: str | None,
         inherited_link: SlideLink | None,
     ) -> tuple[Any, ...]:
-        shapes = add_shapes(tree, node, self.location.number, name=name)
+        if isinstance(node, DrawableGroup):
+            return self._emit_artwork(tree, node, build_index, label, inherited_link)
+        shapes = add_shapes(
+            tree,
+            node,
+            self.location.number,
+            name=_version_name(node.identity, build_index),
+        )
         self.names.assign(shapes, node, node.metadata.name or label, build_index)
         link = node.metadata.link or inherited_link
         if link is not None and (target := self.resolve(link)) is not None:
@@ -184,6 +189,39 @@ class _SlideWriter:
                 if link.tooltip:
                     action._hlink.set("tooltip", link.tooltip)
         return shapes
+
+    def _emit_artwork(
+        self,
+        tree: Any,
+        root: DrawableGroup,
+        step: int,
+        label: str | None,
+        inherited_link: SlideLink | None,
+    ) -> tuple[Any, ...]:
+        """Emit a temporary slot subtree under one animation target."""
+        groups: dict[GroupAddress, Any] = {}
+        shadows = {n.identity for n in root.walk() if n.metadata.shadow is not None}
+        roots = []
+        for item in export_items(root, shadows, set()).values():
+            container = groups[item.parent].shapes if item.parent else tree
+            if isinstance(item.node, DrawableGroup):
+                group = self._add_group(container, item, step)
+                groups[item.group_address] = group
+                if not item.parent:
+                    roots.append(group)
+            else:
+                parts = self._emit(
+                    container,
+                    item.node,
+                    step,
+                    item.name or (None if item.parent else label),
+                    inherited_link,
+                )
+                if not item.parent:
+                    roots.extend(parts)
+        for address, group in reversed(groups.items()):
+            self._rotate_group(address, group)
+        return tuple(roots)
 
     def shape_tree(self, parent: GroupAddress, build_index: int) -> Any:
         if not parent:
@@ -204,7 +242,6 @@ class _SlideWriter:
         node: Drawable,
         version: Version,
         *,
-        name: str | None = None,
         local_slot: str | None = None,
         geometry: Bounds | None = None,
     ) -> None:
@@ -230,7 +267,7 @@ class _SlideWriter:
                 parent = item.group_address
             tree = self.shape_tree(parent, anchor_step)
             link = item.node.metadata.link if intermediate else None
-            shapes = self._emit(tree, node, build_index, name, item.name, link)
+            shapes = self._emit(tree, node, build_index, item.name, link)
             space = next(
                 (
                     self.spaces[key.identity]
