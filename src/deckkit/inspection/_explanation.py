@@ -246,23 +246,7 @@ class ConstraintDescription:
     def text(self) -> str:
         c = self.failure
         prefix = f"At {_trial(self.trial)}, " if self.trial else "Current placement — "
-        if self.edges:
-            edges = ", ".join(
-                f"{edge} edge at {_size(position)} exceeds the frame by {_size(excess)}"
-                for edge, position, excess in self.edges
-            )
-            return f"{prefix}{self.source} {edges}."
-        owner = f" in {_name(c.owner)}" if c.owner != c.source else ""
-        source, detail = self.source, ""
-        if any(step.operation == "sum" for step in c.path):
-            source, owner = _name(c.owner), ""
-            detail = f" including {describe_size(c.path[0])}"
-        excess = (
-            f" ({_size(c.required - c.available)} over)"
-            if exceeds(c.required, c.available)
-            else ""
-        )
-        message = f"{prefix}{source} needs {_size(c.required)} of {c.axis}{detail}, {_size(c.available)} available{owner}{excess}."
+        message = prefix + self._comparison()
         if c.kind == "exception":
             message += " Measurement failed before the fit test."
         if c.reason:
@@ -271,6 +255,35 @@ class ConstraintDescription:
             axes = " and ".join(axis for axis in DIMENSIONS if c.contribution.on(axis))
             message += f" This limits {axes} in the enclosing layout."
         return message
+
+    def _comparison(self) -> str:
+        c = self.failure
+        owner = f" in {_name(c.owner)}" if c.owner != c.source else ""
+        if self.edges:
+            edges = ", ".join(
+                f"{edge} edge at {_size(position)} exceeds the frame by {_size(excess)}"
+                for edge, position, excess in self.edges
+            )
+            return f"{self.source} {edges}{owner}."
+        source, detail = self.source, ""
+        # A transformed or composite demand belongs to the enclosing view.
+        # The contributing child may be smaller, or measured on another axis.
+        if any(
+            step.operation == "sum"
+            or step.axis != c.axis
+            or not matches(step.extent, c.required)
+            for step in c.path
+        ):
+            source, owner = _name(c.owner), ""
+            detail = f" including {describe_size(c.path[0])}"
+            if c.variants:
+                detail += f" for {self.source}"
+        excess = (
+            f" ({_size(c.required - c.available)} over)"
+            if exceeds(c.required, c.available)
+            else ""
+        )
+        return f"{source} needs {_size(c.required)} of {c.axis}{detail}, {_size(c.available)} available{owner}{excess}."
 
 
 def descriptions(

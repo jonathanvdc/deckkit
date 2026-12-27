@@ -1129,3 +1129,42 @@ def test_unlinked_child_with_unconstrained_proposal_already_has_tracing(compiler
     assert node.sizing is None
     assert node.proposal.traced
     assert "no linked measurement" in node.explain()
+
+
+def test_projected_fit_attributes_the_width_to_rotation_and_the_edge_to_its_frame(
+    compiler,
+):
+    def explain(child, axis):
+        v = ViewThatFits(child.rotation(90), "ok", axes=axis).key("choice")
+        return compiler.compile_view(
+            v.frame(width=pt(100), height=pt(100)), trace=True
+        ).layout.explain("choice")
+
+    tall = Rectangle().frame(width=pt(20), height=pt(120)).key("tall")
+    text = explain(tall, "width")
+    assert "Rotation [alternative:0] needs 120 pt of width" in text
+    assert "projected height of 120 pt Frame 'tall'" in text
+    target = Rectangle().frame(width=pt(10), height=pt(10)).key("target")
+    text = explain(target.position(x=pt(99), y=pt(10)).key("holder"), "height")
+    assert "right edge at 104 pt exceeds the frame by 4 pt in Placed 'holder'" in text
+    assert "limits height" in text
+
+
+def test_padded_fit_keeps_both_tied_variant_names(compiler):
+    from deckkit.views import Variants
+
+    child = (
+        Variants(
+            {
+                key: Rectangle().frame(width=pt(w))
+                for key, w in (("tiny", 20), ("large", 110), ("other", 110))
+            },
+            selection="tiny",
+        )
+        .key("var")
+        .padding(pt(3))
+    )
+    v = ViewThatFits(child, "ok", axes="width").key("choice").frame(width=pt(100))
+    text = compiler.compile_view(v, trace=True).layout.explain("choice")
+    assert "6 pt padding for variant 'large'" in text
+    assert "6 pt padding for variant 'other'" in text
