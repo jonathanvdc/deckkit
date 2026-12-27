@@ -1074,3 +1074,28 @@ def test_clipped_open_fill_exports_its_visible_interior(compiler):
         n.bounds for n in result.drawable.walk() if isinstance(n, DrawableText)
     ]
     assert drawn.center == caption.center
+
+
+def test_tangent_clip_suppresses_empty_fills_but_retains_a_line(compiler):
+    clip = Bounds(pt(100), pt(0), pt(10), pt(100))
+    circle = Ellipse(Bounds(pt(0), pt(0), pt(100), pt(100)), key="circle")
+    path = Path(
+        (
+            MoveTo(_point(0, 0)),
+            LineTo(_point(100, 0)),
+            LineTo(_point(100, 100)),
+            LineTo(_point(0, 100)),
+        ),
+        fill=AccentColor,
+        stroke=None,
+        key="square",
+    )
+    line = Line(_point(100, 0), _point(100, 100), key="line")
+    scene = CanvasScene(circle, path, line, clip=clip)
+    assert scene.anchors["circle"] is scene.anchors["square"] is None
+    assert scene.anchors["line"] is not None
+    result = compiler.compile_view(Canvas(lambda *_: scene))
+    assert not any(
+        isinstance(n, (DrawablePath, DrawableEllipse)) for n in result.drawable.walk()
+    )
+    assert any(isinstance(n, DrawableLine) for n in result.drawable.walk())

@@ -49,8 +49,6 @@ def clip_drawable(node: Drawable, clip: Bounds) -> Drawable:
     if isinstance(node, DrawableEllipse):
         if clip.contains(node.content_bounds):
             return node
-        if node.content_bounds.intersection(clip) is None:
-            return _empty(node)
         return _polygon_drawable(node, clipped_ellipse(node.content_bounds, clip))
     if isinstance(node, DrawablePath):
         # The path bounds enclose even its control points. Keep Bézier
@@ -163,6 +161,8 @@ def flatten_path(
 
 def clipped_ellipse(bounds: Bounds, clip: Bounds) -> tuple[Point, ...]:
     """Use one polygon for partially clipped ellipses in all consumers."""
+    if bounds.intersection(clip) is None:
+        return ()
     center = Point(
         bounds.x + bounds.width / 2,
         bounds.y + bounds.height / 2,
@@ -219,7 +219,16 @@ def _clip_polygon(points: tuple[Point, ...], clip: Bounds) -> tuple[Point, ...]:
             elif inside(previous):
                 result.append(intersection(previous, current))
             previous = current
-    return tuple(result)
+    # Tangency can leave three or more repeated or collinear vertices.
+    # Test for a triangle rather than signed area, which can cancel for
+    # self-intersecting paths.
+    if len(result) >= 3:
+        a = result[0]
+        b = next((p for p in result if p != a), a)
+        dx, dy = (b.x - a.x).points, (b.y - a.y).points
+        if any(dx * (p.y - a.y).points != dy * (p.x - a.x).points for p in result):
+            return tuple(result)
+    return ()
 
 
 def _vertical(start: Point, end: Point, x: Length) -> Point:
