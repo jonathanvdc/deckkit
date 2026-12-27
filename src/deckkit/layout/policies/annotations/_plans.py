@@ -87,12 +87,17 @@ class ResolvedAnnotation(ABC):
 
     @property
     def visibility_dependencies(self) -> tuple[AnchorTarget, ...]:
-        """Attachments that control paint when visibility is inherited."""
+        """Additional ordering inputs when visibility is inherited.
+
+        A hidden target keeps measured geometry. An unavailable one
+        suppresses the entire annotation, including its attachments.
+        """
         return self.dependencies
 
     @property
     @abstractmethod
     def dependencies(self) -> tuple[AnchorTarget, ...]:
+        """Targets that must have geometry before placement."""
         raise NotImplementedError
 
     @abstractmethod

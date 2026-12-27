@@ -350,3 +350,35 @@ def test_custom_annotation_receives_target_geometry_mapping(compiler):
     )
     content = scene.layout.find(key="content").bounds
     assert scene.layout.find(key="placed").bounds.x == content.x + content.width
+
+
+@pytest.mark.parametrize("forward", [False, True])
+@pytest.mark.parametrize("inherit", [False, True])
+def test_custom_visibility_input_can_be_independent_of_geometry(
+    compiler, forward, inherit
+):
+    from deckkit.annotations import Annotation
+    from deckkit.layout import ProposedSize
+    from deckkit.layout.policies.annotations import ResolvedAnnotation
+
+    class Custom(Annotation):
+        @property
+        def view(self):
+            return Text("Label").key("placed")
+
+        def resolve(self, lookup):
+            class Plan(ResolvedAnnotation):
+                dependencies = (lookup("content"),)
+                visibility_dependencies = (lookup("gate"),)
+                inherit_visibility = inherit
+
+                def place(self, child, context):
+                    return child.measure(ProposedSize()).place()
+
+            return Plan()
+
+    gate = Label(Anchor("content"), "hidden", key="gate", visible=False)
+    annotations = (Custom(), gate) if forward else (gate, Custom())
+    view = Annotated(Text("Input").key("content"), *annotations)
+    placed = compiler.compile_view(view, inspect=True).layout.find(key="placed")
+    assert placed.anchors_available and placed.hidden is inherit
