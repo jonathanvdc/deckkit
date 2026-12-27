@@ -198,3 +198,18 @@ def test_overlay_requires_both_participants_in_scope(a, b):
         )
         == 1
     )
+
+
+@pytest.mark.parametrize("angle", [0, 68, 83, 90, 270, 327])
+def test_contact_and_zero_area_are_symmetric(angle):
+    turn = Transform(pt(500), pt(200), angle)
+    for a, b in [
+        (box(0, 5, 10, 0), box(5, 0, 0, 10)),
+        (box(100.2, 0, 25.5, 10), box(125.7, 0, 25.5, 10)),
+        (box(0, 0, 600, 300), box(0, 300, 600, 300)),
+    ]:
+        left, right = (OrientedBounds.from_local(r, turn) for r in (a, b))
+        for first, second in [(left, right), (right, left)]:
+            result = proximity(first, second)
+            assert not result.overlaps
+            assert result.distance.points == pytest.approx(0, abs=1e-8)

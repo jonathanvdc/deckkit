@@ -115,7 +115,7 @@ def _contact(first: Region, second: Region) -> Point | None:
         return None
     a, b = first.corners[0], first.corners[2]
     if isinstance(second, OrientedBounds):
-        interval = second.interval(a, b)
+        interval = second.interval(a, b, include_touch=True)
         return a.interpolate(b, interval[0]) if interval else None
     for c, d in _segments(second):
         hit = _crossing(a, b, c, d)

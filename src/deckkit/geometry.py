@@ -8,7 +8,7 @@ from itertools import accumulate
 from math import cos, fsum, hypot, isfinite, radians, sin
 from typing import ClassVar, Literal, Union
 
-from .units import Length, pt, require_length
+from .units import POINT_TOLERANCE, Length, pt, require_length
 
 
 @dataclass(frozen=True)
@@ -456,8 +456,15 @@ class OrientedBounds:
     def overlap_area(self, other: OrientedBounds) -> float:
         """Intersection area in square points, without counting empty rotated corners."""
         overlap = self.bounds.overlap_area(other.bounds)
-        if not overlap or (self.angle % 90 == 0 and other.angle % 90 == 0):
+        if not overlap:
+            return 0.0
+        if self.angle % 90 == 0 and other.angle % 90 == 0:
+            shared = self.bounds.intersection(other.bounds)
+            if shared is None or min(shared.width, shared.height) <= POINT_TOLERANCE:
+                return 0.0
             return overlap
+        if self._separated_from(other) or other._separated_from(self):
+            return 0.0
         vertices = self._intersection(other)
         area = (
             abs(
@@ -469,6 +476,21 @@ class OrientedBounds:
             / 2
         )
         return 0.0 if area < 1e-10 else area
+
+    def _separated_from(self, other: OrientedBounds) -> bool:
+        """Test both face normals in this box's frame before polygon clipping."""
+        a, b = self.box.center, other.box.center
+        c, s = _components(self.angle)
+        x, y = (b.x - a.x).points, (b.y - a.y).points
+        width, height = rotated_size(
+            other.box.width, other.box.height, other.angle - self.angle
+        )
+        return (
+            abs(c * x + s * y) + POINT_TOLERANCE.points
+            >= (self.box.width + width).points / 2
+            or abs(c * y - s * x) + POINT_TOLERANCE.points
+            >= (self.box.height + height).points / 2
+        )
 
     def _intersection(self, other: OrientedBounds) -> list[tuple[float, float]]:
         # Work about this box's center to keep the numbers small.
@@ -521,12 +543,14 @@ class OrientedBounds:
             origin, toward = self._inverse.point(origin), self._inverse.point(toward)
         return self.box.ray_interval(origin, toward)
 
-    def interval(self, a: Point, b: Point) -> tuple[float, float] | None:
+    def interval(
+        self, a: Point, b: Point, *, include_touch: bool = False
+    ) -> tuple[float, float] | None:
         if self.angle:
-            if self.bounds.clip_interval(a, b) is None:
+            if self.bounds.clip_interval(a, b, include_touch=include_touch) is None:
                 return None
             a, b = self._inverse.point(a), self._inverse.point(b)
-        return self.box.clip_interval(a, b)
+        return self.box.clip_interval(a, b, include_touch=include_touch)
 
 
 @dataclass(frozen=True)
