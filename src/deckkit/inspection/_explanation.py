@@ -343,14 +343,17 @@ def explain(node: LayoutNode, layout: LayoutSnapshot | None = None) -> str:
         for alternative in decisions.alternatives:
             lines.append(f"Selected {_name(alternative)}")
     if node.measurement is None:
-        lines.append(
-            "No measurement was requested."
-            if node.proposal is None
-            else "This placement has no linked measurement request."
-            if trace is not None
-            else "Use inspect(trace=True) for measurement history."
-        )
-    elif node.sizing:
+        if node.proposal is None:
+            lines.append("No measurement was requested.")
+        elif (
+            trace is not None
+            or node.sizing
+            or any(node.proposal.source(axis) for axis in DIMENSIONS)
+        ):
+            lines.append("This placement has no linked measurement request.")
+        else:
+            lines.append("Use inspect(trace=True) for measurement history.")
+    if node.sizing:
         sizing = node.sizing
         for dimension in (sizing.width, sizing.height):
             lines.append(
@@ -358,16 +361,17 @@ def explain(node: LayoutNode, layout: LayoutSnapshot | None = None) -> str:
             )
 
     lines.extend(d.explain(node) for d in descriptions(node))
-    if layout is not None and trace is not None and node.measurement is not None:
+    if layout is not None and trace is not None:
         ancestor = layout.parent(node)
         while ancestor is not None:
             parent = ancestor.measurement
             if parent is not None and parent.cached_from is not None:
                 lines.append(
-                    f"Placed under {_name(ancestor.identity)}, which reused measurement #{parent.cached_from} at request #{parent.index}."
+                    f"Ancestor {_name(ancestor.identity)} reused measurement #{parent.cached_from} at request #{parent.index}."
                 )
                 break
             ancestor = layout.parent(ancestor)
+    if trace is not None and node.measurement is not None:
         request = node.measurement
         if request.cached_from is not None:
             lines.append(f"Reused measurement #{request.cached_from}.")

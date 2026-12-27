@@ -1083,3 +1083,23 @@ def test_enclosing_frame_owns_padded_fit_limit():
     explanation = layout.explain("group")
     assert "Frame [0] in 'group' has a local width limit of 99 pt" in explanation
     assert "'item' has a local width limit of 99 pt" not in explanation
+
+
+def test_unlinked_child_still_reports_an_enclosing_cached_placement(compiler):
+    from dataclasses import replace
+
+    from deckkit.views import ZStack
+
+    class Wrapper(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            return LayoutPlan.wrapping(replace(children[0].measure(proposal)).place())
+
+    view = ZStack(Rectangle(), Wrapper(Rectangle().key("inner")).key("wrapper"))
+    layout = compiler.compile_view(view, trace=True).layout
+    summary = layout.explain("inner")
+    assert "reused measurement" in summary
+    assert "no linked measurement" in summary
+    assert "nested measurement" not in summary
