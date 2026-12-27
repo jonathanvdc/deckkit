@@ -11,7 +11,9 @@ from typing_extensions import Self
 from ...context import Context
 from ...geometry import RelativePoint
 from ...identity import ViewIdentity
-from ...layout import Layout, _SharedWidthGroup, _SharedWidthLayout
+from ...layout import Layout
+from ...layout.engine import _SharedWidthLayout
+from ...layout.measurement import _SharedWidthGroup
 from ...theme import ForegroundColor, SpacingUnit
 from ...tokens import DesignToken, TokenResolver
 from ...units import Length, pt, require_length

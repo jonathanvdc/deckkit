@@ -1,0 +1,265 @@
+"""Measurement services, policy contracts and call results."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Hashable, Sequence
+from dataclasses import dataclass, field, replace
+from enum import Enum, auto
+from functools import cached_property
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Generic,
+    Protocol,
+    TypeVar,
+    cast,
+    runtime_checkable,
+)
+
+from ..fonts import FontResolver
+from ..identity import ViewIdentity
+from ..measurement import TextMeasurer
+from ..units import Length
+from .axes import Axes
+from .constraints import FitAssessment
+from .dimensions import LayoutDimension, LayoutSize
+from .geometry import LayoutGeometry
+from .proposals import ProposedSize
+from .provenance import SizeContribution
+
+if TYPE_CHECKING:
+    from ..inspection import MeasurementRequest
+    from ..inspection._recording import TraceRecorder
+    from .plans import LayoutPlan
+
+
+class _SharedWidthGroup:
+    """An identity shared by the layout nodes that use one width."""
+
+    __slots__ = ()
+
+
+_Value = TypeVar("_Value", bound=Hashable)
+
+
+@dataclass(frozen=True, eq=False)
+class MeasurementKey(Generic[_Value]):
+    """Identity-keyed, typed input that can vary between layout probes."""
+
+    name: str
+    value_type: type[_Value]
+    validate: Callable[[_Value], None] | None = None
+
+
+@dataclass(frozen=True)
+class MeasurementEnvironment:
+    """Hashable measurement overrides, scoped to a child measurement."""
+
+    _values: frozenset[tuple[MeasurementKey[Any], Hashable]] = frozenset()
+
+    def get(self, key: MeasurementKey[_Value]) -> _Value | None:
+        for current, value in self._values:
+            if current is key:
+                return cast(_Value, value)
+        return None
+
+    def restricted(
+        self, keys: frozenset[MeasurementKey[Any]] | None
+    ) -> MeasurementEnvironment:
+        if keys is None or not self._values:
+            return self
+        return MeasurementEnvironment(
+            frozenset(pair for pair in self._values if pair[0] in keys)
+        )
+
+    def without(self, *keys: MeasurementKey[Any]) -> MeasurementEnvironment:
+        return MeasurementEnvironment(
+            frozenset(pair for pair in self._values if pair[0] not in keys)
+        )
+
+    def with_value(
+        self, key: MeasurementKey[_Value], value: _Value
+    ) -> MeasurementEnvironment:
+        if not isinstance(value, key.value_type):
+            raise TypeError(f"{key.name} requires {key.value_type.__name__}")
+        if key.validate is not None:
+            key.validate(value)
+        return MeasurementEnvironment(self.without(key)._values | {(key, value)})
+
+
+@dataclass(frozen=True)
+class LayoutContext:
+    """Services available while views respond to layout proposals."""
+
+    measurer: TextMeasurer
+    font_resolver: FontResolver
+    environment: MeasurementEnvironment = MeasurementEnvironment()
+    _trace: TraceRecorder | None = field(default=None, repr=False, compare=False)
+    _shared_width: (
+        Callable[
+            [_SharedWidthGroup, MeasurementEnvironment],
+            LayoutDimension,
+        ]
+        | None
+    ) = field(default=None, repr=False, compare=False)
+
+    @property
+    def tracing(self) -> bool:
+        return self._trace is not None
+
+
+class LayoutOverflow(ValueError):
+    def __init__(
+        self,
+        identity: str | None,
+        available: tuple[Length, Length],
+        required: tuple[Length | None, Length | None],
+    ) -> None:
+        self.identity, self.available, self.required = identity, available, required
+        component = (
+            identity.rsplit("/", 1)[-1].rsplit(".", 1)[-1] if identity else "View"
+        )
+        dimensions = [
+            f"{component} needs {needed.points:,.6g} pt of {axis}, "
+            f"but only {room.points:,.6g} pt is available."
+            for axis, room, needed in zip(("width", "height"), available, required)
+            if needed is not None
+        ]
+        details = " ".join(dimensions) or f"{component} exceeds the available space."
+        path = f"\nView path: {identity}" if identity else ""
+        super().__init__(
+            f"{details} Shorten content, increase its frame, or allocate flexible space."
+            f"{path}"
+        )
+
+
+class ChildRole(Enum):
+    CONTENT = auto()
+    REFERENCE = auto()
+    ALTERNATIVE = auto()
+
+
+@dataclass(frozen=True)
+class LayoutCapabilities:
+    """Subtree inputs and those for which increasing a value can only worsen fit.
+
+    Undeclared policies use every input and make no search guarantees.
+    """
+
+    dependencies: frozenset[MeasurementKey[Any]] | None = None
+    monotone: frozenset[MeasurementKey[Any]] = frozenset()
+
+    def reads(self, key: MeasurementKey[Any]) -> bool:
+        return self.dependencies is None or key in self.dependencies
+
+    def is_monotone(self, key: MeasurementKey[Any]) -> bool:
+        return not self.reads(key) or key in self.monotone
+
+    @classmethod
+    def combining(cls, children: Sequence[LayoutChild]) -> LayoutCapabilities:
+        keys: set[MeasurementKey[Any]] = set()
+        for child in children:
+            if child.capabilities.dependencies is None:
+                return cls()
+            keys.update(child.capabilities.dependencies)
+        return cls(frozenset(keys))
+
+    @classmethod
+    def preserving(cls, children: Sequence[LayoutChild]) -> LayoutCapabilities:
+        combined = cls.combining(children)
+        if not combined.dependencies:
+            return combined
+        safe = frozenset(
+            k
+            for k in combined.dependencies
+            if all(c.capabilities.is_monotone(k) for c in children)
+        )
+        return cls(combined.dependencies, safe)
+
+
+class LayoutChild(Protocol):
+    """A layout's opaque child: identity, allocation weight and cached measurement."""
+
+    identity: str
+    view_identity: ViewIdentity
+    role: ChildRole
+    stretches_cross_axis: bool
+    hidden: bool
+    capabilities: LayoutCapabilities
+    flex: float
+    flex_minimum: tuple[Length, Length] | None
+
+    def measure(
+        self,
+        proposal: ProposedSize,
+        *,
+        environment: MeasurementEnvironment | None = None,
+        observe: Callable[[MeasurementRequest], None] | None = None,
+    ) -> Measurement: ...
+
+
+@dataclass(frozen=True)
+class Measurement:
+    """The proposal and its result. Synthetic placements can have no proposal."""
+
+    proposal: ProposedSize | None
+    plan: LayoutPlan
+    _request: MeasurementRequest | None = field(default=None, compare=False, repr=False)
+
+    @property
+    def width(self) -> Length:
+        return self.plan.width
+
+    @property
+    def height(self) -> Length:
+        return self.plan.height
+
+    @cached_property
+    def geometry(self) -> LayoutGeometry:
+        """Forward the measured result using the proposal at this call site."""
+        raw = self.plan.geometry
+        if self._request is None or self.proposal is None:
+            return raw
+        geometry = self.proposal.binding.geometry(raw)
+
+        def forward(d: LayoutDimension) -> LayoutDimension:
+            source = SizeContribution(
+                d.axis,
+                d.value,
+                "forward",
+                (d.source,) if d.source else (),
+                request=self._request,
+            )
+            return replace(d, source=source)
+
+        return geometry.map_rectangles(
+            lambda r: r.sized(LayoutSize(forward(r.width), forward(r.height)))
+        )
+
+    @property
+    def size(self) -> LayoutSize:
+        return self.geometry.size
+
+    @property
+    def allocation(self) -> LayoutSize:
+        return self.geometry.allocation.size
+
+    def fits(self, proposal: ProposedSize, axes: Axes = "both") -> bool:
+        return self.plan.fits(proposal, axes)
+
+    def assess(self, proposal: ProposedSize, axes: Axes = "both") -> FitAssessment:
+        if self._request is not None:
+            return self._request.assess(proposal, axes)
+        return self.plan.assess(proposal, axes)
+
+
+@runtime_checkable
+class Layout(Protocol):
+    """Policies measure children and return placements; they never create layout nodes."""
+
+    def measure(
+        self,
+        proposal: ProposedSize,
+        children: Sequence[LayoutChild],
+        context: LayoutContext,
+    ) -> LayoutPlan: ...

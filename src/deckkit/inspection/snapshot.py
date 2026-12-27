@@ -32,7 +32,7 @@ from .queries import LayoutQuery
 from .trace import MeasurementRequest, MeasurementTrace
 
 if TYPE_CHECKING:
-    from ..layout import _Child
+    from ..layout.engine import _Child
     from ..views import View
 
 

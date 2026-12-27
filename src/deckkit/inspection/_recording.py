@@ -14,8 +14,8 @@ from ..layout import (
     LayoutOverflow,
     LayoutPlan,
     ProposedSize,
-    _Child,
 )
+from ..layout.engine import _Child
 from ..units import Length
 from .trace import (
     EnvironmentOverride,

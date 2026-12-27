@@ -59,7 +59,7 @@ def test_measurement_probes_unchanged_and_no_handles_retained(compiler, monkeypa
     import gc
     import weakref
 
-    from deckkit.layout import _Child
+    from deckkit.layout.engine import _Child
     from deckkit.layouts.primitives import TextLayout
 
     calls = []

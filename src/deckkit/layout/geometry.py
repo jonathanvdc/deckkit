@@ -4,13 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass
-from typing import (
-    TYPE_CHECKING,
-)
+from typing import TYPE_CHECKING
 
-from ..drawables import (
-    Bounds,
-)
+from ..drawables import Bounds
 from ..geometry import Point, RelativePoint
 from ..units import Length, pt
 from .axes import Axes, AxisSet
@@ -19,7 +15,7 @@ from .proposals import ProposedSize
 from .provenance import SizeDerivation
 
 if TYPE_CHECKING:
-    from . import Placement
+    from .placement import Placement
 
 
 @dataclass(frozen=True)

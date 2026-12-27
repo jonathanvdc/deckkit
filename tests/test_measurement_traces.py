@@ -588,7 +588,7 @@ def test_compound_group_padding_is_not_charged_to_its_members(compiler):
 
 
 def test_shared_marker_columns_reference_the_same_maximum(compiler):
-    from deckkit.layout import _SharedWidthLayout
+    from deckkit.layout.engine import _SharedWidthLayout
     from deckkit.views.semantic import ItemList
 
     scene = compiler.compile_view(

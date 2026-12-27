@@ -5,15 +5,9 @@ from __future__ import annotations
 from collections.abc import Hashable, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
-from typing import (
-    TYPE_CHECKING,
-    Literal,
-    Protocol,
-)
+from typing import TYPE_CHECKING, Literal, Protocol
 
-from ..drawables import (
-    Bounds,
-)
+from ..drawables import Bounds
 from ..geometry import Transform
 from ..identity import ViewIdentity
 from ..units import Length, pt
@@ -23,8 +17,7 @@ from .provenance import SizeContribution, SizeDerivation
 
 if TYPE_CHECKING:
     from .geometry import LayoutGeometry
-if TYPE_CHECKING:
-    from . import Placement
+    from .placement import Placement
 
 
 @dataclass(frozen=True)
