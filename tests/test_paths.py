@@ -85,10 +85,12 @@ def test_transform_composes_local_to_parent_and_inverts():
 
 
 def test_cutout_union_preserves_route_and_remaining_bends():
-    from deckkit.geometry import Bounds, ConnectorGeometry, Cutout
+    from deckkit.geometry import Bounds, ConnectorGeometry, OrientedBounds
 
     path = PathGeometry((point(0, 0), point(20, 0), point(20, 20)))
-    holes = tuple(Cutout(Bounds(pt(x), pt(-1), pt(5), pt(2)), 0) for x in (8, 5))
+    holes = tuple(
+        OrientedBounds(Bounds(pt(x), pt(-1), pt(5), pt(2)), 0) for x in (8, 5)
+    )
     geometry = ConnectorGeometry.from_route(path, holes)
     left, right = geometry.visible_paths
     assert left.points == (point(0, 0), point(5, 0))
@@ -121,3 +123,15 @@ def test_trim_walks_past_bends_and_keeps_only_the_remaining_vertices():
     assert path.trimmed(pt(12), pt(18)).points == (point(3, 5),) * 2
     with pytest.raises(ValueError, match="nonnegative"):
         path.trimmed(pt(-1), pt(0))
+
+
+def test_oriented_bounds_retain_local_box_for_precise_line_clipping():
+    from deckkit.geometry import Bounds, OrientedBounds, Transform
+
+    box = Bounds(pt(-40), pt(-6), pt(80), pt(12))
+    region = OrientedBounds.from_local(box, Transform(pt(100), pt(100), 45))
+    assert region.bounds.center == point(100, 100)
+    start, end = point(0, 20), point(180, 200)
+    assert region.bounds.clip_interval(start, end) is not None
+    assert region.interval(start, end) is None
+    assert region.interval(point(0, 0), point(200, 200)) is not None

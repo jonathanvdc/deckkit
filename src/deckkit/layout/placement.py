@@ -9,7 +9,7 @@ from functools import cached_property
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Literal, TypeVar
 
-from ..geometry import Bounds, Cutout, PathGeometry, Point, Transform
+from ..geometry import Bounds, OrientedBounds, PathGeometry, Point, Transform
 from ..identity import ViewIdentity
 from ..units import Length, pt, require_length
 from .anchors import AnchorGeometry, AttachmentBounds, ExportedAnchor, LocalAnchor
@@ -217,7 +217,9 @@ class LayoutExports:
     anchors: Mapping[str, LocalAnchor] = field(default_factory=dict)
     vertical_guides: Mapping[VerticalAlignment, Length] = field(default_factory=dict)
     path: PathGeometry | None = None
-    cutouts: Mapping[str | None, tuple[Cutout, ...]] = field(default_factory=dict)
+    cutouts: Mapping[str | None, tuple[OrientedBounds, ...]] = field(
+        default_factory=dict
+    )
 
     attachment: AttachmentBounds | None = None
     anchor_available: bool = True
@@ -301,8 +303,8 @@ class PlacementDecoration:
 
 
 def _freeze_cutouts(
-    cutouts: Mapping[str | None, Sequence[Cutout]],
-) -> Mapping[str | None, tuple[Cutout, ...]]:
+    cutouts: Mapping[str | None, Sequence[OrientedBounds]],
+) -> Mapping[str | None, tuple[OrientedBounds, ...]]:
     return MappingProxyType({k: tuple(v) for k, v in cutouts.items()})
 
 
@@ -310,7 +312,7 @@ def _freeze_cutouts(
 class PathCutouts:
     """Append gaps in the original path’s local space without altering its geometry."""
 
-    cutouts: Mapping[str | None, tuple[Cutout, ...]]
+    cutouts: Mapping[str | None, tuple[OrientedBounds, ...]]
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "cutouts", _freeze_cutouts(self.cutouts))

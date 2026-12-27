@@ -29,15 +29,6 @@ class Automatic:
         return context.via(*context.waypoints)
 
 
-def _inflate(box: Bounds, distance: Length) -> Bounds:
-    return Bounds(
-        box.x - distance,
-        box.y - distance,
-        box.width + 2 * distance,
-        box.height + 2 * distance,
-    )
-
-
 def _distance(a: Point, b: Point) -> float:
     return hypot(a.x.points - b.x.points, a.y.points - b.y.points)
 
@@ -66,7 +57,7 @@ def _detour(a: Point, b: Point, obstacles: list[Bounds]) -> list[Point] | None:
     # Nudge corners outside the closed rectangles so boundary runs are legal.
     vertices = [a, b]
     for box in obstacles:
-        outer = _inflate(box, pt(1e-5))
+        outer = box.expanded(pt(1e-5))
         vertices.extend(
             Point(x, y)
             for x in (outer.x, outer.x + outer.width)
@@ -262,7 +253,7 @@ class GraphRouter:
         distance = abs(offset)
         spans = []
         for box in self.obstacles:
-            outer = _inflate(box, self.clearance)
+            outer = box.expanded(self.clearance)
             radius = (abs(nx) * outer.width.points + abs(ny) * outer.height.points) / 2
             projection = (
                 nx * (outer.center.x - mid.x).points
@@ -286,8 +277,8 @@ class GraphRouter:
         # the loop has to pass between neighboring nodes.
         for margin in dict.fromkeys((self.clearance, pt(0))):
             reach = margin + context.gap + pt(12 * (1 + self.index))
-            track = _inflate(outer.bounds, reach)
-            obstacles = [_inflate(box, margin) for box in self.obstacles]
+            track = outer.bounds.expanded(reach)
+            obstacles = [box.expanded(margin) for box in self.obstacles]
             best = None
             for start in _exits(inner, track):
                 for end in _exits(outer, track):
@@ -311,7 +302,7 @@ class GraphRouter:
                             extra = _detour(
                                 stub,
                                 start,
-                                [*obstacles, _inflate(inner.bounds, margin)],
+                                [*obstacles, inner.bounds.expanded(margin)],
                             )
                             if extra is None:
                                 continue
@@ -332,7 +323,7 @@ class GraphRouter:
     def _route(
         self, context: RoutingContext, guides: tuple[Point, ...], margin: Length
     ) -> list[Point] | None:
-        obstacles = [_inflate(box, margin) for box in self.obstacles]
+        obstacles = [box.expanded(margin) for box in self.obstacles]
         start, end = context.start, context.end
         distance = margin + context.gap + pt(1)
         a = _exit(start, distance, [*obstacles, end.bounds])
@@ -357,7 +348,7 @@ class GraphRouter:
             return None
         for p, port in ((a, start), (b, end)):
             if p != port.point:
-                obstacles.append(_inflate(port.bounds, margin))
+                obstacles.append(port.bounds.expanded(margin))
         points = [a, *guides, b]
         result = [a] if a != start.point else []
         for i, (left, right) in enumerate(zip(points, points[1:])):

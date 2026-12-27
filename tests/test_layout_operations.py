@@ -994,13 +994,13 @@ def test_descendant_decoration_reprojects_forwarded_anchors(compiler):
 
 
 def test_placement_layers_freeze_edits_and_accumulate_paint_without_moving_anchors():
-    from deckkit.geometry import Bounds, Cutout
+    from deckkit.geometry import Bounds, OrientedBounds
     from deckkit.identity import ViewIdentity
     from deckkit.layout import LayoutExports, LocalAnchor, PathCutouts, PlacementLayer
 
     identity = ViewIdentity.root("line")
     bounds = Bounds(pt(0), pt(0), pt(8), pt(5))
-    cut = Cutout(bounds, 0)
+    cut = OrientedBounds(bounds, 0)
     exports = LayoutExports(anchors={"part": LocalAnchor(bounds)})
     edits = {identity: PathCutouts({"part": (cut,)})}
     layer = PlacementLayer(edits)

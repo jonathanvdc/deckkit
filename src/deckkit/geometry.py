@@ -3,6 +3,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from copy import copy
 from dataclasses import dataclass, field
+from functools import cached_property
 from itertools import accumulate
 from math import cos, hypot, isfinite, radians, sin
 from typing import ClassVar, Literal, Union
@@ -46,6 +47,15 @@ class Bounds:
 
     def point_at(self, anchor: RelativePoint) -> Point:
         return Point(self.x + self.width * anchor.x, self.y + self.height * anchor.y)
+
+    def expanded(self, distance: Length) -> Bounds:
+        """Extend all four sides outward by the same distance."""
+        return Bounds(
+            self.x - distance,
+            self.y - distance,
+            self.width + distance * 2,
+            self.height + distance * 2,
+        )
 
     def translated(self, x: Length, y: Length) -> Bounds:
         return Bounds(self.x + x, self.y + y, self.width, self.height)
@@ -282,7 +292,9 @@ class PathGeometry:
     def translated(self, x: Length, y: Length) -> PathGeometry:
         return self.transformed(Transform(x, y))
 
-    def excluding(self, cutouts: tuple[Cutout, ...]) -> tuple[PathGeometry, ...]:
+    def excluding(
+        self, cutouts: tuple[OrientedBounds, ...]
+    ) -> tuple[PathGeometry, ...]:
         """Subtract the union of label rectangles and join uninterrupted bends."""
         runs: list[list[Point]] = []
         for a, b in zip(self.points, self.points[1:]):
@@ -392,14 +404,40 @@ class Transform:
 
 
 @dataclass(frozen=True)
-class Cutout:
+class OrientedBounds:
+    """A rectangle with a clockwise rotation about its center."""
+
     box: Bounds
-    angle: float
+    angle: float = 0.0
+
+    @classmethod
+    def from_local(cls, box: Bounds, transform: Transform) -> OrientedBounds:
+        if not transform.angle:
+            return cls(transform.bounds(box))
+        c = transform.point(box.center)
+        return cls(
+            Bounds(c.x - box.width / 2, c.y - box.height / 2, box.width, box.height),
+            transform.angle,
+        )
+
+    @cached_property
+    def bounds(self) -> Bounds:
+        """Axis-aligned enclosure for quick rejection and layout."""
+        if not self.angle:
+            return self.box
+        center = self.box.center
+        w, h = rotated_size(self.box.width, self.box.height, self.angle)
+        return Bounds(center.x - w / 2, center.y - h / 2, w, h)
+
+    @cached_property
+    def _inverse(self) -> Transform:
+        return Transform.rotation(-self.angle, self.box.center)
 
     def interval(self, a: Point, b: Point) -> tuple[float, float] | None:
         if self.angle:
-            inverse = Transform.rotation(-self.angle, self.box.center)
-            a, b = inverse.point(a), inverse.point(b)
+            if self.bounds.clip_interval(a, b) is None:
+                return None
+            a, b = self._inverse.point(a), self._inverse.point(b)
         return self.box.clip_interval(a, b)
 
 
@@ -412,7 +450,7 @@ class ConnectorGeometry:
 
     @classmethod
     def from_route(
-        cls, route: PathGeometry, cutouts: tuple[Cutout, ...] = ()
+        cls, route: PathGeometry, cutouts: tuple[OrientedBounds, ...] = ()
     ) -> ConnectorGeometry:
         return cls(route, route.excluding(cutouts) if cutouts else (route,))
 

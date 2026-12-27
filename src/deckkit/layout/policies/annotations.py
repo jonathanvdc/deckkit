@@ -14,7 +14,7 @@ from ..._path_labels import (
 from ..._routing import ConnectorRoute, Endpoint, RoutingContext
 from ...drawables import Bounds
 from ...geometry import (
-    Cutout,
+    OrientedBounds,
     PathGeometry,
     PathSample,
     Point,
@@ -386,7 +386,7 @@ class AnnotatedLayout:
             )
         placements = [*background, content, *foreground]
         # Clip paint only after all dependents have sampled the complete route.
-        cutouts: dict[ViewIdentity, dict[str | None, list[Cutout]]] = {}
+        cutouts: dict[ViewIdentity, dict[str | None, list[OrientedBounds]]] = {}
         for index, label in enumerate(annotations):
             if not isinstance(label, ResolvedLabel) or not isinstance(
                 label.placement, InlinePath
@@ -401,17 +401,14 @@ class AnnotatedLayout:
             # the original painting occurrence's local frame.
             key = bounds[target].origin or target
             local = item.transform.then(bounds[target].transform.inverse())
-            center = local.point(item.result.bounds.center)
-            pad = label.placement.padding
-            width, height = item.result.width + pad * 2, item.result.height + pad * 2
-            box = Bounds(center.x - width / 2, center.y - height / 2, width, height)
+            box = item.result.bounds.expanded(label.placement.padding)
             owner, name = (
                 (key.owner, key.name)
                 if isinstance(key, ExportedAnchor)
                 else (key, None)
             )
             cutouts.setdefault(owner, {}).setdefault(name, []).append(
-                Cutout(box, local.angle)
+                OrientedBounds.from_local(box, local)
             )
         if cutouts:
             decorations = PlacementLayer(
