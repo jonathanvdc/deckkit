@@ -1014,3 +1014,14 @@ def test_placement_layers_freeze_edits_and_accumulate_paint_without_moving_ancho
     assert repeated.anchors == exports.anchors
     with pytest.raises(TypeError):
         layer.edits[identity] = None
+
+
+def test_transposing_ideal_and_partial_offers_preserves_unbounded_dimensions():
+    from deckkit.layout import ProposedSize
+
+    ideal = ProposedSize()
+    assert ideal.transposed() == ideal
+    width = ProposedSize(width=pt(100), stack_axis="vertical")
+    turned = width.transposed()
+    assert turned == ProposedSize(height=pt(100), stack_axis="horizontal")
+    assert turned.transposed() == width

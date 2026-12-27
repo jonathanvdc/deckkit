@@ -741,3 +741,33 @@ def test_stack_flex_limits_follow_reserved_axes_and_rotation(compiler):
             pt(expected),
             pt(100 - expected),
         ]
+
+
+@pytest.mark.parametrize("angle", [90, 270, -90, 450])
+def test_quarter_turn_projects_proposal_and_stack_direction(compiler, angle):
+    rotated = Rectangle().key("child").flex().rotation(angle)
+    row = HStack(rotated, Spacer().rotation(angle), spacing=pt(0))
+    scene = compiler.compile_view(row.frame(width=pt(100), height=pt(30)), trace=True)
+    layout = scene.drawable.children[0].children[0]
+    assert [child.bounds.width for child in layout.children] == [pt(50), pt(50)]
+    assert layout.bounds.height == pt(30)
+    offer = scene.layout.find(key="child").proposal
+    assert offer.stack_axis == "vertical"
+    assert offer.width.value == pt(30) and offer.height.value == pt(50)
+    assert offer.source("height").inputs[0].axis == "width"
+    assert offer.source("width").inputs[0].axis == "height"
+
+
+def test_quarter_turned_divider_stretches_without_displacing_a_spacer(compiler):
+    row = HStack(
+        Divider().rotation(90),
+        Rectangle().frame(width=pt(10), height=pt(20)),
+        Spacer(),
+        spacing=pt(0),
+    )
+    layout = (
+        compiler.compile_view(row.frame(width=pt(100))).drawable.children[0].children[0]
+    )
+    line, box, gap = layout.children
+    assert line.bounds.height == pt(20)
+    assert line.bounds.width + box.bounds.width + gap.bounds.width == pt(100)

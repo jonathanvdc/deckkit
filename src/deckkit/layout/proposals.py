@@ -146,6 +146,17 @@ class ProposedSize:
             _traced=self._traced,
         )
 
+    def transposed(self) -> ProposedSize:
+        """Express an offer in a child's quarter-turned coordinate system."""
+        stack_axis: StackAxis | None = None
+        if self.stack_axis is not None:
+            stack_axis = "vertical" if self.stack_axis == "horizontal" else "horizontal"
+        return self.replacing(
+            width=self.height.on_axis("width") if self.height else None,
+            height=self.width.on_axis("height") if self.width else None,
+            stack_axis=stack_axis,
+        )
+
     def ideal(self, axes: Axes) -> ProposedSize:
         """Request ideal size only along the specified axes."""
         mask = AxisSet.of(axes)

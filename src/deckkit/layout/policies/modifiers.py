@@ -515,7 +515,10 @@ class RotationLayout:
         context: LayoutContext,
     ) -> LayoutPlan:
         (child,) = children
-        return LayoutPlan.rotating(child.measure(proposal), self.degrees)
+        # Quarter turns exchange the two independent limits exactly. An
+        # oblique bounding box has no such inverse for an unknown child.
+        offer = proposal.transposed() if self.degrees % 180 == 90 else proposal
+        return LayoutPlan.rotating(child.measure(offer), self.degrees)
 
 
 @dataclass(frozen=True)
