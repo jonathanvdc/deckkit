@@ -189,14 +189,38 @@ class FitSummary:
 
     owner: ViewIdentity
     geometry: LayoutGeometry | None
-    overflow: AxisSet
-    failures: tuple[ConstraintFailure, ...] = ()
+    violations: tuple[LayoutViolation, ...] = ()
+    exceptions: tuple[ConstraintFailure, ...] = ()
+
+    @cached_property
+    def overflow(self) -> AxisSet:
+        axes = AxisSet()
+        for v in self.violations:
+            axes |= v.overflow
+        return axes
+
+    @cached_property
+    def failures(self) -> tuple[ConstraintFailure, ...]:
+        return self.exceptions + tuple(
+            f for v in self.violations for f in v.failures(self.owner)
+        )
+
+    def projected_violations(
+        self, transform: Transform, axes: Axes = "both"
+    ) -> tuple[LayoutViolation, ...]:
+        """Project each comparison one placement at a time, including reference axes."""
+        return tuple(
+            projected
+            for v in self.violations
+            if (projected := v.projected(self.owner, transform, axes)) is not None
+        )
 
     def bound(self, binding: ProposalBinding) -> FitSummary:
         return replace(
             self,
             geometry=self.geometry.bound(binding) if self.geometry else None,
-            failures=tuple(f.bound(binding) for f in self.failures),
+            violations=tuple(v.bound(binding) for v in self.violations),
+            exceptions=tuple(f.bound(binding) for f in self.exceptions),
         )
 
     def fits(self, proposal: ProposedSize, axes: Axes = "both") -> bool:
@@ -238,7 +262,7 @@ class FitSummary:
 
 
 class LayoutConstraint(Protocol):
-    """A local requirement evaluated once when a plan is built."""
+    """A local requirement evaluated once when a plan is resolved."""
 
     def evaluate(
         self,

@@ -384,14 +384,9 @@ class ReservedSizeLayout:
         )
         width, height = allocation.width.value, allocation.height.value
         violations: list[LayoutViolation] = []
-        for i, (child, ref) in enumerate(zip(children[1:], plans[1:]), 1):
+        for i, ref in enumerate(plans[1:], 1):
             offset = ref.geometry.aligned(width, height, self.alignment)
-            nested = ref.result.reference_violations(
-                child.view_identity,
-                Transform(offset.x, offset.y),
-                self.axes,
-                offer=ref.proposal,
-            )
+            nested = ref.projected_violations(Transform(offset.x, offset.y), self.axes)
             if self.variants:
                 nested = tuple(
                     replace(v, variants=(self.variants[i], *v.variants)) for v in nested

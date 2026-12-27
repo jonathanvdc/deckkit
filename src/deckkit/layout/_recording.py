@@ -8,7 +8,6 @@ from typing import cast
 from ..fitting import FitDecision
 from ..identity import ViewIdentity
 from ..units import Length
-from .axes import AxisSet
 from .constraints import FitSummary
 from .evidence import (
     EnvironmentOverride,
@@ -115,7 +114,7 @@ class TraceRecorder:
             result.summary
             if result
             else FitSummary(
-                owner, None, AxisSet(), failure.failures(owner) if failure else ()
+                owner, None, exceptions=failure.failures(owner) if failure else ()
             ),
             fit=_detach(result.fit) if result else None,
             decisions=result.decisions if result else None,

@@ -17,12 +17,13 @@ from typing import (
 )
 
 from ..fonts import FontResolver
+from ..geometry import Transform
 from ..identity import KeyScope, ViewIdentity
 from ..measurement import TextMeasurer
 from ..units import Length, pt
 from .axes import Axes, AxisSet
 from .comparison import exceeds
-from .constraints import ConstraintFailure, FitAssessment
+from .constraints import ConstraintFailure, FitAssessment, LayoutViolation
 from .dimensions import LayoutDimension, LayoutSize
 from .geometry import LayoutGeometry
 from .proposals import ProposedSize
@@ -381,6 +382,14 @@ class Measurement:
     @property
     def allocation(self) -> LayoutSize:
         return self.geometry.allocation.size
+
+    def projected_violations(
+        self, transform: Transform, axes: Axes = "both"
+    ) -> tuple[LayoutViolation, ...]:
+        violations = self.result.summary.projected_violations(transform, axes)
+        if self.proposal is None or not self.proposal._traced:
+            return violations
+        return tuple(v.bound(self.proposal.binding) for v in violations)
 
     def fits(self, proposal: ProposedSize, axes: Axes = "both") -> bool:
         return self.result.summary.fits(proposal, axes)
