@@ -500,13 +500,15 @@ from deckkit.views import Text
 review = Graph(
     {"start": Text("Input"), "edit": Text("Edit"), "check": Text("Review")},
     [Edge("start", "edit"), Edge("edit", "check"), Edge("check", "start")],
-    layout=RelativeLayout([
-        Pin("start", x=pt(64), y=pt(30)),
-        RightOf("edit", "start", gap=pt(48)),
-        AlignY("start", "edit"),
-        Below("check", "edit", gap=pt(40)),
-        AlignX("edit", "check", strength="strong"),
-    ]),
+    layout=RelativeLayout(
+        [
+            Pin("start", x=pt(64), y=pt(30)),
+            RightOf("edit", "start", gap=pt(48)),
+            AlignY("start", "edit"),
+            Below("check", "edit", gap=pt(40)),
+            AlignX("edit", "check", strength="strong"),
+        ]
+    ),
 ).key("review")
 ```
 
@@ -533,9 +535,11 @@ original = LayeredLayout(constraints=[Pin("read", x=pt(100))])
 extended = Graph(
     {"read": "Read", "check": "Check", "write": "Write"},
     [Edge("read", "check"), Edge("check", "write")],
-    layout=LayeredLayout(constraints=[
-        KeepPositions(original, "read", "check", strength="required"),
-    ]),
+    layout=LayeredLayout(
+        constraints=[
+            KeepPositions(original, "read", "check", strength="required"),
+        ]
+    ),
 )
 ```
 

@@ -406,8 +406,7 @@ from deckkit.units import pt
 
 trend = Chart(
     LineMark(
-        [("A", 1, 9), ("A", 3, 15), ("A", 10, 20),
-         ("B", 1, 5), ("B", 10, 12)],
+        [("A", 1, 9), ("A", 3, 15), ("A", 10, 20), ("B", 1, 5), ("B", 10, 12)],
         x=value("Day", lambda row: row[1]),
         y=value("Orders", lambda row: row[2]),
         color=value("Region", lambda row: row[0]),
