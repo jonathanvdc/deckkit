@@ -236,6 +236,46 @@ ends three quarters of the way along the keyed route. The point is fixed
 on that route before applying the branch’s own gap. Dependencies may
 refer forward, but forming a cycle raises an error.
 
+## Position a callout around a view
+
+```python
+from deckkit.annotations import Anchor, Annotated, Beside, Label
+from deckkit.canvas import Stroke
+from deckkit.units import pt
+from deckkit.views import Text
+
+captioned = Annotated(
+    Text("Build").key("action"),
+    Label(
+        Anchor("action"),
+        "Runs after tests pass",
+        placement=Beside("right", alternatives=("above", "below"), gap=pt(12),
+                         allow_sliding=True),
+        leader=Stroke(),
+        priority=2,
+        contributes_to_fit=True,
+    ),
+)
+```
+
+`Beside` measures the label at its natural size. Frame the content to
+limit its width. The gap runs from the outer edge of the attachment to
+the edge of the label. When sliding is enabled, the label center can
+move along a side to avoid obstacles. Omitting `alternatives` tries all
+other sides. Pass `()` to restrict placement to the preferred side.
+
+A leader is a straight line painted behind the content. Center attachments
+start on the boundary facing the label. Offsets on a center anchor move
+the label while keeping the leader attached to the original box. An
+explicit edge or corner starts the leader at that point including its
+offset. A path leader starts at the requested sample even if the label
+slides. Leaders inherit visibility from their endpoints. Inline labels
+occupy the path itself and cannot have leaders.
+
+By default annotations can extend beyond the content without affecting
+fit. Use `contributes_to_fit=True` when a candidate in `ViewThatFits`
+must leave room for its label.
+
 ## Avoid crowded positions
 
 `BesidePath(side="auto")` chooses a side at the selected point.
@@ -245,13 +285,18 @@ placement scores measured node and label overlaps, route crossings,
 distance from the requested position and side preference. For otherwise
 equal choices, the closer label center wins. A rotated label is checked
 against lines and other labels using its actual orientation. Fixed labels
-take priority, then automatic labels take turns in declaration order.
+take priority. Automatic labels with higher integer `priority` go first
+once their dependencies are ready. Ties follow declaration order. Paint
+order stays independent. Automatic placement also checks a proposed leader
+against other boxes and paths.
 
 This is a best-effort search. It keeps every label even if no candidate
 is clear. Use `fallback="error"` to fail when all candidates collide.
 Keys identify views independently of collision scoring. Leaf views, named
 geometry and annotation frames supply obstacles. Hidden annotations reserve space, so use visibility to keep
-placements stable between builds.
+placements stable between builds. Use
+[`check_placements`](inspection.md#check-spacing-and-collisions) to
+inspect labels that exhausted their alternatives.
 
 ## Interrupt a line under a label
 

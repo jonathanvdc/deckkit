@@ -19,6 +19,7 @@ from deckkit.animation import (
 from deckkit.annotations import (
     Anchor,
     Annotated,
+    Beside,
     BesidePath,
     Connector,
     InlinePath,
@@ -921,3 +922,18 @@ def check_spatial_rules(deck: Deck) -> None:
         minimum_clearance(labels, None, pt(1)),
     )
     assert_type(next(spatial_pairs(scene.layout, labels, maximum=pt(2))), SpatialPair)
+
+
+assert_type(
+    Label(
+        Anchor("a"),
+        "note",
+        placement=Beside(
+            "above", alternatives=("right",), gap=pt(8), allow_sliding=True
+        ),
+        leader=Stroke(),
+        priority=2,
+        contributes_to_fit=True,
+    ),
+    Label,
+)
