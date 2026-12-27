@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from typing import TYPE_CHECKING
@@ -19,6 +19,7 @@ from .measurement import (
     LayoutTraits,
     Measurement,
     MeasurementEnvironment,
+    SharedWidth,
     SharedWidthGroup,
 )
 from .placement import resolve_vertical_alignment
@@ -89,48 +90,43 @@ class DependencyResolver:
         self.reads: dict[LayoutOccurrence, tuple[SharedWidthGroup, ...]] = {}
         self._active: set[_Child] = set()
 
-    def resolve(self, root: _Child) -> None:
-        self._register(root)
-        self._resolve(root)
-
-    def _register(self, child: _Child) -> None:
-        policy = child.entry.node.layout
-        links = relationships_of(
-            policy, tuple(c.occurrence for c in child.entry.children)
-        )
-        if links:
-            children = {c.occurrence: c for c in child.entry.children}
-            declared = dict.fromkeys(links)
-            self.reads[child.occurrence] = tuple(
-                dict.fromkeys(link.group for link in declared)
-            )
-            for link in declared:
-                if link.participant is None:
-                    continue
-                member = children.get(link.participant)
-                if member is None:
-                    raise ValueError("Shared widths require direct children")
-                self.members.setdefault(link.group, []).append(member)
-        for c in child.entry.children:
-            self._register(c)
+    def register(
+        self,
+        occurrence: LayoutOccurrence,
+        children: Sequence[_Child],
+        links: Sequence[SharedWidth],
+    ) -> None:
+        """Record static links as the occurrence tree is built."""
+        if not links:
+            return
+        by_occurrence = {child.occurrence: child for child in children}
+        declared = dict.fromkeys(links)
+        self.reads[occurrence] = tuple(dict.fromkeys(link.group for link in declared))
+        for link in declared:
+            if link.participant is None:
+                continue
+            member = by_occurrence.get(link.participant)
+            if member is None:
+                raise ValueError("Shared widths require direct children")
+            self.members.setdefault(link.group, []).append(member)
 
     def _group_inputs(self, group: SharedWidthGroup) -> LayoutDependencies:
         if group not in self.groups:
             if group not in self.members:
                 raise ValueError("No participants registered for shared width")
             for child in self.members[group]:
-                self._resolve(child)
+                self.resolve(child)
             self.groups[group] = LayoutDependencies.combining(self.members[group])
         return self.groups[group]
 
-    def _resolve(self, child: _Child) -> None:
+    def resolve(self, child: _Child) -> None:
         if child.occurrence in self.resolved:
             return
         if child in self._active:
             raise ValueError(f"Circular shared width dependency at {child.identity}")
         self._active.add(child)
         for c in child.entry.children:
-            self._resolve(c)
+            self.resolve(c)
         policy = child.entry.node.layout
         declared = dependencies_of(
             policy, tuple(self.resolved[c.occurrence] for c in child.entry.children)
@@ -193,7 +189,8 @@ class LayoutPass:
                 if child.occurrence.key is not None:
                     keyed.append(child.view_identity)
                 keyed.extend(child.occurrence.keyed_descendants)
-        preferences = preferences_of(node.layout, tuple(c.occurrence for c in children))
+        occurrences = tuple(c.occurrence for c in children)
+        preferences = preferences_of(node.layout, occurrences)
         for modifier in node.modifiers:
             if modifier[0] == "layout_preference":
                 preferences = preferences.merging(modifier[1])
@@ -208,13 +205,16 @@ class LayoutPass:
             tuple(keyed),
         )
 
+        self.resolver.register(
+            occurrence, children, relationships_of(node.layout, occurrences)
+        )
         self.views[occurrence] = node
         entry = _Entry(node, occurrence, children)
         return _Child(self, entry, self.context.environment)
 
     def run(self, node: ExpandedView, proposal: ProposedSize) -> Measurement:
-        root = self._build(node.layout_source)
         try:
+            root = self._build(node.layout_source)
             self.resolver.resolve(root)
             self._cache = MeasurementCache()
             return root.measure(proposal)
