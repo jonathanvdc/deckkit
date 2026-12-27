@@ -122,3 +122,22 @@ def test_fixed_and_clamped_offers_are_explained_from_the_parent(compiler):
     offered = child.proposal.source("width")
     assert offered.operation == "clamp" and offered.extent == pt(60)
     assert offered.inputs[0].extent == pt(90) and offered.inputs[0].label == "frame"
+
+
+def test_flex_space_records_other_members_and_spacing(compiler):
+    from deckkit.views import HStack, Rectangle
+
+    fixed = Rectangle().frame(width=pt(80)).key("fixed")
+    target = Rectangle().flex().key("flex")
+    row = HStack(fixed, target, spacing=pt(10)).frame(width=pt(200))
+    node = compiler.compile_view(row, trace=True).layout.find(key="flex")
+    offer = node.proposal.source("width")
+    assert offer.extent == pt(110)
+
+    def walk(c):
+        yield c
+        for child in c.inputs:
+            yield from walk(child)
+
+    assert any(c.request and c.request.key == "fixed" for c in walk(offer))
+    assert any(c.label == "spacing" and c.extent == pt(10) for c in walk(offer))

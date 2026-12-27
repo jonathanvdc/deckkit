@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from ..geometry import RelativePoint
 from ..layout import (
@@ -18,16 +18,16 @@ from ..layout import (
     VerticalAlignment,
     resolve_vertical_alignment,
 )
-from ..sizing import LayoutDimension, LayoutSize, SizeContribution, SizeDerivation
+from ..sizing import LayoutDimension, LayoutSize
 from ..units import Length, pt, require_length
 
 
 def _flex_shares(
     children: Sequence[LayoutChild],
     indices: list[int],
-    remaining: Length,
+    remaining: LayoutDimension,
     axis: StackAxis,
-) -> dict[int, Length]:
+) -> dict[int, LayoutDimension]:
     dimension = 0 if axis == "horizontal" else 1
     floors = {
         i: (getattr(children[i], "flex_minimum", None) or (pt(0), pt(0)))[dimension]
@@ -43,17 +43,22 @@ def _flex_shares(
     for i in reversed(ordered):
         weight += children[i].flex
         weights.append(weight)
-    shares: dict[int, Length] = {}
+    shares: dict[int, LayoutDimension] = {}
     for index, (child_index, weight) in enumerate(zip(ordered, reversed(weights))):
         child_weight = children[child_index].flex
         floor = floors[child_index]
-        if floor <= remaining * (child_weight / weight):
+        if floor <= remaining.value * (child_weight / weight):
             shares.update(
                 (i, remaining * (children[i].flex / weight)) for i in ordered[index:]
             )
             break
-        shares[child_index] = floor
-        remaining = max(pt(0), remaining - floor)
+        shares[child_index] = LayoutDimension.fixed(
+            remaining.axis,
+            floor,
+            label="flex minimum",
+            trace=remaining.source is not None,
+        )
+        remaining = remaining.subtracting(floor, "flex minimum").clamped(minimum=pt(0))
     return shares
 
 
@@ -92,27 +97,22 @@ class StackLayout:
         context: LayoutContext,
     ) -> LayoutPlan:
         horizontal = self.axis == "horizontal"
-        available = proposal.width if horizontal else proposal.height
-        cross_proposal = proposal.height if horizontal else proposal.width
+        main_axis: Dimension = "width" if horizontal else "height"
+        cross_axis: Dimension = "height" if horizontal else "width"
+        available = proposal.dimension(main_axis)
+        cross_proposal = proposal.dimension(cross_axis)
 
-        def main(measured: Measurement) -> Length:
-            return measured.width if horizontal else measured.height
-
-        def cross(measured: Measurement) -> Length:
-            return measured.height if horizontal else measured.width
-
-        def request(value: Length | None, cross_size: Length | None) -> ProposedSize:
-            return (
-                ProposedSize(value, cross_size, self.axis)
-                if horizontal
-                else ProposedSize(cross_size, value, self.axis)
-            )
+        def request(
+            value: LayoutDimension | None, cross_size: LayoutDimension | None
+        ) -> ProposedSize:
+            width, height = (value, cross_size) if horizontal else (cross_size, value)
+            return proposal.replacing(width=width, height=height, stack_axis=self.axis)
 
         stretching = tuple(
             getattr(child, "stretches_cross_axis", False) for child in children
         )
         plans: dict[int, Measurement] = {}
-        used = self.spacing * max(0, len(children) - 1)
+        gaps = self.spacing * max(0, len(children) - 1)
         flexible = []
         for i, child in enumerate(children):
             if child.flex:
@@ -121,17 +121,23 @@ class StackLayout:
                 plans[i] = child.measure(
                     request(None, None if stretching[i] else cross_proposal)
                 )
-                used += main(plans[i])
-        shares = (
-            _flex_shares(children, flexible, max(pt(0), available - used), self.axis)
-            if available is not None
-            else {}
-        )
+        shares = {}
+        if available is not None and flexible:
+            used = LayoutDimension.total(
+                main_axis,
+                [
+                    proposal.fixed(main_axis, gaps, "spacing"),
+                    *(p.allocation.dimension(main_axis) for p in plans.values()),
+                ],
+            )
+            shares = _flex_shares(
+                children, flexible, (available - used).clamped(minimum=pt(0)), self.axis
+            )
         for i in flexible:
             plans[i] = children[i].measure(
                 request(shares.get(i), None if stretching[i] else cross_proposal)
             )
-        other = max((cross(measured) for measured in plans.values()), default=pt(0))
+        cross_sizes = [p.allocation.dimension(cross_axis) for p in plans.values()]
         guide_offsets: dict[int, Length] = {}
         if self.vertical_alignment is not None:
             guides = {
@@ -141,73 +147,41 @@ class StackLayout:
             }
             row_guide = max(guides.values(), default=pt(0))
             guide_offsets = {i: row_guide - value for i, value in guides.items()}
-            other = max(
-                other,
-                max(
-                    (plans[i].height + offset for i, offset in guide_offsets.items()),
-                    default=pt(0),
-                ),
+            cross_sizes.extend(
+                plans[i].allocation.height.adding(offset, "guide offset")
+                for i, offset in guide_offsets.items()
+                if offset != pt(0)
             )
+        other = LayoutDimension.maximum(cross_axis, cross_sizes)
         # Stretching children establish their minimum before receiving the
         # resolved cross size. Preserve their original main-axis proposals.
         for i, stretches in enumerate(stretching):
             if stretches:
                 plans[i] = children[i].measure(request(shares.get(i), other))
-        cursor = pt(0)
+        origins, extent = LayoutDimension.spaced(
+            main_axis,
+            [plans[i].allocation.dimension(main_axis) for i in range(len(children))],
+            self.spacing,
+        )
         placements = []
         for i, child in enumerate(children):
             measured = plans[i]
             cross_offset = guide_offsets.get(
-                i, (other - cross(measured)) * self.cross_alignment
+                i,
+                (other.value - measured.allocation.dimension(cross_axis).value)
+                * self.cross_alignment,
             )
             placements.append(
                 Placement(
                     child,
                     measured,
-                    cursor if horizontal else cross_offset,
-                    cross_offset if horizontal else cursor,
+                    origins[i] if horizontal else cross_offset,
+                    cross_offset if horizontal else origins[i],
                     propagates_guides=not stretching[i],
                 )
             )
-            cursor += main(measured) + self.spacing
-        extent = max(pt(0), cursor - self.spacing)
-        width, height = (extent, other) if horizontal else (other, extent)
-        plan = LayoutPlan(
-            LayoutGeometry.enclosing(
-                LayoutSize(
-                    LayoutDimension("width", width), LayoutDimension("height", height)
-                ),
-                placements,
-            ),
-            tuple(placements),
-        )
-        if context.tracing and placements:
-            inputs = [context.sizing_of(p.measurement) for p in placements]
-            gaps = self.spacing * (len(placements) - 1)
-
-            def derive(axis: Dimension) -> SizeContribution:
-                parts = [item.dimension(axis) for item in inputs]
-                main_axis = (axis == "width") == horizontal
-                derived = (
-                    SizeContribution.total(axis, parts).adding(gaps, "spacing")
-                    if main_axis
-                    else SizeContribution.maximum(axis, parts)
-                )
-                actual = getattr(plan.geometry.fitting_bounds, axis)
-                if derived.extent != actual or (not main_axis and any(stretching)):
-                    return SizeContribution(
-                        axis, actual, "transform", tuple(parts), "placed bounds"
-                    )
-                return derived
-
-            plan = replace(
-                plan,
-                geometry=replace(
-                    plan.geometry,
-                    sizing=SizeDerivation(derive("width"), derive("height")),
-                ),
-            )
-        return plan
+        size = LayoutSize(extent, other) if horizontal else LayoutSize(other, extent)
+        return LayoutPlan(LayoutGeometry.container(size, placements), tuple(placements))
 
 
 @dataclass(frozen=True)
@@ -239,7 +213,7 @@ class OverlayLayout:
             )
             for child, measured in zip(children, plans)
         )
-        return LayoutPlan(LayoutGeometry.enclosing(allocation, placements), placements)
+        return LayoutPlan(LayoutGeometry.container(allocation, placements), placements)
 
 
 @dataclass(frozen=True)

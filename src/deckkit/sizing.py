@@ -56,6 +56,15 @@ class SizeContribution:
     ) -> SizeContribution:
         return cls(axis, sum((i.extent for i in inputs), pt(0)), "sum", tuple(inputs))
 
+    _has_parameter: bool = field(init=False, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "_has_parameter",
+            self.operation == "proposal" or any(i._has_parameter for i in self.inputs),
+        )
+
     def adding(self, amount: Length, label: str) -> SizeContribution:
         if amount == pt(0):
             return self
@@ -77,6 +86,8 @@ class SizeContribution:
 
     def bound(self, proposal: ProposedSize) -> SizeContribution:
         """Substitute the request's actual offer for each symbolic input."""
+        if not self._has_parameter:
+            return self
         if self.operation == "proposal":
             return proposal.source(self.axis) or self
         inputs = tuple(item.bound(proposal) for item in self.inputs)
@@ -184,6 +195,30 @@ class LayoutDimension:
 
     def __sub__(self, other: LayoutDimension | Length) -> LayoutDimension:
         return self.subtracting(other)
+
+    @classmethod
+    def spaced(
+        cls, axis: Dimension, items: Sequence[LayoutDimension], gap: Length
+    ) -> tuple[tuple[Length, ...], LayoutDimension]:
+        """Compute origins and the total with identical rounding for both."""
+        origins = []
+        cursor = pt(0)
+        for part in items:
+            origins.append(cursor)
+            cursor += part.value + gap
+        value = max(pt(0), cursor - gap)
+        source = None
+        if any(i.source for i in items):
+            parts = tuple(i.evidence() for i in items)
+            if len(items) > 1 and gap != pt(0):
+                parts = (
+                    *parts,
+                    SizeContribution(
+                        axis, gap * (len(items) - 1), "fixed", label="spacing"
+                    ),
+                )
+            source = SizeContribution(axis, value, "sum", parts)
+        return tuple(origins), cls(axis, value, source)
 
     @classmethod
     def projected(

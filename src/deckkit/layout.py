@@ -496,36 +496,6 @@ class LayoutContext:
         | None
     ) = field(default=None, repr=False, compare=False)
 
-    def sizing_of(
-        self,
-        measurement: Measurement,
-        *,
-        variants: tuple[Hashable, ...] = (),
-        allocation: bool = False,
-    ) -> SizeDerivation:
-        """Forward the measured fitting dimensions and their recorded sources."""
-        request = measurement._request
-        box = (
-            measurement.geometry.bounds
-            if allocation
-            else measurement.geometry.fitting_bounds
-        )
-        sizing = measurement.plan.sizing
-        if allocation and measurement.geometry.fitting_bounds != box:
-            sizing = None
-
-        def extent(axis: Dimension) -> SizeContribution:
-            return SizeContribution(
-                axis,
-                getattr(box, axis),
-                "forward",
-                (sizing.dimension(axis),) if sizing else (),
-                request=request,
-                variants=variants,
-            )
-
-        return SizeDerivation(extent("width"), extent("height"))
-
     @property
     def tracing(self) -> bool:
         return self._trace is not None
@@ -892,7 +862,7 @@ class LayoutGeometry:
         )
 
     @classmethod
-    def enclosing(
+    def container(
         cls, allocation: LayoutSize, placements: Sequence[Placement]
     ) -> LayoutGeometry:
         """Keep allocation and the union of participating content distinct."""
@@ -901,6 +871,13 @@ class LayoutGeometry:
             for p in placements
         ):
             return cls.box(allocation.width, allocation.height)
+        return cls.enclosing(allocation, placements)
+
+    @classmethod
+    def enclosing(
+        cls, allocation: LayoutSize, placements: Sequence[Placement]
+    ) -> LayoutGeometry:
+        """Use the union of projected content as the fitting rectangle."""
         contributors = [p for p in placements if p.contributes_to_fit]
         fit = cls.union(contributors)
 
