@@ -12,7 +12,6 @@ from ..layout.policies.annotations import (
     AnchorTarget,
     ResolvedAnchor,
     ResolvedConnector,
-    _endpoint,
 )
 from ..units import Length
 from .layout import LayoutEdge
@@ -104,14 +103,16 @@ def distribute_ports(
                         f"Conflicting distribution policies on {port.node!r} {port.side} side"
                     )
             else:
-                point = _endpoint(anchor, bounds).point
+                point = anchor.endpoint(bounds[anchor.target]).point
                 fixed = point.x if horizontal else point.y
             path = guides.get(link.key) or edge.waypoints
             toward = path[0 if source else -1] if path else other
             if not isinstance(toward, Point) and toward.target not in bounds:
                 toward = other
             point = (
-                toward if isinstance(toward, Point) else _endpoint(toward, bounds).point
+                toward
+                if isinstance(toward, Point)
+                else toward.endpoint(bounds[toward.target]).point
             )
             sides.setdefault(key, []).append(
                 Incident((link.key, source), point.x if horizontal else point.y, fixed)

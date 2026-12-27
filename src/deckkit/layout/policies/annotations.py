@@ -73,6 +73,12 @@ class ResolvedPathAnchor:
             raise ValueError(f"PathAnchor requires path geometry from {self.target}")
         return geometry.path.sample(self.at, segment=self.segment)
 
+    def endpoint(self, geometry: AnchorGeometry) -> Endpoint:
+        point = self.sample(geometry).point
+        return Endpoint(
+            point, Bounds(point.x, point.y, pt(0), pt(0)), RelativePoint.center
+        )
+
 
 @dataclass(frozen=True)
 class ResolvedAnchor:
@@ -80,6 +86,24 @@ class ResolvedAnchor:
     position: RelativePoint | None
     offset_x: Length
     offset_y: Length
+
+    @property
+    def on_boundary(self) -> bool:
+        if self.offset_x.points or self.offset_y.points:
+            return False
+        p = self.position
+        return p is None or (
+            (p.x in (0, 1) and 0 <= p.y <= 1) or (p.y in (0, 1) and 0 <= p.x <= 1)
+        )
+
+    def endpoint(self, geometry: AnchorGeometry) -> Endpoint:
+        box = geometry.bounds
+        position = self.position or RelativePoint.center
+        point = Point(
+            box.x + box.width * position.x + self.offset_x,
+            box.y + box.height * position.y + self.offset_y,
+        )
+        return Endpoint(point, geometry.region, self.position)
 
 
 class ResolvedAnnotation(ABC):
@@ -126,13 +150,10 @@ class ResolvedConnector(ResolvedAnnotation):
     @property
     def targets(self) -> ConnectorTargets:
         def boundary(anchor: ResolvedAnchor | ResolvedPathAnchor) -> bool:
-            if self.gap.points or not isinstance(anchor, ResolvedAnchor):
-                return False
-            if anchor.offset_x.points or anchor.offset_y.points:
-                return False
-            p = anchor.position
-            return p is None or (
-                (p.x in (0, 1) and 0 <= p.y <= 1) or (p.y in (0, 1) and 0 <= p.x <= 1)
+            return (
+                not self.gap.points
+                and isinstance(anchor, ResolvedAnchor)
+                and anchor.on_boundary
             )
 
         return ConnectorTargets(
@@ -170,12 +191,12 @@ class ResolvedConnector(ResolvedAnnotation):
         obstacles: tuple[OrientedBounds, ...] = (),
     ) -> RoutingContext:
         return RoutingContext(
-            _endpoint(self.start, bounds),
-            _endpoint(self.end, bounds),
+            self.start.endpoint(bounds[self.start.target]),
+            self.end.endpoint(bounds[self.end.target]),
             self.gap,
             container,
             tuple(
-                p if isinstance(p, Point) else _endpoint(p, bounds).point
+                p if isinstance(p, Point) else p.endpoint(bounds[p.target]).point
                 for p in self.waypoints
             ),
             obstacles,
@@ -248,7 +269,9 @@ class ResolvedLabel(ResolvedAnnotation):
                 bounds,
                 bounds[self.anchor.target],
                 isinstance(self.placement, Beside),
-                _endpoint(self.leader_origin, bounds) if self.leader else None,
+                self.leader_origin.endpoint(bounds[self.leader_origin.target])
+                if self.leader
+                else None,
             )
             if self.automatic
             else None
@@ -261,7 +284,7 @@ class ResolvedLabel(ResolvedAnnotation):
             )
             selected = self.placement.place(
                 target_box,
-                _endpoint(self.anchor, bounds).point,
+                self.anchor.endpoint(bounds[self.anchor.target]).point,
                 plan.width,
                 plan.height,
                 obstacles,
@@ -281,7 +304,9 @@ class ResolvedLabel(ResolvedAnnotation):
                 obstacles,
             )
         else:
-            selected = LabelPosition(_endpoint(self.anchor, bounds).point)
+            selected = LabelPosition(
+                self.anchor.endpoint(bounds[self.anchor.target]).point
+            )
         target, angle = selected.center, selected.angle
         width, height = rotated_size(plan.width, plan.height, angle)
         x = target.x - width * self.alignment.x + (width - plan.width) / 2
@@ -432,29 +457,6 @@ class _Anchors:
                     self.unavailable.add(ExportedAnchor(identity, name))
             for name, anchor in resolved.anchors.items():
                 self.bounds[ExportedAnchor(identity, name)] = anchor
-
-
-def _endpoint(
-    anchor: ResolvedAnchor | ResolvedPathAnchor,
-    bounds: Mapping[AnchorTarget, AnchorGeometry],
-) -> Endpoint:
-    try:
-        target = bounds[anchor.target].bounds
-    except KeyError:
-        raise ValueError(
-            f"Anchor target is outside this Annotated: {anchor.target}"
-        ) from None
-    if isinstance(anchor, ResolvedPathAnchor):
-        point = anchor.sample(bounds[anchor.target]).point
-        return Endpoint(
-            point, Bounds(point.x, point.y, pt(0), pt(0)), RelativePoint.center
-        )
-    position = anchor.position or RelativePoint.center
-    point = Point(
-        target.x + target.width * position.x + anchor.offset_x,
-        target.y + target.height * position.y + anchor.offset_y,
-    )
-    return Endpoint(point, bounds[anchor.target].region, anchor.position)
 
 
 @dataclass(frozen=True)
