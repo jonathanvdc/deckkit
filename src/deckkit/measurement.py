@@ -497,9 +497,13 @@ def layout_styled_text(
                     if current:
                         result.append((pending_space, current))
                         current = []
-                    pending_space = next(
-                        measure_pieces(" ", span, (offset + match.start() + 1,))
-                    )
+                        pending_space = None
+                    # Keep the first inter-word space even if one whitespace
+                    # sequence crosses multiple typography spans.
+                    if pending_space is None:
+                        pending_space = next(
+                            measure_pieces(" ", span, (offset + match.start() + 1,))
+                        )
                 else:
                     current.extend(
                         measure_pieces(

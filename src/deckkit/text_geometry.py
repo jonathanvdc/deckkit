@@ -152,6 +152,20 @@ class TextGeometry:
                             lines[row].height,
                         )
                     )
+        if not boxes:
+            # An inter-word space can collapse at an advisory width, e.g.
+            # during a grid's minimum-size probe. Keep its insertion point.
+            for i, line in enumerate(lines):
+                space = line.wrap_space
+                if space and selection.intersecting(
+                    space.source_end - 1, space.source_end
+                ):
+                    previous = lines[i - 1]
+                    boxes.append(
+                        Bounds(
+                            previous.width, self.edges[i - 1], pt(0), previous.height
+                        )
+                    )
         return tuple(boxes)
 
     def bounds(self, selection: ResolvedSelection) -> Bounds:

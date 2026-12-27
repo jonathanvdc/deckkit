@@ -354,3 +354,32 @@ def test_positioned_indent_preserves_prefix_kerning_without_carets():
     assert run.text == "Ab"
     assert geometry.caret(2).x.points == pytest.approx(bounds.width.points)
     assert run.sliced(0, 1, measurer).width.points == pytest.approx(bounds.width.points)
+
+
+def test_collapsed_space_keeps_first_source_offset_across_typography_boundaries(
+    compiler,
+):
+    from deckkit.themes import CodeFont
+
+    label = Text("a  b").anchor("focus", TextRange(1, 2))
+    styled = label.style(TextRange(2, 3), SpanStyle(face=CodeFont))
+    assert measured_anchor(compiler, label)[0] == measured_anchor(compiler, styled)[0]
+
+
+def test_wrapped_space_anchor_survives_minimum_width_probes(compiler):
+    from deckkit.units import pt
+    from deckkit.views import Grid, GridRow
+
+    label = Text("left right").anchor("focus", " ").key("label")
+
+    def anchor(view):
+        return (
+            compiler.compile_view(view, inspect=True)
+            .layout.find(key="label")
+            .anchors["focus"]
+            .bounds
+        )
+
+    assert anchor(Grid(GridRow(label))).width > pt(0)
+    wrapped = anchor(label.frame(width=pt(65)))
+    assert wrapped.width == pt(0) and wrapped.x > pt(0) and wrapped.y == pt(0)
