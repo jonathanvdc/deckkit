@@ -307,6 +307,10 @@ class ProposedSize:
             else None
         )
 
+    def resolved(self, axis: Dimension, fallback: Length = pt(0)) -> LayoutDimension:
+        """Fill an offered axis, using a fixed length for an unconstrained axis."""
+        return self.dimension(axis) or self.fixed(axis, fallback, "fallback")
+
     def _local(self) -> ProposedSize:
         """Parameters inside a cached computation refer to this policy's inputs."""
 

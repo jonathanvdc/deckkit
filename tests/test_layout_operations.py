@@ -33,7 +33,7 @@ def test_dimension_aggregations_keep_all_ties_and_validate_axes():
 
 def test_proposals_are_numeric_cache_keys_with_independent_origins(compiler):
     from deckkit.layout import LayoutPlan, Placement
-    from deckkit.views import LayoutView, Text
+    from deckkit.views import LayoutView, Rectangle
 
     class Policy:
         def measure(self, proposal, children, context):
@@ -50,7 +50,9 @@ def test_proposals_are_numeric_cache_keys_with_independent_origins(compiler):
         def resolve_layout(self, lookup):
             return Policy()
 
-    scene = compiler.compile_view(Custom(Text("a").key("child")), trace=True).inspect()
+    scene = compiler.compile_view(
+        Custom(Rectangle().key("child")), trace=True
+    ).inspect()
     a, b = scene.trace.find_all(key="child")
     assert a.result is b.result
     placed = scene.layout.find(key="child")
@@ -58,6 +60,9 @@ def test_proposals_are_numeric_cache_keys_with_independent_origins(compiler):
     assert a.proposal.source("width").inputs[0].inputs[0].label == "outer"
     assert b.proposal.source("width").label == "inner"
     assert a.proposal.source("height").label == "canvas"
+    assert a.result.sizing.width.operation == "proposal"
+    assert a.sizing.width.operation == "clamp"
+    assert b.sizing.width.label == placed.sizing.width.label == "inner"
 
 
 def test_custom_layout_gets_padding_and_proposal_evidence_automatically(compiler):

@@ -10,6 +10,7 @@ from ..layout import (
     CAP_CENTER,
     FIRST_BASELINE,
     LAST_BASELINE,
+    Dimension,
     LayoutCapabilities,
     LayoutChild,
     LayoutContext,
@@ -24,6 +25,7 @@ from ..measurement import (
     layout_styled_text,
 )
 from ..selection import ResolvedSelection
+from ..sizing import LayoutDimension
 from ..text_geometry import TextGeometry
 from ..units import Length, pt
 
@@ -120,7 +122,7 @@ class ShapeLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
-        return LayoutPlan.box(proposal.width or pt(0), proposal.height or pt(0))
+        return LayoutPlan.box(proposal.resolved("width"), proposal.resolved("height"))
 
 
 @dataclass(frozen=True)
@@ -137,8 +139,8 @@ class DrawingLayout:
         context: LayoutContext,
     ) -> LayoutPlan:
         width, height = self.intrinsic_size or (
-            proposal.width or pt(0),
-            proposal.height or pt(0),
+            proposal.resolved("width"),
+            proposal.resolved("height"),
         )
         return LayoutPlan.box(
             width,
@@ -175,9 +177,9 @@ class DividerLayout:
                 "vertical" if proposal.stack_axis == "horizontal" else "horizontal"
             )
         width, height = (
-            (proposal.width or pt(0), self.thickness)
+            (proposal.resolved("width"), self.thickness)
             if orientation == "horizontal"
-            else (self.thickness, proposal.height or pt(0))
+            else (self.thickness, proposal.resolved("height"))
         )
         return LayoutPlan.box(
             width,
@@ -204,17 +206,13 @@ class SpacerLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
-        def extent(value: Length | None) -> Length:
-            return (
-                self.length
-                if self.length is not None
-                else max(self.minimum, value or pt(0))
-            )
+        def extent(axis: Dimension) -> LayoutDimension:
+            if self.length is not None:
+                return proposal.fixed(axis, self.length, "spacer")
+            return proposal.resolved(axis).clamped(minimum=self.minimum, label="spacer")
 
-        width = pt(0) if proposal.stack_axis == "vertical" else extent(proposal.width)
-        height = (
-            pt(0) if proposal.stack_axis == "horizontal" else extent(proposal.height)
-        )
+        width = pt(0) if proposal.stack_axis == "vertical" else extent("width")
+        height = pt(0) if proposal.stack_axis == "horizontal" else extent("height")
         return LayoutPlan.box(width, height)
 
 
@@ -237,11 +235,13 @@ class CanvasLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
-        width, height = proposal.width or pt(0), proposal.height or pt(0)
+        width, height = proposal.resolved("width"), proposal.resolved("height")
         canvas_context = CanvasContext(
             self.environment, context.measurer, context.font_resolver
         )
-        scene = scene_from(self.renderer(canvas_context, CanvasSize(width, height)))
+        scene = scene_from(
+            self.renderer(canvas_context, CanvasSize(width.value, height.value))
+        )
         return LayoutPlan.box(
             width,
             height,
@@ -269,7 +269,9 @@ class ImageLayout:
             and proposal.width is not None
             and proposal.height is not None
         ):
-            return LayoutPlan.box(proposal.width, proposal.height)
+            return LayoutPlan.box(
+                proposal.resolved("width"), proposal.resolved("height")
+            )
         width_scale = proposal.width / self.width if proposal.width is not None else 1
         height_scale = (
             proposal.height / self.height if proposal.height is not None else 1

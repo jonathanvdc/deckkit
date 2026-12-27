@@ -54,7 +54,13 @@ class LayeredLayout:
     ) -> LayoutPlan:
         primary, decoration = children
         main = primary.measure(proposal)
-        layer = decoration.measure(ProposedSize(main.width, main.height))
+        layer = decoration.measure(
+            proposal.replacing(
+                width=main.allocation.width,
+                height=main.allocation.height,
+                stack_axis=None,
+            )
+        )
         foreground = Placement(primary, main)
         secondary = Placement(
             decoration,
@@ -72,7 +78,7 @@ class LayeredLayout:
             main.height,
             placements,
             fitting_bounds=main.geometry.fitting_bounds,
-            sizing=main.plan.sizing,
+            sizing=main.geometry.sizing,
         ).forwarding(foreground)
 
 
@@ -123,7 +129,12 @@ class PlacementLayout:
             if self.anchor is not None and axes
             else (),
             fitting_bounds=fit,
-            sizing=measured.plan.sizing if self.anchor is None else None,
+            sizing=measured.geometry.sizing
+            if self.anchor is None
+            else LayoutSize(
+                proposal.dimension("width") or measured.size.width,
+                proposal.dimension("height") or measured.size.height,
+            ).sizing,
             exports=LayoutExports(
                 vertical_guides=measured.plan.exports.vertical_guides
                 if self.anchor is None
