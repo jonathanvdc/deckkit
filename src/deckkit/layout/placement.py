@@ -15,7 +15,7 @@ from ..identity import ViewIdentity
 from ..units import Length, pt, require_length
 from .dimensions import LayoutRect
 from .geometry import LayoutGeometry
-from .measurement import ChildRole, LayoutChild, Measurement
+from .measurement import LayoutChild, Measurement
 
 if TYPE_CHECKING:
     from .plans import LayoutPlan
@@ -206,28 +206,6 @@ class LayoutDecisions:
     @property
     def has_variant(self) -> bool:
         return self.variant is not _Unset.VARIANT
-
-
-@dataclass(frozen=True)
-class LayoutSelection:
-    """Logical alternatives and whether descendants need layout decisions applied."""
-
-    alternatives: tuple[ViewIdentity, ...] = ()
-    nested: bool = False
-
-    def __bool__(self) -> bool:
-        return bool(self.alternatives) or self.nested
-
-    @classmethod
-    def from_placements(cls, placements: tuple[Placement, ...]) -> LayoutSelection:
-        active = []
-        for placement in placements:
-            child = placement.child
-            if child.role is ChildRole.REFERENCE:
-                raise ValueError("A measurement reference cannot be placed")
-            if child.role is ChildRole.ALTERNATIVE:
-                active.append(child.view_identity)
-        return cls(tuple(active), any(p.hidden or p.plan.selection for p in placements))
 
 
 @dataclass(frozen=True)

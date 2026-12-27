@@ -29,7 +29,7 @@ from .drawables.rich_text import measured_text_drawable
 from .effects import ResolvedShadow, resolve_shadow
 from .geometry import ConnectorGeometry, PathGeometry, Point
 from .identity import KeyScope, ViewIdentity
-from .layout import ChildRole, Layout, LayoutPlan, LayoutSelection, Placement, StackAxis
+from .layout import ChildRole, Layout, LayoutPlan, Placement, StackAxis
 from .layout.policies.primitives import CanvasPayload, DividerPayload
 from .measurement import StyledTextLine, TextFlow
 from .paint import ResolvedLinearGradient
@@ -107,12 +107,12 @@ class ExpandedView(ABC):
 
     def applying_selections(self, plan: LayoutPlan) -> ExpandedView:
         """Use only decisions from the final plan, including hidden subtrees."""
-        if not plan.selection or not isinstance(self, ExpandedContainer):
+        if not plan._has_selections or not isinstance(self, ExpandedContainer):
             return self
         decisions = {
             p.child.view_identity: p
             for p in plan.placements
-            if p.hidden or p.plan.selection
+            if p.hidden or p.plan._has_selections
         }
 
         def resolve(child: ExpandedView) -> ExpandedView:
@@ -129,7 +129,7 @@ class ExpandedView(ABC):
                 self,
                 _children=children,
                 alternatives=tuple(map(resolve, self.alternatives)),
-                selection=plan.selection,
+                _selected=plan.decisions.alternatives,
             )
         return replace(self, _children=children)
 
@@ -294,7 +294,7 @@ class ExpandedLayout(ExpandedContainer):
     presentation: LayoutPresentation | None = tracked_field()
     alternatives: tuple[ExpandedView, ...] = ()
 
-    selection: LayoutSelection = field(default_factory=LayoutSelection)
+    _selected: tuple[ViewIdentity, ...] = ()
 
     def make_drawable(
         self,
@@ -311,12 +311,10 @@ class ExpandedLayout(ExpandedContainer):
 
     @property
     def children(self) -> tuple[ExpandedView, ...]:
-        if not self.selection.alternatives:
+        if not self._selected:
             return self._children
         options = {c.view_identity: c for c in self.alternatives}
-        return self._children + tuple(
-            options[key] for key in self.selection.alternatives
-        )
+        return self._children + tuple(options[key] for key in self._selected)
 
     @property
     def layout_children(self) -> tuple[ExpandedView, ...]:

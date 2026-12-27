@@ -21,11 +21,10 @@ from .constraints import (
 )
 from .dimensions import LayoutDimension, LayoutRect, LayoutSize
 from .geometry import LayoutGeometry
-from .measurement import Measurement
+from .measurement import ChildRole, Measurement
 from .placement import (
     LayoutDecisions,
     LayoutExports,
-    LayoutSelection,
     MemberGeometry,
     NodeGeometry,
     Placement,
@@ -59,7 +58,7 @@ class LayoutPlan:
     violations: tuple[LayoutViolation, ...] = field(init=False)
     local_overflow: AxisSet = field(init=False)
     overflow: AxisSet = field(init=False)
-    selection: LayoutSelection = field(init=False)
+    _has_selections: bool = field(init=False, repr=False)
 
     @property
     def sizing(self) -> SizeDerivation | None:
@@ -280,14 +279,24 @@ class LayoutPlan:
         if exports.node is not None and exports.node.reserved != self.bounds:
             raise ValueError("Reserved geometry must match the layout size")
         object.__setattr__(self, "exports", exports.inheriting(self.placements))
-        selection = LayoutSelection.from_placements(self.placements)
-        object.__setattr__(self, "selection", selection)
-        if selection.alternatives != self.decisions.alternatives:
+        selected = []
+        for placement in self.placements:
+            child = placement.child
+            if child.role is ChildRole.REFERENCE:
+                raise ValueError("A measurement reference cannot be placed")
+            if child.role is ChildRole.ALTERNATIVE:
+                selected.append(child.view_identity)
+        alternatives = tuple(selected)
+        if alternatives != self.decisions.alternatives:
             object.__setattr__(
-                self,
-                "decisions",
-                replace(self.decisions, alternatives=selection.alternatives),
+                self, "decisions", replace(self.decisions, alternatives=alternatives)
             )
+        object.__setattr__(
+            self,
+            "_has_selections",
+            bool(alternatives)
+            or any(p.hidden or p.plan._has_selections for p in self.placements),
+        )
 
     @property
     def bounds(self) -> Bounds:
