@@ -12,6 +12,7 @@ from ....identity import ViewIdentity
 from ....units import pt
 from ... import (
     AnchorGeometry,
+    AnchorTarget,
     Arrangement,
     ExportedAnchor,
     LayoutChild,
@@ -28,7 +29,7 @@ from ... import (
 )
 from ._plans import ResolvedAnnotation, ResolvedLabel, ResolvedPathAnchor
 from ._schedule import place_annotations
-from ._scope import LABELS, AnchorScope, AnchorTarget, LabelFrames
+from ._scope import LABELS, AnchorScope, LabelFrames
 
 
 @dataclass(frozen=True)

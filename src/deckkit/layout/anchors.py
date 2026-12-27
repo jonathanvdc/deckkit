@@ -23,6 +23,13 @@ class ExportedAnchor:
             raise ValueError("Exported anchor names must not be empty")
 
 
+AnchorTarget = Union[ViewIdentity, ExportedAnchor]
+
+
+def anchor_owner(target: AnchorTarget) -> ViewIdentity:
+    return target.owner if isinstance(target, ExportedAnchor) else target
+
+
 @dataclass(frozen=True)
 class AnchorGeometry:
     region: OrientedBounds

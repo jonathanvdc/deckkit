@@ -12,6 +12,7 @@ from ..geometry import Point
 from ..identity import ViewIdentity
 from ..layout import (
     AnchorGeometry,
+    AnchorTarget,
     Arrangement,
     LayoutChild,
     LayoutChildInfo,
@@ -26,7 +27,6 @@ from ..layout import (
 )
 from ..layout.policies import PositionDecisions
 from ..layout.policies.annotations import (
-    AnchorTarget,
     AnnotatedLayout,
     ResolvedAnnotation,
     ResolvedConnector,

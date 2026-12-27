@@ -9,14 +9,15 @@ from math import hypot
 from .._path_labels import InlinePath
 from ..identity import ViewIdentity
 from ..layout import (
+    AnchorTarget,
     ExportedAnchor,
     LayoutChild,
     Measurement,
     MeasurementKey,
     ProposedSize,
 )
+from ..layout.anchors import anchor_owner
 from ..layout.policies.annotations import (
-    AnchorTarget,
     ResolvedAnnotation,
     ResolvedLabel,
     ResolvedPathAnchor,
@@ -35,7 +36,7 @@ class EdgeSpaces:
         """Omit an edge's reservation when a node input has no geometry."""
 
         def available(target: AnchorTarget) -> bool:
-            owner = target.owner if isinstance(target, ExportedAnchor) else target
+            owner = anchor_owner(target)
             node = nodes.get(owner)
             if node is None:
                 return True
@@ -137,7 +138,7 @@ def _node_inputs(
     visited = set()
     while stack:
         target = stack.pop()
-        owner = target.owner if isinstance(target, ExportedAnchor) else target
+        owner = anchor_owner(target)
         producer = producers.get(owner)
         if producer is None:
             targets.add(target)

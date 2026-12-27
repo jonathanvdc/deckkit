@@ -28,6 +28,7 @@ from ....identity import ViewIdentity
 from ....units import Length, pt
 from ... import (
     AnchorGeometry,
+    AnchorTarget,
     ConnectorTargets,
     LayoutChild,
     LocalAnchor,
@@ -35,7 +36,7 @@ from ... import (
     PlacementDecoration,
     ProposedSize,
 )
-from ._scope import AnchorTarget, AnnotationContext
+from ._scope import AnnotationContext
 
 
 @dataclass(frozen=True)

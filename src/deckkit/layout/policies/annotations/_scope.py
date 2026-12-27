@@ -8,7 +8,6 @@ from dataclasses import dataclass, replace
 from enum import Enum, auto
 from itertools import chain
 from types import MappingProxyType
-from typing import Union
 
 from ...._label_placement import Obstacles
 from ...._routing import Endpoint
@@ -17,18 +16,14 @@ from ....geometry import OrientedBounds
 from ....identity import ViewIdentity
 from ... import (
     AnchorGeometry,
+    AnchorTarget,
     ExportedAnchor,
     LayoutOccurrence,
     LayoutValueKey,
     Placement,
     ResolvedPlacement,
 )
-
-AnchorTarget = Union[ViewIdentity, ExportedAnchor]
-
-
-def owner_of(target: AnchorTarget) -> ViewIdentity:
-    return target.owner if isinstance(target, ExportedAnchor) else target
+from ...anchors import anchor_owner
 
 
 @dataclass(frozen=True)
@@ -48,7 +43,7 @@ class AnnotationContext:
         self, excluding: tuple[AnchorTarget, ...] = ()
     ) -> tuple[OrientedBounds, ...]:
         """An endpoint on a label, including a descendant, can reach that label."""
-        owners = {owner_of(t) for t in excluding}
+        owners = {anchor_owner(t) for t in excluding}
         return tuple(
             box
             for occurrence, box in self._labels
@@ -72,7 +67,7 @@ class AnnotationContext:
             # The root of a label may itself be the canvas or the wrapper
             # forwarding its item. Exclude both frames, keeping other labels.
             hosts = (target, original)
-        owners = {owner_of(t) for t in hosts}
+        owners = {anchor_owner(t) for t in hosts}
         boxes = (
             g.region
             for key, g in self.bounds.items()
@@ -127,7 +122,7 @@ class AnchorScope:
             return (
                 AttachmentState.VISIBLE if geometry.visible else AttachmentState.HIDDEN
             )
-        if target in self.unavailable or owner_of(target) in self.unavailable:
+        if target in self.unavailable or anchor_owner(target) in self.unavailable:
             return AttachmentState.UNAVAILABLE
         if isinstance(target, ExportedAnchor) and target.owner in self.bounds:
             raise ValueError(f"Unknown attachment {target.name!r} on {target.owner}")

@@ -7,9 +7,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
 from ..geometry import Bounds, Point
-from ..layout import AnchorGeometry, Placement
+from ..layout import AnchorGeometry, AnchorTarget, Placement
 from ..layout.policies.annotations import (
-    AnchorTarget,
     ResolvedAnchor,
     ResolvedConnector,
     ResolvedPathAnchor,

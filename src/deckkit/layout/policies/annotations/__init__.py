@@ -8,10 +8,9 @@ from ._plans import (
     ResolvedLabel,
     ResolvedPathAnchor,
 )
-from ._scope import AnchorTarget, AnnotationContext
+from ._scope import AnnotationContext
 
 __all__ = [
-    "AnchorTarget",
     "AnnotatedLayout",
     "AnnotationContext",
     "ConnectorLayout",

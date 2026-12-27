@@ -13,7 +13,13 @@ from ..geometry import Bounds, OrientedBounds, PathGeometry, Point, Transform
 from ..identity import ViewIdentity
 from ..spatial import Interference
 from ..units import Length, pt, require_length
-from .anchors import AnchorGeometry, AttachmentBounds, ExportedAnchor, LocalAnchor
+from .anchors import (
+    AnchorGeometry,
+    AnchorTarget,
+    AttachmentBounds,
+    ExportedAnchor,
+    LocalAnchor,
+)
 from .dimensions import LayoutRect
 from .geometry import LayoutGeometry
 from .measurement import LayoutChild, LayoutOccurrence, Measurement
@@ -214,8 +220,8 @@ class LayoutDecisions:
 
 @dataclass(frozen=True)
 class ConnectorTargets:
-    start: ViewIdentity | ExportedAnchor
-    end: ViewIdentity | ExportedAnchor
+    start: AnchorTarget
+    end: AnchorTarget
     # Changes in attachment style are independent of target identity.
     start_boundary: bool = field(default=True, compare=False)
     end_boundary: bool = field(default=True, compare=False)

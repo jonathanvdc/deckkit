@@ -1,6 +1,12 @@
 """Public contracts for layout policies, measurements and geometry."""
 
-from .anchors import AnchorGeometry, AttachmentBounds, ExportedAnchor, LocalAnchor
+from .anchors import (
+    AnchorGeometry,
+    AnchorTarget,
+    AttachmentBounds,
+    ExportedAnchor,
+    LocalAnchor,
+)
 from .axes import (
     DIMENSIONS,
     Axes,
@@ -75,6 +81,7 @@ __all__ = [
     "FIRST_BASELINE",
     "LAST_BASELINE",
     "AnchorGeometry",
+    "AnchorTarget",
     "Arrangement",
     "AttachmentBounds",
     "Axes",

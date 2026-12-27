@@ -10,14 +10,20 @@ from heapq import heapify, heappop, heappush
 from ...._routing import GroupedRoute, group_paths
 from ....drawables import Bounds
 from ....units import pt
-from ... import LayoutChild, LayoutExports, LayoutPlan, Measurement, Placement
+from ... import (
+    AnchorTarget,
+    LayoutChild,
+    LayoutExports,
+    LayoutPlan,
+    Measurement,
+    Placement,
+)
+from ...anchors import anchor_owner
 from ._plans import ResolvedAnnotation, ResolvedConnector, ResolvedLabel
 from ._scope import (
     AnchorScope,
-    AnchorTarget,
     AnnotationContext,
     AttachmentState,
-    owner_of,
 )
 
 
@@ -188,7 +194,7 @@ class _Schedule:
                 state = anchors.state(target)
                 self.inputs[task.index].register(state)
                 if state is AttachmentState.PENDING:
-                    owner = owner_of(target)
+                    owner = anchor_owner(target)
                     if owner not in producers:
                         raise ValueError(
                             f"Anchor target is outside this Annotated: {target}"
