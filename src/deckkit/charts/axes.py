@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Hashable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import isfinite
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from ..canvas import CanvasContext, CanvasElement, CanvasText, Line, Stroke
 from ..drawables import Bounds
@@ -46,21 +46,29 @@ DEFAULT_AXIS = Axis()
 @dataclass(frozen=True)
 class MeasuredAxis:
     spec: Axis
+    channel: Literal["x", "y"]
+    limits: tuple[Length, Length]
     ticks: tuple[tuple[Hashable, str, Bounds], ...]
     title_height: Length
 
     @classmethod
     def measure(
-        cls, canvas: CanvasContext, scale: ResolvedPositionScale, axis: Axis | None
+        cls,
+        canvas: CanvasContext,
+        scale: ResolvedPositionScale,
+        axis: Axis | None,
+        channel: Literal["x", "y"],
+        limits: tuple[Length, Length],
     ) -> MeasuredAxis | None:
         if axis is None:
             return None
         height = _measure_title(canvas, axis.title).height if axis.title else pt(0)
-        return cls(axis, _measure_ticks(canvas, scale, axis), height)
+        return cls(axis, channel, limits, _measure_ticks(canvas, scale, axis), height)
 
-    def thickness(self, channel: Literal["x", "y"]) -> Length:
+    @property
+    def thickness(self) -> Length:
         tick = max(
-            (b.height if channel == "x" else b.width for _, _, b in self.ticks),
+            (b.height if self.channel == "x" else b.width for _, _, b in self.ticks),
             default=pt(0),
         )
         return pt(8) + tick + (self.title_height + pt(4) if self.spec.title else pt(0))
@@ -86,9 +94,15 @@ def lower_axes(
                 axis_stroke,
             )
         )
-        ticks = _tick_items(horizontal, x_scale, "x")
-        for value, label, bounds in ticks:
-            x = _position(x_scale, value)
+        ticks = _tick_items(horizontal, x_scale)
+        if vertical is not None and any(
+            t.center - t.bounds.width / 2 < plot.x - pt(4) for t in ticks
+        ):
+            # A wide x tick occupies the lower-left corner. Keep the bottom
+            # y tick above it, without shifting either grid line.
+            top, bottom = vertical.limits
+            vertical = replace(vertical, limits=(top, min(bottom, baseline + pt(4))))
+        for x, center, label, bounds in ticks:
             if x_axis.grid and plot.x < x < plot.x + plot.width:
                 result.append(Line(Point(x, plot.y), Point(x, baseline), grid_stroke))
             result.append(
@@ -97,7 +111,7 @@ def lower_axes(
             result.append(
                 CanvasText(
                     label,
-                    Point(x, baseline + pt(6) + bounds.height / 2),
+                    Point(center, baseline + pt(6) + bounds.height / 2),
                     typography=ChartTickTextStyle,
                     color=ChartAxisColor,
                     horizontal_alignment="center",
@@ -106,7 +120,7 @@ def lower_axes(
                 )
             )
         if x_axis.title:
-            tick_height = max((b.height for _, _, b in ticks), default=pt(0))
+            tick_height = max((b.height for _, _, _, b in ticks), default=pt(0))
             result.append(
                 CanvasText(
                     x_axis.title,
@@ -128,9 +142,8 @@ def lower_axes(
                 axis_stroke,
             )
         )
-        ticks = _tick_items(vertical, y_scale, "y")
-        for value, label, bounds in ticks:
-            y = _position(y_scale, value)
+        ticks = _tick_items(vertical, y_scale)
+        for y, center, label, bounds in ticks:
             if y_axis.grid and plot.y < y < plot.y + plot.height:
                 result.append(
                     Line(Point(plot.x, y), Point(plot.x + plot.width, y), grid_stroke)
@@ -139,7 +152,7 @@ def lower_axes(
             result.append(
                 CanvasText(
                     label,
-                    Point(plot.x - pt(6) - bounds.width / 2, y),
+                    Point(plot.x - pt(6) - bounds.width / 2, center),
                     typography=ChartTickTextStyle,
                     color=ChartAxisColor,
                     horizontal_alignment="center",
@@ -148,7 +161,7 @@ def lower_axes(
                 )
             )
         if y_axis.title:
-            label_width = max((b.width for _, _, b in ticks), default=pt(0))
+            label_width = max((b.width for _, _, _, b in ticks), default=pt(0))
             result.append(
                 CanvasText(
                     y_axis.title,
@@ -215,25 +228,41 @@ def _measure_ticks(
     return tuple(items)
 
 
+class _Tick(NamedTuple):
+    position: Length
+    center: Length
+    label: str
+    bounds: Bounds
+
+
 def _tick_items(
-    measured: MeasuredAxis,
-    scale: ResolvedPositionScale,
-    channel: Literal["x", "y"],
-) -> tuple[tuple[float | Hashable, str, Bounds], ...]:
-    items, axis = measured.ticks, measured.spec
-    if axis.ticks is not None or axis.label_policy == "all" or len(items) < 2:
-        return items
-
-    # Compare intervals in domain order. A vertical axis is reversed in
-    # screen coordinates. Prefer keeping both extremes when they fit.
-    def interval(value: Hashable, bounds: Bounds) -> tuple[Length, Length]:
-        center = _position(scale, value)
-        half = (bounds.width if channel == "x" else bounds.height) / 2
-        if channel == "y":
-            center = -center
-        return center - half, center + half
-
-    spans = [interval(v, b) for v, _, b in items]
+    measured: MeasuredAxis, scale: ResolvedPositionScale
+) -> tuple[_Tick, ...]:
+    axis = measured.spec
+    automatic = axis.ticks is None and axis.label_policy == "automatic"
+    horizontal = measured.channel == "x"
+    low, high = measured.limits
+    items = []
+    spans = []
+    for value, label, bounds in measured.ticks:
+        position = _position(scale, value)
+        extent = bounds.width if horizontal else bounds.height
+        if automatic and extent > high - low:
+            continue
+        # Shift only the label when centered text would escape the frame.
+        # Keep tick marks and grid lines on the shared data scale.
+        half = extent / 2
+        center = (
+            max(low + half, min(position, high - half))
+            if extent <= high - low
+            else position
+        )
+        items.append(_Tick(position, center, label, bounds))
+        ordered = center if horizontal else -center
+        spans.append((ordered - half, ordered + half))
+    if not automatic or len(items) < 2:
+        return tuple(items)
+    # Select in domain order, keeping both extremes whenever they fit.
     selected = [items[0]]
     cursor = spans[0][1] + pt(6)
     if cursor <= spans[-1][0]:

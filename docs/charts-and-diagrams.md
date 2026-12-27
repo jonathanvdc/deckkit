@@ -100,7 +100,10 @@ for smaller plots or larger projection screens.
 Bars use a band scale for categories and a linear scale for values by default. Use
 `Axis(title="Compiler pass", label_rotation=-45)` on the x axis for longer
 category names. DeckKit reserves space for the rotated labels and the
-title inside the frame. If the plot becomes too short, increase the frame
+title inside the frame. Automatic tick placement accounts for the final
+distance between labels and keeps both endpoints when possible.
+`Axis(label_policy="all")` and explicit tick lists keep every in-domain
+tick even when labels overlap. If the plot becomes too short, increase the frame
 height or shorten the labels. For horizontal bars, set
 `orientation="horizontal"` on `BarMark` and map the numbers to `x` and
 categories to `y`.

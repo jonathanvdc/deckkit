@@ -7,6 +7,7 @@ from typing import Literal
 from ..canvas import (
     CanvasContext,
     CanvasElement,
+    CanvasSize,
     CanvasText,
     Ellipse,
     Line,
@@ -125,16 +126,28 @@ class _Row:
         self.height = max(self.height, entry.height)
 
 
+@dataclass(frozen=True)
+class LegendLayout:
+    """Space left for plotting and for tick labels that extend into the insets."""
+
+    area: Bounds
+    elements: tuple[CanvasElement, ...]
+    x_limits: tuple[Length, Length]
+    y_limits: tuple[Length, Length]
+
+
 def layout_legend(
     canvas: CanvasContext,
+    size: CanvasSize,
     area: Bounds,
     scale: OrdinalScale[Hashable, ColorStyle] | None,
     legend: Legend | None,
     contributions: tuple[DomainContribution, ...],
-) -> tuple[Bounds, tuple[CanvasElement, ...]]:
+) -> LegendLayout:
     """Lay out the key inside the chart insets, leaving room for axes and marks."""
+    x_limits, y_limits = (pt(0), size.width), (pt(0), size.height)
     if legend is None:
-        return area, ()
+        return LegendLayout(area, (), x_limits, y_limits)
     samples = legend.entries
     title = legend.title
     if samples is None and scale is not None:
@@ -147,7 +160,7 @@ def layout_legend(
             for v in scale.domain
         )
     if not samples:
-        return area, ()
+        return LegendLayout(area, (), x_limits, y_limits)
     horizontal = legend.position != "right"
     available = (
         area.width if horizontal else min(area.width * 0.75, area.width - _PLOT_GAP)
@@ -185,13 +198,16 @@ def layout_legend(
         remaining = max(pt(0), area.height - height - _PLOT_GAP)
         if legend.position == "top":
             plot = Bounds(area.x, area.y + height + _PLOT_GAP, area.width, remaining)
+            y_limits = plot.y, size.height
         else:
             plot = Bounds(area.x, area.y, area.width, remaining)
+            y_limits = pt(0), plot.y + plot.height
             y += area.height - height
     else:
         width = max(entry.width for entry in entries)
         remaining = max(pt(0), area.width - width - _PLOT_GAP)
         plot = Bounds(area.x, area.y, remaining, area.height)
+        x_limits = pt(0), plot.x + plot.width
 
     result: list[CanvasElement] = []
     # Mark counts can change between builds. Keep legend identities tied to
@@ -241,4 +257,4 @@ def layout_legend(
                 )
             x += item.width + _ITEM_GAP
         y += row.height + gap
-    return plot, tuple(result)
+    return LegendLayout(plot, tuple(result), x_limits, y_limits)

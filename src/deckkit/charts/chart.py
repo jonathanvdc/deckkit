@@ -102,23 +102,29 @@ class Chart(CompositeView):
         content = self.content.prepare()
         contributions = tuple(content.domain_contributions())
         resolved_color = _resolve_color_scale(contributions, self.color_scale)
-        provisional_plot, legend_elements = layout_legend(
+        legend = layout_legend(
             canvas,
+            size,
             area,
             resolved_color,
             self.legend,
             contributions,
         )
+        provisional_plot = legend.area
         provisional_x = _resolve_scale(
             "x", contributions, self.x_scale, provisional_plot
         )
         provisional_y = _resolve_scale(
             "y", contributions, self.y_scale, provisional_plot
         )
-        horizontal = MeasuredAxis.measure(canvas, provisional_x, self.x_axis)
-        vertical = MeasuredAxis.measure(canvas, provisional_y, self.y_axis)
-        bottom = horizontal.thickness("x") if horizontal else pt(0)
-        left = vertical.thickness("y") if vertical else pt(0)
+        horizontal = MeasuredAxis.measure(
+            canvas, provisional_x, self.x_axis, "x", legend.x_limits
+        )
+        vertical = MeasuredAxis.measure(
+            canvas, provisional_y, self.y_axis, "y", legend.y_limits
+        )
+        bottom = horizontal.thickness if horizontal else pt(0)
+        left = vertical.thickness if vertical else pt(0)
         plot_bounds = Bounds(
             provisional_plot.x + left,
             provisional_plot.y,
@@ -177,7 +183,7 @@ class Chart(CompositeView):
             horizontal,
             vertical,
         )
-        return CanvasScene(*axes, *clipped, *legend_elements)
+        return CanvasScene(*axes, *clipped, *legend.elements)
 
 
 def _plot_bounds(size: CanvasSize, insets: ChartInsets) -> Bounds:

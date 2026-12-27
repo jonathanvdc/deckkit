@@ -613,6 +613,7 @@ def test_automatic_numeric_ticks_respect_final_distances(compiler, channel):
     nodes = draw(compiler, points, height=116, **{f"{channel}_axis": Axis()})
     ticks = of_type(nodes, DrawableText)
     assert 2 <= len(ticks) < 5
+    assert all(Bounds(pt(0), pt(0), pt(380), pt(116)).contains(t.bounds) for t in ticks)
     assert (ticks[0].text, ticks[-1].text) == ("1000000", "1000004")
     assert all(
         a.bounds.intersection(b.bounds) is None for a, b in zip(ticks, ticks[1:])
@@ -632,3 +633,37 @@ def test_chart_reports_exhausted_plot_area(compiler):
             width=400,
             height=120,
         )
+
+
+def test_tick_overhangs_leave_room_for_a_right_legend(compiler):
+    points = PointMark(
+        [1_000_000, 1_000_004],
+        x=value("x", int),
+        y=value("y", int),
+        color=value("group", lambda _: "A"),
+    )
+    nodes = draw(compiler, points, x_axis=Axis(), legend=Legend(title=""))
+    ticks = [t for t in of_type(nodes, DrawableText) if "legend" not in t.identity]
+    assert len(ticks) >= 2
+    assert all(
+        t.bounds.x + t.bounds.width
+        <= min(n.bounds.x for n in nodes if "legend" in n.identity)
+        for t in ticks
+    )
+
+
+def test_corner_ticks_do_not_collide_across_axes(compiler):
+    from itertools import combinations
+
+    points = PointMark(
+        [(1_000_000, 0), (1_000_004, 5)],
+        x=value("x", lambda r: r[0]),
+        y=value("y", lambda r: r[1]),
+    )
+    nodes = draw(compiler, points, x_axis=Axis(), y_axis=Axis())
+    labels = of_type(nodes, DrawableText)
+    assert all(
+        Bounds(pt(0), pt(0), pt(380), pt(220)).contains(t.bounds) for t in labels
+    )
+    for a, b in combinations(labels, 2):
+        assert a.bounds.intersection(b.bounds) is None
