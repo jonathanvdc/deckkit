@@ -604,3 +604,16 @@ def test_each_tick_is_formatted_once_per_render(compiler):
     for n in range(1, 3):
         draw(compiler, mark, x_axis=axis, y_axis=axis)
         assert calls == [0, 1, 2] * (2 * n)
+
+
+@pytest.mark.parametrize("channel", ["x", "y"])
+def test_automatic_numeric_ticks_respect_final_distances(compiler, channel):
+    data = [1_000_000, 1_000_004]
+    points = PointMark(data, x=value("x", int), y=value("y", int))
+    nodes = draw(compiler, points, height=116, **{f"{channel}_axis": Axis()})
+    ticks = of_type(nodes, DrawableText)
+    assert 2 <= len(ticks) < 5
+    assert (ticks[0].text, ticks[-1].text) == ("1000000", "1000004")
+    assert all(
+        a.bounds.intersection(b.bounds) is None for a, b in zip(ticks, ticks[1:])
+    )

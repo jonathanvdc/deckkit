@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Hashable
 from dataclasses import dataclass
-from math import ceil, isfinite
+from math import isfinite
 from typing import Literal
 
 from ..canvas import CanvasContext, CanvasElement, CanvasText, Line, Stroke
@@ -221,18 +221,28 @@ def _tick_items(
     channel: Literal["x", "y"],
 ) -> tuple[tuple[float | Hashable, str, Bounds], ...]:
     items, axis = measured.ticks, measured.spec
-    if (
-        axis.ticks is not None
-        or not isinstance(scale, BandScale)
-        or axis.label_policy == "all"
-        or not items
-    ):
+    if axis.ticks is not None or axis.label_policy == "all" or len(items) < 2:
         return items
-    extent = max(b.width if channel == "x" else b.height for _, _, b in items)
-    if scale.step <= pt(0):
-        return items
-    stride = max(1, ceil((extent + pt(6)).points / scale.step.points))
-    return items[::stride]
+
+    # Compare intervals in domain order. A vertical axis is reversed in
+    # screen coordinates. Prefer keeping both extremes when they fit.
+    def interval(value: Hashable, bounds: Bounds) -> tuple[Length, Length]:
+        center = _position(scale, value)
+        half = (bounds.width if channel == "x" else bounds.height) / 2
+        if channel == "y":
+            center = -center
+        return center - half, center + half
+
+    spans = [interval(v, b) for v, _, b in items]
+    selected = [items[0]]
+    cursor = spans[0][1] + pt(6)
+    if cursor <= spans[-1][0]:
+        for item, (start, end) in zip(items[1:-1], spans[1:-1]):
+            if cursor <= start and end + pt(6) <= spans[-1][0]:
+                selected.append(item)
+                cursor = end + pt(6)
+        selected.append(items[-1])
+    return tuple(selected)
 
 
 def _position(scale: ResolvedPositionScale, value: float | Hashable) -> Length:
