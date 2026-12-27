@@ -14,6 +14,8 @@ from .. import (
     LayoutDimension,
     LayoutPlan,
     LayoutSize,
+    LayoutValueKey,
+    LayoutValues,
     MeasurementKey,
     ProposedSize,
 )
@@ -21,6 +23,7 @@ from ..specifications import EdgeInsets
 from .tracks import (
     CellArea,
     ColumnSpec,
+    ResolvedTracks,
     TrackAllocation,
     TrackRequirement,
     cell_widths,
@@ -34,6 +37,7 @@ class RowMetrics:
     requirements: tuple[TrackRequirement, ...]
 
 
+_REQUIREMENTS = LayoutValueKey("table.row", RowMetrics)
 _COLUMNS = MeasurementKey("table.columns", TrackAllocation)
 
 
@@ -90,7 +94,9 @@ class TableRowLayout:
             return LayoutPlan.box(
                 LayoutDimension.total("width", [d.ideal for d in requirements]),
                 pt(0),
-                payload=RowMetrics(tuple(requirements)),
+                values=LayoutValues().with_value(
+                    _REQUIREMENTS, RowMetrics(tuple(requirements))
+                ),
             )
 
         areas = []
@@ -131,7 +137,7 @@ class TableLayout:
         context: LayoutContext,
     ) -> LayoutPlan:
         ideal_rows = [
-            child.measure(ProposedSize()).result.require_payload(RowMetrics)
+            child.measure(ProposedSize()).values.require(_REQUIREMENTS)
             for child in children
         ]
         requirements = [r for row in ideal_rows for r in row.requirements]
@@ -148,5 +154,7 @@ class TableLayout:
         )
         placements = tuple(row.place(y=y) for row, y in zip(rows, origins))
         return LayoutPlan.enclosing(
-            LayoutSize(resolved.extent, height), placements, payload=resolved
+            LayoutSize(resolved.extent, height),
+            placements,
+            values=LayoutValues().with_value(ResolvedTracks, resolved),
         )

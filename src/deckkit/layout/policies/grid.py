@@ -14,11 +14,13 @@ from .. import (
     LayoutDimension,
     LayoutPlan,
     LayoutSize,
+    LayoutValues,
     ProposedSize,
 )
 from .tracks import (
     CellArea,
     ColumnSpec,
+    ResolvedTracks,
     TrackRequirement,
     cell_widths,
     measure_grid_row,
@@ -84,5 +86,7 @@ class GridLayout:
             for p in plan.placements
         )
         return LayoutPlan.enclosing(
-            LayoutSize(tracks.extent, height), placements, payload=tracks
+            LayoutSize(tracks.extent, height),
+            placements,
+            values=LayoutValues().with_value(ResolvedTracks, tracks),
         )

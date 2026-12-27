@@ -21,7 +21,7 @@ from ...drawables.table import (
 )
 from ...geometry import Point
 from ...layout import Placement
-from ...layout.policies import TrackAllocation
+from ...layout.policies import ResolvedTracks
 from ...theme import Color
 
 
@@ -40,7 +40,7 @@ class TablePresentation:
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        tracks = placement.result.require_payload(TrackAllocation)
+        tracks = placement.result.values.require(ResolvedTracks)
         widths = tuple(d.value for d in tracks.dimensions)
         paint = DrawableMetadata(opacity=metadata.opacity)
 

@@ -16,6 +16,7 @@ from .. import (
     LayoutOverflow,
     LayoutPlan,
     LayoutSize,
+    LayoutValueKey,
     MeasurementEnvironment,
     ProposedSize,
 )
@@ -102,6 +103,9 @@ class TrackAllocation:
         return LayoutDimension.spaced(
             "width", self.dimensions[start:end], self.spacing
         )[1]
+
+
+ResolvedTracks = LayoutValueKey("columns", TrackAllocation)
 
 
 def resolve_tracks(
