@@ -348,12 +348,6 @@ class _Bars(PreparedChartContent, Generic[Datum]):
         # Only a workbook writer needs a rectangular array of cells.
         indices = {category: i for i, category in enumerate(band.domain)}
         cells: dict[Hashable, dict[int, BarValue]] = {}
-        colors: dict[Hashable, set[str]] = {}
-        if grouped and self.mark.color is not None:
-            for item in self.data:
-                colors.setdefault(item.group, set()).add(
-                    context.canvas.color(context.color(item.color)).hex
-                )
         for bar in bars:
             group = bar.item.group if grouped else None
             index = indices[bar.category]
@@ -367,26 +361,18 @@ class _Bars(PreparedChartContent, Generic[Datum]):
             ):
                 return "uses missing or clipped bar annotations"
             fill = context.canvas.color(bar.fill).hex
-            colors.setdefault(group, set()).add(fill)
             row[index] = BarValue(index, float(bar.amount), fill)
         if not cells:
             return "requires at least one visible bar"
-        series = []
-        for group in groups:
+
+        def series_for(group: Hashable) -> BarSeries:
             name = str(group) if grouped else self.mark.series
-            row = cells.get(group, {})
-            swatches = colors.get(group, set())
-            if (
-                not swatches
-                and grouped
-                and context.color_scale is not None
-                and self.mark.color is not None
-                and (self.mark.group is None or self.mark.group is self.mark.color)
-                and group in context.color_scale
-            ):
-                swatches = {context.canvas.color(context.color(group)).hex}
-            color = next(iter(swatches)) if len(swatches) == 1 else None
-            series.append(BarSeries(name, tuple(row.values()), color))
+            values = tuple(cells.get(group, {}).values())
+            swatches = {v.color for v in values}
+            return BarSeries(
+                name, values, swatches.pop() if len(swatches) == 1 else None
+            )
+
         # Both gaps are fractions of one bar's width. The outer gap
         # includes the half gutters of the two neighboring inner scales.
         padding = _GROUP_BANDS.padding_inner if grouped else 0
@@ -394,7 +380,7 @@ class _Bars(PreparedChartContent, Generic[Datum]):
         outer_gap = len(groups) * band.padding_inner / (1 - band.padding_inner)
         return BarPlot(
             categories=tuple(map(str, band.domain)),
-            series=tuple(series),
+            series=tuple(series_for(group) for group in groups),
             horizontal=horizontal,
             group_gap=outer_gap / (1 - padding) + inner_gap,
             bar_gap=inner_gap,

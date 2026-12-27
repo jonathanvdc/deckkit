@@ -213,3 +213,20 @@ def test_empty_declared_color_group_uses_its_ordinal_swatch(tmp_path):
     chart = _export(tmp_path, mark, color_scale=scale, legend=Legend(title=""))
     assert chart.series[1].values == (None,)
     assert str(chart.series[1].format.fill.fore_color.rgb) == "123456"
+
+
+def test_no_legend_does_not_resolve_colors_for_unpainted_cells(tmp_path):
+    from deckkit.charts import OrdinalScaleSpec
+    from deckkit.themes import DesignToken
+
+    mark = BarMark(
+        [("x", "A", 1), ("x", "B", None)],
+        x=value("x", lambda r: r[0]),
+        y=value("y", lambda r: r[2]),
+        color=value("team", lambda r: r[1]),
+        position="grouped",
+    )
+    scale = OrdinalScaleSpec(
+        (Color("#ABABAB"), DesignToken("unused")), domain=("A", "B")
+    )
+    assert not _export(tmp_path, mark, legend=None, color_scale=scale).has_legend

@@ -432,7 +432,31 @@ a band scale, a linear value scale and a zero baseline. Grouped bars
 keep their category and series order. Gaps are rounded to the nearest
 percentage of bar width, with Office’s maximum gap of 500%. Set
 `padding_outer` to half of `padding_inner` to match Office’s half-gap
-at the ends. A missing observation can leave a blank cell.
+at the ends. A missing observation can leave a blank cell. Office controls
+the vertical order within horizontal clusters. Use shapes if a specific
+top-to-bottom series order matters.
+
+Keep the group and legend order consistent by using the same domain.
+
+```python
+from deckkit.charts import BarMark, Chart, Legend, OrdinalScaleSpec, value
+from deckkit.themes import Color
+
+teams = ("East", "West")
+sales = Chart(
+    BarMark(
+        [("Q1", "East", 10), ("Q1", "West", 13)],
+        x=value("Quarter", lambda r: r[0]),
+        y=value("Orders", lambda r: r[2]),
+        color=value("Team", lambda r: r[1]),
+        position="grouped",
+        group_domain=teams,
+    ),
+    color_scale=OrdinalScaleSpec((Color("#274690"), Color("#B64820")), domain=teams),
+    legend=Legend(title=""),
+    pptx="native",
+)
+```
 
 `label=DataLabel(suffix="×")` adds the multiplier sign to the number format.
 The workbook still contains numbers, and labels update as you edit them.

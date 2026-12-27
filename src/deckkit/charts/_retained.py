@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Hashable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import isclose, isfinite
 
 from ..canvas import CanvasElement, CanvasItem, CanvasScene, CanvasText
@@ -103,6 +103,16 @@ def chart_data(
         actual = tuple(
             (e.label, canvas.color(e.color).hex, e.symbol) for e in legend.entries
         )
+        if isinstance(plot, BarPlot) and len(plot.series) == len(actual):
+            # A blank column has no painted values to supply its swatch.
+            # Consult the resolved key only when it is actually displayed.
+            plot = replace(
+                plot,
+                series=tuple(
+                    series if series.bars else replace(series, color=entry[1])
+                    for series, entry in zip(plot.series, actual)
+                ),
+            )
         symbol = "square" if isinstance(plot, BarPlot) else "line"
         expected = tuple((s.name, s.color, symbol) for s in plot.series)
         if actual != expected:
