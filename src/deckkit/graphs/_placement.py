@@ -158,7 +158,7 @@ def _reorder(
                     return a, b
         return None
 
-    failed: tuple[PositionConstraint, ...] = ()
+    failed = packing
     trials: list[tuple[tuple[PositionConstraint, ...], frozenset[frozenset[str]]]] = [
         ((), frozenset())
     ]
