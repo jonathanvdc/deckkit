@@ -10,8 +10,16 @@ from typing import TYPE_CHECKING, Literal
 from .units import Length, pt, require_length
 
 if TYPE_CHECKING:
+    from .fitting import FitDecision
     from .inspection.trace import MeasurementRequest
-    from .layout import ConstraintFailure, Dimension, ProposedSize
+    from .layout import (
+        ConstraintFailure,
+        Dimension,
+        FitAssessment,
+        LayoutGeometry,
+        LayoutViolation,
+        ProposedSize,
+    )
 
 
 class Binding:
@@ -42,6 +50,55 @@ class Binding:
         if width is sizing.width and height is sizing.height:
             return sizing
         return SizeDerivation(width, height)
+
+    def geometry(self, geometry: LayoutGeometry) -> LayoutGeometry:
+        return (
+            replace(geometry, sizing=self.sizing(geometry.sizing))
+            if geometry.sizing
+            else geometry
+        )
+
+    def violation(self, violation: LayoutViolation) -> LayoutViolation:
+        return replace(
+            violation,
+            sizing=self.sizing(violation.sizing) if violation.sizing else None,
+            available_sizing=self.sizing(violation.available_sizing)
+            if violation.available_sizing
+            else None,
+        )
+
+    def failure(self, failure: ConstraintFailure) -> ConstraintFailure:
+        return replace(
+            failure,
+            required_source=self.resolve(failure.required_source)
+            if failure.required_source
+            else None,
+            available_source=self.resolve(failure.available_source)
+            if failure.available_source
+            else None,
+        )
+
+    def assessment(self, assessment: FitAssessment) -> FitAssessment:
+        if not assessment.failures:
+            return assessment
+        return replace(
+            assessment, failures=tuple(self.failure(c) for c in assessment.failures)
+        )
+
+    def decision(self, decision: FitDecision[object]) -> FitDecision[object]:
+        return replace(
+            decision,
+            candidates=tuple(
+                replace(
+                    c,
+                    probes=tuple(
+                        replace(p, assessment=self.assessment(p.assessment))
+                        for p in c.probes
+                    ),
+                )
+                for c in decision.candidates
+            ),
+        )
 
 
 @dataclass(frozen=True)
@@ -136,18 +193,9 @@ class SizeContribution:
             else:
                 stack.extend((child, path, variants) for child in reversed(inputs))
 
-
-@dataclass(frozen=True)
-class SizeDerivation:
-    width: SizeContribution
-    height: SizeContribution
-
-    def dimension(self, axis: Dimension) -> SizeContribution:
-        return self.width if axis == "width" else self.height
-
     def attribute(self, cause: ConstraintFailure) -> Iterator[ConstraintFailure]:
         seen = set()
-        for path in self.dimension(cause.axis).paths():
+        for path in self.paths():
             sources = [step.request for step in path if step.request is not None]
             named = [s for s in sources if s.key is not None]
             source = (named or sources)[-1].identity if sources else cause.source
@@ -160,6 +208,15 @@ class SizeDerivation:
             yield replace(
                 cause, source=source, path=path, variants=(*cause.variants, *variants)
             )
+
+
+@dataclass(frozen=True)
+class SizeDerivation:
+    width: SizeContribution
+    height: SizeContribution
+
+    def dimension(self, axis: Dimension) -> SizeContribution:
+        return self.width if axis == "width" else self.height
 
 
 @dataclass(frozen=True)

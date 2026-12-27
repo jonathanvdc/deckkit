@@ -311,3 +311,31 @@ def test_overlay_attribution_shares_probes_without_expanding_all_paths(compiler)
     assert "needs 200 pt" in node.explain()
     assert node.explain().count("needs 200 pt") == 1
     assert node.constraints[0].source == node.find(key="big").identity
+
+
+def test_live_and_detached_assessment_share_the_measured_origin(compiler):
+    from deckkit.layout import LayoutPlan, Placement, ProposedSize
+    from deckkit.views import LayoutView, Rectangle
+
+    observed = []
+    limit = ProposedSize(width=pt(65))
+
+    class Policy:
+        def measure(self, proposal, children, context):
+            child = children[0]
+            measured = child.measure(proposal.replacing(width=pt(80), label="slot"))
+            observed.append(measured.assess(limit))
+            return LayoutPlan.wrapping(Placement(child, measured))
+
+    class Custom(LayoutView):
+        def resolve_layout(self, lookup):
+            return Policy()
+
+    n = compiler.compile_view(Custom(Rectangle().key("box")), trace=True).layout.find(
+        key="box"
+    )
+    (live,) = observed
+    assert live.failures[0].path == ()
+    assert live.constraints == n.measurement.assess(limit).constraints
+    assert live.constraints[0].owner == n.identity
+    assert live.constraints[0].path[0].label == "slot"

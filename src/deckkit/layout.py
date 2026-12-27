@@ -118,15 +118,6 @@ class LayoutViolation:
         default=None, compare=False, repr=False
     )
 
-    def bound(self, offer: ProposedSize) -> LayoutViolation:
-        return replace(
-            self,
-            sizing=offer.binding.sizing(self.sizing) if self.sizing else None,
-            available_sizing=offer.binding.sizing(self.available_sizing)
-            if self.available_sizing
-            else None,
-        )
-
     def contribution_for(self, axis: Dimension) -> AxisSet:
         if self._projected is not None:
             return self._projected[0 if axis == "width" else 1]
@@ -134,7 +125,7 @@ class LayoutViolation:
 
     def failures(self, owner: ViewIdentity) -> tuple[ConstraintFailure, ...]:
         cause = self.source or owner
-        failures = tuple(
+        return tuple(
             ConstraintFailure(
                 cause,
                 self.subject or cause,
@@ -146,6 +137,7 @@ class LayoutViolation:
                 self.available,
                 self.required,
                 variants=self.variants,
+                required_source=self.sizing.dimension(axis) if self.sizing else None,
                 available_source=self.available_sizing.dimension(axis)
                 if self.available_sizing
                 else None,
@@ -153,10 +145,6 @@ class LayoutViolation:
             for axis in DIMENSIONS
             if (mask := self.contribution_for(axis))
         )
-
-        if self.sizing is None:
-            return failures
-        return tuple(result for f in failures for result in self.sizing.attribute(f))
 
     def __post_init__(self) -> None:
         if not self.axes:
@@ -195,14 +183,9 @@ class ConstraintFailure:
         default=None, compare=False, repr=False
     )
 
-    def bound(self, offer: ProposedSize) -> ConstraintFailure:
-        return replace(
-            self,
-            path=tuple(offer.binding.resolve(step) for step in self.path),
-            available_source=offer.binding.resolve(self.available_source)
-            if self.available_source
-            else None,
-        )
+    required_source: SizeContribution | None = field(
+        default=None, compare=False, repr=False
+    )
 
     @property
     def offset(self) -> Length:
@@ -216,7 +199,20 @@ class ConstraintFailure:
 class FitAssessment:
     fits: bool
     limiting_axes: AxisSet
-    constraints: tuple[ConstraintFailure, ...]
+    failures: tuple[ConstraintFailure, ...]
+
+    @cached_property
+    def constraints(self) -> tuple[ConstraintFailure, ...]:
+        """Expand the local comparisons only when attribution is requested."""
+        return tuple(
+            cause
+            for failure in self.failures
+            for cause in (
+                failure.required_source.attribute(failure)
+                if failure.required_source
+                else (failure,)
+            )
+        )
 
 
 def assess_fit(
@@ -257,11 +253,9 @@ def assess_fit(
                 "extent",
                 required_bounds=required,
                 available_source=proposal.source(axis),
+                required_source=sizing.dimension(axis) if sizing else None,
             )
-            if sizing:
-                causes.extend(sizing.attribute(failure))
-            else:
-                causes.append(failure)
+            causes.append(failure)
     return FitAssessment(not affected, affected, tuple(causes))
 
 
@@ -712,6 +706,8 @@ class Measurement:
         return self.plan.fits(proposal, axes)
 
     def assess(self, proposal: ProposedSize, axes: Axes = "both") -> FitAssessment:
+        if self._request is not None:
+            return self._request.assess(proposal, axes)
         return self.plan.assess(proposal, axes)
 
 
@@ -1413,7 +1409,7 @@ class LayoutPlan:
             if contribution:
                 results.append(
                     replace(
-                        v.bound(offer) if offer else v,
+                        offer.binding.violation(v) if offer else v,
                         source=v.source or source,
                         transform=v.transform.then(transform),
                         contribution=contribution,
@@ -1517,11 +1513,8 @@ class LayoutPlan:
         """Place one child, forwarding its exports and shadow in the wrapper's frame."""
         if geometry is None:
             geometry = primary.plan.geometry
-            if geometry.sizing and primary.measurement.proposal:
-                geometry = replace(
-                    geometry,
-                    sizing=primary.measurement.proposal.binding.sizing(geometry.sizing),
-                )
+            if primary.measurement.proposal:
+                geometry = primary.measurement.proposal.binding.geometry(geometry)
         return cls(
             geometry,
             (replace(primary, forwards_shadow=True),),

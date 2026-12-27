@@ -115,20 +115,26 @@ class MeasurementRequest:
         """Apply a fit test to recorded geometry, including ideal-size probes."""
         return self.assess(proposal, axes).constraints
 
-    def assess(self, proposal: ProposedSize, axes: Axes = "both") -> FitAssessment:
-        return self._assess(self.proposal, proposal, axes)
+    def probe(self, proposal: ProposedSize, axes: Axes) -> FitAssessment:
+        """Keep the test relative to the search's input for later reuse."""
+        return self.assess(proposal, axes, measured=self._input)
 
-    def _assess(
-        self, measured: ProposedSize, tested: ProposedSize, axes: Axes
+    def assess(
+        self,
+        proposal: ProposedSize,
+        axes: Axes = "both",
+        *,
+        measured: ProposedSize | None = None,
     ) -> FitAssessment:
+        binding = (measured or self.proposal).binding
         return assess_fit(
             self.result.geometry,
             self.result.overflow,
-            tested,
+            proposal,
             axes,
             self.identity,
-            tuple(v.bound(measured) for v in self.result.violations),
-            measured.binding.sizing(self.result.sizing) if self.result.sizing else None,
+            tuple(binding.failure(v) for v in self.result.violations),
+            binding.sizing(self.result.sizing) if self.result.sizing else None,
         )
 
     @property

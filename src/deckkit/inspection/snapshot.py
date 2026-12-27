@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import cached_property
 from typing import TYPE_CHECKING, Literal, cast
 
@@ -70,13 +70,13 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
     @cached_property
     def fit(self) -> FitDecision[object] | None:
         fit = self.measurement.result.fit if self.measurement else None
-        return fit.bound(self.proposal) if fit and self.proposal else fit
+        return self.proposal.binding.decision(fit) if fit and self.proposal else fit
 
-    @property
+    @cached_property
     def constraints(self) -> tuple[ConstraintFailure, ...]:
         """Failures in this placement against its actual proposal."""
         return (
-            self.measurement._assess(self.proposal, self.proposal, "both").constraints
+            self.measurement.assess(self.proposal, measured=self.proposal).constraints
             if self.measurement and self.proposal
             else ()
         )
@@ -196,11 +196,8 @@ def capture(
         violations = measured.plan.violations
         if trace and offer is not None:
             offer = offer._bound(parent_offer)
-            if geometry.sizing:
-                geometry = replace(
-                    geometry, sizing=offer.binding.sizing(geometry.sizing)
-                )
-            violations = tuple(v.bound(offer) for v in violations)
+            geometry = offer.binding.geometry(geometry)
+            violations = tuple(offer.binding.violation(v) for v in violations)
         resolved = placement.resolve(parent)
         meta = item.node.metadata
         segment = item.view_identity.segments[-1]
