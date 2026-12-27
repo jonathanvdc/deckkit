@@ -200,8 +200,8 @@ class NodeGroup(LayoutView):
             "children",
             (
                 *(
-                    members[k].key(k) if k in self.policy.participating else None
-                    for k in members
+                    child.hidden() if k in hidden and child is not None else child
+                    for k, child in zip(self.members, self.children)
                 ),
                 self.children[-1],
             ),

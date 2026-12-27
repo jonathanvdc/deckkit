@@ -34,10 +34,14 @@ class GraphElements:
     ) -> None:
         if any(isinstance(values, str) for values in (nodes, members, edges)):
             raise TypeError("Use a collection of graph keys, not a single string")
+
+        def pair(value: tuple[Key, Key]) -> _Member:
+            if not isinstance(value, tuple) or len(value) != 2:
+                raise TypeError("Graph members must be (node, member) pairs")
+            return _key(value[0]), _key(value[1])
+
         object.__setattr__(self, "nodes", frozenset(map(_key, nodes)))
-        object.__setattr__(
-            self, "members", frozenset((_key(n), _key(m)) for n, m in members)
-        )
+        object.__setattr__(self, "members", frozenset(map(pair, members)))
         object.__setattr__(self, "edges", frozenset(map(_key, edges)))
 
     def __sub__(self, other: GraphElements) -> GraphElements:
@@ -54,28 +58,29 @@ class GraphElements:
             edges=self.edges | other.edges,
         )
 
-    def _reserve(self, graph: Graph) -> Graph:
-        """Project a reference graph without changing order, layout or modifiers."""
-        if not (self.nodes or self.members or self.edges):
-            return graph
-        nodes = dict(graph.nodes)
-        for key, node in graph.nodes.items():
-            if isinstance(node, NodeGroup):
-                hidden = frozenset(m for n, m in self.members if n == key)
-                if hidden:
-                    node = node._reserving(hidden)
-            nodes[key] = node.hidden(when=key in self.nodes)
-        result = graph._copy()
-        object.__setattr__(result, "nodes", MappingProxyType(nodes))
-        object.__setattr__(
-            result,
-            "edges",
-            tuple(
-                replace(edge, visible=False) if str(edge.key) in self.edges else edge
-                for edge in graph.edges
-            ),
-        )
-        return result
+
+def _reserve(graph: Graph, hidden: GraphElements) -> Graph:
+    """Project a reference graph without changing order, layout or modifiers."""
+    if not (hidden.nodes or hidden.members or hidden.edges):
+        return graph
+    nodes = dict(graph.nodes)
+    for key, node in graph.nodes.items():
+        if isinstance(node, NodeGroup):
+            slots = frozenset(m for n, m in hidden.members if n == key)
+            if slots:
+                node = node._reserving(slots)
+        nodes[key] = node.hidden(when=key in hidden.nodes)
+    result = graph._copy()
+    object.__setattr__(result, "nodes", MappingProxyType(nodes))
+    object.__setattr__(
+        result,
+        "edges",
+        tuple(
+            replace(edge, visible=False) if str(edge.key) in hidden.edges else edge
+            for edge in graph.edges
+        ),
+    )
+    return result
 
 
 def _endpoints(edge: Edge) -> tuple[tuple[str, str | None], ...]:
@@ -170,6 +175,8 @@ class GraphEvolution(Generic[_K]):
         All versions reserve the complete topology. Ordinary visibility inheritance
         hides incident edges and labels until their targets are visible.
         """
+        if not isinstance(graph, Graph):
+            raise TypeError("GraphEvolution.revealing requires a Graph")
         active = _active(graph)
         later = GraphElements()
         versions: dict[_K, Graph] = {}
@@ -181,7 +188,7 @@ class GraphEvolution(Generic[_K]):
                 raise ValueError(
                     f"Unknown, inactive or repeated elements in {key!r}: {invalid!r}"
                 )
-            versions[key] = later._reserve(graph)
+            versions[key] = _reserve(graph, later)
             later = later | added
         return cls({key: versions[key] for key in stages})
 

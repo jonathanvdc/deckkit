@@ -63,6 +63,10 @@ def test_evolution_inputs():
         GraphEvolution({1: "bad"})
     with pytest.raises(TypeError, match="collection"):
         GraphElements(nodes="abc")
+    with pytest.raises(TypeError, match="pairs"):
+        GraphElements(members=("ab", "cd"))
+    with pytest.raises(TypeError, match="Graph"):
+        GraphEvolution.revealing("invalid", {})
 
 
 def test_reserve_members_nodes_and_parallel_edges_in_reference_order(compiler):
