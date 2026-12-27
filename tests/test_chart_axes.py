@@ -91,3 +91,44 @@ def test_heavy_axis_strokes_leave_space_for_text_and_respect_chart_edges(compile
 def test_grid_rejects_an_unsupported_custom_stroke():
     with pytest.raises(TypeError, match="grid"):
         Axis(grid=Stroke())
+
+
+@pytest.mark.parametrize("direction", ["x", "y"])
+def test_corner_text_clears_the_end_of_the_other_axis(compiler, direction):
+    heavy = Axis(ticks=(), line=Stroke(width=pt(20), line_cap="square"))
+    label = Axis(ticks=(0,), grid=False, tick_mark=None)
+    (x, y), (text,) = (
+        _draw(compiler, label, heavy)
+        if direction == "x"
+        else _draw(compiler, heavy, label)
+    )
+    if direction == "x":
+        assert text.bounds.y >= x.bounds.y + pt(12)
+    else:
+        assert text.bounds.x + text.bounds.width <= y.bounds.x - pt(12)
+
+
+@pytest.mark.parametrize("direction", ["x", "y"])
+@pytest.mark.parametrize("ticks", [False, True])
+def test_axis_strokes_need_space_on_both_sides_of_the_baseline(
+    compiler, direction, ticks
+):
+    from deckkit.layout import LayoutOverflow
+
+    stroke = Stroke(width=pt(20), line_cap="round")
+    heavy = (
+        Axis(line=None, tick_mark=stroke, ticks=(5,), grid=False, label_policy="none")
+        if ticks
+        else Axis(ticks=(), line=stroke)
+    )
+    chart = Chart(
+        RuleMark(y=0.1),
+        x_axis=heavy if direction == "x" else None,
+        y_axis=heavy if direction == "y" else None,
+        x_scale=LinearScaleSpec(domain=(0, 10)),
+        y_scale=LinearScaleSpec(domain=(0, 10)),
+        plot_insets=ChartInsets(*([pt(0)] * 4)),
+    )
+    width, height = (180, 15) if direction == "x" else (15, 180)
+    with pytest.raises(LayoutOverflow, match="no room"):
+        compiler.compile_view(chart.frame(width=pt(width), height=pt(height)))

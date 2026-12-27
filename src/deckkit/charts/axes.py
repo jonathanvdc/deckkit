@@ -70,6 +70,7 @@ class MeasuredAxis:
     limits: tuple[Length, Length]
     ticks: tuple[tuple[Hashable, str, Bounds], ...]
     title: Bounds
+    corner_ink: Length = pt(0)
 
     @classmethod
     def measure(
@@ -139,8 +140,13 @@ class MeasuredAxis:
         return self.tick_length + (_cap(self.spec.tick_mark) if self.ticks else pt(0))
 
     @property
+    def inward_depth(self) -> Length:
+        return max(self.line_depth, _cap(self.spec.tick_mark) if self.ticks else pt(0))
+
+    @property
     def label_offset(self) -> Length:
-        return max(_LABEL_CLEARANCE, max(self.tick_depth, self.line_depth) + _LABEL_GAP)
+        outside = max(self.tick_depth, self.line_depth, self.corner_ink)
+        return max(_LABEL_CLEARANCE, outside + _LABEL_GAP)
 
     def title_offset(self, label_depth: Length) -> Length:
         if label_depth > pt(0):
@@ -158,6 +164,31 @@ class MeasuredAxis:
         return (
             self.label_offset + tick + _LABEL_GAP if tick > pt(0) else self.tick_depth
         )
+
+
+@dataclass(frozen=True)
+class _AxisSpace:
+    """Insets in one dimension, measured from the origin toward the far edge."""
+
+    near: Length
+    far: Length
+    minimum: Length
+
+    @classmethod
+    def fit(
+        cls,
+        axis: MeasuredAxis | None,
+        end_ink: Length,
+        near_margin: Length,
+        far_margin: Length,
+    ) -> _AxisSpace:
+        # The baseline and perpendicular stroke ends can use existing chart
+        # margins. Labels and tick marks stay inside the author’s plot insets.
+        outside = max(end_ink, axis.line_depth if axis else pt(0))
+        near = max(axis.thickness if axis else pt(0), outside - near_margin)
+        far = max(pt(0), end_ink - far_margin)
+        inside = axis.inward_depth if axis else pt(0)
+        return cls(near, far, near + max(far + pt(1), inside - far_margin))
 
 
 @dataclass(frozen=True)
@@ -182,33 +213,25 @@ class AxisLayout:
         horizontal: MeasuredAxis | None,
         vertical: MeasuredAxis | None,
     ) -> AxisLayout:
-        # A stroke may use the existing blank inset. Only shrink the plot
-        # where an end cap or a wide tick would leave the chart.
         x_ink = horizontal.end_ink if horizontal else pt(0)
         y_ink = vertical.end_ink if vertical else pt(0)
-        right = max(pt(0), area.x + area.width + x_ink - (frame.x + frame.width))
-        top = max(pt(0), frame.y + y_ink - area.y)
-        left = max(
-            vertical.thickness if vertical else pt(0),
-            frame.x + max(x_ink, vertical.line_depth if vertical else pt(0)) - area.x,
-        )
-        bottom = max(
-            horizontal.thickness if horizontal else pt(0),
-            area.y
-            + area.height
-            + max(y_ink, horizontal.line_depth if horizontal else pt(0))
-            - (frame.y + frame.height),
-        )
+        if horizontal and vertical:
+            horizontal = replace(horizontal, corner_ink=y_ink)
+            vertical = replace(vertical, corner_ink=x_ink)
+        left = area.x - frame.x
+        top = area.y - frame.y
+        x = _AxisSpace.fit(vertical, x_ink, left, frame.width - area.width - left)
+        y = _AxisSpace.fit(horizontal, y_ink, frame.height - area.height - top, top)
         size.require(
-            width=size.width - area.width + left + right + pt(1),
-            height=size.height - area.height + top + bottom + pt(1),
+            width=size.width - area.width + x.minimum,
+            height=size.height - area.height + y.minimum,
             reason="Chart insets, axes and legend leave no room for the plot",
         )
         plot = Bounds(
-            area.x + left,
-            area.y + top,
-            area.width - left - right,
-            area.height - bottom - top,
+            area.x + x.near,
+            area.y + y.far,
+            area.width - x.near - x.far,
+            area.height - y.near - y.far,
         )
         if horizontal and vertical:
             # Give the corner to the x labels if the y title and mandatory
