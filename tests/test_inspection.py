@@ -59,24 +59,24 @@ def test_measurement_probes_unchanged_and_no_handles_retained(compiler, monkeypa
     import gc
     import weakref
 
-    from deckkit.layout import engine
+    from deckkit.layout import _drawing
     from deckkit.layout.policies.primitives import TextLayout
 
     calls = []
     handles = []
     measure = TextLayout.measure
-    draw = engine._draw
+    draw = _drawing.draw
 
     def count(self, proposal, children, context):
         calls.append(proposal)
         return measure(self, proposal, children, context)
 
-    def remember(placement, *args, **kwargs):
-        handles.append(weakref.ref(placement.placement.child))
-        return draw(placement, *args, **kwargs)
+    def remember(resolved, *args, **kwargs):
+        handles.append(weakref.ref(resolved.placement.child))
+        return draw(resolved, *args, **kwargs)
 
     monkeypatch.setattr(TextLayout, "measure", count)
-    monkeypatch.setattr(engine, "_draw", remember)
+    monkeypatch.setattr(_drawing, "draw", remember)
     view = (
         Code("long expression")
         .fit_font(minimum=pt(9), maximum=pt(24))
