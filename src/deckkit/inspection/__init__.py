@@ -41,10 +41,12 @@ from .stability import (
     stable_position,
 )
 from .trace import (
+    EnvironmentOverride,
     FitCandidate,
     FitExplanation,
-    MeasurementAttempt,
     MeasurementFailure,
+    MeasurementRequest,
+    MeasurementResult,
     MeasurementTrace,
     SizingInput,
 )
@@ -65,6 +67,7 @@ __all__ = [
     "DiagnosticLocation",
     "Diagnostics",
     "DrawingQuery",
+    "EnvironmentOverride",
     "FitAssessment",
     "FitCandidate",
     "FitExplanation",
@@ -74,8 +77,9 @@ __all__ = [
     "LayoutOverlay",
     "LayoutSelector",
     "LayoutSnapshot",
-    "MeasurementAttempt",
     "MeasurementFailure",
+    "MeasurementRequest",
+    "MeasurementResult",
     "MeasurementTrace",
     "OverflowDetails",
     "OverlayGroup",

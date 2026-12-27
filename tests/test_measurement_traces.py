@@ -44,7 +44,7 @@ def test_tracing_is_per_build_opt_in_and_detached(compiler):
     assert scene.layout.find(key="label").measurement is actual
     assert ideal.proposal == ProposedSize()
     assert trace.find(cache_hit=True).cached_from == actual.index
-    assert hit.geometry == actual.geometry and not trace.children(hit)
+    assert hit.result is actual.result and not trace.children(hit)
     with pytest.raises(FrozenInstanceError):
         actual.index = 99
     gc.collect()
@@ -63,7 +63,7 @@ def test_rejected_attempts_are_queryable_outside_placed_tree():
     first, second = report.scenes()
     assert not first.layout.find_all(key="wide")
     wide = first.trace.find(key="wide", role=ChildRole.ALTERNATIVE)
-    assert wide.geometry.bounds.width == pt(120)
+    assert wide.result.geometry.bounds.width == pt(120)
     assert first.trace.find(key="small").index > wide.index
     with pytest.raises(ValueError, match="belong"):
         second.trace.children(wide)
@@ -96,8 +96,8 @@ def test_proposal_and_inner_constraints_have_distinct_owners(compiler):
 def test_decorations_do_not_contribute_constraints(compiler):
     oversized = Rectangle().frame(width=pt(70)).frame(width=pt(20)).key("decoration")
     layout = compiler.compile_view(Text("A").background(oversized), trace=True).layout
-    assert layout.find(key="decoration").measurement.violations
-    assert not layout.root.measurement.violations
+    assert layout.find(key="decoration").measurement.result.violations
+    assert not layout.root.measurement.result.violations
 
 
 def test_ideal_and_placement_probes_use_the_original_constraint(compiler):
@@ -155,7 +155,7 @@ def test_caught_overflow_is_evidence_not_a_final_diagnostic(compiler):
     scene = compiler.compile_view(view, trace=True).inspect()
     fit = scene.layout.root.fit
     (rejected,) = fit.rejected
-    assert rejected.measurement.failure.required == (pt(65), None)
+    assert rejected.measurement.result.failure.required == (pt(65), None)
     (failure,) = fit.limiting_constraints
     assert failure.source == scene.trace.find(key="rigid").identity
     assert failure.kind == "exception"
@@ -221,9 +221,9 @@ def test_reservation_keeps_variant_keys_and_tied_contributors(compiler):
     )
     scene = compiler.compile_view(view, trace=True).inspect()
     m = scene.layout.find(key="slot").measurement
-    assert [s.variant for s in m.sizing if s.controls.width] == ["wide", "both"]
-    assert [s.variant for s in m.sizing if s.controls.height] == [None, "both"]
-    assert m.sizing[0].has_variant and m.sizing[0].variant is None
+    assert [s.variant for s in m.result.sizing if s.controls.width] == ["wide", "both"]
+    assert [s.variant for s in m.result.sizing if s.controls.height] == [None, "both"]
+    assert m.result.sizing[0].has_variant and m.result.sizing[0].variant is None
     assert {c.sizing.variant for c in m.constraints} == {"wide", "both"}
     assert all(scene.layout.get(c.source) is None for c in m.constraints)
 
@@ -258,7 +258,7 @@ def test_group_limit_identifies_each_tied_stack_member():
     ).key("group")
     scene = Deck([Slide(group)]).inspect(trace=True).slide(1).state()
     node = scene.layout.find(key="group")
-    assert node.measurement.decisions == node.decisions
+    assert node.measurement.result.decisions == node.decisions
     assert node.fit.selected.font_size == pt(15)
     assert [
         scene.layout.lookup(c.source).key for c in node.fit.limiting_constraints
@@ -391,3 +391,27 @@ def test_assessment_preserves_containment_geometry(compiler):
     assert failure.offset == pt(94) and failure.required_bounds.width == pt(10)
     plan = LayoutPlan.box(pt(120), pt(10))
     assert not plan.assess(node.proposal).fits and not plan.fits(node.proposal)
+
+
+def test_indexed_request_paths_and_detached_font_inputs():
+    from deckkit.views import Code
+
+    view = (
+        Code("0123456789")
+        .key("code")
+        .fit_font(sizes=[pt(10), pt(18)])
+        .key("fit")
+        .frame(width=pt(90))
+    )
+    scene = Deck([Slide(view)]).inspect(trace=True).slide(1).state()
+    trace = scene.trace
+    root = scene.layout.root.measurement
+    assert trace.parent(root) is None
+    assert trace.descendants(root) == trace.requests[1:]
+    code = scene.layout.find(key="code")
+    probes = trace.requests_for(code)
+    assert len(probes) == 2 and probes == trace.requests_for(code.identity)
+    assert [
+        next(e.value for e in r.environment if e.name == "font-size") for r in probes
+    ] == [pt(18), pt(10)]
+    assert all(r in trace.children(trace.parent(r)) for r in probes)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Iterator
 from dataclasses import dataclass, replace
+from functools import cached_property
 from typing import TYPE_CHECKING, Literal, TypedDict
 
 from typing_extensions import Unpack
@@ -26,13 +27,14 @@ from .queries import Query
 
 if TYPE_CHECKING:
     from ..views import View
+    from .snapshot import LayoutNode
 
 
 @dataclass(frozen=True)
 class SizingInput:
     """A measured input controlling a fitting extent, including ties on either axis."""
 
-    measurement: MeasurementAttempt
+    measurement: MeasurementRequest
     controls: AxisSet
     variant: Hashable | None = None
     has_variant: bool = False
@@ -48,7 +50,31 @@ class MeasurementFailure:
 
 
 @dataclass(frozen=True)
-class MeasurementAttempt:
+class EnvironmentOverride:
+    """Safe snapshot of a named input. Opaque objects retain only their type name."""
+
+    name: str
+    type_name: str
+    value: str | int | float | bool | Length | None
+    relevant: bool
+
+
+@dataclass(frozen=True)
+class MeasurementResult:
+    """One computation. Reuse of its plan shares this detached result."""
+
+    origin: int
+    geometry: LayoutGeometry | None
+    overflow: AxisSet
+    failure: MeasurementFailure | None = None
+    violations: tuple[ConstraintFailure, ...] = ()
+    sizing: tuple[SizingInput, ...] = ()
+    fit: FitExplanation | None = None
+    decisions: LayoutDecisions | None = None
+
+
+@dataclass(frozen=True)
+class MeasurementRequest:
     """One request, including cache hits. Indices are local to this scene."""
 
     index: int
@@ -59,14 +85,12 @@ class MeasurementAttempt:
     layout_type: type[Layout]
     role: ChildRole
     proposal: ProposedSize
-    geometry: LayoutGeometry | None
-    overflow: AxisSet
-    cached_from: int | None = None
-    failure: MeasurementFailure | None = None
-    violations: tuple[ConstraintFailure, ...] = ()
-    sizing: tuple[SizingInput, ...] = ()
-    fit: FitExplanation | None = None
-    decisions: LayoutDecisions | None = None
+    environment: tuple[EnvironmentOverride, ...]
+    result: MeasurementResult
+
+    @property
+    def cached_from(self) -> int | None:
+        return self.result.origin if self.result.origin != self.index else None
 
     @property
     def constraints(self) -> tuple[ConstraintFailure, ...]:
@@ -80,15 +104,20 @@ class MeasurementAttempt:
 
     def assess(self, proposal: ProposedSize, axes: Axes = "both") -> FitAssessment:
         assessment = assess_fit(
-            self.geometry, self.overflow, proposal, axes, self.identity, self.violations
+            self.result.geometry,
+            self.result.overflow,
+            proposal,
+            axes,
+            self.identity,
+            self.result.violations,
         )
-        if not self.sizing:
+        if not self.result.sizing:
             return assessment
         failures: list[ConstraintFailure] = []
         for c in assessment.constraints:
             items = [
                 s
-                for s in self.sizing
+                for s in self.result.sizing
                 if c.kind == "extent"
                 and c.available_bounds is None
                 and s.controls.on(c.axis)
@@ -115,14 +144,14 @@ class FitCandidate:
     """A real probe tested against the fitting policy's outer proposal."""
 
     phase: ProbePhase
-    measurement: MeasurementAttempt
+    measurement: MeasurementRequest
     constraints: tuple[ConstraintFailure, ...]
     selected: bool
     font_size: Length | None = None
 
     @property
     def fits(self) -> bool:
-        return self.measurement.failure is None and not self.constraints
+        return self.measurement.result.failure is None and not self.constraints
 
 
 @dataclass(frozen=True)
@@ -183,24 +212,66 @@ class _Filters(TypedDict, total=False):
     layout_type: type[object]
     role: ChildRole
     cache_hit: bool
-    where: Callable[[MeasurementAttempt], bool]
+    where: Callable[[MeasurementRequest], bool]
 
 
 @dataclass(frozen=True)
-class MeasurementTrace(Query[MeasurementAttempt]):
-    attempts: tuple[MeasurementAttempt, ...]
+class MeasurementTrace(Query[MeasurementRequest]):
+    requests: tuple[MeasurementRequest, ...]
 
-    def walk(self) -> Iterator[MeasurementAttempt]:
-        return iter(self.attempts)
+    def walk(self) -> Iterator[MeasurementRequest]:
+        return iter(self.requests)
 
-    def children(self, attempt: MeasurementAttempt) -> tuple[MeasurementAttempt, ...]:
-        """Requests issued directly by this call. Cache hits have no children."""
+    @cached_property
+    def _children(self) -> tuple[tuple[MeasurementRequest, ...], ...]:
+        buckets: list[list[MeasurementRequest]] = [[] for _ in self.requests]
+        for request in self.requests:
+            if request.parent is not None:
+                buckets[request.parent].append(request)
+        return tuple(tuple(group) for group in buckets)
+
+    @cached_property
+    def _by_identity(self) -> dict[ViewIdentity, tuple[MeasurementRequest, ...]]:
+        index: dict[ViewIdentity, list[MeasurementRequest]] = {}
+        for r in self.requests:
+            index.setdefault(r.identity, []).append(r)
+        return {identity: tuple(group) for identity, group in index.items()}
+
+    def _require(self, request: MeasurementRequest) -> None:
         if (
-            not 0 <= attempt.index < len(self.attempts)
-            or self.attempts[attempt.index] is not attempt
+            not 0 <= request.index < len(self.requests)
+            or self.requests[request.index] is not request
         ):
             raise ValueError("Measurement does not belong to this trace")
-        return tuple(a for a in self.attempts if a.parent == attempt.index)
+
+    def parent(self, request: MeasurementRequest) -> MeasurementRequest | None:
+        self._require(request)
+        return self.requests[request.parent] if request.parent is not None else None
+
+    def children(self, request: MeasurementRequest) -> tuple[MeasurementRequest, ...]:
+        """Requests issued directly by this call. Cache hits have no children."""
+        self._require(request)
+        return self._children[request.index]
+
+    def descendants(
+        self, request: MeasurementRequest
+    ) -> tuple[MeasurementRequest, ...]:
+        result = []
+        stack = list(reversed(self.children(request)))
+        while stack:
+            child = stack.pop()
+            result.append(child)
+            stack.extend(reversed(self._children[child.index]))
+        return tuple(result)
+
+    def requests_for(
+        self, node: LayoutNode | ViewIdentity
+    ) -> tuple[MeasurementRequest, ...]:
+        if isinstance(node, ViewIdentity):
+            return self._by_identity.get(node, ())
+        if node.measurement is not None:
+            self._require(node.measurement)
+        return self._by_identity.get(node.identity, ())
 
     def find_all(
         self,
@@ -211,8 +282,8 @@ class MeasurementTrace(Query[MeasurementAttempt]):
         layout_type: type[object] | None = None,
         role: ChildRole | None = None,
         cache_hit: bool | None = None,
-        where: Callable[[MeasurementAttempt], bool] | None = None,
-    ) -> tuple[MeasurementAttempt, ...]:
+        where: Callable[[MeasurementRequest], bool] | None = None,
+    ) -> tuple[MeasurementRequest, ...]:
         return self._select(
             lambda a: (
                 (key is None or a.key == str(key))
@@ -225,5 +296,5 @@ class MeasurementTrace(Query[MeasurementAttempt]):
             where,
         )
 
-    def find(self, **filters: Unpack[_Filters]) -> MeasurementAttempt:
+    def find(self, **filters: Unpack[_Filters]) -> MeasurementRequest:
         return self._one(self.find_all(**filters), filters)

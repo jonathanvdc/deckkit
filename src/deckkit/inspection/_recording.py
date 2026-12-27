@@ -19,10 +19,12 @@ from ..layout import (
 )
 from ..units import Length
 from .trace import (
+    EnvironmentOverride,
     FitCandidate,
     FitExplanation,
-    MeasurementAttempt,
     MeasurementFailure,
+    MeasurementRequest,
+    MeasurementResult,
     MeasurementTrace,
     ProbePhase,
     SearchStrategy,
@@ -45,7 +47,7 @@ class _Frame:
 
 class TraceRecorder:
     def __init__(self) -> None:
-        self._records: list[MeasurementAttempt | None] = []
+        self._records: list[MeasurementRequest | None] = []
         self._stack: list[_Frame] = []
 
     def variant_keys(self, keys: tuple[Hashable, ...]) -> None:
@@ -101,7 +103,7 @@ class TraceRecorder:
                 and not placed.rotation
                 and plan.geometry == placed.plan.geometry
             ):
-                return self._record(origin).sizing
+                return self._record(origin).result.sizing
         return ()
 
     def font_search(self, minimum: Length, maximum: Length, monotone: bool) -> None:
@@ -143,7 +145,7 @@ class TraceRecorder:
             frame.axes, tuple(candidates), frame.strategy, frame.minimum, frame.maximum
         )
 
-    def _record(self, index: int) -> MeasurementAttempt:
+    def _record(self, index: int) -> MeasurementRequest:
         attempt = self._records[index]
         assert attempt is not None
         return attempt
@@ -156,7 +158,7 @@ class TraceRecorder:
             # Project each original cause separately. Aggregated reference
             # violations can lose the mapping between rotated and reserved axes.
             for i, item in enumerate(frame.sizing):
-                for cause in item.measurement.violations:
+                for cause in item.measurement.result.violations:
                     contribution = (
                         cause.contribution
                         if i == 0
@@ -176,7 +178,7 @@ class TraceRecorder:
         for v in plan.violations:
             inputs = next(
                 (
-                    self._record(p.measurement._trace_id).sizing
+                    self._record(p.measurement._trace_id).result.sizing
                     for p in plan.placements
                     if p.child.view_identity == v.subject
                     and p.measurement._trace_id is not None
@@ -197,7 +199,7 @@ class TraceRecorder:
                 continue
             index = p.measurement._trace_id
             failures = (
-                self._record(index).violations
+                self._record(index).result.violations
                 if index is not None
                 else self._violations(p.child.view_identity, p.plan)
             )
@@ -227,7 +229,7 @@ class TraceRecorder:
             raise
         finally:
             self._stack.pop()
-            self._complete(frame, parent, child, proposal, result, failure)
+            self._complete(frame, parent, child, proposal, context, result, failure)
 
     def _complete(
         self,
@@ -235,6 +237,7 @@ class TraceRecorder:
         parent: int | None,
         child: _Child,
         proposal: ProposedSize,
+        context: LayoutContext,
         result: Measurement | None,
         failure: MeasurementFailure | None,
     ) -> None:
@@ -242,14 +245,49 @@ class TraceRecorder:
         segment = child.view_identity.segments[-1]
         assert not isinstance(segment, RootSegment)
         source = result._trace_id if result is not None else None
+        environment = tuple(
+            EnvironmentOverride(
+                key.name,
+                type(value).__name__,
+                value
+                if isinstance(value, (int, float, str, Length))
+                and type(value) in (bool, int, float, str, Length)
+                else None,
+                child.capabilities.reads(key),
+            )
+            for key, value in sorted(
+                context.environment._values, key=lambda pair: pair[0].name
+            )
+        )
+        computed = (
+            self._record(source).result
+            if source is not None and source != index
+            else self._result(frame, child, proposal, result, failure)
+        )
+        self._records[index] = MeasurementRequest(
+            index,
+            parent,
+            child.view_identity,
+            child.node.metadata.key,
+            segment.view_type,
+            type(child.node.layout),
+            child.role,
+            proposal,
+            environment,
+            computed,
+        )
+
+    def _result(
+        self,
+        frame: _Frame,
+        child: _Child,
+        proposal: ProposedSize,
+        result: Measurement | None,
+        failure: MeasurementFailure | None,
+    ) -> MeasurementResult:
+        index = frame.index
         violations: tuple[ConstraintFailure, ...] = ()
         fit = None
-        if source is not None and source != index:
-            original = self._record(source)
-            self._records[index] = replace(
-                original, index=index, parent=parent, cached_from=source
-            )
-            return
         if result and frame.probes:
             fit = self._fit(frame, result, proposal)
         if result and result.plan.overflow:
@@ -278,15 +316,8 @@ class TraceRecorder:
                 for i, required in enumerate(failure.required)
                 if required is not None
             )
-        self._records[index] = MeasurementAttempt(
+        return MeasurementResult(
             index,
-            parent,
-            child.view_identity,
-            child.node.metadata.key,
-            segment.view_type,
-            type(child.node.layout),
-            child.role,
-            proposal,
             result.geometry if result else None,
             result.plan.overflow if result else AxisSet(),
             failure=failure,

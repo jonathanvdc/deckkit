@@ -85,11 +85,11 @@ def explain(node: LayoutNode) -> str:
             lines.append(f"Selected {_name(alternative)}")
     if node.measurement is None:
         lines.append("Use inspect(trace=True) for measurement history.")
-    elif node.measurement.sizing:
+    elif node.measurement.result.sizing:
         for axis in ("width", "height"):
             sources = [
                 describe_input(s)
-                for s in node.measurement.sizing
+                for s in node.measurement.result.sizing
                 if getattr(s.controls, axis)
             ]
             if sources:

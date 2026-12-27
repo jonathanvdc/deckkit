@@ -27,7 +27,7 @@ from ..layout import (
 from ..units import Length
 from ._explanation import explain
 from .queries import LayoutQuery
-from .trace import FitExplanation, MeasurementAttempt, MeasurementTrace
+from .trace import FitExplanation, MeasurementRequest, MeasurementTrace
 
 if TYPE_CHECKING:
     from ..layout import _Child
@@ -56,7 +56,7 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
     role: ChildRole
     proposal: ProposedSize | None
     local_transform: Transform
-    measurement: MeasurementAttempt | None
+    measurement: MeasurementRequest | None
     decisions: LayoutDecisions
     fonts: tuple[FontSample, ...]
     violations: tuple[LayoutViolation, ...]
@@ -67,7 +67,7 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
 
     @property
     def fit(self) -> FitExplanation | None:
-        return self.measurement.fit if self.measurement else None
+        return self.measurement.result.fit if self.measurement else None
 
     @property
     def limiting_constraints(self) -> tuple[ConstraintFailure, ...]:
@@ -192,7 +192,7 @@ def capture(
             layout_type=type(item.node.layout),
             role=item.role,
             proposal=measured.proposal,
-            measurement=trace.attempts[measured._trace_id]
+            measurement=trace.requests[measured._trace_id]
             if trace and measured._trace_id is not None
             else None,
             local_transform=placement.transform,
