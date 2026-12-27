@@ -514,5 +514,6 @@ of the two references. For a top bracket that means the smaller y coordinate.
 The gap moves both tips outward together, preserving the depth. The more
 distant view can have extra space between its edge and the bracket.
 `EdgeEndpoint` selects the projected tip before the gap.
-Use `BesidePath` for a label outside the span. A bracket and its label
+If the caption plus padding could cover the span, use `BesidePath`
+to keep both tips visible. A bracket and its label
 inherit endpoint visibility just like other connectors.

@@ -214,7 +214,7 @@ This is the `group` channel, or the `color` channel when grouping by color.
 Use stable, distinct `repr` values for custom groups across the chart. A grouped
 mark rejects ambiguous names during preparation.
 
-Connect two `PlotPoint` anchors or opposite corners of a `PlotRegion`
+Connect two `PlotPoint` anchors or two corners of a `PlotRegion`
 with a [comparison bracket](connectors.md#compare-positions-with-a-bracket).
 For example, select the left and right ends of the same band with
 `RelativePoint.top_left` and `RelativePoint.top_right`.

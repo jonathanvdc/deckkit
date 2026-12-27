@@ -14,7 +14,7 @@ from deckkit.annotations import (
 )
 from deckkit.drawables import DrawableConnector, DrawableText
 from deckkit.geometry import Bounds, Point, RelativePoint
-from deckkit.units import pt
+from deckkit.units import matches, pt
 from deckkit.views import HStack, Rectangle
 
 
@@ -100,7 +100,7 @@ def test_bracket_gap_preserves_tips_and_caption_follows_both_ends(compiler, reve
         for part in ("start", "end"):
             assert comparison.anchor(part).bounds.center.y == top
         assert titles[0].bounds.center.x == (p.x + q.x) / 2
-        assert titles[0].bounds.y + titles[0].bounds.height <= p.y - pt(5)
+        assert matches(titles[0].bounds.y + titles[0].bounds.height, p.y - pt(5))
 
 
 def test_bracket_validation():
@@ -146,5 +146,5 @@ def test_inline_caption_brackets_one_measured_region_with_a_gap(compiler):
     assert caption.bounds.center == whole.sample(0.5, segment=1).point
     left, right = connector.fragments()
     assert len(left.points) == len(right.points) == 3
-    assert left.points[-1].x == caption.bounds.x - pt(5)
-    assert right.points[0].x == caption.bounds.x + caption.bounds.width + pt(5)
+    assert matches(left.points[-1].x, caption.bounds.x - pt(5))
+    assert matches(right.points[0].x, caption.bounds.x + caption.bounds.width + pt(5))
