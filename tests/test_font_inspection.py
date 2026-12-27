@@ -175,3 +175,15 @@ def test_code_roles_cover_highlighted_diff_sources_and_commands_not_gutters_or_p
         "".join(s.text for s in scene.layout.font_samples(text_role="code"))
         == "a()b()cd srcls"
     )
+
+
+def test_role_checks_identify_distinct_expectations_in_summary():
+    from deckkit.inspection import require_font
+    from deckkit.themes import SpanStyle
+
+    view = Text("yesno", text_role="old").style("no", SpanStyle(text_role="new"))
+    report = Deck([Slide(view)]).inspect()
+    summary = report.check(
+        *(require_font(text_role=role, fixed_pitch=True) for role in ("old", "new"))
+    ).summary()
+    assert "role 'old'" in summary and "role 'new'" in summary

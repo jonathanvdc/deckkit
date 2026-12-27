@@ -216,6 +216,7 @@ def minimum_font_size(
     """Check final sizes of visible text within the selected subtrees."""
     _validate_text_role(text_role)
     require_length(minimum)
+    label = f"Text with role {text_role!r}" if text_role is not None else "Text"
     if minimum.points <= 0:
         raise ValueError("Minimum font size must be positive")
     selected = optional_selector_for(selector, filters)
@@ -228,9 +229,9 @@ def minimum_font_size(
                     DiagnosticCode.SMALL_FONT,
                     Severity.WARNING,
                     scene.at(sample),
-                    f"Text is {sample.size.points:g} pt, below {minimum.points:g} pt",
+                    f"{label} is {sample.size.points:g} pt, below {minimum.points:g} pt",
                     details,
-                    group_key=details,
+                    group_key=(details, text_role),
                 )
 
     return SceneCheck(check)
@@ -246,6 +247,7 @@ def require_font(
 ) -> SceneCheck:
     """Check the family or fixed pitch of every visible face after fallback."""
     _validate_text_role(text_role)
+    scope = f" for text role {text_role!r}" if text_role is not None else ""
     if family is None and fixed_pitch is None:
         raise ValueError("Specify a family or fixed_pitch")
     if family is not None and (not isinstance(family, str) or not family.strip()):
@@ -274,9 +276,9 @@ def require_font(
                     DiagnosticCode.UNEXPECTED_FONT,
                     Severity.WARNING,
                     scene.at(sample),
-                    f"Measured {name!r} {face.style}, " + ", ".join(issues),
+                    f"Measured {name!r} {face.style}{scope}, " + ", ".join(issues),
                     sample,
-                    group_key=(face, family, fixed_pitch),
+                    group_key=(face, family, fixed_pitch, text_role),
                 )
 
     return SceneCheck(check)
