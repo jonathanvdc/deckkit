@@ -51,6 +51,17 @@ tree, and places the measured children. Geometry stays in physical
 shaped advances and Pillow's FreeType metrics for vertical measurement.
 Both measurements use the resolved font file and face index.
 
+The [text layout pass](../src/deckkit/measurement.py) keeps source
+offsets, glyph positions and paint separate. Compatible spans share a
+shaping context, so a highlight or an inline code role can begin inside a
+ligature. The [line planner](../src/deckkit/_line_breaks.py) asks for
+fragment widths and caret positions. It can reuse advances only where
+[shaping](../src/deckkit/_font_metrics.py) guarantees that breaking the
+line preserves them. Otherwise each candidate is measured in its own
+context. The resulting rows keep source offsets through tab expansion
+and wrapping. They serve [range anchors](authoring.md#anchor-a-text-range),
+[font inspection](inspection.md#check-font-choices) and typing animations.
+
 The resulting [drawable tree](../src/deckkit/drawables/) has a canvas-sized
 root group at the origin. Its first child retains the content's own bounds
 and identity. Leaves carry the data their backends need, including
@@ -60,6 +71,12 @@ SVG uses a point-based view box, and PowerPoint converts lengths into
 EMUs at export.
 
 ## Compile and compare states
+
+The [deck outline](../src/deckkit/structure.py) assigns a location to each
+slide before view expansion. Slide keys and section keys belong to this
+outline. A link stores its destination key, so moving a section changes
+where the link lands without changing the drawing's identity. Compiling
+a deck excerpt gives it a new outline.
 
 Use `Deck.compile()` for normal deck authoring. When working directly with
 [the compiler](../src/deckkit/compiler.py), choose an entry point based on
@@ -112,14 +129,27 @@ native effects. See [Builds and export](builds-and-export.md) for examples.
 
 ## Export to PowerPoint
 
-[`pptx.render`](../src/deckkit/backends/pptx.py) creates the presentation,
-prepares native tables and shadows, and embeds fonts before saving.
-The [slide writer](../src/deckkit/backends/_pptx_slide.py) owns the groups,
-drawing order, and animation targets for one physical slide.
+[`pptx.render`](../src/deckkit/backends/pptx.py) allocates all physical
+slides before writing the first one so a shape can link to a later slide.
+It writes sections from the same outline and collects the fonts used by
+build endpoints and intermediate artwork before saving.
 
-- [Shape creation](../src/deckkit/backends/_pptx_shapes.py) translates a
-  drawable into one or more editable shapes. Shapes and native table cells
-  share [DrawingML styles](../src/deckkit/backends/_pptx_drawing.py).
+- The [native graphics pass](../src/deckkit/backends/_pptx_native.py) checks a table
+  or chart across builds before replacing its drawing with one editable
+  object. A [chart](../src/deckkit/charts/_retained.py) keeps the workbook
+  values and resolved styles alongside its vector preview. If the native
+  representation would lose a required feature, the error names the slide
+  and explains how to export the shapes.
+- The [slide writer](../src/deckkit/backends/_pptx_slide.py) owns groups,
+  drawing order and animation targets. [Shape creation](../src/deckkit/backends/_pptx_shapes.py)
+  translates a drawable into one or more editable shapes. Shapes, native
+  tables and charts share [DrawingML styles](../src/deckkit/backends/_pptx_drawing.py).
+  [Selection pane names](../src/deckkit/backends/_pptx_names.py) are
+  assigned separately from the identities used for reconciliation.
+- [Connector binding](../src/deckkit/backends/_pptx_connections.py) runs
+  once shape IDs and group geometry are final. It checks for a unique,
+  stable connection site at each endpoint. Other endpoints keep their
+  routed positions.
 - [Drawing order](../src/deckkit/backends/_pptx_order.py) combines sibling
   order across builds separately for each group. When layers swap, it places
   incoming shapes using the order in that build.
@@ -410,6 +440,32 @@ The resulting `TrackAllocation` gives the offset of a column through
 Spans include their interior gaps. Use `extent` for the overall width.
 Both policies publish the allocation under the `ResolvedTracks` key
 from `deckkit.layout.policies`.
+
+### Position measured views and graphs
+
+A [position rule](positions.md#build-a-custom-relationship) expands to one
+or more linear relations. A [`PositionProblem`](../src/deckkit/constraints/_solver.py)
+combines those relations with measured box sizes. Each solver trial
+can add constraints without changing the common measurements. The
+solver preserves the authored declarations in conflict errors and
+unsatisfied preferences. Inspection copies
+only the comparison and residual into `PositionDecisions`.
+
+[`PositionLayout`](../src/deckkit/layout/policies/positions.py) arranges
+ordinary views this way. For [graphs](graphs.md#write-a-layout), the
+layout strategy receives node geometry and edges through `GraphLayoutContext`.
+`RelativeLayout` solves the relationships directly. `LayeredLayout` first
+ranks and orders nodes, then refines their positions if the author supplied
+spatial constraints. `KeepPositions` turns a reference placement into
+preferences or pins. A previous build need not be compiled first.
+
+The [graph adapter](../src/deckkit/graphs/_integration.py) places the
+children, distributes ports and passes routing information to the edge
+layer. Edges and ordinary connectors use the same
+[annotation scheduler](../src/deckkit/layout/policies/annotations/_schedule.py).
+For example, a path label waits for the route it names. A connector
+targeting the label can run once the label publishes its attachment.
+This dependency order is independent of the final paint order.
 
 ### Compose traceable measurements
 
