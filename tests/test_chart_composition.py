@@ -430,7 +430,7 @@ def test_nested_marks_prepare_once_per_render(compiler):
     assert events == ["prepare", "domains", "measure", "layout"] * 2
 
 
-@pytest.mark.parametrize("kind", [PointMark, BarMark])
+@pytest.mark.parametrize("kind", [PointMark, BarMark, LineMark])
 def test_position_and_color_channels_run_once_per_row_per_render(compiler, kind):
     from collections import Counter
 
@@ -470,3 +470,28 @@ def test_grouped_bar_slots_and_paints_follow_updated_rows(compiler):
     assert [(b.bounds.x, b.color) for b in before] == [
         (b.bounds.x, b.color) for b in reversed(after)
     ]
+
+
+def test_mutable_series_use_current_categories_for_paths_and_labels(compiler):
+    rows = [["A", 0], ["B", 0], ["A", 1], ["B", 1]]
+    mark = LineMark(
+        rows,
+        x=value("x", lambda r: r[1]),
+        y=value("y", lambda r: 1 if r[0] == "A" else 2),
+        color=value("series", lambda r: r[0]),
+        label=True,
+        series="timings",
+    )
+    colors = OrdinalScaleSpec((RED, BLUE), domain=("A", "B"))
+    for expected in [("A", "B"), ("B", "A")]:
+        nodes = draw(
+            compiler, mark, color_scale=colors, y_scale=LinearScaleSpec(domain=(0, 3))
+        )
+        assert [(t.text, t.color) for t in of_type(nodes, DrawableText)] == [
+            (k, {"A": "#DD0000", "B": "#0000DD"}[k]) for k in expected
+        ]
+        assert len(of_type(nodes, DrawablePath)) == 2
+        for path, key in zip(of_type(nodes, DrawablePath), expected):
+            assert f"group:{key!r}" in path.identity
+        for row in rows:
+            row[0] = "A" if row[0] == "B" else "B"

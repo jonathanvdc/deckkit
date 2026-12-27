@@ -912,7 +912,7 @@ def test_line_color_groups_interleaved_observations_in_input_order(compiler):
             line_join="bevel",
         ),
     )
-    _, _, color = mark.domain_contributions()
+    _, _, color = mark.prepare().domain_contributions()
     assert color == DomainContribution.categorical(
         "color", ("B", "A", "B", "A"), label="Engine", symbol="line"
     )

@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Iterable, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from itertools import groupby
-from typing import Generic
+from typing import Generic, Union
 
 from ..canvas import CanvasElement, Ellipse, LineTo, MoveTo, Path, Stroke
 from ..drawables import Bounds
@@ -12,15 +12,19 @@ from ..units import Length, pt, require_length
 from ._marks import (
     _DEFAULT_LINE_STROKE,
     Datum,
+    Observation,
     PositionValue,
-    SeriesGroups,
     StrokeValue,
     _point_label,
     _point_label_overflow,
     _series_key,
-    _with_color,
+    check_groups,
+    group_domain,
+    observe,
+    with_color,
 )
 from .content import (
+    ChartContent,
     ChartOverflow,
     DomainContribution,
     DomainKind,
@@ -43,7 +47,7 @@ class _LineLabel:
 
 
 @dataclass(frozen=True)
-class LineMark(PreparedChartContent, Generic[Datum]):
+class LineMark(ChartContent, Generic[Datum]):
     """Connect observations in input order within each group (defaults to color).
 
     Missing or hidden observations break only their own line. All rows still
@@ -57,7 +61,6 @@ class LineMark(PreparedChartContent, Generic[Datum]):
     data: tuple[Datum, ...]
     group: Value[Datum, Hashable] | None
     group_domain: tuple[Hashable, ...] | None
-    _groups: SeriesGroups[Datum] = field(init=False, repr=False, compare=False)
     x: Value[Datum, PositionValue]
     y: Value[Datum, float | None]
     color: Value[Datum, Hashable] | None
@@ -88,8 +91,7 @@ class LineMark(PreparedChartContent, Generic[Datum]):
     ) -> None:
         if not callable(x) or not callable(y):
             raise TypeError("LineMark x and y values must be callable")
-        if color is not None and not isinstance(color, Value):
-            raise TypeError("LineMark color must be a Value")
+        check_groups(group, color, group_domain)
         if visible is not None and not callable(visible):
             raise TypeError("LineMark visible must be callable")
         if not isinstance(stroke, Stroke) and not callable(stroke):
@@ -108,11 +110,6 @@ class LineMark(PreparedChartContent, Generic[Datum]):
             "group_domain",
             tuple(group_domain) if group_domain is not None else None,
         )
-        object.__setattr__(
-            self,
-            "_groups",
-            SeriesGroups.resolve(rows, group or color, self.group_domain),
-        )
         object.__setattr__(self, "x", x)
         object.__setattr__(self, "y", y)
         object.__setattr__(self, "color", color)
@@ -123,60 +120,95 @@ class LineMark(PreparedChartContent, Generic[Datum]):
         object.__setattr__(self, "series", series)
         object.__setattr__(self, "x_kind", x_kind)
 
+    def prepare(self) -> PreparedChartContent:
+        data = observe(self.data, self.x, self.y, self.color, self.visible, self.group)
+        buckets: dict[Hashable, list[_Sample[Datum]]] = {}
+        for point in data:
+            buckets.setdefault(point.group, []).append(point)
+        series = []
+        for category in group_domain(data, self.group_domain):
+            if category not in buckets:
+                continue
+            points = tuple(buckets[category])
+            first = points[0]
+            if any(point.color != first.color for point in points):
+                raise ValueError("Each line group must have a single color category")
+            stroke = self.stroke(first.row) if callable(self.stroke) else self.stroke
+            if not isinstance(stroke, Stroke):
+                raise TypeError("LineMark stroke callback must return a Stroke")
+            series.append(_Series(category, points, stroke))
+        return _Lines(self, data, tuple(series))
+
+
+_Sample = Observation[Datum, Union[float, None]]
+
+
+@dataclass(frozen=True)
+class _Series(Generic[Datum]):
+    category: Hashable
+    points: tuple[_Sample[Datum], ...]
+    stroke: Stroke
+
+
+@dataclass(frozen=True)
+class _Lines(PreparedChartContent, Generic[Datum]):
+    mark: LineMark[Datum]
+    data: tuple[_Sample[Datum], ...]
+    series: tuple[_Series[Datum], ...]
+
+    @property
+    def grouped(self) -> bool:
+        return self.mark.group is not None or self.mark.color is not None
+
     def domain_contributions(self) -> tuple[DomainContribution, ...]:
         position = (
             DomainContribution(
-                "x",
-                self.x_kind,
-                tuple(x for datum in self.data if (x := self.x(datum)) is not None),
+                "x", self.mark.x_kind, tuple(p.x for p in self.data if p.x is not None)
             ),
             DomainContribution.quantitative(
-                "y",
-                tuple(
-                    observation
-                    for datum in self.data
-                    if (observation := self.y(datum)) is not None
-                ),
+                "y", (p.y for p in self.data if p.y is not None)
             ),
         )
-        return _with_color(position, self.data, self.color, "line")
-
-    def _stroke(self, first: Datum) -> Stroke:
-        stroke = self.stroke(first) if callable(self.stroke) else self.stroke
-        if not isinstance(stroke, Stroke):
-            raise TypeError("LineMark stroke callback must return a Stroke")
-        return stroke
+        return with_color(position, self.data, self.mark.color, "line")
 
     def _present(
-        self, context: ChartContext, datum: Datum, *, include_hidden: bool = False
+        self,
+        context: ChartContext,
+        datum: _Sample[Datum],
+        *,
+        include_hidden: bool = False,
     ) -> bool:
-        x = self.x(datum)
+        x = datum.x
         return (
             x is not None
             and (not isinstance(context.x_scale, BandScale) or context.contains("x", x))
-            and (include_hidden or self.visible is None or self.visible(datum))
+            and (include_hidden or datum.visible)
         )
 
     def _endpoint(
-        self, context: ChartContext, rows: Sequence[Datum], *, include_hidden: bool
+        self,
+        context: ChartContext,
+        rows: Sequence[_Sample[Datum]],
+        *,
+        include_hidden: bool,
     ) -> tuple[int, float] | None:
         def ordinate(index: int) -> float | None:
             row = rows[index]
             if not self._present(context, row, include_hidden=include_hidden):
                 return None
-            return self.y(row)
+            return row.y
 
         for index in reversed(range(len(rows))):
             y = ordinate(index)
             if (
                 y is None
                 or not context.contains("y", y)
-                or not context.contains("x", self.x(rows[index]))
+                or not context.contains("x", rows[index].x)
             ):
                 continue
             # A zero radius suppresses isolated observations. In that case
             # the endpoint must belong to a connected run.
-            if self.point_radius == pt(0) and (
+            if self.mark.point_radius == pt(0) and (
                 (index == 0 or ordinate(index - 1) is None)
                 and (index + 1 == len(rows) or ordinate(index + 1) is None)
             ):
@@ -185,40 +217,42 @@ class LineMark(PreparedChartContent, Generic[Datum]):
         return None
 
     def _end_label(
-        self, context: ChartContext, category: Hashable | None, rows: Sequence[Datum]
+        self,
+        context: ChartContext,
+        category: Hashable | None,
+        rows: Sequence[_Sample[Datum]],
     ) -> _LineLabel | None:
-        if self.label is None:
+        if self.mark.label is None:
             return None
         endpoint = self._endpoint(context, rows, include_hidden=False)
         visible = endpoint is not None
-        if not visible and self.visible is not None:
+        if not visible and self.mark.visible is not None:
             # Reserve the final position while a series is waiting to appear.
             endpoint = self._endpoint(context, rows, include_hidden=True)
         if endpoint is None:
             return None
 
         index, y = endpoint
-        if self.label.text is not None:
-            text = self.label.text(rows[index])
+        if self.mark.label.text is not None:
+            text = self.mark.label.text(rows[index].row)
             if text is None:
                 return None
-        elif self._groups.grouped:
+        elif self.grouped:
             text = str(category)
         else:
-            text = self.series or self.y.label
+            text = self.mark.series or self.mark.y.label
         return _LineLabel(index, y, text, visible)
 
     def measure(self, context: ChartContext) -> MarkMeasurement:
         width = max(
-            (self._stroke(rows[0]).width for _, rows in self._groups.groups),
+            (line.stroke.width for line in self.series),
             default=pt(0),
         )
-        inset = max(width / 2, self.point_radius)
+        inset = max(width / 2, self.mark.point_radius)
         ends = (
-            self._end_label(context, category, rows)
-            for category, rows in self._groups.groups
+            self._end_label(context, line.category, line.points) for line in self.series
         )
-        labels = ((self.point_radius, end.text) for end in ends if end is not None)
+        labels = ((self.mark.point_radius, end.text) for end in ends if end is not None)
         return MarkMeasurement(
             ChartOverflow(inset, inset, inset, inset),
             _point_label_overflow(context, labels),
@@ -226,36 +260,29 @@ class LineMark(PreparedChartContent, Generic[Datum]):
 
     def layout(self, context: ChartContext) -> MarkLayout:
         result = MarkLayout()
-        for category, rows in self._groups.groups:
-            stroke = self._stroke(rows[0])
+        for line in self.series:
+            category, rows, stroke = line.category, line.points, line.stroke
             prefix = _series_key(
-                self.series or self.y.label, category, self._groups.grouped
+                self.mark.series or self.mark.y.label, category, self.grouped
             )
-            if self.color is not None:
-                color = self.color(rows[0])
-                if any(self.color(row) != color for row in rows):
-                    raise ValueError(
-                        "Each line group must have a single color category"
-                    )
-                stroke = replace(stroke, style=context.color(color))
+            if self.mark.color is not None:
+                stroke = replace(stroke, style=context.color(rows[0].color))
             end = self._end_label(context, category, rows)
-            hidden = self.visible is not None and not any(
-                self.visible(row) for row in rows
-            )
+            hidden = not any(p.visible for p in rows)
             for element in self._series_elements(
                 context, rows, stroke, prefix, end, include_hidden=hidden
             ):
                 result.add(element, visible=not hidden)
             if end is None:
                 continue
-            x = context.center("x", self.x(rows[end.index]))
+            x = context.center("x", rows[end.index].x)
             y = context.position("y", end.ordinate)
             key = (
                 f"{prefix}/end"
-                if self.key is not None or self.series is not None
+                if self.mark.key is not None or self.mark.series is not None
                 else None
             )
-            r = self.point_radius
+            r = self.mark.point_radius
             bounds = Bounds(x - r, y - r, r * 2, r * 2)
             if r > pt(0):
                 result.add(
@@ -264,8 +291,10 @@ class LineMark(PreparedChartContent, Generic[Datum]):
                     ),
                     visible=end.visible,
                 )
-            assert self.label is not None
-            paint = self.label.paint(rows[end.index], stroke.style, stroke.style)
+            assert self.mark.label is not None
+            paint = self.mark.label.paint(
+                rows[end.index].row, stroke.style, stroke.style
+            )
             result.labels.append(
                 _point_label(bounds, end.text, paint, key, end.visible)
             )
@@ -274,7 +303,7 @@ class LineMark(PreparedChartContent, Generic[Datum]):
     def _series_elements(
         self,
         context: ChartContext,
-        rows: Sequence[Datum],
+        rows: Sequence[_Sample[Datum]],
         stroke: Stroke,
         prefix: str,
         end: _LineLabel | None,
@@ -285,7 +314,7 @@ class LineMark(PreparedChartContent, Generic[Datum]):
             (
                 i,
                 datum,
-                self.y(datum)
+                datum.y
                 if self._present(context, datum, include_hidden=include_hidden)
                 else None,
             )
@@ -297,15 +326,17 @@ class LineMark(PreparedChartContent, Generic[Datum]):
             run = tuple(group)
             index, first_datum, _ = run[0]
             points = tuple(
-                Point(
-                    context.center("x", self.x(datum)), context.position("y", ordinate)
-                )
+                Point(context.center("x", datum.x), context.position("y", ordinate))
                 for _, datum, ordinate in run
                 if ordinate is not None
             )
             cluster_key = None
-            if self.key is not None or self.series is not None:
-                anchor = self.key(first_datum) if self.key is not None else index
+            if self.mark.key is not None or self.mark.series is not None:
+                anchor = (
+                    self.mark.key(first_datum.row)
+                    if self.mark.key is not None
+                    else index
+                )
                 cluster_key = f"{prefix}/run:{anchor}"
             if len(points) > 1:
                 yield Path(
@@ -313,13 +344,13 @@ class LineMark(PreparedChartContent, Generic[Datum]):
                     stroke=stroke,
                     key=cluster_key,
                 )
-            elif self.point_radius > pt(0) and (end is None or index != end.index):
-                if not context.contains(
-                    "x", self.x(first_datum)
-                ) or not context.contains("y", self.y(first_datum)):
+            elif self.mark.point_radius > pt(0) and (end is None or index != end.index):
+                if not context.contains("x", first_datum.x) or not context.contains(
+                    "y", first_datum.y
+                ):
                     continue
                 point = points[0]
-                radius = self.point_radius
+                radius = self.mark.point_radius
                 yield Ellipse(
                     Bounds(point.x - radius, point.y - radius, radius * 2, radius * 2),
                     fill=stroke.style,

@@ -30,7 +30,7 @@ def test_line_mark_keeps_missing_positions_and_keys_each_visible_run(compiler):
         series="timings",
         key=lambda row: f"sample-{row[0]}",
     )
-    x, y = track.domain_contributions()
+    x, y = track.prepare().domain_contributions()
     assert x.values == tuple(range(8))
     assert y.values == (3, 5, 7, 8, 4)
 
