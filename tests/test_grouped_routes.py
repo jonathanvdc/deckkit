@@ -278,3 +278,29 @@ def test_outside_annotation_target_is_distinct_from_a_cycle(compiler):
     )
     with pytest.raises(ValueError, match="outside this Annotated.*external"):
         compiler.compile_view(view)
+
+
+def test_many_forward_inputs_only_wake_the_group_once(compiler, monkeypatch):
+    from deckkit.layout.policies.annotations._scope import AnchorScope
+
+    probes = 0
+    original = AnchorScope.state
+
+    def count(scope, target):
+        nonlocal probes
+        probes += 1
+        return original(scope, target)
+
+    monkeypatch.setattr(AnchorScope, "state", count)
+    count_links = 48
+    policy = Rungs("collection")
+    inputs = [f"caption{i}" for i in range(count_links)]
+    links = [Connector(key, "b", route=policy) for key in inputs]
+    labels = [
+        Label(Anchor("a"), Rectangle().frame(width=pt(4), height=pt(4)), key=key)
+        for key in inputs
+    ]
+    compiler.compile_view(Annotated(row(), *links, *labels))
+    # Allow several checks per dependency, but no rescans of the whole group
+    # as each successive label publishes.
+    assert probes < count_links * 24
