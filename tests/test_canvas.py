@@ -1031,3 +1031,46 @@ def test_partial_text_clip_keeps_the_full_painted_attachment(compiler, width):
         isinstance(n, DrawableText)
         for n in compiler.compile_view(Canvas(render)).drawable.walk()
     )
+
+
+def test_clipped_ellipse_corner_does_not_offer_an_attachment(compiler):
+    corner = Bounds(pt(30), pt(30), pt(5), pt(5))
+    circle = Ellipse(Bounds(pt(30), pt(30), pt(100), pt(100)), key="circle")
+    curve = Path(
+        (MoveTo(_point(30, 130)), QuadraticTo(_point(30, 30), _point(130, 30))),
+        key="curve",
+    )
+    scene = CanvasScene(circle, curve, clip=corner)
+    assert scene.anchors == {"circle": None, "curve": None}
+    view = Canvas(lambda *_: scene).key("clip")
+    captions = [Label(Anchor.descendant("clip", name), name) for name in scene.anchors]
+    result = compiler.compile_view(Annotated(view, *captions))
+    assert not any(
+        isinstance(n, (DrawableText, DrawablePath, DrawableEllipse))
+        for n in result.drawable.walk()
+    )
+
+
+def test_clipped_open_fill_exports_its_visible_interior(compiler):
+    clip = Bounds(pt(60), pt(60), pt(80), pt(30))
+    path = Path(
+        (
+            MoveTo(_point(20, 20)),
+            LineTo(_point(260, 20)),
+            LineTo(_point(260, 140)),
+            LineTo(_point(20, 140)),
+        ),
+        fill=AccentColor,
+        stroke=None,
+        key="window",
+    )
+    scene = CanvasScene(path, clip=clip)
+    assert scene.anchors["window"] == clip
+    view = Canvas(lambda *_: scene).key("clip")
+    label = Label(Anchor.descendant("clip", "window"), "Visible")
+    result = compiler.compile_view(Annotated(view, label))
+    (drawn,) = [n.bounds for n in result.drawable.walk() if isinstance(n, DrawablePath)]
+    (caption,) = [
+        n.bounds for n in result.drawable.walk() if isinstance(n, DrawableText)
+    ]
+    assert drawn.center == caption.center

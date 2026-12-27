@@ -22,7 +22,7 @@ from ..paint import validate_opacity
 from ..theme import ColorStyle
 from ..units import Length, pt, require_length
 from ._geometry import translate_point, validate_key
-from .clipping import flatten_path
+from .clipping import clipped_contours, flatten_path
 from .context import CanvasContext
 from .elements import CanvasElement
 from .style import Stroke
@@ -221,18 +221,32 @@ class Path(CanvasElement):
     def anchor_geometry(
         self, context: CanvasContext | None = None
     ) -> Bounds | PathGeometry:
-        if all(isinstance(c, (MoveTo, LineTo)) for c in self.commands):
+        if self.fill is None and all(
+            isinstance(c, (MoveTo, LineTo)) for c in self.commands
+        ):
             return PathGeometry(
                 tuple(c.point for c in self.commands if isinstance(c, (MoveTo, LineTo)))
             )
         return self.anchor_bounds
 
+    def _local_commands(self) -> Iterable[DrawablePathCommand]:
+        origin = Point(pt(0), pt(0))
+        return (c.make_drawable(origin) for c in _resolve_path_commands(self.commands))
+
+    def clip_anchor(
+        self, shape: Bounds | PathGeometry, clip: Bounds
+    ) -> Bounds | PathGeometry | None:
+        if isinstance(shape, PathGeometry):
+            return super().clip_anchor(shape, clip)
+        contours = clipped_contours(
+            self._local_commands(), clip, filled=self.fill is not None
+        )
+        points = tuple(point for contour in contours for point in contour)
+        return Bounds.enclosing(points) if points else None
+
     def segments(self) -> Iterable[tuple[Point, Point]]:
         """Approximate the stroke centerline using the same contours as clipping."""
-        origin = Point(pt(0), pt(0))
-        commands = (
-            c.make_drawable(origin) for c in _resolve_path_commands(self.commands)
-        )
+        commands = self._local_commands()
         for contour in flatten_path(commands):
             yield from zip(contour, contour[1:])
 

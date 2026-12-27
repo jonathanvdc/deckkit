@@ -265,7 +265,9 @@ def place_labels(
             continue
         item = entry if isinstance(entry, CanvasItem) else CanvasItem(entry)
         element = item.element
-        if isinstance(element, (Rect, Ellipse, CanvasText)):
+        if isinstance(element, (Rect, Ellipse, CanvasText)) or (
+            isinstance(element, Path) and element.fill is not None
+        ):
             shape = item.anchor_geometry(canvas)
             if isinstance(element, (Rect, Ellipse)) and shape is not element.bounds:
                 clipped_owners[id(element.bounds)] = (

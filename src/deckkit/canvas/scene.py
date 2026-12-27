@@ -12,9 +12,8 @@ from ..geometry import Bounds, PathGeometry
 from ..layout import LocalAnchor
 from ..units import pt
 from ._geometry import validate_bounds
-from .clipping import clipped_runs
 from .context import CanvasContext, CanvasSize
-from .elements import CanvasElement, CanvasText
+from .elements import CanvasElement
 
 
 @dataclass(frozen=True)
@@ -53,25 +52,10 @@ class CanvasItem:
             return shape
         if not self.clip.width.points or not self.clip.height.points:
             return None
-        if isinstance(shape, Bounds):
-            if self.clip.contains(shape):
-                return shape
-            overlap = self.clip.intersection(shape)
-            # Both vector backends retain editable text as a complete shape
-            # whenever any of its measured text rectangle remains in view.
-            if overlap is not None and isinstance(self.element, CanvasText):
-                return shape
-            return overlap
-        if self.clip.contains(shape.bounds):
+        bounds = shape if isinstance(shape, Bounds) else shape.bounds
+        if self.clip.contains(bounds):
             return shape
-        runs = tuple(clipped_runs(shape.points, self.clip))
-        if not runs:
-            return None
-        if len(runs) == 1:
-            return PathGeometry(runs[0])
-        # A disconnected path has a bounding box but no continuous arc
-        # on which to sample a PathAnchor.
-        return Bounds.enclosing(tuple(p for run in runs for p in run))
+        return self.element.clip_anchor(shape, self.clip)
 
 
 @dataclass(frozen=True)

@@ -33,6 +33,7 @@ from ._geometry import (
     validate_bounds,
     validate_key,
 )
+from .clipping import clipped_ellipse, clipped_runs
 from .context import CanvasContext
 from .style import Stroke
 
@@ -52,6 +53,21 @@ class CanvasElement(ABC):
     ) -> Bounds | PathGeometry:
         """Export local geometry, using measured bounds when a context is available."""
         return self.anchor_bounds
+
+    def clip_anchor(
+        self, shape: Bounds | PathGeometry, clip: Bounds
+    ) -> Bounds | PathGeometry | None:
+        """Restrict a partially clipped attachment to its painted geometry."""
+        if isinstance(shape, Bounds):
+            return clip.intersection(shape)
+        runs = tuple(clipped_runs(shape.points, clip))
+        if not runs:
+            return None
+        if len(runs) == 1:
+            return PathGeometry(runs[0])
+        # A disconnected path has a bounding box but no continuous arc
+        # on which to sample a PathAnchor.
+        return Bounds.enclosing(tuple(p for run in runs for p in run))
 
     def path_fragment(self, run: PathGeometry) -> CanvasElement:
         """Rebuild a painted run left after cutting out inline labels."""
@@ -92,6 +108,11 @@ class CanvasText(CanvasElement):
             raise ValueError("Unknown vertical CanvasText alignment")
         if not isfinite(self.rotation):
             raise ValueError("CanvasText rotation must be finite")
+
+    def clip_anchor(self, shape: Bounds | PathGeometry, clip: Bounds) -> Bounds | None:
+        # Both backends retain the entire editable text on any intersection.
+        assert isinstance(shape, Bounds)
+        return shape if clip.intersection(shape) is not None else None
 
     def _measure(self, context: CanvasContext) -> MeasuredRichText:
         typography = (
@@ -277,6 +298,10 @@ class Ellipse(CanvasElement):
     @property
     def anchor_bounds(self) -> Bounds:
         return self.bounds
+
+    def clip_anchor(self, shape: Bounds | PathGeometry, clip: Bounds) -> Bounds | None:
+        points = clipped_ellipse(self.bounds, clip)
+        return Bounds.enclosing(points) if len(points) >= 3 else None
 
     def make_drawable(
         self,
