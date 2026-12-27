@@ -31,12 +31,7 @@ class Automatic:
     def route(self, context: RoutingContext) -> PathGeometry:
         direct = context.via(*context.waypoints)
         if self.avoid_labels and context.label_obstacles:
-            router = GraphRouter((), self)
-            labels = router.label_boxes(context)
-            if _blocked(
-                direct.points, tuple(box.expanded(self.clearance) for box in labels)
-            ):
-                return replace(router, obstacles=labels)._plan(context)
+            return GraphRouter((), self).route(context, direct=direct)
         return direct
 
 
@@ -228,7 +223,7 @@ class GraphRouter:
     def clearance(self) -> Length:
         return self.policy.clearance
 
-    def label_boxes(self, context: RoutingContext) -> tuple[Bounds, ...]:
+    def _label_boxes(self, context: RoutingContext) -> tuple[Bounds, ...]:
         # Captions fully inside an endpoint are already protected by its
         # boundary. A feedback edge still traverses its own enclosure.
         protected = tuple(
@@ -242,47 +237,67 @@ class GraphRouter:
             if not any(box.encloses(region) for box in protected)
         )
 
-    def route(self, context: RoutingContext) -> PathGeometry:
+    def route(
+        self, context: RoutingContext, *, direct: PathGeometry | None = None
+    ) -> PathGeometry:
+        router = self
         if self.avoid_labels and context.label_obstacles:
-            return replace(
-                self, obstacles=self.obstacles + self.label_boxes(context)
-            )._plan(context)
-        return self._plan(context)
+            router = replace(
+                self, obstacles=self.obstacles + self._label_boxes(context)
+            )
+        if direct is not None and not _blocked(
+            direct.points,
+            tuple(box.expanded(self.clearance) for box in router.obstacles),
+        ):
+            return direct
+        return router._plan(context)
 
     def _plan(self, context: RoutingContext) -> PathGeometry:
-        suggested = context.waypoints
-        if not suggested:
-            if self.enclosure_end or self.loop:
-                return self._feedback(context)
-            elif self.count > 1:
-                suggested = self._lane(context)
-        # Keep layout guides where possible. A narrow corridor may require
-        # less clearance, or a custom guide may itself lie inside a node.
-        choices = (suggested, ()) if suggested and not self.loop else (suggested,)
-        for guides in choices:
-            for margin in dict.fromkeys((self.clearance, pt(0))):
-                bends = self._route(context, guides, margin)
-                if bends is None:
-                    continue
-                path = context.via(*bends)
-                # Attachment clips the first and last legs to the boxes.
-                # A later detour must not re-enter an automatic endpoint.
-                if any(
-                    port.position is None
-                    and any(
-                        interior_interval(port.region, a, b) is not None
-                        for a, b in zip(points, points[1:])
-                    )
-                    for port, points in (
-                        (context.start, path.points[1:]),
-                        (context.end, path.points[:-1]),
-                    )
-                ):
-                    continue
+        # If all attempts to follow a layout guide hit obstacles, fall back
+        # to the same policies that would apply without any guides.
+        if context.waypoints:
+            path = self._via(context, context.waypoints)
+            if path is not None:
                 return path
-        raise ValueError(
-            "No clear automatic route between nodes. Specify a Polyline route."
-        )
+        if self.enclosure_end or self.loop:
+            return self._feedback(context)
+        if self.count > 1:
+            lane = self._lane(context)
+            if lane and lane != context.waypoints:
+                path = self._via(context, lane)
+                if path is not None:
+                    return path
+        path = self._via(context, ())
+        if path is None:
+            raise ValueError(
+                "No clear automatic route between nodes. Specify a Polyline route."
+            )
+        return path
+
+    def _via(
+        self, context: RoutingContext, guides: tuple[Point, ...]
+    ) -> PathGeometry | None:
+        for margin in dict.fromkeys((self.clearance, pt(0))):
+            bends = self._route(context, guides, margin)
+            if bends is None:
+                continue
+            path = context.via(*bends)
+            # Attachment clips the first and last legs to the boxes.
+            # A later detour must not re-enter an automatic endpoint.
+            if any(
+                port.position is None
+                and any(
+                    interior_interval(port.region, a, b) is not None
+                    for a, b in zip(points, points[1:])
+                )
+                for port, points in (
+                    (context.start, path.points[1:]),
+                    (context.end, path.points[:-1]),
+                )
+            ):
+                continue
+            return path
+        return None
 
     def _lane(self, context: RoutingContext) -> tuple[Point, ...]:
         """Fan short links out about the midpoint of the exposed segment."""

@@ -142,3 +142,56 @@ def test_nested_labels_still_reserve_their_transformed_box(compiler, hidden):
     scene = compiler.compile_view(Annotated(content, link), inspect=True).inspect()
     assert not scene.check(no_overlap("link", "tag", include_hidden=True))
     assert len(scene.layout.find(key="link").path.points) > 2
+
+
+def test_obstructed_layer_guides_fall_back_to_distinct_parallel_lanes(compiler):
+    from deckkit.graphs import LayeredLayout, Port
+
+    graph = Graph(
+        {key: box() for key in "abc"},
+        [
+            Edge("a", "b"),
+            Edge("b", "c"),
+            *(
+                Edge("a", "c", key=k, route=Automatic(avoid_labels=True))
+                for k in ("one", "two")
+            ),
+        ],
+        layout=LayeredLayout(),
+        annotations=[
+            Label(
+                Port("b"),
+                Rectangle().frame(width=pt(36), height=pt(24)),
+                key="tag",
+                placement=Beside("right", gap=pt(12)),
+            )
+        ],
+    )
+    scene = compiler.compile_view(graph, inspect=True).inspect()
+    assert not scene.check(no_overlap("one", "tag"), no_overlap("two", "tag"))
+    assert scene.layout.find(key="one").path != scene.layout.find(key="two").path
+
+
+def test_obstructed_self_loop_guides_fall_back_to_an_outer_track(compiler):
+    from deckkit.graphs import GraphLayoutResult
+
+    class GuidedLoop:
+        def layout(self, context):
+            return GraphLayoutResult(
+                {"node": Point(pt(50), pt(50))},
+                {
+                    "loop": [
+                        Point(pt(x), pt(y)) for x, y in ((90, 50), (90, 10), (50, 10))
+                    ]
+                },
+            )
+
+    graph = Graph(
+        {"node": box()},
+        [Edge("node", "node", key="loop", route=Automatic(avoid_labels=True))],
+        layout=GuidedLoop(),
+        annotations=[Label(Anchor("node", offset_x=pt(40)), box(10), key="tag")],
+    )
+    scene = compiler.compile_view(graph, inspect=True).inspect()
+    assert not scene.check(no_overlap("loop", "tag"))
+    assert scene.layout.find(key="loop").path.length > pt(30)
