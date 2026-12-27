@@ -847,3 +847,16 @@ def test_change_counts_respect_scope_direction_and_tolerance():
                 for kind, total in counts.items()
             )
     assert slide.compare(0, 1).within("bar").change_counts[ChangeKind.VISIBILITY]
+
+
+def test_summary_describes_matched_changes_and_replacement_separately():
+    slide = builds(
+        HStack(Text("body").key("change"), Text("fixed").key("keep")),
+        HStack(Rectangle().key("change"), Text("fixed").key("keep").hidden()),
+    )
+    diff = slide.compare(0, 1)
+    assert "Slide 1, step 0 → step 1" in diff.summary()
+    assert "1 inserted, 1 removed." in diff.within("change").summary()
+    assert "Visibility changed on 1 placement." in diff.within("keep").summary()
+    assert "Visibility" not in slide.compare(1, 1).summary()
+    assert "step 1 → step 0" in slide.compare(1, 0).summary()

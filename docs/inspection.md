@@ -484,11 +484,19 @@ assert diff.before.layout.find(title) is change.before
 assert ChangeKind.POSITION in change.kinds
 assert change.displacement().x == pt(8)
 assert change.moved_locally
+assert diff.within(title).change_counts[ChangeKind.POSITION] == 1
+print(diff.summary())
 assert len(tuple(builds.comparisons())) == 2
 diff.within(title).write_svg(
     "movement.svg", overlay=ComparisonOverlay(captions=True, inherited=False)
 )
 ```
+
+Use `diff.summary()` to report inserted and removed placements and the
+kinds of changes among matched placements. `diff.change_counts` includes
+a count for every `ChangeKind`, including zeroes. A placement may both
+move and resize, so use `len(diff.changed)` for a distinct count.
+Both summaries follow the current `within` scope and tolerance.
 
 Reconciliation and inspection use the same typed identities. A key identifies
 a view within its lexical scope. A keyed view can change parents. A different

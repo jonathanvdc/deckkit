@@ -15,6 +15,8 @@ from ..layout.provenance import SizeExpression
 from ..units import Length, exceeds, pt
 
 if TYPE_CHECKING:
+    from .comparison import BuildComparison
+    from .report import SceneInspection
     from .snapshot import LayoutNode
 
 
@@ -313,4 +315,26 @@ def explain(node: LayoutNode) -> str:
             )
 
     lines.extend(d.text for d in descriptions(node))
+    return "\n".join(lines)
+
+
+def describe_comparison(diff: BuildComparison) -> str:
+    def slide(scene: SceneInspection) -> str:
+        key = scene.location.key
+        return f"Slide {scene.location.number}" + (f" ({key!r})" if key else "")
+
+    before, after = diff.before, diff.after
+    destination = "" if before.location == after.location else f"{slide(after)}, "
+    lines = [
+        f"{slide(before)}, step {before.step} → {destination}step {after.step}",
+        (
+            f"{len(diff.inserted)} inserted, {len(diff.removed)} removed. "
+            f"{len(diff.changed)} of {len(diff.matched)} matched placements changed."
+        ),
+    ]
+    for kind, count in diff.change_counts.items():
+        if count:
+            unit = "placement" if count == 1 else "placements"
+            label = kind.value.replace("-", " ").capitalize()
+            lines.append(f"{label} changed on {count} {unit}.")
     return "\n".join(lines)

@@ -18,6 +18,7 @@ from ..geometry import Bounds, PathGeometry, Point, RelativePoint, Transform
 from ..identity import ViewIdentity
 from ..layout import AnchorGeometry
 from ..units import POINT_TOLERANCE, Length, pt, require_length
+from ._explanation import describe_comparison
 from ._filters import _NodeFilters
 from .changes import ChangeKind
 from .overlay import ComparisonOverlay
@@ -467,6 +468,10 @@ class BuildComparison(PlacementQuery[PlacementComparison]):
             return self._index[identity]
         except KeyError:
             raise LookupError(f"No matched placement for {identity}") from None
+
+    def summary(self) -> str:
+        """Describe the current selection, including additions and removals."""
+        return describe_comparison(self)
 
     @property
     def change_counts(self) -> dict[ChangeKind, int]:
