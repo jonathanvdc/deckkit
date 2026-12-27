@@ -257,6 +257,7 @@ def fitting_prefix(
             return hi, best
         hi = min(last, first + 2 * (hi - first))
         sample = measure(first, hi)
+    rejected = {hi}
     while hi - lo > 1:
         mid = (lo + hi) // 2
         sample = measure(first, mid)
@@ -264,16 +265,17 @@ def fitting_prefix(
             lo, best = mid, sample
         else:
             hi = mid
-    if lo > first:
-        return lo, best
-    # The first character can be wider than a ligature containing it.
-    # Before declaring it oversized, check skipped boundaries in the first
-    # bracket. Keep the extra work bounded on very narrow proposals.
-    for end in range(initial - 1, first + 1, -1):
-        candidate = measure(first, end)
-        if fits(candidate):
-            return end, candidate
-    return first, sample
+            rejected.add(mid)
+    # Adding a character can complete a ligature and shrink a prefix.
+    # Check nearby skipped boundaries without scanning the entire suffix.
+    # An overflow on the first unit merits checking the whole initial bracket.
+    through = initial if lo == first else min(last, lo + 4)
+    for end in range(through, lo + 1, -1):
+        if end not in rejected:
+            candidate = measure(first, end)
+            if fits(candidate):
+                return end, candidate
+    return lo, best if lo > first else sample
 
 
 class _Measured(Protocol):

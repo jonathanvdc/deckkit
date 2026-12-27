@@ -1084,4 +1084,5 @@ def test_legend_does_not_reject_a_ligature_that_fits_when_its_prefix_does_not():
     from deckkit.charts.legends import _wrap
 
     # A standalone lam can be wider than a joined lam-alef.
+    assert _wrap("بلام", lambda text: text in {"ب", "بلا", "لا", "م"}) == ("بلا", "م")
     assert _wrap("لام", lambda text: text in {"لا", "م"}) == ("لا", "م")
