@@ -190,15 +190,24 @@ class _EdgeLayout(AnnotatedLayout):
         )
 
 
+@dataclass(frozen=True, init=False)
 class _Diagram(Annotated):
-    def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> AnnotatedLayout:
-        from .graph import Edge
+    edges: tuple[Edge, ...]
 
+    def __init__(self, graph: Graph) -> None:
+        super().__init__(
+            _Nodes(graph.nodes, graph.edges, graph.layout),
+            *graph.edges,
+            *graph.annotations,
+        )
+        object.__setattr__(self, "edges", graph.edges)
+
+    def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> AnnotatedLayout:
         layout = super().resolve_layout(lookup)
         margins: dict[AnchorTarget, tuple[str, Length]] = {
             lookup(str(edge.key)): (str(edge.key), edge.label_clearance + edge.gap)
-            for edge in self.annotations
-            if isinstance(edge, Edge) and edge.label_clearance is not None
+            for edge in self.edges
+            if edge.label_clearance is not None
         }
         annotations, requests = reservations(layout.annotations, margins)
         return _EdgeLayout(annotations, layout.background_indices, requests)
@@ -239,6 +248,4 @@ class _Nodes(LayoutView):
 
 
 def graph_view(graph: Graph) -> View:
-    return _Diagram(
-        _Nodes(graph.nodes, graph.edges, graph.layout), *graph.edges, *graph.annotations
-    )
+    return _Diagram(graph)

@@ -152,3 +152,33 @@ def test_label_clearance_must_be_nonnegative_length():
         Edge("a", "b", label_clearance=10)
     with pytest.raises(ValueError, match="nonnegative"):
         Edge("a", "b", label_clearance=pt(-1))
+
+
+def test_extra_connector_annotations_are_not_layout_edges(compiler):
+    graph = Graph(
+        {"a": box(), "b": box()},
+        layout=TreeLayout(),
+        annotations=[Edge("a", "b", route="straight", label_clearance=pt(0))],
+    )
+    compiler.compile_view(graph)
+
+
+def test_unavailable_label_does_not_reject_graph_during_preflight(compiler):
+    from deckkit.canvas import CanvasScene, CanvasSize
+    from deckkit.graphs import NodeGroup, Port
+    from deckkit.views import Canvas
+
+    def render(context, size):
+        size.require(width=pt(50))
+        return CanvasScene()
+
+    caption = Canvas(render, ideal_size=CanvasSize(pt(30), pt(20)))
+    group = NodeGroup({"gone": box().hidden(), "keep": box()}, reserve_hidden=False)
+    graph = Graph(
+        {"a": group, "b": box()},
+        [Edge(Port("a", "gone"), "b", key="link", label_clearance=pt(0))],
+        layout=TreeLayout(),
+        annotations=[Label(PathAnchor("link"), caption, key="caption")],
+    )
+    layout = compiler.compile_view(graph, inspect=True).layout
+    assert not layout.find(key="caption").anchors_available

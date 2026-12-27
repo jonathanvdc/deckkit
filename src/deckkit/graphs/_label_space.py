@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from math import hypot
 
 from .._path_labels import InlinePath
-from ..layout import LayoutChild, MeasurementKey, ProposedSize
+from ..layout import LayoutChild, Measurement, MeasurementKey, ProposedSize
 from ..layout.policies.annotations import (
     AnchorTarget,
     ResolvedAnnotation,
@@ -33,8 +33,12 @@ class Reservation:
     margin: Length
     rotate: bool
 
-    def measure(self, child: LayoutChild) -> LabelSpace:
-        label = child.measure(ProposedSize())
+    def measure(self, child: LayoutChild) -> LabelSpace | None:
+        label = child.probe(ProposedSize())
+        if not isinstance(label, Measurement):
+            # Routing may suppress this label entirely. A live label will
+            # require the same intrinsic measurement during placement.
+            return None
         width, height = label.width, label.height
         if self.rotate:
             # The tangent is unknown until the nodes are placed. Reserve
@@ -72,6 +76,8 @@ def measure_spaces(
     spaces: dict[str, LabelSpace] = {}
     for request in requests:
         label = request.measure(children[request.child])
+        if label is None:
+            continue
         previous = spaces.get(request.edge)
         if previous:
             label = LabelSpace(
