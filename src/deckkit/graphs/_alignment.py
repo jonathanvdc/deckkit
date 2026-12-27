@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 
 from ..units import Length, pt
+from ._columns import Columns
 from ._ordering import LayerGraph, Vertex, ordered
 
 
@@ -130,98 +131,6 @@ def _relative_positions(graph: LayerGraph) -> dict[Vertex, float]:
     }
 
 
-def _relax(
-    lower: dict[Vertex, Length], after: Mapping[Vertex, list[tuple[Vertex, Length]]]
-) -> None:
-    """Longest-path lower bounds with signed separations (Bellman-Ford)."""
-    for _ in range(len(lower)):
-        changed = False
-        for a, links in after.items():
-            for b, distance in links:
-                candidate = lower[a] + distance
-                if (candidate - lower[b]).points > 1e-8:
-                    lower[b] = candidate
-                    changed = True
-        if not changed:
-            return
-    raise ValueError("Conflicting order or insufficient spacing between aligned nodes")
-
-
-def _place_columns(
-    layers: Sequence[Sequence[Vertex]],
-    columns: Mapping[str, str],
-    shifts: Mapping[str, Length],
-    cross: dict[Vertex, Length],
-    breadth: Mapping[Vertex, Length],
-    gap: Length,
-) -> None:
-    """Fit preferred centers into the smallest span satisfying every row."""
-    # Collapse aligned nodes into a single variable. Every adjacent pair
-    # supplies a lower bound on the distance between two variables.
-    group: dict[Vertex, Vertex] = {
-        key: columns.get(key, key) if isinstance(key, str) else key for key in cross
-    }
-    members: dict[Vertex, list[Vertex]] = {}
-    for key, column in group.items():
-        members.setdefault(column, []).append(key)
-    # Each node center has a fixed displacement from its column origin.
-    # The two extents can differ when a member is off center.
-    shift = {k: shifts.get(k, pt(0)) if isinstance(k, str) else pt(0) for k in cross}
-    before = {k: breadth[k] / 2 - shift[k] for k in cross}
-    beyond = {k: breadth[k] / 2 + shift[k] for k in cross}
-    after: dict[Vertex, list[tuple[Vertex, Length]]] = {k: [] for k in members}
-    pairs = []
-    for row in layers:
-        for left, right in zip(row, row[1:]):
-            a, b = group[left], group[right]
-            distance = beyond[left] + before[right] + gap
-            if a == b:
-                if shift[left] == shift[right] or distance.points > 1e-8:
-                    raise ValueError(
-                        f"Alignment requires {left!r} and {right!r} in different layers "
-                        "or enough separation to preserve node spacing"
-                    )
-                continue
-            after[a].append((b, distance))
-            pairs.append((a, b))
-    earliest = {k: max(before[v] for v in nodes) for k, nodes in members.items()}
-    extent = {k: max(beyond[v] for v in nodes) for k, nodes in members.items()}
-    try:
-        sequence = ordered(list(members), pairs)
-    except ValueError:
-        # Interleaving creates cycles in the collapsed order. Their signed
-        # distances, rather than their existence, determine feasibility.
-        _relax(earliest, after)
-        span = max(earliest[k] + extent[k] for k in members)
-        reverse: dict[Vertex, list[tuple[Vertex, Length]]] = {k: [] for k in members}
-        for a, links in after.items():
-            for b, d in links:
-                reverse[b].append((a, d))
-        _relax(extent, reverse)
-        # Both extremes satisfy the inequalities, as does their midpoint.
-        for key, column in group.items():
-            cross[key] = (earliest[column] + span - extent[column]) / 2 + shift[key]
-        return
-    for a in sequence:
-        for b, distance in after[a]:
-            earliest[b] = max(earliest[b], earliest[a] + distance)
-    span = max(earliest[k] + extent[k] for k in sequence)
-    latest = {k: span - extent[k] for k in sequence}
-    for a in reversed(sequence):
-        for b, distance in after[a]:
-            latest[a] = min(latest[a], latest[b] - distance)
-
-    # Choose one center at a time, reserving room for every successor.
-    for a in sequence:
-        nodes = members[a]
-        target = sum((cross[v] - shift[v] for v in nodes), pt(0)) / len(nodes)
-        center = max(earliest[a], min(latest[a], target))
-        for key in nodes:
-            cross[key] = center + shift[key]
-        for b, distance in after[a]:
-            earliest[b] = max(earliest[b], center + distance)
-
-
 def _fit_offsets(targets: list[float], room: float) -> list[float]:
     """Fit nondecreasing offsets by pooling adjacent out-of-order blocks."""
     blocks: list[tuple[float, int]] = []
@@ -325,12 +234,13 @@ def coordinates(
     """Order and fit measured rows, then straighten available guide tracks."""
     if columns:
         initial = graph.layers.copy()
+        geometry = Columns.build(columns, shifts, breadth, gap)
 
         def fit(compact: bool) -> dict[Vertex, Length]:
             graph.layers = initial.copy()
             _order_columns(graph, columns, shifts, rows, orders, compact=compact)
             preferred = _align(graph, breadth, gap)
-            _place_columns(graph.layers, columns, shifts, preferred, breadth, gap)
+            geometry.fit(graph.layers, preferred)
             return preferred
 
         try:
