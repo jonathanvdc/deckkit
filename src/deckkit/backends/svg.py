@@ -32,13 +32,14 @@ from ..fonts import ResolvedFont
 from ..paint import ResolvedLinearGradient
 from ..units import Length, pt
 from ._font_embedding import open_embeddable_font
-from ._slide_states import state_paths
+from ._slide_states import state_filename, state_paths
 
 if TYPE_CHECKING:
     from ..animation import StepEnum
     from ..animation._playback import Frame, Placement
     from ..compiler import CompiledDeck
     from ..inspection.overlay import OverlayGroup
+    from ..structure import DeckOutline
 
 
 def _font_weight(face: ResolvedFont) -> str:
@@ -100,10 +101,16 @@ def _render_scene(
     font_payloads: dict[tuple[str, int], str] | None,
     *,
     overlay: tuple[OverlayGroup, ...] | None = None,
+    outline: DeckOutline | None = None,
 ) -> str:
     viewport = Bounds(pt(0), pt(0), layout.bounds.width, layout.bounds.height)
     return _render(
-        layout, viewport, font_payloads=font_payloads, background=True, overlay=overlay
+        layout,
+        viewport,
+        font_payloads=font_payloads,
+        background=True,
+        overlay=overlay,
+        outline=outline,
     )
 
 
@@ -142,14 +149,22 @@ def write_svgs(
         deck, Path(directory), "svg", all_states
     ):
         with location.context(step):
-            paths.append(_write_scene(state.drawable, path, font_payloads))
+            paths.append(
+                _write_scene(state.drawable, path, font_payloads, outline=deck.outline)
+            )
     return tuple(paths)
 
 
 def _write_scene(
-    layout: Drawable, path: Path, font_payloads: dict[tuple[str, int], str] | None
+    layout: Drawable,
+    path: Path,
+    font_payloads: dict[tuple[str, int], str] | None,
+    *,
+    outline: DeckOutline | None = None,
 ) -> Path:
-    path.write_text(_render_scene(layout, font_payloads), encoding="utf-8")
+    path.write_text(
+        _render_scene(layout, font_payloads, outline=outline), encoding="utf-8"
+    )
     return path
 
 
@@ -161,6 +176,7 @@ def _render(
     background: bool = False,
     shadow_only: bool = False,
     placements: Mapping[str, Placement] | None = None,
+    outline: DeckOutline | None = None,
     overlay: tuple[OverlayGroup, ...] | None = None,
 ) -> str:
     root = Element(
@@ -354,6 +370,19 @@ def _render(
             if placement.opacity != 1:
                 wrapper.set("opacity", str(placement.opacity))
             parent = wrapper
+        link = node.metadata.link
+        if (
+            outline
+            and link
+            and not node.children
+            and not isinstance(node, DrawableGroup)
+        ):
+            target = link.resolve(outline)
+            parent = SubElement(
+                parent, "a", href=state_filename(target.number, 0, "svg")
+            )
+            if link.tooltip:
+                SubElement(parent, "title").text = link.tooltip
         group = SubElement(parent, "g", id=node.identity)
         if node.metadata.grouped:
             group.set("data-deckkit-group", "true")

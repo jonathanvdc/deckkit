@@ -82,3 +82,17 @@ def test_changing_only_the_target_across_builds_gets_a_new_click_action(tmp_path
     intro, one, two = Presentation(path).slides
     assert [s.click_action.target_slide for s in intro.shapes] == [one, two]
     assert intro._element.xpath("./p:timing")
+
+
+def test_svg_series_links_point_to_opening_files_and_standalone_files_are_portable(
+    tmp_path,
+):
+    from xml.etree import ElementTree as ET
+
+    deck = linked_deck()
+    first, _, last = deck.write_svgs(tmp_path / "preview", all_states=True)
+    jumps = ET.parse(first).findall(".//{*}a")
+    assert [e.get("href") for e in jumps] == ["slide-02-state-00.svg", last.name]
+    assert jumps[0].find("{*}title").text == "Show details"
+    single = deck.write_svg(tmp_path / "standalone.svg")
+    assert not ET.parse(single).findall(".//{*}a")

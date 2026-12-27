@@ -12,6 +12,10 @@ if TYPE_CHECKING:
     from ..compiler import CompiledDeck, CompiledView
 
 
+def state_filename(number: int, step: int, suffix: str) -> str:
+    return f"slide-{number:02d}-state-{step:02d}.{suffix}"
+
+
 def state_paths(
     deck: CompiledDeck, directory: Path, suffix: str, all_states: bool
 ) -> Iterator[tuple[SlideLocation, int, CompiledView, Path]]:
@@ -24,5 +28,5 @@ def state_paths(
                 location,
                 step,
                 state,
-                directory / f"slide-{number:02d}-state-{step:02d}.{suffix}",
+                directory / state_filename(number, step, suffix),
             )
