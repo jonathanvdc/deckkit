@@ -164,6 +164,15 @@ def test_exact_fractional_fit_tolerates_rounding(compiler):
         columns=(fr(1), fr(2)),
         horizontal_spacing=pt(0),
     )
+    from deckkit.views import ViewThatFits
+
+    for width, expected in [(30.9, "grid"), (30.899, "fallback")]:
+        choice = ViewThatFits(
+            grid.key("grid"), Rectangle().key("fallback"), axes="width"
+        )
+        layout = compiler.compile_view(choice.frame(width=pt(width)), trace=True).layout
+        assert layout.find(view_type=ViewThatFits).children[0].key == expected
+        assert not layout.root.overflow
     left, right = rectangles(compiler, grid.frame(width=pt(30.9)))
     assert [left.width.points, right.width.points] == pytest.approx([10.3, 20.6])
 

@@ -21,6 +21,7 @@ from ...layout import (
     Placement,
     ProposedSize,
 )
+from ...layout.comparison import exceeds
 from ...layout.specifications import FrameMaximum, unbounded
 from ...theme import (
     CodeTextStyle,
@@ -579,7 +580,7 @@ class _DiffLayout:
             width = proposal.width.value
         else:
             width = required
-        if required - width > pt(1e-6):
+        if exceeds(required, width):
             raise LayoutOverflow(
                 None, (width, proposal.length("height") or pt(0)), (required, None)
             )

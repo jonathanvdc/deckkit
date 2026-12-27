@@ -12,6 +12,7 @@ from ..geometry import Transform
 from ..identity import ViewIdentity
 from ..units import Length, pt
 from .axes import DIMENSIONS, Axes, AxisSet, Dimension
+from .comparison import exceeds
 from .dimensions import LayoutDimension, LayoutRect
 from .proposals import ProposedSize
 from .provenance import Binding, SizeContribution
@@ -285,6 +286,6 @@ class Contains(FitsWithin):
     def _excess(self, frame: LayoutRect, content: LayoutRect) -> AxisSet:
         a, b = frame.bounds, content.bounds
         return AxisSet(
-            b.x < a.x or b.x + b.width > a.x + a.width,
-            b.y < a.y or b.y + b.height > a.y + a.height,
+            exceeds(a.x, b.x) or exceeds(b.x + b.width, a.x + a.width),
+            exceeds(a.y, b.y) or exceeds(b.y + b.height, a.y + a.height),
         )

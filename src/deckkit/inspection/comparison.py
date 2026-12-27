@@ -15,6 +15,7 @@ from .._matching import Match
 from ..geometry import Bounds, PathGeometry, Point, RelativePoint
 from ..identity import ViewIdentity
 from ..layout import AnchorGeometry
+from ..layout.comparison import TOLERANCE
 from ..units import Length, pt, require_length
 from ._filters import _NodeFilters
 from .changes import ChangeKind
@@ -25,7 +26,7 @@ from .snapshot import BoundsKind, LayoutNode, Space
 if TYPE_CHECKING:
     from .report import SceneInspection
 
-DEFAULT_TOLERANCE = pt(1e-6)
+DEFAULT_TOLERANCE = TOLERANCE
 _DEFAULT_OVERLAY = ComparisonOverlay()
 
 

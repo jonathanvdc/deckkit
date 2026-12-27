@@ -11,7 +11,8 @@ from ..drawables import DrawableText
 from ..drawables.geometry import drawing_elements
 from ..geometry import Bounds, Transform
 from ..layout import AxisSet, LayoutViolation
-from ..units import Length, pt, require_length
+from ..layout.comparison import exceeds
+from ..units import Length, require_length
 from .diagnostics import Diagnostic, Severity
 
 if TYPE_CHECKING:
@@ -119,16 +120,15 @@ def check_layout(scene: SceneInspection) -> Iterator[Diagnostic]:
 @SceneCheck
 def check_boundaries(scene: SceneInspection) -> Iterator[Diagnostic]:
     canvas = scene.layout.canvas
-    epsilon = pt(1e-6)
     for element in drawing_elements(scene.drawing.root):
         bounds = element.painted_bounds
         if bounds is None:
             continue
         axes = AxisSet(
-            bounds.x < canvas.x - epsilon
-            or bounds.x + bounds.width > canvas.x + canvas.width + epsilon,
-            bounds.y < canvas.y - epsilon
-            or bounds.y + bounds.height > canvas.y + canvas.height + epsilon,
+            exceeds(canvas.x, bounds.x)
+            or exceeds(bounds.x + bounds.width, canvas.x + canvas.width),
+            exceeds(canvas.y, bounds.y)
+            or exceeds(bounds.y + bounds.height, canvas.y + canvas.height),
         )
         if axes:
             details = BoundaryDetails(canvas, bounds, axes)

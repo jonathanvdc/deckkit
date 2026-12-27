@@ -18,8 +18,7 @@ from .. import (
     Placement,
     ProposedSize,
 )
-
-_EPSILON = pt(1e-6)
+from ..comparison import TOLERANCE, exceeds
 
 
 @dataclass(frozen=True)
@@ -98,7 +97,7 @@ def _fit_spans(
         changed = False
         for start, end, width, slope in edges:
             bound = boundaries[start] + width
-            if bound.value > boundaries[end].value + _EPSILON:
+            if exceeds(bound.value, boundaries[end].value):
                 boundaries[end] = bound
                 slopes[end] = slopes[start] + slope
                 changed = True
@@ -160,7 +159,7 @@ def _fit_columns(
             rising = slope
             intercept = total - value * slope
         crossing = (offset - intercept) / (rising - falling)
-        if total.value <= intercept.value + rising * crossing.value + _EPSILON:
+        if total.value <= intercept.value + rising * crossing.value + TOLERANCE:
             return sizes
         value = crossing
 
@@ -218,7 +217,7 @@ def resolve_column_widths(
             if column.maximum is not None:
                 maximum = proposal.fixed("width", column.maximum, "column maximum")
                 ideal = LayoutDimension.minimum("width", (ideal, maximum))
-        if ideal.value + _EPSILON < minimum.value:
+        if exceeds(minimum.value, ideal.value):
             raise LayoutOverflow(None, (ideal.value, pt(0)), (minimum.value, None))
         minimums.append(ideal if isinstance(column, Length) else minimum)
         ideals.append(ideal)
@@ -233,7 +232,7 @@ def resolve_column_widths(
             ideal = span.minimum
         if all(limit is not None for limit in limits):
             maximum = _total([limit for limit in limits if limit is not None])
-            if span.minimum.value > maximum.value + _EPSILON:
+            if exceeds(span.minimum.value, maximum.value):
                 raise LayoutOverflow(
                     None,
                     (maximum.value, proposal.length("height") or pt(0)),
@@ -263,7 +262,7 @@ def resolve_column_widths(
         ]
     minimums = _fit_columns(minimums, maximums, required_spans, shares, minimum=True)
     floor = _total([proposal.fixed("width", gaps, "spacing"), *minimums])
-    if floor.value > available.value + _EPSILON:
+    if exceeds(floor.value, available.value):
         raise LayoutOverflow(
             None,
             (available.value, proposal.length("height") or pt(0)),
@@ -272,7 +271,7 @@ def resolve_column_widths(
     if preferred.value > available.value:
         slack = preferred.value - floor.value
         # An exact fit can land just over the proposal after rounding.
-        if slack <= _EPSILON:
+        if slack <= TOLERANCE:
             return minimums
         return [
             lo.interpolated(hi, at=available, start=floor, end=preferred)
@@ -288,7 +287,7 @@ def resolve_column_widths(
         for index, column in enumerate(columns)
         if isinstance(column, ColumnWidth) and column.weight > 0
     }
-    while growing and extra.value > _EPSILON:
+    while growing and extra.value > TOLERANCE:
         weight = sum(column.weight for column in growing.values())
         for index, column in tuple(growing.items()):
             share = extra * (column.weight / weight)
@@ -348,7 +347,7 @@ def measure_grid_row(
         outer_height = plan.allocation.height
         if area.vertical_padding != pt(0):
             outer_height = outer_height.adding(area.vertical_padding, "padding")
-        if plan.size.width.value > inner_width.value + _EPSILON:
+        if exceeds(plan.size.width.value, inner_width.value):
             raise LayoutOverflow(
                 child.identity,
                 (area.width.value, outer_height.value),

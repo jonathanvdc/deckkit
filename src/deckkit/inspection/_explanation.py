@@ -11,6 +11,7 @@ from .._font_fitting import FontFitDecision
 from ..fitting import FitCandidate, LargestFitDecision
 from ..identity import KeySegment, RootSegment, ViewIdentity
 from ..layout import DIMENSIONS, AxisSet, ConstraintFailure
+from ..layout.comparison import exceeds
 from ..layout.provenance import SizeContribution
 from ..units import Length, pt
 
@@ -181,7 +182,7 @@ class ConstraintDescription:
                 (start, c.offset, -1 * c.offset),
                 (end, far, far - c.available),
             )
-            if excess > pt(0)
+            if exceeds(excess, pt(0))
         )
 
     @property
@@ -228,7 +229,7 @@ class ConstraintDescription:
             detail = f" including {describe_size(c.path[0])}"
         excess = (
             f" ({_size(c.required - c.available)} over)"
-            if c.required > c.available
+            if exceeds(c.required, c.available)
             else ""
         )
         return f"{prefix}{source} needs {_size(c.required)} of {c.axis}{detail}, {_size(c.available)} available{owner}{excess}."

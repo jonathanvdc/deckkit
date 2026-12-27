@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from ..drawables import Bounds
 from ..geometry import Point, RelativePoint
 from ..units import Length, pt
+from .comparison import matches
 from .dimensions import LayoutDimension, LayoutRect, LayoutSize
 from .proposals import ProposedSize
 from .provenance import Binding, SizeDerivation
@@ -85,10 +86,6 @@ class LayoutGeometry:
 
         # A stack spanning its allocation can retain its more informative
         # spacing and guide arithmetic. Check the actual projected edges.
-        def matches(a: Length, b: Length) -> bool:
-            # Accumulating stack gaps and adding the final edge can differ by a few ulps.
-            return abs(a.points - b.points) <= 1e-9
-
         if (
             rectangles
             and all(
