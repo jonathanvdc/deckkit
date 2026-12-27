@@ -235,3 +235,28 @@ def test_font_limit_tracks_unplaced_variant_across_participant_wrapper():
     assert limit.sizing.variant == "long"
     assert limit.sizing.measurement.role is ChildRole.REFERENCE
     assert limit.source == limit.sizing.measurement.identity
+
+
+def test_group_limit_identifies_each_tied_stack_member():
+    from deckkit.views import Code, FontSizeGroup, HStack, VStack
+
+    def column(key, source):
+        return VStack(Text("title"), Code(source).fit_font().key(key)).frame(
+            width=pt(95)
+        )
+
+    group = FontSizeGroup(
+        HStack(
+            column("left", "0123456789"),
+            column("middle", "ABC"),
+            column("right", "9876543210"),
+        ),
+        sizes=[pt(15), pt(16)],
+    ).key("group")
+    scene = Deck([Slide(group)]).inspect(trace=True).slide(1).state()
+    node = scene.layout.find(key="group")
+    assert node.measurement.decisions == node.decisions
+    assert node.fit.selected.font_size == pt(15)
+    assert [
+        scene.layout.lookup(c.source).key for c in node.fit.limiting_constraints
+    ] == ["left", "right"]

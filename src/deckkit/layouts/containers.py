@@ -179,7 +179,10 @@ class StackLayout:
             cursor += main(measured) + self.spacing
         extent = max(pt(0), cursor - self.spacing)
         width, height = (extent, other) if horizontal else (other, extent)
-        return _container(width, height, tuple(placements))
+        plan = _container(width, height, tuple(placements))
+        if context._trace and not any(stretching):
+            context._trace.stack(plan, horizontal)
+        return plan
 
 
 @dataclass(frozen=True)

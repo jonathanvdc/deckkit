@@ -18,6 +18,7 @@ from ..layout import (
 )
 from ..units import Length
 from .trace import (
+    Dimension,
     FitCandidate,
     FitConstraint,
     FitExplanation,
@@ -71,6 +72,19 @@ class TraceRecorder:
                 )
             )
         frame.sizing = tuple(inputs)
+
+    def stack(self, plan: LayoutPlan, horizontal: bool) -> None:
+        """Only a full cross-axis extent has an individual controlling child."""
+        box = plan.geometry.fitting_bounds
+        controls = Overflow(width=not horizontal, height=horizontal)
+        inputs = []
+        for placement in plan.placements:
+            child = placement.measurement
+            bounds = child.geometry.fitting_bounds
+            if bounds.height == box.height if horizontal else bounds.width == box.width:
+                assert child._trace_id is not None
+                inputs.append(SizingInput(self._record(child._trace_id), controls))
+        self._stack[-1].sizing = tuple(inputs)
 
     def _sizing(self, frame: _Frame, plan: LayoutPlan) -> tuple[SizingInput, ...]:
         if frame.sizing:
@@ -135,40 +149,51 @@ class TraceRecorder:
     def _violations(
         self, owner: ViewIdentity, plan: LayoutPlan
     ) -> tuple[FitConstraint, ...]:
-        findings = []
+        findings: list[FitConstraint] = []
         for v in plan.violations:
             source = v.subject or v.source or owner
+            inputs = next(
+                (
+                    self._record(p.measurement._trace_id).sizing
+                    for p in plan.placements
+                    if p.child.view_identity == v.subject
+                    and p.measurement._trace_id is not None
+                ),
+                (),
+            )
             a, b = v.available, v.required
-            if v.axes.width:
-                findings.append(
-                    FitConstraint(
-                        v.source or owner,
-                        source,
-                        "width",
-                        a.width,
-                        b.width,
-                        Overflow(width=True).rotated(v.transform.angle)
-                        if v.contribution is None
-                        else v.contribution,
-                        "violation",
-                        b.x - a.x,
+            axis: Dimension
+            for axis, available, required, offset in (
+                ("width", a.width, b.width, b.x - a.x),
+                ("height", a.height, b.height, b.y - a.y),
+            ):
+                if not v.axes.on(axis):
+                    continue
+                contribution = v.axes.on(axis).rotated(v.transform.angle)
+                if v.contribution is not None:
+                    if v.axes.width and v.axes.height:
+                        contribution = Overflow(
+                            contribution.width and v.contribution.width,
+                            contribution.height and v.contribution.height,
+                        )
+                    else:
+                        contribution = v.contribution
+                if contribution:
+                    findings.extend(
+                        FitConstraint(
+                            v.source or owner,
+                            item.measurement.identity if item else source,
+                            axis,
+                            available,
+                            required,
+                            contribution,
+                            "violation",
+                            offset,
+                            item,
+                        )
+                        for item in tuple(s for s in inputs if s.controls.on(axis))
+                        or (None,)
                     )
-                )
-            if v.axes.height:
-                findings.append(
-                    FitConstraint(
-                        v.source or owner,
-                        source,
-                        "height",
-                        a.height,
-                        b.height,
-                        Overflow(height=True).rotated(v.transform.angle)
-                        if v.contribution is None
-                        else v.contribution,
-                        "violation",
-                        b.y - a.y,
-                    )
-                )
         for p in plan.placements:
             if not p.contributes_to_fit or not p.plan.overflow:
                 continue
@@ -194,8 +219,6 @@ class TraceRecorder:
         self._records.append(None)
         frame = _Frame(index)
         self._stack.append(frame)
-        segment = child.view_identity.segments[-1]
-        assert not isinstance(segment, RootSegment)
         result = None
         failure = None
         try:
@@ -206,61 +229,77 @@ class TraceRecorder:
             raise
         finally:
             self._stack.pop()
-            source = result._trace_id if result is not None else None
-            violations: tuple[FitConstraint, ...] = ()
-            fit = None
-            if source is not None and source != index:
-                original = self._record(source)
-                self._records[index] = replace(
-                    original, index=index, parent=parent, cached_from=source
+            self._complete(frame, parent, child, proposal, result, failure)
+
+    def _complete(
+        self,
+        frame: _Frame,
+        parent: int | None,
+        child: _Child,
+        proposal: ProposedSize,
+        result: Measurement | None,
+        failure: MeasurementFailure | None,
+    ) -> None:
+        index = frame.index
+        segment = child.view_identity.segments[-1]
+        assert not isinstance(segment, RootSegment)
+        source = result._trace_id if result is not None else None
+        violations: tuple[FitConstraint, ...] = ()
+        fit = None
+        if source is not None and source != index:
+            original = self._record(source)
+            self._records[index] = replace(
+                original, index=index, parent=parent, cached_from=source
+            )
+            return
+        if result and frame.probes:
+            fit = self._fit(frame, result, proposal)
+        if result and result.plan.overflow:
+            violations = self._violations(child.view_identity, result.plan)
+        elif failure:
+            origin = child.view_identity
+            if failure.identity != child.identity:
+                origin = next(
+                    (
+                        r.identity
+                        for r in reversed(self._records[index + 1 :])
+                        if r and str(r.identity) == failure.identity
+                    ),
+                    origin,
                 )
-            elif result and frame.probes:
-                fit = self._fit(frame, result, proposal)
-            if result and result.plan.overflow:
-                violations = self._violations(child.view_identity, result.plan)
-            elif failure:
-                origin = child.view_identity
-                if failure.identity != child.identity:
-                    origin = next(
-                        (
-                            r.identity
-                            for r in reversed(self._records[index + 1 :])
-                            if r and str(r.identity) == failure.identity
-                        ),
-                        origin,
-                    )
-                violations = tuple(
-                    FitConstraint(
-                        origin,
-                        origin,
-                        "width" if i == 0 else "height",
-                        failure.available[i],
-                        required,
-                        Overflow(i == 0, i == 1),
-                        "exception",
-                    )
-                    for i, required in enumerate(failure.required)
-                    if required is not None
+            violations = tuple(
+                FitConstraint(
+                    origin,
+                    origin,
+                    "width" if i == 0 else "height",
+                    failure.available[i],
+                    required,
+                    Overflow(i == 0, i == 1),
+                    "exception",
                 )
-            if self._records[index] is None:
-                self._records[index] = MeasurementAttempt(
-                    index,
-                    parent,
-                    child.view_identity,
-                    child.node.metadata.key,
-                    segment.view_type,
-                    type(child.node.layout),
-                    child.role,
-                    proposal,
-                    result.geometry if result else None,
-                    result.plan.overflow if result else Overflow(),
-                    source if source != index else None,
-                    failure,
-                    violations,
-                    fit=fit,
-                    sizing=self._sizing(frame, result.plan) if result else (),
-                )
+                for i, required in enumerate(failure.required)
+                if required is not None
+            )
+        self._records[index] = MeasurementAttempt(
+            index,
+            parent,
+            child.view_identity,
+            child.node.metadata.key,
+            segment.view_type,
+            type(child.node.layout),
+            child.role,
+            proposal,
+            result.geometry if result else None,
+            result.plan.overflow if result else Overflow(),
+            failure=failure,
+            violations=violations,
+            fit=fit,
+            sizing=self._sizing(frame, result.plan) if result else (),
+            decisions=result.plan.decisions if result else None,
+        )
 
     def finish(self) -> MeasurementTrace:
         assert not self._stack
-        return MeasurementTrace(tuple(r for r in self._records if r is not None))
+        return MeasurementTrace(
+            tuple(self._record(i) for i in range(len(self._records)))
+        )

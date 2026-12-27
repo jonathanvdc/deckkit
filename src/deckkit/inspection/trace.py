@@ -13,6 +13,7 @@ from ..layout import (
     Axes,
     ChildRole,
     Layout,
+    LayoutDecisions,
     LayoutGeometry,
     Overflow,
     ProposedSize,
@@ -45,7 +46,7 @@ class FitConstraint:
 
 @dataclass(frozen=True)
 class SizingInput:
-    """A measured input to a size reservation, including ties on either axis."""
+    """A measured input controlling a fitting extent, including ties on either axis."""
 
     measurement: MeasurementAttempt
     controls: Overflow
@@ -81,6 +82,7 @@ class MeasurementAttempt:
     violations: tuple[FitConstraint, ...] = ()
     sizing: tuple[SizingInput, ...] = ()
     fit: FitExplanation | None = None
+    decisions: LayoutDecisions | None = None
 
     @property
     def constraints(self) -> tuple[FitConstraint, ...]:
