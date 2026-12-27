@@ -7,14 +7,17 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from ..drawables import DrawableText
+from typing_extensions import Unpack
+
 from ..drawables.geometry import drawing_elements
 from ..geometry import Bounds, Transform
 from ..layout import AxisSet, LayoutViolation
 from ..layout.policies import PositionDecisions
 from ..spatial import Interference
 from ..units import Length, exceeds, require_length
+from ._filters import _LayoutFilters
 from .diagnostics import Diagnostic, Severity
+from .queries import LayoutSelector, selector_for
 
 if TYPE_CHECKING:
     from .report import SceneInspection, SlideInspection
@@ -55,6 +58,7 @@ class DiagnosticCode:
     LAYOUT_OVERFLOW = "layout-overflow"
     OUT_OF_BOUNDS = "out-of-bounds"
     SMALL_FONT = "small-font"
+    UNEXPECTED_FONT = "unexpected-font"
     OVERLAP = "overlap"
     POSITION_PREFERENCE = "position-preference"
     PLACEMENT_CONFLICT = "placement-conflict"
@@ -201,28 +205,76 @@ def check_boundaries(scene: SceneInspection) -> Iterator[Diagnostic]:
             )
 
 
-def minimum_font_size(minimum: Length) -> SceneCheck:
-    """Check the resolved sizes of visible text runs, including generated labels."""
+def minimum_font_size(
+    minimum: Length,
+    selector: LayoutSelector | None = None,
+    **filters: Unpack[_LayoutFilters],
+) -> SceneCheck:
+    """Check final sizes of visible text within the selected subtrees."""
     require_length(minimum)
     if minimum.points <= 0:
         raise ValueError("Minimum font size must be positive")
+    selected = (
+        selector_for(selector, filters) if selector is not None or filters else None
+    )
 
     def check(scene: SceneInspection) -> Iterator[Diagnostic]:
-        for item in scene.drawing.walk():
-            if (
-                isinstance(item, DrawableText)
-                and item.metadata.opacity
-                and item.text.strip()
-                and item.font_size < minimum
-            ):
-                details = FontSizeDetails(minimum, item.font_size)
+        for sample in scene.layout.font_samples(selected):
+            if sample.size < minimum:
+                details = FontSizeDetails(minimum, sample.size)
                 yield Diagnostic(
                     DiagnosticCode.SMALL_FONT,
                     Severity.WARNING,
-                    scene.at(item),
-                    f"Text is {item.font_size.points:g} pt, below {minimum.points:g} pt",
+                    scene.at(sample),
+                    f"Text is {sample.size.points:g} pt, below {minimum.points:g} pt",
                     details,
                     group_key=details,
+                )
+
+    return SceneCheck(check)
+
+
+def require_font(
+    selector: LayoutSelector | None = None,
+    *,
+    family: str | None = None,
+    fixed_pitch: bool | None = None,
+    **filters: Unpack[_LayoutFilters],
+) -> SceneCheck:
+    """Check the family or fixed pitch of every visible face after fallback."""
+    if family is None and fixed_pitch is None:
+        raise ValueError("Specify a family or fixed_pitch")
+    if family is not None and (not isinstance(family, str) or not family.strip()):
+        raise ValueError("Font family must be a nonempty string")
+    if fixed_pitch is not None and not isinstance(fixed_pitch, bool):
+        raise TypeError("fixed_pitch must be a bool")
+    selected = (
+        selector_for(selector, filters) if selector is not None or filters else None
+    )
+
+    def check(scene: SceneInspection) -> Iterator[Diagnostic]:
+        for sample in scene.layout.font_samples(selected):
+            face = sample.resolved
+            name = face.typographic_family or face.family
+            issues = []
+            if family is not None and family.casefold() != name.casefold():
+                issues.append(f"expected family {family!r}")
+            if fixed_pitch is not None and face.fixed_pitch is not fixed_pitch:
+                issues.append(
+                    "expected fixed pitch"
+                    if fixed_pitch
+                    else "expected proportional spacing"
+                )
+                if face.fixed_pitch is None:
+                    issues.append("pitch unknown")
+            if issues:
+                yield Diagnostic(
+                    DiagnosticCode.UNEXPECTED_FONT,
+                    Severity.WARNING,
+                    scene.at(sample),
+                    f"Measured {name!r} {face.style}, " + ", ".join(issues),
+                    sample,
+                    group_key=(face, family, fixed_pitch),
                 )
 
     return SceneCheck(check)

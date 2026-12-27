@@ -33,6 +33,7 @@ from .checks import (
     check_placements,
     check_positions,
     minimum_font_size,
+    require_font,
 )
 from .comparison import AnchorComparison, BuildComparison, PlacementComparison
 from .diagnostics import (
@@ -134,6 +135,7 @@ __all__ = [
     "minimum_font_size",
     "no_crossings",
     "no_overlap",
+    "require_font",
     "spatial_pairs",
     "stable",
     "stable_anchor",
