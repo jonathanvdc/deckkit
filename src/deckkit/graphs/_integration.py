@@ -31,8 +31,8 @@ from ..layout.policies.annotations import (
     AnnotatedLayout,
     ResolvedAnchor,
     ResolvedAnnotation,
-    ResolvedPathAnchor,
     ResolvedConnector,
+    ResolvedPathAnchor,
 )
 from ..units import Length
 from ..views import LayoutView, View

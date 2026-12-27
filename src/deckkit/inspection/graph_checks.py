@@ -6,8 +6,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from .._routing import Endpoint, crosses_endpoint
-from ..geometry import Point
+from .._routing import Endpoint, endpoint_crossing
+from ..geometry import PathGeometry, Point
 from ..graphs import Boundary, Port
 from ..layout import AnchorGeometry
 from ..spatial import proximity
@@ -121,7 +121,10 @@ def minimum_edge_clearance(
                 path = edge.path
                 if edge.placement.hidden or path is None:
                     continue
+                nearby = path.bounds.expanded(minimum + POINT_TOLERANCE)
                 for node, member, anchor in _obstacles(diagram, edge):
+                    if nearby.intersection(anchor.bounds) is None:
+                        continue
                     hit = proximity(path, anchor.region)
                     if not hit.overlaps and not exceeds(minimum, hit.distance):
                         continue
@@ -149,8 +152,9 @@ def minimum_edge_clearance(
                     (start, end, path.points, edge.source),
                     (end, start, path.points[::-1], edge.target),
                 ):
-                    if crosses_endpoint(port, other, points):
-                        hit = proximity(path, port.region)
+                    segment = endpoint_crossing(port, other, points)
+                    if segment is not None:
+                        hit = proximity(PathGeometry(segment), port.region)
                         owner = diagram.node(endpoint.port.node)
                         details = SpatialConflict(owner.identity, hit, pt(0))
                         yield Diagnostic(

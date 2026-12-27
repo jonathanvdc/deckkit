@@ -3,12 +3,6 @@ import pytest
 from deckkit import Deck
 from deckkit.annotations import Connector, Label
 from deckkit.geometry import PathGeometry, Point
-from deckkit.inspection import (
-    DiagnosticCode,
-    LayoutOverlay,
-    minimum_edge_clearance,
-    valid_attachments,
-)
 from deckkit.graphs import (
     Distributed,
     Edge,
@@ -17,6 +11,12 @@ from deckkit.graphs import (
     LayeredLayout,
     NodeGroup,
     Port,
+)
+from deckkit.inspection import (
+    DiagnosticCode,
+    LayoutOverlay,
+    minimum_edge_clearance,
+    valid_attachments,
 )
 from deckkit.layout.policies import StackLayout
 from deckkit.units import pt
@@ -191,3 +191,31 @@ def test_snapshot_detaches_port_and_attachment_subclass_state():
     assert type(value) is Port
     assert type(value.attachment) is Distributed
     assert value == Port("a", attachment=Distributed("bottom"))
+
+
+def test_reentry_evidence_excludes_the_legal_interior_departure():
+    from deckkit.geometry import RelativePoint
+
+    class Reenter:
+        def route(self, context):
+            start = context.start.point
+            above = Point(start.x, start.y - pt(30))
+            below = Point(start.x, start.y + pt(30))
+            return PathGeometry((start, above, below, context.end.point))
+
+    box = Rectangle().frame(width=pt(20), height=pt(20))
+    graph = Graph(
+        {"a": box, "b": box},
+        [
+            Edge(
+                Port("a", attachment=RelativePoint.center),
+                Port("b", side="top"),
+                route=Reenter(),
+            )
+        ],
+        layout=LayeredLayout(),
+    )
+    scene = inspect(graph)
+    (issue,) = scene.check(minimum_edge_clearance())
+    first, last = issue.details.proximity.intersection
+    assert last.y - first.y == pt(20)

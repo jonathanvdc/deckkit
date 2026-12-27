@@ -167,6 +167,13 @@ def crosses_endpoint(
     port: Endpoint, other: Endpoint, points: tuple[Point, ...]
 ) -> bool:
     """Does the attached route re-enter the endpoint it starts from?"""
+    return endpoint_crossing(port, other, points) is not None
+
+
+def endpoint_crossing(
+    port: Endpoint, other: Endpoint, points: tuple[Point, ...]
+) -> tuple[Point, Point] | None:
+    """First segment crossing the owner after a legitimate departure."""
     if port.position is not None and port.region.contains(
         port.point, inset=POINT_TOLERANCE
     ):
@@ -188,10 +195,10 @@ def crosses_endpoint(
     ):
         # A member's leg also crosses its own enclosure once.
         points = points[:-1]
-    return any(
-        interior_interval(port.region, a, b) is not None
-        for a, b in zip(points, points[1:])
-    )
+    for a, b in zip(points, points[1:]):
+        if interior_interval(port.region, a, b) is not None:
+            return a, b
+    return None
 
 
 def _boundary_distance(
