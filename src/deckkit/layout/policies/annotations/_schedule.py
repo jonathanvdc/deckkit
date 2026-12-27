@@ -225,12 +225,14 @@ class _Schedule:
                 continue
             inputs = self.inputs[index]
             if inputs.unavailable:
+                # Even if suppression must await an endpoint's visibility, a
+                # missing attachment can no longer unlock any labels.
+                self.demand_changed = True
                 empty = task.suppress(self.anchors)
                 if empty is None:
                     continue
                 del batch.members[index]
                 self._publish(task, empty, changed)
-                self.demand_changed = True
             elif inputs.pending:
                 continue
             batch.blocked.remove(index)
@@ -258,11 +260,16 @@ class _Schedule:
                 continue
             seen.add(current.index)
             for task in current.members.values():
+                if self.inputs[task.index].unavailable:
+                    continue
                 if isinstance(task.annotation, ResolvedLabel):
                     count += 1
                 for child, _ in self.outputs[task.index]:
                     downstream = self.batches[child.index]
-                    if child.index in downstream.members:
+                    if (
+                        child.index in downstream.members
+                        and not self.inputs[child.index].unavailable
+                    ):
                         stack.append(downstream)
         return count
 

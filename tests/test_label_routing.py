@@ -288,8 +288,23 @@ def test_inset_port_can_turn_in_the_gap_just_outside_its_boundary(compiler, gap)
 
 
 @pytest.mark.parametrize("nested", [False, True])
-def test_unavailable_paths_do_not_give_a_route_false_priority(compiler, nested):
+@pytest.mark.parametrize("waypoint", [True, False])
+def test_unavailable_paths_do_not_give_a_route_false_priority(
+    compiler, nested, waypoint
+):
+    from deckkit.annotations import Polyline
     from deckkit.graphs import NodeGroup, Port
+
+    gone = Port("g", "gone")
+    if waypoint:
+        # The missing waypoint is known before the endpoint. The router must
+        # wait to inherit visibility but can't contribute any label geometry.
+        links = [
+            Connector(PathAnchor("one"), "b", key="hidden", visible=False),
+            Connector(PathAnchor("hidden"), "b", route=Polyline(gone), key="gone"),
+        ]
+    else:
+        links = [Connector(PathAnchor("one"), gone, key="gone")]
 
     group = NodeGroup({"gone": box().hidden(), "keep": box()}, reserve_hidden=False)
     graph = Graph(
@@ -309,7 +324,7 @@ def test_unavailable_paths_do_not_give_a_route_false_priority(compiler, nested):
         ),
         annotations=[
             Label(PathAnchor("two"), box(30), key="tag"),
-            Connector(PathAnchor("one"), Port("g", "gone"), key="gone"),
+            *links,
             Label(PathAnchor("gone"), box(15), key="missing"),
             *([Label(Anchor("a", offset_x=pt(300)), group, key="g")] if nested else []),
         ],
