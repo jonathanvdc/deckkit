@@ -27,7 +27,7 @@ from . import (
     TransitionEffect,
     VisualState,
 )
-from ._changes import effect_kind
+from ._changes import effect_kind, same_position
 from ._scene import (
     BuildPair,
     BuildSlotEndpoint,
@@ -179,7 +179,7 @@ def _begin_slot_playback(
     if initial and final and left and right:
         before = visual_state(left.node, space, pair.before.step).bounds
         after = visual_state(right.node, space, pair.after.step).bounds
-        if (before.x, before.y) != (after.x, after.y):
+        if not same_position(before, after):
             raise ValueError(
                 f"{owner}: build slot {name!r} moves relative to its container during its content animation"
             )

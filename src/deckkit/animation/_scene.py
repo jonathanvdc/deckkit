@@ -22,6 +22,7 @@ from . import (
     Transition,
     VisualState,
 )
+from ._changes import same_position
 
 
 @dataclass(frozen=True)
@@ -124,9 +125,7 @@ def motion_spaces(
     slots = {slot for updates in animated_slots for slot in updates}
     origins = [
         {
-            node.identity: Point(
-                pt(round(node.bounds.x.points, 9)), pt(round(node.bounds.y.points, 9))
-            )
+            node.identity: Point(node.bounds.x, node.bounds.y)
             for node in state.walk()
             if node.identity in owners or node.identity in slots
         }
@@ -138,23 +137,23 @@ def motion_spaces(
         for owner in updates
         if owner in origins[i]
         and owner in origins[i + 1]
-        and origins[i][owner] != origins[i + 1][owner]
+        and not same_position(origins[i][owner], origins[i + 1][owner])
     }
     zero = Point(pt(0), pt(0))
     members = tuple(_motion_members(state, moving) for state in states)
 
-    def position(slot: str, index: int) -> tuple[float, float]:
+    def position(slot: str, index: int) -> Point:
         points = origins[index]
         parent = members[index][slot]
         origin = points[parent] if parent is not None else zero
         p = points[slot]
-        return round((p.x - origin.x).points, 9), round((p.y - origin.y).points, 9)
+        return Point(p.x - origin.x, p.y - origin.y)
 
     moving_slots = {
         slot
         for i, updates in enumerate(animated_slots)
         for slot in updates
-        if position(slot, i) != position(slot, i + 1)
+        if not same_position(position(slot, i), position(slot, i + 1))
     }
     if moving_slots:
         moving.update(moving_slots)
@@ -244,7 +243,7 @@ class BuildPair:
                 if parent is not None:
                     bounds = parent.local_bounds(bounds, index)
                 states.append(VisualState(bounds, item.drawable))
-            if states[0].bounds != states[1].bounds:
+            if not same_position(states[0].bounds, states[1].bounds):
                 effects.append(
                     EffectInstance(
                         identity,

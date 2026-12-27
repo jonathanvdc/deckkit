@@ -52,14 +52,8 @@ class MotionSpace:
     origins: tuple[Point, ...]
 
     def local_bounds(self, bounds: Bounds, step: int) -> Bounds:
-        from ..units import pt
-
         origin = self.origins[step]
-        return replace(
-            bounds,
-            x=pt(round((bounds.x - origin.x).points, 9)),
-            y=pt(round((bounds.y - origin.y).points, 9)),
-        )
+        return replace(bounds, x=bounds.x - origin.x, y=bounds.y - origin.y)
 
 
 @dataclass(frozen=True)

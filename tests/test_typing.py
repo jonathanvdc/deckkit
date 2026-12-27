@@ -760,3 +760,26 @@ def test_reordering_typed_components_after_their_reveal_uses_leaf_motion(
         len(set(reopened.slides[0].element.xpath(".//p:animMotion//p:spTgt/@spid")))
         == 2
     )
+
+
+def test_slot_motion_preserves_fractional_origins_during_replacement(compiler):
+    class Slots(Slide, BuildAnimatedView[int]):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def build_state(self, context):
+            return context.state["step"]
+
+        def body(self, context):
+            step = self.build_state(context)
+            return HStack(
+                Text("bar" if step else "foo"),
+                BuildSlot("x", Text("ab" if step else "xy")),
+            )
+
+        def animate_build(self, change, context):
+            return LocalAnimation((LocalStep((TypeSlot("x"),)),))
+
+    slide = compiler.compile_slide(Slots())
+    assert len(slide.animation.motion_spaces) == 1
+    assert any(e.local_slot for e in slide.animation.builds[0].effects)

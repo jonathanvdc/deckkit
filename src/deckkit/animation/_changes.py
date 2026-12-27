@@ -13,7 +13,7 @@ from ..drawables import (
     DrawableRichText,
     DrawableText,
 )
-from ..geometry import Point
+from ..geometry import Bounds, Point
 from ..measurement import (
     MeasuredRichText,
     MeasuredText,
@@ -24,23 +24,38 @@ from ..units import Length, matches
 from . import EffectKind, VisualState
 
 
-def _same_text_metrics(before: object, after: object) -> bool:
+def same_position(a: Point | Bounds, b: Point | Bounds) -> bool:
+    """Use one tolerance for slide-space and local animation endpoints."""
+    return matches(a.x, b.x) and matches(a.y, b.y)
+
+
+def _same_bounds(a: Bounds, b: Bounds) -> bool:
+    return (
+        same_position(a, b)
+        and matches(a.width, b.width)
+        and matches(a.height, b.height)
+    )
+
+
+def _same_visual_value(before: object, after: object) -> bool:
     """Compare visual lengths pairwise. Quantization has unstable half-way ties."""
     if before == after:
         return True
     if type(before) is not type(after):
         return False
+    if isinstance(before, Bounds) and isinstance(after, Bounds):
+        return _same_bounds(before, after)
     if isinstance(before, Length) and isinstance(after, Length):
         return matches(before, after)
     if isinstance(before, tuple) and isinstance(after, tuple):
         return len(before) == len(after) and all(
-            _same_text_metrics(a, b) for a, b in zip(before, after)
+            _same_visual_value(a, b) for a, b in zip(before, after)
         )
     if isinstance(
         before, (MeasuredText, MeasuredRichText, MeasuredTextLine, MeasuredTextRun)
     ):
         return all(
-            _same_text_metrics(getattr(before, f.name), getattr(after, f.name))
+            _same_visual_value(getattr(before, f.name), getattr(after, f.name))
             for f in fields(before)
             if f.compare
         )
@@ -64,11 +79,8 @@ def _visual_properties(drawable: Drawable) -> tuple[tuple[str, Any], ...]:
         if item.compare and item.name not in ignored
     }
 
-    def local(point: Point) -> tuple[float, float]:
-        return (
-            round((point.x - drawable.bounds.x).points, 9),
-            round((point.y - drawable.bounds.y).points, 9),
-        )
+    def local(point: Point) -> tuple[Length, Length]:
+        return point.x - drawable.bounds.x, point.y - drawable.bounds.y
 
     # These drawables store scene-space points. Compare their geometry relative
     # to their layout bounds so ordinary translations can use motion effects.
@@ -94,13 +106,13 @@ def _visual_properties(drawable: Drawable) -> tuple[tuple[str, Any], ...]:
 
 
 def _same_appearance(before: Drawable, after: Drawable) -> bool:
-    if type(before) is not type(after) or _visual_properties(
-        before
-    ) != _visual_properties(after):
+    if type(before) is not type(after) or not _same_visual_value(
+        _visual_properties(before), _visual_properties(after)
+    ):
         return False
     if isinstance(before, (DrawableText, DrawableRichText)):
         assert isinstance(after, (DrawableText, DrawableRichText))
-        return _same_text_metrics(before.metrics, after.metrics)
+        return _same_visual_value(before.metrics, after.metrics)
     return True
 
 
@@ -117,10 +129,12 @@ def effect_kind(
     ):
         # Motion spaces only track their origins. Child effects carry content
         # and navigation when delayed group moves supersede one another.
-        return EffectKind.MOVE if before.bounds != after.bounds else None
+        return (
+            EffectKind.MOVE if not _same_bounds(before.bounds, after.bounds) else None
+        )
     if not _same_appearance(before.drawable, after.drawable):
         return EffectKind.CHANGE
-    if before.bounds != after.bounds:
+    if not _same_bounds(before.bounds, after.bounds):
         return EffectKind.MOVE
     if before.drawable.metadata.link != after.drawable.metadata.link:
         return EffectKind.ACTION
