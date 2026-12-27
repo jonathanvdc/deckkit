@@ -1,0 +1,125 @@
+"""Visibility search and simplification for paths between obstacles."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from heapq import heappop, heappush
+from math import hypot, inf
+
+from ..geometry import Bounds, PathGeometry, Point
+from ..units import POINT_TOLERANCE
+
+NUDGE = POINT_TOLERANCE * 10
+
+
+def distance(a: Point, b: Point) -> float:
+    return hypot(a.x.points - b.x.points, a.y.points - b.y.points)
+
+
+def blocked(path: Sequence[Point], obstacles: Sequence[Bounds]) -> bool:
+    return any(
+        box.clip_interval(p, q) is not None
+        for p, q in zip(path, path[1:])
+        for box in obstacles
+    )
+
+
+def detour(a: Point, b: Point, obstacles: list[Bounds]) -> list[Point] | None:
+    """Find a short visible path through corners only when a leg is blocked."""
+
+    # Nearby candidate legs tend to hit the same blocker. Test it first
+    # without changing vertex order, which breaks ties in the search.
+    checks = obstacles.copy()
+
+    def clear(start: Point, end: Point) -> bool:
+        for i, box in enumerate(checks):
+            if box.clip_interval(start, end) is not None:
+                checks[0], checks[i] = box, checks[0]
+                return False
+        return True
+
+    if clear(a, b):
+        return []
+
+    if not clear(a, a) or not clear(b, b):
+        return None
+
+    # A* with Euclidean lower bound and a small cost for each extra bend.
+    # Nudge corners outside the closed rectangles so boundary runs are legal.
+    vertices = [a, b]
+    for box in obstacles:
+        outer = box.expanded(NUDGE)
+        vertices.extend(
+            Point(x, y)
+            for x in (outer.x, outer.x + outer.width)
+            for y in (outer.y, outer.y + outer.height)
+        )
+    remaining = [distance(v, b) for v in vertices]
+    costs = [inf] * len(vertices)
+    costs[0] = 0
+    previous = [0] * len(vertices)
+    queue = [(remaining[0], 0.0, 0)]
+    while queue:
+        _, cost, i = heappop(queue)
+        if cost > costs[i]:
+            continue
+        if i == 1:
+            path = []
+            while previous[i]:
+                i = previous[i]
+                path.append(vertices[i])
+            return path[::-1]
+        for j, end in enumerate(vertices):
+            if costs[j] <= cost:
+                continue
+            candidate = cost + distance(vertices[i], end) + (4 if j != 1 else 0)
+            estimate = candidate + remaining[j]
+            if (
+                candidate < costs[j]
+                and estimate <= costs[1]
+                and clear(vertices[i], end)
+            ):
+                costs[j] = candidate
+                previous[j] = i
+                heappush(queue, (estimate, candidate, j))
+    return None
+
+
+def on_axis_segment(u: Point, v: Point, w: Point) -> bool:
+    return (u.x == v.x == w.x and min(u.y, w.y) <= v.y <= max(u.y, w.y)) or (
+        u.y == v.y == w.y and min(u.x, w.x) <= v.x <= max(u.x, w.x)
+    )
+
+
+def square_detour(path: list[Point], obstacles: list[Bounds]) -> list[Point]:
+    """Try the outer tracks of an existing detour between two side anchors."""
+    start, *inner, end = path
+    a, b = inner[0], inner[-1]
+    bounds = Bounds.enclosing(tuple(inner))
+    candidates = [
+        [a, Point(x, a.y), Point(x, b.y), b]
+        for x in (bounds.x, bounds.x + bounds.width)
+    ] + [
+        [a, Point(a.x, y), Point(b.x, y), b]
+        for y in (bounds.y, bounds.y + bounds.height)
+    ]
+    best = inner
+    limit = PathGeometry(tuple(path)).length * 1.1
+    for option in candidates:
+        if blocked(option, obstacles):
+            continue
+        # Only merge collinear runs when the direction stays the same.
+        simplified = [start]
+        for p in (*option, end):
+            if simplified[-1] == p:
+                continue
+            if len(simplified) > 1:
+                u, v = simplified[-2:]
+                if on_axis_segment(u, v, p):
+                    simplified.pop()
+            simplified.append(p)
+        if len(simplified) - 2 >= len(best):
+            continue
+        if PathGeometry(tuple(simplified)).length <= limit:
+            best = simplified[1:-1]
+    return best

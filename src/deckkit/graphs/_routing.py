@@ -4,16 +4,15 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from heapq import heappop, heappush
-from math import copysign, hypot, inf
+from math import copysign
 from typing import Literal
 
 from .._routing import Endpoint, RoutingContext, corridor
 from ..geometry import Bounds, PathGeometry, Point
 from ..spatial import interior_interval
 from ..units import POINT_TOLERANCE, Length, pt, require_length
-
-_NUDGE = POINT_TOLERANCE * 10
+from ._detours import NUDGE, blocked, detour, on_axis_segment, square_detour
+from ._detours import distance as point_distance
 
 
 @dataclass(frozen=True)
@@ -39,119 +38,6 @@ class Automatic:
         if self.avoid_labels and context.label_obstacles:
             return GraphRouter((), self).route(context, direct=direct)
         return direct
-
-
-def _distance(a: Point, b: Point) -> float:
-    return hypot(a.x.points - b.x.points, a.y.points - b.y.points)
-
-
-def _blocked(path: Sequence[Point], obstacles: Sequence[Bounds]) -> bool:
-    return any(
-        box.clip_interval(p, q) is not None
-        for p, q in zip(path, path[1:])
-        for box in obstacles
-    )
-
-
-def _detour(a: Point, b: Point, obstacles: list[Bounds]) -> list[Point] | None:
-    """Find a short visible path through corners only when a leg is blocked."""
-
-    # Nearby candidate legs tend to hit the same blocker. Test it first
-    # without changing vertex order, which breaks ties in the search.
-    checks = obstacles.copy()
-
-    def clear(start: Point, end: Point) -> bool:
-        for i, box in enumerate(checks):
-            if box.clip_interval(start, end) is not None:
-                checks[0], checks[i] = box, checks[0]
-                return False
-        return True
-
-    if clear(a, b):
-        return []
-
-    if not clear(a, a) or not clear(b, b):
-        return None
-
-    # A* with Euclidean lower bound and a small cost for each extra bend.
-    # Nudge corners outside the closed rectangles so boundary runs are legal.
-    vertices = [a, b]
-    for box in obstacles:
-        outer = box.expanded(_NUDGE)
-        vertices.extend(
-            Point(x, y)
-            for x in (outer.x, outer.x + outer.width)
-            for y in (outer.y, outer.y + outer.height)
-        )
-    remaining = [_distance(v, b) for v in vertices]
-    costs = [inf] * len(vertices)
-    costs[0] = 0
-    previous = [0] * len(vertices)
-    queue = [(remaining[0], 0.0, 0)]
-    while queue:
-        _, cost, i = heappop(queue)
-        if cost > costs[i]:
-            continue
-        if i == 1:
-            path = []
-            while previous[i]:
-                i = previous[i]
-                path.append(vertices[i])
-            return path[::-1]
-        for j, end in enumerate(vertices):
-            if costs[j] <= cost:
-                continue
-            candidate = cost + _distance(vertices[i], end) + (4 if j != 1 else 0)
-            estimate = candidate + remaining[j]
-            if (
-                candidate < costs[j]
-                and estimate <= costs[1]
-                and clear(vertices[i], end)
-            ):
-                costs[j] = candidate
-                previous[j] = i
-                heappush(queue, (estimate, candidate, j))
-    return None
-
-
-def _on_axis_segment(u: Point, v: Point, w: Point) -> bool:
-    return (u.x == v.x == w.x and min(u.y, w.y) <= v.y <= max(u.y, w.y)) or (
-        u.y == v.y == w.y and min(u.x, w.x) <= v.x <= max(u.x, w.x)
-    )
-
-
-def _square_detour(path: list[Point], obstacles: list[Bounds]) -> list[Point]:
-    """Try the outer tracks of an existing detour between two side anchors."""
-    start, *inner, end = path
-    a, b = inner[0], inner[-1]
-    bounds = Bounds.enclosing(tuple(inner))
-    candidates = [
-        [a, Point(x, a.y), Point(x, b.y), b]
-        for x in (bounds.x, bounds.x + bounds.width)
-    ] + [
-        [a, Point(a.x, y), Point(b.x, y), b]
-        for y in (bounds.y, bounds.y + bounds.height)
-    ]
-    best = inner
-    limit = PathGeometry(tuple(path)).length * 1.1
-    for option in candidates:
-        if _blocked(option, obstacles):
-            continue
-        # Only merge collinear runs when the direction stays the same.
-        simplified = [start]
-        for p in (*option, end):
-            if simplified[-1] == p:
-                continue
-            if len(simplified) > 1:
-                u, v = simplified[-2:]
-                if _on_axis_segment(u, v, p):
-                    simplified.pop()
-            simplified.append(p)
-        if len(simplified) - 2 >= len(best):
-            continue
-        if PathGeometry(tuple(simplified)).length <= limit:
-            best = simplified[1:-1]
-    return best
 
 
 def _exit(endpoint: Endpoint, distance: Length, blockers: Sequence[Bounds]) -> Point:
@@ -201,15 +87,15 @@ def _approach(
     gap: Length,
 ) -> list[Point] | None:
     """Bends between a fixed port and its track, in outward order."""
-    if endpoint.position is None or not _blocked(
+    if endpoint.position is None or not blocked(
         (endpoint.point, exit_point), obstacles
     ):
         # Only exposed legs of automatic attachments are checked, after clipping.
         return []
     stub = _exit(endpoint, margin + gap + pt(1), obstacles)
-    if stub == endpoint.point or _blocked((endpoint.point, stub), obstacles):
+    if stub == endpoint.point or blocked((endpoint.point, stub), obstacles):
         return None
-    extra = _detour(stub, exit_point, [*obstacles, endpoint.bounds.expanded(margin)])
+    extra = detour(stub, exit_point, [*obstacles, endpoint.bounds.expanded(margin)])
     return None if extra is None else [stub, *extra]
 
 
@@ -288,7 +174,7 @@ class GraphRouter:
             router = replace(
                 self, obstacles=self.obstacles + self._label_boxes(context)
             )
-        if direct is not None and not _blocked(
+        if direct is not None and not blocked(
             direct.points,
             tuple(box.expanded(self.clearance) for box in router.obstacles),
         ):
@@ -345,7 +231,7 @@ class GraphRouter:
     def _lane(self, context: RoutingContext) -> tuple[Point, ...]:
         """Fan short links out about the midpoint of the exposed segment."""
         a, b = context.via().points
-        length = _distance(a, b)
+        length = point_distance(a, b)
         offset = 12 * (self.index - (self.count - 1) / 2)
         if not offset or not length:
             return ()
@@ -379,7 +265,7 @@ class GraphRouter:
             if lo > distance:
                 break
             if hi > passed:
-                distance += hi - max(lo, passed) + _NUDGE.points
+                distance += hi - max(lo, passed) + NUDGE.points
                 passed = hi
         return (Point(mid.x + pt(nx * distance), mid.y + pt(ny * distance)),)
 
@@ -437,7 +323,7 @@ class GraphRouter:
                         route = [*prefix, *bends, *reversed(suffix)]
                         path = context.via(*(reversed(route) if reverse else route))
                         # A sibling may cover the invisible center of the enclosure.
-                        if _blocked(path.points, obstacles):
+                        if blocked(path.points, obstacles):
                             continue
                         if best is None or path.length < best.length:
                             best = path
@@ -458,12 +344,12 @@ class GraphRouter:
         # A side that already faces the other endpoint needs no extra bend.
         if (
             not guides
-            and (not obstacles or not _blocked(context.via().points, obstacles))
+            and (not obstacles or not blocked(context.via().points, obstacles))
             and all(
                 p == port.point
                 or port.bounds.clip_interval(start.point, end.point) is None
                 # An inset side anchor can still point straight outward.
-                or _on_axis_segment(start.point, p, end.point)
+                or on_axis_segment(start.point, p, end.point)
                 for p, port in ((a, start), (b, end))
             )
         ):
@@ -481,12 +367,12 @@ class GraphRouter:
         points = [a, *guides, b]
         result = [a] if a != start.point else []
         for i, (left, right) in enumerate(zip(points, points[1:])):
-            extra = _detour(left, right, obstacles)
+            extra = detour(left, right, obstacles)
             if extra is None:
                 return None
             result.extend(extra)
             if i < len(guides) or b != end.point:
                 result.append(right)
         if not guides and a != start.point and b != end.point and len(result) > 2:
-            return _square_detour([start.point, *result, end.point], obstacles)
+            return square_detour([start.point, *result, end.point], obstacles)
         return result
