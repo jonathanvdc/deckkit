@@ -22,6 +22,9 @@ if TYPE_CHECKING:
     from .report import SceneInspection
 
 
+_IDENTITY = Transform()
+
+
 @dataclass(frozen=True)
 class OverlayMark:
     """A rectangle, polyline, marker or caption in its group's coordinates."""
@@ -31,6 +34,7 @@ class OverlayMark:
     color: str
     caption: str | None = None
     anchor: str | None = None
+    transform: Transform = _IDENTITY
 
 
 @dataclass(frozen=True)
@@ -169,25 +173,32 @@ class LayoutOverlay:
                 )
         if self.anchors and node.anchors_available:
             area = exports.attachment
-            if area is not None and (visible := area.visible_in()) is not None:
-                yield OverlayMark("visible", visible, "#059669")
+            if area is not None and area.visible is not None:
+                yield OverlayMark(
+                    "visible", area.visible, "#059669", transform=area.transform
+                )
             attachment = node.anchor()
             if (
                 node.key is not None
                 and attachment
                 and (attachment.visible or self.hidden)
             ):
-                box = area.enclosure_in() if area else node.geometry.bounds
-                yield OverlayMark("attachment", box, "#047857")
+                yield OverlayMark(
+                    "attachment",
+                    area.enclosure if area else node.geometry.bounds,
+                    "#047857",
+                    transform=area.transform if area else _IDENTITY,
+                )
             for name, resolved in node.anchors.items():
-                local = exports.anchors[name].geometry
-                if local is not None and (resolved.visible or self.hidden):
+                local = exports.anchors[name]
+                if local.shape is not None and (resolved.visible or self.hidden):
                     yield OverlayMark(
                         "anchor",
-                        local,
+                        local.shape,
                         "#047857" if resolved.visible else "#64748b",
                         caption=name,
                         anchor=name,
+                        transform=local.transform,
                     )
         if self.paths and exports.path is not None:
             yield OverlayMark("path", exports.path, "#7c3aed")

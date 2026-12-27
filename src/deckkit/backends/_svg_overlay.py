@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from xml.etree.ElementTree import Element, SubElement
 
-from ..geometry import Bounds, PathGeometry, Point
+from ..geometry import Bounds, PathGeometry, Point, Transform
 
 if TYPE_CHECKING:
     from ..inspection.overlay import OverlayGroup, OverlayMark
@@ -31,10 +31,21 @@ def _caption(group: Element, at: Point, text: str, color: str) -> None:
     ).text = text
 
 
+def _transform(t: Transform) -> str:
+    return f"translate({t.x.points:g} {t.y.points:g}) rotate({t.angle:g})"
+
+
 def _mark(group: Element, mark: OverlayMark) -> None:
     shape = mark.shape
     if mark.anchor is not None:
         group = SubElement(group, "g", {"data-anchor": mark.anchor})
+    t = mark.transform
+    if t.angle or t.x.points or t.y.points:
+        group = SubElement(
+            group,
+            "g",
+            transform=_transform(t),
+        )
     attrs = {"data-layer": mark.layer, "stroke": mark.color}
     dash = {
         "anchor": "2 2",
@@ -109,7 +120,7 @@ def render_overlay(groups: tuple[OverlayGroup, ...]) -> Element:
             "g",
             {
                 "data-identity": str(item.identity),
-                "transform": f"translate({t.x.points:g} {t.y.points:g}) rotate({t.angle:g})",
+                "transform": _transform(t),
             },
         )
         if item.hidden:

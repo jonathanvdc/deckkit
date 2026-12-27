@@ -592,3 +592,30 @@ def test_constraint_overlay_projects_edge_of_unplaced_reference(compiler):
     (edge,) = [mark.shape for mark in group.marks if mark.layer == "constraint-edge"]
     assert edge.bounds.width == pt(10)
     assert edge.bounds.height == pt(0)
+
+
+def test_overlay_preserves_original_anchor_under_canceling_rotations(compiler):
+    from deckkit.canvas import CanvasScene
+    from deckkit.inspection import LayoutOverlay
+    from deckkit.views import Canvas
+
+    area = Bounds(pt(10), pt(20), pt(30), pt(10))
+    view = (
+        Canvas(lambda *_: CanvasScene(anchors={"box": area}))
+        .frame(width=pt(100), height=pt(100))
+        .rotation(45)
+        .key("outer")
+        .rotation(-45)
+    )
+    scene = compiler.compile_view(view, inspect=True).inspect()
+    outer = scene.layout.find(key="outer")
+    overlay = LayoutOverlay(bounds=False, anchors=True, max_depth=0, diagnostics=False)
+    (group,) = overlay.build(scene, root=outer)
+    (box,) = (m for m in group.marks if m.anchor == "box")
+    assert box.shape == area
+    assert (
+        box.transform.then(group.transform).bounds(box.shape)
+        == outer.anchor("box").bounds
+    )
+    (svg_group,) = _overlay(scene.render_svg(root=outer, overlay=overlay))
+    assert "rotate(45)" in svg_group.find("./*[@data-anchor='box']/*").get("transform")
