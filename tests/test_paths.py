@@ -135,3 +135,25 @@ def test_oriented_bounds_retain_local_box_for_precise_line_clipping():
     assert region.bounds.clip_interval(start, end) is not None
     assert region.interval(start, end) is None
     assert region.interval(point(0, 0), point(200, 200)) is not None
+
+
+@pytest.mark.parametrize("angle", [0, 45, 72, 90, 165])
+def test_rotated_overlap_is_symmetric_and_invariant_under_common_rotation(angle):
+    from math import sqrt
+
+    from deckkit.geometry import Bounds, OrientedBounds
+
+    square = Bounds(pt(1000), pt(2000), pt(2), pt(2))
+    a, b = OrientedBounds(square, angle), OrientedBounds(square, angle + 45)
+    assert a.overlap_area(b) == pytest.approx(8 * (sqrt(2) - 1))
+    assert b.overlap_area(a) == pytest.approx(a.overlap_area(b))
+    assert a.overlap_area(a) == pytest.approx(4)
+
+
+def test_rotated_label_does_not_occupy_its_enclosing_corners():
+    from deckkit.geometry import Bounds, OrientedBounds
+
+    label = OrientedBounds(Bounds(pt(-40), pt(-6), pt(80), pt(12)), 45)
+    nearby = OrientedBounds(Bounds(pt(10), pt(-20), pt(8), pt(8)))
+    assert label.bounds.overlap_area(nearby.bounds) > 0
+    assert label.overlap_area(nearby) == nearby.overlap_area(label) == 0

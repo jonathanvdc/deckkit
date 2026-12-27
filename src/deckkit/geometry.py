@@ -5,7 +5,7 @@ from copy import copy
 from dataclasses import dataclass, field
 from functools import cached_property
 from itertools import accumulate
-from math import cos, hypot, isfinite, radians, sin
+from math import cos, fsum, hypot, isfinite, radians, sin
 from typing import ClassVar, Literal, Union
 
 from .units import Length, pt, require_length
@@ -403,6 +403,26 @@ class Transform:
         return path.transformed(self)
 
 
+def _clip_polygon(
+    vertices: list[tuple[float, float]], axis: int, bound: float, sign: int
+) -> list[tuple[float, float]]:
+    """Clip a convex polygon to one side of an axis-aligned boundary."""
+    if not vertices:
+        return []
+    result = []
+    a = vertices[-1]
+    for b in vertices:
+        start = sign * a[axis] - bound
+        end = sign * b[axis] - bound
+        if (start > 0) != (end > 0):
+            t = start / (start - end)
+            result.append((a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
+        if end <= 0:
+            result.append(b)
+        a = b
+    return result
+
+
 @dataclass(frozen=True)
 class OrientedBounds:
     """A rectangle with a clockwise rotation about its center."""
@@ -432,6 +452,35 @@ class OrientedBounds:
     @cached_property
     def _inverse(self) -> Transform:
         return Transform.rotation(-self.angle, self.box.center)
+
+    def overlap_area(self, other: OrientedBounds) -> float:
+        """Intersection area in square points, without counting empty rotated corners."""
+        overlap = self.bounds.overlap_area(other.bounds)
+        if not overlap or (self.angle % 90 == 0 and other.angle % 90 == 0):
+            return overlap
+        # Work about this box's center to keep the numbers small.
+        c, s = _components(other.angle - self.angle)
+        center = self._inverse.point(other.box.center)
+        origin = self.box.center
+        dx, dy = (center.x - origin.x).points, (center.y - origin.y).points
+        w, h = other.box.width.points / 2, other.box.height.points / 2
+        vertices = [
+            (dx + c * x - s * y, dy + s * x + c * y)
+            for x, y in ((-w, -h), (w, -h), (w, h), (-w, h))
+        ]
+        for axis, size in enumerate((self.box.width, self.box.height)):
+            for sign in (-1, 1):
+                vertices = _clip_polygon(vertices, axis, size.points / 2, sign)
+        area = (
+            abs(
+                fsum(
+                    x * v - y * u
+                    for (x, y), (u, v) in zip(vertices, vertices[1:] + vertices[:1])
+                )
+            )
+            / 2
+        )
+        return 0.0 if area < 1e-10 else area
 
     def interval(self, a: Point, b: Point) -> tuple[float, float] | None:
         if self.angle:
