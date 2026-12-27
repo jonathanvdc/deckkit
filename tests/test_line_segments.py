@@ -483,3 +483,4 @@ def test_longer_replacement_direct_label_stays_inside_the_plot(compiler):
         < labels[0].bounds.x + labels[0].bounds.width
         < paths[0].commands[1].point.x
     )
+    assert labels[0].bounds.y + labels[0].bounds.height < paths[0].commands[1].point.y

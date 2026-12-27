@@ -151,7 +151,12 @@ class _Label:
             and box.width <= plot.width
             and box.height <= plot.height
         ):
-            for candidate in _candidates(self, box.y, plot):
+            # Flipping straight to the left can cover the line ending
+            # at the point. Try the off-axis alternatives first.
+            candidates = sorted(
+                _candidates(self, box.y, plot), key=lambda c: c.y == box.y
+            )
+            for candidate in candidates:
                 if _contains(plot, candidate):
                     return self.at(candidate, plot)
             box = replace(
