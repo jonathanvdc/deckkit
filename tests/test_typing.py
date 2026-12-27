@@ -688,3 +688,14 @@ def test_line_motion_preserves_source_timing_through_highlighted_indentation(
         i * 0.125
         for i in range(ceil((before + 1) / stride), ceil((before + 7) / stride) + 1)
     ]
+
+
+@pytest.mark.parametrize("tail", ["", "a"])
+def test_synchronized_typing_shows_an_authored_prefix_immediately(compiler, tail):
+    content = Text(TextLine("$ ", TextBoundary("input"), tail), flow="verbatim")
+    compiled = _compile_type_slot(
+        compiler, content, boundary="input", typing=Typing(0.125, 3), preceding=5
+    )
+    inserted = _insertions(compiled.animation.builds[0])
+    assert inserted[0][0] == 0 and inserted[0][1].text == "$ "
+    assert len(inserted) == (2 if tail else 1)

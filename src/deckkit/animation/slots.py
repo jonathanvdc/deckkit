@@ -165,7 +165,12 @@ class TypeSlot(SlotAction):
         batch, partial = divmod(self.preceding_graphemes, stride)
         if not ends:
             delay = (batch + bool(partial)) * self.typing.interval
-            return (_ReplaceAt(delay, Endpoint.AFTER, discrete),)
+            finish = _ReplaceAt(delay, Endpoint.AFTER, discrete)
+            if first and delay:
+                # The prefix is already the complete destination. Show it
+                # immediately and keep the sequence clock for later actions.
+                return (_ReplaceAt(0, Endpoint.AFTER, discrete), finish)
+            return (finish,)
 
         # A batch can straddle consecutive text slots. Schedule all
         # pieces against the same clock and finish the last partial batch.
