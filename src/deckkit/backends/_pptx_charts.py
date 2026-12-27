@@ -43,14 +43,23 @@ class _WorkbookData:
             },
         ) as book:
             # Delegate layout to the writer used to compute chart references.
-            self.source._workbook_writer._populate_worksheet(book, book.add_worksheet())
+            sheet = book.add_worksheet()
+            # Some releases still interpret array formulas despite the
+            # strings_to_formulas flag. Force text for every label.
+            sheet.add_write_handler(
+                str,
+                lambda ws, row, col, value, *args: ws.write_string(
+                    row, col, value, *args
+                ),
+            )
+            self.source._workbook_writer._populate_worksheet(book, sheet)
         return stream.getvalue()
 
 
 def _check_label(node: DrawableChart, value: str) -> None:
-    if len(value) > 32767:
-        raise incompatible(node, "exceeds Excel's cell text limit")
     require_xml_text(value, "Chart label")
+    if len(value.encode("utf-16-le")) > 2 * 32767:
+        raise incompatible(node, "exceeds Excel's cell text limit")
 
 
 def _style(target: Any, style: ChartText) -> None:
@@ -94,6 +103,17 @@ def _workbook(
     from pptx.chart.data import CategoryChartData, XyChartData
     from pptx.enum.chart import XL_CHART_TYPE
 
+    # Excel stores category series in columns and XY series in separate
+    # tables stacked vertically with a heading and a spacer between them.
+    if len(plot.series) > 255:
+        raise incompatible(node, "exceeds Excel's limit of 255 series")
+    rows = (
+        sum(len(s.points) + 2 for s in plot.series) - 1
+        if isinstance(plot, LinePlot)
+        else len(plot.categories) + 1
+    )
+    if rows > 1048576:
+        raise incompatible(node, "exceeds Excel's worksheet row limit")
     if isinstance(plot, LinePlot):
         xy = XyChartData()  # type: ignore[no-untyped-call]
         for line in plot.series:

@@ -174,7 +174,9 @@ def test_native_chart_suggests_how_to_omit_the_color_channel_heading(tmp_path):
         Deck([Slide(Chart(_line(), pptx="native"))]).write_pptx(tmp_path / "chart.pptx")
 
 
-@pytest.mark.parametrize("label", ["=2+2", "mailto:info@example.org", "R&D <2026>"])
+@pytest.mark.parametrize(
+    "label", ["{=2+2}", "=2+2", "mailto:info@example.org", "R&D <2026>"]
+)
 def test_native_series_names_are_written_as_literal_workbook_text(tmp_path, label):
     line = LineMark([1, 2], x=value("X", float), y=value("Y", float), series=label)
     path = tmp_path / "literal.pptx"
@@ -189,10 +191,9 @@ def test_native_series_names_are_written_as_literal_workbook_text(tmp_path, labe
             assert [t.text for t in strings.findall(".//{*}t")] == [label]
 
 
-def test_native_series_names_cannot_truncate_in_the_workbook(tmp_path):
-    line = LineMark(
-        [1, 2], x=value("X", float), y=value("Y", float), series="s" * 32768
-    )
+@pytest.mark.parametrize("name", ["s" * 32768, "😀" * 16384], ids=["ascii", "utf16"])
+def test_native_series_names_cannot_truncate_in_the_workbook(tmp_path, name):
+    line = LineMark([1, 2], x=value("X", float), y=value("Y", float), series=name)
     with pytest.raises(ValueError, match="cell text limit"):
         Deck([Slide(Chart(line, pptx="native"))]).write_pptx(tmp_path / "long.pptx")
 
@@ -241,3 +242,16 @@ def test_native_plot_retains_custom_insets_and_stroke_and_uses_only_visible_font
         )
         == 2
     )
+
+
+def test_workbook_rejects_more_series_than_office_can_display(tmp_path):
+    mark = LineMark(
+        range(512),
+        x=value("n", float),
+        y=value("v", float),
+        group=value("Series", lambda n: n // 2),
+    )
+    with pytest.raises(ValueError, match="limit of 255 series"):
+        Deck([Slide(Chart(mark, legend=None, pptx="native"))]).write_pptx(
+            tmp_path / "many.pptx"
+        )
