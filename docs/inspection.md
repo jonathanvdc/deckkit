@@ -352,7 +352,8 @@ distance and one intersection witness. These rules use visible oriented
 rectangles and route centerlines, ignoring stroke thickness and paint
 cutouts. They ignore hidden placements unless `include_hidden=True`.
 A shared boundary or endpoint alone has zero clearance and is allowed
-by the overlap and crossing checks. A collapsed frame has no interior.
+by the overlap and crossing checks. Two paths meeting at an interior bend
+count as a crossing even if they do not change sides. A collapsed frame has no interior.
 It still has zero clearance from a containing box. An overlay draws a
 conflict only when both participants are in its scope.
 

@@ -455,17 +455,21 @@ class OrientedBounds:
 
     def overlap_area(self, other: OrientedBounds) -> float:
         """Intersection area in square points, without counting empty rotated corners."""
-        overlap = self.bounds.overlap_area(other.bounds)
-        if not overlap:
-            return 0.0
         if self.angle % 90 == 0 and other.angle % 90 == 0:
-            shared = self.bounds.intersection(other.bounds)
-            if shared is None or min(shared.width, shared.height) <= POINT_TOLERANCE:
-                return 0.0
-            return overlap
-        if self._separated_from(other) or other._separated_from(self):
-            return 0.0
-        vertices = self._intersection(other)
+            shared = self._shared_bounds(other)
+            return 0.0 if shared is None else shared.width.points * shared.height.points
+        return self._area(self._intersection(other))
+
+    def _shared_bounds(self, other: OrientedBounds) -> Bounds | None:
+        shared = self.bounds.intersection(other.bounds)
+        return (
+            shared
+            if shared is not None and min(shared.width, shared.height) > POINT_TOLERANCE
+            else None
+        )
+
+    @staticmethod
+    def _area(vertices: list[tuple[float, float]]) -> float:
         area = (
             abs(
                 fsum(
@@ -493,6 +497,12 @@ class OrientedBounds:
         )
 
     def _intersection(self, other: OrientedBounds) -> list[tuple[float, float]]:
+        if (
+            self._shared_bounds(other) is None
+            or self._separated_from(other)
+            or other._separated_from(self)
+        ):
+            return []
         # Work about this box's center to keep the numbers small.
         c, s = _components(other.angle - self.angle)
         center = self._inverse.point(other.box.center)
@@ -525,9 +535,8 @@ class OrientedBounds:
 
     def intersection_polygon(self, other: OrientedBounds) -> tuple[Point, ...]:
         """Vertices of the shared area in enclosing coordinates."""
-        if not self.overlap_area(other):
-            return ()
-        return self._project(self._intersection(other))
+        vertices = self._intersection(other)
+        return self._project(vertices) if self._area(vertices) else ()
 
     def contains(self, point: Point, *, inset: Length = pt(0)) -> bool:
         """Include boundary points. A positive inset requires interior clearance."""
