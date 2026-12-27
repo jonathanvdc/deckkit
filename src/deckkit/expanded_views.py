@@ -197,9 +197,8 @@ class ExpandedCanvas(ExpandedPrimitive):
                         element,
                         start=r.points[0],
                         end=r.points[-1],
-                        key=f"{key}/part:{i}",
                     )
-                    for i, r in enumerate(runs)
+                    for r in runs
                 )
             if isinstance(element, CanvasPath) and element.fill is None:
                 return tuple(
@@ -209,20 +208,25 @@ class ExpandedCanvas(ExpandedPrimitive):
                             MoveTo(r.points[0]),
                             *(LineTo(p) for p in r.points[1:]),
                         ),
-                        key=f"{key}/part:{i}",
                     )
-                    for i, r in enumerate(runs)
+                    for r in runs
                 )
             raise ValueError("InlinePath requires an unfilled line or polyline")
 
         if placement.exports.cutouts.keys() - {e.key for e in scene.elements}:
             raise ValueError("InlinePath requires a painted Canvas element")
 
-        def draw(index: int, element: CanvasElement) -> Drawable:
+        def draw(index: int, element: CanvasElement, part: int) -> Drawable:
+            # Keep generated segments outside the user key. An authored key
+            # may itself contain slashes, colons or a fragment-like suffix.
+            if element.key is None:
+                component = f"element:{index}"
+            elif element.key in placement.exports.cutouts:
+                component = f"fragment:{part}/key:{element.key}"
+            else:
+                component = f"key:{element.key}"
             drawable = element.make_drawable(
-                f"{self.identity}/key:{element.key}"
-                if element.key is not None
-                else f"{self.identity}/element:{index}",
+                f"{self.identity}/{component}",
                 origin,
                 context,
                 metadata,
@@ -233,9 +237,9 @@ class ExpandedCanvas(ExpandedPrimitive):
             return replace(drawable, metadata=replace(drawable.metadata, shadow=shadow))
 
         drawables = tuple(
-            draw(index, part)
+            draw(index, part, i)
             for index, element in enumerate(scene.elements)
-            for part in parts(element)
+            for i, part in enumerate(parts(element))
         )
         if scene.clip is not None:
             clip = Bounds(

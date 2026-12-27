@@ -591,3 +591,31 @@ def test_inline_cutouts_follow_the_painted_path_through_wrappers(compiler, degre
     assert len(direct) == len(forwarded) == 2
     for actual, expected in zip(forwarded, direct):
         assert actual == pytest.approx(expected)
+
+
+def test_generated_cutout_fragments_cannot_collide_with_canvas_keys(compiler):
+    from deckkit.annotations import InlinePath, PathAnchor
+    from deckkit.views import Rectangle
+
+    canvas = (
+        Canvas(
+            lambda context, size: CanvasScene(
+                Line(_point(0, 0), _point(40, 20), key="line"),
+                Line(_point(0, 30), _point(40, 30), key="line/part:0"),
+            )
+        )
+        .frame(width=pt(40), height=pt(30))
+        .key("chart")
+    )
+    label = Label(
+        PathAnchor.descendant("chart", "line"),
+        Rectangle().frame(width=pt(3), height=pt(3)),
+        placement=InlinePath(),
+    )
+    before = compiler.compile_view(Annotated(canvas))
+    after = compiler.compile_view(Annotated(canvas, label))
+    assert (
+        len({d.identity for d in after.drawable.walk() if isinstance(d, DrawableLine)})
+        == 3
+    )
+    compiler.changes(before, after)
