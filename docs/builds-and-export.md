@@ -463,7 +463,8 @@ Inside and outside positions are supported. For custom text, colors or
 labels hidden to avoid collisions, use shape export.
 
 The chart must stay static across builds. Other views on the slide can
-animate. Use `pptx="shapes"` for custom ticks and marks, direct line labels,
+animate. Use `pptx="shapes"` for custom axis strokes, ticks and marks,
+direct line labels,
 clipping, missing-value markers, or when callouts must follow the exact vector
 geometry. Native export rejects unsupported content with the slide and
 a reason. PowerPoint edits to the workbook do not move external annotations.
