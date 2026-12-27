@@ -383,9 +383,10 @@ Each gap leaves room for the connector’s endpoint trim. `OuterChannel`
 adds 12 pt of clearance by default. Set `around="endpoints"` to wrap
 just the participating boxes.
 
-These explicit routes assume a clear passage. The author chooses which
-side to use and keeps unrelated boxes out of the way. A missing common
-gap or a return that would retrace its entry leg raises an error.
+Each route checks its own endpoints. Keep entry and exit legs clear
+of other boxes, including the endpoints of other links in the same group.
+A missing common gap or a return that would retrace its entry leg raises
+an error.
 For automatic obstacle avoidance, see [graph routing](graphs.md).
 
 ### Custom routes
