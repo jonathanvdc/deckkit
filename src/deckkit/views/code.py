@@ -6,6 +6,7 @@ from bisect import bisect_right
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from hashlib import blake2b
+from typing import overload
 
 from typing_extensions import Self
 
@@ -119,6 +120,27 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]], _Soft
     animate_lines: bool
     _typing: Typing | None
     _reservation: SizeReservationSpec | None = None
+
+    @overload
+    def __init__(
+        self,
+        content: CodeLine,
+        *lines: CodeLine,
+        language: str | None = ...,
+        animate_lines: bool = ...,
+    ) -> None: ...
+    @overload
+    def __init__(
+        self, content: str, *, language: str | None = ..., animate_lines: bool = ...
+    ) -> None: ...
+    @overload
+    def __init__(
+        self,
+        content: CodeDocument | CodeFormat,
+        *,
+        language: None = ...,
+        animate_lines: bool = ...,
+    ) -> None: ...
 
     def __init__(
         self,

@@ -695,6 +695,8 @@ def check_api(compiler: Compiler) -> None:
     formatting = CodeFormat(doc).soft_breaks("x").style("x", SpanStyle(weight="bold"))
     assert_type(formatting, CodeFormat)
     assert_type(Code(formatting), Code)
+    Code(formatting, language="python")  # type: ignore[call-overload]
+    Code(formatting, CodeLine("y"))  # type: ignore[call-overload]
     assert_type(
         CodeEvolution(("first", doc)).formatted(lambda _, fmt: fmt.soft_breaks("x")),
         CodeEvolution,
