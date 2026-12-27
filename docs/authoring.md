@@ -863,6 +863,11 @@ disambiguates repeated names and uses text, keys or shape types for
 unnamed objects. To inspect the underlying drawing paths, export with
 `deck.write_pptx("debug.pptx", shape_names="identity")`.
 
+When migrating custom drawables, replace `DrawableMetadata.group_name`
+with `name`. Only an explicitly authored label populates this field and
+SVG’s `data-deckkit-name` attribute. PowerPoint derives its fallback labels
+at export time, including labels based on keys.
+
 See [Builds and export](builds-and-export.md#export-shadows-to-powerpoint)
 for PowerPoint shadow support.
 

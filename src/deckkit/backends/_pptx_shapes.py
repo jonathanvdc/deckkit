@@ -448,7 +448,13 @@ def add_shapes(
         return (group,)
     backgrounds = (
         tuple(
-            _add_node(shapes, child, slide_number)
+            _add_node(
+                shapes,
+                child,
+                slide_number,
+                name=(name or node.identity)
+                + child.identity.removeprefix(node.identity),
+            )
             for child in node.children
             if isinstance(child, DrawableRectangle)
         )

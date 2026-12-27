@@ -176,3 +176,38 @@ def test_canvas_keys_are_safe_for_exported_drawing_paths():
 
     with pytest.raises(ValueError, match="XML"):
         Rect(Bounds(pt(0), pt(0), pt(10), pt(10)), key="raw\x01key")
+
+
+def test_rich_text_decorations_have_roles_and_versioned_identities(tmp_path):
+    from pptx import Presentation
+
+    from deckkit.animation import SlideTimeline
+    from deckkit.themes import Color, SpanStyle
+    from deckkit.views import Strikethrough, TextLine, TextSpan, Underline
+
+    class Walk(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            ink = Color("#123456")
+            style = SpanStyle(
+                underline=Underline(ink), strikethrough=Strikethrough(ink)
+            )
+            return Text(
+                TextLine(
+                    TextSpan(str(context.state["step"]), style),
+                    background_style=Color("#ABCDEF"),
+                )
+            ).grouped("Content")
+
+    deck = Deck([Walk()])
+    path = tmp_path / "animation.pptx"
+    deck.write_pptx(path)
+    shapes = Presentation(path).slides[0].shapes[0].shapes
+    assert [s.name for s in shapes][:3] == ["Highlight", "Underline", "Strikethrough"]
+    deck.write_pptx(path, shape_names="identity")
+    groups = Presentation(path).slides[0].shapes
+    names = [s.name for g in groups for s in (g, *g.shapes)]
+    assert len(set(names)) == len(names)
+    assert all("#build-1" in s.name for s in groups[1].shapes)

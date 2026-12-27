@@ -70,7 +70,10 @@ class ShapeNames:
                 isinstance(node, DrawableRichText)
                 and shape.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE
             ):
-                label = f"{explicit} · Highlight" if explicit else "Highlight"
+                role = {"underline": "Underline", "strike": "Strikethrough"}.get(
+                    shape.name.rpartition(":")[2], "Highlight"
+                )
+                label = f"{explicit} · {role}" if explicit else role
             else:
                 label = explicit or _description(node, shape)
             if step:

@@ -26,6 +26,10 @@ from ._pptx_timing import OPENING, ShapeTarget, ShapeTargets, Version, append_ti
 from .pptx_animation import PptxBehavior, PptxBehaviorKind, PptxBuild, plan
 
 
+def _version_name(identity: str, build: int) -> str:
+    return f"{identity}#build-{build}" if build else identity
+
+
 def render_slide(
     slide: Any,
     compiled_slide: CompiledSlide,
@@ -106,7 +110,7 @@ class _SlideWriter:
                 self.add_shape(
                     behavior.replacement,
                     (step, index),
-                    name=f"{behavior.identity}#build-{step}",
+                    name=_version_name(behavior.identity, step),
                     local_slot=behavior.local_slot,
                     geometry=behavior.after,
                 )
@@ -150,7 +154,7 @@ class _SlideWriter:
             item = state[parent[-1].identity]
             containers = self.shape_tree(item.parent, build_index)
             group = containers.add_group_shape()
-            group.name = item.node.identity
+            group.name = _version_name(item.node.identity, build_index)
             self.names.assign((group,), item.node, item.name, build_index)
             if item.node.metadata.shadow is not None:
                 apply_shadow(
