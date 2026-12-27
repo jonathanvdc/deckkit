@@ -202,3 +202,20 @@ def test_outside_label_gets_its_natural_width(compiler):
     )
     layout = compiler.compile_view(diagram, inspect=True).layout
     assert layout.find(key="note").bounds.width > pt(50)
+
+
+def test_leader_is_part_of_automatic_scoring(compiler):
+    from deckkit.canvas import Stroke
+
+    diagram = Annotated(
+        HStack(rect().key("source"), rect(20).key("block"), spacing=pt(10)),
+        Label(
+            Anchor("source"),
+            rect(),
+            placement=Beside(gap=pt(40), fallback="error"),
+            key="note",
+            leader=Stroke(),
+        ),
+    )
+    layout = compiler.compile_view(diagram, inspect=True).layout
+    assert layout.find(key="note").bounds.x < layout.find(key="source").bounds.x

@@ -163,12 +163,16 @@ class ResolvedLabel(ResolvedAnnotation):
     contributes_to_fit: bool = False
     leader: bool = False
 
-    def leader_to(self, identity: ViewIdentity) -> ResolvedConnector:
+    @property
+    def leader_origin(self) -> ResolvedAnchor | ResolvedPathAnchor:
         start = self.anchor
         if isinstance(start, ResolvedAnchor) and start.position == RelativePoint.center:
             start = ResolvedAnchor(start.target, None, pt(0), pt(0))
+        return start
+
+    def leader_to(self, identity: ViewIdentity) -> ResolvedConnector:
         end = ResolvedAnchor(identity, None, pt(0), pt(0))
-        return ResolvedConnector(start, end, Straight(), pt(0), ())
+        return ResolvedConnector(self.leader_origin, end, Straight(), pt(0), ())
 
     @property
     def automatic(self) -> bool:
@@ -189,7 +193,17 @@ class ResolvedLabel(ResolvedAnnotation):
             if isinstance(self.placement, Beside)
             else ProposedSize(container.width, container.height)
         )
+        obstacles = (
+            _obstacles(
+                bounds,
+                container,
+                _endpoint(self.leader_origin, bounds) if self.leader else None,
+            )
+            if self.automatic
+            else None
+        )
         if isinstance(self.placement, Beside):
+            assert obstacles is not None
             assert isinstance(self.anchor, ResolvedAnchor)
             target_box = bounds[self.anchor.target].bounds.translated(
                 self.anchor.offset_x, self.anchor.offset_y
@@ -199,7 +213,7 @@ class ResolvedLabel(ResolvedAnnotation):
                 _endpoint(self.anchor, bounds).point,
                 plan.width,
                 plan.height,
-                _obstacles(bounds, container),
+                obstacles,
             )
         elif isinstance(self.anchor, ResolvedPathAnchor):
             geometry = bounds[self.anchor.target]
@@ -213,7 +227,7 @@ class ResolvedLabel(ResolvedAnnotation):
                 self.anchor.segment,
                 plan.width,
                 plan.height,
-                _obstacles(bounds, container) if self.automatic else None,
+                obstacles,
             )
         else:
             selected = LabelPosition(_endpoint(self.anchor, bounds).point)
@@ -227,7 +241,9 @@ class ResolvedLabel(ResolvedAnnotation):
 
 
 def _obstacles(
-    bounds: Mapping[AnchorTarget, AnchorGeometry], container: Bounds
+    bounds: Mapping[AnchorTarget, AnchorGeometry],
+    container: Bounds,
+    leader: Endpoint | None,
 ) -> Obstacles:
     return Obstacles.collect(
         (
@@ -241,6 +257,7 @@ def _obstacles(
         # A wrapper re-exports its child's route. Score only the
         # original so adding a wrapper cannot change its weight.
         (g.path for g in bounds.values() if g.origin is None and g.path is not None),
+        leader=leader,
     )
 
 

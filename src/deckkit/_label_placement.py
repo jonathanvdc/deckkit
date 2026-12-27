@@ -6,8 +6,9 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal
 
+from ._routing import Endpoint, RoutingContext
 from .geometry import Bounds, OrientedBounds, PathGeometry, Point
-from .spatial import Interference, interior_interval
+from .spatial import Interference, interior_interval, proximity
 from .units import Length, pt, require_length
 
 
@@ -16,10 +17,15 @@ class Obstacles:
     boxes: tuple[OrientedBounds, ...]
     segments: tuple[tuple[Point, Point], ...]
     vertices: tuple[OrientedBounds, ...]
+    leader: Endpoint | None = None
 
     @classmethod
     def collect(
-        cls, boxes: Iterable[OrientedBounds], paths: Iterable[PathGeometry]
+        cls,
+        boxes: Iterable[OrientedBounds],
+        paths: Iterable[PathGeometry],
+        *,
+        leader: Endpoint | None = None,
     ) -> Obstacles:
         routes = tuple(paths)
         # Allow a little breathing room at bends and arrowheads.
@@ -31,12 +37,29 @@ class Obstacles:
         segments = tuple(
             (a, b) for route in routes for a, b in zip(route.points, route.points[1:])
         )
-        return cls(tuple(dict.fromkeys(boxes)), segments, vertices)
+        return cls(tuple(dict.fromkeys(boxes)), segments, vertices, leader)
+
+    def _leader_crossings(self, region: OrientedBounds) -> int:
+        if self.leader is None:
+            return 0
+        end = Endpoint(region.box.center, region, None)
+        line = RoutingContext(self.leader, end, pt(0), region.bounds).via()
+        if not line.length.points:
+            return 0
+        a, b = line.points
+        return sum(
+            interior_interval(box, a, b) is not None
+            for box in self.boxes
+            if not box.contains(self.leader.point)
+        ) + sum(
+            proximity(line, PathGeometry(segment)).overlaps for segment in self.segments
+        )
 
     def score(self, region: OrientedBounds) -> Interference:
         return Interference(
             sum(region.overlap_area(b) for b in self.boxes),
-            sum(interior_interval(region, a, b) is not None for a, b in self.segments),
+            sum(interior_interval(region, a, b) is not None for a, b in self.segments)
+            + self._leader_crossings(region),
             sum(region.overlap_area(v) for v in self.vertices),
         )
 
