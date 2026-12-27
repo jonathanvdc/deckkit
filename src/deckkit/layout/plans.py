@@ -160,6 +160,32 @@ class LayoutPlan:
         )
 
     @classmethod
+    def container(
+        cls,
+        allocation: LayoutSize,
+        placements: Sequence[Placement],
+        *,
+        payload: object = None,
+    ) -> LayoutPlan:
+        """Fit the contributing children, independent of unused allocation."""
+        return cls(
+            LayoutGeometry.container(allocation, placements), tuple(placements), payload
+        )
+
+    @classmethod
+    def enclosing(
+        cls,
+        allocation: LayoutSize,
+        placements: Sequence[Placement],
+        *,
+        payload: object = None,
+    ) -> LayoutPlan:
+        """Fit the allocation plus any protruding child requirements."""
+        return cls(
+            LayoutGeometry.enclosing(allocation, placements), tuple(placements), payload
+        )
+
+    @classmethod
     def rotating(cls, measurement: Measurement, degrees: float) -> LayoutPlan:
         allocation = measurement.geometry.allocation.rotated_size(degrees)
         width, height = allocation.width.value, allocation.height.value

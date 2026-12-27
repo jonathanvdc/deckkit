@@ -385,6 +385,16 @@ class LayoutRect:
             offer.height or self.height,
         )
 
+    def contains(self, other: LayoutRect) -> bool:
+        return not self.outside_axes(other)
+
+    def outside_axes(self, other: LayoutRect) -> AxisSet:
+        a, b = self.bounds, other.bounds
+        return AxisSet(
+            exceeds(a.x, b.x) or exceeds(b.x + b.width, a.x + a.width),
+            exceeds(a.y, b.y) or exceeds(b.y + b.height, a.y + a.height),
+        )
+
     def exceeds(self, available: LayoutRect | ProposedSize) -> AxisSet:
         """Compare extents, leaving unconstrained axes unrestricted."""
         return AxisSet(

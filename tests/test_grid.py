@@ -348,3 +348,31 @@ def test_grid_width_traces_controlling_cells_spans_and_shares(compiler):
     assert first.proposal.width.value == pt(100)
     assert second.proposal.width.value == pt(200)
     assert "300 pt frame" in first.explain()
+
+
+def test_grid_reserves_a_cells_full_fitting_height(compiler):
+    from deckkit.drawables import Bounds
+    from deckkit.layout import LayoutPlan
+    from deckkit.views import LayoutView, ViewThatFits
+
+    class Tall(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            return LayoutPlan.box(
+                pt(10), pt(10), fitting_bounds=Bounds(pt(0), pt(-5), pt(10), pt(50))
+            )
+
+    grid = Grid(
+        GridRow(Tall()),
+        GridRow(Rectangle().frame(width=pt(10), height=pt(8)).key("next")),
+        vertical_spacing=pt(0),
+    )
+    layout = compiler.compile_view(grid, trace=True).layout
+    assert layout.find(view_type=Tall).local_transform.y == pt(5)
+    assert layout.root.bounds.height == pt(58)
+    assert layout.find(key="next").local_transform.y == pt(50)
+    choice = ViewThatFits(grid, Rectangle().key("fallback"), axes="height")
+    layout = compiler.compile_view(choice.frame(height=pt(20)), trace=True).layout
+    assert layout.find(view_type=ViewThatFits).children[0].key == "fallback"

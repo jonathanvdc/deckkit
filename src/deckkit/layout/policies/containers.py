@@ -11,7 +11,6 @@ from .. import (
     LayoutChild,
     LayoutContext,
     LayoutDimension,
-    LayoutGeometry,
     LayoutPlan,
     LayoutSize,
     Measurement,
@@ -174,7 +173,7 @@ class StackLayout:
                 )
             )
         size = LayoutSize(extent, other) if horizontal else LayoutSize(other, extent)
-        return LayoutPlan(LayoutGeometry.container(size, placements), tuple(placements))
+        return LayoutPlan.container(size, placements)
 
 
 @dataclass(frozen=True)
@@ -204,7 +203,7 @@ class OverlayLayout:
             )
             for measured in plans
         )
-        return LayoutPlan(LayoutGeometry.container(allocation, placements), placements)
+        return LayoutPlan.container(allocation, placements)
 
 
 @dataclass(frozen=True)

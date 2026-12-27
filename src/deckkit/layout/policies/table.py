@@ -14,6 +14,7 @@ from .. import (
     LayoutContext,
     LayoutDimension,
     LayoutPlan,
+    LayoutSize,
     MeasurementKey,
     ProposedSize,
 )
@@ -156,7 +157,9 @@ class TableLayout:
             "height", [row.allocation.height for row in rows], pt(0)
         )
         placements = tuple(row.place(y=y) for row, y in zip(rows, origins))
-        return LayoutPlan.box(resolved.total, height, placements, payload=resolved)
+        return LayoutPlan.enclosing(
+            LayoutSize(resolved.total, height), placements, payload=resolved
+        )
 
     def _column_widths(
         self, measured: Sequence[RowMetrics], proposal: ProposedSize

@@ -13,6 +13,7 @@ from .. import (
     LayoutContext,
     LayoutDimension,
     LayoutPlan,
+    LayoutSize,
     ProposedSize,
 )
 from .tracks import (
@@ -89,4 +90,4 @@ class GridLayout:
             for plan, y in zip(rows, origins)
             for p in plan.placements
         )
-        return LayoutPlan.box(extent, height, placements)
+        return LayoutPlan.enclosing(LayoutSize(extent, height), placements)

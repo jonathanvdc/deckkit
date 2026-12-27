@@ -111,9 +111,16 @@ class LayoutGeometry:
     def enclosing(
         cls, allocation: LayoutSize, placements: Sequence[Placement]
     ) -> LayoutGeometry:
+        """Reserve the full allocation and any contributing content beyond it."""
+        allocated = LayoutRect.box(allocation)
+        overflowing = [
+            p.projected
+            for p in placements
+            if p.contributes_to_fit and not allocated.contains(p.projected)
+        ]
         return cls(
-            LayoutRect.box(allocation),
-            LayoutRect.union([p.projected for p in placements if p.contributes_to_fit]),
+            allocated,
+            LayoutRect.union([allocated, *overflowing]) if overflowing else allocated,
         )
 
     @staticmethod

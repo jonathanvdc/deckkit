@@ -14,6 +14,7 @@ from .. import (
     LayoutDimension,
     LayoutOverflow,
     LayoutPlan,
+    LayoutSize,
     MeasurementEnvironment,
     ProposedSize,
 )
@@ -336,6 +337,8 @@ def measure_grid_row(
             ).clamped(minimum=pt(0))
         plan = child.measure(ProposedSize(width=inner_width), environment=environment)
         outer_height = plan.allocation.height
+        if exceeds(plan.size.height.value, outer_height.value):
+            outer_height = plan.size.height
         if area.vertical_padding != pt(0):
             outer_height = outer_height.adding(area.vertical_padding, "padding")
         if exceeds(plan.size.width.value, inner_width.value):
@@ -349,12 +352,23 @@ def measure_grid_row(
     height = LayoutDimension.maximum("height", heights)
     placements = []
     for plan, area in zip(plans, areas):
-        offset = plan.geometry.aligned(
-            area.width.value - area.horizontal_padding,
-            height.value - area.vertical_padding,
-            area.alignment,
+        # Prefer the allocation when it contains the required content. A
+        # protruding fitting rectangle must itself align to the cell.
+        inner_w = area.width.value - area.horizontal_padding
+        inner_h = height.value - area.vertical_padding
+        geometry = plan.geometry
+        offset = geometry.aligned(inner_w, inner_h, area.alignment)
+        outside = geometry.allocation.outside_axes(geometry.fitting)
+        fit = geometry.fitting_bounds
+        dx = (
+            (inner_w - fit.width) * area.alignment.x - fit.x
+            if outside.width
+            else offset.x
         )
-        placements.append(
-            plan.place(area.x + area.leading + offset.x, area.top + offset.y)
+        dy = (
+            (inner_h - fit.height) * area.alignment.y - fit.y
+            if outside.height
+            else offset.y
         )
-    return LayoutPlan.box(width, height, tuple(placements))
+        placements.append(plan.place(area.x + area.leading + dx, area.top + dy))
+    return LayoutPlan.enclosing(LayoutSize(width, height), placements)
