@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import TypeVar
 
+from .animation import StepEnum
+
 _T = TypeVar("_T")
 
 
@@ -18,9 +20,16 @@ def slide_at(slides: Sequence[_T], number: int) -> _T:
     return slides[number - 1]
 
 
-def state_at(states: Sequence[_T], number: int, step: int) -> _T:
+def step_index(step: int | StepEnum) -> int:
+    if isinstance(step, StepEnum):
+        return step.index
     if isinstance(step, bool) or not isinstance(step, int):
-        raise TypeError("Build step must be an integer")
+        raise TypeError("Build step must be an integer or StepEnum")
+    return step
+
+
+def state_at(states: Sequence[_T], number: int, step: int | StepEnum) -> _T:
+    step = step_index(step)
     if not 0 <= step < len(states):
         raise IndexError(f"Build step {step} is out of range for slide {number}")
     return states[step]

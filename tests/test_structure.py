@@ -232,3 +232,27 @@ def test_notes_keep_modifiers_on_slotted_slide_subclasses():
     s = Heading("A").key("a")
     deck = Deck([s]).with_notes({"a": "notes"})
     assert deck.slide("a").speaker_notes == "notes"
+
+
+def test_step_enums_and_keys_are_shared_by_inspection_and_export(tmp_path):
+    from deckkit.animation import StepEnum
+    from deckkit.units import pt
+    from deckkit.views import Text
+
+    class Walk(StepEnum):
+        OPEN = "open"
+        END = "end"
+
+    class Demo(Slide):
+        def timeline(self):
+            return Walk.timeline()
+
+    report = Deck(
+        [Demo(Text("large").frame(width=pt(2), height=pt(2))).key("example")]
+    ).inspect()
+    assert report.compiled.slide("example").state(Walk.END).step == 1
+    diagnostics = report.diagnostics.filter(slide="example", step=Walk.END)
+    assert diagnostics and diagnostics == report.diagnostics.filter(slide=1, step=1)
+    assert report.write_svg(
+        tmp_path / "demo.svg", slide="example", step=Walk.END
+    ).exists()

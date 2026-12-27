@@ -22,6 +22,7 @@ class _Notes(Protocol):
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from .animation import StepEnum
     from .backends._raster import Rasterizer
     from .compiler import CompiledDeck
     from .context import State
@@ -251,7 +252,7 @@ class Deck(Sequence[Slide]):
         state: State | None = None,
         *,
         slide: int | str = 1,
-        step: int = 0,
+        step: int | StepEnum = 0,
         measurer: TextMeasurer | None = None,
         font_resolver: FontResolver | None = None,
         embed_fonts: bool = False,
@@ -293,7 +294,7 @@ class Deck(Sequence[Slide]):
         state: State | None = None,
         *,
         slide: int | str = 1,
-        step: int = 0,
+        step: int | StepEnum = 0,
         width: int | None = None,
         measurer: TextMeasurer | None = None,
         font_resolver: FontResolver | None = None,

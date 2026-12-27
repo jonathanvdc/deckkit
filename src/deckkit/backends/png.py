@@ -12,6 +12,7 @@ from ._raster import rasterizer as _rasterizer
 from ._slide_states import state_paths
 
 if TYPE_CHECKING:
+    from ..animation import StepEnum
     from ..compiler import CompiledDeck
 
 
@@ -20,16 +21,17 @@ def write_png(
     path: str | PathLike[str],
     *,
     slide: int | str = 1,
-    step: int = 0,
+    step: int | StepEnum = 0,
     width: int | None = None,
     rasterizer: Rasterizer = "librsvg",
 ) -> Path:
     """Write one state from an already compiled deck as a PNG."""
     compiled = deck.slide(slide)
-    artwork = compiled.state(step).drawable
+    state = compiled.state(step)
+    artwork = state.drawable
     target = Path(path)
     with (
-        compiled.location.context(step),
+        compiled.location.context(state.step),
         _rasterizer((artwork,), width, rasterizer) as convert,
     ):
         target.write_bytes(convert(svg.render(artwork)))

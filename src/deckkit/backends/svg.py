@@ -35,6 +35,7 @@ from ._font_embedding import open_embeddable_font
 from ._slide_states import state_paths
 
 if TYPE_CHECKING:
+    from ..animation import StepEnum
     from ..animation._playback import Frame, Placement
     from ..compiler import CompiledDeck
     from ..inspection.overlay import OverlayGroup
@@ -117,13 +118,13 @@ def write_svg(
     path: str | PathLike[str],
     *,
     slide: int | str = 1,
-    step: int = 0,
+    step: int | StepEnum = 0,
     embed_fonts: bool = False,
 ) -> Path:
     """Write one state from an already compiled deck."""
     compiled = deck.slide(slide)
     state = compiled.state(step)
-    with compiled.location.context(step):
+    with compiled.location.context(state.step):
         return _write_scene(state.drawable, Path(path), {} if embed_fonts else None)
 
 

@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import overload
 
+from .._selection import step_index
+from ..animation import StepEnum
 from ..identity import KeySegment, StructuralSegment, ViewIdentity
 
 
@@ -120,16 +122,24 @@ class Diagnostics(Sequence[Diagnostic]):
         *,
         code: str | None = None,
         severity: Severity | None = None,
-        slide: int | None = None,
-        step: int | None = None,
+        slide: int | str | None = None,
+        step: int | StepEnum | None = None,
         where: Callable[[Diagnostic], bool] | None = None,
     ) -> Diagnostics:
+        if step is not None:
+            step = step_index(step)
         return Diagnostics(
             d
             for d in self
             if (code is None or d.code == code)
             and (severity is None or d.severity == severity)
-            and (slide is None or d.location.slide == slide)
+            and (
+                slide is None
+                or (
+                    d.location.slide_key if isinstance(slide, str) else d.location.slide
+                )
+                == slide
+            )
             and (step is None or d.location.step == step)
             and (where is None or where(d))
         )

@@ -120,7 +120,7 @@ class SlideInspection:
         return state_at(
             self.states,
             self.location.number,
-            step.index if isinstance(step, StepEnum) else step,
+            step,
         )
 
     def compare(
@@ -160,7 +160,7 @@ class DeckInspection:
         path: str | PathLike[str],
         *,
         slide: int | str = 1,
-        step: int = 0,
+        step: int | StepEnum = 0,
         root: LayoutRoot | None = None,
         overlay: LayoutOverlay = _DEFAULT_OVERLAY,
         embed_fonts: bool = False,
