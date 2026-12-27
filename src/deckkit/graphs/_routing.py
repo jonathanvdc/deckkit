@@ -44,8 +44,16 @@ def _blocked(path: Sequence[Point], obstacles: Sequence[Bounds]) -> bool:
 def _detour(a: Point, b: Point, obstacles: list[Bounds]) -> list[Point] | None:
     """Find a short visible path through corners only when a leg is blocked."""
 
+    # Nearby candidate legs tend to hit the same blocker. Test it first
+    # without changing vertex order, which breaks ties in the search.
+    checks = obstacles.copy()
+
     def clear(start: Point, end: Point) -> bool:
-        return all(box.clip_interval(start, end) is None for box in obstacles)
+        for i, box in enumerate(checks):
+            if box.clip_interval(start, end) is not None:
+                checks[0], checks[i] = box, checks[0]
+                return False
+        return True
 
     if clear(a, b):
         return []
@@ -63,10 +71,11 @@ def _detour(a: Point, b: Point, obstacles: list[Bounds]) -> list[Point] | None:
             for x in (outer.x, outer.x + outer.width)
             for y in (outer.y, outer.y + outer.height)
         )
+    remaining = [_distance(v, b) for v in vertices]
     costs = [inf] * len(vertices)
     costs[0] = 0
     previous = [0] * len(vertices)
-    queue = [(_distance(a, b), 0.0, 0)]
+    queue = [(remaining[0], 0.0, 0)]
     while queue:
         _, cost, i = heappop(queue)
         if cost > costs[i]:
@@ -81,10 +90,15 @@ def _detour(a: Point, b: Point, obstacles: list[Bounds]) -> list[Point] | None:
             if costs[j] <= cost:
                 continue
             candidate = cost + _distance(vertices[i], end) + (4 if j != 1 else 0)
-            if candidate < costs[j] and clear(vertices[i], end):
+            estimate = candidate + remaining[j]
+            if (
+                candidate < costs[j]
+                and estimate <= costs[1]
+                and clear(vertices[i], end)
+            ):
                 costs[j] = candidate
                 previous[j] = i
-                heappush(queue, (candidate + _distance(end, b), candidate, j))
+                heappush(queue, (estimate, candidate, j))
     return None
 
 
