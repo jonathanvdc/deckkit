@@ -977,3 +977,25 @@ def test_scene_clipping_preserves_item_obstacle_policy():
     assert not guide.obstacle
     with pytest.raises(TypeError, match="obstacle"):
         CanvasItem(item.element, obstacle=1)
+
+
+@pytest.mark.parametrize("visible", [False, True])
+def test_canvas_item_reserves_hidden_geometry_across_wrappers(compiler, visible):
+    shape = Rect(Bounds(pt(110), pt(20), pt(30), pt(40)), key="mark")
+    scene = CanvasScene(CanvasItem(shape, visible=visible))
+    canvas = Canvas(lambda *_: scene).padding(pt(5)).key("canvas")
+    anchor = Anchor.descendant("canvas", "mark")
+    view = Annotated(
+        canvas, Label(anchor, "Always", visible=True), Label(anchor, "Sometimes")
+    )
+    nodes = list(compiler.compile_view(view).drawable.walk())
+    assert len([n for n in nodes if isinstance(n, DrawableRectangle)]) == int(visible)
+    texts = {n.text: n.bounds for n in nodes if isinstance(n, DrawableText)}
+    assert ("Sometimes" in texts) == visible
+    assert texts["Always"].center == _point(130, 45)
+    assert scene.attachments(None)["mark"].visible == visible
+
+
+def test_invalid_canvas_item_visibility():
+    with pytest.raises(TypeError, match="visible"):
+        CanvasItem(Line(_point(0, 0), _point(5, 5)), visible=1)

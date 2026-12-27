@@ -24,8 +24,11 @@ class CanvasItem:
     element: CanvasElement
     clip: Bounds | None = None
     obstacle: bool = True
+    visible: bool = True
 
     def __post_init__(self) -> None:
+        if not isinstance(self.visible, bool):
+            raise TypeError("CanvasItem.visible must be a boolean")
         if not isinstance(self.obstacle, bool):
             raise TypeError("CanvasItem.obstacle must be a boolean")
         if not isinstance(self.element, CanvasElement):
@@ -142,7 +145,9 @@ class CanvasScene:
                 **{name: LocalAnchor(value) for name, value in self._anchors.items()},
                 **{
                     item.element.key: LocalAnchor(
-                        item.anchor_geometry(context), obstacle=item.obstacle
+                        item.anchor_geometry(context),
+                        visible=item.visible,
+                        obstacle=item.obstacle,
                     )
                     for item in self.items
                     if item.element.key is not None

@@ -229,6 +229,7 @@ class ExpandedCanvas(ExpandedPrimitive):
         drawables = tuple(
             draw(index, part, i)
             for index, item in enumerate(scene.items)
+            if item.visible
             for i, part in enumerate(parts(item.element))
         )
         return scene.make_group(
