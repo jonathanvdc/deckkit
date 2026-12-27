@@ -488,9 +488,10 @@ To prefer alignment to a fixed port, pass a strength to `Align`. For
 example, `Align(Port("input", side="left"), "parse", strength="strong")`
 asks the left edge of the input to line up with the center of the parser.
 The layout tries an order suggested by the preferences when that could
-lower their weighted cost. If new and retained nodes tie, it can also
-try placing new nodes first. A feasible arrangement can
-still have unmet preferences. `check_positions` reports these with the
+lower their weighted cost. If new and retained nodes tie, it tries placing
+new nodes first and last, then checks individual rows for improvements.
+The search is bounded, so a feasible arrangement can still have unmet
+preferences. `check_positions` reports these with the
 node and member names in `details.relation` and the distance in
 `details.error`. For a port alignment,
 `GraphLayoutResult.unmet[i].constraint` is a `MeasuredAlignment`

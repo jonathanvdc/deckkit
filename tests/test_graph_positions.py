@@ -764,3 +764,21 @@ def test_an_order_with_redundant_pairs_needs_no_interval_capacity_checks():
     keys = list(map(str, range(100)))
     pairs = [(a, b) for step in (1, 2) for a, b in zip(keys, keys[step:])]
     assert not list(RowPrecedence(pairs).branching_intervals())
+
+
+def test_soft_ties_can_improve_a_feasible_hard_fallback():
+    from deckkit.graphs import KeepPositions, LayerOrder
+
+    prior = LayeredLayout().layout(
+        _fractional_context("acdfgi", 40, ("ad", "cf", "dg", "fi"))
+    )
+    context = _fractional_context("abcdefghi", 40, ("ad", "be", "cf", "dg", "eh", "fi"))
+    rules = [
+        KeepPositions(prior),
+        LayerOrder("a", "b"),
+        LayerOrder("e", "f"),
+        LayerOrder("h", "i"),
+        *(Pin(k, x=prior.centers[k].x) for k in "acdf"),
+    ]
+    result = LayeredLayout(constraints=rules).layout(context)
+    assert not result.unmet

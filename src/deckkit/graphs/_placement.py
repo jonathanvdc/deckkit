@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
+from enum import Enum, auto
 from itertools import combinations
 from math import fsum, ulp
 
@@ -130,6 +131,12 @@ def _packing(
             )
 
 
+class _Order(Enum):
+    PREFERRED_FIRST = auto()
+    PREFERRED_LAST = auto()
+    REQUIRED_ONLY = auto()
+
+
 @dataclass(frozen=True)
 class _RowPacking:
     """Order constrained centers, filling remaining slots with free nodes and guides."""
@@ -143,14 +150,14 @@ class _RowPacking:
         self,
         row: list[Vertex],
         fixed_keys: frozenset[str],
-        *,
-        prefer_first: bool | None = True,
+        order: _Order,
     ) -> list[Vertex]:
         fixed = sorted(
             (k for k in row if isinstance(k, str) and k in fixed_keys),
             key=self.positions.__getitem__,
         )
-        if prefer_first is not None:
+        if order is not _Order.REQUIRED_ONLY:
+            prefer_first = order is _Order.PREFERRED_FIRST
             # Near-coincident centers may differ by a few solver ulps.
             # Anchor each tie to its first value, avoiding tolerance chains.
             i = 0
@@ -185,7 +192,7 @@ class _RowPacking:
                     if room[i - 1] < need:
                         # Only speculate on numerical ties while generating
                         # preferences. The solver still verifies every gap.
-                        if prefer_first is None:
+                        if order is _Order.REQUIRED_ONLY:
                             continue
                         before, after = fixed[i - 1], fixed[i]
                         tolerance = 4 * max(
@@ -203,16 +210,14 @@ class _RowPacking:
             result.extend([name, *free])
         return result
 
-    def order(
-        self, graph: LayerGraph, *, hard: bool = False, prefer_first: bool = True
-    ) -> LayerGraph:
-        fixed = self.required if hard else self.required | self.preferred
+    def order(self, graph: LayerGraph, order: _Order) -> LayerGraph:
+        fixed = (
+            self.required
+            if order is _Order.REQUIRED_ONLY
+            else self.required | self.preferred
+        )
         return replace(
-            graph,
-            layers=[
-                self.arrange(row, fixed, prefer_first=None if hard else prefer_first)
-                for row in graph.layers
-            ],
+            graph, layers=[self.arrange(row, fixed, order) for row in graph.layers]
         )
 
     def overlaps(
@@ -282,53 +287,56 @@ class _PackingSearch:
         ):
             return self.graph, best
         rows = self._rows(relaxed)
-        candidate, packed = self._preferences(rows)
-        if packed is not None and (
-            best is None or packed.penalty + POINT_TOLERANCE.points < best.penalty
-        ):
-            return candidate, packed
-        if best is not None:
-            return self.graph, best
-        # Only hard feasibility warrants exploring alternative orientations.
-        return self._recover(rows)
+        first = rows.order(self.graph, _Order.PREFERRED_FIRST)
+        winner = self.graph
+        choices = [first]
+        if self.preferred and self.required - self.preferred:
+            last = rows.order(self.graph, _Order.PREFERRED_LAST)
+            if first.layers != last.layers:
+                choices.append(last)
+        for choice in choices:
+            if choice.layers == self.graph.layers:
+                continue
+            solved = self._fit(choice)
+            if solved is not None and (
+                best is None or solved.penalty + POINT_TOLERANCE.points < best.penalty
+            ):
+                winner, best = choice, solved
+                if not solved.unmet:
+                    return winner, best
+        if best is None:
+            # Only hard feasibility warrants exploring alternative orientations.
+            winner, best = self._recover(rows)
+        if len(choices) == 2 and best.unmet:
+            return self._improve_rows(winner, best, choices[0], choices[1])
+        return winner, best
 
-    def _preferences(
-        self, rows: _RowPacking
-    ) -> tuple[LayerGraph, PositionSolution | None]:
-        """Break mixed ties globally, then try one improvement per affected row."""
-        candidate = rows.order(self.graph)
-        packed = self._fit(candidate)
-        if (
-            not self.preferred
-            or not self.required - self.preferred
-            or (packed is not None and not packed.unmet)
-        ):
-            return candidate, packed
-        mirror = rows.order(self.graph, prefer_first=False)
-        affected = [
-            i for i, (a, b) in enumerate(zip(candidate.layers, mirror.layers)) if a != b
-        ]
-        if not affected:
-            return candidate, packed
-        other = self._fit(mirror)
-        if other is not None and (packed is None or other.penalty < packed.penalty):
-            candidate, mirror, packed = mirror, candidate, other
-        # One row may need to insert a sibling before retained nodes while
-        # the next must insert after them. Avoid the product of all ties.
-        if len(affected) > 1 and packed is not None:
-            for i in affected:
-                if not packed.unmet:
-                    break
-                layers = candidate.layers.copy()
-                layers[i] = mirror.layers[i]
-                trial = replace(candidate, layers=layers)
+    def _improve_rows(
+        self,
+        winner: LayerGraph,
+        best: PositionSolution,
+        first: LayerGraph,
+        last: LayerGraph,
+    ) -> tuple[LayerGraph, PositionSolution]:
+        """Try local tie directions without exploring their Cartesian product."""
+        for i, (a, b) in enumerate(zip(first.layers, last.layers)):
+            if a == b:
+                continue
+            for row in (a, b):
+                if winner.layers[i] == row:
+                    continue
+                layers = winner.layers.copy()
+                layers[i] = row
+                trial = replace(winner, layers=layers)
                 improved = self._fit(trial)
                 if (
                     improved is not None
-                    and improved.penalty + POINT_TOLERANCE.points < packed.penalty
+                    and improved.penalty + POINT_TOLERANCE.points < best.penalty
                 ):
-                    candidate, packed = trial, improved
-        return candidate, packed
+                    winner, best = trial, improved
+                    if not best.unmet:
+                        return winner, best
+        return winner, best
 
     def _branches(
         self, parent: _Branch, rows: _RowPacking, candidate: LayerGraph
@@ -367,7 +375,7 @@ class _PackingSearch:
                     failed = branch.rules
                     continue
                 rows = self._rows(solution)
-            candidate = rows.order(self.graph, hard=True)
+            candidate = rows.order(self.graph, _Order.REQUIRED_ONLY)
             packed = self._fit(candidate)
             if packed is not None:
                 return candidate, packed
