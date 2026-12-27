@@ -77,114 +77,148 @@ class StackLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
-        horizontal = self.axis == "horizontal"
-        main_axis: Dimension = "width" if horizontal else "height"
-        cross_axis: Dimension = "height" if horizontal else "width"
-        available = proposal.dimension(main_axis)
-        cross_proposal = proposal.dimension(cross_axis)
+        return _StackMeasurement(self, proposal, children).plan()
 
-        def request(
-            value: LayoutDimension | None, cross_size: LayoutDimension | None
-        ) -> ProposedSize:
-            width, height = (value, cross_size) if horizontal else (cross_size, value)
-            return proposal.replacing(width=width, height=height, stack_axis=self.axis)
 
-        stretching = tuple(
-            child.traits.preferences.get(StretchCrossAxis) for child in children
-        )
-        plans: dict[int, Measurement] = {}
-        gaps = self.spacing * max(0, len(children) - 1)
-        weights = {}
+class _StackMeasurement:
+    """Negotiate one stack proposal in main and cross coordinates."""
+
+    def __init__(
+        self,
+        policy: StackLayout,
+        proposal: ProposedSize,
+        children: Sequence[LayoutChild],
+    ) -> None:
+        self.policy = policy
+        self.proposal = proposal
+        self.children = children
+        self.horizontal = policy.axis == "horizontal"
+        self.main: Dimension = "width" if self.horizontal else "height"
+        self.cross: Dimension = "height" if self.horizontal else "width"
+        self.stretching: set[int] = set()
+        self.weights: dict[int, float] = {}
+        self.plans: dict[int, Measurement] = {}
         for i, child in enumerate(children):
-            weight = child.traits.preferences.get(FlexWeight)
-            if available is not None and weight is not None:
-                weights[i] = weight
-            else:
-                plans[i] = child.measure(
-                    request(None, None if stretching[i] else cross_proposal)
-                )
+            values = child.traits.preferences
+            if values.get(StretchCrossAxis):
+                self.stretching.add(i)
+            weight = values.get(FlexWeight)
+            if weight is not None and proposal.dimension(self.main) is not None:
+                self.weights[i] = weight
 
-        if available is not None and weights:
-            used = LayoutDimension.total(
-                main_axis,
-                [
-                    proposal.fixed(main_axis, gaps, "spacing"),
-                    *(p.allocation.dimension(main_axis) for p in plans.values()),
-                ],
-            )
+    def measure(
+        self,
+        i: int,
+        main: LayoutDimension | None,
+        stretch: LayoutDimension | None = None,
+    ) -> Measurement:
+        cross = stretch if i in self.stretching else self.proposal.dimension(self.cross)
+        width, height = (main, cross) if self.horizontal else (cross, main)
+        offer = self.proposal.replacing(
+            width=width, height=height, stack_axis=self.policy.axis
+        )
+        return self.children[i].measure(offer)
 
-            def respond(
-                i: int, offer: LayoutDimension
-            ) -> tuple[LayoutDimension, Measurement]:
-                cross = None if stretching[i] else cross_proposal
-                try:
-                    measured = children[i].measure(request(offer, cross))
-                except LayoutOverflow as rejected:
-                    # A grid may reject a finite offer below its minimum.
-                    # Ask the child for its own minimum. A descendant's error
-                    # uses local axes and can exclude padding or other content.
-                    if offer.value == pt(0):
-                        raise
-                    try:
-                        probe = children[i].measure(
-                            request(offer.constant(pt(0), "minimum"), cross)
-                        )
-                    except LayoutOverflow:
-                        raise rejected from None
-                    minimum = probe.allocation.dimension(main_axis)
-                    if minimum.value <= offer.value:
-                        raise
-                    measured = children[i].measure(request(minimum, cross))
-                return measured.allocation.dimension(main_axis), measured
+    def flexible(
+        self, i: int, offer: LayoutDimension, stretch: LayoutDimension | None
+    ) -> Measurement:
+        try:
+            return self.measure(i, offer, stretch)
+        except LayoutOverflow as rejected:
+            # A grid may reject a finite offer below its minimum. Ask the
+            # child for its own minimum. A descendant's error uses local axes
+            # and can exclude padding or other content.
+            if offer.value == pt(0):
+                raise
+            try:
+                probe = self.measure(i, offer.constant(pt(0), "minimum"), stretch)
+            except LayoutOverflow:
+                raise rejected from None
+            minimum = probe.allocation.dimension(self.main)
+            if minimum.value <= offer.value:
+                raise
+            return self.measure(i, minimum, stretch)
 
-            free = (available - used).clamped(minimum=pt(0))
-            plans.update(distribute(free, weights, respond))
-        cross_sizes = [p.allocation.dimension(cross_axis) for p in plans.values()]
-        guide_offsets: dict[int, Length] = {}
-        if self.vertical_alignment is not None:
+    def allocate(self, stretch: LayoutDimension | None = None) -> None:
+        available = self.proposal.dimension(self.main)
+        if available is None or not self.weights:
+            return
+        gaps = self.policy.spacing * max(0, len(self.children) - 1)
+        fixed = [
+            p.allocation.dimension(self.main)
+            for i, p in self.plans.items()
+            if i not in self.weights
+        ]
+        used = LayoutDimension.total(
+            self.main, [self.proposal.fixed(self.main, gaps, "spacing"), *fixed]
+        )
+
+        def respond(
+            i: int, offer: LayoutDimension
+        ) -> tuple[LayoutDimension, Measurement]:
+            measured = self.flexible(i, offer, stretch)
+            return measured.allocation.dimension(self.main), measured
+
+        free = (available - used).clamped(minimum=pt(0))
+        self.plans.update(distribute(free, self.weights, respond))
+
+    def alignment(self) -> tuple[LayoutDimension, dict[int, Length]]:
+        sizes = [p.allocation.dimension(self.cross) for p in self.plans.values()]
+        offsets: dict[int, Length] = {}
+        guide = self.policy.vertical_alignment
+        if guide is not None:
             guides = {
-                i: measured.result.vertical_guide(self.vertical_alignment)
-                for i, measured in plans.items()
-                if not stretching[i]
+                i: p.result.vertical_guide(guide)
+                for i, p in self.plans.items()
+                if i not in self.stretching
             }
             row_guide = max(guides.values(), default=pt(0))
-            guide_offsets = {i: row_guide - value for i, value in guides.items()}
-            cross_sizes.extend(
-                plans[i].allocation.height.adding(offset, "guide offset")
-                for i, offset in guide_offsets.items()
+            offsets = {i: row_guide - value for i, value in guides.items()}
+            sizes.extend(
+                self.plans[i].allocation.height.adding(offset, "guide offset")
+                for i, offset in offsets.items()
                 if offset != pt(0)
             )
-        other = LayoutDimension.maximum(cross_axis, cross_sizes)
+        return LayoutDimension.maximum(self.cross, sizes), offsets
+
+    def plan(self) -> LayoutPlan:
+        for i in range(len(self.children)):
+            if i not in self.weights:
+                self.plans[i] = self.measure(i, None)
+        self.allocate()
+        other, offsets = self.alignment()
         # Stretching children establish their minimum before receiving the
         # resolved cross size. Preserve their original main-axis proposals.
-        for i, stretches in enumerate(stretching):
-            if stretches:
-                first = plans[i].proposal
-                assert first is not None
-                plans[i] = children[i].measure(
-                    request(first.dimension(main_axis), other)
-                )
+        for i in sorted(self.stretching):
+            first = self.plans[i].proposal
+            assert first is not None
+            self.plans[i] = self.measure(i, first.dimension(self.main), other)
+        return self.arrange(other, offsets)
+
+    def arrange(self, other: LayoutDimension, offsets: dict[int, Length]) -> LayoutPlan:
+        ordered = [self.plans[i] for i in range(len(self.children))]
         origins, extent = LayoutDimension.spaced(
-            main_axis,
-            [plans[i].allocation.dimension(main_axis) for i in range(len(children))],
-            self.spacing,
+            self.main,
+            [p.allocation.dimension(self.main) for p in ordered],
+            self.policy.spacing,
         )
         placements = []
-        for i in range(len(children)):
-            measured = plans[i]
-            cross_offset = guide_offsets.get(
+        for i, (measured, origin) in enumerate(zip(ordered, origins)):
+            offset = offsets.get(
                 i,
-                (other.value - measured.allocation.dimension(cross_axis).value)
-                * self.cross_alignment,
+                (other.value - measured.allocation.dimension(self.cross).value)
+                * self.policy.cross_alignment,
             )
             placements.append(
                 measured.place(
-                    origins[i] if horizontal else cross_offset,
-                    cross_offset if horizontal else origins[i],
-                    propagates_guides=not stretching[i],
+                    origin if self.horizontal else offset,
+                    offset if self.horizontal else origin,
+                    propagates_guides=i not in self.stretching,
                 )
             )
-        size = LayoutSize(extent, other) if horizontal else LayoutSize(other, extent)
+        size = (
+            LayoutSize(extent, other) if self.horizontal else LayoutSize(other, extent)
+        )
         return LayoutPlan.container(size, placements)
 
 
