@@ -1004,3 +1004,7 @@ def presentation_metadata(deck: Deck, context: Context) -> None:
     assert_type(
         CompiledDeck(reversed(deck.compile().slides)).slide("opening"), CompiledSlide
     )
+
+
+assert_type(Text("Appendix").link_to(section="extra", optional=True), Text)
+assert_type(Text("Home").link_to("home", tooltip="Show agenda"), Text)

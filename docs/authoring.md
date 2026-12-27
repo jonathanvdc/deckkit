@@ -139,6 +139,37 @@ uses the same key, narrow layout queries with a view type or scope.
 `dataclasses.replace` on a custom slide reinitializes it without modifiers.
 Apply the key, notes and other modifiers after replacing its fields.
 
+### Link to a slide or section
+
+```python
+from deckkit import Deck, Section
+from deckkit.views import Slide, Text
+
+deck = Deck(
+    [
+        Slide(Text("Details").link_to(section="appendix")).key("home"),
+        Section(
+            "Appendix",
+            [Slide(Text("Back").link_to("home", tooltip="Show the agenda"))],
+            key="appendix",
+        ),
+    ]
+)
+```
+
+`link_to` attaches a click action to the visible contents of a view. A child
+can supply its own target. Give exactly one slide key or section key.
+Section links go to the first slide in the section. The target resolves
+in the final deck order, including after expanding builds into slides.
+PowerPoint shapes keep native jump actions. `write_svgs` creates relative
+links to opening states in the same directory. Individual SVGs and raster
+images are static previews.
+
+By default a missing destination fails linked export. Use
+`link_to("home", optional=True)` on a return link if you plan to export
+the appendix independently. A view with a missing optional target stays
+visible without a click action.
+
 ## Number slides and sections
 
 Use `SlideNumber()` wherever you would place text, including in a shared
