@@ -352,3 +352,24 @@ def test_deliberate_interior_anchor_still_respects_an_internal_label(compiler):
     )
     scene = compiler.compile_view(view, inspect=True).inspect()
     assert not scene.check(no_overlap("link", "tag"))
+
+
+@pytest.mark.parametrize("distance", [18, 22, 28])
+def test_self_loop_detours_at_either_port_even_if_track_itself_is_blocked(
+    compiler, distance
+):
+    from deckkit.graphs import Port
+
+    a, b = Port("a", side="right"), Port("a", side="top")
+    paths = []
+    for start, end in ((a, b), (b, a)):
+        graph = Graph(
+            {"a": box()},
+            [Edge(start, end, key="loop", route=Automatic(avoid_labels=True))],
+            layout=ExplicitLayout({"a": Point(pt(50), pt(50))}),
+            annotations=[Label(Anchor("a", offset_y=pt(-distance)), box(6), key="tag")],
+        )
+        scene = compiler.compile_view(graph, inspect=True).inspect()
+        assert not scene.check(no_overlap("loop", "tag"), no_overlap("loop", "a"))
+        paths.append(scene.layout.find(key="loop").path)
+    assert paths[0].points == paths[1].points[::-1]

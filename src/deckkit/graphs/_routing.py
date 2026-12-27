@@ -193,6 +193,26 @@ def _exits(endpoint: Endpoint, track: Bounds) -> list[Point]:
     return fixed or choices
 
 
+def _approach(
+    endpoint: Endpoint,
+    exit_point: Point,
+    obstacles: list[Bounds],
+    margin: Length,
+    gap: Length,
+) -> list[Point] | None:
+    """Bends between a fixed port and its track, in outward order."""
+    if endpoint.position is None or not _blocked(
+        (endpoint.point, exit_point), obstacles
+    ):
+        # Only exposed legs of automatic attachments are checked, after clipping.
+        return []
+    stub = _exit(endpoint, margin + gap + pt(1), obstacles)
+    if stub == endpoint.point or _blocked((endpoint.point, stub), obstacles):
+        return None
+    extra = _detour(stub, exit_point, [*obstacles, endpoint.bounds.expanded(margin)])
+    return None if extra is None else [stub, *extra]
+
+
 def _perimeter(a: Point, b: Point, track: Bounds) -> tuple[list[Point], list[Point]]:
     """Walk either way between two ports on a rectangular track."""
     x, y = track.x, track.y
@@ -369,43 +389,54 @@ class GraphRouter:
         inner, outer = (
             (context.end, context.start) if reverse else (context.start, context.end)
         )
-        # Start with the preferred clearance and allow a tighter track when
-        # the loop has to pass between neighboring nodes.
-        for margin in dict.fromkeys((self.clearance, pt(0))):
-            reach = margin + context.gap + pt(12 * (1 + self.index))
-            track = outer.bounds.expanded(reach)
-            obstacles = [box.expanded(margin) for box in self.obstacles]
+        # Prefer a local loop, with a tighter fit if neighbors are close.
+        # A blocker can also cover the exit itself. In that case try tracks
+        # just beyond the obstructing boxes before giving up.
+        radius = context.gap + pt(12 * (1 + self.index))
+        box = outer.bounds
+        candidates = [
+            (margin, radius + margin)
+            for margin in dict.fromkeys((self.clearance, pt(0)))
+        ]
+        if self.obstacles:
+            for margin in dict.fromkeys((self.clearance, pt(0))):
+                distances = {
+                    max(
+                        box.x - b.x,
+                        box.y - b.y,
+                        b.x + b.width - box.x - box.width,
+                        b.y + b.height - box.y - box.height,
+                    )
+                    + margin
+                    + pt(1)
+                    for b in self.obstacles
+                }
+                candidates.extend(
+                    (margin, d) for d in sorted(distances) if d > radius + margin
+                )
+        for margin, reach in candidates:
+            track = box.expanded(reach)
+            obstacles = [b.expanded(margin) for b in self.obstacles]
+            approaches = [
+                [
+                    (p, _approach(port, p, obstacles, margin, context.gap))
+                    for p in _exits(port, track)
+                ]
+                for port in (inner, outer)
+            ]
             best = None
-            for start in _exits(inner, track):
-                for end in _exits(outer, track):
+            for start, prefix in approaches[0]:
+                for end, suffix in approaches[1]:
+                    if prefix is None or suffix is None:
+                        continue
                     if start == end and (
                         inner.position is None or outer.position is None
                     ):
                         continue
                     for bends in _perimeter(start, end, track):
-                        # A sibling may block a prescribed exit side. Detour
-                        # from just outside the member to the exterior track.
-                        route = list(bends)
-                        if any(
-                            box.clip_interval(inner.point, start) for box in obstacles
-                        ):
-                            stub = _exit(inner, margin + context.gap + pt(1), obstacles)
-                            if stub == inner.point or any(
-                                box.clip_interval(inner.point, stub)
-                                for box in obstacles
-                            ):
-                                continue
-                            extra = _detour(
-                                stub,
-                                start,
-                                [*obstacles, inner.bounds.expanded(margin)],
-                            )
-                            if extra is None:
-                                continue
-                            route = [stub, *extra, *route]
+                        route = [*prefix, *bends, *reversed(suffix)]
                         path = context.via(*(reversed(route) if reverse else route))
-                        # A sibling can cover the center of its enclosure.
-                        # Only the exposed leg up to the boundary is drawn.
+                        # A sibling may cover the invisible center of the enclosure.
                         if _blocked(path.points, obstacles):
                             continue
                         if best is None or path.length < best.length:
