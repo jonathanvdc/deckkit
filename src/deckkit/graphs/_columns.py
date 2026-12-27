@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from itertools import chain, combinations
-from math import fsum
 
 from .._keys import components
 from ..units import Length, pt
+from ._capacity import packed_span
 from ._ordering import RowPrecedence, Vertex, topological_order
 
 
@@ -165,10 +165,15 @@ class Columns:
         for peers in pins.values():
             for left, right in combinations(peers, 2):
                 interior = precedence.between(left, right)
-                shortfall = self.separation(left, right).points + fsum(
-                    (self.before[v] + self.beyond[v] + self.gap).points
-                    for v in interior
-                )
+                if not interior:
+                    shortfall = self.separation(left, right).points
+                else:
+                    margins = self.beyond[left] + self.before[right] + self.gap * 2
+                    shortfall = packed_span(
+                        (self.before[v] + self.beyond[v] for v in interior),
+                        self.gap,
+                        margins,
+                    ).points
                 if shortfall > 1e-8:
                     raise ColumnConflict(
                         f"Insufficient spacing between aligned nodes {left!r} and {right!r}. "

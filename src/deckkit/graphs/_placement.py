@@ -6,7 +6,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from enum import Enum, auto
 from itertools import combinations
-from math import fsum, ulp
+from math import ulp
 
 from ..constraints import (
     Axis,
@@ -18,10 +18,11 @@ from ..constraints import (
     RightOf,
     Term,
 )
-from ..units import POINT_TOLERANCE, Length, matches, pt
+from ..units import Length, matches
+from ._capacity import capacity_bounds
 from ._constraints import Constraints
 from ._layers import LayerGeometry, Projection
-from ._ordering import LayerGraph, RowPrecedence, Vertex
+from ._ordering import LayerGraph, Vertex
 
 
 def _separate(a: str, b: str, gap: Length, vertical: bool, label: str) -> Relation:
@@ -57,47 +58,6 @@ def _invariants(
             distance.minimum,
             label=distance.label,
         )
-
-
-def _capacity(
-    graph: LayerGraph, geometry: LayerGeometry, problem: PositionProblem
-) -> Iterator[Relation]:
-    """Bound the space between endpoints by required occupants in each row."""
-    rows = {
-        k: i
-        for i, layer in enumerate(graph.layers)
-        for k in layer
-        if isinstance(k, str)
-    }
-    axis: Axis = "x" if geometry.axes.vertical else "y"
-    offsets = problem.minimum_offsets(axis)
-
-    def required(a: str, b: str) -> Length:
-        direct = offsets.get((a, b), pt(0))
-        return max(direct, geometry.separation(a, b) if rows[a] == rows[b] else pt(0))
-
-    # Reversing two siblings requires a full gap and their half widths.
-    # Vertices in different rows can share a cross-axis coordinate.
-    orders = []
-    for (a, b), distance in offsets.items():
-        reverse = geometry.separation(a, b) if rows[a] == rows[b] else pt(0)
-        if distance + reverse > POINT_TOLERANCE:
-            orders.append((a, b))
-    for left, right, interior in RowPrecedence(orders).branching_intervals():
-        groups: dict[int, list[str]] = {}
-        for key in sorted(interior):
-            groups.setdefault(rows[key], []).append(key)
-        for keys in groups.values():
-            if len(keys) < 2:
-                continue
-            # Account for end clearances without assuming which nodes
-            # must be first or last. Other layers can use the same space.
-            leading = min(required(left, k) - geometry.breadth[k] / 2 for k in keys)
-            trailing = min(required(k, right) - geometry.breadth[k] / 2 for k in keys)
-            width = pt(fsum(geometry.breadth[k].points for k in keys))
-            span = leading + width + geometry.gap * (len(keys) - 1) + trailing
-            label = "layer capacity for " + ", ".join(map(repr, keys))
-            yield Relation(axis, (Term(right), Term(left, -1)), ">=", span, label=label)
 
 
 def _packing(
@@ -262,7 +222,7 @@ class _PackingSearch:
         # Its explanation is independent of any tentative sibling order.
         relaxed = self.problem.solve()
         if best is None:
-            capacity = tuple(_capacity(self.graph, self.geometry, self.problem))
+            capacity = tuple(capacity_bounds(self.graph, self.geometry, self.problem))
             if capacity:
                 relaxed = self.problem.solve(capacity)
         if best is not None and relaxed.penalty >= best.penalty:
