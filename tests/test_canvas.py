@@ -928,3 +928,27 @@ def test_rejected_ideal_stretch_uses_measured_siblings(
     nodes = compiler.compile_view(view, trace=trace).drawable.walk()
     box = next(n for n in nodes if n.identity.endswith("key:panel")).bounds
     assert (box.width, box.height) == (pt(60), pt(80))
+
+
+def test_scene_can_preserve_semantics_beside_its_painted_layers(compiler):
+    from dataclasses import dataclass
+
+    from deckkit.drawables import DrawableGroup
+
+    @dataclass(frozen=True)
+    class Icon(DrawableGroup):
+        symbol: str = "plus"
+
+    class IconScene(CanvasScene):
+        def make_group(self, group, *, fragmented):
+            assert not fragmented
+            return Icon(group.identity, group.bounds, group.metadata, group.children)
+
+    scene = IconScene(
+        Rect(Bounds(pt(0), pt(4), pt(10), pt(2))),
+        Rect(Bounds(pt(4), pt(0), pt(2), pt(10))),
+    )
+    result = compiler.compile_view(Canvas(lambda canvas, size: scene))
+    (icon,) = [n for n in result.drawable.walk() if isinstance(n, Icon)]
+    assert icon.symbol == "plus" and len(icon.children) == 2
+    assert svg.render(result.drawable).count("<rect") >= 2

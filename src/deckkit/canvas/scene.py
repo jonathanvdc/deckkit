@@ -7,6 +7,7 @@ from typing import Union
 
 from typing_extensions import TypeAlias
 
+from ..drawables import DrawableGroup
 from ..geometry import Bounds, PathGeometry
 from ..units import pt
 from ._geometry import validate_bounds
@@ -96,6 +97,14 @@ class CanvasScene:
             )
         object.__setattr__(self, "items", items)
         object.__setattr__(self, "_anchors", MappingProxyType(exported))
+
+    def make_group(self, group: DrawableGroup, *, fragmented: bool) -> DrawableGroup:
+        """Retain optional scene semantics alongside the measured vector layers.
+
+        Specialized scenes can return a DrawableGroup subclass for consumers
+        that support their content. Inline path cutouts set fragmented.
+        """
+        return group
 
     @property
     def elements(self) -> tuple[CanvasElement, ...]:

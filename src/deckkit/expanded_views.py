@@ -231,7 +231,10 @@ class ExpandedCanvas(ExpandedPrimitive):
             for index, item in enumerate(scene.items)
             for i, part in enumerate(parts(item.element))
         )
-        return DrawableGroup(self.identity, bounds, metadata, drawables)
+        return scene.make_group(
+            DrawableGroup(self.identity, bounds, metadata, drawables),
+            fragmented=bool(placement.exports.cutouts),
+        )
 
 
 @dataclass(frozen=True)
