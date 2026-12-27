@@ -244,3 +244,48 @@ def test_reverse_layers_keep_their_direction_at_zero_projected_separation(
         constraints=[Pin("a", **{axis: pt(20)}), Pin("b", **{axis: pt(0)})],
     )
     layout.layout(context)
+
+
+def test_sibling_order_can_change_to_fit_pins_even_when_declarations_disagree():
+    pins = [Pin("a", x=pt(20)), Pin("c", x=pt(80))]
+    result = LayeredLayout(constraints=pins).layout(_context("abc"))
+    assert result.centers["b"].x not in {pt(20), pt(80)}
+    with pytest.raises(PositionConflict):
+        LayeredLayout(ordering="declared", constraints=pins).layout(_context("abc"))
+
+
+def test_equivalent_relations_recover_the_same_legal_order():
+    from deckkit.constraints import DistributeX
+
+    rule = RightOf("a", "b", gap=pt(20))
+    for constraint in (rule, *rule.relations(), DistributeX("b", "a", gap=pt(20))):
+        centers = LayeredLayout(constraints=[constraint]).layout(_context("ab")).centers
+        assert centers["a"].x - centers["b"].x == pt(60)
+
+
+def test_recovery_can_relocate_a_guide_outside_a_pinned_interval():
+    result = LayeredLayout(constraints=[RightOf("b", "a", gap=pt(20))]).layout(
+        _guided_context(40)
+    )
+    assert result.centers["b"].x - result.centers["a"].x == pt(60)
+    for bend in result.waypoints["Bz"]:
+        for key in "ab":
+            assert abs((bend.x - result.centers[key].x).points) >= 40
+
+
+def test_preferred_ports_can_reorder_siblings_unless_order_is_explicit():
+    from dataclasses import replace
+
+    from deckkit.graphs import Port
+
+    rules = [
+        Align(Port("p", offset_x=pt(-30)), "b", strength="strong"),
+        Align(Port("p", offset_x=pt(30)), "a", strength="strong"),
+    ]
+    context = replace(
+        _context("pab"), edges=(LayoutEdge("pa", "p", "a"), LayoutEdge("pb", "p", "b"))
+    )
+    result = LayeredLayout(constraints=rules).layout(context)
+    assert not result.unmet
+    assert result.centers["b"].x < result.centers["a"].x
+    assert LayeredLayout(ordering="declared", constraints=rules).layout(context).unmet
