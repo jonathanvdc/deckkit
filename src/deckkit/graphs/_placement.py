@@ -96,8 +96,9 @@ def _reorder(
     # Requiring a relative order for them can cause factorial work before
     # the search even considers an unrelated pair of conflicting pins.
     axis: Axis = "x" if vertical else "y"
-    required = problem.targets(axis, required_only=True)
-    preferred = problem.targets(axis)
+    required = problem.targets(axis, required=True)
+    preferred = problem.targets(axis, required=False)
+    targets = required | preferred
 
     def order(solution: PositionSolution, constrained: frozenset[str]) -> LayerGraph:
         def breadth(k: Vertex) -> Length:
@@ -109,7 +110,7 @@ def _reorder(
             # preferred slot whenever there is room, then try nearby slots.
             fixed = sorted(
                 (k for k in row if isinstance(k, str) and k in constrained),
-                key=lambda k: cross(solution.centers[k]),
+                key=lambda k: (cross(solution.centers[k]), k not in preferred),
             )
             if not fixed:
                 return row
@@ -141,11 +142,11 @@ def _reorder(
 
         return replace(graph, layers=[arrange(row) for row in graph.layers])
 
-    def overlap(
+    def overlaps(
         candidate: LayerGraph,
         solution: PositionSolution,
         separated: frozenset[frozenset[str]],
-    ) -> tuple[str, str] | None:
+    ) -> Iterator[tuple[str, str]]:
         for row in candidate.layers:
             keys = [k for k in row if isinstance(k, str) and k in required]
             for a, b in zip(keys, keys[1:]):
@@ -160,8 +161,7 @@ def _reorder(
                     cross(solution.centers[b]) - cross(solution.centers[a])
                     < width + gap
                 ):
-                    return a, b
-        return None
+                    yield a, b
 
     failed = packing
     trials: list[tuple[tuple[PositionConstraint, ...], frozenset[frozenset[str]]]] = [
@@ -175,9 +175,9 @@ def _reorder(
             continue
         if best is not None and trial.penalty + POINT_TOLERANCE.points >= best.penalty:
             return graph, best
-        candidate = order(trial, required if rules else preferred)
+        candidate = order(trial, required if rules else targets)
         packed = problem.try_solve(_packing(candidate, vertical, gap))
-        if packed is None and best is None and not rules and required != preferred:
+        if packed is None and best is None and not rules and targets != required:
             candidate = order(trial, required)
             packed = problem.try_solve(_packing(candidate, vertical, gap))
         if packed is not None and (
@@ -188,14 +188,29 @@ def _reorder(
         # when we still need to find a feasible arrangement.
         if best is not None:
             return graph, best
-        pair = overlap(candidate, trial, separated)
-        if pair is None:
-            continue
-        a, b = pair
-        seen = separated | {frozenset(pair)}
-        for left, right in ((b, a), (a, b)):
-            separate = _separate(left, right, gap, vertical, "minimum node spacing")
-            trials.append(((*rules, separate), seen))
+        # Check alternative orientations for *every* current collision at
+        # the root. One impossible pair rules out all unrelated permutations.
+        # Branch on the most constrained pair first.
+        options: list[
+            tuple[tuple[PositionConstraint, ...], frozenset[frozenset[str]]]
+        ] = []
+        for a, b in overlaps(candidate, trial, separated):
+            seen = separated | {frozenset((a, b))}
+            choices = []
+            for left, right in ((b, a), (a, b)):
+                sep = _separate(left, right, gap, vertical, "minimum node spacing")
+                branch = (*rules, sep)
+                if not rules and problem.try_solve(branch) is None:
+                    failed = branch
+                    continue
+                choices.append((branch, seen))
+            if not choices:
+                return graph, problem.solve(failed)
+            if not options or len(choices) < len(options):
+                options = choices
+            if rules:
+                break
+        trials.extend(options)
 
     # Explain the structural spacing conflict only after exhausting alternatives.
     return graph, problem.solve(failed)

@@ -162,7 +162,7 @@ class PositionProblem:
         self._sizes = keyed(bounds, "layout")
         self._rules = _expanded(constraints)
 
-    def targets(self, axis: Axis, *, required_only: bool = False) -> frozenset[str]:
+    def targets(self, axis: Axis, *, required: bool | None = None) -> frozenset[str]:
         """Keys mentioned by common declarations on the requested axis."""
         if axis not in ("x", "y"):
             raise ValueError("Expected an x or y axis")
@@ -170,7 +170,8 @@ class PositionProblem:
             str(t.key)
             for _, rels in self._rules
             for r in rels
-            if r.axis == axis and (not required_only or r.strength == "required")
+            if r.axis == axis
+            and (required is None or (r.strength == "required") == required)
             for t in r.terms
         )
 

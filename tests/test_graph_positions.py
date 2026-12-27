@@ -540,3 +540,42 @@ def test_disjoint_reference_does_not_trigger_refinement_or_change_guides():
     assert replace(base, constraints=[*base.constraints, extra]).layout(
         context
     ) == base.layout(context)
+
+
+def test_incremental_positions_win_ties_with_a_new_sibling():
+    from deckkit.graphs import KeepPositions, LayerOrder
+
+    prior = LayeredLayout().layout(_context("ac"))
+    layout = LayeredLayout(constraints=[KeepPositions(prior), LayerOrder("a", "b")])
+    assert not layout.layout(_context("abc")).unmet
+
+
+def test_hard_conflict_is_found_before_exploring_unrelated_preference_orders(
+    monkeypatch,
+):
+    from deckkit.constraints import PositionProblem, Relation, Term
+    from deckkit.graphs import KeepPositions
+
+    keys = "abcdef"
+    prior = LayeredLayout(node_spacing=pt(10)).layout(_context(keys))
+    rules = [Relation("x", (Term(k),), ">=") for k in keys]
+    layout = LayeredLayout(
+        constraints=[
+            KeepPositions(prior),
+            *rules,
+            Pin("x", x=pt(900)),
+            Pin("y", x=pt(930)),
+        ]
+    )
+    calls = 0
+    original = PositionProblem.try_solve
+
+    def count(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        assert calls <= 20
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(PositionProblem, "try_solve", count)
+    with pytest.raises(PositionConflict):
+        layout.layout(_context(keys + "xy"))
