@@ -443,7 +443,8 @@ def test_pygments_highlighting_produces_manual_code_model():
         ("greet", "name.function"),
         ("(", "punctuation"),
         ("name", "name"),
-        ("):", "punctuation"),
+        (")", "punctuation"),
+        (":", "punctuation"),
     ]
     assert code.lines[-1].spans == (CodeSpan(""),)
 

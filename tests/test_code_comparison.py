@@ -167,3 +167,15 @@ def test_grapheme_crossing_spans_keeps_both_classified_tokens_intact():
     result = CodeComparison(before, after)
     assert fragments(after, result.ranges()) == [after.text]
     assert fragments(after, result.ranges(unit="grapheme")) == ["bar"]
+
+
+def test_token_edits_preserve_adjacent_pygments_operators_and_punctuation():
+    def doc(text):
+        return CodeDocument.from_text(text, language="python")
+
+    old, new = doc("a=-1"), doc("a=1")
+    comparison = CodeComparison(old, new)
+    assert fragments(old, comparison.ranges("edited", side="before")) == ["-"]
+    assert fragments(new, comparison.ranges("edited")) == []
+    old, new = doc("if (x):"), doc("if (x,):")
+    assert fragments(new, CodeComparison(old, new).ranges("edited")) == [","]

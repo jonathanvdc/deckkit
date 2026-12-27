@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from re import finditer
-from typing import Any
 
 from .code_document import CodeLine, CodeSpan
 
@@ -45,16 +44,11 @@ class PygmentsHighlighter:
 
         lines: list[list[CodeSpan]] = [[]]
 
-        def append(text: str, token: Any) -> None:
-            if not text:
-                return
-            scope = _scope(token)
-            current = lines[-1]
-            if current and current[-1].token == scope:
-                previous = current[-1]
-                current[-1] = CodeSpan(previous.text + text, scope)
-            else:
-                current.append(CodeSpan(text, scope))
+        def append(text: str, token: object) -> None:
+            # Adjacent lexer tokens may share a style. Preserve their
+            # boundaries for comparisons and let layout merge paint runs.
+            if text:
+                lines[-1].append(CodeSpan(text, _scope(token)))
 
         for token, value in lex(source, lexer):
             start = 0
