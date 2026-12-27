@@ -93,7 +93,9 @@ def check_layout(scene: SceneInspection) -> Iterator[Diagnostic]:
         if node.hidden:
             continue
         for violation in node.violations:
-            axes = violation.axes
+            axes = violation.contributing_axes
+            if not axes:
+                continue
             axis = (
                 "width and height"
                 if axes.width and axes.height
@@ -101,7 +103,7 @@ def check_layout(scene: SceneInspection) -> Iterator[Diagnostic]:
                 if axes.width
                 else "height"
             )
-            message = f"{axis} requires {_size(violation.required)}, available {_size(violation.available)}"
+            message = f"{axis} overflow. Required {_size(violation.required)}, available {_size(violation.available)}"
             if violation.source is not None:
                 message += f" from {violation.source}"
             details = OverflowDetails(

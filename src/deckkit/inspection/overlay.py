@@ -220,7 +220,16 @@ def _warning(identity: ViewIdentity, finding: Diagnostic) -> OverlayGroup | None
         marks.append(OverlayMark("indicator", Point(x, y), red))
     else:
         # Represent the area outside the constraint as disjoint rectangles.
-        overlap = available.intersection(required)
+        # A reference may reserve just one axis. Preserve the two outlines,
+        # but shade only the parts outside the contributing local limits.
+        axes = details.violation.contributing_axes
+        limits = Bounds(
+            available.x if axes.width else required.x,
+            available.y if axes.height else required.y,
+            available.width if axes.width else required.width,
+            available.height if axes.height else required.height,
+        )
+        overlap = limits.intersection(required)
         if overlap is None:
             marks.append(OverlayMark("excess", required, red))
         else:

@@ -495,3 +495,42 @@ def test_custom_layout_can_report_multiple_constraints(compiler):
     assert [d.details.violation.source for d in scene.diagnostics] == [
         scene.layout.find(key=i).identity for i in range(2)
     ]
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_rotated_sizing_reference_warns_only_on_contributing_local_axes(
+    compiler, trace
+):
+    from deckkit.inspection import LayoutOverlay
+    from deckkit.layout import AxisSet
+
+    broken = (
+        Rectangle()
+        .frame(width=pt(120), height=pt(150))
+        .frame(width=pt(80), height=pt(90))
+        .key("broken")
+        .rotation(90)
+    )
+    view = (
+        Variants(
+            {"small": Rectangle().frame(width=pt(10), height=pt(10)), "large": broken},
+            selection="small",
+            reserve="width",
+        )
+        .key("slot")
+        .padding(pt(16))
+    )
+    scene = compiler.compile_view(view, inspect=True, trace=trace).inspect()
+    (warning,) = scene.diagnostics.warnings
+    violation = warning.details.violation
+    assert violation.axes == AxisSet(width=True, height=True)
+    assert violation.contributing_axes == AxisSet(height=True)
+    assert violation.overflow == AxisSet(width=True)
+    assert warning.message.startswith("height ")
+    (group,) = LayoutOverlay(bounds=False).build(scene)
+    assert group.transform.angle == 90
+    # The two ignored horizontal excesses must not be shaded.
+    assert [m.shape.height for m in group.marks if m.layer == "excess"] == [
+        pt(30),
+        pt(30),
+    ]

@@ -55,6 +55,14 @@ class LayoutViolation:
             return self._projected[0 if axis == "width" else 1]
         return self.axes.on(axis).rotated(self.transform.angle) & self.overflow
 
+    @property
+    def contributing_axes(self) -> AxisSet:
+        """Original axes whose failures survive projection and reservation."""
+        return AxisSet(
+            width=bool(self.contribution_for("width")),
+            height=bool(self.contribution_for("height")),
+        )
+
     def projected(
         self, owner: ViewIdentity, transform: Transform, axes: Axes
     ) -> LayoutViolation | None:
