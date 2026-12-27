@@ -4,9 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
-from enum import Enum, auto
 from functools import cached_property
-from math import fsum, ulp
+from math import fsum, inf, ulp
 from types import MappingProxyType
 
 import kiwisolver as kiwi
@@ -44,10 +43,21 @@ class PositionSolution:
     """Weighted preference error before filtering tiny diagnostic residuals."""
 
 
-class _Precision(Enum):
-    ORIGINAL = auto()
-    NORMALIZED = auto()
-    EXPANDED = auto()
+@dataclass(frozen=True)
+class _Precision:
+    """Adjust only required rows. Leave preference cost and validation intact."""
+
+    normalize_from: float = inf
+    expand: bool = False
+
+    def apply(self, measured: kiwi.Expression, scale: float) -> kiwi.Expression:
+        if scale >= self.normalize_from:
+            return measured / scale
+        if self.expand:
+            # A power of two lifts small differences above Kiwi's absolute
+            # threshold without changing the binary significands.
+            return measured * (2**26)
+        return measured
 
 
 class PositionConflict(ValueError):
@@ -159,13 +169,11 @@ class _Equation:
         measured = kiwi.Expression(terms, self.constant)
         if self.scale < 1:
             measured = measured / self.scale
-        expression = measured
-        if precision is _Precision.NORMALIZED and self.scale > 1:
-            expression = measured / self.scale
-        elif precision is _Precision.EXPANDED and rule.strength == "required":
-            # Move coefficient differences above Kiwi's absolute threshold.
-            # A power of two preserves their binary significands.
-            expression = measured * (2**26)
+        expression = (
+            precision.apply(measured, self.scale)
+            if rule.strength == "required"
+            else measured
+        )
         compiled = kiwi.Constraint(expression, rule.op, rule.strength)
         return _Clause(
             index, rule, compiled, measured, self.constant_ulp / min(1.0, self.scale)
@@ -343,16 +351,30 @@ class _Part:
     rows: tuple[tuple[int, _Equation], ...]
 
     def solve(self, positions: dict[str, Length]) -> list[_Clause] | None:
-        try:
-            solved = self._attempt(positions, precision=_Precision.ORIGINAL)
-            if solved is None and any(row.scale > 1 for _, row in self.rows):
-                solved = self._attempt(positions, precision=_Precision.NORMALIZED)
-            return solved
-        except _Inaccurate:
+        # Normalize the largest rows first. A smaller equation may
+        # contain a crucial difference that disappears at unit scale.
+        for precision in self._precisions():
             try:
-                return self._attempt(positions, precision=_Precision.EXPANDED)
+                solved = self._attempt(positions, precision=precision)
             except _Inaccurate:
-                return None
+                try:
+                    solved = self._attempt(
+                        positions,
+                        precision=_Precision(precision.normalize_from, expand=True),
+                    )
+                except _Inaccurate:
+                    continue
+            if solved is not None:
+                return solved
+        return None
+
+    def _precisions(self) -> Iterator[_Precision]:
+        yield _Precision()
+        scales = {row.scale for _, row in self.rows if row.scale > 1}
+        if len(scales) > 1:
+            yield _Precision(max(scales))
+        if scales:
+            yield _Precision(min(scales))
 
     def _attempt(
         self, positions: dict[str, Length], *, precision: _Precision

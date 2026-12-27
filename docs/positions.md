@@ -128,5 +128,7 @@ Extra trial rules do not change these queries.
 `problem.minimum_offsets("x")` reports the strongest directly declared
 lower bound on each difference of two centers. The entry for `("a", "b")`
 is a minimum for `b.x - a.x`, including any offsets to the measured edges.
-A required equality contributes bounds in both directions. Absolute pins,
+The two combined coefficients must be exactly opposite so translating
+the pair preserves the difference. A required equality contributes bounds
+in both directions. Absolute pins,
 preferences and indirect chains do not add entries.
