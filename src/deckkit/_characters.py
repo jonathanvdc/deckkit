@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from bisect import bisect_left
+from collections.abc import Iterable, Iterator
+
 from regex import compile as compile_regex
 
 _GRAPHEMES = compile_regex(r"\X")
@@ -10,6 +13,17 @@ _GRAPHEMES = compile_regex(r"\X")
 def grapheme_ends(text: str) -> list[int]:
     """Return source offsets after each user-perceived character."""
     return [match.end() for match in _GRAPHEMES.finditer(text)]
+
+
+def span_ranges(text: str, lengths: Iterable[int]) -> Iterator[tuple[int, int]]:
+    """Let the span owning a grapheme's first code point own it in full."""
+    stops = grapheme_ends(text) if not text.isascii() else []
+    start = offset = 0
+    for size in lengths:
+        offset += size
+        end = stops[bisect_left(stops, offset)] if stops and offset else offset
+        yield start, end
+        start = end
 
 
 _TAB_STOP = 4

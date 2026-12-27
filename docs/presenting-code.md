@@ -145,6 +145,8 @@ focused = versions.at("scaled", focus="count")
 ```
 
 `CodeSelection.token("name")` matches the scope and its descendants.
+If a lexer splits a grapheme, selection and display assign the complete
+character to its first token.
 For hand-authored `CodeLine` keys, use `CodeSelection.line("compute")`
 or `CodeSelection.within("compute", "price")`. Whole-line focus uses
 the themed focus band. Other selections receive an outline.
@@ -295,8 +297,8 @@ for part in changes.ranges("edited", unit="grapheme"):
 - `changes.lines("added", "edited")` selects each contiguous run of new or
   edited lines. Use `side="before"` to select removed lines or original text.
 - `changes.ranges("edited")` selects changed classified spans or plain words
-  within matched lines. A highlighter may merge adjacent tokens of the same
-  kind. Choose `unit="grapheme"` to highlight only the changed characters.
+  within matched lines. The Pygments adapter retains separate lexer tokens
+  even when the theme styles them alike. Choose `unit="grapheme"` to highlight only the changed characters.
   The example replaces the word `total` with `totals` at word granularity.
   At grapheme granularity it inserts just `s`, with no corresponding range
   on the old side. Ranges omit empty spans. Whole-line selections include

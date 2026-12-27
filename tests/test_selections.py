@@ -297,3 +297,31 @@ def test_custom_line_query_derives_canonical_ranges():
 
     for source in [Text("a\nb").source, Code("a\n").source]:
         assert source.resolve(LastLine()) == TextSelection.lines(2).resolve(source)
+
+
+def test_token_selection_follows_the_style_that_owns_a_combining_character(compiler):
+    listing = Code(
+        CodeLine(
+            CodeSpan("cafe", "name"),
+            CodeSpan("\u0301", "error"),
+            CodeSpan("()", "call"),
+        )
+    )
+    assert listing.source.resolve(CodeSelection.token("name")).ranges == (
+        TextRange(0, 5),
+    )
+    assert listing.source.resolve(CodeSelection.token("call")).ranges == (
+        TextRange(5, 7),
+    )
+    assert not any(t == "error" for t, _ in listing.source.tokens)
+    with pytest.raises(ValueError, match="grapheme"):
+        listing.source.resolve(TextRange(0, 4))
+    compiler.compile_view(listing.highlight(CodeSelection.token("name")))
+
+
+def test_pygments_token_may_end_before_a_combining_mark(compiler):
+    listing = Code("let cafe\u0301 = 1;", language="rust")
+    compiler.compile_view(listing.highlight(CodeSelection.token("name")))
+    assert listing.source.resolve(CodeSelection.token("name")).ranges[0] == TextRange(
+        4, 9
+    )

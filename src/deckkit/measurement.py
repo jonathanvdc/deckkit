@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from bisect import bisect_left, bisect_right
+from bisect import bisect_right
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
@@ -15,7 +15,7 @@ from warnings import warn
 import uharfbuzz as hb
 from PIL import ImageFont
 
-from ._characters import expand_tabs, grapheme_ends, logical_columns
+from ._characters import expand_tabs, grapheme_ends, logical_columns, span_ranges
 from ._line_breaks import NO_BREAKS, BreakPoint, Breaks, RowMetrics, plan_rows
 from .fonts import Font, FontResolver, ResolvedFont
 from .units import Length, exceeds, pt, require_length
@@ -397,18 +397,13 @@ def _align_graphemes(line: StyledTextLine) -> StyledTextLine:
     text = "".join(span.text for span in line.spans)
     if text.isascii():
         return line
-    stops = grapheme_ends(text)
-    if len(stops) == len(text):
-        return line
-    spans = []
-    offset = start = 0
-    for span in line.spans:
-        offset += len(span.text)
-        if offset > start:
-            end = stops[bisect_left(stops, offset)]
-            spans.append(replace(span, text=text[start:end]))
-            start = end
-    return replace(line, spans=tuple(spans))
+    ranges = span_ranges(text, (len(span.text) for span in line.spans))
+    spans = tuple(
+        replace(span, text=text[start:end])
+        for span, (start, end) in zip(line.spans, ranges)
+        if end > start
+    )
+    return replace(line, spans=spans)
 
 
 def layout_styled_text(

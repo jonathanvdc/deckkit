@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Protocol
 
-from .._characters import grapheme_ends
+from .._characters import grapheme_ends, span_ranges
 from ..selection import SourceIndex, TextRange, normalize_newlines
 from ..theme import ColorStyle, SpanStyle
 
@@ -172,12 +172,12 @@ class CodeDocument:
         tokens = []
         offset = 0
         for line in self.lines:
-            for span in line.spans:
-                end = offset + len(span.text)
-                if span.token and end > offset:
-                    tokens.append((span.token, TextRange(offset, end)))
-                offset = end
-            offset += 1
+            text = line.text
+            ranges = span_ranges(text, (len(span.text) for span in line.spans))
+            for span, (start, end) in zip(line.spans, ranges):
+                if span.token and end > start:
+                    tokens.append((span.token, TextRange(offset + start, offset + end)))
+            offset += len(text) + 1
         return SourceIndex(
             self.text, keys=tuple(line.key for line in self.lines), tokens=tuple(tokens)
         )
