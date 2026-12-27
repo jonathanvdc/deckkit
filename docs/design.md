@@ -186,9 +186,12 @@ enclosing coordinates. The renderer and inspector share the resolved
 root. Inspection copies out the geometry and detached measurement
 evidence so a snapshot can outlive the pass.
 
-Use `placement.decorated(PlacementDecoration(...))` for anchors, paths or
-cutouts. To target descendants, pass a mapping from view identities to
-decorations to `placement.decorating_subtree(...)`. Rendering and inspection
+Use `placement.decorated(PlacementDecoration(...))` to change anchors or paths.
+Use `placement.decorated(PathCutouts(...))` to add gaps in painted paths
+without changing their geometry. To target descendants, pass a mapping
+from view identities to edits to `placement.decorating_subtree(...)`.
+When applying the same edits to multiple siblings, wrap the mapping once in
+`PlacementLayer` and pass that layer to each sibling. Rendering and inspection
 read the resulting `placement.exports`. A placement forwards changes to
 descendant attachments through its wrappers, including newly added names.
 The measured result and its trace remain unchanged.

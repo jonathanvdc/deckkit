@@ -991,3 +991,26 @@ def test_descendant_decoration_reprojects_forwarded_anchors(compiler):
             layout.root.anchor(name).bounds
             == layout.find(key="text").anchor(name).bounds
         )
+
+
+def test_placement_layers_freeze_edits_and_accumulate_paint_without_moving_anchors():
+    from deckkit.geometry import Bounds, Cutout
+    from deckkit.identity import ViewIdentity
+    from deckkit.layout import LayoutExports, LocalAnchor, PathCutouts, PlacementLayer
+
+    identity = ViewIdentity.root("line")
+    bounds = Bounds(pt(0), pt(0), pt(8), pt(5))
+    cut = Cutout(bounds, 0)
+    exports = LayoutExports(anchors={"part": LocalAnchor(bounds)})
+    edits = {identity: PathCutouts({"part": (cut,)})}
+    layer = PlacementLayer(edits)
+    edits.clear()
+    assert not layer.changes_geometry
+    decorated = layer.edits[identity].apply(exports)
+    repeated = layer.edits[identity].apply(decorated)
+    assert not exports.cutouts
+    assert decorated.cutouts["part"] == (cut,)
+    assert repeated.cutouts["part"] == (cut, cut)
+    assert repeated.anchors == exports.anchors
+    with pytest.raises(TypeError):
+        layer.edits[identity] = None

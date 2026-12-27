@@ -38,8 +38,10 @@ from .. import (
     LayoutResult,
     LocalAnchor,
     Measurement,
+    PathCutouts,
     Placement,
     PlacementDecoration,
+    PlacementLayer,
     ProposedSize,
     ResolvedPlacement,
 )
@@ -412,12 +414,14 @@ class AnnotatedLayout:
                 Cutout(box, local.angle)
             )
         if cutouts:
-            decorations = {
-                identity: PlacementDecoration(
-                    cutouts={key: tuple(items) for key, items in holes.items()}
-                )
-                for identity, holes in cutouts.items()
-            }
+            decorations = PlacementLayer(
+                {
+                    identity: PathCutouts(
+                        {key: tuple(items) for key, items in holes.items()}
+                    )
+                    for identity, holes in cutouts.items()
+                }
+            )
             placements = [p.decorating_subtree(decorations) for p in placements]
         arrangement = Arrangement.normalized(placements)
         return LayoutPlan(arrangement.geometry, arrangement.placements)

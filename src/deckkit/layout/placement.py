@@ -80,9 +80,7 @@ class Placement:
     contributes_to_fit: bool = True
     forwards_shadow: bool = False
     hidden: bool = False
-    _decorations: tuple[Mapping[ViewIdentity, PlacementDecoration], ...] = field(
-        default=(), repr=False
-    )
+    _decorations: tuple[PlacementLayer, ...] = field(default=(), repr=False)
 
     @property
     def child(self) -> LayoutChild:
@@ -124,25 +122,33 @@ class Placement:
     def projected(self) -> LayoutRect:
         return self.measurement.geometry.fitting.transformed(self.transform)
 
-    def decorated(self, decoration: PlacementDecoration) -> Placement:
+    def decorated(self, decoration: PlacementDecoration | PathCutouts) -> Placement:
         return self.decorating_subtree({self.child.view_identity: decoration})
 
     def decorating_subtree(
-        self, decorations: Mapping[ViewIdentity, PlacementDecoration]
+        self,
+        decorations: Mapping[ViewIdentity, PlacementDecoration | PathCutouts]
+        | PlacementLayer,
     ) -> Placement:
         """Apply keyed changes lazily as the placed tree is traversed."""
-        layer = MappingProxyType(dict(decorations))
+        layer = (
+            decorations
+            if isinstance(decorations, PlacementLayer)
+            else PlacementLayer(decorations)
+        )
         return replace(self, _decorations=(*self._decorations, layer))
 
     @cached_property
     def exports(self) -> LayoutExports:
+        if not self._decorations:
+            return self.result.exports
         exports = (
             self.result._exports_for(self.children)
-            if self._decorations
+            if any(layer.changes_geometry for layer in self._decorations)
             else self.result.exports
         )
         for layer in self._decorations:
-            decoration = layer.get(self.child.view_identity)
+            decoration = layer.edits.get(self.child.view_identity)
             if decoration is not None:
                 exports = decoration.apply(exports)
         return exports
@@ -224,7 +230,7 @@ class LayoutExports:
         if any(not isinstance(a, LocalAnchor) for a in anchors.values()):
             raise TypeError("Layout anchors must map names to LocalAnchor values")
         object.__setattr__(self, "anchors", MappingProxyType(anchors))
-        object.__setattr__(self, "cutouts", MappingProxyType(dict(self.cutouts)))
+        object.__setattr__(self, "cutouts", _freeze_cutouts(self.cutouts))
         for value in self.vertical_guides.values():
             require_length(value)
         object.__setattr__(
@@ -272,35 +278,64 @@ class LayoutExports:
 
 @dataclass(frozen=True)
 class PlacementDecoration:
-    """Geometry and paint supplied after measurement, in the target's local space."""
+    """Geometry supplied after measurement, in the target's local space."""
 
     anchors: Mapping[str, LocalAnchor] = field(default_factory=dict)
     path: PathGeometry | None = None
     targets: ConnectorTargets | None = None
-    cutouts: Mapping[str | None, tuple[Cutout, ...]] = field(default_factory=dict)
     anchor_available: bool | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "anchors", MappingProxyType(dict(self.anchors)))
-        object.__setattr__(
-            self,
-            "cutouts",
-            MappingProxyType({k: tuple(v) for k, v in self.cutouts.items()}),
-        )
 
     def apply(self, exports: LayoutExports) -> LayoutExports:
-        holes = dict(exports.cutouts)
-        for name, additions in self.cutouts.items():
-            holes[name] = (*holes.get(name, ()), *additions)
         return replace(
             exports,
             anchors={**exports.anchors, **self.anchors},
             path=self.path if self.path is not None else exports.path,
             targets=self.targets if self.targets is not None else exports.targets,
-            cutouts=holes,
             anchor_available=exports.anchor_available
             if self.anchor_available is None
             else self.anchor_available,
+        )
+
+
+def _freeze_cutouts(
+    cutouts: Mapping[str | None, Sequence[Cutout]],
+) -> Mapping[str | None, tuple[Cutout, ...]]:
+    return MappingProxyType({k: tuple(v) for k, v in cutouts.items()})
+
+
+@dataclass(frozen=True)
+class PathCutouts:
+    """Append gaps in the original path’s local space without altering its geometry."""
+
+    cutouts: Mapping[str | None, tuple[Cutout, ...]]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "cutouts", _freeze_cutouts(self.cutouts))
+
+    def apply(self, exports: LayoutExports) -> LayoutExports:
+        holes = dict(exports.cutouts)
+        for name, additions in self.cutouts.items():
+            holes[name] = (*holes.get(name, ()), *additions)
+        return replace(exports, cutouts=holes)
+
+
+@dataclass(frozen=True)
+class PlacementLayer:
+    """One immutable set of edits shared across any number of placed subtrees."""
+
+    edits: Mapping[ViewIdentity, PlacementDecoration | PathCutouts]
+    changes_geometry: bool = field(init=False)
+
+    def __post_init__(self) -> None:
+        edits = MappingProxyType(dict(self.edits))
+        object.__setattr__(self, "edits", edits)
+        object.__setattr__(
+            self,
+            "changes_geometry",
+            any(isinstance(edit, PlacementDecoration) for edit in edits.values()),
         )
 
 
