@@ -142,3 +142,24 @@ def test_role_fragments_after_fallback_include_only_the_affected_glyphs():
     assert [s.text for s in samples] == ["x", "Ɓ"]
     (issue,) = scene.check(require_font(text_role="code", fixed_pitch=True))
     assert issue.details is samples[1]
+
+
+def test_semantic_boundaries_do_not_create_visual_changes(compiler):
+    from deckkit.animation import Animation, SlideTimeline
+    from deckkit.themes import SpanStyle
+
+    class Caption(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            label = Text("office").highlight("office")
+            if context.state["step"]:
+                label = label.style("ffi", SpanStyle(text_role="word"))
+            return label.animation(Animation.smooth())
+
+    compiled = compiler.compile_slide(Caption(), inspect=True)
+    assert not compiled.animation.builds[0].effects
+    a, b = compiled.states
+    assert not a.layout.font_samples(text_role="word")
+    assert [s.text for s in b.layout.font_samples(text_role="word")] == ["ffi"]

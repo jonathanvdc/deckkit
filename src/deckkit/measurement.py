@@ -534,10 +534,20 @@ def layout_styled_text(
             merged.append(replace(spans[0], text="".join(s.text for s in spans)))
         return StyledTextLine(tuple(merged), line.background)
 
+    def paint_at(
+        end: int,
+    ) -> tuple[str, str | None, tuple[str, Length] | None, tuple[str, Length] | None]:
+        # The original span text and semantic boundaries have no bearing
+        # on paint. The shaped piece already fixes the typography.
+        span = paints[end - 1]
+        return span.color, span.background, span.underline, span.strikethrough
+
     def paint_runs(item: _TextPiece, x: Length) -> Iterator[MeasuredTextRun]:
         left = pt(0)
         start = 0
-        for paint, group in groupby(item.offsets, lambda end: paints[end - 1]):
+        for (color, background, underline, strike), group in groupby(
+            item.offsets, paint_at
+        ):
             end = start + sum(1 for _ in group)
             right = item.prefix_width(end, measurer)
             value = item.text[start:end]
@@ -552,11 +562,11 @@ def layout_styled_text(
                 item.font,
                 item.requested_font,
                 item.source.size,
-                paint.color,
-                paint.background,
+                color,
+                background,
                 bool(item.source.fallback_fonts),
-                paint.underline,
-                paint.strikethrough,
+                underline,
+                strike,
                 _piece=item
                 if metrics is not item.metrics or not metrics.carets
                 else None,
