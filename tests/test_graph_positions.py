@@ -763,7 +763,10 @@ def test_an_order_with_redundant_pairs_needs_no_interval_capacity_checks():
 
     keys = list(map(str, range(100)))
     pairs = [(a, b) for step in (1, 2) for a, b in zip(keys, keys[step:])]
-    assert not list(RowPrecedence(pairs).branching_intervals())
+    for extra in ([], [("0", "z")], [("x", "y")]):
+        assert not list(RowPrecedence(pairs + extra).branching_intervals())
+    fork = RowPrecedence([*pairs, ("0", "z"), ("z", "99")])
+    assert list(fork.branching_intervals()) == [("0", "99", set(keys[1:-1]) | {"z"})]
 
 
 def test_soft_ties_can_improve_a_feasible_hard_fallback():

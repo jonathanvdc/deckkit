@@ -289,12 +289,36 @@ class RowPrecedence:
             for left, right in zip(ordered_keys, ordered_keys[1:])
         ):
             return
-        for left, children in self.successors.items():
-            if len(children) < 2:
-                continue
+        # A shortcut in a chain is not a fork. If the earliest child
+        # reaches all its peers then all other outgoing links are redundant.
+        forks = self._branches(self.successors, ordered_keys)
+        joins = self._branches(self.parents, ordered_keys[::-1])
+        for left in forks:
             after = self._reachable(left, self.successors)
-            for right, parents in self.parents.items():
-                if right in after and len(parents) > 1:
+            for right in joins:
+                if right in after:
                     interior = after & self._reachable(right, self.parents)
                     if len(interior) > 1:
                         yield left, right, interior
+
+    @staticmethod
+    def _branches(links: Mapping[str, set[str]], order: list[str]) -> list[str]:
+        position = {key: i for i, key in enumerate(order)}
+        result = []
+        for key, peers in links.items():
+            if len(peers) < 2:
+                continue
+            first = min(peers, key=position.__getitem__)
+            remaining = peers - {first}
+            seen = set()
+            stack = [first]
+            while stack and remaining:
+                current = stack.pop()
+                if current not in seen:
+                    seen.add(current)
+                    neighbors = links.get(current, ())
+                    remaining.difference_update(neighbors)
+                    stack.extend(neighbors)
+            if remaining:
+                result.append(key)
+        return result
