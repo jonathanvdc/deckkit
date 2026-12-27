@@ -25,7 +25,7 @@ from examples.api_sketch import (
 from examples.themes import EditorialTheme
 
 
-def test_package_root_only_exposes_compilation_entry_points():
+def test_package_root_only_exposes_deck_structure_and_compilation_entry_points():
     import deckkit
 
     assert deckkit.__all__ == [
@@ -34,6 +34,7 @@ def test_package_root_only_exposes_compilation_entry_points():
         "CompiledView",
         "Compiler",
         "Deck",
+        "Section",
     ]
     assert not hasattr(deckkit, "ExpandedComponent")
     assert not hasattr(deckkit, "Text")
