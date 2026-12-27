@@ -491,3 +491,31 @@ def test_linear_route_chains_need_no_label_demand_search(compiler, monkeypatch):
         Label(PathAnchor("link99"), box(6)),
     )
     compiler.compile_view(diagram)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_automatic_feedback_can_turn_before_reaching_its_outer_track(compiler, reverse):
+    from deckkit.graphs import NodeGroup, Port
+
+    group = NodeGroup({k: box() for k in "amb"}, padding=pt(30))
+    a, b = Port("g", "m"), "g"
+    graph = Graph(
+        {"g": group},
+        [
+            Edge(
+                *((b, a) if reverse else (a, b)),
+                key="feedback",
+                route=Automatic(avoid_labels=True),
+            )
+        ],
+        layout=ExplicitLayout({"g": Point(pt(100), pt(100))}),
+        annotations=[
+            Label(Anchor("g", offset_y=pt(y)), box(8), key=key)
+            for y, key in [(-25, "upper"), (25, "lower")]
+        ],
+    )
+    scene = compiler.compile_view(graph, inspect=True).inspect()
+    assert not scene.check(
+        no_overlap("feedback", "upper"), no_overlap("feedback", "lower")
+    )
+    assert scene.layout.find(key="feedback").path.length > pt(40)

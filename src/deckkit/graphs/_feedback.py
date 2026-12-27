@@ -35,11 +35,12 @@ def _approach(
     margin: Length,
     gap: Length,
 ) -> list[Point] | None:
-    """Bends between a fixed port and its track, in outward order."""
-    if endpoint.position is None or not blocked(
-        (endpoint.point, track_point), obstacles
-    ):
-        # Only exposed legs of automatic attachments are checked, after clipping.
+    """Bends between a port and its track, in outward order."""
+    if endpoint.position is None:
+        return detour(
+            endpoint.point, track_point, obstacles, start_region=endpoint.region
+        )
+    if not blocked((endpoint.point, track_point), obstacles):
         return []
     stub = exit_point(endpoint, margin + gap + pt(1), obstacles)
     if stub == endpoint.point or blocked((endpoint.point, stub), obstacles):
