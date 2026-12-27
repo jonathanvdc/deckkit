@@ -190,6 +190,7 @@ def measured_text_drawable(
                     run.requested_font,
                     run.font_size,
                     run.metrics,
+                    explicit_typeface=run.explicit_typeface,
                 )
             )
         y += line.height

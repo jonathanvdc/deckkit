@@ -795,3 +795,32 @@ def test_vertical_style_changes_preserve_kerning_and_wrap(flow, height):
     assert mixed.width == original.width
     assert mixed.height == max(pt(height), original.height)
     assert [run.text for run in mixed.lines[0].glyph_runs()] == ["A To"]
+
+
+@pytest.mark.parametrize("flow", ["wrapped", "verbatim"])
+@pytest.mark.parametrize("fallback", [True, False])
+def test_equivalent_requests_share_glyph_metrics_but_retain_font_policy(flow, fallback):
+    primary = Font("Source Sans 3")
+    request = primary if fallback else Font(primary.family, weight=400)
+    chain = (Font("Source Code Pro"),) if fallback else ()
+    base = Text("A To", flow=flow).font(Typography(primary, pt(20)))
+    view = base.style(
+        "o", SpanStyle(font=Typography(request, pt(20), fallback_fonts=chain))
+    )
+    compiler = Compiler(ClarityTheme())
+
+    def measure(content):
+        drawing = compiler.compile_view(content.frame(width=pt(36))).drawable
+        return next(
+            node.metadata.text_source.measured
+            for node in drawing.walk()
+            if node.metadata.text_source
+        )
+
+    text = measure(view)
+    assert len(text.lines) == 1
+    assert text.width == measure(base).width
+    assert [
+        (r.text, r.requested_font, r.explicit_typeface)
+        for r in text.lines[0].glyph_runs()
+    ] == [("A T", primary, False), ("o", request, fallback)]

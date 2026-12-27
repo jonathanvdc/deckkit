@@ -178,8 +178,13 @@ class MeasuredTextLine:
     def glyph_runs(self) -> Iterator[MeasuredTextRun]:
         """Paint glyphs independently of highlight and decoration boundaries."""
 
-        def shaping_key(run: MeasuredTextRun) -> tuple[int, str]:
-            return id(run._piece or run), run.color
+        def shaping_key(run: MeasuredTextRun) -> tuple[int, str, Font, bool]:
+            return (
+                id(run._piece or run),
+                run.color,
+                run.requested_font,
+                run.explicit_typeface,
+            )
 
         for _, group in groupby(self.runs, shaping_key):
             first, *rest = group
@@ -288,6 +293,21 @@ class _TextPiece:
     requested_font: Font
     measurement: RunMeasurement
     offsets: tuple[int, ...]
+    # Share glyph advances across compatible runs, retaining the authored
+    # requests for export, inspection and vertical alignment.
+    parts: tuple[_TextPiece, ...] = ()
+
+    def requests(self) -> Iterator[tuple[int, Font, bool]]:
+        """Display offsets where the requested face or script policy ends."""
+        if not self.parts:
+            yield len(self.text), self.requested_font, bool(self.source.fallback_fonts)
+            return
+        end = 0
+        for (request, explicit), group in groupby(
+            self.parts, lambda p: (p.requested_font, bool(p.source.fallback_fonts))
+        ):
+            end += sum(len(part.text) for part in group)
+            yield end, request, explicit
 
     @cached_property
     def metrics(self) -> MeasuredText:
@@ -353,9 +373,6 @@ class _ShapedRow:
     pieces: list[_TextPiece]
     indent: Length = pt(0)
     separator: _TextPiece | None = None
-    # When line-height boundaries fall within one shaped run, retain
-    # the original spans for vertical alignment.
-    vertical: list[_TextPiece] | None = None
 
     @property
     def width(self) -> Length:
@@ -363,7 +380,7 @@ class _ShapedRow:
 
     def metrics(self) -> tuple[Length, Length]:
         """Height and baseline of a visual row."""
-        pieces = self.vertical or self.pieces
+        pieces = [part for item in self.pieces for part in (item.parts or (item,))]
         # A fallback face shares the same baseline and leading as an
         # explicitly requested run of that face. Respect exact line heights.
         ascent = max(item.metrics.ascent for item in pieces)
@@ -416,18 +433,12 @@ class _Shaper:
             start += len(value)
 
     def row(self, pieces: list[_TextPiece]) -> _ShapedRow:
-        """Preserve horizontal shaping through changes to vertical metrics."""
+        """Shape adjacent characters in the same resolved face and size together."""
         if len(pieces) < 2:
             return _ShapedRow(pieces)
 
-        def key(piece: _TextPiece) -> tuple[ResolvedFont, Font, Length, bool, bool]:
-            return (
-                piece.font,
-                piece.requested_font,
-                piece.source.size,
-                bool(piece.source.fallback_fonts),
-                bool(piece.text),
-            )
+        def key(piece: _TextPiece) -> tuple[ResolvedFont, Length, bool]:
+            return piece.font, piece.source.size, bool(piece.text)
 
         runs = []
         for _, group in groupby(pieces, key):
@@ -451,9 +462,10 @@ class _Shaper:
                     text=text,
                     measurement=measured,
                     offsets=tuple(end for span in spans for end in span.offsets),
+                    parts=tuple(spans),
                 )
             )
-        return _ShapedRow(runs, vertical=pieces if len(runs) != len(pieces) else None)
+        return _ShapedRow(runs)
 
     def wrapped(self, line: StyledTextLine, offset: int) -> Iterator[_ShapedRow]:
         text = "".join(span.text for span in line.spans)
@@ -565,44 +577,57 @@ class _LinePaint:
                 self.styles.append(span)
         self.end = offset
 
+    def _segments(
+        self, item: _TextPiece
+    ) -> Iterator[tuple[int, Font, bool, StyledTextSpan]]:
+        """Intersect paint and font request boundaries in display order."""
+        if not item.offsets:
+            yield (
+                len(item.text),
+                item.requested_font,
+                bool(item.source.fallback_fonts),
+                item.source,
+            )
+            return
+        start = 0
+        for end, request, explicit in item.requests():
+            while start < end:
+                index = bisect_left(self.ends, item.offsets[start])
+                start = bisect_right(item.offsets, self.ends[index], lo=start, hi=end)
+                yield start, request, explicit, self.styles[index]
+
     def _runs(self, item: _TextPiece, x: Length) -> Iterator[MeasuredTextRun]:
-        style = item.source
-        stop = len(item.text)
-        if item.offsets:
-            index = bisect_left(self.ends, item.offsets[0])
-            style = self.styles[index]
-            stop = bisect_right(item.offsets, self.ends[index])
-        # Preserve the source piece when slicing or when the measurer
-        # needs full shaping context to reconstruct missing carets.
-        run = MeasuredTextRun(
+        segments = self._segments(item)
+        stop, request, explicit, style = next(segments)
+        full = MeasuredTextRun(
             item.text,
             x,
             item.width,
             item.metrics,
             item.font,
-            item.requested_font,
+            request,
             item.source.size,
             style.color,
             style.background,
-            bool(item.source.fallback_fonts),
+            explicit,
             style.underline if item.text else None,
             style.strikethrough if item.text else None,
             source_offsets=item.offsets,
             _piece=item if stop < len(item.text) or not item.metrics.carets else None,
         )
-        yield run.sliced(0, stop, self.measurer)
-        while stop < len(item.text):
-            start = stop
-            index = bisect_left(self.ends, item.offsets[start])
-            style = self.styles[index]
-            stop = bisect_right(item.offsets, self.ends[index], lo=start)
+        yield full.sliced(0, stop, self.measurer)
+        start = stop
+        for stop, request, explicit, style in segments:
             yield replace(
-                run.sliced(start, stop, self.measurer),
+                full.sliced(start, stop, self.measurer),
+                requested_font=request,
+                explicit_typeface=explicit,
                 color=style.color,
                 background=style.background,
                 underline=style.underline,
                 strikethrough=style.strikethrough,
             )
+            start = stop
 
     def position(self, row: _ShapedRow, logical_start: int | None) -> MeasuredTextLine:
         x = row.indent
