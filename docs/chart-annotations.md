@@ -85,8 +85,9 @@ annotated = Annotated(
 - For custom geometry, supply a function from `ChartContext` to `Bounds`,
   `PathGeometry`, `LocalAnchor` or `None`. Bare shapes are guides and do not
   obstruct automatic labels. Return a `LocalAnchor` from `deckkit.layout`
-  to control visibility or reserve an obstacle (its default). For a hidden
-  guide, use `LocalAnchor(ctx.data_bounds, visible=False, obstacle=False)`.
+  to control visibility or reserve an obstacle for external `Annotated`
+  labels. The default `obstacle=True` affects external labels only. Use
+  `MarkLayout.obstacles` for automatic data labels. For a hidden guide, use `LocalAnchor(ctx.data_bounds, visible=False, obstacle=False)`.
   A callback such as `lambda ctx: ctx.data_bounds`
   exports the data area itself. Paths support `PathAnchor` sampling. Cutting a
   gap for an `InlinePath` label requires an actual painted line.

@@ -51,6 +51,8 @@ from .keys import SeriesKeys, validate_groups, validate_series_name
 from .labels import DataLabel, LabelSpec, resolve_label
 from .scales import BandScale
 
+__all__ = ["LineMark", "LineSegment"]
+
 _CONTINUOUS = LineSegment()
 
 
