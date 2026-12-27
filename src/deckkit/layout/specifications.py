@@ -154,15 +154,42 @@ class FrameSpec:
         ):
             raise ValueError(f"Ideal {name} is outside the frame range")
 
-    def constrain_minimum(self, base: tuple[Length, Length]) -> tuple[Length, Length]:
-        return (
-            self.width
-            if self.width is not None
-            else _clamp(base[0], self.min_width, self.max_width),
-            self.height
-            if self.height is not None
-            else _clamp(base[1], self.min_height, self.max_height),
+
+@dataclass(frozen=True)
+class FlexRange:
+    """Known bounds on a view's response to a finite stack proposal."""
+
+    minimum: Length = pt(0)
+    maximum: Length | None = None
+
+    def __post_init__(self) -> None:
+        require_length(self.minimum)
+        if self.maximum is not None:
+            require_length(self.maximum)
+        if self.minimum < pt(0) or (
+            self.maximum is not None and self.maximum < self.minimum
+        ):
+            raise ValueError("Flex limits must be nonnegative and ordered")
+
+    def padded(self, amount: Length) -> FlexRange:
+        return FlexRange(
+            self.minimum + amount,
+            self.maximum + amount if self.maximum is not None else None,
         )
+
+    def framed(
+        self, exact: Length | None, minimum: Length | None, maximum: FrameMaximum | None
+    ) -> FlexRange:
+        if exact is not None:
+            return FlexRange(exact, exact)
+        if maximum is unbounded:
+            # This frame fills a finite offer even around fixed-size content.
+            return FlexRange(minimum if minimum is not None else pt(0))
+        if self.maximum is None:
+            upper = maximum if isinstance(maximum, Length) else None
+        else:
+            upper = _clamp(self.maximum, minimum, maximum)
+        return FlexRange(_clamp(self.minimum, minimum, maximum), upper)
 
 
 def _clamp(

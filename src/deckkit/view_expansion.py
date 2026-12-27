@@ -144,7 +144,6 @@ def expand_view(
             transition,
             boundary,
             hidden=value._layout_hidden,
-            flex_minimum=value._layout_flex_minimum,
             opacity=prod(m[1] for m in value._modifiers if m[0] == "opacity"),
             shadow=resolve_shadow(mods.get("shadow"), environment),
             role=child_role,

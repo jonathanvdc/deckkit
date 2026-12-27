@@ -164,6 +164,14 @@ Stacks align children across their main axis. `HStack` accepts `"top"`,
 the stack axis. The stack applies its normal spacing around spacers and
 dividers.
 
+Use `.flex(weight)` to divide the remaining space in proportion to each
+child's weight. The weight defaults to 1. A stack respects fixed lengths,
+frame limits, padding and spacer minimums when making these offers. For
+example, in a 100 pt row with no gap, a spacer capped at 20 pt leaves
+80 pt for the other spacer. When the minimums exceed the available space,
+the stack keeps them and can overflow. Intrinsic content such as text
+can still use less than its share.
+
 Use `HStack(alignment="first_baseline")` to align the first lines of
 mixed-size text, or `"last_baseline"` to align the last lines of multiline
 labels. A view without text aligns by its bottom edge. For a swatch or icon

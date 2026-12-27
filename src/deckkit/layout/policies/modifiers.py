@@ -45,11 +45,13 @@ from .. import (
 from ..specifications import (
     EdgeInsets,
     EdgeSet,
+    FlexRange,
     FrameMaximum,
     FrameSpec,
     padding_insets,
     unbounded,
 )
+from .containers import FlexHeight, FlexWidth
 
 
 def _content_preferences(children: Sequence[LayoutOccurrence]) -> LayoutValues:
@@ -136,7 +138,6 @@ class PlacementLayout:
 
 @dataclass(frozen=True, init=False)
 class PaddingLayout:
-    preferences = staticmethod(_content_preferences)
     dependencies = staticmethod(LayoutDependencies.preserving)
 
     insets: EdgeInsets
@@ -145,6 +146,13 @@ class PaddingLayout:
         self, amount: Length | EdgeInsets, edges: EdgeSet | None = None
     ) -> None:
         object.__setattr__(self, "insets", padding_insets(amount, edges))
+
+    def preferences(self, children: Sequence[LayoutOccurrence]) -> LayoutValues:
+        values = _content_preferences(children)
+
+        width = (values.get(FlexWidth) or FlexRange()).padded(self.insets.horizontal)
+        height = (values.get(FlexHeight) or FlexRange()).padded(self.insets.vertical)
+        return values.with_value(FlexWidth, width).with_value(FlexHeight, height)
 
     def measure(
         self,
@@ -205,10 +213,20 @@ class _FrameAxis:
 
 @dataclass(frozen=True)
 class FrameLayout:
-    preferences = staticmethod(_content_preferences)
     dependencies = staticmethod(LayoutDependencies.preserving)
 
     spec: FrameSpec
+
+    def preferences(self, children: Sequence[LayoutOccurrence]) -> LayoutValues:
+        values = _content_preferences(children)
+        spec = self.spec
+        width = (values.get(FlexWidth) or FlexRange()).framed(
+            spec.width, spec.min_width, spec.max_width
+        )
+        height = (values.get(FlexHeight) or FlexRange()).framed(
+            spec.height, spec.min_height, spec.max_height
+        )
+        return values.with_value(FlexWidth, width).with_value(FlexHeight, height)
 
     def measure(
         self,

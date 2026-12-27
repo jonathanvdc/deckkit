@@ -210,7 +210,6 @@ class LayoutTraits:
     """Information used by a parent when arranging a child."""
 
     hidden: bool = False
-    flex_minimum: tuple[Length, Length] | None = None
     # Explicit guides can reach ancestors through inherited placement offsets.
     guide_overrides: frozenset[VerticalAlignment] = frozenset()
     preferences: LayoutValues = field(default_factory=LayoutValues)

@@ -24,21 +24,14 @@ from .layout_view import LayoutView
 from .view import View, _as_view
 
 
-class _ContentModifier(LayoutView):
-    @property
-    def _layout_flex_minimum(self) -> tuple[Length, Length] | None:
-        child = self.children[0]
-        return None if child is None else child._layout_flex_minimum
-
-
 @dataclass(frozen=True, init=False)
-class FontParticipant(_ContentModifier):
+class FontParticipant(LayoutView):
     def resolve_layout(self, lookup: object) -> Layout:
         return FontParticipantLayout()
 
 
 @dataclass(frozen=True, init=False)
-class FontSizeGroup(_ContentModifier):
+class FontSizeGroup(LayoutView):
     """Negotiate a common base size for descendants marked with fit_font()."""
 
     sizes: FontSizeRange | FontSizeSet
@@ -87,7 +80,7 @@ class SizeReservationSpec:
 
 
 @dataclass(frozen=True, init=False)
-class ReservedSize(_ContentModifier):
+class ReservedSize(LayoutView):
     """Only the primary child participates in the presentation."""
 
     spec: SizeReservationSpec
@@ -101,7 +94,7 @@ class ReservedSize(_ContentModifier):
 
 
 @dataclass(frozen=True, init=False)
-class Layered(_ContentModifier):
+class Layered(LayoutView):
     alignment: RelativePoint
     in_front: bool
 
@@ -126,7 +119,7 @@ class Layered(_ContentModifier):
 
 
 @dataclass(frozen=True, init=False)
-class Placed(_ContentModifier):
+class Placed(LayoutView):
     x: Length
     y: Length
     anchor: RelativePoint | None
@@ -148,24 +141,19 @@ class Placed(_ContentModifier):
 
 
 @dataclass(frozen=True, init=False)
-class Frame(_ContentModifier):
+class Frame(LayoutView):
     spec: FrameSpec
 
     def __init__(self, content: View, spec: FrameSpec) -> None:
         object.__setattr__(self, "spec", spec)
         super().__init__(content)
 
-    @property
-    def _layout_flex_minimum(self) -> tuple[Length, Length] | None:
-        base = super()._layout_flex_minimum
-        return self.spec.constrain_minimum(base) if base is not None else None
-
     def resolve_layout(self, lookup: object) -> Layout:
         return FrameLayout(self.spec)
 
 
 @dataclass(frozen=True, init=False)
-class Padding(_ContentModifier):
+class Padding(LayoutView):
     insets: EdgeInsets
 
     def __init__(
@@ -174,22 +162,12 @@ class Padding(_ContentModifier):
         object.__setattr__(self, "insets", padding_insets(amount, edges))
         super().__init__(content)
 
-    @property
-    def _layout_flex_minimum(self) -> tuple[Length, Length] | None:
-        base = super()._layout_flex_minimum
-        if base is None:
-            return None
-        return (
-            base[0] + self.insets.horizontal,
-            base[1] + self.insets.vertical,
-        )
-
     def resolve_layout(self, lookup: object) -> Layout:
         return PaddingLayout(self.insets)
 
 
 @dataclass(frozen=True, init=False)
-class Rotation(_ContentModifier):
+class Rotation(LayoutView):
     degrees: float
 
     def __init__(self, content: View, degrees: float) -> None:

@@ -56,7 +56,6 @@ class ExpandedMetadata:
     transition: Transition | None = tracked_field()
     animation_boundary: bool = tracked_field()
     hidden: bool = field(default=False, metadata={"tracked": True})
-    flex_minimum: tuple[Length, Length] | None = None
     opacity: float = field(default=1.0, metadata={"tracked": True})
     shadow: ResolvedShadow | None = field(default=None, metadata={"tracked": True})
     role: ChildRole = ChildRole.CONTENT

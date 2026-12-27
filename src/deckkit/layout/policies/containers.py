@@ -22,8 +22,11 @@ from .. import (
     VerticalAlignment,
     resolve_vertical_alignment,
 )
+from ..specifications import FlexRange
 from ._distribution import Share, distribute
 
+FlexWidth = LayoutValueKey("flex width", FlexRange)
+FlexHeight = LayoutValueKey("flex height", FlexRange)
 FlexWeight = LayoutValueKey("flex weight", float)
 StretchCrossAxis = LayoutValueKey("stretch cross axis", bool)
 
@@ -34,14 +37,20 @@ def _flex_shares(
     remaining: LayoutDimension,
     axis: StackAxis,
 ) -> dict[int, LayoutDimension]:
-    dimension = 0 if axis == "horizontal" else 1
+    key = FlexWidth if axis == "horizontal" else FlexHeight
     shares = {}
     for i in indices:
-        traits = children[i].traits
-        floor = (traits.flex_minimum or (pt(0), pt(0)))[dimension]
-        weight = traits.preferences.require(FlexWeight)
+        preferences = children[i].traits.preferences
+        weight = preferences.require(FlexWeight)
         require_weight(weight, "Flex weight")
-        shares[i] = Share(weight, remaining.constant(floor, "flex minimum"))
+        limits = preferences.get(key)
+        shares[i] = Share(
+            weight,
+            remaining.constant(limits.minimum, "flex minimum") if limits else None,
+            remaining.constant(limits.maximum, "flex maximum")
+            if limits and limits.maximum is not None
+            else None,
+        )
     return distribute(remaining, shares)
 
 

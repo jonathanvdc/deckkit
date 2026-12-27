@@ -30,11 +30,6 @@ class Spacer(LayoutView):
         object.__setattr__(self, "min_length", min_length)
         super().__init__()
 
-    @property
-    def _layout_flex_minimum(self) -> tuple[Length, Length]:
-        minimum = self.length if self.length is not None else self.min_length
-        return minimum, minimum
-
     def resolve_layout(self, lookup: object) -> Layout:
         from ..layout.policies.primitives import SpacerLayout
 

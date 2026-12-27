@@ -32,7 +32,8 @@ from .. import (
     ProposedSize,
     StackAxis,
 )
-from .containers import FlexWeight, StretchCrossAxis
+from ..specifications import FlexRange
+from .containers import FlexHeight, FlexWeight, FlexWidth, StretchCrossAxis
 
 
 @dataclass(frozen=True)
@@ -210,9 +211,15 @@ class SpacerLayout:
     minimum: Length
 
     def preferences(self, children: Sequence[LayoutOccurrence]) -> LayoutValues:
-        if self.length is None:
-            return LayoutValues().with_value(FlexWeight, 1.0)
-        return LayoutValues()
+        limits = (
+            FlexRange(self.minimum)
+            if self.length is None
+            else FlexRange(self.length, self.length)
+        )
+        result = (
+            LayoutValues().with_value(FlexWidth, limits).with_value(FlexHeight, limits)
+        )
+        return result.with_value(FlexWeight, 1.0) if self.length is None else result
 
     def measure(
         self,

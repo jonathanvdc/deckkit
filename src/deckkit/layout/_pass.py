@@ -202,7 +202,6 @@ class LayoutPass:
             meta.role,
             LayoutTraits(
                 meta.hidden,
-                meta.flex_minimum,
                 frozenset(guides),
                 preferences,
             ),

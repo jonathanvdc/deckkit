@@ -682,3 +682,41 @@ def test_outer_weight_overrides_spacer_and_forwarded_flex(compiler):
     )
     layout = compiler.compile_view(stack).drawable.children[0]
     assert [child.bounds.width for child in layout.children] == [pt(640), pt(320)]
+
+
+@pytest.mark.parametrize(
+    ("items", "expected"),
+    [
+        ((Rectangle().frame(min_width=pt(80)).flex(), Spacer()), [80, 20]),
+        ((Spacer().frame(max_width=pt(20)), Spacer()), [20, 80]),
+        ((Rectangle().padding(pt(40)).flex(), Spacer()), [80, 20]),
+        ((Spacer(pt(15)).flex().padding(pt(5)), Spacer()), [25, 75]),
+        (
+            (
+                Rectangle().frame(width=pt(20)).frame(max_width=unbounded).flex(),
+                Spacer(),
+            ),
+            [50, 50],
+        ),
+        (
+            (Spacer(min_length=pt(80)), Spacer().frame(max_width=pt(20)), Spacer()),
+            [80, 10, 10],
+        ),
+        (
+            (Spacer(min_length=pt(40)), Spacer().frame(max_width=pt(5)), Spacer()),
+            [47.5, 5, 47.5],
+        ),
+        ((Spacer(min_length=pt(70)), Spacer(min_length=pt(60))), [70, 60]),
+    ],
+)
+def test_stack_honors_effective_bounds_before_redistributing(compiler, items, expected):
+    stack = HStack(*items, spacing=pt(0)).frame(width=pt(100))
+    layout = compiler.compile_view(stack, trace=True).drawable.children[0].children[0]
+    assert [item.bounds.width for item in layout.children] == [pt(w) for w in expected]
+
+
+def test_vertical_flex_composes_padding_and_nested_limits(compiler):
+    first = Spacer().frame(max_height=pt(10)).padding(pt(5)).frame(min_height=pt(25))
+    stack = VStack(first, Spacer(), spacing=pt(0)).frame(height=pt(100))
+    layout = compiler.compile_view(stack).drawable.children[0].children[0]
+    assert [item.bounds.height for item in layout.children] == [pt(25), pt(75)]

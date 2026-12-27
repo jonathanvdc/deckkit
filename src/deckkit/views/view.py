@@ -215,10 +215,6 @@ class View:
     def _layout_hidden(self) -> bool:
         return any(m[0] == "hidden" and m[1] for m in self._modifiers)
 
-    @property
-    def _layout_flex_minimum(self) -> tuple[Length, Length] | None:
-        return None
-
     def padding(
         self, amount: Length | EdgeInsets = pt(16), *, edges: EdgeSet | None = None
     ) -> View:
