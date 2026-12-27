@@ -310,3 +310,44 @@ def test_constraint_overlay_scopes_rejected_trials_to_real_placements():
     assert "18 pt · width 108 / 90 pt" in document
     assert 'data-layer="constraint"' not in scene.render_svg()
     assert not LayoutOverlay(bounds=False, constraints=True, max_depth=0).build(scene)
+
+
+def test_inner_frame_in_inactive_variant_preserves_its_key_and_reserved_axes():
+    from deckkit.inspection import LayoutOverlay
+    from deckkit.views import Code, Variants
+
+    slot = Variants(
+        {
+            "short": Code("a"),
+            "long": Code("0123456789").frame(width=pt(90), height=pt(10)),
+        },
+        selection="short",
+        reserve="width",
+    )
+    view = slot.fit_font(sizes=[pt(10), pt(18)]).key("fit")
+    scene = Deck([Slide(view)]).inspect(trace=True).slide(1).state()
+    fit = scene.layout.find(key="fit").fit
+    assert fit.selected.font_size == pt(10) and fit.selected.fits
+    (constraint,) = fit.limiting_constraints
+    assert constraint.axis == "width" and constraint.kind == "violation"
+    assert constraint.sizing.variant == "long"
+    assert scene.layout.get(constraint.owner) is None
+    assert "variant 'long'" in scene.render_svg(overlay=LayoutOverlay(constraints=True))
+
+
+def test_descending_font_search_preserves_probes_across_nested_alternatives():
+    from deckkit.views import Code, VStack
+
+    options = ViewThatFits(Code("\n".join(["abcdefghij"] * 5)), Code("12345678"))
+    view = (
+        VStack(options)
+        .fit_font(sizes=[pt(12), pt(18), pt(20)])
+        .key("fit")
+        .frame(width=pt(90), height=pt(65))
+    )
+    scene = Deck([Slide(view)]).inspect(trace=True).slide(1).state()
+    fit = scene.layout.find(key="fit").fit
+    assert fit.strategy == "descending"
+    assert [c.font_size for c in fit.candidates] == [pt(20), pt(18)]
+    assert fit.selected.font_size == pt(18)
+    assert scene.layout.find(view_type=ViewThatFits).fit.selected.phase == "fallback"

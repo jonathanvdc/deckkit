@@ -30,7 +30,7 @@ def _size(value: Length | None) -> str:
     return f"{value.points:g} pt" if value is not None else "unconstrained"
 
 
-def _input(item: SizingInput) -> str:
+def describe_input(item: SizingInput) -> str:
     if item.has_variant:
         return f"variant {_value(item.variant)}"
     return _name(item.measurement.identity)
@@ -80,7 +80,9 @@ def explain(node: LayoutNode) -> str:
     elif node.measurement.sizing:
         for axis in ("width", "height"):
             sources = [
-                _input(s) for s in node.measurement.sizing if getattr(s.controls, axis)
+                describe_input(s)
+                for s in node.measurement.sizing
+                if getattr(s.controls, axis)
             ]
             if sources:
                 lines.append(f"{axis.capitalize()} set by " + ", ".join(sources))
@@ -89,7 +91,9 @@ def explain(node: LayoutNode) -> str:
     prefix = f"At {_trial(limit)}, " if limit and limit.font_size is not None else ""
     for constraint in node.limiting_constraints:
         source = (
-            _input(constraint.sizing) if constraint.sizing else _name(constraint.source)
+            describe_input(constraint.sizing)
+            if constraint.sizing
+            else _name(constraint.source)
         )
         offset = (
             f" at offset {_size(constraint.offset)}" if constraint.offset.points else ""

@@ -93,7 +93,9 @@ class MeasurementAttempt:
     ) -> tuple[FitConstraint, ...]:
         """Apply a fit test to recorded geometry, including ideal-size probes."""
         validate_axes(axes)
-        result = [c for c in self.violations if c.contribution.on(axes)]
+        # A raised LayoutOverflow aborts the entire probe, even for a
+        # dimension outside the policy's ordinary geometry test.
+        result = [c for c in self.violations if self.failure or c.contribution.on(axes)]
         if self.geometry is not None:
             fit = self.geometry.fitting_bounds
             axis: Dimension

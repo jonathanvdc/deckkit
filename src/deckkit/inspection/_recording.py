@@ -39,6 +39,7 @@ class _Frame:
     minimum: Length | None = None
     maximum: Length | None = None
     variants: tuple[Hashable, ...] = ()
+    reservation: Axes | None = None
     sizing: tuple[SizingInput, ...] = ()
     probes: list[tuple[int, ProbePhase, Length | None]] = field(default_factory=list)
 
@@ -53,6 +54,7 @@ class TraceRecorder:
 
     def reserve(self, axes: Axes, plans: Sequence[Measurement]) -> None:
         frame = self._stack[-1]
+        frame.reservation = axes
         boxes = [p.geometry.fitting_bounds for p in plans]
         width = max(b.width for b in boxes)
         height = max(b.height for b in boxes)
@@ -81,7 +83,8 @@ class TraceRecorder:
         for placement in plan.placements:
             child = placement.measurement
             bounds = child.geometry.fitting_bounds
-            if bounds.height == box.height if horizontal else bounds.width == box.width:
+            extent = bounds.height if horizontal else bounds.width
+            if extent == (box.height if horizontal else box.width):
                 assert child._trace_id is not None
                 inputs.append(SizingInput(self._record(child._trace_id), controls))
         self._stack[-1].sizing = tuple(inputs)
@@ -147,9 +150,30 @@ class TraceRecorder:
         return attempt
 
     def _violations(
-        self, owner: ViewIdentity, plan: LayoutPlan
+        self, owner: ViewIdentity, plan: LayoutPlan, frame: _Frame | None = None
     ) -> tuple[FitConstraint, ...]:
         findings: list[FitConstraint] = []
+        if frame and frame.reservation:
+            # Project each original cause separately. Aggregated reference
+            # violations can lose the mapping between rotated and reserved axes.
+            for i, item in enumerate(frame.sizing):
+                for cause in item.measurement.violations:
+                    contribution = (
+                        cause.contribution
+                        if i == 0
+                        else cause.contribution.on(frame.reservation)
+                    )
+                    if contribution:
+                        findings.append(
+                            replace(
+                                cause,
+                                contribution=contribution,
+                                sizing=item
+                                if item.has_variant or not cause.sizing
+                                else cause.sizing,
+                            )
+                        )
+            return tuple(findings)
         for v in plan.violations:
             source = v.subject or v.source or owner
             inputs = next(
@@ -255,7 +279,7 @@ class TraceRecorder:
         if result and frame.probes:
             fit = self._fit(frame, result, proposal)
         if result and result.plan.overflow:
-            violations = self._violations(child.view_identity, result.plan)
+            violations = self._violations(child.view_identity, result.plan, frame)
         elif failure:
             origin = child.view_identity
             if failure.identity != child.identity:
