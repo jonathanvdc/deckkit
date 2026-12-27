@@ -8,6 +8,7 @@ from ..canvas import CanvasText, Rect
 from ..drawables import Bounds
 from ..drawables.chart import BarLabels, BarPlot, BarSeries, BarValue
 from ..geometry import Point
+from ..layout import LocalAnchor
 from ..theme import AccentColor, ChartDataLabelTextStyle, ColorStyle, PrimaryColor
 from ..units import Length, pt
 from ._marks import (
@@ -263,8 +264,18 @@ class _Bars(PreparedChartContent, Generic[Datum]):
             )
             fill = bar.fill
             assert fill is not None
-            symbol = Rect(bounds, fill=fill, key=key)
-            result.add(symbol, visible=visible)
+            symbol: Rect | Bounds
+            if extent.points and width.points:
+                symbol = Rect(bounds, fill=fill, key=key)
+                result.add(symbol, visible=visible)
+            else:
+                # A zero is still an observation at the baseline, with a
+                # label and a guide but no rectangle to send to the backend.
+                symbol = bounds
+                if key:
+                    result.anchor(
+                        key, LocalAnchor(bounds, visible=visible, obstacle=False)
+                    )
             if bar.label is not None:
                 spec, label = bar.label
                 inside = spec.position == "inside"
@@ -292,7 +303,9 @@ class _Bars(PreparedChartContent, Generic[Datum]):
                     key=label_key(key) if key else None,
                 )
                 result.labels.append(
-                    LabelRequest(text, symbol, "inside" if inside else "outside")
+                    LabelRequest(
+                        text, symbol, "inside" if inside else "outside", visible=visible
+                    )
                 )
         if self.mark.key is not None:
             result.declare(

@@ -375,3 +375,29 @@ def test_mark_can_declare_a_hidden_guide_without_drawing_a_symbol(compiler):
 
     labels = _texts(compiler, Guides(), Anchor.descendant("chart", "spot"))
     assert labels.keys() == {"Override"}
+
+
+@pytest.mark.parametrize("policy", ["all", "automatic"])
+def test_zero_bar_is_a_baseline_guide_with_conditional_label(compiler, policy):
+    from deckkit.charts import SeriesKeys
+
+    def chart(reveal):
+        mark = BarMark(
+            [0, 1],
+            x=value("x", str),
+            y=value("Amount", float),
+            visible=lambda n: bool(n) or reveal,
+            label=str,
+            key=str,
+        )
+        return _texts(
+            compiler,
+            mark,
+            Anchor.descendant("chart", SeriesKeys("Amount").datum(0)),
+            label_policy=policy,
+        )
+
+    shown, hidden = chart(True), chart(False)
+    assert "0" in shown and "0" not in hidden
+    assert "Follows" in shown and "Follows" not in hidden
+    assert shown["Override"] == hidden["Override"]
