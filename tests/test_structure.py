@@ -40,7 +40,7 @@ def test_compiled_and_inspected_locations_follow_reordered_slides(compiler):
     assert expanded.slide("walk") is expanded.slide(1)
     assert expanded.slide(2).location.key is None
     assert expanded.slide(2).initial.step == 0
-    reverse = CompiledDeck(compiled.slides[::-1])
+    reverse = CompiledDeck(reversed(compiled.slides))
     assert reverse.slide("walk").states[-1].location.number == 2
     assert compiled.slide("walk").location.number == 1
 

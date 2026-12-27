@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from contextlib import nullcontext
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
@@ -65,7 +66,7 @@ class CompiledView:
         return inspect_view(self, self.location, self.step)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class CompiledDeck:
     """Ordered logical slides, each with zero or more presentation steps."""
 
@@ -73,14 +74,14 @@ class CompiledDeck:
 
     outline: DeckOutline = field(init=False)
 
-    def __post_init__(self) -> None:
+    def __init__(self, slides: Iterable[CompiledSlide]) -> None:
+        source = tuple(slides)
         # A compiled deck can be assembled from independent slides or builds.
-        outline = DeckOutline.reindex(slide.location for slide in self.slides)
-        slides = tuple(
-            slide._at(location)
-            for slide, location in zip(self.slides, outline.locations)
+        outline = DeckOutline.reindex(slide.location for slide in source)
+        indexed = tuple(
+            slide._at(location) for slide, location in zip(source, outline.locations)
         )
-        object.__setattr__(self, "slides", slides)
+        object.__setattr__(self, "slides", indexed)
         object.__setattr__(self, "outline", outline)
 
     def slide(self, number: int | str) -> CompiledSlide:
