@@ -12,7 +12,8 @@ from ..units import Length, pt, require_length
 from .provenance import SizeContribution, SizeDerivation
 
 if TYPE_CHECKING:
-    from ..layout import Dimension, ProposedSize
+    from .axes import Dimension
+    from .proposals import ProposedSize
 
 
 @dataclass(frozen=True)

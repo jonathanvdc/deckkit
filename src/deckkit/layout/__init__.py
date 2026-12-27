@@ -15,7 +15,6 @@ from typing import (
     Literal,
     Protocol,
     TypeVar,
-    Union,
     cast,
     runtime_checkable,
 )
@@ -29,7 +28,7 @@ from ..units import Length, pt, require_length
 from .dimensions import LayoutDimension as LayoutDimension
 from .dimensions import LayoutRect as LayoutRect
 from .dimensions import LayoutSize as LayoutSize
-from .provenance import Binding, SizeContribution, SizeDerivation
+from .provenance import SizeContribution, SizeDerivation
 
 if TYPE_CHECKING:
     from ..expanded_views import ExpandedView
@@ -44,446 +43,23 @@ from ..drawables import (
     DrawableGroup,
     DrawableMetadata,
 )
-
-_Payload = TypeVar("_Payload")
-
-Axes = Union[Literal["width", "height", "both"], "AxisSet"]
-
-
-def validate_axes(axes: Axes) -> None:
-    if isinstance(axes, AxisSet) and axes:
-        return
-    if axes not in ("width", "height", "both"):
-        raise ValueError("axes must be 'width', 'height' or 'both'")
-
-
-@dataclass(frozen=True)
-class AxisSet:
-    """Dimensions affected by a sizing operation, constraint or transformation."""
-
-    width: bool = False
-    height: bool = False
-
-    @classmethod
-    def of(cls, axes: Axes) -> AxisSet:
-        validate_axes(axes)
-        return (
-            axes
-            if isinstance(axes, AxisSet)
-            else cls(axes != "height", axes != "width")
-        )
-
-    def __and__(self, other: AxisSet) -> AxisSet:
-        return AxisSet(self.width and other.width, self.height and other.height)
-
-    def on(self, axes: Axes) -> AxisSet:
-        return self & AxisSet.of(axes)
-
-    def rotated(self, degrees: float) -> AxisSet:
-        if not self or not degrees % 180:
-            return self
-        if degrees % 180 == 90:
-            return AxisSet(self.height, self.width)
-        return AxisSet(True, True)
-
-    def __or__(self, other: AxisSet) -> AxisSet:
-        return AxisSet(self.width or other.width, self.height or other.height)
-
-    def __bool__(self) -> bool:
-        return self.width or self.height
-
-
-@dataclass(frozen=True)
-class LayoutViolation:
-    """An unsatisfied constraint in its original coordinates, relative to its owner."""
-
-    axes: AxisSet
-    available: Bounds
-    required: Bounds
-    source: ViewIdentity | None = None
-    transform: Transform = field(default_factory=Transform)
-    # A sizing reference can contribute on a subset of the owner's axes.
-    contribution: AxisSet | None = None
-    # The child whose measured extent violated this constraint, when known.
-    subject: ViewIdentity | None = None
-    kind: Literal["extent", "containment"] = "extent"
-    _projected: tuple[AxisSet, AxisSet] | None = None
-    sizing: SizeDerivation | None = field(default=None, compare=False, repr=False)
-    variants: tuple[Hashable, ...] = ()
-
-    available_sizing: SizeDerivation | None = field(
-        default=None, compare=False, repr=False
-    )
-
-    def contribution_for(self, axis: Dimension) -> AxisSet:
-        if self._projected is not None:
-            return self._projected[0 if axis == "width" else 1]
-        return self.axes.on(axis).rotated(self.transform.angle) & self.overflow
-
-    def failures(self, owner: ViewIdentity) -> tuple[ConstraintFailure, ...]:
-        cause = self.source or owner
-        return tuple(
-            ConstraintFailure(
-                cause,
-                self.subject or cause,
-                axis,
-                getattr(self.available, axis),
-                getattr(self.required, axis),
-                mask,
-                self.kind,
-                self.available,
-                self.required,
-                variants=self.variants,
-                required_source=self.sizing.dimension(axis) if self.sizing else None,
-                available_source=self.available_sizing.dimension(axis)
-                if self.available_sizing
-                else None,
-            )
-            for axis in DIMENSIONS
-            if (mask := self.contribution_for(axis))
-        )
-
-    def __post_init__(self) -> None:
-        if not self.axes:
-            raise ValueError("A layout violation must affect at least one axis")
-
-    @property
-    def overflow(self) -> AxisSet:
-        return (
-            self.contribution
-            if self.contribution is not None
-            else self.axes.rotated(self.transform.angle)
-        )
-
-
-Dimension = Literal["width", "height"]
-DIMENSIONS: tuple[Dimension, ...] = ("width", "height")
-
-
-@dataclass(frozen=True)
-class ConstraintFailure:
-    """One cause in local coordinates and the dimensions affected at the test."""
-
-    owner: ViewIdentity
-    source: ViewIdentity
-    axis: Dimension
-    available: Length
-    required: Length
-    contribution: AxisSet
-    kind: Literal["extent", "containment", "exception"]
-    available_bounds: Bounds | None = None
-    required_bounds: Bounds | None = None
-    path: tuple[SizeContribution, ...] = ()
-    variants: tuple[Hashable, ...] = ()
-
-    available_source: SizeContribution | None = field(
-        default=None, compare=False, repr=False
-    )
-
-    required_source: SizeContribution | None = field(
-        default=None, compare=False, repr=False
-    )
-
-    @property
-    def offset(self) -> Length:
-        a, b = self.available_bounds, self.required_bounds
-        if a is None or b is None:
-            return pt(0)
-        return b.x - a.x if self.axis == "width" else b.y - a.y
-
-
-@dataclass(frozen=True)
-class FitAssessment:
-    fits: bool
-    limiting_axes: AxisSet
-    failures: tuple[ConstraintFailure, ...]
-
-    @cached_property
-    def constraints(self) -> tuple[ConstraintFailure, ...]:
-        """Expand the local comparisons only when attribution is requested."""
-        return tuple(
-            cause
-            for failure in self.failures
-            for cause in (
-                failure.required_source.attribute(failure)
-                if failure.required_source
-                else (failure,)
-            )
-        )
-
-
-def assess_fit(
-    geometry: LayoutGeometry | None,
-    overflow: AxisSet,
-    proposal: ProposedSize,
-    axes: Axes,
-    owner: ViewIdentity,
-    violations: tuple[ConstraintFailure, ...],
-    sizing: SizeDerivation | None = None,
-) -> FitAssessment:
-    """Evaluate the same geometry for live plans and detached requests."""
-    mask = AxisSet.of(axes)
-    if geometry is None:
-        affected = AxisSet()
-        for cause in violations:
-            affected |= cause.contribution
-        return FitAssessment(False, affected, violations)
-    affected = geometry.limits(proposal, overflow, mask)
-    causes = [
-        replace(c, contribution=c.contribution & mask)
-        for c in violations
-        if c.contribution & mask
-    ]
-    required = geometry.fitting_bounds
-    exceeded = geometry.exceeds(proposal) & mask
-    for axis in DIMENSIONS:
-        if exceeded.on(axis):
-            available = proposal.length(axis)
-            assert available is not None
-            failure = ConstraintFailure(
-                owner,
-                owner,
-                axis,
-                available,
-                getattr(required, axis),
-                AxisSet.of(axis),
-                "extent",
-                required_bounds=required,
-                available_source=proposal.source(axis),
-                required_source=sizing.dimension(axis) if sizing else None,
-            )
-            causes.append(failure)
-    return FitAssessment(not affected, affected, tuple(causes))
-
-
-FitMeasurement = Literal["ideal", "proposed"]
-StackAxis = Literal["horizontal", "vertical"]
-VerticalAlignmentName = Literal[
-    "top", "center", "bottom", "first_baseline", "last_baseline", "cap_center"
-]
-
-
-def _mean(guides: Sequence[Length]) -> Length:
-    return sum(guides, pt(0)) / len(guides)
-
-
-@dataclass(frozen=True, eq=False)
-class VerticalAlignment:
-    """A vertical guide with a fallback and a rule for merging child guides."""
-
-    default_value: Callable[[LayoutPlan], Length]
-    combine: Callable[[Sequence[Length]], Length] = _mean
-
-
-_TOP = VerticalAlignment(lambda plan: pt(0))
-_CENTER = VerticalAlignment(lambda plan: plan.height / 2)
-_BOTTOM = VerticalAlignment(lambda plan: plan.height)
-FIRST_BASELINE = VerticalAlignment(_BOTTOM.default_value, min)
-LAST_BASELINE = VerticalAlignment(_BOTTOM.default_value, max)
-CAP_CENTER = VerticalAlignment(_CENTER.default_value, min)
-
-_VERTICAL_ALIGNMENTS = {
-    "top": _TOP,
-    "center": _CENTER,
-    "bottom": _BOTTOM,
-    "first_baseline": FIRST_BASELINE,
-    "last_baseline": LAST_BASELINE,
-    "cap_center": CAP_CENTER,
-}
-
-
-def resolve_vertical_alignment(
-    alignment: VerticalAlignmentName | VerticalAlignment,
-) -> VerticalAlignment:
-    if isinstance(alignment, VerticalAlignment):
-        return alignment
-    if not isinstance(alignment, str) or alignment not in _VERTICAL_ALIGNMENTS:
-        raise ValueError(f"Unknown vertical alignment {alignment!r}")
-    return _VERTICAL_ALIGNMENTS[alignment]
-
-
-class _Keep(Enum):
-    VALUE = auto()
-
-
-@dataclass(frozen=True, init=False)
-class ProposedSize:
-    """A dimension is either ideal or an inseparable value and origin."""
-
-    width: LayoutDimension | None = None
-    height: LayoutDimension | None = None
-    stack_axis: StackAxis | None = None
-    _traced: bool = field(default=False, compare=False, repr=False)
-
-    def __init__(
-        self,
-        width: Length | LayoutDimension | None = None,
-        height: Length | LayoutDimension | None = None,
-        stack_axis: StackAxis | None = None,
-        *,
-        _traced: bool = False,
-    ) -> None:
-        def normalize(
-            axis: Dimension, value: Length | LayoutDimension | None
-        ) -> LayoutDimension | None:
-            if value is None:
-                return None
-            d = (
-                value
-                if isinstance(value, LayoutDimension)
-                else LayoutDimension.fixed(axis, value, trace=_traced)
-            )
-            if d.axis != axis:
-                raise ValueError("Proposed dimension has the wrong axis")
-            if d.value < pt(0):
-                raise ValueError("Proposed dimensions must be nonnegative")
-            return d
-
-        object.__setattr__(self, "width", normalize("width", width))
-        object.__setattr__(self, "height", normalize("height", height))
-        object.__setattr__(self, "stack_axis", stack_axis)
-        object.__setattr__(
-            self,
-            "_traced",
-            _traced
-            or any(
-                d is not None and d.source is not None
-                for d in (self.width, self.height)
-            ),
-        )
-
-    def dimension(self, axis: Dimension) -> LayoutDimension | None:
-        return self.width if axis == "width" else self.height
-
-    def length(self, axis: Dimension) -> Length | None:
-        d = self.dimension(axis)
-        return d.value if d else None
-
-    def source(self, axis: Dimension) -> SizeContribution | None:
-        d = self.dimension(axis)
-        return d.source if d else None
-
-    def fixed(
-        self, axis: Dimension, value: Length, label: str = "fixed"
-    ) -> LayoutDimension:
-        return LayoutDimension.fixed(axis, value, label=label, trace=self._traced)
-
-    def resolved(self, axis: Dimension, fallback: Length = pt(0)) -> LayoutDimension:
-        """Fill an offered axis, using a fixed length for an unconstrained axis."""
-        return self.dimension(axis) or self.fixed(axis, fallback, "fallback")
-
-    @cached_property
-    def binding(self) -> Binding:
-        return Binding(self)
-
-    def _local(self) -> ProposedSize:
-        def parameter(d: LayoutDimension | None) -> LayoutDimension | None:
-            if d is None:
-                return None
-            return LayoutDimension(
-                d.axis, d.value, SizeContribution(d.axis, d.value, "proposal")
-            )
-
-        return replace(
-            self,
-            width=parameter(self.width),
-            height=parameter(self.height),
-            _traced=True,
-        )
-
-    def _bound(self, parent: ProposedSize | None) -> ProposedSize:
-        def resolve(d: LayoutDimension | None) -> LayoutDimension | None:
-            if d is None:
-                return None
-            if d.source and parent:
-                return replace(d, source=parent.binding.resolve(d.source))
-            if d.source:
-                return d
-            return LayoutDimension.fixed(
-                d.axis,
-                d.value,
-                label="canvas" if parent is None else "proposal",
-                trace=True,
-            )
-
-        return replace(
-            self, width=resolve(self.width), height=resolve(self.height), _traced=True
-        )
-
-    def replacing(
-        self,
-        *,
-        width: Length | LayoutDimension | None | _Keep = _Keep.VALUE,
-        height: Length | LayoutDimension | None | _Keep = _Keep.VALUE,
-        stack_axis: StackAxis | None | _Keep = _Keep.VALUE,
-        label: str = "fixed",
-    ) -> ProposedSize:
-        def part(
-            axis: Dimension, value: Length | LayoutDimension | None | _Keep
-        ) -> LayoutDimension | None:
-            if isinstance(value, _Keep):
-                return self.dimension(axis)
-            return (
-                self.fixed(axis, value, label) if isinstance(value, Length) else value
-            )
-
-        return ProposedSize(
-            part("width", width),
-            part("height", height),
-            self.stack_axis if isinstance(stack_axis, _Keep) else stack_axis,
-            _traced=self._traced,
-        )
-
-    def ideal(self, axes: Axes) -> ProposedSize:
-        """Request ideal size only along the specified axes."""
-        mask = AxisSet.of(axes)
-        return self.replacing(
-            width=None if mask.width else _Keep.VALUE,
-            height=None if mask.height else _Keep.VALUE,
-        )
-
-    def remaining(
-        self,
-        *,
-        width: Length | LayoutDimension = pt(0),
-        height: Length | LayoutDimension = pt(0),
-        label: str = "used",
-    ) -> ProposedSize:
-        def remainder(
-            axis: Dimension, amount: Length | LayoutDimension
-        ) -> LayoutDimension | None:
-            available = self.dimension(axis)
-            if available is None or amount == pt(0):
-                return available
-            return available.subtracting(amount, label).clamped(minimum=pt(0))
-
-        return self.replacing(
-            width=remainder("width", width), height=remainder("height", height)
-        )
-
-    def inset(self, horizontal: Length, vertical: Length) -> ProposedSize:
-        return self.remaining(width=horizontal, height=vertical, label="padding")
-
-    def constrained(
-        self,
-        *,
-        min_width: Length | None = None,
-        max_width: Length | None = None,
-        min_height: Length | None = None,
-        max_height: Length | None = None,
-    ) -> ProposedSize:
-        def limit(
-            axis: Dimension, low: Length | None, high: Length | None
-        ) -> LayoutDimension | None:
-            value = self.dimension(axis)
-            if value is None or (low is None and high is None):
-                return value
-            return value.clamped(low, high)
-
-        return self.replacing(
-            width=limit("width", min_width, max_width),
-            height=limit("height", min_height, max_height),
-        )
+from .axes import DIMENSIONS as DIMENSIONS
+from .axes import Axes as Axes
+from .axes import AxisSet as AxisSet
+from .axes import Dimension as Dimension
+from .axes import FitMeasurement as FitMeasurement
+from .axes import StackAxis as StackAxis
+from .axes import validate_axes as validate_axes
+from .constraints import ConstraintFailure as ConstraintFailure
+from .constraints import Contains as Contains
+from .constraints import FitAssessment as FitAssessment
+from .constraints import FitsWithin as FitsWithin
+from .constraints import LayoutConstraint as LayoutConstraint
+from .constraints import LayoutViolation as LayoutViolation
+from .constraints import _evaluate
+from .constraints import assess_fit as assess_fit
+from .geometry import LayoutGeometry as LayoutGeometry
+from .proposals import ProposedSize as ProposedSize
 
 
 class _SharedWidthGroup:
@@ -711,6 +287,62 @@ class Measurement:
         return self.plan.assess(proposal, axes)
 
 
+@runtime_checkable
+class Layout(Protocol):
+    """Policies measure children and return placements; they never create layout nodes."""
+
+    def measure(
+        self,
+        proposal: ProposedSize,
+        children: Sequence[LayoutChild],
+        context: LayoutContext,
+    ) -> LayoutPlan: ...
+
+
+VerticalAlignmentName = Literal[
+    "top", "center", "bottom", "first_baseline", "last_baseline", "cap_center"
+]
+
+
+def _mean(guides: Sequence[Length]) -> Length:
+    return sum(guides, pt(0)) / len(guides)
+
+
+@dataclass(frozen=True, eq=False)
+class VerticalAlignment:
+    """A vertical guide with a fallback and a rule for merging child guides."""
+
+    default_value: Callable[[LayoutPlan], Length]
+    combine: Callable[[Sequence[Length]], Length] = _mean
+
+
+_TOP = VerticalAlignment(lambda plan: pt(0))
+_CENTER = VerticalAlignment(lambda plan: plan.height / 2)
+_BOTTOM = VerticalAlignment(lambda plan: plan.height)
+FIRST_BASELINE = VerticalAlignment(_BOTTOM.default_value, min)
+LAST_BASELINE = VerticalAlignment(_BOTTOM.default_value, max)
+CAP_CENTER = VerticalAlignment(_CENTER.default_value, min)
+
+_VERTICAL_ALIGNMENTS = {
+    "top": _TOP,
+    "center": _CENTER,
+    "bottom": _BOTTOM,
+    "first_baseline": FIRST_BASELINE,
+    "last_baseline": LAST_BASELINE,
+    "cap_center": CAP_CENTER,
+}
+
+
+def resolve_vertical_alignment(
+    alignment: VerticalAlignmentName | VerticalAlignment,
+) -> VerticalAlignment:
+    if isinstance(alignment, VerticalAlignment):
+        return alignment
+    if not isinstance(alignment, str) or alignment not in _VERTICAL_ALIGNMENTS:
+        raise ValueError(f"Unknown vertical alignment {alignment!r}")
+    return _VERTICAL_ALIGNMENTS[alignment]
+
+
 @dataclass(frozen=True)
 class Placement:
     child: LayoutChild
@@ -843,147 +475,6 @@ class LayoutSelection:
             if child.role is ChildRole.ALTERNATIVE:
                 active.append(child.view_identity)
         return cls(tuple(active), any(p.hidden or p.plan.selection for p in placements))
-
-
-@dataclass(frozen=True)
-class LayoutGeometry:
-    """Allocation and fitting rectangle in the same local coordinate system."""
-
-    allocation: LayoutRect
-    fitting: LayoutRect
-
-    @property
-    def bounds(self) -> Bounds:
-        return self.allocation.bounds
-
-    @property
-    def fitting_bounds(self) -> Bounds:
-        return self.fitting.bounds
-
-    @property
-    def size(self) -> LayoutSize:
-        return self.fitting.size
-
-    @property
-    def sizing(self) -> SizeDerivation | None:
-        return self.size.sizing
-
-    def map_rectangles(
-        self, transform: Callable[[LayoutRect], LayoutRect]
-    ) -> LayoutGeometry:
-        allocation = transform(self.allocation)
-        return LayoutGeometry(
-            allocation,
-            allocation if self.fitting is self.allocation else transform(self.fitting),
-        )
-
-    @classmethod
-    def box(
-        cls,
-        width: Length | LayoutDimension,
-        height: Length | LayoutDimension,
-        *,
-        fitting_bounds: Bounds | LayoutRect | None = None,
-    ) -> LayoutGeometry:
-        w = (
-            width
-            if isinstance(width, LayoutDimension)
-            else LayoutDimension("width", width)
-        )
-        h = (
-            height
-            if isinstance(height, LayoutDimension)
-            else LayoutDimension("height", height)
-        )
-        allocated = LayoutRect.box(LayoutSize(w, h))
-        if isinstance(fitting_bounds, Bounds):
-            fitting_bounds = LayoutRect.from_bounds(fitting_bounds)
-        return cls(allocated, fitting_bounds or allocated)
-
-    @classmethod
-    def container(
-        cls, allocation: LayoutSize, placements: Sequence[Placement]
-    ) -> LayoutGeometry:
-        """Keep allocation and the union of participating content distinct."""
-        rectangles = [p.projected for p in placements if p.contributes_to_fit]
-        allocated = LayoutRect.box(allocation)
-
-        # A stack spanning its allocation can retain its more informative
-        # spacing and guide arithmetic. Check the actual projected edges.
-        def matches(a: Length, b: Length) -> bool:
-            # Accumulating stack gaps and adding the final edge can differ by a few ulps.
-            return abs(a.points - b.points) <= 1e-9
-
-        if (
-            rectangles
-            and all(
-                p.contributes_to_fit
-                and p.plan.geometry.bounds == p.plan.geometry.fitting_bounds
-                for p in placements
-            )
-            and matches(min(r.x.value for r in rectangles), pt(0))
-            and matches(min(r.y.value for r in rectangles), pt(0))
-            and matches(
-                max(r.x.value + r.width.value for r in rectangles),
-                allocation.width.value,
-            )
-            and matches(
-                max(r.y.value + r.height.value for r in rectangles),
-                allocation.height.value,
-            )
-        ):
-            return cls(allocated, allocated)
-        return cls(allocated, LayoutRect.union(rectangles))
-
-    @classmethod
-    def enclosing(
-        cls, allocation: LayoutSize, placements: Sequence[Placement]
-    ) -> LayoutGeometry:
-        return cls(
-            LayoutRect.box(allocation),
-            LayoutRect.union([p.projected for p in placements if p.contributes_to_fit]),
-        )
-
-    @staticmethod
-    def union(placements: Sequence[Placement]) -> Bounds:
-        return LayoutRect.union(
-            [p.projected for p in placements if p.contributes_to_fit]
-        ).bounds
-
-    def variant(self, key: Hashable) -> LayoutGeometry:
-        return self.map_rectangles(lambda rect: rect.sized(rect.size.variant(key)))
-
-    def filling(self, proposal: ProposedSize) -> LayoutGeometry:
-        return self.map_rectangles(lambda rect: rect.filling(proposal))
-
-    def padded(self, horizontal: Length, vertical: Length) -> LayoutGeometry:
-        return self.map_rectangles(
-            lambda rect: rect.sized(rect.size.padded(horizontal, vertical))
-        )
-
-    def aligned(self, width: Length, height: Length, alignment: RelativePoint) -> Point:
-        # If the whole allocation fits, keep decorations in the frame too.
-        # Otherwise align the primary content on each constrained axis.
-        fit = self.fitting_bounds
-        return Point(
-            (width - self.bounds.width) * alignment.x
-            if self.bounds.width <= width
-            else (width - fit.width) * alignment.x - fit.x,
-            (height - self.bounds.height) * alignment.y
-            if self.bounds.height <= height
-            else (height - fit.height) * alignment.y - fit.y,
-        )
-
-    def limits(self, proposal: ProposedSize, overflow: AxisSet, axes: Axes) -> AxisSet:
-        return (overflow | self.exceeds(proposal)).on(axes)
-
-    def exceeds(self, proposal: ProposedSize) -> AxisSet:
-        """Compare just this fitting rectangle to the proposal."""
-        box = self.fitting_bounds
-        return AxisSet(
-            proposal.width is not None and box.width > proposal.width.value,
-            proposal.height is not None and box.height > proposal.height.value,
-        )
 
 
 @dataclass(frozen=True)
@@ -1191,66 +682,7 @@ class ResolvedGeometry:
         )
 
 
-class LayoutConstraint(Protocol):
-    """A local requirement evaluated once when a plan is built."""
-
-    def evaluate(self, available: Bounds) -> LayoutViolation | None: ...
-
-
-@dataclass(frozen=True)
-class FitsWithin:
-    """Constrain the projected extent, independently of the placement offset."""
-
-    placement: Placement
-    axes: Axes = "both"
-
-    def _excess(self, a: Bounds, b: Bounds) -> AxisSet:
-        return AxisSet(b.width > a.width, b.height > a.height)
-
-    def evaluate(self, available: Bounds) -> LayoutViolation | None:
-        p = self.placement
-        required = p.fitting_bounds
-        excess = self._excess(available, required).on(self.axes)
-        if not excess:
-            return None
-        return LayoutViolation(
-            excess,
-            available,
-            required,
-            subject=p.child.view_identity,
-            kind=self.kind,
-            sizing=p.projected.size.sizing,
-        )
-
-    @property
-    def kind(self) -> Literal["extent", "containment"]:
-        return "extent"
-
-
-class Contains(FitsWithin):
-    """Require the projected fitting rectangle to stay inside the frame."""
-
-    @property
-    def kind(self) -> Literal["extent", "containment"]:
-        return "containment"
-
-    def _excess(self, a: Bounds, b: Bounds) -> AxisSet:
-        return AxisSet(
-            b.x < a.x or b.x + b.width > a.x + a.width,
-            b.y < a.y or b.y + b.height > a.y + a.height,
-        )
-
-
-def _evaluate(
-    constraints: Sequence[LayoutConstraint], geometry: LayoutGeometry
-) -> tuple[LayoutViolation, ...]:
-    return tuple(
-        replace(v, available_sizing=geometry.allocation.size.sizing)
-        if v.available_sizing is None and v.available == geometry.bounds
-        else v
-        for rule in constraints
-        if (v := rule.evaluate(geometry.bounds)) is not None
-    )
+_Payload = TypeVar("_Payload")
 
 
 @dataclass(frozen=True)
@@ -1514,18 +946,6 @@ class LayoutPlan:
         value = guide.default_value(self)
         require_length(value)
         return value
-
-
-@runtime_checkable
-class Layout(Protocol):
-    """Policies measure children and return placements; they never create layout nodes."""
-
-    def measure(
-        self,
-        proposal: ProposedSize,
-        children: Sequence[LayoutChild],
-        context: LayoutContext,
-    ) -> LayoutPlan: ...
 
 
 def checked(plan: LayoutPlan, identity: str | None) -> LayoutPlan:
