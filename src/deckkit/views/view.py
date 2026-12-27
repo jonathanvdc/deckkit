@@ -6,7 +6,7 @@ from collections.abc import Callable, Mapping, Sequence
 from copy import copy
 from dataclasses import dataclass, replace
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal, TypeVar, Union
+from typing import TYPE_CHECKING, Any, Literal, TypeVar, Union, overload
 
 from typing_extensions import Self
 
@@ -135,17 +135,27 @@ class View:
     def key(self, value: str | int) -> Self:
         return self._with(("key", str(value)))
 
+    @overload
+    def link_to(
+        self, slide: str, *, tooltip: str | None = None, optional: bool = False
+    ) -> Self: ...
+    @overload
+    def link_to(
+        self, *, section: str, tooltip: str | None = None, optional: bool = False
+    ) -> Self: ...
+
     def link_to(
         self,
         slide: str | None = None,
         *,
         section: str | None = None,
         tooltip: str | None = None,
+        optional: bool = False,
     ) -> Self:
         """Make the visible contents jump to a slide or section by key."""
         from ..structure import SlideLink
 
-        return self._with(("link", SlideLink(slide, section, tooltip)))
+        return self._with(("link", SlideLink(slide, section, tooltip, optional)))
 
     def with_token(
         self, token: DesignToken[T], assignment: T | TokenAssignment[T]

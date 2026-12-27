@@ -192,8 +192,7 @@ class _SlideWriter:
             link = node.metadata.link
             if intermediate and link is None:
                 link = item.node.metadata.link
-            if link is not None:
-                target = self.resolve(link)
+            if link is not None and (target := self.resolve(link)) is not None:
                 for shape in walk_shapes(shapes):
                     if hasattr(shape, "shapes"):
                         continue

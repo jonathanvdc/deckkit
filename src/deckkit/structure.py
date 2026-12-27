@@ -240,6 +240,7 @@ class SlideLink:
     slide: str | None = None
     section: str | None = None
     tooltip: str | None = None
+    optional: bool = False
 
     def __post_init__(self) -> None:
         if (self.slide is None) == (self.section is None):
@@ -250,11 +251,24 @@ class SlideLink:
         if self.tooltip is not None and not isinstance(self.tooltip, str):
             raise TypeError("Link tooltip must be a string")
 
-    def resolve(self, outline: DeckOutline) -> SlideLocation:
+        if self.tooltip and any(
+            ord(c) < 32
+            and c not in "\t\n\r"
+            or 0xD800 <= ord(c) <= 0xDFFF
+            or c in "\ufffe\uffff"
+            for c in self.tooltip
+        ):
+            raise ValueError("Link tooltip contains an invalid XML character")
+        if not isinstance(self.optional, bool):
+            raise TypeError("optional must be a boolean")
+
+    def resolve(self, outline: DeckOutline) -> SlideLocation | None:
         try:
             if self.slide is not None:
                 return outline.slide(self.slide)
             assert self.section is not None
             return outline.slide(outline.section(self.section).first_slide)
         except KeyError as exc:
+            if self.optional:
+                return None
             raise ValueError(f"Unresolved link. {exc.args[0]}") from exc

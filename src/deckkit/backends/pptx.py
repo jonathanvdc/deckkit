@@ -47,7 +47,8 @@ def render(
     slides = tuple(prs.slides.add_slide(prs.slide_layouts[6]) for _ in locations)
 
     def resolve(link: SlideLink) -> Any:
-        return slides[link.resolve(deck.outline).number - 1]
+        target = link.resolve(deck.outline)
+        return slides[target.number - 1] if target else None
 
     for location, compiled_slide in zip(locations, deck.slides):
         with location.context():

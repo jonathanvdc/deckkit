@@ -378,11 +378,12 @@ def _render(
             and not isinstance(node, DrawableGroup)
         ):
             target = link.resolve(outline)
-            parent = SubElement(
-                parent, "a", href=state_filename(target.number, 0, "svg")
-            )
-            if link.tooltip:
-                SubElement(parent, "title").text = link.tooltip
+            if target is not None:
+                parent = SubElement(
+                    parent, "a", href=state_filename(target.number, 0, "svg")
+                )
+                if link.tooltip:
+                    SubElement(parent, "title").text = link.tooltip
         group = SubElement(parent, "g", id=node.identity)
         if node.metadata.name:
             group.set("data-deckkit-name", node.metadata.name)

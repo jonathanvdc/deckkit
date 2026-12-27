@@ -235,3 +235,25 @@ def test_table_links_cover_cell_fills_and_rules(tmp_path, mode):
     intro, a = Presentation(path).slides
     assert len(intro.shapes) > 0
     assert all(s.click_action.target_slide == a for s in intro.shapes)
+
+
+def test_optional_links_in_an_excerpt_do_not_create_broken_actions(tmp_path):
+    from xml.etree import ElementTree as ET
+
+    from pptx import Presentation
+
+    deck = Deck(
+        [
+            Slide(Text("intro").link_to("other", optional=True, tooltip="More")),
+            Slide("Details").key("other"),
+        ]
+    )
+    for part, enabled in [(deck, True), (deck[:1], False)]:
+        path = tmp_path / "test.pptx"
+        part.write_pptx(path)
+        action = Presentation(path).slides[0].shapes[0].click_action
+        assert (action.target_slide is not None) == enabled
+        file = part.write_svgs(tmp_path)[0]
+        assert bool(ET.parse(file).findall(".//{*}a")) == enabled
+    with pytest.raises(ValueError, match="tooltip"):
+        Text("More").link_to("details", tooltip="a\x00b")
