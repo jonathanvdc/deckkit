@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Union
 from ..identity import ViewIdentity
 from ..units import Length
 from .axes import Axes, AxisSet
-from .constraints import ConstraintFailure, FitAssessment, assess_fit
+from .constraints import ConstraintFailure, FitAssessment, FitSummary
 from .geometry import LayoutGeometry
 from .measurement import ChildRole, Layout
 from .placement import LayoutDecisions
@@ -54,11 +54,21 @@ class MeasurementResult:
     """One computation. Reuse of its plan shares this detached result."""
 
     origin: int
-    geometry: LayoutGeometry | None
-    overflow: AxisSet
-    violations: tuple[ConstraintFailure, ...] = ()
+    summary: FitSummary
     fit: FitDecision[object] | None = None
     decisions: LayoutDecisions | None = None
+
+    @property
+    def geometry(self) -> LayoutGeometry | None:
+        return self.summary.geometry
+
+    @property
+    def violations(self) -> tuple[ConstraintFailure, ...]:
+        return self.summary.failures
+
+    @property
+    def overflow(self) -> AxisSet:
+        return self.summary.overflow
 
     @property
     def sizing(self) -> SizeDerivation | None:
@@ -115,14 +125,7 @@ class MeasurementRequest:
         measured: ProposedSize | None = None,
     ) -> FitAssessment:
         binding = (measured or self.proposal).binding
-        return assess_fit(
-            self.result.geometry.bound(binding) if self.result.geometry else None,
-            self.result.overflow,
-            proposal,
-            axes,
-            self.identity,
-            tuple(v.bound(binding) for v in self.result.violations),
-        )
+        return self.result.summary.bound(binding).assess(proposal, axes)
 
     @property
     def cache_hit(self) -> bool:

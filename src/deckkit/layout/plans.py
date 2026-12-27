@@ -14,10 +14,10 @@ from .axes import Axes, AxisSet
 from .constraints import (
     ConstraintFailure,
     FitAssessment,
+    FitSummary,
     FitsWithin,
     LayoutConstraint,
     LayoutViolation,
-    assess_fit,
 )
 from .dimensions import LayoutDimension, LayoutRect, LayoutSize
 from .geometry import LayoutGeometry
@@ -142,14 +142,11 @@ class LayoutPlan:
 
     def assess(self, proposal: ProposedSize, axes: Axes = "both") -> FitAssessment:
         owner = ViewIdentity.root("measurement")
-        return assess_fit(
-            self.geometry,
-            self.overflow,
-            proposal,
-            axes,
-            owner,
-            self.failures(owner),
-        )
+        return self.summary(owner).assess(proposal, axes)
+
+    def summary(self, owner: ViewIdentity) -> FitSummary:
+        failures = self.failures(owner) if self.overflow else ()
+        return FitSummary(owner, self.geometry, self.overflow, failures)
 
     def failures(self, owner: ViewIdentity) -> tuple[ConstraintFailure, ...]:
         return tuple(

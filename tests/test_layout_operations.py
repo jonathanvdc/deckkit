@@ -322,7 +322,8 @@ def test_overlay_attribution_shares_probes_without_expanding_all_paths(compiler)
     assert node.constraints[0].source == node.find(key="big").identity
 
 
-def test_live_and_detached_assessment_share_the_measured_origin(compiler):
+@pytest.mark.parametrize("trace", [False, True])
+def test_live_and_detached_assessment_share_the_measured_origin(compiler, trace):
     from deckkit.layout import LayoutPlan, ProposedSize
     from deckkit.views import LayoutView, Rectangle
 
@@ -340,14 +341,15 @@ def test_live_and_detached_assessment_share_the_measured_origin(compiler):
         def resolve_layout(self, lookup):
             return Policy()
 
-    n = compiler.compile_view(Custom(Rectangle().key("box")), trace=True).layout.find(
-        key="box"
-    )
+    n = compiler.compile_view(
+        Custom(Rectangle().key("box")), inspect=True, trace=trace
+    ).layout.find(key="box")
     (live,) = observed
     assert live.failures[0].path == ()
-    assert live.constraints == n.measurement.assess(limit).constraints
     assert live.constraints[0].owner == n.identity
-    assert live.constraints[0].path[0].label == "slot"
+    if trace:
+        assert live.constraints == n.measurement.assess(limit).constraints
+        assert live.constraints[0].path[0].label == "slot"
 
 
 def test_allocation_and_fitting_keep_independent_origins(compiler):

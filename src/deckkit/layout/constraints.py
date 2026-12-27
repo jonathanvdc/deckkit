@@ -183,43 +183,58 @@ class FitAssessment:
         )
 
 
-def assess_fit(
-    geometry: LayoutGeometry | None,
-    overflow: AxisSet,
-    proposal: ProposedSize,
-    axes: Axes,
-    owner: ViewIdentity,
-    violations: tuple[ConstraintFailure, ...],
-) -> FitAssessment:
-    """Evaluate the same geometry for live plans and detached requests."""
-    mask = AxisSet.of(axes)
-    if geometry is None:
-        affected = AxisSet()
-        for cause in violations:
-            affected |= cause.contribution
-        return FitAssessment(False, affected, violations)
-    exceeded = geometry.fitting.exceeds(proposal) & mask
-    affected = exceeded | (overflow & mask)
-    causes = [
-        replace(c, contribution=c.contribution & mask)
-        for c in violations
-        if c.contribution & mask
-    ]
-    for axis in DIMENSIONS:
-        if exceeded.on(axis):
-            available = proposal.dimension(axis)
-            assert available is not None
-            failure = ConstraintFailure(
-                owner,
-                owner,
-                available,
-                geometry.size.dimension(axis),
-                AxisSet.of(axis),
-                "extent",
-                required_bounds=geometry.fitting_bounds,
-            )
-            causes.append(failure)
-    return FitAssessment(not affected, affected, tuple(causes))
+@dataclass(frozen=True)
+class FitSummary:
+    """Owner and local comparisons shared by live and recorded measurements."""
+
+    owner: ViewIdentity
+    geometry: LayoutGeometry | None
+    overflow: AxisSet
+    failures: tuple[ConstraintFailure, ...] = ()
+
+    def bound(self, binding: ProposalBinding) -> FitSummary:
+        return replace(
+            self,
+            geometry=self.geometry.bound(binding) if self.geometry else None,
+            failures=tuple(f.bound(binding) for f in self.failures),
+        )
+
+    def fits(self, proposal: ProposedSize, axes: Axes = "both") -> bool:
+        return self.geometry is not None and not (
+            self.geometry.fitting.exceeds(proposal) | self.overflow
+        ).on(axes)
+
+    def assess(self, proposal: ProposedSize, axes: Axes = "both") -> FitAssessment:
+        geometry, overflow = self.geometry, self.overflow
+        owner, violations = self.owner, self.failures
+        mask = AxisSet.of(axes)
+        if geometry is None:
+            affected = AxisSet()
+            for cause in violations:
+                affected |= cause.contribution
+            return FitAssessment(False, affected, violations)
+        exceeded = geometry.fitting.exceeds(proposal) & mask
+        affected = exceeded | (overflow & mask)
+        causes = [
+            replace(c, contribution=c.contribution & mask)
+            for c in violations
+            if c.contribution & mask
+        ]
+        for axis in DIMENSIONS:
+            if exceeded.on(axis):
+                available = proposal.dimension(axis)
+                assert available is not None
+                failure = ConstraintFailure(
+                    owner,
+                    owner,
+                    available,
+                    geometry.size.dimension(axis),
+                    AxisSet.of(axis),
+                    "extent",
+                    required_bounds=geometry.fitting_bounds,
+                )
+                causes.append(failure)
+        return FitAssessment(not affected, affected, tuple(causes))
 
 
 class LayoutConstraint(Protocol):

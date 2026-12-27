@@ -22,7 +22,7 @@ from ..measurement import TextMeasurer
 from ..units import Length, pt
 from .axes import Axes, AxisSet
 from .comparison import exceeds
-from .constraints import ConstraintFailure, FitAssessment, assess_fit
+from .constraints import ConstraintFailure, FitAssessment
 from .dimensions import LayoutDimension, LayoutSize
 from .geometry import LayoutGeometry
 from .proposals import ProposedSize
@@ -357,18 +357,10 @@ class Measurement:
         return self.plan.fits(proposal, axes)
 
     def assess(self, proposal: ProposedSize, axes: Axes = "both") -> FitAssessment:
-        if self._request is None:
-            return self.plan.assess(proposal, axes)
-        owner = self._request.identity
-        binding = self._request.proposal.binding
-        return assess_fit(
-            self.plan.geometry.bound(binding),
-            self.plan.overflow,
-            proposal,
-            axes,
-            owner,
-            tuple(v.bound(binding) for v in self.plan.failures(owner)),
-        )
+        summary = self.plan.summary(self.child.view_identity)
+        if self._request is not None:
+            summary = summary.bound(self._request.proposal.binding)
+        return summary.assess(proposal, axes)
 
 
 @runtime_checkable

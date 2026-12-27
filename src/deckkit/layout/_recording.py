@@ -9,7 +9,7 @@ from ..fitting import FitDecision
 from ..identity import RootSegment, ViewIdentity
 from ..units import Length
 from .axes import AxisSet
-from .constraints import ConstraintFailure
+from .constraints import FitSummary
 from .engine import _Child
 from .evidence import (
     EnvironmentOverride,
@@ -111,16 +111,14 @@ class TraceRecorder:
         result: LayoutPlan | None,
         failure: LayoutOverflow | None,
     ) -> MeasurementResult:
-        violations: tuple[ConstraintFailure, ...] = ()
-        if result and result.overflow:
-            violations = result.failures(child.view_identity)
-        elif failure:
-            violations = failure.failures(child.view_identity)
+        owner = child.view_identity
         return MeasurementResult(
             index,
-            result.geometry if result else None,
-            result.overflow if result else AxisSet(),
-            violations=violations,
+            result.summary(owner)
+            if result
+            else FitSummary(
+                owner, None, AxisSet(), failure.failures(owner) if failure else ()
+            ),
             fit=_detach(result.fit) if result else None,
             decisions=result.decisions if result else None,
         )
