@@ -471,7 +471,22 @@ short tips have equal depth even when the endpoints are staggered. Attach
 an ordinary label to segment 1, the span between the bends.
 
 ```python
-from deckkit.annotations import Bracket, InlinePath, Label, PathAnchor
+from deckkit.annotations import (
+    Annotated,
+    Bracket,
+    Connector,
+    InlinePath,
+    Label,
+    PathAnchor,
+)
+from deckkit.units import pt
+from deckkit.views import HStack, Text
+
+steps = HStack(
+    Text("Build").key("build"),
+    Text("Test").key("test"),
+    spacing=pt(120),
+)
 
 compared = Annotated(
     steps,
@@ -487,10 +502,17 @@ compared = Annotated(
 )
 ```
 
-For `"top"` and `"bottom"`, the bracket spans the endpoint x coordinates
-and clears both measured boxes. For `"left"` and `"right"`, it spans
-the y coordinates. Explicit `Anchor` and `PathAnchor` endpoints use their
-resolved points, including offsets. The projected positions must differ.
-The connector gap moves both tips outward together, preserving the depth.
+For `"top"` and `"bottom"`, the bracket spans the endpoint x coordinates.
+For `"left"` and `"right"`, it spans the y coordinates. Those two positions
+must differ. DeckKit projects the tips onto a common line at the outermost
+of the two references. For a top bracket that means the smaller y coordinate.
+
+- A view key uses the outside edge of its measured box.
+- An explicit `Anchor` or `PathAnchor` uses its exact position, including
+  offsets. Choose a point on the appropriate edge to clear the whole box.
+
+The gap moves both tips outward together, preserving the depth. The more
+distant view can have extra space between its edge and the bracket.
+`EdgeEndpoint` selects the projected tip before the gap.
 Use `BesidePath` for a label outside the span. A bracket and its label
 inherit endpoint visibility just like other connectors.
