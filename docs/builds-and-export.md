@@ -483,8 +483,29 @@ the table as a grid, including adding rows or resizing columns. DeckKit uses
 the measured column widths and row heights and marks the first row as a
 header.
 
-Native export supports tables with text headers and text or formatted values
-in the body. Use the default shape export for custom views in cells,
+Native export accepts `Text` headers and `cell=` callbacks that produce a
+single `Text` block. Use inline faces, sizes, weights and foreground colors
+to distinguish an identifier from surrounding prose.
+
+```python
+from deckkit.themes import CodeFont, SpanStyle
+from deckkit.views import Text
+from deckkit.views.semantic import Table, TableColumn
+
+
+def call_count(name: str) -> Text:
+    return Text(f"2 × {name}").style(name, SpanStyle(face=CodeFont, text_role="code"))
+
+
+calls = Table(
+    ["axpy", "gemm"],
+    columns=[TableColumn("Calls", lambda name: name, cell=call_count)],
+    pptx="native",
+)
+```
+
+Use the default shape export for multi-view cells, gradients, individual
+cell links, text highlights or decorations,
 fractional alignment, shape grouping, or tables that change across builds.
 An incompatible native request raises an error. An unrelated build
 elsewhere on the slide can still run with a static native table. See
