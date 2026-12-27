@@ -37,7 +37,7 @@ strict = true
 
 [[tool.mypy.overrides]]
 # These libraries do not distribute typing metadata for the APIs used here.
-module = ["uharfbuzz", "fontTools.*", "regex"]
+module = ["uharfbuzz", "fontTools.*", "lxml.*", "regex"]
 ignore_missing_imports = true
 
 [tool.setuptools.package-data]

@@ -11,6 +11,7 @@ from ..compiler import CompiledDeck
 from ..effects import ShadowFallback
 from ..fonts import EmbeddedFont
 from ._pptx_fonts import collect_embedded_fonts, embed_font_parts
+from ._pptx_sections import write_sections
 from ._pptx_shadows import prepare as prepare_shadows
 from ._pptx_slide import render_slide
 from ._pptx_tables import lower_native_tables
@@ -53,6 +54,7 @@ def render(
             render_slide(
                 prs, prepare_shadows(lowered, shadow_fallback, location), location
             )
+    write_sections(prs, deck.outline)
     endpoints = (
         (location, step, state.drawable)
         for location, slide in zip(locations, deck.slides)

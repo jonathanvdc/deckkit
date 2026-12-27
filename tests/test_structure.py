@@ -151,3 +151,38 @@ def test_attach_notes_by_key_or_number_without_rebuilding_the_authored_views():
     assert edited.compile().slide("second").notes == "More details"
     with pytest.raises(ValueError, match="Multiple notes"):
         original.with_notes({"first": "one", 1: "two"})
+
+
+def test_powerpoint_sections_use_real_slide_ids_and_survive_reordering(tmp_path):
+    from pptx import Presentation
+
+    from deckkit import Section
+
+    def sections(deck, name):
+        path = tmp_path / name
+        deck.write_pptx(path)
+        prs = Presentation(path)
+        elems = prs._element.findall(
+            ".//{http://schemas.microsoft.com/office/powerpoint/2010/main}section"
+        )
+        ids = [int(e.get("id")) for section in elems for e in section[0]]
+        if elems:
+            assert ids == [slide.slide_id for slide in prs.slides]
+        return [(e.get("name"), e.get("id"), len(e[0])) for e in elems]
+
+    deck = Deck(
+        [
+            Slide("cover"),
+            Section("A & B", [Slide("first"), Slide("second")], key="a"),
+            Slide("end"),
+        ]
+    )
+    first = sections(deck, "first.pptx")
+    assert [(name, n) for name, _, n in first] == [
+        ("Unsectioned", 1),
+        ("A & B", 2),
+        ("Unsectioned", 1),
+    ]
+    assert len({guid for _, guid, _ in first}) == 3
+    assert sections(deck[1:], "second.pptx")[0] == first[1]
+    assert sections(deck[:1], "none.pptx") == []
