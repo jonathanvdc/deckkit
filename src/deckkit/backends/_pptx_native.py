@@ -46,7 +46,10 @@ def lower_native_graphics(
             current = snapshot.get(identity)
             with location.context(step):
                 if current is not None:
-                    if current.native_error is not None:
+                    if (
+                        isinstance(current, DrawableChart)
+                        and current.native_error is not None
+                    ):
                         raise incompatible(current, current.native_error)
                     if (
                         current.metadata.opacity != 1

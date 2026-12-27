@@ -31,7 +31,7 @@ class TablePresentation:
     horizontal_rules: tuple[Stroke | None, ...]
     vertical_rules: tuple[Stroke | None, ...]
     native: bool
-    native_error: str | None
+    column_labels: tuple[str, ...]
 
     def make_drawable(
         self,
@@ -139,7 +139,8 @@ class TablePresentation:
                 bounds,
                 metadata,
                 layers,
-                TableGeometry(widths, self.rows, horizontal, tuple(vertical)),
-                self.native_error,
+                TableGeometry(
+                    widths, self.rows, horizontal, tuple(vertical), self.column_labels
+                ),
             )
         return DrawableGroup(placement.child.identity, bounds, metadata, layers)

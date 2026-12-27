@@ -34,6 +34,7 @@ class TableGeometry:
     rows: tuple[TableRowGeometry, ...]
     horizontal_rules: tuple[DrawableLine | None, ...]
     vertical_rules: tuple[DrawableLine | None, ...]
+    column_labels: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -50,4 +51,3 @@ class DrawableTableRow(DrawableGroup):
 @dataclass(frozen=True)
 class DrawableTable(DrawableGroup):
     geometry: TableGeometry | None = None
-    native_error: str | None = None

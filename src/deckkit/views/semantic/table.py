@@ -116,8 +116,6 @@ class _Column(Protocol[_Row_contra]):
     def style(self) -> CellStyle: ...
     @property
     def header_style(self) -> CellStyle: ...
-    @property
-    def _uses_custom_views(self) -> bool: ...
     def _prepare(
         self, rows: tuple[_Row_contra, ...], default: CellStyle
     ) -> _CellFactory: ...
@@ -151,10 +149,6 @@ class TableColumn(Generic[RowT, ValueT]):
         require_column_spec(self.width)
         if self.width == pt(0):
             raise ValueError("A fixed table column width must be positive")
-
-    @property
-    def _uses_custom_views(self) -> bool:
-        return self.cell is not None or isinstance(self.title, View)
 
     def _prepare(self, rows: tuple[RowT, ...], default: CellStyle) -> _CellFactory:
         values = tuple(self.value(row) for row in rows)
@@ -433,12 +427,12 @@ class Table(StyledSemanticView["Table.Style"], Generic[RowT]):
             interior = style.row_separator if index > 0 else None
             horizontal.append(below.rule_above or above.rule_below or interior)
         horizontal.append(row_styles[-1].rule_below)
-        native_error = None
-        if self.pptx == "native":
-            for column in self.columns:
-                if column._uses_custom_views:
-                    native_error = f"column {column.key if column.key is not None else column.title!r} uses a custom view"
-                    break
+        labels = tuple(
+            str(column.key if column.key is not None else column.title)
+            if column.key is not None or isinstance(column.title, str)
+            else str(i + 1)
+            for i, column in enumerate(self.columns)
+        )
         return _TableGrid(
             TableLayout(widths),
             TablePresentation(
@@ -446,7 +440,7 @@ class Table(StyledSemanticView["Table.Style"], Generic[RowT]):
                 tuple(_stroke(rule, context) for rule in horizontal),
                 tuple(_stroke(column.separator, context) for column in self.columns),
                 self.pptx == "native",
-                native_error,
+                labels,
             ),
             tuple(views),
         )

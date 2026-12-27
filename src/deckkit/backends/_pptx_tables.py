@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..drawables import DrawableLine, DrawableRichText, DrawableText
+from ..drawables import Drawable, DrawableLine, DrawableRichText, DrawableText
 from ..drawables.table import DrawableTable, DrawableTableRow
 from ._pptx_drawing import apply_font, apply_indent, apply_stroke, rgb_color
 from ._pptx_native import incompatible
@@ -39,6 +39,41 @@ def _border(properties: Any, edge: str, rule: DrawableLine | None) -> None:
     properties.insert(0, line)
 
 
+def _cell_text(
+    table: DrawableTable, cell: Drawable, row: int, column: str
+) -> DrawableText | DrawableRichText:
+    """Require one directly representable text block per native cell."""
+
+    def reject(reason: str) -> ValueError:
+        return incompatible(table, f"column {column!r}, row {row} {reason}")
+
+    if len(cell.children) != 1 or not isinstance(
+        cell.children[0], (DrawableText, DrawableRichText)
+    ):
+        raise reject("uses a custom view")
+    node = cell.children[0]
+    if (
+        node.metadata.shadow is not None
+        or node.metadata.opacity != 1
+        or node.gradient is not None
+    ):
+        raise reject("uses a shadow, opacity or a gradient")
+    if node.metadata.link is not None or node.metadata.grouped or node.rotation:
+        raise reject("uses a link, group or rotation")
+    if isinstance(node, DrawableRichText) and any(
+        line.background is not None
+        or any(
+            run.background is not None
+            or run.underline is not None
+            or run.strikethrough is not None
+            for run in line.runs
+        )
+        for line in node.metrics.lines
+    ):
+        raise reject("uses highlights or text decorations")
+    return node
+
+
 def _write_cell_text(
     cell: Any, node: DrawableText | DrawableRichText, alignment: Any
 ) -> None:
@@ -67,7 +102,7 @@ def _write_cell_text(
                 explicit_typeface=node.explicit_typeface,
             )
     else:
-        # Preserve the resolved typefaces in mixed-script cells.
+        # Keep each shaped line editable, including inline styles and fallback.
         for i, line in enumerate(node.metrics.lines):
             paragraph = frame.paragraphs[0] if i == 0 else frame.add_paragraph()
             paragraph.alignment = alignment
@@ -128,9 +163,7 @@ def add_native_table(shapes: Any, node: DrawableTable, name: str | None) -> Any:
             cell = table.cell(i, j)
             if spec.alignment.x not in horizontal or spec.alignment.y not in vertical:
                 raise incompatible(node, f"uses fractional alignment in column {j + 1}")
-            (content,) = cell_view.children
-            if not isinstance(content, (DrawableText, DrawableRichText)):
-                raise incompatible(node, f"uses a custom view in column {j + 1}")
+            content = _cell_text(node, cell_view, i + 1, geometry.column_labels[j])
             fill = spec.background or row_geometry.background
             if fill is None:
                 cell.fill.background()

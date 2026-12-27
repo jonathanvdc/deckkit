@@ -316,7 +316,9 @@ def test_native_requested_with_custom_cells_identifies_column(compiler, tmp_path
             ROWS,
             columns=(
                 TableColumn(
-                    "Trend", lambda row: row.history, cell=lambda _: Text("Trend")
+                    "Trend",
+                    lambda row: row.history,
+                    cell=lambda _: VStack(Text("Trend")),
                 ),
             ),
             pptx="native",
@@ -527,3 +529,59 @@ def test_table_publishes_its_column_widths_to_the_parent_only(compiler, trace):
     assert scene.layout.root.bounds.width == pt(130)
     if trace:
         assert "390 pt tracks" in scene.layout.root.explain()
+
+
+def test_native_table_accepts_inline_faces_and_roles_in_cell_text(tmp_path):
+    from deckkit import Deck
+    from deckkit.themes import CodeFont, SpanStyle
+
+    table = Table(
+        ["gemm"],
+        columns=[
+            TableColumn(
+                Text("Calls"),
+                lambda x: x,
+                cell=lambda s: Text("2 × " + s).style(
+                    s,
+                    SpanStyle(
+                        face=CodeFont,
+                        text_role="code",
+                        foreground=ACCENT,
+                        weight="bold",
+                    ),
+                ),
+            )
+        ],
+        pptx="native",
+    )
+    report = Deck([Slide(table)]).inspect()
+    assert [
+        s.text for s in report.slide(1).state().layout.font_samples(text_role="code")
+    ] == ["gemm"]
+    path = tmp_path / "rich-table.pptx"
+    pptx.render(report.compiled, path)
+    (graphic,) = Presentation(path).slides[0].shapes
+    assert graphic.has_table and graphic.table.cell(0, 0).text == "Calls"
+    cell = graphic.table.cell(1, 0)
+    assert cell.text == "2 × gemm"
+    code = cell.text_frame.paragraphs[0].runs[-1]
+    assert (
+        code.text == "gemm" and code.font.name == "Source Code Pro" and code.font.bold
+    )
+    assert str(code.font.color.rgb) == ACCENT.hex[1:]
+
+
+@pytest.mark.parametrize(
+    "draw", [lambda t: t.highlight("x"), lambda t: t.opacity(0.5), lambda t: t.hidden()]
+)
+def test_native_cells_reject_unsupported_paint_and_hidden_content(
+    compiler, tmp_path, draw
+):
+    table = Table(
+        ["x"],
+        columns=[TableColumn("Call", lambda x: x, cell=lambda s: draw(Text(s)))],
+        pptx="native",
+    )
+    result = compiler.compile_view(table)
+    with pytest.raises(ValueError, match="column 'Call', row 2"):
+        pptx.render(CompiledDeck.from_views(result), tmp_path / "unsupported.pptx")
