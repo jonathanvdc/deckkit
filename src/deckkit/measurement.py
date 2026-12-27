@@ -439,7 +439,7 @@ def _align_graphemes(line: StyledTextLine) -> StyledTextLine:
     spans = tuple(
         replace(span, text=text[start:end])
         for span, (start, end) in zip(line.spans, ranges)
-        if end > start
+        if end > start or not span.text
     )
     return replace(line, spans=spans)
 

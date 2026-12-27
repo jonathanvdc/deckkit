@@ -304,7 +304,8 @@ def test_reindenting_a_reflowed_line_stays_a_native_motion(compiler, tmp_path, w
     )
 
 
-def test_no_break_preserves_original_empty_span_metrics(compiler):
+@pytest.mark.parametrize("word", ["hello", "héllo", "he\u0301llo"])
+def test_no_break_preserves_original_empty_span_metrics(compiler, word):
     from deckkit.fonts import Font
     from deckkit.themes import SpanStyle, Typography
     from deckkit.views import Code, CodeLine, CodeSpan
@@ -314,7 +315,7 @@ def test_no_break_preserves_original_empty_span_metrics(compiler):
             CodeSpan(
                 "", style=SpanStyle(font=Typography(Font("Source Sans 3"), pt(60)))
             ),
-            "f(hello, world)",
+            f"f({word}, world)",
         )
     ).anchor("a", "world")
 
@@ -326,6 +327,7 @@ def test_no_break_preserves_original_empty_span_metrics(compiler):
             .bounds
         )
 
+    assert measured(listing).height >= pt(60)
     assert measured(listing) == measured(listing.soft_breaks("world", align_after="("))
 
 
