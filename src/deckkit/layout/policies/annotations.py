@@ -104,7 +104,22 @@ class ResolvedConnector(ResolvedAnnotation):
 
     @property
     def targets(self) -> ConnectorTargets:
-        return ConnectorTargets(self.start.target, self.end.target)
+        def boundary(anchor: ResolvedAnchor | ResolvedPathAnchor) -> bool:
+            if self.gap.points or not isinstance(anchor, ResolvedAnchor):
+                return False
+            if anchor.offset_x.points or anchor.offset_y.points:
+                return False
+            p = anchor.position
+            return p is None or (
+                (p.x in (0, 1) and 0 <= p.y <= 1) or (p.y in (0, 1) and 0 <= p.x <= 1)
+            )
+
+        return ConnectorTargets(
+            self.start.target,
+            self.end.target,
+            start_boundary=boundary(self.start),
+            end_boundary=boundary(self.end),
+        )
 
     @property
     def visibility_dependencies(self) -> tuple[AnchorTarget, ...]:

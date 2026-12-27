@@ -216,6 +216,9 @@ class LayoutDecisions:
 class ConnectorTargets:
     start: ViewIdentity | ExportedAnchor
     end: ViewIdentity | ExportedAnchor
+    # Changes in attachment style are independent of target identity.
+    start_boundary: bool = field(default=True, compare=False)
+    end_boundary: bool = field(default=True, compare=False)
 
 
 @dataclass(frozen=True)

@@ -98,3 +98,38 @@ def test_connector_cannot_bind_to_children_in_a_different_group(tmp_path):
     )
     _, target, wire = _export(tmp_path, Annotated(view, Connector("a", "b")))
     assert _refs(wire) == [(target.shape_id, 1)]
+
+
+def test_authored_offsets_and_gaps_survive_sub_emu_rounding(tmp_path):
+    from deckkit.geometry import RelativePoint
+
+    view = HStack(_box(Rectangle(), "a"), _box(Rectangle(), "b"), spacing=pt(40))
+    _, target, wire, gap = _export(
+        tmp_path,
+        Annotated(
+            view,
+            Connector(Anchor("a", RelativePoint.right, offset_x=pt(0.00001)), "b"),
+            Connector("a", "b", gap=pt(0.0001)),
+        ),
+    )
+    assert _refs(wire) == [(target.shape_id, 1)]
+    assert not _refs(gap)
+
+
+def test_named_geometry_never_binds_to_a_sibling_at_the_same_site(tmp_path):
+    from deckkit.canvas import Rect
+    from deckkit.geometry import Bounds, RelativePoint
+    from deckkit.views import Canvas
+
+    canvas = Canvas(
+        lambda c, s: (
+            Rect(Bounds(pt(0), pt(0), pt(20), pt(20)), key="a"),
+            Rect(Bounds(pt(25), pt(0), pt(20), pt(20)), key="other"),
+            Rect(Bounds(pt(70), pt(0), pt(20), pt(20)), key="b"),
+        )
+    ).key("plot")
+    wire = Connector(
+        Anchor.descendant("plot", "a", RelativePoint.right, offset_x=pt(5)),
+        Anchor.descendant("plot", "b", RelativePoint.left),
+    )
+    assert not _refs(_export(tmp_path, Annotated(canvas, wire))[-1])

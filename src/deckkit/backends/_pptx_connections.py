@@ -18,7 +18,6 @@ from ..drawables import (
     DrawableText,
 )
 from ..identity import ViewIdentity
-from ..layout import ExportedAnchor
 from ._pptx_drawing import walk_shapes
 from ._pptx_order import ExportItem
 from ._pptx_timing import ShapeTargets
@@ -119,12 +118,16 @@ def bind_connections(
                 or len(line.points) != 2
             ):
                 continue
-            for start, target in (
-                (True, line.targets.start),
-                (False, line.targets.end),
+            for start, target, boundary in (
+                (True, line.targets.start, line.targets.start_boundary),
+                (False, line.targets.end, line.targets.end_boundary),
             ):
-                owner = target.owner if isinstance(target, ExportedAnchor) else target
-                requests.append((ids[key], start, owner, item.parent))
+                # Named geometry can be just one element of a canvas. Its
+                # owner is not an interchangeable attachment.
+                if not boundary or not isinstance(target, ViewIdentity):
+                    proposals[ids[key], start].add(None)
+                else:
+                    requests.append((ids[key], start, target, item.parent))
         if not requests:
             continue
         members = _members(snapshot.drawable, {r[2] for r in requests})

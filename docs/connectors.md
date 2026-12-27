@@ -48,8 +48,8 @@ background to move the connected end. Selection Pane names help identify
 which shape to edit.
 
 DeckKit preserves the measured route. It leaves unmatched ends free,
-including deliberate gaps, connections across groups and attachments to
-moving or replaced shapes. A build can reveal a wire between static
+including deliberate gaps, offsets, named subregions, connections across
+groups and attachments to moving or replaced shapes. A build can reveal a wire between static
 objects without losing either connection.
 
 ## Attach to the boundary
