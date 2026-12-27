@@ -1142,3 +1142,56 @@ def test_lazy_selection_keeps_the_exact_candidate_it_measured(compiler, trace):
             return Policy()
 
     compiler.compile_view(Custom(Rectangle()), trace=trace)
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_custom_probes_and_choices_do_not_retain_the_live_pass(compiler, trace):
+    import gc
+    import weakref
+    from dataclasses import dataclass, replace
+
+    from deckkit.inspection import MeasurementProbe
+    from deckkit.layout import LayoutDecisions
+    from deckkit.layout.policies import select_largest_fitting
+    from deckkit.views import LayoutView, Rectangle
+
+    @dataclass(frozen=True)
+    class Probe(MeasurementProbe):
+        participant: object
+
+    @dataclass(frozen=True)
+    class Choices(LayoutDecisions):
+        participant: object = None
+
+    refs = []
+
+    class Policy:
+        def measure(self, proposal, children, context):
+            child = children[0]
+            refs.append(weakref.ref(child))
+
+            def describe(search):
+                candidate = search.selected
+                p = candidate.outcome
+                probe = Probe(p.phase, p.request, p.assessment, child)
+                return replace(
+                    search, candidates=(replace(candidate, probes=(probe,)),)
+                )
+
+            return select_largest_fitting(
+                [1], child, proposal, describe=describe
+            ).wrapping(decisions=Choices(variant="wide", participant=child))
+
+    class Custom(LayoutView):
+        def resolve_layout(self, lookup):
+            return Policy()
+
+    node = compiler.compile_view(
+        Custom(Rectangle()), inspect=True, trace=trace
+    ).layout.root
+    assert node.decisions == LayoutDecisions(variant="wide")
+    if trace:
+        assert type(node.fit.selected.outcome) is MeasurementProbe
+        assert node.measurement.result.decisions == node.decisions
+    gc.collect()
+    assert refs[0]() is None

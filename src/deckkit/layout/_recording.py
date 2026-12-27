@@ -98,7 +98,7 @@ class TraceRecorder:
                 index,
                 result.summary,
                 fit=result.fit.detached() if result.fit is not None else None,
-                decisions=result.decisions,
+                decisions=result.decisions.detached(),
             )
         owner = child.view_identity
         failures = result.failures(owner) if result is not None else ()

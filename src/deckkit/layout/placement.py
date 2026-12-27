@@ -199,6 +199,12 @@ class LayoutDecisions:
     alternatives: tuple[ViewIdentity, ...] = ()
     font_size: Length | None = None
 
+    def detached(self) -> LayoutDecisions:
+        """Keep authored keys and standard choices independently of policy state."""
+        if type(self) is LayoutDecisions:
+            return self
+        return LayoutDecisions(self.variant, self.alternatives, self.font_size)
+
     @property
     def has_variant(self) -> bool:
         return self.variant is not _Unset.VARIANT

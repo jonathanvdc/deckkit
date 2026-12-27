@@ -231,7 +231,7 @@ def capture(
             proposal=resolved.proposal,
             measurement=resolved.request,
             local_transform=placement.transform,
-            decisions=result.decisions,
+            decisions=result.decisions.detached(),
             fonts=tuple(fonts.get(item.identity, ())),
             geometry=resolved.geometry,
             violations=resolved.violations,

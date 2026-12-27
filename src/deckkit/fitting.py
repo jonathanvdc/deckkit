@@ -39,6 +39,11 @@ class MeasurementProbe:
     request: MeasurementRequest
     assessment: FitAssessment
 
+    def detached(self) -> MeasurementProbe:
+        if type(self) is MeasurementProbe:
+            return self
+        return MeasurementProbe(self.phase, self.request, self.assessment)
+
     def bound(self, binding: ProposalBinding) -> MeasurementProbe:
         return replace(self, assessment=self.assessment.bound(binding))
 
@@ -82,13 +87,16 @@ class FitDecision(Generic[_T_co]):
 
     def _has_snapshot_values(self) -> bool:
         return all(
-            type(c) is FitCandidate and snapshot_value(c.value) is c.value
+            type(c) is FitCandidate
+            and snapshot_value(c.value) is c.value
+            and all(type(p) is MeasurementProbe for p in c.probes)
             for c in self.candidates
         )
 
     def _detached_candidates(self) -> tuple[FitCandidate[object], ...]:
         return tuple(
-            FitCandidate(snapshot_value(c.value), c.probes) for c in self.candidates
+            FitCandidate(snapshot_value(c.value), tuple(p.detached() for p in c.probes))
+            for c in self.candidates
         )
 
     def detached(self) -> FitDecision[object]:

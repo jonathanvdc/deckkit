@@ -519,7 +519,11 @@ decision for a domain such as font sizing. When recording a trace,
 decision fields. Unknown candidate values become `OpaqueValue` records.
 Override this method to preserve domain details in a snapshot. The
 returned decision must contain only immutable data independent of the
-live layout pass.
+live layout pass. Inspection keeps only the standard fields of
+`MeasurementProbe` and `LayoutDecisions` by default. Variant keys remain
+available for comparison, so choose stable keys independent of a
+measurement pass. Put data needed only while arranging children in
+`LayoutValues`.
 
 For a tentative offer call `child.probe(proposal)`. This returns the
 same `Measurement` as `child.measure(proposal)` on success. A sizing
