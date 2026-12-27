@@ -937,3 +937,27 @@ assert_type(
     ),
     Label,
 )
+
+
+def position_layout_example() -> View:
+    from deckkit.constraints import (
+        AlignY,
+        DistributeX,
+        Pin,
+        PositionConstraint,
+        PositionSolution,
+        Relation,
+        Term,
+        solve_positions,
+    )
+    from deckkit.views import ConstraintLayout
+
+    rules: list[PositionConstraint] = [
+        Pin(0, x=pt(10)),
+        AlignY(0, 1),
+        DistributeX(0, 1, gap=pt(10)),
+        Relation("x", (Term(1),), ">=", pt(20), "weak"),
+    ]
+    box = Bounds(pt(0), pt(0), pt(10), pt(10))
+    assert_type(solve_positions({0: box, 1: box}, rules), PositionSolution)
+    return ConstraintLayout({0: "source", 1: Text("target")}, rules, guides=["point"])
