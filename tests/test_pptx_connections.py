@@ -1,0 +1,70 @@
+import pytest
+from pptx import Presentation
+
+from deckkit import Deck
+from deckkit.annotations import Anchor, Annotated, Connector
+from deckkit.units import pt
+from deckkit.views import Ellipse, HStack, Rectangle, Slide, Text, VStack, ZStack
+
+
+def _export(tmp_path, view):
+    path = tmp_path / "attached.pptx"
+    Deck([view if isinstance(view, Slide) else Slide(view)]).write_pptx(path)
+    return Presentation(path).slides[0].shapes
+
+
+def _box(view, key):
+    return view.frame(width=pt(40), height=pt(25)).key(key)
+
+
+def _refs(shape):
+    return [
+        (int(s.get("id")), int(s.get("idx")))
+        for s in shape.element.xpath(".//a:stCxn | .//a:endCxn")
+    ]
+
+
+@pytest.mark.parametrize("vertical", [True, False])
+@pytest.mark.parametrize("reverse", [True, False])
+def test_bind_both_ends_inside_native_groups_even_when_wire_is_behind(
+    tmp_path, vertical, reverse
+):
+    stack = VStack if vertical else HStack
+    boxes = stack(_box(Rectangle(), "a"), _box(Ellipse(), "b"), spacing=pt(40))
+    keys = ("b", "a") if reverse else ("a", "b")
+    (group,) = _export(
+        tmp_path, Annotated(boxes, Connector(*keys, layer="background")).grouped()
+    )
+    wire, box, oval = group.shapes
+    ends = [(box.shape_id, 2 if vertical else 3), (oval.shape_id, 0 if vertical else 2)]
+    assert _refs(wire) == (ends[::-1] if reverse else ends)
+
+
+def test_find_the_background_even_when_an_unrelated_shape_coincides(tmp_path):
+    composite = Text("X").frame(width=pt(40), height=pt(25)).background(Rectangle())
+    source = ZStack(_box(Rectangle(), "other"), composite.key("a"))
+    view = HStack(source, _box(Rectangle(), "b"), spacing=pt(40))
+    _, background, _, target, wire = _export(
+        tmp_path, Annotated(view, Connector("a", "b"))
+    )
+    assert _refs(wire) == [(background.shape_id, 3), (target.shape_id, 1)]
+
+
+def test_gap_center_and_ambiguous_backgrounds_preserve_free_ends(tmp_path):
+    view = HStack(
+        _box(ZStack(Rectangle(), Rectangle()), "a"),
+        _box(Rectangle(), "b"),
+        spacing=pt(40),
+    )
+    _, _, target, wire, center, gap = _export(
+        tmp_path,
+        Annotated(
+            view,
+            Connector("a", "b"),
+            Connector("a", Anchor("b")),
+            Connector("a", "b", gap=pt(2)),
+        ),
+    )
+    assert _refs(wire) == [(target.shape_id, 1)]
+    assert not _refs(center) and not _refs(gap)
+    assert gap.end_x < target.left < center.end_x

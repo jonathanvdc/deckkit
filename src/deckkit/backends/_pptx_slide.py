@@ -12,6 +12,7 @@ from ..drawables import Bounds, Drawable, DrawableGroup
 from ..effects import ResolvedShadow
 from ..structure import SlideLink
 from ..units import pt
+from ._pptx_connections import bind_connections
 from ._pptx_drawing import apply_shadow, emu, walk_shapes
 from ._pptx_names import ShapeNameMode, ShapeNames
 from ._pptx_order import (
@@ -41,6 +42,7 @@ def render_slide(
         slide.notes_slide.notes_text_frame.text = notes
     writer = _SlideWriter(slide, compiled_slide, resolve, ShapeNames(shape_names))
     writer.write()
+    bind_connections(slide.shapes, compiled_slide, writer.states, writer.targets)
 
 
 class _SlideWriter:
