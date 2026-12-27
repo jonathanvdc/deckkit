@@ -42,7 +42,7 @@ def test_line_mark_keeps_missing_positions_and_keys_each_visible_run(compiler):
     assert [node.identity.split("/key:")[-1] for node in (*paths, dot)] == [
         "series:timings/run:sample-1",
         "series:timings/run:sample-4",
-        "series:timings/run:sample-7",
+        "series:timings/vertex:sample-7",
     ]
     assert all(len(node.commands) == 2 for node in paths)
     assert paths[0].bounds.x > pt(14)
