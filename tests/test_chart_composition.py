@@ -955,11 +955,23 @@ def test_collision_only_obstacles_cannot_own_labels(compiler, policy):
     assert of_type(nodes, DrawableText)
 
 
-def test_stacked_leader_starts_on_the_clipped_owner(compiler):
-    from deckkit.canvas import CanvasItem, Rect
+@pytest.mark.parametrize("kind", ["box", "line", "triangle"])
+@pytest.mark.parametrize("lower", [80, 90])
+def test_stacked_leader_starts_on_the_clipped_owner(compiler, kind, lower):
+    from deckkit.canvas import CanvasItem, Line, LineTo, MoveTo, Path, Rect
 
     a = Rect(Bounds(pt(30), pt(30), pt(80), pt(120)))
-    b = Rect(Bounds(pt(30), pt(90), pt(80), pt(10)))
+    start = Point(pt(110), pt(30))
+    end = Point(pt(30), pt(150))
+    if kind == "line":
+        a = Line(start, end)
+    if kind == "triangle":
+        a = Path(
+            (MoveTo(Point(pt(30), pt(30))), LineTo(start), LineTo(end)),
+            fill=BLUE,
+            stroke=None,
+        )
+    b = Rect(Bounds(pt(30), pt(lower), pt(80), pt(10)))
     clip = Bounds(pt(30), pt(30), pt(80), pt(25))
     layout = MarkLayout(
         [CanvasItem(a, clip=clip), b],
@@ -967,7 +979,7 @@ def test_stacked_leader_starts_on_the_clipped_owner(compiler):
             LabelRequest(
                 CanvasText(
                     text,
-                    Point(pt(120), obj.bounds.center.y),
+                    Point(pt(120), obj.anchor_bounds.center.y),
                     vertical_alignment="center",
                 ),
                 obj,
@@ -976,8 +988,13 @@ def test_stacked_leader_starts_on_the_clipped_owner(compiler):
         ],
     )
     nodes = _custom_layout_nodes(compiler, layout)
-    leaders = of_type(nodes, DrawableLine)
-    assert any(n.start == Point(pt(110), pt(55)) for n in leaders)
+    leaders = [n for n in of_type(nodes, DrawableLine) if n.end.x == pt(118)]
+    first, second = sorted(leaders, key=lambda n: n.start.y)
+    assert first.start.x.points == pytest.approx(
+        110 if kind == "box" else 110 - 80 * 25 / 120
+    )
+    assert first.start.y == pt(55)
+    assert first.end.y < second.end.y
 
 
 @pytest.mark.parametrize("delta", [0, 1e-7])

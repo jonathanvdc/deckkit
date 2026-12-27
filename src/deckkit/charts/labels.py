@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
+from functools import cached_property
 from typing import Generic, Literal, TypeVar, Union
 
 from .._label_placement import Obstacles, SegmentObstacle
@@ -126,6 +127,37 @@ class _Label:
     kind: Literal["point", "outside", "inside"]
     visible: bool
     keys: tuple[str, ...]
+    target: CanvasElement | Bounds
+
+    @cached_property
+    def tip(self) -> Point:
+        """Rightmost boundary at the preferred height, or the nearest visible row."""
+        y = self.text.position.y
+        box = self.mark
+        fallback = Point(box.x + box.width, max(box.y, min(box.y + box.height, y)))
+        if isinstance(self.target, Bounds):
+            return fallback
+
+        def candidates() -> Iterable[Point]:
+            assert isinstance(self.target, CanvasElement)
+            for a, b in self.target.boundary_segments(box):
+                if a.y == b.y:
+                    yield max((a, b), key=lambda point: point.x)
+                else:
+                    t = (y - a.y) / (b.y - a.y)
+                    yield (
+                        a
+                        if t <= 0
+                        else b
+                        if t >= 1
+                        else Point(a.x.interpolate(b.x, t), y)
+                    )
+
+        return min(
+            candidates(),
+            key=lambda p: (abs((p.y - y).points), -p.x.points),
+            default=fallback,
+        )
 
     @property
     def mark(self) -> Bounds:
@@ -152,7 +184,7 @@ def _stack(labels: list[_Label], plot: Bounds) -> dict[int, Length]:
     for indices in columns.values():
         if len(indices) < 2:
             continue
-        indices.sort(key=lambda i: labels[i].text.position.y)
+        indices.sort(key=lambda i: labels[i].tip.y)
         # Subtract the cumulative heights to turn non-overlap into a simple
         # ordering constraint. Pool adjacent violations to minimize movement.
         offsets: list[Length] = []
@@ -222,10 +254,7 @@ def _leader(label: _Label, box: Bounds) -> Line | None:
         return None
     text = label.text
     return Line(
-        Point(
-            label.mark.x + label.mark.width,
-            max(label.mark.y, min(label.mark.y + label.mark.height, text.position.y)),
-        ),
+        label.tip,
         Point(box.x - _GAP, box.y + box.height / 2),
         Stroke(text.color, pt(1)),
         key=leader_key(text.key) if text.key else None,
@@ -341,6 +370,7 @@ def place_labels(
                     request.kind,
                     visible,
                     request.keys,
+                    request.mark,
                 )
             )
         else:
