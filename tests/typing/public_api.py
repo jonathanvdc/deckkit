@@ -74,10 +74,14 @@ from deckkit.inspection import (
     ComparisonOverlay,
     DeckInspection,
     Diagnostics,
+    FitConstraint,
+    FitExplanation,
     LayoutNode,
     LayoutOverlay,
     LayoutSelector,
     LayoutSnapshot,
+    MeasurementAttempt,
+    MeasurementTrace,
     PlacementComparison,
     SceneInspection,
     SlideInspection,
@@ -607,6 +611,18 @@ def check_api(compiler: Compiler) -> None:
     scene = deck.inspect().slide(1).state(0)
     assert_type(scene.layout.find(key=0, hidden=False), LayoutNode)
     assert_type(scene.diagnostics.warnings, Diagnostics)
+    traced = deck.inspect(trace=True).slide(1).state()
+    assert_type(traced.trace, Optional[MeasurementTrace])
+    if traced.trace is not None:
+        attempt = traced.trace.find(key="listing", cache_hit=False)
+        assert_type(attempt, MeasurementAttempt)
+        assert_type(traced.trace.children(attempt), tuple[MeasurementAttempt, ...])
+    node = traced.layout.find(key="listing")
+    assert_type(node.measurement, Optional[MeasurementAttempt])
+    assert_type(node.fit, Optional[FitExplanation])
+    assert_type(node.limiting_constraints, tuple[FitConstraint, ...])
+    assert_type(node.explain(), str)
+    assert_type(traced.render_svg(overlay=LayoutOverlay(constraints=True)), str)
     assert_type(compiler.compile_view(text, inspect=True).inspect(), SceneInspection)
     assert_type(
         compiler.compile_slide(CustomSlide(), inspect=True).inspect(), SlideInspection

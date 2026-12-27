@@ -74,6 +74,93 @@ wide = scene.layout.find_all(where=lambda node: node.bounds.width > pt(140))
 assert bar_node in wide
 ```
 
+## Explain fitting decisions
+
+Pass `trace=True` to capture the measurements behind each placement. This
+example fits ten code characters into 95 pt. The default theme gives each
+character 9 pt at a font size of 15 pt. At 16 pt the line needs 96 pt.
+
+```python
+from deckkit.views import Code
+
+listing = (
+    Code("0123456789")
+    .fit_font(minimum=pt(10), maximum=pt(24), step=pt(1))
+    .key("listing")
+    .frame(width=pt(95))
+)
+traced = Deck([Slide(listing)]).inspect(trace=True)
+build = traced.slide(1).state()
+node = build.layout.find(key="listing")
+print(node.explain())
+fit = node.fit
+assert fit is not None and fit.selected.font_size == pt(15)
+assert fit.limiting_candidate.font_size == pt(16)
+(limit,) = node.limiting_constraints
+assert limit.axis == "width" and limit.available == pt(95)
+assert round(limit.required.points, 2) == 96
+assert not build.diagnostics
+build.write_svg(
+    "fit.svg", root=node, overlay=LayoutOverlay(bounds=False, constraints=True)
+)
+```
+
+Use `node.fit` on the placement that makes the choice, such as a
+`FontSizeGroup` or `ViewThatFits`. A group's participants can report
+their applied font size through `node.decisions.font_size`.
+
+- `fit.candidates` contains actual probes in execution order. Binary search
+  may skip sizes. Descending search can stop at the first fit. A successful
+  trial can be superseded by a larger one. A selected minimum or fallback
+  can overflow.
+- `fit.limiting_candidate` is the nearest larger rejected size tested or
+  the last rejected alternative. A selection that overflows supplies its
+  own evidence. A winning first choice has no limiting candidate.
+- `ViewThatFits` records ideal, proposed and fallback phases as applicable.
+  An ideal probe can be unconstrained on an axis. Its candidate still
+  tests the measured extent against the outer proposal.
+- Each constraint identifies its `owner` and the responsible `source`.
+  The lengths and `axis` are local to the owner. The `contribution`
+  describes the affected axes after rotation and reservation. A
+  `proposal` limit compares fitting size with available space. A
+  `violation` can come from a frame inside an otherwise fitting group.
+  An `exception` records a caught `LayoutOverflow`.
+- A constraint can identify a sizing input, including a variant or a
+  stack child that determines the cross-axis extent. Check
+  `limit.sizing.has_variant` before reading `variant` since `None`
+  can be a key. Multiple inputs can tie. A sizing reference or rejected
+  alternative may have no placement. The SVG layer annotates the final
+  owner when available and otherwise the fitting view.
+
+### Follow measurement requests
+
+```python
+trace = build.trace
+assert trace is not None and node.measurement is not None
+assert trace.find(key="listing") is node.measurement
+for request in trace.children(node.measurement):
+    print(request.index, request.proposal, request.geometry)
+for request in trace.find_all(cache_hit=True):
+    print(request.index, request.cached_from)
+```
+
+`trace.attempts` records requests in call order within one build. Each
+`parent` index identifies the calling measurement. Cache hits link back
+to the original request through `cached_from`. A placement links to the
+measurement that produced its plan. Use `trace.find_all` to search by
+identity, key, view or layout type, role, cache status or predicate.
+For an ordinary placement, `node.limiting_constraints` reports failures
+against its own proposal. Use `request.constraints_for(proposal, axes)`
+to test recorded geometry against another limit without reflowing content.
+
+Tracing implies inspection and retains additional data for every request.
+It observes the same compilation pass, including probes that never reach
+the final layout. These probes do not add diagnostics. Use
+`compiler.compile_slide(slide, trace=True)` to limit collection to one
+slide, or `deck.compile(trace=True)` to reuse the compilation for export.
+With ordinary inspection, `node.explain()` summarizes final geometry and
+decisions. Both `node.measurement` and `build.trace` are then `None`.
+
 ## Read diagnostics
 
 ```python
