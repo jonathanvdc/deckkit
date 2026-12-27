@@ -79,7 +79,7 @@ class TraceRecorder:
                 key.name,
                 type(value).__name__,
                 _snapshot(value),
-                child.capabilities.reads(key),
+                child.dependencies.reads(key),
             )
             for key, value in sorted(
                 context.environment._values, key=lambda pair: pair[0].name

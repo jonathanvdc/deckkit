@@ -15,9 +15,9 @@ from ..identity import ViewIdentity
 from ..units import Length, pt
 from .dimensions import LayoutDimension
 from .measurement import (
-    LayoutCapabilities,
     LayoutChild,
     LayoutContext,
+    LayoutDependencies,
     LayoutOverflow,
     Measurement,
     MeasurementEnvironment,
@@ -40,15 +40,8 @@ class _Computation:
 
 
 @runtime_checkable
-class _DeclaresCapabilities(Protocol):
-    def capabilities(self, children: Sequence[LayoutChild]) -> LayoutCapabilities: ...
-
-
-@runtime_checkable
-class _DeclaresSharedWidths(Protocol):
-    def shared_widths(
-        self, children: Sequence[LayoutChild]
-    ) -> Sequence[tuple[SharedWidthGroup, LayoutChild]]: ...
+class _DeclaresDependencies(Protocol):
+    def dependencies(self, children: Sequence[LayoutChild]) -> LayoutDependencies: ...
 
 
 class _Child:
@@ -70,20 +63,23 @@ class _Child:
         self.children = tuple(
             _Child(child, context, shared_widths) for child in node.layout_children
         )
-        policy = node.layout
-        self.capabilities: LayoutCapabilities = (
-            policy.capabilities(self.children)
-            if isinstance(policy, _DeclaresCapabilities)
-            else LayoutCapabilities()
-        )
-        if isinstance(policy, _DeclaresSharedWidths):
-            for group, member in policy.shared_widths(self.children):
-                if not any(member is c for c in self.children):
-                    raise ValueError("Shared widths require direct children")
-                shared_widths.setdefault(group, []).append(member)
+        declared = self._declare()
+        for group, member in declared.shared_widths:
+            if not any(member is c for c in self.children):
+                raise ValueError("Shared widths require direct children")
+            shared_widths.setdefault(group, []).append(member)
+        # Width groups can read inputs outside this subtree. Until all members
+        # are registered, conservatively depend on the full environment.
+        self.dependencies = LayoutDependencies() if declared.groups else declared
         self._cache: dict[
             tuple[ProposedSize, MeasurementEnvironment], _Computation
         ] = {}
+
+    def _declare(self) -> LayoutDependencies:
+        policy = self.node.layout
+        if isinstance(policy, _DeclaresDependencies):
+            return policy.dependencies(self.children)
+        return LayoutDependencies()
 
     def _bound(self, context: LayoutContext) -> _Child:
         if self.context.environment == context.environment:
@@ -105,7 +101,7 @@ class _Child:
         if environment is not None and environment != context.environment:
             context = replace(context, environment=environment)
         recorder = context._trace
-        key = (proposal, context.environment.restricted(self.capabilities.dependencies))
+        key = (proposal, context.environment.restricted(self.dependencies.inputs))
         cached = self._cache.get(key)
         if recorder is None:
             if cached is None:

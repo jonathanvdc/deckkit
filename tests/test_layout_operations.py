@@ -613,7 +613,7 @@ def test_search_can_probe_overflowing_fallback_first(compiler, trace):
 
 
 def test_custom_layout_can_declare_shared_widths(compiler):
-    from deckkit.layout import LayoutPlan, SharedWidthGroup
+    from deckkit.layout import LayoutDependencies, LayoutPlan, SharedWidthGroup
     from deckkit.views import LayoutView, Rectangle, VStack
 
     group = SharedWidthGroup()
@@ -622,8 +622,8 @@ def test_custom_layout_can_declare_shared_widths(compiler):
         def resolve_layout(self, lookup):
             return self
 
-        def shared_widths(self, children):
-            return [(group, children[0])]
+        def dependencies(self, children):
+            return LayoutDependencies(shared_widths=((group, children[0]),))
 
         def measure(self, proposal, children, context):
             return LayoutPlan.box(context.shared_width(group), pt(10))

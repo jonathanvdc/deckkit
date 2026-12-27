@@ -180,15 +180,15 @@ Read the value with `context.environment.get(gap)`. Keys use object identity.
 Use immutable, hashable values. Design tokens remain scoped to view expansion.
 
 Measurements are cached per scene, child, proposal and relevant inputs.
-A custom layout can define `capabilities(self, children)` to describe the
+A custom layout can define `dependencies(self, children)` to describe the
 dependencies of its entire subtree. The default assumes every input matters.
 A leaf that only reads `gap` can return
-`LayoutCapabilities(dependencies=frozenset({gap}))`. A container that reads
-no inputs itself can use `LayoutCapabilities.combining(children)`.
+`LayoutDependencies(inputs=frozenset({gap}))`. A container that reads
+no inputs itself can use `LayoutDependencies.combining(children)`.
 
 The [fitting search](../src/deckkit/fitting.py) tries the largest size
 first. It uses binary search only for a key known to have monotone fitting
-behavior. A container can use `LayoutCapabilities.preserving(children)` if it
+behavior. A container can use `LayoutDependencies.preserving(children)` if it
 preserves that guarantee for every child. Flexible allocation and changing
 alternatives can violate it. The conservative search tests remaining sizes
 in descending order. An independent sizing scope can exclude inputs it fully
@@ -201,9 +201,10 @@ group. Return `SharedWidthLayout(group)` from `deckkit.layout.policies`
 to center one child in the widest ideal width of all participants.
 `ItemList` uses this policy for its marker column.
 
-A custom policy can implement `shared_widths(self, children)` and return a
-sequence of `(group, child)` pairs. Use direct children and declare the
-participants before measurement. During measurement, call
+A custom policy can return
+`LayoutDependencies(shared_widths=((group, children[0]),))` from
+`dependencies(self, children)`. Each participant must be a direct child.
+A reader without a participant can declare `width_groups=frozenset({group})`. During measurement, call
 `context.shared_width(group)` to obtain a `LayoutDimension`. The engine
 caches each maximum for the current pass and measurement environment.
 A participant must be able to measure its ideal width independently of

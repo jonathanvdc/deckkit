@@ -19,9 +19,9 @@ from .. import (
     FIRST_BASELINE,
     LAST_BASELINE,
     Dimension,
-    LayoutCapabilities,
     LayoutChild,
     LayoutContext,
+    LayoutDependencies,
     LayoutDimension,
     LayoutExports,
     LayoutPlan,
@@ -40,9 +40,9 @@ class TextLayout:
 
     base_size: Length | None = None
 
-    def capabilities(self, children: Sequence[LayoutChild]) -> LayoutCapabilities:
+    def dependencies(self, children: Sequence[LayoutChild]) -> LayoutDependencies:
         keys = frozenset((FontSize,))
-        return LayoutCapabilities(
+        return LayoutDependencies(
             keys, keys if self.flow == "verbatim" else frozenset()
         )
 
@@ -114,7 +114,7 @@ class TextLayout:
 
 @dataclass(frozen=True)
 class ShapeLayout:
-    capabilities = staticmethod(LayoutCapabilities.preserving)
+    dependencies = staticmethod(LayoutDependencies.preserving)
 
     def measure(
         self,
@@ -127,7 +127,7 @@ class ShapeLayout:
 
 @dataclass(frozen=True)
 class DrawingLayout:
-    capabilities = staticmethod(LayoutCapabilities.preserving)
+    dependencies = staticmethod(LayoutDependencies.preserving)
 
     environment: Environment
     intrinsic_size: tuple[Length, Length] | None = None
@@ -159,7 +159,7 @@ class DividerPayload:
 
 @dataclass(frozen=True)
 class DividerLayout:
-    capabilities = staticmethod(LayoutCapabilities.preserving)
+    dependencies = staticmethod(LayoutDependencies.preserving)
 
     environment: Environment
     thickness: Length
@@ -195,7 +195,7 @@ class DividerLayout:
 
 @dataclass(frozen=True)
 class SpacerLayout:
-    capabilities = staticmethod(LayoutCapabilities.preserving)
+    dependencies = staticmethod(LayoutDependencies.preserving)
 
     length: Length | None
     minimum: Length
@@ -224,7 +224,7 @@ class CanvasPayload:
 
 @dataclass(frozen=True)
 class CanvasLayout:
-    capabilities = staticmethod(LayoutCapabilities.preserving)
+    dependencies = staticmethod(LayoutDependencies.preserving)
 
     renderer: CanvasRenderer
     environment: Environment
@@ -252,7 +252,7 @@ class CanvasLayout:
 
 @dataclass(frozen=True)
 class ImageLayout:
-    capabilities = staticmethod(LayoutCapabilities.preserving)
+    dependencies = staticmethod(LayoutDependencies.preserving)
 
     width: Length
     height: Length

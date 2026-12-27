@@ -10,9 +10,9 @@ from ..geometry import Bounds
 from ..identity import ViewIdentity
 from ..layout import (
     Layout,
-    LayoutCapabilities,
     LayoutChild,
     LayoutContext,
+    LayoutDependencies,
     LayoutExports,
     LayoutPlan,
     ProposedSize,
@@ -75,10 +75,10 @@ class _DecorationLayout:
     trailing: Length
     fill_width: bool
 
-    def capabilities(self, children: Sequence[LayoutChild]) -> LayoutCapabilities:
+    def dependencies(self, children: Sequence[LayoutChild]) -> LayoutDependencies:
         if self.decorations:
-            return LayoutCapabilities.combining(children)
-        return LayoutCapabilities.preserving(children)
+            return LayoutDependencies.combining(children)
+        return LayoutDependencies.preserving(children)
 
     def measure(
         self,

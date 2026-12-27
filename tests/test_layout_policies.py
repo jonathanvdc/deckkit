@@ -554,7 +554,7 @@ def test_measurement_values_are_typed_immutable_and_identity_scoped():
 
 
 def test_custom_layout_cache_defaults_to_all_values_and_honors_dependencies(compiler):
-    from deckkit.layout import LayoutCapabilities, MeasurementKey
+    from deckkit.layout import LayoutDependencies, MeasurementKey
 
     spacing = MeasurementKey("gap", Length)
     unrelated = MeasurementKey("unused", Length)
@@ -564,8 +564,8 @@ def test_custom_layout_cache_defaults_to_all_values_and_honors_dependencies(comp
             return LayoutPlan.box(context.environment.get(spacing), pt(10))
 
     class Declared(Inner):
-        def capabilities(self, children):
-            return LayoutCapabilities(frozenset({spacing}))
+        def dependencies(self, children):
+            return LayoutDependencies(frozenset({spacing}))
 
     class Parent:
         def measure(self, proposal, children, context):

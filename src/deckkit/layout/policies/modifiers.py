@@ -24,10 +24,10 @@ from .. import (
     Contains,
     Dimension,
     FitMeasurement,
-    LayoutCapabilities,
     LayoutChild,
     LayoutContext,
     LayoutDecisions,
+    LayoutDependencies,
     LayoutDimension,
     LayoutExports,
     LayoutPlan,
@@ -48,7 +48,7 @@ from ..specifications import (
 
 @dataclass(frozen=True)
 class LayeredLayout:
-    capabilities = staticmethod(LayoutCapabilities.combining)
+    dependencies = staticmethod(LayoutDependencies.combining)
 
     alignment: RelativePoint
     in_front: bool
@@ -83,7 +83,7 @@ class LayeredLayout:
 
 @dataclass(frozen=True)
 class PlacementLayout:
-    capabilities = staticmethod(LayoutCapabilities.combining)
+    dependencies = staticmethod(LayoutDependencies.combining)
 
     x: Length
     y: Length
@@ -124,7 +124,7 @@ class PlacementLayout:
 
 @dataclass(frozen=True, init=False)
 class PaddingLayout:
-    capabilities = staticmethod(LayoutCapabilities.preserving)
+    dependencies = staticmethod(LayoutDependencies.preserving)
 
     insets: EdgeInsets
 
@@ -192,7 +192,7 @@ class _FrameAxis:
 
 @dataclass(frozen=True)
 class FrameLayout:
-    capabilities = staticmethod(LayoutCapabilities.preserving)
+    dependencies = staticmethod(LayoutDependencies.preserving)
 
     spec: FrameSpec
 
@@ -227,7 +227,7 @@ class FrameLayout:
 
 @dataclass(frozen=True)
 class ViewThatFitsLayout:
-    capabilities = staticmethod(LayoutCapabilities.combining)
+    dependencies = staticmethod(LayoutDependencies.combining)
 
     axes: Axes
     measurement: FitMeasurement
@@ -245,16 +245,16 @@ class ViewThatFitsLayout:
 
 @dataclass(frozen=True)
 class FontParticipantLayout:
-    def capabilities(self, children: Sequence[LayoutChild]) -> LayoutCapabilities:
+    def dependencies(self, children: Sequence[LayoutChild]) -> LayoutDependencies:
         (child,) = children
-        inner = child.capabilities
-        if inner.dependencies is None:
-            return LayoutCapabilities()
-        keys = (inner.dependencies - {FontSize}) | {SharedFontSize}
+        inner = child.dependencies
+        if inner.inputs is None:
+            return LayoutDependencies()
+        keys = (inner.inputs - {FontSize}) | {SharedFontSize}
         safe = inner.monotone - {FontSize}
         if inner.is_monotone(FontSize) and inner.is_monotone(SharedFontSize):
             safe |= {SharedFontSize}
-        return LayoutCapabilities(keys, safe)
+        return LayoutDependencies(keys, safe)
 
     def measure(
         self,
@@ -282,17 +282,17 @@ class FitFontLayout:
     sizes: FontSizeRange | FontSizeSet
     axes: Axes
 
-    def capabilities(self, children: Sequence[LayoutChild]) -> LayoutCapabilities:
+    def dependencies(self, children: Sequence[LayoutChild]) -> LayoutDependencies:
         (child,) = children
-        if not child.capabilities.reads(SharedFontSize):
+        if not child.dependencies.reads(SharedFontSize):
             raise ValueError(
                 "FontSizeGroup has no participants. Call fit_font() on the views "
                 "that should share its size."
             )
-        keys = child.capabilities.dependencies
+        keys = child.dependencies.inputs
         if keys is None:
-            return LayoutCapabilities()
-        return LayoutCapabilities(keys - {FontSize, SharedFontSize})
+            return LayoutDependencies()
+        return LayoutDependencies(keys - {FontSize, SharedFontSize})
 
     def measure(
         self,
@@ -310,7 +310,7 @@ class FitFontLayout:
             axes=self.axes,
             environment=lambda size: base.with_value(SharedFontSize, size),
             strategy=BinarySearch()
-            if child.capabilities.is_monotone(SharedFontSize)
+            if child.dependencies.is_monotone(SharedFontSize)
             else DescendingSearch(),
             phase="font",
             describe=lambda search: FontFitDecision.from_search(search, self.sizes),
@@ -322,7 +322,7 @@ class FitFontLayout:
 class VariantLayout:
     """Record the selected key while using the ordinary reservation policies."""
 
-    capabilities = staticmethod(LayoutCapabilities.preserving)
+    dependencies = staticmethod(LayoutDependencies.preserving)
     key: Hashable
     reservation: ReservedSizeLayout | None
 
@@ -346,7 +346,7 @@ class VariantLayout:
 
 @dataclass(frozen=True)
 class ReservedSizeLayout:
-    capabilities = staticmethod(LayoutCapabilities.preserving)
+    dependencies = staticmethod(LayoutDependencies.preserving)
 
     axes: Axes
     alignment: RelativePoint
@@ -406,7 +406,7 @@ class ReservedSizeLayout:
 
 @dataclass(frozen=True)
 class RotationLayout:
-    capabilities = staticmethod(LayoutCapabilities.combining)
+    dependencies = staticmethod(LayoutDependencies.combining)
 
     degrees: float
 
@@ -426,11 +426,11 @@ class SharedWidthLayout:
 
     group: SharedWidthGroup
 
-    def shared_widths(
-        self, children: Sequence[LayoutChild]
-    ) -> tuple[tuple[SharedWidthGroup, LayoutChild], ...]:
+    def dependencies(self, children: Sequence[LayoutChild]) -> LayoutDependencies:
         (child,) = children
-        return ((self.group, child),)
+        return LayoutDependencies(
+            inputs=frozenset(), shared_widths=((self.group, child),)
+        )
 
     def measure(
         self,

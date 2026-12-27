@@ -8,9 +8,9 @@ from dataclasses import dataclass, replace
 from ...geometry import RelativePoint
 from ...units import Length
 from .. import (
-    LayoutCapabilities,
     LayoutChild,
     LayoutContext,
+    LayoutDependencies,
     LayoutDimension,
     LayoutPlan,
     LayoutSize,
@@ -36,7 +36,7 @@ class _GridSlot:
 
 @dataclass(frozen=True)
 class GridLayout:
-    capabilities = staticmethod(LayoutCapabilities.combining)
+    dependencies = staticmethod(LayoutDependencies.combining)
 
     columns: tuple[ColumnSpec, ...]
     rows: tuple[tuple[_GridSlot, ...], ...]

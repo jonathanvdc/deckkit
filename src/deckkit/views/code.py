@@ -26,9 +26,9 @@ from ..identity import ViewIdentity
 from ..layout import (
     FIRST_BASELINE,
     Layout,
-    LayoutCapabilities,
     LayoutChild,
     LayoutContext,
+    LayoutDependencies,
     LayoutExports,
     LayoutPlan,
     ProposedSize,
@@ -372,7 +372,7 @@ class _CodeListing(LayoutView):
 
 @dataclass(frozen=True)
 class _CodeLayout:
-    capabilities = staticmethod(LayoutCapabilities.preserving)
+    dependencies = staticmethod(LayoutDependencies.preserving)
 
     animated: bool
     indented_lines: tuple[int, ...]

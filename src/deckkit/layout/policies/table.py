@@ -8,9 +8,9 @@ from dataclasses import dataclass
 from ...geometry import RelativePoint
 from ...units import FractionalWidth, Length, pt
 from .. import (
-    LayoutCapabilities,
     LayoutChild,
     LayoutContext,
+    LayoutDependencies,
     LayoutDimension,
     LayoutPlan,
     LayoutSize,
@@ -48,9 +48,9 @@ class CellLayout:
 @dataclass(frozen=True)
 class TableRowLayout:
     @staticmethod
-    def capabilities(children: Sequence[LayoutChild]) -> LayoutCapabilities:
-        keys = LayoutCapabilities.combining(children).dependencies
-        return LayoutCapabilities(None if keys is None else keys | {_COLUMNS})
+    def dependencies(children: Sequence[LayoutChild]) -> LayoutDependencies:
+        keys = LayoutDependencies.combining(children).inputs
+        return LayoutDependencies(None if keys is None else keys | {_COLUMNS})
 
     cells: tuple[CellLayout, ...]
     columns: tuple[ColumnSpec, ...]
@@ -118,9 +118,9 @@ class TableRowLayout:
 @dataclass(frozen=True)
 class TableLayout:
     @staticmethod
-    def capabilities(children: Sequence[LayoutChild]) -> LayoutCapabilities:
-        keys = LayoutCapabilities.combining(children).dependencies
-        return LayoutCapabilities(None if keys is None else keys - {_COLUMNS})
+    def dependencies(children: Sequence[LayoutChild]) -> LayoutDependencies:
+        keys = LayoutDependencies.combining(children).inputs
+        return LayoutDependencies(None if keys is None else keys - {_COLUMNS})
 
     columns: tuple[ColumnSpec, ...]
 

@@ -28,9 +28,9 @@ from .. import (
     AnchorGeometry,
     ConnectorTargets,
     ExportedAnchor,
-    LayoutCapabilities,
     LayoutChild,
     LayoutContext,
+    LayoutDependencies,
     LayoutExports,
     LayoutPlan,
     Measurement,
@@ -254,7 +254,7 @@ def _endpoint(
 
 @dataclass(frozen=True)
 class AnnotatedLayout:
-    capabilities = staticmethod(LayoutCapabilities.combining)
+    dependencies = staticmethod(LayoutDependencies.combining)
 
     annotations: tuple[ResolvedAnnotation, ...]
     background_indices: frozenset[int] = frozenset()
@@ -416,7 +416,7 @@ class AnnotatedLayout:
 
 @dataclass(frozen=True)
 class ConnectorLayout:
-    capabilities = staticmethod(LayoutCapabilities.combining)
+    dependencies = staticmethod(LayoutDependencies.combining)
 
     def measure(
         self,

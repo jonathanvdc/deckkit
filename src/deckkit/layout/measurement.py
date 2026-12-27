@@ -191,41 +191,47 @@ class ChildRole(Enum):
 
 
 @dataclass(frozen=True)
-class LayoutCapabilities:
+class LayoutDependencies:
     """Subtree inputs and those for which increasing a value can only worsen fit.
 
     Undeclared policies use every input and make no search guarantees.
     """
 
-    dependencies: frozenset[MeasurementKey[Any]] | None = None
+    inputs: frozenset[MeasurementKey[Any]] | None = None
     monotone: frozenset[MeasurementKey[Any]] = frozenset()
+    shared_widths: tuple[tuple[SharedWidthGroup, LayoutChild], ...] = ()
+    width_groups: frozenset[SharedWidthGroup] = frozenset()
+
+    @property
+    def groups(self) -> frozenset[SharedWidthGroup]:
+        return self.width_groups.union(group for group, _ in self.shared_widths)
 
     def reads(self, key: MeasurementKey[Any]) -> bool:
-        return self.dependencies is None or key in self.dependencies
+        return self.inputs is None or key in self.inputs
 
     def is_monotone(self, key: MeasurementKey[Any]) -> bool:
         return not self.reads(key) or key in self.monotone
 
     @classmethod
-    def combining(cls, children: Sequence[LayoutChild]) -> LayoutCapabilities:
+    def combining(cls, children: Sequence[LayoutChild]) -> LayoutDependencies:
         keys: set[MeasurementKey[Any]] = set()
         for child in children:
-            if child.capabilities.dependencies is None:
+            if child.dependencies.inputs is None:
                 return cls()
-            keys.update(child.capabilities.dependencies)
+            keys.update(child.dependencies.inputs)
         return cls(frozenset(keys))
 
     @classmethod
-    def preserving(cls, children: Sequence[LayoutChild]) -> LayoutCapabilities:
+    def preserving(cls, children: Sequence[LayoutChild]) -> LayoutDependencies:
         combined = cls.combining(children)
-        if not combined.dependencies:
+        if not combined.inputs:
             return combined
         safe = frozenset(
             k
-            for k in combined.dependencies
-            if all(c.capabilities.is_monotone(k) for c in children)
+            for k in combined.inputs
+            if all(c.dependencies.is_monotone(k) for c in children)
         )
-        return cls(combined.dependencies, safe)
+        return cls(combined.inputs, safe)
 
 
 class LayoutChild(Protocol):
@@ -236,7 +242,7 @@ class LayoutChild(Protocol):
     role: ChildRole
     stretches_cross_axis: bool
     hidden: bool
-    capabilities: LayoutCapabilities
+    dependencies: LayoutDependencies
     flex: float
     flex_minimum: tuple[Length, Length] | None
 
