@@ -206,6 +206,16 @@ class LayoutDependencies:
     def groups(self) -> frozenset[SharedWidthGroup]:
         return self.width_groups.union(group for group, _ in self.shared_widths)
 
+    def including_width(self, group: LayoutDependencies) -> LayoutDependencies:
+        # Changes to a shared width can improve or worsen another child's fit.
+        if self.inputs is None or group.inputs is None:
+            return replace(self, inputs=None, monotone=frozenset())
+        return replace(
+            self,
+            inputs=self.inputs | group.inputs,
+            monotone=self.monotone - group.inputs,
+        )
+
     def reads(self, key: MeasurementKey[Any]) -> bool:
         return self.inputs is None or key in self.inputs
 

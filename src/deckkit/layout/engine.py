@@ -49,7 +49,7 @@ class _Child:
         self,
         node: ExpandedView,
         context: LayoutContext,
-        shared_widths: dict[SharedWidthGroup, list[LayoutChild]],
+        shared_widths: dict[SharedWidthGroup, list[_Child]],
     ) -> None:
         self.node = node
         self.context = context
@@ -67,9 +67,14 @@ class _Child:
         for group, member in declared.shared_widths:
             if not any(member is c for c in self.children):
                 raise ValueError("Shared widths require direct children")
-            shared_widths.setdefault(group, []).append(member)
+            shared_widths.setdefault(group, []).append(cast(_Child, member))
         # Width groups can read inputs outside this subtree. Until all members
         # are registered, conservatively depend on the full environment.
+        self._pending: LayoutDependencies | None = (
+            declared
+            if declared.groups or any(c._pending is not None for c in self.children)
+            else None
+        )
         self.dependencies = LayoutDependencies() if declared.groups else declared
         self._cache: dict[
             tuple[ProposedSize, MeasurementEnvironment], _Computation
@@ -225,11 +230,59 @@ def _draw(
     )
 
 
+def _resolve_groups(
+    root: _Child, members: dict[SharedWidthGroup, list[_Child]]
+) -> dict[SharedWidthGroup, LayoutDependencies]:
+    """Resolve nonlocal inputs before forming cache keys or choosing search strategies."""
+    groups: dict[SharedWidthGroup, LayoutDependencies] = {}
+    active: set[SharedWidthGroup] = set()
+
+    def group_inputs(group: SharedWidthGroup) -> LayoutDependencies:
+        if group in groups:
+            return groups[group]
+        if group in active:
+            raise ValueError("Circular shared width dependency")
+        if group not in members:
+            raise ValueError("No participants registered for shared width")
+        active.add(group)
+        for child in members[group]:
+            resolve(child)
+        active.remove(group)
+        groups[group] = LayoutDependencies.combining(members[group])
+        return groups[group]
+
+    def resolve(child: _Child) -> None:
+        declared = child._pending
+        if declared is None:
+            return
+        for c in child.children:
+            resolve(c)
+        # Ancestors can mask or remap inputs (e.g. a font sizing scope).
+        if child.children:
+            updated = child._declare()
+            if (
+                updated.shared_widths != declared.shared_widths
+                or updated.groups != declared.groups
+            ):
+                raise ValueError(
+                    "Shared width membership must be independent of measurement inputs"
+                )
+            declared = updated
+        for group in declared.groups:
+            group_deps = group_inputs(group)
+            declared = declared.including_width(group_deps)
+        child.dependencies = declared
+        child._pending = None
+
+    resolve(root)
+    return groups
+
+
 def _measure_tree(
     node: ExpandedView, proposal: ProposedSize, context: LayoutContext
 ) -> Measurement:
     """Keep measurement caches and shared widths local to a layout pass."""
-    shared_widths: dict[SharedWidthGroup, list[LayoutChild]] = {}
+    shared_widths: dict[SharedWidthGroup, list[_Child]] = {}
 
     active: set[SharedWidthGroup] = set()
 
@@ -251,8 +304,16 @@ def _measure_tree(
         finally:
             active.remove(group)
 
-    context = replace(context, _shared_width=shared_width)
+    def lookup(
+        group: SharedWidthGroup, environment: MeasurementEnvironment
+    ) -> LayoutDimension:
+        if group not in groups:
+            raise ValueError("No participants registered for shared width")
+        return shared_width(group, environment.restricted(groups[group].inputs))
+
+    context = replace(context, _shared_width=lookup)
     child = _Child(node, context, shared_widths)
+    groups = _resolve_groups(child, shared_widths)
     try:
         return child.measure(proposal)
     finally:

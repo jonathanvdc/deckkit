@@ -678,3 +678,73 @@ def test_wrapper_evaluates_constraints_once_with_current_allocation_and_placemen
 
     compiler.compile_view(Custom(Rectangle().frame(width=pt(50))))
     assert calls == [(pt(50), pt(50))]
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_shared_dependencies_follow_siblings_through_wrappers(compiler, trace):
+    from deckkit.layout import (
+        LayoutDependencies,
+        LayoutPlan,
+        MeasurementKey,
+        SharedWidthGroup,
+    )
+    from deckkit.layout.policies import SharedWidthLayout
+    from deckkit.units import Length
+    from deckkit.views import LayoutView, Rectangle
+
+    group = SharedWidthGroup()
+    size = MeasurementKey("marker", Length)
+    unused = MeasurementKey("unrelated", Length)
+
+    class Marker(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def dependencies(self, children):
+            return LayoutDependencies(frozenset({size}), frozenset({size}))
+
+        def measure(self, proposal, children, context):
+            return LayoutPlan.box(context.environment.get(size), pt(5))
+
+    class Member(LayoutView):
+        def resolve_layout(self, lookup):
+            return SharedWidthLayout(group)
+
+    class Reader(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def dependencies(self, children):
+            return LayoutDependencies(frozenset(), width_groups=frozenset({group}))
+
+        def measure(self, proposal, children, context):
+            return LayoutPlan.box(context.shared_width(group), pt(5))
+
+    class Probe(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            small = context.environment.with_value(size, pt(30))
+            large = small.with_value(size, pt(60))
+            for child in children:
+                assert child.dependencies.reads(size)
+                assert not child.dependencies.is_monotone(size)
+                assert not child.dependencies.reads(unused)
+                a = child.measure(proposal, environment=small)
+                b = child.measure(proposal, environment=large)
+                assert (a.width, b.width) == (pt(32), pt(62))
+                assert (
+                    child.measure(
+                        proposal, environment=large.with_value(unused, pt(3))
+                    ).plan
+                    is b.plan
+                )
+            return LayoutPlan.wrapping(b.place())
+
+    view = Probe(
+        Reader().padding(pt(1)),
+        Member(Rectangle().frame(width=pt(10))).padding(pt(1)),
+        Member(Marker()).padding(pt(1)),
+    )
+    compiler.compile_view(view, trace=trace)
