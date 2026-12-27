@@ -253,11 +253,14 @@ class LayoutPlan:
                 return p
         raise ValueError(f"Missing placement for {identity}")
 
+    def projected(self, identity: ViewIdentity) -> LayoutRect:
+        return self.placement_for(identity).projected
+
     def __post_init__(self) -> None:
         violations = tuple(
             v
             for rule in self.constraints
-            if (v := rule.evaluate(self.geometry.allocation, self.placement_for))
+            if (v := rule.evaluate(self.geometry.allocation, self.projected))
             is not None
         )
         object.__setattr__(self, "violations", self.declared_violations + violations)

@@ -667,9 +667,9 @@ def test_wrapper_evaluates_constraints_once_with_current_allocation_and_placemen
             child = children[0]
 
             class Check:
-                def evaluate(self, available, placement_for):
-                    placed = placement_for(child.view_identity)
-                    calls.append((available.width.value, placed.plan.width))
+                def evaluate(self, available, projected):
+                    placed = projected(child.view_identity)
+                    calls.append((available.width.value, placed.width.value))
 
             return LayoutPlan.wrapping(
                 child.measure(proposal).place(), constraints=(Check(),)

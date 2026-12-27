@@ -228,7 +228,7 @@ class LayoutConstraint(Protocol):
     def evaluate(
         self,
         available: LayoutRect,
-        placement_for: Callable[[ViewIdentity], Placement],
+        projected: Callable[[ViewIdentity], LayoutRect],
         /,
     ) -> LayoutViolation | None: ...
 
@@ -254,11 +254,11 @@ class FitsWithin:
     def evaluate(
         self,
         available: LayoutRect,
-        placement_for: Callable[[ViewIdentity], Placement],
+        projected: Callable[[ViewIdentity], LayoutRect],
         /,
     ) -> LayoutViolation | None:
         p = self.content
-        required = p if isinstance(p, LayoutRect) else placement_for(p).projected
+        required = p if isinstance(p, LayoutRect) else projected(p)
         excess = self._excess(available, required).on(self.axes)
         if not excess:
             return None

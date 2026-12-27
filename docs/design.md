@@ -337,8 +337,8 @@ A proposal alone is advisory. To constrain a placement, pass
 `constraints=(FitsWithin(placement, "width"),)` to `LayoutPlan`,
 `LayoutPlan.box` or `LayoutPlan.wrapping`. `FitsWithin` checks projected
 size. `Contains` also checks the edges after translation. Each rule
-implements `evaluate(available, placement_for)`. The first argument is the
-allocated `LayoutRect`. The second looks up a current placement by
+implements `evaluate(available, projected)`. The first argument is the
+allocated `LayoutRect`. The second looks up the projected fitting rectangle by
 `ViewIdentity`. Return a local `LayoutViolation` only when the rule fails.
 Use `LayoutPlan.framing` for aligned content constrained by
 a frame and `LayoutPlan.rotating` for a rotated child.
