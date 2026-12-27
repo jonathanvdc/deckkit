@@ -63,16 +63,25 @@ def _crossing(a: Point, b: Point, c: Point, d: Point) -> tuple[Point, ...]:
     ux, uy = (d.x - c.x).points, (d.y - c.y).points
     x, y = (c.x - a.x).points, (c.y - a.y).points
     determinant = dx * uy - ux * dy
-    if determinant:
-        t, s = (x * uy - y * ux) / determinant, (x * dy - y * dx) / determinant
-        return (a.interpolate(b, t),) if 0 <= t <= 1 and 0 <= s <= 1 else ()
-    if x * dy != y * dx or not (dx or dy):
+    ab, cd = hypot(dx, dy), hypot(ux, uy)
+    epsilon = POINT_TOLERANCE.points
+    if min(ab, cd) <= epsilon:
         return ()
-    start, end = sorted(
-        (x / dx, (x + ux) / dx) if abs(dx) > abs(dy) else (y / dy, (y + uy) / dy)
-    )
-    lo, hi = max(0.0, start), min(1.0, end)
-    if lo >= hi:
+    # Compare lengths (points), never a raw determinant (square points).
+    if abs(determinant) > epsilon * min(ab, cd):
+        t, s = (x * uy - y * ux) / determinant, (x * dy - y * dx) / determinant
+        if (
+            -epsilon / ab <= t <= 1 + epsilon / ab
+            and -epsilon / cd <= s <= 1 + epsilon / cd
+        ):
+            return (a.interpolate(b, min(1, max(0, t))),)
+        return ()
+    if abs(x * dy - y * dx) > epsilon * ab or abs(x * uy - y * ux) > epsilon * cd:
+        return ()
+    start = (x * dx + y * dy) / (ab * ab)
+    end = start + (ux * dx + uy * dy) / (ab * ab)
+    lo, hi = max(0.0, min(start, end)), min(1.0, max(start, end))
+    if (hi - lo) * ab <= epsilon:
         return ()
     return (a.interpolate(b, lo), a.interpolate(b, hi))
 
@@ -103,7 +112,10 @@ def _overlap(first: Region, second: Region) -> tuple[Point, ...]:
             if not hit:
                 continue
             if len(hit) > 1 or all(
-                hit[0] not in (p.points[0], p.points[-1]) for p in (first, second)
+                hypot((hit[0].x - end.x).points, (hit[0].y - end.y).points)
+                > POINT_TOLERANCE.points
+                for p in (first, second)
+                for end in (p.points[0], p.points[-1])
             ):
                 return hit
     return ()

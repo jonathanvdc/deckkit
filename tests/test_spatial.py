@@ -163,3 +163,19 @@ def test_spatial_warnings_show_actual_intersection_and_gap_on_request():
     assert 'data-layer="overlap"' in svg and 'data-layer="clearance-path"' in svg
     assert 'data-layer="overlap"' not in scene.render_svg()
     assert not scene.diagnostics
+
+
+@pytest.mark.parametrize("angle", [0, 10, 30, 67, 90, 135, 210])
+def test_crossings_are_invariant_under_rigid_motion_and_reversal(angle):
+    turn = Transform(pt(31), pt(-74), angle)
+    a = path((0, 0), (10, 0)).transformed(turn)
+    for b, size in [
+        (path((8, 0), (2, 0)), 2),
+        (path((5, 0), (5, 5)), 0),
+        (path((10, 0), (10, 5)), 0),
+        (path((5, -1), (5, 1)), 1),
+        (path((2, 0.01), (8, 0.01)), 0),
+    ]:
+        other = b.transformed(turn)
+        for first, second in [(a, other), (other, a)]:
+            assert len(proximity(first, second).intersection) == size
