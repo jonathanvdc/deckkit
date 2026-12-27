@@ -9,6 +9,7 @@ from hashlib import blake2b
 
 from typing_extensions import Self
 
+from .._line_breaks import BreakPoint
 from ..animation import (
     AfterPrevious,
     BuildChange,
@@ -36,10 +37,11 @@ from ..layout import (
     ProposedSize,
 )
 from ..measurement import tab_width
-from ..selection import SourceIndex, TextSelection
+from ..selection import Selection, SourceIndex, TextSelection
 from ..theme import AccentColor, CodeTextStyle, Color
 from ..tokens import DesignToken
 from ..units import Length, pt, require_length
+from ._code_breaks import resolve_breaks
 from ._ranges import _TextRanges
 from .build_animation import BuildAnimatedView, BuildSlot
 from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark
@@ -119,6 +121,7 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
     document: CodeDocument
     animate_lines: bool
     _typing: Typing | None
+    _breaks: tuple[BreakPoint, ...] = ()
     _reservation: SizeReservationSpec | None = None
 
     def __init__(
@@ -173,6 +176,26 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
             CodeDocument.from_text(source, language=language, highlighter=highlighter),
             animate_lines=animate_lines,
         )
+
+    def soft_breaks(
+        self,
+        *before: Selection,
+        indent: int | None = None,
+        align_after: Selection | None = None,
+        grouped: bool = False,
+    ) -> Self:
+        """Allow wrapping before selected tokens, retaining all source offsets.
+
+        Indent relative to the original line (four spaces by default) or
+        align with the caret after a delimiter. A grouped set breaks together.
+        """
+        points = resolve_breaks(self.source, before, indent, align_after, grouped)
+        merged = sorted((*self._breaks, *points), key=lambda p: p.offset)
+        if len({p.offset for p in merged}) != len(merged):
+            raise ValueError("Duplicate code break position")
+        result = copy(self)
+        object.__setattr__(result, "_breaks", tuple(merged))
+        return result
 
     def _reserving(self, spec: SizeReservationSpec) -> Self:
         # Apply the reservation inside the Code scope so text modifiers,
@@ -254,6 +277,8 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
             texts, indents = self._animated_text(lines, names)
         else:
             text = Text(lines[0], *lines[1:], flow="verbatim").font(CodeTextStyle)
+            if self._breaks:
+                text = text._with_breaks(self._breaks)
             for name, selected in self._range_anchors:
                 text = text._with_anchor(f"range:{name}", selected)
             texts, indents = [text], {}
@@ -287,8 +312,14 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
         texts: list[Text] = []
         indents: dict[int, Text] = {}
         for i, (line, name) in enumerate(zip(lines, names)):
-            prefix, main = _split_indent(line)
             start = self.source.starts[i]
+            end = start + len(self.lines[i].text)
+            breaks = tuple(
+                b.shifted(-start) for b in self._breaks if start < b.offset < end
+            )
+            # A reflowed line needs the full width to budget its continuation
+            # rows. Its indentation is already part of the measured source.
+            prefix, main = ((), line) if breaks else _split_indent(line)
             column = 0
             if prefix:
                 indent = Text(TextLine(*prefix), flow="verbatim").font(CodeTextStyle)
@@ -300,7 +331,7 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
                 Text(main, flow="verbatim")
                 .font(CodeTextStyle)
                 ._row_slice(i + 1, start, column, self._range_anchors)
-                .preserve_row_positions()
+                ._with_breaks(breaks)
                 .key(name)
             )
         return texts, indents

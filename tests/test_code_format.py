@@ -95,3 +95,47 @@ def test_export_preserves_indentation_without_synthetic_source_spaces(
     assert int(shapes[1].element.xpath(".//a:pPr")[0].get("marL")) == round(
         indent * 12700
     )
+
+
+def test_code_breaks_resolve_against_original_selection_offsets(compiler):
+    from deckkit.views import Code, TextSelection
+
+    source = "call(first, second)"
+    listing = (
+        Code(source)
+        .soft_breaks("second", align_after="(")
+        .anchor("arg", "second")
+        .anchor("first", "first")
+        .anchor("line", TextSelection.lines(1))
+    )
+    assert listing.text == source
+
+    def positions(width):
+        layout = compiler.compile_view(
+            listing.key("listing").frame(width=pt(width)), inspect=True
+        ).layout
+        return layout.find(key="listing").anchors
+
+    wide, narrow = positions(600), positions(170)
+    assert wide["first"].bounds.y == wide["arg"].bounds.y
+    assert narrow["arg"].bounds.y > narrow["first"].bounds.y
+    assert narrow["arg"].bounds.x == narrow["first"].bounds.x
+    assert narrow["line"].bounds.height == wide["line"].bounds.height * 2
+
+
+def test_breaks_validate_positions_and_anchors():
+    import pytest
+
+    from deckkit.views import Code, TextRange
+
+    source = Code("f(hello, world)")
+    with pytest.raises(ValueError, match="Indent"):
+        source.soft_breaks("world", indent=-1)
+    with pytest.raises(ValueError, match="Alignment"):
+        source.soft_breaks("hello", align_after="world")
+    with pytest.raises(ValueError, match="within a line"):
+        source.soft_breaks("f")
+    with pytest.raises(ValueError, match="Duplicate"):
+        source.soft_breaks("world").soft_breaks("world")
+    with pytest.raises(ValueError, match="grapheme"):
+        Code("f(he\u0301llo)").soft_breaks(TextRange(4, 6))
