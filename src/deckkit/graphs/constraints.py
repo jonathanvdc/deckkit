@@ -86,7 +86,7 @@ class Align(_Group):
         object.__setattr__(self, "targets", targets)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class MeasuredAlignment:
     """The original node and port alignment with its measured offsets."""
 
@@ -94,10 +94,8 @@ class MeasuredAlignment:
     axis: Axis
     offsets: tuple[Length, ...]
 
-    @classmethod
-    def resolve(
-        cls, context: GraphLayoutContext, rule: Align, *, vertical: bool
-    ) -> MeasuredAlignment:
+    def __init__(self, context: GraphLayoutContext, rule: Align, *, vertical: bool):
+        rule._check(context.nodes)
         offsets = []
         for target in rule.targets:
             if isinstance(target, str):
@@ -106,21 +104,25 @@ class MeasuredAlignment:
                 p = context.port_position(target)
                 center = context.nodes[target.node].reserved.center
                 offsets.append(p.x - center.x if vertical else p.y - center.y)
-        return cls(rule, "x" if vertical else "y", tuple(offsets))
+        object.__setattr__(self, "source", rule)
+        object.__setattr__(self, "axis", "x" if vertical else "y")
+        object.__setattr__(self, "offsets", tuple(offsets))
 
     def _pairs(self) -> Iterable[tuple[str, str, Length]]:
         for key, offset in zip(self.source.keys[1:], self.offsets[1:]):
             yield self.source.keys[0], key, self.offsets[0] - offset
 
     def relations(self) -> Iterable[Relation]:
-        def name(target: str | Port) -> str:
+        def name(index: int) -> str:
+            target = self.source.targets[index]
             if isinstance(target, str):
                 return repr(target)
-            return (
+            anchor = (
                 repr(target.node)
                 if target.member is None
                 else f"{target.node!r}.{target.member!r}"
             )
+            return f"{anchor} ({self.offsets[index].points:+g} pt)"
 
         for i, (a, b, delta) in enumerate(self._pairs(), 1):
             yield Relation(
@@ -128,7 +130,7 @@ class MeasuredAlignment:
                 (Term(b), Term(a, -1)),
                 value=delta,
                 strength=self.source.strength,
-                label=f"alignment of {name(self.source.targets[0])} and {name(self.source.targets[i])}",
+                label=f"alignment of {name(0)} and {name(i)}",
             )
 
 

@@ -348,3 +348,22 @@ def test_tiny_spacing_conflict_reports_a_position_conflict():
         LayeredLayout(constraints=[RightOf("b", "a", pt(20 - 1e-7))]).layout(
             _context("ab")
         )
+
+
+def test_measured_alignment_requires_known_nodes_and_identifies_port_offsets():
+    from deckkit.graphs import MeasuredAlignment, Port
+
+    context = _context("ab")
+    with pytest.raises(ValueError, match="unknown"):
+        MeasuredAlignment(context, Align("a", "missing"), vertical=True)
+    labels = {
+        next(
+            iter(
+                MeasuredAlignment(
+                    context, Align(Port("a", side=side), "b"), vertical=True
+                ).relations()
+            )
+        ).label
+        for side in ("left", "right")
+    }
+    assert len(labels) == 2

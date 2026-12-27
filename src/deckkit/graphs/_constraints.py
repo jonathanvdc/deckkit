@@ -148,7 +148,8 @@ class Constraints:
             if not isinstance(rule, (SameLayer, LayerGap, LayerOrder, Align)):
                 positions.append(rule)
                 continue
-            rule._check(nodes)
+            if not isinstance(rule, Align):
+                rule._check(nodes)
             if isinstance(rule, SameLayer):
                 same.extend((rule.keys[0], k) for k in rule.keys[1:])
             elif isinstance(rule, LayerGap):
@@ -156,7 +157,7 @@ class Constraints:
             elif isinstance(rule, LayerOrder):
                 precedence.extend(rule._pairs())
             else:
-                alignment = MeasuredAlignment.resolve(context, rule, vertical=vertical)
+                alignment = MeasuredAlignment(context, rule, vertical=vertical)
                 if rule.strength == "required":
                     aligned.extend(alignment._pairs())
                     required.append(alignment)
