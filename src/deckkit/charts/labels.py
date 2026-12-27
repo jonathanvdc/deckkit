@@ -15,7 +15,6 @@ from ..canvas import (
     Line,
     Stroke,
 )
-from ..canvas._contours import clip_segment
 from ..drawables import Bounds
 from ..geometry import OrientedBounds, Point
 from ..theme import ColorStyle
@@ -264,7 +263,6 @@ class _LabelField:
     def add(
         self,
         canvas: CanvasContext,
-        data: Bounds,
         item: CanvasItem,
         *,
         reserve: bool,
@@ -284,12 +282,11 @@ class _LabelField:
                 self.owners[id(element)] = _Owner(region, item.visible)
             if reserve and area and region is not None:
                 self.boxes.append(region)
-        clip = item.clip or data
-        if reserve and clip.width.points and clip.height.points:
-            for start, end, width in element.stroke_segments():
-                clipped = clip_segment(start, end, clip)
-                if clipped:
-                    self.segments.append(SegmentObstacle(*clipped, width / 2))
+        if reserve:
+            self.segments.extend(
+                SegmentObstacle(a, b, width / 2)
+                for a, b, width in item.stroke_segments()
+            )
 
     def owner(self, mark: CanvasElement | Bounds) -> _Owner:
         if isinstance(mark, Bounds):
@@ -305,7 +302,6 @@ class _LabelField:
 def place_labels(
     canvas: CanvasContext,
     plot: Bounds,
-    data: Bounds,
     requests: Iterable[LabelRequest],
     marks: Iterable[CanvasItem],
     obstacles: Iterable[CanvasItem | CanvasElement | Bounds],
@@ -320,7 +316,7 @@ def place_labels(
     requested = {id(r.mark) for r in pending if isinstance(r.mark, CanvasElement)}
     for item in marks:
         layout.add(
-            canvas, data, item, retain=id(item.element) in requested, reserve=automatic
+            canvas, item, retain=id(item.element) in requested, reserve=automatic
         )
     if automatic:
         for entry in obstacles:
@@ -328,7 +324,7 @@ def place_labels(
                 layout.boxes.append(OrientedBounds(entry))
             else:
                 item = entry if isinstance(entry, CanvasItem) else CanvasItem(entry)
-                layout.add(canvas, data, item, reserve=True)
+                layout.add(canvas, item, reserve=True)
     labels = []
     for request in pending:
         owner = layout.owner(request.mark)

@@ -978,3 +978,38 @@ def test_stacked_leader_starts_on_the_clipped_owner(compiler):
     nodes = _custom_layout_nodes(compiler, layout)
     leaders = of_type(nodes, DrawableLine)
     assert any(n.start == Point(pt(110), pt(55)) for n in leaders)
+
+
+@pytest.mark.parametrize("delta", [0, 1e-7])
+def test_stroke_coincident_with_the_clip_edge_still_protects_labels(compiler, delta):
+    from deckkit.canvas import CanvasItem, Line, Stroke
+
+    x = pt(100 + delta)
+    rule = Line(Point(x, pt(20)), Point(x, pt(110)), Stroke(width=pt(40)))
+    mark = CanvasItem(rule, clip=Bounds(pt(20), pt(15), pt(80), pt(100)))
+    text = CanvasText("X", Point(pt(106), pt(50)))
+    request = LabelRequest(text, Bounds(pt(90), pt(50), pt(10), pt(10)))
+    nodes = _custom_layout_nodes(compiler, MarkLayout([mark], [request]))
+    assert of_type(nodes, DrawableLine)
+    assert not of_type(nodes, DrawableText)
+
+
+def test_extra_obstacles_can_protect_the_label_margin(compiler):
+    from deckkit.canvas import Rect, Stroke
+
+    class Custom(PreparedChartContent):
+        def domain_contributions(self):
+            return ()
+
+        def plan(self, context):
+            mark = Rect(
+                Bounds(pt(250), pt(30), pt(60), pt(130)), stroke=Stroke(width=pt(40))
+            )
+            text = CanvasText("X", Point(pt(316), pt(60)))
+            request = LabelRequest(text, Bounds(pt(300), pt(60), pt(10), pt(10)))
+            return MarkPlan(
+                lambda final: MarkLayout([], [request], [mark]),
+                labels=ChartOverflow(right=pt(120)),
+            )
+
+    assert not of_type(draw(compiler, Custom()), DrawableText)

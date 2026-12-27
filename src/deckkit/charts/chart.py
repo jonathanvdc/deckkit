@@ -186,7 +186,6 @@ class Chart(CompositeView):
         labels = place_labels(
             canvas,
             plot_bounds,
-            data,
             layout.labels,
             marks,
             layout.obstacles,

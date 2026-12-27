@@ -8,10 +8,10 @@ from typing import Union
 from typing_extensions import TypeAlias
 
 from ..drawables import DrawableGroup
-from ..geometry import Bounds, PathGeometry
+from ..geometry import Bounds, PathGeometry, Point
 from ..layout import LocalAnchor
-from ..units import pt
-from ._contours import encloses
+from ..units import Length, pt
+from ._contours import clip_segment, encloses
 from ._geometry import validate_bounds
 from .context import CanvasContext, CanvasSize
 from .elements import CanvasElement
@@ -44,6 +44,19 @@ class CanvasItem:
             return replace(self, clip=bounds)
         overlap = bounds.intersection(self.clip)
         return replace(self, clip=overlap or Bounds(bounds.x, bounds.y, pt(0), pt(0)))
+
+    def stroke_segments(self) -> Iterable[tuple[Point, Point, Length]]:
+        """Return the centerline segments and stroke widths left after clipping."""
+        clip = self.clip
+        if clip is not None and (not clip.width.points or not clip.height.points):
+            return
+        if clip is None or encloses(clip, self.element.anchor_bounds):
+            yield from self.element.stroke_segments()
+            return
+        for start, end, width in self.element.stroke_segments():
+            segment = clip_segment(start, end, clip)
+            if segment is not None:
+                yield segment[0], segment[1], width
 
     def anchor_geometry(
         self, context: CanvasContext | None
