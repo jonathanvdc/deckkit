@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from base64 import b64encode
 from collections.abc import Mapping
+from dataclasses import dataclass
+from hashlib import blake2s
 from io import BytesIO
 from math import cos, radians, sin
 from os import PathLike
@@ -61,8 +63,29 @@ def _font_family(face: ResolvedFont, alias: str | None = None) -> str:
     return ", ".join(families)
 
 
+@dataclass(frozen=True)
+class _WebFont:
+    alias: str
+    data: str
+
+    @classmethod
+    def load(cls, face: ResolvedFont) -> _WebFont:
+        buffer = BytesIO()
+        with open_embeddable_font(face.path, face.index) as font:
+            font.flavor = "woff"
+            font.save(buffer)
+        raw = buffer.getvalue()
+        # Inline SVGs can share one CSS font namespace. Name a face by
+        # its contents, independent of the order in which text is drawn.
+        alias = "deckkit-font-" + blake2s(raw, digest_size=12).hexdigest()
+        return cls(alias, b64encode(raw).decode("ascii"))
+
+
+_FontCache = dict[tuple[str, int], _WebFont]
+
+
 def _embed_fonts(
-    root: Element, layout: Drawable, payloads: dict[tuple[str, int], str]
+    root: Element, layout: Drawable, payloads: _FontCache
 ) -> dict[tuple[str, int], str]:
     aliases: dict[tuple[str, int], str] = {}
     rules = []
@@ -73,19 +96,14 @@ def _embed_fonts(
         key = (face.path, face.index)
         if key in aliases:
             continue
-        alias = f"deckkit-font-{len(aliases) + 1}"
-        aliases[key] = alias
-        data = payloads.get(key)
-        if data is None:
-            buffer = BytesIO()
-            with open_embeddable_font(face.path, face.index) as font:
-                font.flavor = "woff"
-                font.save(buffer)
-            data = payloads[key] = b64encode(buffer.getvalue()).decode("ascii")
+        if key not in payloads:
+            payloads[key] = _WebFont.load(face)
+        webfont = payloads[key]
+        aliases[key] = webfont.alias
         style = "italic" if face.italic else "normal"
         rules.append(
-            f"@font-face {{ font-family: {alias}; font-weight: {_font_weight(face)}; "
-            f"font-style: {style}; src: url(data:font/woff;base64,{data}) format('woff'); }}"
+            f"@font-face {{ font-family: {webfont.alias}; font-weight: {_font_weight(face)}; "
+            f"font-style: {style}; src: url(data:font/woff;base64,{webfont.data}) format('woff'); }}"
         )
     if rules:
         SubElement(root, "style").text = "\n".join(rules)
@@ -104,7 +122,7 @@ def render(
 
 def _render_scene(
     layout: Drawable,
-    font_payloads: dict[tuple[str, int], str] | None,
+    font_payloads: _FontCache | None,
     *,
     overlay: tuple[OverlayGroup, ...] | None = None,
     outline: DeckOutline | None = None,
@@ -150,7 +168,7 @@ def write_svgs(
 ) -> tuple[Path, ...]:
     """Write numbered SVGs in slide and step order from a compiled deck."""
     paths = []
-    font_payloads: dict[tuple[str, int], str] | None = {} if embed_fonts else None
+    font_payloads: _FontCache | None = {} if embed_fonts else None
     for location, step, state, path in state_paths(
         deck, Path(directory), "svg", all_states
     ):
@@ -164,7 +182,7 @@ def write_svgs(
 def _write_scene(
     layout: Drawable,
     path: Path,
-    font_payloads: dict[tuple[str, int], str] | None,
+    font_payloads: _FontCache | None,
     *,
     outline: DeckOutline | None = None,
 ) -> Path:
@@ -178,7 +196,7 @@ def _render(
     layout: Drawable,
     viewport: Bounds,
     *,
-    font_payloads: dict[tuple[str, int], str] | None = None,
+    font_payloads: _FontCache | None = None,
     background: bool = False,
     shadow_only: bool = False,
     placements: Mapping[str, Placement] | None = None,

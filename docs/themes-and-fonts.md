@@ -211,6 +211,11 @@ embedding off by default. To include the measured faces in the file, pass
 `deck.write_svgs()`. The same option works with `svg.render()` when you
 need a string. DeckKit adds a WOFF payload per face, including selected
 faces from collections and stand-ins. The text remains selectable.
+The embedded CSS name follows the font data so different slides on
+the same web page can refer to different faces. Viewers that ignore
+webfonts can still use a locally installed copy. When a font declares
+fixed pitch, DeckKit also includes the CSS `monospace` fallback. Its
+character width can differ from the face used during layout.
 
 PowerPoint uses a style-linked typeface name with bold and italic flags.
 DeckKit embeds the bundled faces used in any slide state, including faces

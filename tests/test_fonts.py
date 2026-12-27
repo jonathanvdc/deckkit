@@ -297,11 +297,12 @@ def test_svg_embeds_each_measured_face_once_even_from_a_collection(make_font, tm
     css = root.findtext("./{*}style")
     assert css.count("@font-face") == 2
     text_elements = root.findall(".//{*}text")
-    assert [element.get("font-family") for element in text_elements] == [
-        "deckkit-font-1, 'DeckKit Preview'",
-        "deckkit-font-2, 'DeckKit Preview'",
-        "deckkit-font-1, 'DeckKit Preview'",
-    ]
+    families = [element.get("font-family") for element in text_elements]
+    assert families[0] == families[2] != families[1]
+    for family in families:
+        alias, fallback = family.split(", ")
+        assert f"font-family: {alias};" in css
+        assert fallback == "'DeckKit Preview'"
     assert [element.get("font-weight") for element in text_elements] == [
         "normal",
         "300",
@@ -541,10 +542,27 @@ def test_svg_preserves_fixed_pitch_when_webfonts_or_local_files_are_unavailable(
         return [n.get("font-family") for n in root.findall(".//{*}text")]
 
     assert families(False) == ["'Source Code Pro', monospace", "'Source Sans 3'"]
-    assert families(True) == [
-        "deckkit-font-1, 'Source Code Pro', monospace",
-        "deckkit-font-2, 'Source Sans 3'",
-    ]
+    embedded = families(True)
+    assert [value.split(", ", 1)[1] for value in embedded] == families(False)
+
+
+def test_embedded_aliases_are_stable_across_exports_and_distinct_between_faces():
+    from xml.etree import ElementTree as ET
+
+    from deckkit.views import Code, VStack
+
+    compiler = Compiler(ClarityTheme())
+
+    def aliases(view):
+        root = ET.fromstring(
+            svg.render(compiler.compile_view(view).drawable, embed_fonts=True)
+        )
+        return [n.get("font-family").split(", ")[0] for n in root.findall(".//{*}text")]
+
+    (code,) = aliases(Code("a"))
+    (body,) = aliases(Text("b"))
+    assert body != code
+    assert aliases(VStack(Text("hello"), Code("world"))) == [body, code]
 
 
 def test_sample_matches_the_actual_resolved_face_for_each_fallback_run(glyph_fallbacks):
