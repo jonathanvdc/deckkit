@@ -5,7 +5,7 @@ from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Generic, Literal, TypeVar
 
-from ..canvas import CanvasElement
+from ..canvas import CanvasElement, CanvasItem, Line, Path
 from ..drawables import Bounds
 from ..drawables.chart import PlotData
 from ..geometry import PathGeometry
@@ -135,7 +135,7 @@ class MarkPlan:
 class MarkLayout:
     """One layout pass. Hidden symbols can reserve space without being drawn."""
 
-    elements: list[CanvasElement] = field(default_factory=list)
+    elements: list[CanvasElement | CanvasItem] = field(default_factory=list)
     labels: list[LabelRequest] = field(default_factory=list)
     obstacles: list[Bounds | CanvasElement] = field(default_factory=list)
     background: list[CanvasElement] = field(default_factory=list)
@@ -162,10 +162,20 @@ class MarkLayout:
         self.obstacles.extend(other.obstacles)
 
     def add(self, element: CanvasElement, *, visible: bool = True) -> None:
-        if visible:
-            self.elements.append(element)
-        else:
-            self.obstacles.append(element)
+        self.elements.append(element if visible else CanvasItem(element, visible=False))
+
+    def items(self, context: ChartContext) -> Iterable[CanvasItem]:
+        # Paths stop at the data domain. Symbols on its boundary may use
+        # the extra plot space reserved for their radii.
+        data = context.data_bounds
+        for entry in self.elements:
+            element = entry.element if isinstance(entry, CanvasItem) else entry
+            clip = data if isinstance(element, (Line, Path)) else context.plot_bounds
+            yield (
+                entry.clipped(clip)
+                if isinstance(entry, CanvasItem)
+                else CanvasItem(entry, clip)
+            )
 
 
 class ChartContent(ABC):

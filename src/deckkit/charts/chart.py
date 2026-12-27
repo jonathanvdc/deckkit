@@ -11,8 +11,6 @@ from ..canvas import (
     CanvasItem,
     CanvasScene,
     CanvasSize,
-    Line,
-    Path,
 )
 from ..context import Context
 from ..drawables import Bounds
@@ -183,20 +181,15 @@ class Chart(CompositeView):
             y_scale=replace(provisional_y, output=y_range),
         )
         layout = plan.layout(chart_context)
-        # Clip paths at domain boundaries. Symbols centered on a boundary
-        # may extend into the space specifically reserved for their radii.
         data = chart_context.data_bounds
-        marks = tuple(
-            CanvasItem(e, data if isinstance(e, (Line, Path)) else plot_bounds)
-            for e in layout.elements
-        )
+        marks = tuple(layout.items(chart_context))
         labels = tuple(
             place_labels(
                 canvas,
                 plot_bounds,
                 data,
                 layout.labels,
-                [*layout.elements, *layout.obstacles],
+                [*(item.element for item in marks if item.obstacle), *layout.obstacles],
                 automatic=self.label_policy == "automatic",
             )
         )
