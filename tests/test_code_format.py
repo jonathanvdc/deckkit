@@ -629,3 +629,33 @@ def test_safe_boundaries_can_still_change_the_shaping_script(make_font):
     # script. Alignment must use the 580-unit advance, not Latin's 450.
     assert len(rows) == 3
     assert rows[-1].indent.points == pytest.approx(11.6)
+
+
+def test_safe_widths_stop_at_the_first_nonfitting_fragment():
+    count = 0
+
+    def probe(a, b):
+        nonlocal count
+        count += 1
+        return monospace(a, b)
+
+    n = 300
+    points = [BreakPoint(i, 0) for i in range(1, n)]
+    plan = plan_rows(0, n, points, pt(1), probe, pt(1), monotone_widths=True)
+    assert [r.end for r in plan] == list(range(1, n + 1))
+    assert count <= 2 * n + 2
+
+
+@pytest.mark.parametrize("width", range(1, 17))
+def test_pruning_preserves_the_minimum_overflow_when_indents_or_groups_prevent_a_fit(
+    width,
+):
+    points = [
+        BreakPoint(2, 0, 2, 1),
+        BreakPoint(5, 1, 1, 2),
+        BreakPoint(7, 4, 0, 1),
+        BreakPoint(9, 0, 2, 2),
+        BreakPoint(11, 9),
+    ]
+    args = (0, 12, points, pt(width), monospace, pt(1))
+    assert plan_rows(*args, monotone_widths=True) == plan_rows(*args)

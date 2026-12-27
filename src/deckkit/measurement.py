@@ -758,5 +758,13 @@ def _reflow(
 
         return RowMetrics(fragment.width, caret)
 
-    for row in plan_rows(start, end, breaks, shaper.width, measure, space):
+    for row in plan_rows(
+        start,
+        end,
+        breaks,
+        shaper.width,
+        measure,
+        space,
+        monotone_widths=advances is not None,
+    ):
         yield replace(shape(row.start, row.end), indent=row.indent)

@@ -83,12 +83,17 @@ def plan_rows(
     limit: Length,
     measure: Callable[[int, int], RowMetrics],
     space: Length,
+    *,
+    monotone_widths: bool = False,
 ) -> tuple[Row, ...]:
     """Minimize overflow, then row count, then favor longer initial rows.
 
     Two prefixes are interchangeable if they reach the same break with
     the same indent, pending groups and alignment positions. Keep the
     better one and discard the other without enumerating full partitions.
+
+    Set monotone_widths only when extending a fragment to the right
+    cannot make it narrower (e.g. independently shaped advances).
     """
     if not breaks or not exceeds(measure(start, end).width, limit):
         return (Row(start, end, pt(0)),)
@@ -113,57 +118,75 @@ def plan_rows(
 
     # Track a caret only as far as its last use.
     uses = {p.align: i for i, p in enumerate(breaks)}
-    # A pending group still requires at least one further break. This
-    # lower bound lets a short complete plan win without enumerating all
-    # combinations of overlapping groups.
-    initial = _State(0, pt(0), frozenset(), ())
-    queue = [_Plan(0, 1, (), initial, ())]
-    seen: set[_State] = set()
-    pending: dict[_State | None, _Plan] = {initial: queue[0]}
 
-    while queue:
-        # A series of ever cheaper prefixes can leave stale entries in
-        # the heap. Compact only once they outnumber the live plans.
-        if len(queue) > 2 * len(pending) + 64:
-            queue = list(pending.values())
-            heapify(queue)
-        plan = heappop(queue)
-        state = plan.state
-        if state is None:
-            return plan.rows
-        if pending.get(state) is not plan:
-            continue
-        del pending[state]
-        seen.add(state)
-        i = state.index
-        left = breaks[i - 1].offset if i else start
-        for j in range(i, len(breaks) + 1):
-            point = breaks[j] if j < len(breaks) else None
-            right = point.offset if point else end
-            following = None
-            if point is not None and (
-                point.group is not None
-                and point.group not in state.active
-                and first[point.group] != j
-            ):
+    def search(*, require_fit: bool) -> tuple[Row, ...] | None:
+        # A pending group still requires at least one further break. This
+        # lower bound lets a short complete plan win without enumerating all
+        # combinations of overlapping groups.
+        initial = _State(0, pt(0), frozenset(), ())
+        queue = [_Plan(0, 1, (), initial, ())]
+        seen: set[_State] = set()
+        pending: dict[_State | None, _Plan] = {initial: queue[0]}
+
+        while queue:
+            # A series of ever cheaper prefixes can leave stale entries in
+            # the heap. Compact only once they outnumber the live plans.
+            if len(queue) > 2 * len(pending) + 64:
+                queue = list(pending.values())
+                heapify(queue)
+            plan = heappop(queue)
+            state = plan.state
+            if state is None:
+                return plan.rows
+            if pending.get(state) is not plan:
                 continue
-            metrics = measure(left, right)
-            if point is not None:
-                following = state.advance(j, point, left, metrics, space, uses, last)
-            row = Row(left, right, state.indent)
-            extent = state.indent + metrics.width
-            excess = (extent - limit).points if exceeds(extent, limit) else 0
-            # Prefix costs are comparable only at identical continuation
-            # states, including alignment references and pending groups.
-            candidate = plan.append(row, following, excess, floor)
-            previous = pending.get(following)
-            if following not in seen and (previous is None or candidate < previous):
-                pending[following] = candidate
-                heappush(queue, candidate)
-            # A longer fragment can be narrower due to contextual shaping.
-            # Only a mandatory break can rule out every longer candidate.
-            if point is not None and point.group in state.active:
-                break
+            del pending[state]
+            seen.add(state)
+            i = state.index
+            left = breaks[i - 1].offset if i else start
+            for j in range(i, len(breaks) + 1):
+                point = breaks[j] if j < len(breaks) else None
+                right = point.offset if point else end
+                following = None
+                if point is not None and (
+                    point.group is not None
+                    and point.group not in state.active
+                    and first[point.group] != j
+                ):
+                    continue
+                metrics = measure(left, right)
+                extent = state.indent + metrics.width
+                excess = (extent - limit).points if exceeds(extent, limit) else 0
+                if require_fit and excess:
+                    break
+                if point is not None:
+                    following = state.advance(
+                        j, point, left, metrics, space, uses, last
+                    )
+                row = Row(left, right, state.indent)
+                # Prefix costs are comparable only at identical continuation
+                # states, including alignment references and pending groups.
+                candidate = plan.append(row, following, excess, floor)
+                previous = pending.get(following)
+                if following not in seen and (previous is None or candidate < previous):
+                    pending[following] = candidate
+                    heappush(queue, candidate)
+                # A longer fragment can be narrower due to contextual shaping.
+                # Only a mandatory break can rule out every longer candidate.
+                if point is not None and point.group in state.active:
+                    break
+        return None
+
+    # For additive advances, a fitting layout can usually be found by
+    # exploring just the few fragments that fit one row at each break.
+    # If none exists, consider the full set to minimize unavoidable overflow.
+    if monotone_widths and not floor:
+        fitting = search(require_fit=True)
+        if fitting is not None:
+            return fitting
+    best = search(require_fit=False)
+    if best is not None:
+        return best
     raise AssertionError("A line always admits the unbroken layout")
 
 
