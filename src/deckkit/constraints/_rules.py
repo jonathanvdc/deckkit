@@ -74,12 +74,14 @@ class _After:
         )
 
 
+@dataclass(frozen=True, init=False)
 class RightOf(_After):
     """Place the left edge after the reference's right edge."""
 
     axis: ClassVar[Axis] = "x"
 
 
+@dataclass(frozen=True, init=False)
 class Below(_After):
     """Place the top edge after the reference's bottom edge."""
 
@@ -122,12 +124,14 @@ class _Alignment:
             )
 
 
+@dataclass(frozen=True, init=False)
 class AlignX(_Alignment):
     """Share an x coordinate. Use at=0 for left edges or at=1 for right edges."""
 
     axis: ClassVar[Axis] = "x"
 
 
+@dataclass(frozen=True, init=False)
 class AlignY(_Alignment):
     """Share a y coordinate. Use at=0 for tops or at=1 for bottoms."""
 
@@ -203,12 +207,14 @@ class _Distribution:
                 yield Relation(self.axis, (*gap, *previous), strength=self.strength)
 
 
+@dataclass(frozen=True, init=False)
 class DistributeX(_Distribution):
     """Equal horizontal gaps between adjacent edges, optionally fixed."""
 
     axis: ClassVar[Axis] = "x"
 
 
+@dataclass(frozen=True, init=False)
 class DistributeY(_Distribution):
     """Equal vertical gaps between adjacent edges, optionally fixed."""
 

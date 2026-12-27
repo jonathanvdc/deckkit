@@ -27,11 +27,11 @@ class Term:
         object.__setattr__(self, "key", key_name(self.key, "layout"))
         if (
             not isfinite(self.coefficient)
-            or self.coefficient == 0
+            or abs(self.coefficient) < 1e-7
             or not isfinite(self.at)
         ):
             raise ValueError(
-                "Term requires a nonzero finite weight and a finite anchor"
+                "Term requires a nonzero finite weight of magnitude at least 1e-7 and a finite anchor"
             )
 
 

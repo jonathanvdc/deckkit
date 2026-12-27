@@ -195,3 +195,13 @@ def test_origin_contributes_to_fit_before_a_container_recenters_content(compiler
 
     assert selected(105).find(key="a")
     assert selected(104).find(key="fallback")
+
+
+def test_axis_specific_rules_are_immutable_and_small_coefficients_rejected():
+    from dataclasses import FrozenInstanceError
+
+    rule = RightOf("a", "b")
+    with pytest.raises(FrozenInstanceError):
+        rule.axis = "y"
+    with pytest.raises(ValueError, match="1e-7"):
+        Term(0, 1e-9)
