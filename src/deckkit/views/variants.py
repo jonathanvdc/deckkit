@@ -69,14 +69,17 @@ class Variants(LayoutView, Generic[_Key]):
         return self._reservation.axes if self._reservation else None
 
     def resolve_layout(self, lookup: object) -> Layout:
-        from ..layouts import PassthroughLayout
-        from ..layouts.modifiers import VariantLayout
+        from ..layouts.modifiers import ReservedSizeLayout, VariantLayout
 
-        return VariantLayout(
-            self.selection,
-            self._reservation.layout() if self._reservation else PassthroughLayout(),
-            self._reference_keys,
+        spec = self._reservation
+        reservation = (
+            ReservedSizeLayout(
+                spec.axes, spec.alignment, (self.selection, *self._reference_keys)
+            )
+            if spec
+            else None
         )
+        return VariantLayout(self.selection, reservation)
 
 
 @dataclass(frozen=True, init=False)

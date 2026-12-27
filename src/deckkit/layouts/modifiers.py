@@ -18,7 +18,6 @@ from ..layout import (
     AxisSet,
     Dimension,
     FitMeasurement,
-    Layout,
     LayoutCapabilities,
     LayoutChild,
     LayoutContext,
@@ -471,8 +470,7 @@ class VariantLayout:
 
     capabilities = staticmethod(LayoutCapabilities.preserving)
     key: Hashable
-    content: Layout
-    reference_keys: tuple[Hashable, ...] = ()
+    reservation: ReservedSizeLayout | None
 
     def measure(
         self,
@@ -480,11 +478,18 @@ class VariantLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
-        content = self.content
-        if isinstance(content, ReservedSizeLayout):
-            content = replace(content, variants=(self.key, *self.reference_keys))
-        plan = content.measure(proposal, children, context)
-        return replace(plan, decisions=replace(plan.decisions, variant=self.key))
+        if self.reservation:
+            plan = self.reservation.measure(proposal, children, context)
+            return replace(plan, decisions=replace(plan.decisions, variant=self.key))
+        (child,) = children
+        selected = child.measure(proposal)
+        return LayoutPlan.wrapping(
+            Placement(child, selected),
+            decisions=LayoutDecisions(variant=self.key),
+            sizing=context.sizing_of(selected, variants=(self.key,))
+            if context.tracing
+            else None,
+        )
 
 
 @dataclass(frozen=True)

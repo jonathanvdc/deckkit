@@ -669,3 +669,16 @@ def test_custom_policy_can_record_explicit_choices_with_intervening_measurements
         scene.trace.requests_for(scene.layout.root.children[0])[-1]
         is decision.selected.outcome.request
     )
+
+
+def test_unreserved_variant_keeps_the_selected_key_in_nested_sizing():
+    from deckkit.views import Code, Variants
+
+    choice = Variants(
+        {None: Code("0123456789"), "other": Code("x")}, selection=None, reserve=None
+    )
+    view = choice.fit_font(sizes=[pt(10), pt(18)]).key("fit").frame(width=pt(90))
+    node = (
+        Deck([Slide(view)]).inspect(trace=True).slide(1).state().layout.find(key="fit")
+    )
+    assert node.fit.limiting_constraints[0].variants == (None,)
