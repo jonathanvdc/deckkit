@@ -5,7 +5,7 @@ from deckkit.units import matches, pt
 def wrap(width, *breaks):
     return [
         (r.start, r.end, r.indent.points)
-        for r in plan_rows(0, 12, breaks, pt(width), lambda a, b: pt(b - a), pt(1))
+        for r in plan_rows(0, 12, breaks, pt(width), lambda a, b, at: pt(at - a), pt(1))
     ]
 
 
@@ -196,3 +196,26 @@ def test_animated_reflow_with_indent_preserves_token_selection_and_line_band(com
     assert bounds["new"].x == bounds["old"].x
     assert bounds["new"].y == bounds["old"].y + bounds["old"].height
     assert matches(bounds["band"].height, bounds["old"].height * 2)
+
+
+def test_align_after_uses_caret_in_context_even_with_kerning(compiler):
+    from deckkit.views import Code
+
+    code = (
+        Code("AVery, second")
+        .soft_breaks("second", align_after="A")
+        .anchor("V", "V")
+        .anchor("second", "second")
+    )
+    layout = compiler.compile_view(
+        code.key("code").frame(width=pt(130)), inspect=True
+    ).layout
+    anchors = layout.find(key="code").anchors
+    assert anchors["V"].bounds.y < anchors["second"].bounds.y
+    assert matches(anchors["V"].bounds.x, anchors["second"].bounds.x)
+
+
+def test_roundoff_cannot_trigger_an_extra_row():
+    assert (
+        len(wrap(6 - 1e-14, BreakPoint(4, 0), BreakPoint(6, 0), BreakPoint(8, 0))) == 2
+    )

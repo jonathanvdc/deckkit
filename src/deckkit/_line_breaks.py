@@ -33,7 +33,7 @@ def plan_rows(
     end: int,
     breaks: Sequence[BreakPoint],
     limit: Length,
-    measure: Callable[[int, int], Length],
+    measure: Callable[[int, int, int], Length],
     space: Length,
 ) -> tuple[Row, ...]:
     """Minimize overflow, then row count, then favor longer initial rows.
@@ -42,7 +42,7 @@ def plan_rows(
     the same indent, pending groups and alignment positions. Keep the
     better one and discard the other without enumerating full partitions.
     """
-    if not breaks or not exceeds(measure(start, end), limit):
+    if not breaks or not exceeds(measure(start, end, end), limit):
         return (Row(start, end, pt(0)),)
     first: dict[int, int] = {}
     last: dict[int, int] = {}
@@ -60,17 +60,18 @@ def plan_rows(
         left = breaks[i - 1].offset if i else start
         for state, plan in choices.items():
 
-            def caret(at: int, left: int = left, state: _State = state) -> Length:
+            def caret(
+                at: int, right: int, left: int = left, state: _State = state
+            ) -> Length:
                 if at <= left and left != start:
                     return dict(state.references)[at]
-                return state.indent + measure(left, at)
+                return state.indent + measure(left, right, at)
 
             for j in range(i, len(breaks) + 1):
                 point = breaks[j] if j < len(breaks) else None
                 right = point.offset if point else end
-                overflow = max(
-                    0.0, (state.indent + measure(left, right) - limit).points
-                )
+                extent = state.indent + measure(left, right, right)
+                overflow = (extent - limit).points if exceeds(extent, limit) else 0
                 trial = _Plan(
                     (*plan.rows, Row(left, right, state.indent)),
                     plan.overflow + overflow**2,
@@ -88,12 +89,12 @@ def plan_rows(
                             active | {group} if j < last[group] else active - {group}
                         )
                     refs = tuple(
-                        (k, caret(k))
+                        (k, caret(k, right))
                         for k, until in uses.items()
                         if k <= right and until > j
                     )
                     next_state = _State(
-                        caret(point.align) + space * point.columns, active, refs
+                        caret(point.align, right) + space * point.columns, active, refs
                     )
                     row = prefixes[j + 1]
                     if next_state not in row or trial.cost < row[next_state].cost:

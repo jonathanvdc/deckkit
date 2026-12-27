@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
@@ -645,7 +645,14 @@ def layout_styled_text(
             if local:
                 space = next(measure_pieces(" ", logical.spans[0])).width
                 for pieces, indent in _reflow(
-                    logical, line_start, column, local, width, space, preserved
+                    logical,
+                    line_start,
+                    column,
+                    local,
+                    width,
+                    space,
+                    preserved,
+                    measurer,
                 ):
                     add_visual_line(
                         pieces, logical.background, logical.spans[0], line_start, indent
@@ -695,6 +702,7 @@ def _reflow(
     width: Length,
     space: Length,
     shape: Callable[[StyledTextLine, int, int], list[_TextPiece]],
+    measurer: TextMeasurer,
 ) -> Iterator[tuple[list[_TextPiece], Length]]:
     """Shape candidate rows in their own context, retaining logical tab stops."""
     columns = [column]
@@ -724,8 +732,16 @@ def _reflow(
             fragments[a, b] = shape(fragment, a, columns[a - start])
         return fragments[a, b]
 
-    def measure(a: int, b: int) -> Length:
-        return sum((p.width for p in pieces(a, b)), pt(0)) if a < b else pt(0)
+    def measure(a: int, b: int, at: int) -> Length:
+        # Keep kerning and ligatures across the alignment caret. Measuring
+        # an isolated prefix would trim its shaping context.
+        x = pt(0)
+        for piece in pieces(a, b):
+            count = bisect_right(piece.offsets, at)
+            x += piece.prefix_width(count, measurer)
+            if count < len(piece.text):
+                break
+        return x
 
     for row in plan_rows(start, end, breaks, width, measure, space):
         yield pieces(row.start, row.end), row.indent
