@@ -345,11 +345,7 @@ def explain(node: LayoutNode, layout: LayoutSnapshot | None = None) -> str:
     if node.measurement is None:
         if node.proposal is None:
             lines.append("No measurement was requested.")
-        elif (
-            trace is not None
-            or node.sizing
-            or any(node.proposal.source(axis) for axis in DIMENSIONS)
-        ):
+        elif trace is not None or node.proposal.traced:
             lines.append("This placement has no linked measurement request.")
         else:
             lines.append("Use inspect(trace=True) for measurement history.")

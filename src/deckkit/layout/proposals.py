@@ -65,6 +65,11 @@ class ProposedSize:
     def dimension(self, axis: Dimension) -> LayoutDimension | None:
         return self.width if axis == "width" else self.height
 
+    @property
+    def traced(self) -> bool:
+        """Whether this proposal records provenance, even when unconstrained."""
+        return self._traced
+
     def length(self, axis: Dimension) -> Length | None:
         d = self.dimension(axis)
         return d.value if d else None

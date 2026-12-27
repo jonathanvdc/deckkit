@@ -1103,3 +1103,21 @@ def test_unlinked_child_still_reports_an_enclosing_cached_placement(compiler):
     assert "reused measurement" in summary
     assert "no linked measurement" in summary
     assert "nested measurement" not in summary
+
+
+def test_unlinked_child_with_unconstrained_proposal_already_has_tracing(compiler):
+    from dataclasses import replace
+
+    class Wrapper(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            return LayoutPlan.wrapping(
+                replace(children[0].measure(ProposedSize())).place()
+            )
+
+    view = Wrapper(Rectangle().key("inner"))
+    node = compiler.compile_view(view, trace=True).layout.find(key="inner")
+    assert node.proposal.traced
+    assert "no linked measurement" in node.explain()
