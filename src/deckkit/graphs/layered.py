@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from itertools import groupby
 from typing import Literal
@@ -10,12 +10,12 @@ from typing import Literal
 from ..geometry import Bounds, Point
 from ..units import Length, pt
 from ._alignment import coordinates
-from ._constraints import Constraint, Constraints
+from ._constraints import Constraints
 from ._layers import _Layers
 from ._ordering import LayerGraph, Vertex
 from ._placement import refine
 from ._ranking import ranks as assign_ranks
-from .constraints import Align, LayerGap, LayerOrder, SameLayer
+from .constraints import Align, LayerConstraint, LayerGap, LayerOrder, SameLayer
 from .layout import GraphLayoutContext, GraphLayoutResult
 
 
@@ -23,7 +23,7 @@ from .layout import GraphLayoutContext, GraphLayoutResult
 class LayeredLayout(_Layers):
     """Arrange directed edges in successive layers, allowing shared children."""
 
-    constraints: Sequence[Constraint] = ()
+    constraints: Iterable[LayerConstraint] = ()
     ordering: Literal["automatic", "declared"] = "automatic"
 
     def __post_init__(self) -> None:

@@ -2,7 +2,14 @@
 
 from ..annotations import EdgeEndpoint
 from ._routing import Automatic
-from .constraints import Align, LayerGap, LayerOrder, MeasuredAlignment, SameLayer
+from .constraints import (
+    Align,
+    LayerConstraint,
+    LayerGap,
+    LayerOrder,
+    MeasuredAlignment,
+    SameLayer,
+)
 from .explicit import ExplicitLayout
 from .graph import Edge, Graph
 from .group import NodeGroup
@@ -31,6 +38,7 @@ __all__ = [
     "GraphLayout",
     "GraphLayoutContext",
     "GraphLayoutResult",
+    "LayerConstraint",
     "LayerGap",
     "LayerOrder",
     "LayeredLayout",

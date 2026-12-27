@@ -11,6 +11,7 @@ from ..constraints import PositionConstraint
 from ..units import Length, pt
 from .constraints import (
     Align,
+    LayerConstraint,
     LayerGap,
     LayerOrder,
     MeasuredAlignment,
@@ -18,7 +19,6 @@ from .constraints import (
 )
 from .layout import GraphLayoutContext
 
-Constraint = Union[SameLayer, LayerGap, LayerOrder, Align, PositionConstraint]
 _Group = TypeVar("_Group")
 _Key = TypeVar("_Key", bound=Union[str, int])
 
@@ -133,7 +133,7 @@ class Constraints:
     def compile(
         cls,
         context: GraphLayoutContext,
-        rules: Sequence[Constraint],
+        rules: Iterable[LayerConstraint],
         *,
         vertical: bool = True,
     ) -> Constraints:

@@ -437,6 +437,46 @@ is space for its measured width and the required gaps. Contradictory alignments 
 `ValueError`. Align fixed ports only. Distributed positions depend
 on the layout and are assigned afterward.
 
+## Set a few positions on an automatic layout
+
+A `LayeredLayout` also accepts [position constraints](positions.md).
+For example, pin the input on one axis, center it above its children,
+and ask for an extra gap between their reserved boxes.
+
+```python
+from deckkit.constraints import Between, Pin, RightOf
+from deckkit.graphs import Edge, Graph, LayerConstraint, LayeredLayout
+from deckkit.units import pt
+
+rules: list[LayerConstraint] = [
+    Pin("input", x=pt(160)),
+    Between("input", "parse", "check", "x"),
+    RightOf("check", "parse", gap=pt(40)),
+]
+flow = Graph(
+    {"input": "Input", "parse": "Parse", "check": "Check"},
+    [Edge("input", "parse"), Edge("input", "check")],
+    layout=LayeredLayout(constraints=rules),
+).key("flow")
+```
+
+Ranks are assigned first. Nodes in each layer keep a common center
+along the main axis. Measured sizes, layer spacing, node spacing, hard
+alignments and explicit order are requirements. Use `SameLayer` or
+`LayerGap` to change ranks. A pin sets a local coordinate before the
+graph encloses negative positions and before any enclosing frame moves it.
+Automatic order can change to accommodate pins and clearances. Use
+`ordering="declared"` or `LayerOrder` to keep a specific order.
+
+To prefer alignment to a fixed port, pass a strength to `Align`. For
+example, `Align(Port("input", side="left"), "parse", strength="strong")`
+asks the left edge of the input to line up with the center of the parser.
+The layout tries a second sibling order suggested by the preferences
+when that could lower their weighted cost. A feasible arrangement can
+still have unmet preferences. `check_positions` reports these with the
+node and member names. An unmet port alignment's `constraint` is a
+`MeasuredAlignment` whose `source` holds the original `Align`.
+
 ## Place nodes by relationships
 
 Use `RelativeLayout` to specify measured gaps and alignments directly.
