@@ -103,18 +103,42 @@ class _StackMeasurement:
             if weight is not None and proposal.dimension(self.main) is not None:
                 self.weights[i] = weight
 
+    def probe(
+        self,
+        i: int,
+        main: LayoutDimension | None,
+        stretch: LayoutDimension | None = None,
+    ) -> Measurement | LayoutRejection:
+        cross = stretch if i in self.stretching else self.proposal.dimension(self.cross)
+        width, height = (main, cross) if self.horizontal else (cross, main)
+        offer = self.proposal.replacing(
+            width=width, height=height, stack_axis=self.policy.axis
+        )
+        child = self.children[i]
+        result = child.probe(offer)
+        if (
+            i in self.stretching
+            and stretch is None
+            and isinstance(result, LayoutRejection)
+            and result.owner == child.view_identity
+        ):
+            # An unspecified cross size can be too small. Verify the child's
+            # own demand as a trial before including it in row/column sizing.
+            for limit, demand in result.comparisons:
+                if limit.axis == self.cross:
+                    return self.probe(i, main, demand)
+        return result
+
     def measure(
         self,
         i: int,
         main: LayoutDimension | None,
         stretch: LayoutDimension | None = None,
     ) -> Measurement:
-        cross = stretch if i in self.stretching else self.proposal.dimension(self.cross)
-        width, height = (main, cross) if self.horizontal else (cross, main)
-        offer = self.proposal.replacing(
-            width=width, height=height, stack_axis=self.policy.axis
-        )
-        return self.children[i].measure(offer)
+        result = self.probe(i, main, stretch)
+        if isinstance(result, LayoutRejection):
+            raise result.exception()
+        return result
 
     def flexible(
         self, i: int, offer: LayoutDimension, stretch: LayoutDimension | None

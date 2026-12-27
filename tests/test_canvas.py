@@ -826,3 +826,31 @@ def test_use_final_flex_offer_after_a_rejected_trial(compiler, trace):
     with pytest.raises(LayoutOverflow) as failed:
         compiler.compile_view(view.frame(width=pt(110), height=pt(40)), trace=trace)
     assert failed.value.available[0] == pt(90)
+
+
+@pytest.mark.parametrize("trace", [False, True])
+@pytest.mark.parametrize("horizontal", [False, True])
+def test_stretch_can_negotiate_a_rejected_ideal_size(compiler, trace, horizontal):
+    from deckkit.layout.policies import StretchCrossAxis
+    from deckkit.views import HStack, Rectangle, VStack
+
+    def panel(context, size):
+        if horizontal:
+            size.require(height=pt(40))
+        else:
+            size.require(width=pt(40))
+        return (Rect(Bounds(pt(0), pt(0), size.width, size.height), key="panel"),)
+
+    stack = HStack if horizontal else VStack
+    view = stack(
+        Canvas(panel).layout_preference(StretchCrossAxis, True).flex(),
+        Rectangle().frame(width=pt(60), height=pt(60)),
+        spacing=pt(0),
+    )
+    nodes = compiler.compile_view(
+        view.frame(width=pt(150), height=pt(150)), trace=trace
+    ).drawable.walk()
+    bounds = next(n for n in nodes if n.identity.endswith("key:panel")).bounds
+    assert (bounds.width, bounds.height) == (
+        (pt(90), pt(60)) if horizontal else (pt(60), pt(90))
+    )
