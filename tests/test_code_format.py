@@ -63,6 +63,11 @@ def test_measured_rows_preserve_authored_source_and_tab_positions(compiler):
     )
     measured = node.metadata.text_source.geometry.measured
     assert measured.logical_line_starts == (0, 2)
+    assert [line.logical_start for line in measured.lines] == [0, None]
+    from dataclasses import replace
+
+    prefix = replace(measured, lines=measured.lines[:1])
+    assert prefix.logical_line_starts == (0, 1)
     assert tuple(line.source_offsets for line in measured.lines) == (
         (1, 2, 2, 2),
         (3, 4, 5, 6, 7, 7, 7, 7, 8),

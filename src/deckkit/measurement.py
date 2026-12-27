@@ -130,6 +130,9 @@ class MeasuredTextLine:
     height: Length
     baseline: Length
     background: str | None
+    # Source offset of a new logical line, including empty ones. A visual
+    # continuation of the preceding logical line has no separate start.
+    logical_start: int | None = field(default=0, repr=False, compare=False)
     # A wrapped line omits the preceding inter-word space from paint and
     # geometry. Reflowable exports still need that space with its own style.
     wrap_space: MeasuredTextRun | None = field(default=None, repr=False, compare=False)
@@ -184,10 +187,18 @@ class MeasuredRichText:
     lines: tuple[MeasuredTextLine, ...]
     width: Length
     height: Length
-    logical_line_starts: tuple[int, ...] = field(default=(), repr=False, compare=False)
-    empty_row_offsets: tuple[tuple[int, int], ...] = field(
-        default=(), repr=False, compare=False
-    )
+
+    @cached_property
+    def logical_line_starts(self) -> tuple[int, ...]:
+        """Visual row indices delimiting each authored line and the end."""
+        return (
+            *(
+                i
+                for i, line in enumerate(self.lines)
+                if i == 0 or line.logical_start is not None
+            ),
+            len(self.lines),
+        )
 
 
 def _font_runs(
@@ -438,7 +449,6 @@ def layout_styled_text(
             )
 
     visual_lines: list[MeasuredTextLine] = []
-    empty_row_offsets: list[tuple[int, int]] = []
 
     def add_visual_line(
         pieces: list[_TextPiece],
@@ -473,12 +483,17 @@ def layout_styled_text(
             runs.extend(paint_runs(item, x))
             x += item.width
         visual_lines.append(
-            MeasuredTextLine(tuple(runs), x, height, baseline, background, wrap_space)
+            MeasuredTextLine(
+                tuple(runs),
+                x,
+                height,
+                baseline,
+                background,
+                logical_start=line_start if len(visual_lines) == first_row else None,
+                wrap_space=wrap_space,
+            )
         )
-        if not any(piece.offsets for piece in pieces):
-            empty_row_offsets.append((len(visual_lines) - 1, line_start))
 
-    logical_starts = []
     offset = 0
     for line in lines:
         authored = _align_graphemes(line)
@@ -486,7 +501,7 @@ def layout_styled_text(
             paints.extend([span] * len(span.text))
         paints.append(authored.spans[-1])  # logical newline
         logical = merge_metrics(authored)
-        logical_starts.append(len(visual_lines))
+        first_row = len(visual_lines)
         line_start = offset
         offset += sum(len(span.text) for span in logical.spans) + 1  # Logical newline.
         if flow == "verbatim":
@@ -532,8 +547,6 @@ def layout_styled_text(
         tuple(visual_lines),
         max((line.width for line in visual_lines), default=pt(0)),
         sum((line.height for line in visual_lines), pt(0)),
-        (*logical_starts, len(visual_lines)),
-        tuple(empty_row_offsets),
     )
 
 

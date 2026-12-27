@@ -54,14 +54,13 @@ class TextGeometry:
             else:
                 body.append(run.sliced(skip, len(run.text), self.measurer))
                 skip = 0
-        empty = self.measured.empty_row_offsets
         if not body:
             # Keep the editable blank row and its baseline. Only its translation
             # changes when the author reindents an otherwise empty line.
             run = first.runs[-1]
             n = len(run.text)
             body.append(run.sliced(n, n, self.measurer))
-            empty = ((0, end), *empty)
+            first = replace(first, logical_start=end)
         lines = tuple(
             replace(
                 line,
@@ -74,24 +73,21 @@ class TextGeometry:
             self.measured,
             lines=lines,
             width=self.measured.width - shift,
-            empty_row_offsets=empty,
         )
         return shift, replace(self, measured=measured)
 
     def prefix_counts(self, end: int) -> list[int]:
-        counts = [
-            bisect_right(line.source_offsets, end) for line in self.measured.lines
-        ]
-        keep = max(
-            (
-                row + 1
-                for row, offset in self.measured.empty_row_offsets
-                if offset <= end
-            ),
-            default=0,
-        )
-        while len(counts) > keep and not counts[-1]:
-            counts.pop()
+        counts = []
+        for line in self.measured.lines:
+            if line.source_offsets:
+                count = bisect_right(line.source_offsets, end)
+                if not count:
+                    break
+            elif line.logical_start is not None and line.logical_start <= end:
+                count = 0
+            else:
+                break
+            counts.append(count)
         return counts
 
     def prefix_width(self, run: MeasuredTextRun, count: int) -> Length:
@@ -115,10 +111,11 @@ class TextGeometry:
 
     def caret(self, offset: int) -> Point:
         """Insertion point at the top of its row, preferring the preceding glyph."""
-        empty = dict(self.measured.empty_row_offsets)
         for i, line in enumerate(self.measured.lines):
             offsets = line.source_offsets
-            if (offsets and offset <= offsets[-1]) or empty.get(i) == offset:
+            if (offsets and offset <= offsets[-1]) or (
+                not offsets and line.logical_start == offset
+            ):
                 return Point(self._x(i, bisect_right(offsets, offset)), self.edges[i])
         return Point(self.measured.lines[-1].width, self.edges[-2])
 
