@@ -47,7 +47,13 @@ from .diagnostics import (
 from .overlay import ComparisonOverlay, LayoutOverlay, OverlayGroup, OverlayMark
 from .queries import DrawingQuery, LayoutRoot, LayoutSelector
 from .report import DeckInspection, SceneInspection, SlideInspection
-from .snapshot import FontSample, LayoutNode, LayoutSnapshot, distinct_font_sizes
+from .snapshot import (
+    FontSample,
+    FontSizeSample,
+    LayoutNode,
+    LayoutSnapshot,
+    distinct_font_sizes,
+)
 from .spatial import (
     SpatialConflict,
     SpatialPair,
@@ -96,6 +102,7 @@ __all__ = [
     "FontFitDecision",
     "FontSample",
     "FontSizeDetails",
+    "FontSizeSample",
     "LargestFitDecision",
     "LayoutNode",
     "LayoutOverlay",

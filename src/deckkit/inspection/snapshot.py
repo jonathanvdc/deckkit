@@ -43,11 +43,17 @@ BoundsKind = Literal["allocation", "visible", "fitting"]
 
 
 @dataclass(frozen=True)
-class FontSample:
-    """One visible nonblank text component, after shaping and font fallback."""
+class FontSizeSample:
+    """Point size of one emitted text component, independent of content and face."""
 
     identity: DrawableIdentity
     size: Length
+
+
+@dataclass(frozen=True)
+class FontSample(FontSizeSample):
+    """One visible nonblank text component, after shaping and font fallback."""
+
     requested: Font
     resolved: ResolvedFont
     text: str

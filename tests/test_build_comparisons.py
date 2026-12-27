@@ -782,3 +782,21 @@ def test_stability_summary_identifies_owners_of_repeated_local_keys():
     )
     assert len(lines) == 2
     assert "'left'" in lines[0] and "'right'" in lines[1]
+
+
+def test_size_diagnostics_ignore_what_the_components_say():
+    from deckkit.inspection import stable_font_size
+
+    slide = builds(
+        *(
+            Text(s).font(size=pt(size)).key("source")
+            for s, size in [("a", 10), ("b", 12), ("c", 12)]
+        )
+    )
+    for tolerance in (pt(0), None):
+        findings = slide.check(stable_font_size(key="source", tolerance=tolerance))
+        assert len(findings) == 2
+        assert len(findings.grouped()) == 1
+        assert not slide.check(
+            stable_font_size(key="source", from_step=1, tolerance=tolerance)
+        )

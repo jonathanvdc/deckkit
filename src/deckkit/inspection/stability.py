@@ -27,7 +27,7 @@ from .comparison import (
 )
 from .diagnostics import Diagnostic, Severity
 from .queries import LayoutSelector, selector_for
-from .snapshot import BoundsKind, FontSample, LayoutNode, Space
+from .snapshot import BoundsKind, FontSizeSample, LayoutNode, Space
 
 if TYPE_CHECKING:
     from .report import SceneInspection, SlideInspection
@@ -39,7 +39,7 @@ _Metric = Union[
     Bounds,
     PathGeometry,
     AnchorGeometry,
-    FontSample,
+    FontSizeSample,
     tuple["_Metric", ...],
     None,
 ]
@@ -127,9 +127,9 @@ def _describe(a: object, b: object, tolerance: Length | None) -> str:
         isinstance(a, tuple)
         and isinstance(b, tuple)
         and a
-        and isinstance(a[0], FontSample)
+        and isinstance(a[0], FontSizeSample)
         and b
-        and isinstance(b[0], FontSample)
+        and isinstance(b[0], FontSizeSample)
     ):
         current = {f.identity: f.size for f in b}
         for f in a:
@@ -158,7 +158,7 @@ def _changed(a: object, b: object, tolerance: Length | None) -> bool:
         return anchor_changed(a, b, tolerance)
     if isinstance(a, tuple) and isinstance(b, tuple):
         return len(a) != len(b) or any(_changed(x, y, tolerance) for x, y in zip(a, b))
-    if isinstance(a, FontSample) and isinstance(b, FontSample):
+    if isinstance(a, FontSizeSample) and isinstance(b, FontSizeSample):
         return a.identity != b.identity or differs(a.size, b.size, tolerance)
     raise TypeError("A length tolerance requires length or geometry measurements")
 
@@ -415,12 +415,12 @@ def stable_fitted_font_size(
     )
 
 
-def _fonts(node: LayoutNode) -> tuple[FontSample, ...] | None:
+def _fonts(node: LayoutNode) -> tuple[FontSizeSample, ...] | None:
     # Emission order can change without changing which sizes each component uses.
     return (
         tuple(
             sorted(
-                node.font_samples(),
+                (FontSizeSample(f.identity, f.size) for f in node.font_samples()),
                 key=lambda s: s.identity.component,
             )
         )
@@ -430,7 +430,7 @@ def _fonts(node: LayoutNode) -> tuple[FontSample, ...] | None:
 
 def stable_font_size(
     selector: LayoutSelector | None = None, **options: Unpack[_Options]
-) -> StabilityCheck[tuple[FontSample, ...] | None]:
+) -> StabilityCheck[tuple[FontSizeSample, ...] | None]:
     return _rule(
         selector,
         DiagnosticCode.UNSTABLE_FONT_SIZE,
