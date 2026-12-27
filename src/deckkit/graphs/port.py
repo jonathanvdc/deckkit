@@ -104,6 +104,12 @@ class Port(AnchorReference):
             attachment = Boundary()
         if not isinstance(attachment, (Side, Distributed, Boundary, RelativePoint)):
             raise TypeError("Invalid port attachment")
+        if isinstance(attachment, RelativePoint):
+            x, y = attachment.x, attachment.y
+            if y in (0, 1) and 0 <= x <= 1:
+                attachment = Side("top" if y == 0 else "bottom", x)
+            elif x in (0, 1) and 0 <= y <= 1:
+                attachment = Side("left" if x == 0 else "right", y)
         require_length(offset_x)
         require_length(offset_y)
         if isinstance(attachment, Distributed):
@@ -160,16 +166,10 @@ def as_port(value: str | int | Anchor | Port) -> Port | None:
         return value
     if not isinstance(value, Anchor):
         return None
-    pos = value.position
-    attachment: Attachment = pos
-    if pos.y in (0, 1) and 0 <= pos.x <= 1:
-        attachment = Side("top" if pos.y == 0 else "bottom", pos.x)
-    elif pos.x in (0, 1) and 0 <= pos.y <= 1:
-        attachment = Side("left" if pos.x == 0 else "right", pos.y)
     return Port(
         value.target,
         value.exported,
-        attachment,
+        value.position,
         offset_x=value.offset_x,
         offset_y=value.offset_y,
     )

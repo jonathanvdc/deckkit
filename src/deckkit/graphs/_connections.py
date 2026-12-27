@@ -11,7 +11,6 @@ from ..layout import Placement
 from ..layout.policies.annotations import ResolvedConnector
 from ._routing import Automatic, GraphRouter
 from .layout import LayoutEdge, NodeGeometry
-from .port import Port
 
 
 def _obstacles(
@@ -54,20 +53,15 @@ def route_connections(
             for name, m in geometry.members.items()
             if m.obstacle and m.bounds is not None
         }
-    # Keep hidden edges with measured endpoints in their bundle.
+    # Bundle equivalent attachments after resolution. Hidden edges with
+    # measured endpoints still reserve their lane across builds.
     lanes = {
-        link.key: (
-            link.source,
-            link.source_port,
-            link.target,
-            link.target_port,
-            link.key if link.distributed else None,
-        )
-        for link in links
-        if link.automatic and link.key in connections
+        key: (edge.start, edge.end)
+        for key, edge in connections.items()
+        if isinstance(edge.route, Automatic)
     }
     counts = Counter(lanes.values())
-    seen: Counter[tuple[str, Port | None, str, Port | None, str | None]] = Counter()
+    seen = dict.fromkeys(lanes.values(), 0)
     result = dict(connections)
     for link in links:
         if link.key not in lanes:

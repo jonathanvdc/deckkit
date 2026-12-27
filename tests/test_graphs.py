@@ -2264,3 +2264,31 @@ def test_independent_alignment_groups_recover_in_consistent_order(compiler):
     assert z - a == b - z == d - c == pt(30)
     row = sorted([a, b, c, d, z, w])
     assert min(y - x for x, y in zip(row, row[1:])) >= pt(30)
+
+
+@pytest.mark.parametrize(
+    "fixed",
+    [
+        Port("a", side="right"),
+        Port("a", attachment=RelativePoint.right),
+        Anchor("a", RelativePoint.right),
+    ],
+)
+def test_fixed_side_spellings_reserve_the_same_distributed_slot(compiler, fixed):
+    graph = Graph(
+        {"a": box(), "b": box()},
+        [Edge(Port("a", attachment=Distributed("right")), "b"), Edge(fixed, "b")],
+        layout=ExplicitLayout({"a": point(40, 60), "b": point(150, 60)}),
+    )
+    free, pinned = nodes(compiler.compile_view(graph), DrawableConnector)
+    assert free.start.y < pinned.start.y == pt(60)
+
+
+def test_plain_node_and_default_boundary_port_share_parallel_lanes(compiler):
+    graph = Graph(
+        {"a": box(), "b": box()},
+        [Edge("a", Port("b")), Edge(Port("a"), "b")],
+        layout=ExplicitLayout({"a": point(40, 60), "b": point(150, 60)}),
+    )
+    first, second = nodes(compiler.compile_view(graph), DrawableConnector)
+    assert first.start.y < pt(60) < second.start.y
