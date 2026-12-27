@@ -5,10 +5,12 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cached_property
+from itertools import groupby
 from typing import TYPE_CHECKING, Literal, overload
 
 from .._matching import TreeIndex
 from ..drawables import Drawable, DrawableText
+from ..drawables.drawable import TextSource
 from ..drawables.geometry import drawing_elements
 from ..fitting import FitDecision
 from ..fonts import Font, ResolvedFont
@@ -52,11 +54,35 @@ class FontSizeSample:
 
 @dataclass(frozen=True)
 class FontSample(FontSizeSample):
-    """One visible nonblank text component, after shaping and font fallback."""
+    """An emitted component or role-specific measured fragment after fallback."""
 
     requested: Font
     resolved: ResolvedFont
     text: str
+    text_role: str | None = None
+
+
+def _role_samples(
+    identity: DrawableIdentity, source: TextSource
+) -> Iterator[FontSample]:
+    """Split only the evidence at role boundaries. Keep shaping intact."""
+    if not source.roles:
+        return
+    measured = source.measured
+    for line, offsets in zip(measured.lines, measured.source_offsets):
+        ends = iter(offsets)
+        for run in line.runs:
+            characters = ((source.roles[next(ends) - 1], c) for c in run.text)
+            for role, group in groupby(characters, lambda pair: pair[0]):
+                if role is not None:
+                    yield FontSample(
+                        identity,
+                        run.font_size,
+                        run.requested_font,
+                        run.font,
+                        "".join(c for _, c in group),
+                        role,
+                    )
 
 
 @dataclass(frozen=True)
@@ -74,6 +100,7 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
     measurement: MeasurementRequest | None
     decisions: LayoutDecisions
     fonts: tuple[FontSample, ...]
+    role_fonts: tuple[FontSample, ...]
     violations: tuple[LayoutViolation, ...]
     overflow: AxisSet
     local_overflow: AxisSet
@@ -84,7 +111,7 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
     @cached_property
     def _font_index(self) -> dict[DrawableIdentity, list[FontSample]]:
         index: dict[DrawableIdentity, list[FontSample]] = {}
-        for sample in self.fonts:
+        for sample in (*self.fonts, *self.role_fonts):
             index.setdefault(sample.identity, []).append(sample)
         return index
 
@@ -230,8 +257,19 @@ def capture(
     """Only visit placed children. Never store plans, handles or policy payloads."""
 
     fonts: dict[ViewIdentity, list[FontSample]] = {}
+    role_fonts: dict[ViewIdentity, list[FontSample]] = {}
     for element in drawing_elements(canvas):
         d = element.drawable
+        source = d.metadata.text_source
+        if (
+            element.include_in_bounds
+            and element.owner is not None
+            and source is not None
+            and source.roles
+        ):
+            role_fonts.setdefault(element.owner, []).extend(
+                _role_samples(element.identity, source)
+            )
         if (
             element.visible
             and element.owner is not None
@@ -260,6 +298,7 @@ def capture(
             local_transform=placement.transform,
             decisions=result.decisions.detached(),
             fonts=tuple(fonts.get(item.identity, ())),
+            role_fonts=tuple(role_fonts.get(item.identity, ())),
             geometry=resolved.geometry,
             violations=resolved.violations,
             overflow=result.overflow,

@@ -14,6 +14,7 @@ from ..drawables import Drawable, DrawableText
 from ..drawables.geometry import drawing_elements
 from ..identity import KeyScope, ViewIdentity
 from ..layout import ChildRole
+from ..theme import _validate_text_role
 from ._filters import _LayoutFilters, _NodeFilters
 
 if TYPE_CHECKING:
@@ -155,20 +156,34 @@ class LayoutQuery(PlacementQuery["LayoutNode"]):
         return self._one(self.find_all(selector, **filters), selector or filters)
 
     def font_samples(
-        self, selector: LayoutSelector | None = None, **filters: Unpack[_LayoutFilters]
+        self,
+        selector: LayoutSelector | None = None,
+        *,
+        text_role: str | None = None,
+        **filters: Unpack[_LayoutFilters],
     ) -> tuple[FontSample, ...]:
-        """Collect each visible text run once within all matching subtrees."""
-        if selector is None and not filters:
-            return tuple(sample for node in self.walk() for sample in node.fonts)
-        seen: set[ViewIdentity] = set()
-        result: list[FontSample] = []
-        for root in self._matching(selector_for(selector, filters)):
-            if root.identity in seen:
-                continue
-            for node in root.walk():
-                seen.add(node.identity)
-                result.extend(node.fonts)
-        return tuple(result)
+        """Collect emitted runs, or measured role fragments including spaces."""
+        _validate_text_role(text_role)
+
+        def selected_nodes() -> Iterator[LayoutNode]:
+            if selector is None and not filters:
+                yield from self.walk()
+                return
+            seen: set[ViewIdentity] = set()
+            for root in self._matching(selector_for(selector, filters)):
+                if root.identity not in seen:
+                    for node in root.walk():
+                        seen.add(node.identity)
+                        yield node
+
+        if text_role is None:
+            return tuple(s for node in selected_nodes() for s in node.fonts)
+        return tuple(
+            s
+            for node in selected_nodes()
+            for s in node.role_fonts
+            if s.text_role == text_role
+        )
 
     def lookup(self, identity: ViewIdentity) -> LayoutNode:
         return self._one(self._select(lambda node: node.identity == identity), identity)

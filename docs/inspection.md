@@ -349,6 +349,26 @@ while mixed-face spans may already be split into shaped runs. Use `font_scene.at
 no visible text yields no samples. Check that the result is nonempty
 when the content itself must be present.
 
+For content that can appear inside ordinary prose, use a `text_role`.
+`Code` assigns `"code"` to the listing itself. A `Text` can set a default
+for its content and a `SpanStyle` can override it for just one selection.
+
+```python
+from deckkit.themes import CodeFont, SpanStyle
+
+caption = Text("Call map here").style("map", SpanStyle(face=CodeFont, text_role="code"))
+checked = Deck([Slide(VStack(caption, Code("map(f, xs)")))]).inspect()
+assert not checked.check(require_font(text_role="code", fixed_pitch=True))
+parts = checked.slide(1).state().layout.font_samples(text_role="code")
+assert "".join(part.text for part in parts) == "mapmap(f, xs)"
+```
+
+Supplying `text_role` to `font_samples`, `require_font` or `minimum_font_size`
+selects measured fragments with that role, including spaces used to position
+indented code. This preserves the distinction between prose and identifiers
+even if they share a face. The fragments follow wrapping and font fallback,
+exclude hidden text and empty rows, and can be scoped by a layout selector.
+
 `require_font(family="Source Code Pro", view_type=Code)` compares the
 measured typographic family case-insensitively. The `fixed_pitch`
 condition uses the font file's declaration. An unknown pitch fails

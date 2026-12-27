@@ -14,6 +14,7 @@ from ..geometry import Bounds, Transform
 from ..layout import AxisSet, LayoutViolation
 from ..layout.policies import PositionDecisions
 from ..spatial import Interference
+from ..theme import _validate_text_role
 from ..units import Length, exceeds, require_length
 from ._filters import _LayoutFilters
 from .diagnostics import Diagnostic, Severity
@@ -208,16 +209,19 @@ def check_boundaries(scene: SceneInspection) -> Iterator[Diagnostic]:
 def minimum_font_size(
     minimum: Length,
     selector: LayoutSelector | None = None,
+    *,
+    text_role: str | None = None,
     **filters: Unpack[_LayoutFilters],
 ) -> SceneCheck:
     """Check final sizes of visible text within the selected subtrees."""
+    _validate_text_role(text_role)
     require_length(minimum)
     if minimum.points <= 0:
         raise ValueError("Minimum font size must be positive")
     selected = optional_selector_for(selector, filters)
 
     def check(scene: SceneInspection) -> Iterator[Diagnostic]:
-        for sample in scene.layout.font_samples(selected):
+        for sample in scene.layout.font_samples(selected, text_role=text_role):
             if sample.size < minimum:
                 details = FontSizeDetails(minimum, sample.size)
                 yield Diagnostic(
@@ -237,9 +241,11 @@ def require_font(
     *,
     family: str | None = None,
     fixed_pitch: bool | None = None,
+    text_role: str | None = None,
     **filters: Unpack[_LayoutFilters],
 ) -> SceneCheck:
     """Check the family or fixed pitch of every visible face after fallback."""
+    _validate_text_role(text_role)
     if family is None and fixed_pitch is None:
         raise ValueError("Specify a family or fixed_pitch")
     if family is not None and (not isinstance(family, str) or not family.strip()):
@@ -249,7 +255,7 @@ def require_font(
     selected = optional_selector_for(selector, filters)
 
     def check(scene: SceneInspection) -> Iterator[Diagnostic]:
-        for sample in scene.layout.font_samples(selected):
+        for sample in scene.layout.font_samples(selected, text_role=text_role):
             face = sample.resolved
             name = face.preferred_family
             issues = []
