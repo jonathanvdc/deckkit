@@ -225,11 +225,14 @@ def _resolve_scale(
         raise ValueError(
             f"Chart {channel}-axis mixes quantitative and categorical data"
         )
-    values = tuple(value for item in selected for value in item.values)
-    # Rules defer to the data or the specified axis, even for integer bands.
+    data = tuple(v for item in selected if item.role == "data" for v in item.values)
+    references = tuple(
+        v for item in selected if item.role == "reference" for v in item.values
+    )
+    values = data + references
     inferred = (
         "quantitative"
-        if all(isinstance(v, (int, float)) for v in values)
+        if all(isinstance(v, (int, float)) for v in data or references)
         else "categorical"
     )
     kind = next(iter(kinds), inferred)

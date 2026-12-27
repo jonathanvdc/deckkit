@@ -2,14 +2,14 @@ from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass
-from typing import Generic, Literal, TypeVar, Union, cast
+from typing import Generic, Literal, TypeVar, Union
 
 from ..canvas import CanvasContext, CanvasText, Stroke
 from ..drawables import Bounds
 from ..geometry import Point
 from ..theme import AccentColor, ChartDataLabelTextStyle, ColorStyle
 from ..units import Length, pt
-from .content import ChartOverflow, DomainContribution, DomainKind, Value
+from .content import ChartOverflow, DomainContribution, Value
 from .context import ChartContext
 from .labels import LabelRequest
 
@@ -81,27 +81,6 @@ def _with_color(
             "color", (color(datum) for datum in data), label=color.label, symbol=symbol
         ),
     )
-
-
-def _contribution(
-    channel: Literal["x", "y"],
-    values: tuple[PositionValue, ...],
-    kind: DomainKind | None,
-) -> DomainContribution:
-    if not values and kind is None:
-        return DomainContribution(channel, None, ())
-    resolved_kind = kind or (
-        "quantitative"
-        if all(isinstance(item, (int, float)) for item in values)
-        else "categorical"
-    )
-    if resolved_kind == "quantitative":
-        if not all(isinstance(item, (int, float)) for item in values):
-            raise TypeError(f"Quantitative chart {channel} values must be numeric")
-        return DomainContribution.quantitative(
-            channel, (float(cast(float, item)) for item in values)
-        )
-    return DomainContribution.categorical(channel, values)
 
 
 def _series_key(series: str, category: Hashable | None, grouped: bool) -> str:

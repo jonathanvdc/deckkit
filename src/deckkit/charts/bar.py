@@ -15,7 +15,6 @@ from ._marks import (
     PositionValue,
     SeriesGroups,
     StyleValue,
-    _contribution,
     _label_bounds,
     _series_key,
     _with_color,
@@ -138,13 +137,13 @@ class BarMark(ChartContent, Generic[Datum]):
         y_values = tuple(self.y(datum) for datum in self.data)
         if self.orientation == "vertical":
             position = (
-                _contribution("x", x_values, "categorical"),
+                DomainContribution.categorical("x", x_values),
                 _quantitative_with_baseline("y", y_values, self.baseline),
             )
         else:
             position = (
                 _quantitative_with_baseline("x", x_values, self.baseline),
-                _contribution("y", y_values, "categorical"),
+                DomainContribution.categorical("y", y_values),
             )
         return _with_color(position, self.data, self.color)
 
@@ -328,12 +327,10 @@ class BarMark(ChartContent, Generic[Datum]):
 def _quantitative_with_baseline(
     channel: Literal["x", "y"], values: tuple[PositionValue, ...], baseline: float
 ) -> DomainContribution:
-    contribution = _contribution(
-        channel, tuple(v for v in values if v is not None), "quantitative"
-    )
-    return DomainContribution.quantitative(
+    return DomainContribution(
         channel,
-        (*(float(cast(float, value)) for value in contribution.values), baseline),
+        "quantitative",
+        (*(v for v in values if v is not None), baseline),
         include_zero=baseline == 0,
     )
 

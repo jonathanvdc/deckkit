@@ -352,3 +352,36 @@ def test_default_ticks_keep_distinct_numeric_values_and_integer_categories(compi
         [20260101, 20260102], x=value("day", int), y=value("count", lambda _: 1)
     )
     assert labels(bars, x_axis=Axis()) == ["20260101", "20260102"]
+
+
+@pytest.mark.parametrize("scale", [None, BandScaleSpec(domain=(2024, 2025))])
+def test_positions_follow_shared_integer_bands(compiler, scale):
+    years = (2024, 2025)
+    x = value("Year", int)
+    y = value("Result", lambda year: 1)
+    nodes = draw(
+        compiler,
+        LineMark(years, x=x, y=y),
+        PointMark(years, x=x, y=y),
+        BarMark(years, x=x, y=y),
+        x_scale=scale,
+    )
+    centers = [
+        r.bounds.x + r.bounds.width / 2 for r in of_type(nodes, DrawableRectangle)
+    ]
+    assert [
+        p.bounds.x + p.bounds.width / 2 for p in of_type(nodes, DrawableEllipse)
+    ] == centers
+    (line,) = of_type(nodes, DrawablePath)
+    assert [c.point.x for c in line.commands] == centers
+
+
+def test_reference_behind_bars_does_not_reorder_categories(compiler):
+    bars = BarMark(
+        ["Jan", "Feb", "Mar"], x=value("Month", str), y=value("Sales", lambda _: 1)
+    )
+    nodes = draw(compiler, RuleMark(x="Mar"), bars)
+    first, second, last = of_type(nodes, DrawableRectangle)
+    assert first.bounds.x < second.bounds.x < last.bounds.x
+    (rule,) = of_type(nodes, DrawableLine)
+    assert rule.start.x == last.bounds.x + last.bounds.width / 2

@@ -13,7 +13,6 @@ from ._marks import (
     PositionValue,
     RadiusValue,
     StyleValue,
-    _contribution,
     _point_label,
     _point_label_overflow,
     _series_key,
@@ -95,8 +94,8 @@ class PointMark(ChartContent, Generic[Datum]):
         x_values = tuple(v for datum in self.data if (v := self.x(datum)) is not None)
         y_values = tuple(v for datum in self.data if (v := self.y(datum)) is not None)
         position = (
-            _contribution("x", x_values, self.x_kind),
-            _contribution("y", y_values, self.y_kind),
+            DomainContribution("x", self.x_kind, x_values),
+            DomainContribution("y", self.y_kind, y_values),
         )
         return _with_color(position, self.data, self.color, "point")
 

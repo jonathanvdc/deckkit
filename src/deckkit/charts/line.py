@@ -15,7 +15,6 @@ from ._marks import (
     PositionValue,
     SeriesGroups,
     StrokeValue,
-    _contribution,
     _point_label,
     _point_label_overflow,
     _series_key,
@@ -126,19 +125,18 @@ class LineMark(ChartContent, Generic[Datum]):
 
     def domain_contributions(self) -> tuple[DomainContribution, ...]:
         position = (
-            _contribution(
+            DomainContribution(
                 "x",
-                tuple(x for datum in self.data if (x := self.x(datum)) is not None),
                 self.x_kind,
+                tuple(x for datum in self.data if (x := self.x(datum)) is not None),
             ),
-            _contribution(
+            DomainContribution.quantitative(
                 "y",
                 tuple(
                     observation
                     for datum in self.data
                     if (observation := self.y(datum)) is not None
                 ),
-                "quantitative",
             ),
         )
         return _with_color(position, self.data, self.color, "line")

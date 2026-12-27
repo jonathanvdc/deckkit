@@ -40,12 +40,16 @@ def value(
 
 @dataclass(frozen=True)
 class DomainContribution:
+    """Unspecified kinds follow the shared axis. References extend data in order."""
+
     channel: Channel
     kind: DomainKind | None
     values: tuple[float | Hashable, ...]
     include_zero: bool = False
     label: str | None = None
     symbol: Literal["square", "line", "point"] = "square"
+
+    role: Literal["data", "reference"] = "data"
 
     @classmethod
     def quantitative(

@@ -29,9 +29,9 @@ class RuleMark(ChartContent):
     def domain_contributions(self) -> Iterable[DomainContribution]:
         if self.include_in_domain:
             if self.x is not None:
-                yield DomainContribution("x", None, (self.x,))
+                yield DomainContribution("x", None, (self.x,), role="reference")
             elif self.y is not None:
-                yield DomainContribution("y", None, (self.y,))
+                yield DomainContribution("y", None, (self.y,), role="reference")
 
     def layout(self, context: ChartContext) -> MarkLayout:
         plot = context.data_bounds
