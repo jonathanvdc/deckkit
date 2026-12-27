@@ -203,3 +203,19 @@ def test_shadow_images_cannot_receive_or_veto_an_attachment(tmp_path, offset):
     assert _refs(wire) == ([(first.shape_id, 3)] if not offset else []) + [
         (last.shape_id, 1)
     ]
+
+
+def test_fractional_site_near_midpoint_is_not_a_cardinal_anchor(tmp_path):
+    from deckkit.geometry import RelativePoint
+
+    view = HStack(_box(Rectangle(), "a"), _box(Rectangle(), "b"), spacing=pt(40))
+    _, target, wire = _export(
+        tmp_path,
+        Annotated(
+            view,
+            Connector(
+                Anchor("a", RelativePoint(1, 0.500001)), Anchor("b", RelativePoint.left)
+            ),
+        ),
+    )
+    assert _refs(wire) == [(target.shape_id, 1)]

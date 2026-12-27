@@ -20,7 +20,7 @@ from ..drawables import (
 )
 from ..geometry import Bounds, Point, RelativePoint
 from ..identity import ViewIdentity
-from ._pptx_drawing import emu, walk_shapes
+from ._pptx_drawing import walk_shapes
 from ._pptx_order import ExportItem, GroupAddress
 from ._pptx_timing import ShapeTargets
 
@@ -112,7 +112,13 @@ class _Request:
         # First require one candidate in the scene, *then* check whether it
         # survived as a single native shape. A replacement can hide a sibling.
         def same_position(point: Point) -> bool:
-            return emu(point.x - self.point.x) == emu(point.y - self.point.y) == 0
+            return (
+                max(
+                    abs((point.x - self.point.x).points),
+                    abs((point.y - self.point.y).points),
+                )
+                < 1e-8
+            )
 
         matches = [
             key
