@@ -285,3 +285,32 @@ def test_inset_port_can_turn_in_the_gap_just_outside_its_boundary(compiler, gap)
     scene = compiler.compile_view(view, inspect=True).inspect()
     assert not scene.check(no_overlap("link", "tag"))
     assert scene.layout.find(key="link").path.points[1].x > pt(20)
+
+
+def test_unavailable_paths_do_not_give_a_route_false_priority(compiler):
+    from deckkit.graphs import NodeGroup, Port
+
+    group = NodeGroup({"gone": box().hidden(), "keep": box()}, reserve_hidden=False)
+    graph = Graph(
+        {**{k: box() for k in "abcd"}, "g": group},
+        [
+            Edge(a, b, key=k, route=Automatic(avoid_labels=True))
+            for a, b, k in (("a", "b", "one"), ("c", "d", "two"))
+        ],
+        layout=ExplicitLayout(
+            {
+                k: Point(pt(x), pt(y))
+                for k, (x, y) in zip(
+                    "abcdg", [(0, 100), (200, 100), (100, 0), (100, 200), (300, 300)]
+                )
+            }
+        ),
+        annotations=[
+            Label(PathAnchor("two"), box(30), key="tag"),
+            Connector(PathAnchor("one"), Port("g", "gone"), key="gone"),
+            Label(PathAnchor("gone"), box(15), key="missing"),
+        ],
+    )
+    scene = compiler.compile_view(graph, inspect=True).inspect()
+    assert not scene.layout.find(key="missing").anchors_available
+    assert not scene.check(no_overlap("one", "tag"))

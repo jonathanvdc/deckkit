@@ -552,6 +552,33 @@ def _owner(target: AnchorTarget) -> ViewIdentity:
     return target.owner if isinstance(target, ExportedAnchor) else target
 
 
+def _available_tasks(
+    tasks: Sequence[_Task],
+    anchors: _Anchors,
+    placements: dict[int, Placement],
+) -> list[_Task]:
+    """Drop suppressed annotations and propagate the loss to their dependents."""
+    if not anchors.unavailable:
+        return list(tasks)
+    subscribers: dict[ViewIdentity, list[_Task]] = {}
+    pending = []
+    for task in tasks:
+        for target in task.annotation.dependencies:
+            subscribers.setdefault(_owner(target), []).append(task)
+        if any(anchors.is_unavailable(t) for t in task.annotation.dependencies):
+            pending.append(task)
+    while pending:
+        task = pending.pop()
+        if task.index in placements:
+            continue
+        empty = task.suppress_if_unavailable(anchors)
+        if empty is not None:
+            placements[task.index] = empty
+            for owner in task.owners:
+                pending.extend(subscribers.pop(owner, ()))
+    return [t for t in tasks if t.index not in placements]
+
+
 def _label_demand(batches: Sequence[Sequence[_Task]]) -> list[int]:
     """Prefer routes that unlock labels over routes that can avoid those labels."""
     demand = [0] * len(batches)
@@ -611,21 +638,11 @@ class _Schedule:
     def take(self, anchors: _Anchors, placements: dict[int, Placement]) -> list[_Task]:
         _, index = heappop(self.ready)
         self.queued.remove(index)
-        active = self.pending.pop(index)
-        # A suppressed member can make another member of the same route
-        # group unavailable, even one declared earlier in that group.
-        while active:
-            survivors = []
-            for task in active:
-                empty = task.suppress_if_unavailable(anchors)
-                if empty is None:
-                    survivors.append(task)
-                else:
-                    placements[task.index] = empty
-                    self.completed(task)
-            if len(survivors) == len(active):
-                break
-            active = survivors
+        batch = self.pending.pop(index)
+        active = _available_tasks(batch, anchors, placements)
+        for task in batch:
+            if task.index in placements:
+                self.completed(task)
         waiting = {
             _owner(target)
             for task in active
@@ -663,10 +680,9 @@ def _place_annotations(
     container: Bounds,
 ) -> dict[int, Placement]:
     """Resolve forward references and let automatic labels see all ready obstacles."""
-    schedule = _Schedule(
-        [_Task(i, a, c) for i, (a, c) in enumerate(zip(annotations, children))]
-    )
+    tasks = [_Task(i, a, c) for i, (a, c) in enumerate(zip(annotations, children))]
     placements: dict[int, Placement] = {}
+    schedule = _Schedule(_available_tasks(tasks, anchors, placements))
     while schedule.ready:
         batch = schedule.take(anchors, placements)
         if batch:
