@@ -410,7 +410,8 @@ def test_generated_artwork_inherits_typed_ownership():
         .slide(1)
         .state()
     )
-    run = scene.drawing.find(text="one")
+    # A background-only highlight leaves the entire line shaped together.
+    run = scene.drawing.find(text="one two")
     assert scene.owner(run) is scene.layout.find(key="words")
     assert scene.owner(scene.drawing.root) is None
     with pytest.raises(LookupError):
