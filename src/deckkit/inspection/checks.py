@@ -137,13 +137,19 @@ def check_positions(scene: SceneInspection) -> Iterator[Diagnostic]:
     for node in scene.layout.walk():
         if node.hidden or not isinstance(node.decisions, PositionDecisions):
             continue
+        # Constraints on a composite's unkeyed layout refer to keys in
+        # its own scope. Report the authored component when it is named.
+        owner = scene.layout.get(node.scope.owner) if node.key is None else None
+        location = scene.at(
+            owner if owner is not None and owner.key is not None else node
+        )
         for issue in node.decisions.unmet:
             rel = issue.relation
             items = ", ".join(dict.fromkeys(repr(t.key) for t in rel.terms))
             yield Diagnostic(
                 DiagnosticCode.POSITION_PREFERENCE,
                 Severity.WARNING,
-                scene.at(node),
+                location,
                 f"{rel.strength.capitalize()} {rel.axis} preference for {items} missed by {issue.error.points:g} pt",
                 issue,
                 group_key=issue,

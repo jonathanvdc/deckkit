@@ -49,9 +49,13 @@ def test_relative_graph_reports_preferences_through_position_checks(compiler):
     result = layout.layout(_context(["a"]))
     assert result.centers["a"] == Point(pt(20), pt(10))
     assert result.unmet[0].constraint is prefer
-    graph = Graph({"a": _box()}, [], layout=layout)
+    graph = Graph({"a": _box()}, [], layout=layout).key("review")
     compiled = compiler.compile_view(graph, inspect=True)
     (issue,) = check_positions(compiled.inspect())
+    assert issue.location.key == "review" and issue.details.error == pt(20)
+    assert (
+        issue.location.identity == compiled.inspect().layout.find(key="review").identity
+    )
     assert "20 pt" in issue.message
 
 
