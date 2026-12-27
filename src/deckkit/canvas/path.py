@@ -245,12 +245,14 @@ class Path(CanvasElement):
             stroked=self.stroke is not None,
         ).bounds
 
-    def segments(self) -> Iterable[tuple[Point, Point]]:
-        """Approximate the stroke centerline using the same contours as clipping."""
-        commands = self._local_commands()
-        for contour in flatten_path(commands):
-            points = contour.outline
-            yield from zip(points, points[1:])
+    @property
+    def has_interior(self) -> bool:
+        return self.fill is not None
+
+    def stroke_segments(self) -> Iterable[tuple[Point, Point, Length]]:
+        if self.stroke is not None:
+            for contour in flatten_path(self._local_commands()):
+                yield from contour.segments(self.stroke.width)
 
     def path_fragment(self, run: PathGeometry) -> Path:
         if self.fill is not None:

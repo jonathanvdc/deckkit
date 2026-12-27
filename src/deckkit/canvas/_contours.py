@@ -78,6 +78,11 @@ class Contour:
     def outline(self) -> tuple[Point, ...]:
         return (*self.points, self.points[0]) if self.closed else self.points
 
+    def segments(self, width: Length) -> Iterable[tuple[Point, Point, Length]]:
+        points = self.outline
+        for start, end in zip(points, points[1:]):
+            yield start, end, width
+
     def strokes(self, clip: Bounds) -> Iterable[Contour]:
         if self.closed and encloses(clip, Bounds.enclosing(self.points)):
             yield self

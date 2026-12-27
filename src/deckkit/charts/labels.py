@@ -13,7 +13,6 @@ from ..canvas import (
     CanvasItem,
     CanvasText,
     Line,
-    Path,
     Stroke,
 )
 from ..canvas._contours import clip_segment
@@ -215,14 +214,6 @@ def _candidates(label: _Label, top: Length, plot: Bounds) -> Iterable[Bounds]:
             yield replace(box, x=box.x + step * i, y=y)
 
 
-def _segments(element: CanvasElement) -> Iterable[tuple[Point, Point, Length]]:
-    if isinstance(element, Line):
-        yield element.start, element.end, element.stroke.width / 2
-    elif isinstance(element, Path) and element.stroke is not None:
-        for start, end in element.segments():
-            yield start, end, element.stroke.width / 2
-
-
 def _leader(label: _Label, box: Bounds) -> Line | None:
     if (
         label.kind != "point"
@@ -281,9 +272,7 @@ class _LabelField:
     ) -> None:
         element = item.element
         reserve = reserve and item.obstacle
-        area = not isinstance(element, (Line, Path)) or (
-            isinstance(element, Path) and element.fill is not None
-        )
+        area = element.has_interior
         if retain or (reserve and area):
             shape = item.anchor_geometry(canvas)
             if shape is not None and not isinstance(shape, Bounds):
@@ -297,10 +286,10 @@ class _LabelField:
                 self.boxes.append(region)
         clip = item.clip or data
         if reserve and clip.width.points and clip.height.points:
-            for start, end, radius in _segments(element):
+            for start, end, width in element.stroke_segments():
                 clipped = clip_segment(start, end, clip)
                 if clipped:
-                    self.segments.append(SegmentObstacle(*clipped, radius))
+                    self.segments.append(SegmentObstacle(*clipped, width / 2))
 
     def owner(self, mark: CanvasElement | Bounds) -> _Owner:
         if isinstance(mark, Bounds):
@@ -392,7 +381,9 @@ def _place_automatically(
                     line.crosses(OrientedBounds(other)) for other in reserved_labels
                 ):
                     continue
-                segments.extend(SegmentObstacle(*s) for s in _segments(leader))
+                segments.append(
+                    SegmentObstacle(leader.start, leader.end, leader.stroke.width / 2)
+                )
             occupied.append(OrientedBounds(box))
             reserved_labels.append(box)
             if leader is not None:

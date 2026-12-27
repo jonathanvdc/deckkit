@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from math import isfinite
 from typing import Literal
@@ -74,6 +75,15 @@ class CanvasElement(ABC):
         # A disconnected path has a bounding box but no continuous arc
         # on which to sample a PathAnchor.
         return Bounds.enclosing(tuple(p for run in runs for p in run))
+
+    @property
+    def has_interior(self) -> bool:
+        """Whether this element reserves its bounds in addition to its strokes."""
+        return True
+
+    def stroke_segments(self) -> Iterable[tuple[Point, Point, Length]]:
+        """Centerline segments and full widths, for measured obstacle avoidance."""
+        return ()
 
     def path_fragment(self, run: PathGeometry) -> CanvasElement:
         """Rebuild a painted run left after cutting out inline labels."""
@@ -215,6 +225,12 @@ class Rect(CanvasElement):
     def anchor_bounds(self) -> Bounds:
         return self.bounds
 
+    def stroke_segments(self) -> Iterable[tuple[Point, Point, Length]]:
+        if self.stroke is not None:
+            yield from rectangle_contour(self.bounds, self.corner_radius).segments(
+                self.stroke.width
+            )
+
     def clip_anchor(self, shape: Bounds | PathGeometry, clip: Bounds) -> Bounds | None:
         if self.stroke is None and not self.corner_radius.points:
             return area_overlap(clip, self.bounds)
@@ -269,6 +285,13 @@ class Line(CanvasElement):
     def anchor_geometry(self, context: CanvasContext | None = None) -> PathGeometry:
         return PathGeometry((self.start, self.end))
 
+    @property
+    def has_interior(self) -> bool:
+        return False
+
+    def stroke_segments(self) -> Iterable[tuple[Point, Point, Length]]:
+        yield self.start, self.end, self.stroke.width
+
     def path_fragment(self, run: PathGeometry) -> Line:
         return replace(self, start=run.points[0], end=run.points[-1])
 
@@ -314,6 +337,14 @@ class Ellipse(CanvasElement):
     @property
     def anchor_bounds(self) -> Bounds:
         return self.bounds
+
+    @property
+    def has_interior(self) -> bool:
+        return self.fill is not None
+
+    def stroke_segments(self) -> Iterable[tuple[Point, Point, Length]]:
+        if self.stroke is not None:
+            yield from ellipse_contour(self.bounds).segments(self.stroke.width)
 
     def clip_anchor(self, shape: Bounds | PathGeometry, clip: Bounds) -> Bounds | None:
         return clip_contours(

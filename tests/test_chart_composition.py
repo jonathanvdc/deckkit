@@ -913,8 +913,9 @@ def test_inside_label_only_ignores_the_selected_mark_instance(compiler, extra):
         )
 
 
-def test_filled_shape_obstacle_includes_its_border(compiler):
-    from deckkit.canvas import LineTo, MoveTo, Path, Stroke
+@pytest.mark.parametrize("kind", ["path", "ellipse", "rect"])
+def test_filled_shape_obstacle_includes_its_border(compiler, kind):
+    from deckkit.canvas import Ellipse, LineTo, MoveTo, Path, Rect, Stroke
 
     points = [Point(pt(x), pt(y)) for x, y in [(0, 0), (100, 0), (100, 100), (0, 100)]]
     text = CanvasText("X", Point(pt(106), pt(50)))
@@ -925,6 +926,10 @@ def test_filled_shape_obstacle_includes_its_border(compiler):
             fill=BLUE,
             stroke=Stroke(width=pt(width)),
         )
+        if kind != "path":
+            mark = (Rect if kind == "rect" else Ellipse)(
+                mark.anchor_bounds, fill=BLUE, stroke=mark.stroke
+            )
         layout = MarkLayout(
             [mark], [LabelRequest(text, Bounds(pt(90), pt(50), pt(10), pt(10)))]
         )
@@ -951,7 +956,7 @@ def test_collision_only_obstacles_cannot_own_labels(compiler, policy):
 
 
 def test_stacked_leader_starts_on_the_clipped_owner(compiler):
-    from deckkit.canvas import Rect, CanvasItem
+    from deckkit.canvas import CanvasItem, Rect
 
     a = Rect(Bounds(pt(30), pt(30), pt(80), pt(120)))
     b = Rect(Bounds(pt(30), pt(90), pt(80), pt(10)))
