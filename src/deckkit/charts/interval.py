@@ -23,7 +23,7 @@ from .content import (
     Value,
 )
 from .context import ChartContext
-from .keys import SeriesKeys
+from .keys import SeriesKeys, interval_key
 
 Datum = TypeVar("Datum")
 _Axis = Literal["x", "y"]
@@ -196,7 +196,7 @@ class _Intervals(PreparedChartContent, Generic[Datum]):
         )
         prefix = (
             SeriesKeys(self.mark.series).datum(self.mark.key(datum))
-            if self.mark.key
+            if self.mark.key is not None
             else None
         )
         if lower != upper:
@@ -204,10 +204,10 @@ class _Intervals(PreparedChartContent, Generic[Datum]):
                 point(lower, center),
                 point(upper, center),
                 self.mark.stroke,
-                key=f"{prefix}/interval" if prefix is not None else None,
+                key=interval_key(prefix, "interval") if prefix is not None else None,
             )
         if self.mark.cap_length > pt(0):
-            caps = (
+            caps: tuple[tuple[Length, Literal["lower", "upper"]], ...] = (
                 ((lower, "lower"), (upper, "upper"))
                 if lower != upper
                 else ((lower, "lower"),)
@@ -217,7 +217,7 @@ class _Intervals(PreparedChartContent, Generic[Datum]):
                     point(edge, center - self.mark.cap_length / 2),
                     point(edge, center + self.mark.cap_length / 2),
                     self.mark.stroke,
-                    key=f"{prefix}/{name}" if prefix is not None else None,
+                    key=interval_key(prefix, name) if prefix is not None else None,
                 )
         if self.mark.point_radius > pt(0) and context.contains(magnitude, offsets[0]):
             radius = self.mark.point_radius
@@ -225,5 +225,5 @@ class _Intervals(PreparedChartContent, Generic[Datum]):
             yield Ellipse(
                 Bounds(dot.x - radius, dot.y - radius, radius * 2, radius * 2),
                 fill=self.mark.point_fill,
-                key=f"{prefix}/estimate" if prefix is not None else None,
+                key=interval_key(prefix, "estimate") if prefix is not None else None,
             )

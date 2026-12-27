@@ -237,7 +237,9 @@ class _Bars(PreparedChartContent, Generic[Datum]):
                 group,
                 self.mark.group is not None or self.mark.color is not None,
             )
-            key = keys.datum(self.mark.key(datum)) if self.mark.key else None
+            key = (
+                keys.datum(self.mark.key(datum)) if self.mark.key is not None else None
+            )
             if raw is None:
                 assert self.mark.missing_label is not None
                 marker = self._missing_marker(

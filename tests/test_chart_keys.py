@@ -51,3 +51,30 @@ def test_unknown_parts_rejected():
         SeriesKeys("cost").datum(0, part="foo")
     with pytest.raises(ValueError, match="part"):
         SeriesKeys("cost").end(part="missing")
+
+
+def test_numeric_groups_share_identity_and_explicit_none_is_distinct():
+    assert SeriesKeys("a", 1).run() == SeriesKeys("a", 1.0).run()
+    assert SeriesKeys("a", 1) == SeriesKeys("a", 1.0)
+    assert SeriesKeys("a", None).run() != SeriesKeys("a").run()
+    with pytest.raises(ValueError, match="empty"):
+        SeriesKeys("a").datum("")
+
+
+def test_falsey_key_callback_still_declares_datum_name(compiler):
+    class Key:
+        def __bool__(self):
+            return False
+
+        def __call__(self, value):
+            return "a"
+
+    point = PointMark([1], x=value("x", float), y=value("Cost", float), key=Key())
+    name = SeriesKeys(point.series).datum("a")
+    plot = Chart(point).key("plot")
+    scene = compiler.compile_view(
+        Annotated(plot, Label(Anchor.descendant("plot", name), "Here"))
+    )
+    assert any(
+        isinstance(n, DrawableText) and n.text == "Here" for n in scene.drawable.walk()
+    )

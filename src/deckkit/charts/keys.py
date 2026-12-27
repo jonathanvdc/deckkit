@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Hashable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum, auto
 from typing import Literal
+
+from .._keys import key_name
 
 
 class _Group(Enum):
@@ -18,9 +20,7 @@ def _escape(value: str) -> str:
 
 
 def _key(value: str | int) -> str:
-    if not isinstance(value, (str, int)):
-        raise TypeError("Mark keys must be strings or integers")
-    return _escape(str(value))
+    return _escape(key_name(value, "mark"))
 
 
 def label_key(key: str) -> str:
@@ -39,6 +39,11 @@ _DataPart = Literal[
     "mark", "label", "leader", "missing", "estimate", "interval", "lower", "upper"
 ]
 _EndPart = Literal["mark", "label", "leader"]
+_IntervalPart = Literal["interval", "estimate", "upper", "lower"]
+
+
+def interval_key(prefix: str, part: _IntervalPart) -> str:
+    return f"{prefix}/{part}"
 
 
 def _part(key: str, part: _DataPart) -> str:
@@ -51,7 +56,7 @@ def _part(key: str, part: _DataPart) -> str:
     if part == "missing":
         return missing_key(key)
     if part in ("estimate", "interval", "lower", "upper"):
-        return f"{key}/{part}"
+        return interval_key(key, part)
     raise ValueError(f"Unknown mark part {part!r}")
 
 
@@ -60,18 +65,28 @@ class SeriesKeys:
     """The attachment names exported by one chart series or group."""
 
     name: str
-    group: Hashable = _Group.ABSENT
+    group: Hashable = field(default=_Group.ABSENT, compare=False)
+    _prefix: str = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         if not isinstance(self.name, str) or not self.name:
             raise ValueError("A series name must be a nonempty string")
 
-    @property
-    def _prefix(self) -> str:
         prefix = f"series:{_escape(self.name)}"
-        if self.group is not _Group.ABSENT:
-            return f"{prefix}/group:{_escape(repr(self.group))}"
-        return prefix
+        group = self.group
+        if group is not _Group.ABSENT:
+            if not isinstance(group, Hashable):
+                raise TypeError("A series group must be hashable")
+            # Grouping follows Python key equality. Keep interchangeable
+            # integral coordinates stable across numeric type conversions.
+            if isinstance(group, int) or (
+                isinstance(group, float) and group.is_integer()
+            ):
+                token = repr(int(group))
+            else:
+                token = repr(group)
+            prefix += f"/group:{_escape(token)}"
+        object.__setattr__(self, "_prefix", prefix)
 
     def datum(self, key: str | int, *, part: _DataPart = "mark") -> str:
         """Select a keyed bar, point, interval component or its decoration."""

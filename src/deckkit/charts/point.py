@@ -42,6 +42,7 @@ class PointMark(ChartContent, Generic[Datum]):
     The label accessor returns one line of text or None to skip a point.
     """
 
+    series: str
     data: tuple[Datum, ...]
     x: Value[Datum, PositionValue]
     y: Value[Datum, PositionValue]
@@ -49,7 +50,6 @@ class PointMark(ChartContent, Generic[Datum]):
     fill: StyleValue[Datum] = AccentColor
     radius: RadiusValue[Datum] = pt(3)
     key: Callable[[Datum], str | int] | None = None
-    series: str | None = None
     x_kind: DomainKind | None = None
     y_kind: DomainKind | None = None
     label: DataLabel[Datum] | None = None
@@ -178,10 +178,8 @@ class _Points(PreparedChartContent, Generic[Datum]):
             )
             center_x = context.center("x", point.x)
             center_y = context.center("y", point.y)
-            keys = series_keys(
-                mark.series or mark.y.label, category, mark.color is not None
-            )
-            key = keys.datum(mark.key(datum)) if mark.key else None
+            keys = series_keys(mark.series, category, mark.color is not None)
+            key = keys.datum(mark.key(datum)) if mark.key is not None else None
             bounds = Bounds(
                 center_x - radius, center_y - radius, radius * 2, radius * 2
             )
