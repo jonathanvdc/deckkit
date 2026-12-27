@@ -159,10 +159,10 @@ class _Child:
                     guide, compute = modifier[1]
                     plan = replace(
                         plan,
-                        exports=replace(
-                            plan.exports,
+                        declared_exports=replace(
+                            plan.declared_exports,
                             vertical_guides={
-                                **plan.exports.vertical_guides,
+                                **plan.declared_exports.vertical_guides,
                                 guide: compute(plan),
                             },
                         ),

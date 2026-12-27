@@ -138,8 +138,8 @@ class ResolvedConnector(ResolvedAnnotation):
             anchors[name] = Bounds(p.x - box.x, p.y - box.y, pt(0), pt(0))
         plan = replace(
             plan,
-            exports=replace(
-                plan.exports,
+            declared_exports=replace(
+                plan.declared_exports,
                 targets=self.targets,
                 path=path.translated(-box.x, -box.y),
                 anchors=anchors,
@@ -265,7 +265,9 @@ def _apply_cutouts(
         merged = dict(plan.exports.cutouts)
         for name, additions in holes.items():
             merged[name] = (*merged.get(name, ()), *additions)
-        plan = replace(plan, exports=replace(plan.exports, cutouts=merged))
+        plan = replace(
+            plan, declared_exports=replace(plan.declared_exports, cutouts=merged)
+        )
     if plan.placements:
         children = tuple(_apply_cutouts(p, cutouts) for p in plan.placements)
         if any(a is not b for a, b in zip(children, plan.placements)):

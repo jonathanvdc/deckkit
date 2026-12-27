@@ -500,3 +500,33 @@ def test_fresh_proposal_has_local_origins_even_inside_a_wrapper(compiler):
         assert n.sizing.width.label == "proposal"
         assert n.sizing.width is n.find(key="child").proposal.width.source
     assert "binding" not in vars(shared)
+
+
+def test_rebuilding_plan_recomputes_constraints_and_exports(compiler):
+    from dataclasses import replace
+    from deckkit.layout import Contains, FIRST_BASELINE, LayoutPlan, Placement
+    from deckkit.views import LayoutView, Text
+
+    class Custom(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            (child,) = children
+            p = Placement(child, child.measure(proposal))
+            plan = LayoutPlan.box(
+                pt(100), pt(60), (p,), constraints=(Contains(p),)
+            ).forwarding(p)
+            narrow = replace(plan, geometry=LayoutPlan.box(pt(50), pt(60)).geometry)
+            assert narrow.overflow.width and len(narrow.violations) == 1
+            assert not replace(narrow, geometry=plan.geometry).violations
+            moved = replace(plan, placements=(replace(p, y=pt(40)),))
+            assert moved.overflow.height
+            assert moved.vertical_guide(FIRST_BASELINE) == plan.vertical_guide(
+                FIRST_BASELINE
+            ) + pt(40)
+            with pytest.raises(ValueError, match="Missing placement"):
+                replace(plan, placements=())
+            return plan
+
+    compiler.compile_view(Custom(Text("A").frame(width=pt(80), height=pt(40))))

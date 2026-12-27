@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Hashable, Sequence
+from collections.abc import Hashable
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import TYPE_CHECKING, Literal, Protocol
@@ -19,6 +19,7 @@ from .provenance import SizeContribution
 if TYPE_CHECKING:
     from .geometry import LayoutGeometry
     from .placement import Placement
+    from .plans import LayoutPlan
 
 
 @dataclass(frozen=True)
@@ -210,22 +211,31 @@ def assess_fit(
 class LayoutConstraint(Protocol):
     """A local requirement evaluated once when a plan is built."""
 
-    def evaluate(self, available: LayoutRect) -> LayoutViolation | None: ...
+    def evaluate(self, plan: LayoutPlan) -> LayoutViolation | None: ...
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class FitsWithin:
     """Constrain the projected extent, independently of the placement offset."""
 
-    content: Placement | LayoutRect
-    axes: Axes = "both"
+    content: ViewIdentity | LayoutRect
+    axes: Axes
+
+    def __init__(
+        self, content: Placement | ViewIdentity | LayoutRect, axes: Axes = "both"
+    ):
+        if not isinstance(content, (ViewIdentity, LayoutRect)):
+            content = content.child.view_identity
+        object.__setattr__(self, "content", content)
+        object.__setattr__(self, "axes", axes)
 
     def _excess(self, a: LayoutRect, b: LayoutRect) -> AxisSet:
         return b.exceeds(a)
 
-    def evaluate(self, available: LayoutRect) -> LayoutViolation | None:
+    def evaluate(self, plan: LayoutPlan) -> LayoutViolation | None:
+        available = plan.geometry.allocation
         p = self.content
-        required = p if isinstance(p, LayoutRect) else p.projected
+        required = p if isinstance(p, LayoutRect) else plan.placement_for(p).projected
         excess = self._excess(available, required).on(self.axes)
         if not excess:
             return None
@@ -233,7 +243,7 @@ class FitsWithin:
             excess,
             available,
             required,
-            subject=None if isinstance(p, LayoutRect) else p.child.view_identity,
+            subject=None if isinstance(p, LayoutRect) else p,
             kind=self.kind,
         )
 
@@ -255,13 +265,3 @@ class Contains(FitsWithin):
             b.x < a.x or b.x + b.width > a.x + a.width,
             b.y < a.y or b.y + b.height > a.y + a.height,
         )
-
-
-def _evaluate(
-    constraints: Sequence[LayoutConstraint], geometry: LayoutGeometry
-) -> tuple[LayoutViolation, ...]:
-    return tuple(
-        v
-        for rule in constraints
-        if (v := rule.evaluate(geometry.allocation)) is not None
-    )

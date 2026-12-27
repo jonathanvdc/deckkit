@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import InitVar, dataclass, field, replace
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, TypeVar
 
 from ..drawables import Bounds
@@ -17,7 +17,6 @@ from .constraints import (
     FitsWithin,
     LayoutConstraint,
     LayoutViolation,
-    _evaluate,
     assess_fit,
 )
 from .dimensions import LayoutDimension, LayoutRect, LayoutSize
@@ -49,12 +48,15 @@ class LayoutPlan:
     geometry: LayoutGeometry
     placements: tuple[Placement, ...] = ()
     payload: object = None
-    exports: LayoutExports = field(default_factory=LayoutExports)
-    violations: tuple[LayoutViolation, ...] = ()
+    declared_exports: LayoutExports = field(default_factory=LayoutExports)
+    declared_violations: tuple[LayoutViolation, ...] = ()
     decisions: LayoutDecisions = field(default_factory=LayoutDecisions)
     fit: FitDecision[object] | None = field(default=None, compare=False, repr=False)
 
-    constraints: InitVar[Sequence[LayoutConstraint]] = ()
+    constraints: tuple[LayoutConstraint, ...] = ()
+    forward_from: ViewIdentity | None = None
+    exports: LayoutExports = field(init=False)
+    violations: tuple[LayoutViolation, ...] = field(init=False)
     local_overflow: AxisSet = field(init=False)
     overflow: AxisSet = field(init=False)
     selection: LayoutSelection = field(init=False)
@@ -83,7 +85,7 @@ class LayoutPlan:
             payload,
             exports or LayoutExports(),
             violations,
-            constraints=constraints,
+            constraints=tuple(constraints),
         )
 
     @property
@@ -217,19 +219,23 @@ class LayoutPlan:
         return cls(
             geometry,
             (replace(primary, forwards_shadow=True),),
-            violations=violations,
-            constraints=constraints,
+            declared_violations=violations,
+            constraints=tuple(constraints),
             decisions=decisions or LayoutDecisions(),
             fit=fit,
         ).forwarding(primary)
 
-    def __post_init__(self, constraints: Sequence[LayoutConstraint]) -> None:
-        if constraints:
-            object.__setattr__(
-                self,
-                "violations",
-                self.violations + _evaluate(constraints, self.geometry),
-            )
+    def placement_for(self, identity: ViewIdentity) -> Placement:
+        for p in self.placements:
+            if p.child.view_identity == identity:
+                return p
+        raise ValueError(f"Missing placement for {identity}")
+
+    def __post_init__(self) -> None:
+        violations = tuple(
+            v for rule in self.constraints if (v := rule.evaluate(self)) is not None
+        )
+        object.__setattr__(self, "violations", self.declared_violations + violations)
         combined = AxisSet()
         for violation in self.violations:
             combined |= violation.overflow
@@ -238,9 +244,14 @@ class LayoutPlan:
             if p.contributes_to_fit and p.plan.overflow:
                 combined |= p.plan.overflow.rotated(p.rotation)
         object.__setattr__(self, "overflow", combined)
-        if self.exports.node is not None and self.exports.node.reserved != self.bounds:
+        exports = self.declared_exports
+        if self.forward_from is not None:
+            exports = exports.forwarding(
+                self.placement_for(self.forward_from), self.bounds
+            )
+        if exports.node is not None and exports.node.reserved != self.bounds:
             raise ValueError("Reserved geometry must match the layout size")
-        object.__setattr__(self, "exports", self.exports.inheriting(self.placements))
+        object.__setattr__(self, "exports", exports.inheriting(self.placements))
         selection = LayoutSelection.from_placements(self.placements)
         object.__setattr__(self, "selection", selection)
         if selection.alternatives != self.decisions.alternatives:
@@ -274,8 +285,7 @@ class LayoutPlan:
         return NodeGeometry(self.bounds, self.bounds, self.anchor_bounds, members)
 
     def forwarding(self, primary: Placement) -> LayoutPlan:
-        exports = self.exports.forwarding(primary, self.bounds)
-        return self if exports is self.exports else replace(self, exports=exports)
+        return replace(self, forward_from=primary.child.view_identity)
 
     def vertical_guide(
         self, alignment: VerticalAlignmentName | VerticalAlignment
