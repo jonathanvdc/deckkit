@@ -123,27 +123,11 @@ class LayoutPlan:
                         for v in nested
                     )
                 evidence.extend(nested)
-        results = []
-        for v in evidence:
-            contribution = v.overflow.rotated(transform.angle).on(axes)
-            if contribution:
-                results.append(
-                    replace(
-                        offer.binding.violation(v) if offer else v,
-                        source=v.source or source,
-                        transform=v.transform.then(transform),
-                        contribution=contribution,
-                        _projected=(
-                            v.contribution_for("width")
-                            .rotated(transform.angle)
-                            .on(axes),
-                            v.contribution_for("height")
-                            .rotated(transform.angle)
-                            .on(axes),
-                        ),
-                    )
-                )
-        return tuple(results)
+        return tuple(
+            offer.binding.violation(projected) if offer else projected
+            for v in evidence
+            if (projected := v.projected(source, transform, axes)) is not None
+        )
 
     def require_payload(self, kind: type[_Payload]) -> _Payload:
         if not isinstance(self.payload, kind):
@@ -153,7 +137,7 @@ class LayoutPlan:
         return self.payload
 
     def fits(self, proposal: ProposedSize, axes: Axes = "both") -> bool:
-        return not self.geometry.limits(proposal, self.overflow, axes)
+        return not (self.geometry.fitting.exceeds(proposal) | self.overflow).on(axes)
 
     def assess(self, proposal: ProposedSize, axes: Axes = "both") -> FitAssessment:
         owner = ViewIdentity.root("measurement")
@@ -164,7 +148,6 @@ class LayoutPlan:
             axes,
             owner,
             self.failures(owner),
-            self.sizing,
         )
 
     def failures(self, owner: ViewIdentity) -> tuple[ConstraintFailure, ...]:

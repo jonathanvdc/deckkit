@@ -128,13 +128,12 @@ class MeasurementRequest:
     ) -> FitAssessment:
         binding = (measured or self.proposal).binding
         return assess_fit(
-            self.result.geometry,
+            binding.geometry(self.result.geometry) if self.result.geometry else None,
             self.result.overflow,
             proposal,
             axes,
             self.identity,
             tuple(binding.failure(v) for v in self.result.violations),
-            binding.sizing(self.result.sizing) if self.result.sizing else None,
         )
 
     @property

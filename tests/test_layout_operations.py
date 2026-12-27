@@ -122,7 +122,10 @@ def test_declarative_constraints_distinguish_offset_from_extent(compiler):
             (child,) = children
             p = Placement(child, child.measure(proposal), pt(94), pt(-5))
             return LayoutPlan.box(
-                pt(100), pt(20), (p,), constraints=(FitsWithin(p), Contains(p, "width"))
+                proposal.fixed("width", pt(100), "strip"),
+                pt(20),
+                (p,),
+                constraints=(FitsWithin(p.projected), Contains(p, "width")),
             )
 
     class Custom(LayoutView):
@@ -136,6 +139,8 @@ def test_declarative_constraints_distinguish_offset_from_extent(compiler):
     assert failure.axis == "width" and failure.kind == "containment"
     assert failure.offset == pt(94)
     assert failure.available == pt(100)
+    assert failure.limit.source.label == "strip"
+    assert failure.demand.value == pt(10)
     assert failure.required == pt(10)
     assert scene.layout.root.overflow.width and not scene.layout.root.overflow.height
 

@@ -469,11 +469,16 @@ def test_custom_layout_can_report_multiple_constraints(compiler):
             return self
 
         def measure(self, proposal, children, context):
+            from deckkit.layout import LayoutRect
+
             slot = Bounds(pt(0), pt(0), pt(20), pt(30))
             placements = tuple(Placement(c, c.measure(proposal)) for c in children)
             violations = tuple(
                 LayoutViolation(
-                    AxisSet(width=True), slot, p.fitting_bounds, p.child.view_identity
+                    AxisSet(width=True),
+                    LayoutRect.from_bounds(slot),
+                    p.projected,
+                    p.child.view_identity,
                 )
                 for p in placements
                 if p.fitting_bounds.width > slot.width

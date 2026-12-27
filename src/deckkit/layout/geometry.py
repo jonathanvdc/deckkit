@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING
 from ..drawables import Bounds
 from ..geometry import Point, RelativePoint
 from ..units import Length, pt
-from .axes import Axes, AxisSet
 from .dimensions import LayoutDimension, LayoutRect, LayoutSize
 from .proposals import ProposedSize
 from .provenance import SizeDerivation
@@ -145,15 +144,4 @@ class LayoutGeometry:
             (height - self.bounds.height) * alignment.y
             if self.bounds.height <= height
             else (height - fit.height) * alignment.y - fit.y,
-        )
-
-    def limits(self, proposal: ProposedSize, overflow: AxisSet, axes: Axes) -> AxisSet:
-        return (overflow | self.exceeds(proposal)).on(axes)
-
-    def exceeds(self, proposal: ProposedSize) -> AxisSet:
-        """Compare just this fitting rectangle to the proposal."""
-        box = self.fitting_bounds
-        return AxisSet(
-            proposal.width is not None and box.width > proposal.width.value,
-            proposal.height is not None and box.height > proposal.height.value,
         )

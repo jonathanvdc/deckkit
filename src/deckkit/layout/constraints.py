@@ -12,8 +12,9 @@ from ..geometry import Transform
 from ..identity import ViewIdentity
 from ..units import Length, pt
 from .axes import DIMENSIONS, Axes, AxisSet, Dimension
+from .dimensions import LayoutDimension, LayoutRect
 from .proposals import ProposedSize
-from .provenance import SizeContribution, SizeDerivation
+from .provenance import SizeContribution
 
 if TYPE_CHECKING:
     from .geometry import LayoutGeometry
@@ -25,8 +26,8 @@ class LayoutViolation:
     """An unsatisfied constraint in its original coordinates, relative to its owner."""
 
     axes: AxisSet
-    available: Bounds
-    required: Bounds
+    frame: LayoutRect
+    content: LayoutRect
     source: ViewIdentity | None = None
     transform: Transform = field(default_factory=Transform)
     # A sizing reference can contribute on a subset of the owner's axes.
@@ -35,17 +36,39 @@ class LayoutViolation:
     subject: ViewIdentity | None = None
     kind: Literal["extent", "containment"] = "extent"
     _projected: tuple[AxisSet, AxisSet] | None = None
-    sizing: SizeDerivation | None = field(default=None, compare=False, repr=False)
     variants: tuple[Hashable, ...] = ()
 
-    available_sizing: SizeDerivation | None = field(
-        default=None, compare=False, repr=False
-    )
+    @property
+    def available(self) -> Bounds:
+        return self.frame.bounds
+
+    @property
+    def required(self) -> Bounds:
+        return self.content.bounds
 
     def contribution_for(self, axis: Dimension) -> AxisSet:
         if self._projected is not None:
             return self._projected[0 if axis == "width" else 1]
         return self.axes.on(axis).rotated(self.transform.angle) & self.overflow
+
+    def projected(
+        self, owner: ViewIdentity, transform: Transform, axes: Axes
+    ) -> LayoutViolation | None:
+        """Project each local axis through one placement, preserving the comparison."""
+
+        def project(axis: Dimension) -> AxisSet:
+            return self.contribution_for(axis).rotated(transform.angle).on(axes)
+
+        width, height = project("width"), project("height")
+        if not (width or height):
+            return None
+        return replace(
+            self,
+            source=self.source or owner,
+            transform=self.transform.then(transform),
+            contribution=width | height,
+            _projected=(width, height),
+        )
 
     def failures(self, owner: ViewIdentity) -> tuple[ConstraintFailure, ...]:
         cause = self.source or owner
@@ -53,18 +76,13 @@ class LayoutViolation:
             ConstraintFailure(
                 cause,
                 self.subject or cause,
-                axis,
-                getattr(self.available, axis),
-                getattr(self.required, axis),
+                self.frame.size.dimension(axis),
+                self.content.size.dimension(axis),
                 mask,
                 self.kind,
                 self.available,
                 self.required,
                 variants=self.variants,
-                required_source=self.sizing.dimension(axis) if self.sizing else None,
-                available_source=self.available_sizing.dimension(axis)
-                if self.available_sizing
-                else None,
             )
             for axis in DIMENSIONS
             if (mask := self.contribution_for(axis))
@@ -89,9 +107,8 @@ class ConstraintFailure:
 
     owner: ViewIdentity
     source: ViewIdentity
-    axis: Dimension
-    available: Length
-    required: Length
+    limit: LayoutDimension
+    demand: LayoutDimension
     contribution: AxisSet
     kind: Literal["extent", "containment", "exception"]
     available_bounds: Bounds | None = None
@@ -99,13 +116,29 @@ class ConstraintFailure:
     path: tuple[SizeContribution, ...] = ()
     variants: tuple[Hashable, ...] = ()
 
-    available_source: SizeContribution | None = field(
-        default=None, compare=False, repr=False
-    )
+    def __post_init__(self) -> None:
+        if self.limit.axis != self.demand.axis:
+            raise ValueError("Cannot compare different axes")
 
-    required_source: SizeContribution | None = field(
-        default=None, compare=False, repr=False
-    )
+    @property
+    def axis(self) -> Dimension:
+        return self.limit.axis
+
+    @property
+    def available(self) -> Length:
+        return self.limit.value
+
+    @property
+    def required(self) -> Length:
+        return self.demand.value
+
+    @property
+    def available_source(self) -> SizeContribution | None:
+        return self.limit.source
+
+    @property
+    def required_source(self) -> SizeContribution | None:
+        return self.demand.source
 
     @property
     def offset(self) -> Length:
@@ -142,7 +175,6 @@ def assess_fit(
     axes: Axes,
     owner: ViewIdentity,
     violations: tuple[ConstraintFailure, ...],
-    sizing: SizeDerivation | None = None,
 ) -> FitAssessment:
     """Evaluate the same geometry for live plans and detached requests."""
     mask = AxisSet.of(axes)
@@ -151,29 +183,25 @@ def assess_fit(
         for cause in violations:
             affected |= cause.contribution
         return FitAssessment(False, affected, violations)
-    affected = geometry.limits(proposal, overflow, mask)
+    exceeded = geometry.fitting.exceeds(proposal) & mask
+    affected = exceeded | (overflow & mask)
     causes = [
         replace(c, contribution=c.contribution & mask)
         for c in violations
         if c.contribution & mask
     ]
-    required = geometry.fitting_bounds
-    exceeded = geometry.exceeds(proposal) & mask
     for axis in DIMENSIONS:
         if exceeded.on(axis):
-            available = proposal.length(axis)
+            available = proposal.dimension(axis)
             assert available is not None
             failure = ConstraintFailure(
                 owner,
                 owner,
-                axis,
                 available,
-                getattr(required, axis),
+                geometry.size.dimension(axis),
                 AxisSet.of(axis),
                 "extent",
-                required_bounds=required,
-                available_source=proposal.source(axis),
-                required_source=sizing.dimension(axis) if sizing else None,
+                required_bounds=geometry.fitting_bounds,
             )
             causes.append(failure)
     return FitAssessment(not affected, affected, tuple(causes))
@@ -182,22 +210,22 @@ def assess_fit(
 class LayoutConstraint(Protocol):
     """A local requirement evaluated once when a plan is built."""
 
-    def evaluate(self, available: Bounds) -> LayoutViolation | None: ...
+    def evaluate(self, available: LayoutRect) -> LayoutViolation | None: ...
 
 
 @dataclass(frozen=True)
 class FitsWithin:
     """Constrain the projected extent, independently of the placement offset."""
 
-    placement: Placement
+    content: Placement | LayoutRect
     axes: Axes = "both"
 
-    def _excess(self, a: Bounds, b: Bounds) -> AxisSet:
-        return AxisSet(b.width > a.width, b.height > a.height)
+    def _excess(self, a: LayoutRect, b: LayoutRect) -> AxisSet:
+        return b.exceeds(a)
 
-    def evaluate(self, available: Bounds) -> LayoutViolation | None:
-        p = self.placement
-        required = p.fitting_bounds
+    def evaluate(self, available: LayoutRect) -> LayoutViolation | None:
+        p = self.content
+        required = p if isinstance(p, LayoutRect) else p.projected
         excess = self._excess(available, required).on(self.axes)
         if not excess:
             return None
@@ -205,9 +233,8 @@ class FitsWithin:
             excess,
             available,
             required,
-            subject=p.child.view_identity,
+            subject=None if isinstance(p, LayoutRect) else p.child.view_identity,
             kind=self.kind,
-            sizing=p.projected.size.sizing,
         )
 
     @property
@@ -222,7 +249,8 @@ class Contains(FitsWithin):
     def kind(self) -> Literal["extent", "containment"]:
         return "containment"
 
-    def _excess(self, a: Bounds, b: Bounds) -> AxisSet:
+    def _excess(self, frame: LayoutRect, content: LayoutRect) -> AxisSet:
+        a, b = frame.bounds, content.bounds
         return AxisSet(
             b.x < a.x or b.x + b.width > a.x + a.width,
             b.y < a.y or b.y + b.height > a.y + a.height,
@@ -233,9 +261,7 @@ def _evaluate(
     constraints: Sequence[LayoutConstraint], geometry: LayoutGeometry
 ) -> tuple[LayoutViolation, ...]:
     return tuple(
-        replace(v, available_sizing=geometry.allocation.size.sizing)
-        if v.available_sizing is None and v.available == geometry.bounds
-        else v
+        v
         for rule in constraints
-        if (v := rule.evaluate(geometry.bounds)) is not None
+        if (v := rule.evaluate(geometry.allocation)) is not None
     )

@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from ..fitting import FitDecision
     from .axes import Dimension
     from .constraints import ConstraintFailure, FitAssessment, LayoutViolation
-    from .dimensions import LayoutDimension
+    from .dimensions import LayoutDimension, LayoutRect
     from .evidence import MeasurementRequest
     from .geometry import LayoutGeometry
     from .proposals import ProposedSize
@@ -53,36 +53,30 @@ class Binding:
             return d
         return replace(d, source=self.resolve(d.source))
 
-    def geometry(self, geometry: LayoutGeometry) -> LayoutGeometry:
-        from .dimensions import LayoutRect
-
-        return geometry.map_rectangles(
-            lambda rect: LayoutRect(
-                self.dimension(rect.x),
-                self.dimension(rect.y),
-                self.dimension(rect.width),
-                self.dimension(rect.height),
-            )
+    def rectangle(self, rect: LayoutRect) -> LayoutRect:
+        return replace(
+            rect,
+            x=self.dimension(rect.x),
+            y=self.dimension(rect.y),
+            width=self.dimension(rect.width),
+            height=self.dimension(rect.height),
         )
+
+    def geometry(self, geometry: LayoutGeometry) -> LayoutGeometry:
+        return geometry.map_rectangles(self.rectangle)
 
     def violation(self, violation: LayoutViolation) -> LayoutViolation:
         return replace(
             violation,
-            sizing=self.sizing(violation.sizing) if violation.sizing else None,
-            available_sizing=self.sizing(violation.available_sizing)
-            if violation.available_sizing
-            else None,
+            frame=self.rectangle(violation.frame),
+            content=self.rectangle(violation.content),
         )
 
     def failure(self, failure: ConstraintFailure) -> ConstraintFailure:
         return replace(
             failure,
-            required_source=self.resolve(failure.required_source)
-            if failure.required_source
-            else None,
-            available_source=self.resolve(failure.available_source)
-            if failure.available_source
-            else None,
+            limit=self.dimension(failure.limit),
+            demand=self.dimension(failure.demand),
         )
 
     def assessment(self, assessment: FitAssessment) -> FitAssessment:

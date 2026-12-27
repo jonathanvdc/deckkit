@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Literal
 
 from ..geometry import Bounds, RelativePoint, Transform, _components
 from ..units import Length, pt, require_length
+from .axes import AxisSet
 from .provenance import SizeContribution, SizeDerivation
 
 if TYPE_CHECKING:
@@ -331,6 +332,13 @@ class LayoutRect:
             LayoutDimension("height", pt(0)) if offer.height else self.y,
             offer.width or self.width,
             offer.height or self.height,
+        )
+
+    def exceeds(self, available: LayoutRect | ProposedSize) -> AxisSet:
+        """Compare extents, leaving unconstrained axes unrestricted."""
+        return AxisSet(
+            available.width is not None and self.width.value > available.width.value,
+            available.height is not None and self.height.value > available.height.value,
         )
 
     def rotated_size(self, degrees: float) -> LayoutSize:

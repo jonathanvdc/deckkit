@@ -8,8 +8,9 @@ from typing import cast
 from ..fitting import FitDecision
 from ..identity import RootSegment, ViewIdentity
 from ..units import Length
-from .axes import AxisSet
+from .axes import DIMENSIONS, AxisSet
 from .constraints import ConstraintFailure
+from .dimensions import LayoutDimension
 from .engine import _Child
 from .evidence import (
     EnvironmentOverride,
@@ -138,9 +139,8 @@ class TraceRecorder:
                 ConstraintFailure(
                     origin,
                     origin,
-                    "width" if i == 0 else "height",
-                    failure.available[i],
-                    required,
+                    LayoutDimension(DIMENSIONS[i], failure.available[i]),
+                    LayoutDimension(DIMENSIONS[i], required),
                     AxisSet(i == 0, i == 1),
                     "exception",
                 )
