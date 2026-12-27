@@ -50,6 +50,9 @@ class LayoutViolation:
             self, frame=self.frame.bound(binding), content=self.content.bound(binding)
         )
 
+    def translated(self, dx: Length, dy: Length) -> LayoutViolation:
+        return replace(self, transform=self.transform.then(Transform(dx, dy)))
+
     def contribution_for(self, axis: Dimension) -> AxisSet:
         if self._projected is not None:
             return self._projected[0 if axis == "width" else 1]

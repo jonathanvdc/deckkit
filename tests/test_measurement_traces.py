@@ -755,3 +755,32 @@ def test_caught_overflow_leaves_reusable_proposal_free_of_trace_state(compiler):
         )
         assert node.fit.limiting_constraints[0].available == pt(50)
     assert "binding" not in vars(slot)
+
+
+@pytest.mark.parametrize("trace", [False, True])
+@pytest.mark.parametrize("pad", [0, 6])
+def test_group_preserves_member_policy_constraints(compiler, trace, pad):
+    from deckkit.graphs import NodeGroup
+    from deckkit.layout.policies import FrameLayout
+    from deckkit.layout.specifications import FrameSpec
+
+    trial = NodeGroup(
+        {"tag": Rectangle().frame(width=pt(90), height=pt(20))},
+        layout=FrameLayout(FrameSpec(width=pt(30))),
+        padding=pt(pad),
+    )
+    view = (
+        ViewThatFits(trial, Text("OK").key("ok"), axes="width")
+        .key("choice")
+        .frame(width=pt(60))
+    )
+    layout = compiler.compile_view(view, inspect=True, trace=trace).layout
+    assert layout.find(key="ok").visible
+    if trace:
+        (failure,) = [
+            f
+            for f in layout.find(key="choice").fit.limiting_constraints
+            if f.available == pt(30)
+        ]
+        assert failure.required == pt(90)
+        assert failure.transform.x == failure.transform.y == pt(pad)

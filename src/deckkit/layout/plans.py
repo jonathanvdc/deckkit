@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
@@ -38,6 +38,22 @@ if TYPE_CHECKING:
 
 
 _NO_VALUES = LayoutValues()
+
+
+@dataclass(frozen=True)
+class _EmbeddedConstraint:
+    rule: LayoutConstraint
+    allocation: LayoutRect
+    padding: Length
+
+    def evaluate(
+        self, available: LayoutRect, projected: Callable[[ViewIdentity], LayoutRect], /
+    ) -> LayoutViolation | None:
+        pad = self.padding
+        violation = self.rule.evaluate(
+            self.allocation, lambda key: projected(key).translated(-pad, -pad)
+        )
+        return violation.translated(pad, pad) if violation else None
 
 
 @dataclass(frozen=True)
@@ -177,6 +193,28 @@ class LayoutPlan:
             decisions=decisions or LayoutDecisions(),
             fit=fit,
             forward_from=primary.child.view_identity,
+        )
+
+    def embedded(self, *, padding: Length) -> LayoutPlan:
+        """Embed a policy in a new export boundary, preserving local fitting rules.
+
+        The enclosing policy must supply its own exports in its own coordinates. Constraints
+        still see the inner allocation and the final placements relative to it.
+        """
+        plan = replace(self, exports=LayoutExports(), forward_from=None)
+        if padding == pt(0):
+            return plan
+        return replace(
+            plan,
+            geometry=self.geometry.padded(2 * padding, 2 * padding),
+            placements=tuple(
+                replace(p, x=p.x + padding, y=p.y + padding) for p in self.placements
+            ),
+            violations=tuple(v.translated(padding, padding) for v in self.violations),
+            constraints=tuple(
+                _EmbeddedConstraint(rule, self.geometry.allocation, padding)
+                for rule in self.constraints
+            ),
         )
 
     def forwarding(self, primary: Placement) -> LayoutPlan:

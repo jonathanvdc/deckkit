@@ -74,11 +74,8 @@ class _GroupLayout:
             if members
             else LayoutPlan.box(pt(0), pt(0))
         )
-        size = content.geometry.allocation.size.padded(2 * pad, 2 * pad)
-        width, height = size.width.value, size.height.value
-        placements = tuple(
-            replace(p, x=p.x + pad, y=p.y + pad) for p in content.placements
-        )
+        plan = content.embedded(padding=pad)
+        placements = plan.placements
         # A policy can paint members in a different order from their declaration.
         if len(placements) != len(members) or {
             p.child.view_identity for p in placements
@@ -91,7 +88,7 @@ class _GroupLayout:
         visible = _visible_bounds(
             (b for k, b in bounds.items() if k not in hidden), pad
         )
-        reserved = Bounds(pt(0), pt(0), width, height)
+        reserved = plan.geometry.bounds
         fit = self.enclosure == "visible"
         geometry = NodeGeometry(
             reserved,
@@ -106,9 +103,7 @@ class _GroupLayout:
                 for name in self.names
             },
         )
-        plan = LayoutPlan.box(
-            size.width, size.height, placements, exports=LayoutExports(node=geometry)
-        )
+        plan = replace(plan, exports=LayoutExports(node=geometry))
         if len(children) == len(all_members) or (fit and visible is None):
             return plan
         background = children[-1]
