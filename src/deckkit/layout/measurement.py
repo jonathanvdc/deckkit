@@ -109,8 +109,8 @@ class LayoutContext:
 
 
 @dataclass(frozen=True)
-class _Rejection:
-    """An unbound rejected result without a live exception or traceback."""
+class LayoutRejection:
+    """A failed sizing comparison without a live exception or traceback."""
 
     limit: LayoutDimension | LayoutSize
     demand: LayoutDimension | LayoutSize
@@ -154,13 +154,24 @@ class _Rejection:
             self, "required", (demands.get("width"), demands.get("height"))
         )
 
-    def exception(
-        self, owner: ViewIdentity | None = None, binding: ProposalBinding | None = None
-    ) -> LayoutOverflow:
-        return LayoutOverflow(
-            self.limit.bound(binding) if binding else self.limit,
-            self.demand.bound(binding) if binding else self.demand,
+    def _bound(
+        self, owner: ViewIdentity, binding: ProposalBinding | None = None
+    ) -> LayoutRejection:
+        if not binding and self.owner is not None:
+            return self
+        return replace(
+            self,
             owner=self.owner or owner,
+            limit=self.limit.bound(binding) if binding else self.limit,
+            demand=self.demand.bound(binding) if binding else self.demand,
+        )
+
+    def exception(self) -> LayoutOverflow:
+        """Create a fresh error if this probe has become a mandatory layout."""
+        return LayoutOverflow(
+            self.limit,
+            self.demand,
+            owner=self.owner,
             variants=self.variants,
             reason=self.reason,
             _projection=self.projection,
@@ -199,7 +210,7 @@ class LayoutOverflow(ValueError):
             AxisSet(height=True),
         ),
     ):
-        self.rejection = _Rejection(
+        self.rejection = LayoutRejection(
             available, required, owner, variants, reason, _projection
         )
         self.identity = str(owner) if owner else None
@@ -393,13 +404,26 @@ class LayoutChild(LayoutChildInfo, Protocol):
     def identity(self) -> str:
         return str(self.view_identity)
 
+    def probe(
+        self,
+        proposal: ProposedSize,
+        *,
+        environment: MeasurementEnvironment | None = None,
+        observe: Callable[[MeasurementRequest], None] | None = None,
+    ) -> Measurement | LayoutRejection: ...
+
     def measure(
         self,
         proposal: ProposedSize,
         *,
         environment: MeasurementEnvironment | None = None,
         observe: Callable[[MeasurementRequest], None] | None = None,
-    ) -> Measurement: ...
+    ) -> Measurement:
+        """Measure a mandatory child, raising any unsatisfied requirement."""
+        result = self.probe(proposal, environment=environment, observe=observe)
+        if isinstance(result, LayoutRejection):
+            raise result.exception()
+        return result
 
 
 @dataclass(frozen=True)

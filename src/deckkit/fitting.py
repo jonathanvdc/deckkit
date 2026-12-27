@@ -15,8 +15,8 @@ from .layout import (
     FitMeasurement,
     LayoutChild,
     LayoutDecisions,
-    LayoutOverflow,
     LayoutPlan,
+    LayoutRejection,
     Measurement,
     MeasurementEnvironment,
     ProposedSize,
@@ -207,18 +207,18 @@ def select_first_fitting(
     search = FitSearch[ViewIdentity](proposal, axes)
     ideal = proposal.ideal(axes) if measurement == "ideal" else None
     for child in candidates[:-1]:
-        try:
-            if ideal is not None:
-                trial = child.measure(
-                    ideal, observe=search.observe(child.view_identity, "ideal")
-                )
-                if not trial.fits(proposal, axes):
-                    continue
-            measured = child.measure(
-                proposal, observe=search.observe(child.view_identity, "proposed")
+        if ideal is not None:
+            trial = child.probe(
+                ideal, observe=search.observe(child.view_identity, "ideal")
             )
-        except LayoutOverflow:
+            if isinstance(trial, LayoutRejection) or not trial.fits(proposal, axes):
+                continue
+        attempt = child.probe(
+            proposal, observe=search.observe(child.view_identity, "proposed")
+        )
+        if isinstance(attempt, LayoutRejection):
             continue
+        measured = attempt
         if measured.fits(proposal, axes):
             break
     else:
@@ -299,7 +299,7 @@ def select_largest_fitting(
     if strategy is None:
         strategy = DescendingSearch()
     search = FitSearch[int](proposal, axes)
-    trials: dict[int, Measurement | LayoutOverflow] = {}
+    trials: dict[int, Measurement | LayoutRejection] = {}
 
     def fits(index: int) -> bool:
         if not 0 <= index < len(candidates):
@@ -308,19 +308,16 @@ def select_largest_fitting(
             value = candidates[index]
             offer = propose(value) if propose else proposal
             inputs = environment(value) if environment else None
-            try:
-                trials[index] = child.measure(
-                    offer, environment=inputs, observe=search.observe(index, phase)
-                )
-            except LayoutOverflow as error:
-                trials[index] = error
+            trials[index] = child.probe(
+                offer, environment=inputs, observe=search.observe(index, phase)
+            )
         trial = trials[index]
         return isinstance(trial, Measurement) and trial.fits(proposal, axes)
 
     index = strategy.select(len(candidates), fits)
     measured = trials.get(index)
-    if isinstance(measured, LayoutOverflow) and index == 0:
-        raise measured
+    if isinstance(measured, LayoutRejection) and index == 0:
+        raise measured.exception()
     if not isinstance(measured, Measurement) or (
         index and not measured.fits(proposal, axes)
     ):

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import auto
-from typing import Callable, Optional
+from typing import Callable, Optional, Union
 
 from typing_extensions import assert_type
 
@@ -120,6 +120,7 @@ from deckkit.layout import (
     LayoutOccurrence,
     LayoutPlan,
     LayoutRect,
+    LayoutRejection,
     LayoutResult,
     LayoutSize,
     LayoutTraits,
@@ -234,6 +235,7 @@ class CustomLayout(DeclaresDependencies, DeclaresRelationships, DeclaresPreferen
         context: LayoutContext,
     ) -> LayoutPlan:
         child = children[0]
+        assert_type(child.probe(constraints), Union[Measurement, LayoutRejection])
         measured = child.measure(constraints)
         assert_type(measured, Measurement)
         assert_type(measured.result, LayoutResult)

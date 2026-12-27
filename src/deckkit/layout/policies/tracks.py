@@ -22,6 +22,7 @@ from .. import (
     LayoutDimension,
     LayoutOverflow,
     LayoutPlan,
+    LayoutRejection,
     LayoutSize,
     LayoutValueKey,
     MeasurementEnvironment,
@@ -103,10 +104,8 @@ class TrackRequirement:
         # away at the allocated width, e.g. after reflowing a chart legend.
         # Never use a nested failure's demand as the cell's own minimum.
         def probe(width: Length | None = None) -> LayoutDimension | None:
-            try:
-                return child.measure(ProposedSize(width=width)).size.width
-            except LayoutOverflow:
-                return None
+            result = child.probe(ProposedSize(width=width))
+            return None if isinstance(result, LayoutRejection) else result.size.width
 
         preferred = probe()
         minimum = (preferred if keep_together else probe(pt(0))) or (

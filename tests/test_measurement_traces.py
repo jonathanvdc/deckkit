@@ -944,3 +944,30 @@ def test_rejected_inner_canvas_keeps_its_local_offer(compiler):
     (failure,) = choice.fit.limiting_constraints
     assert failure.available == pt(60) and failure.required == pt(80)
     assert failure.available_source.label == "local canvas"
+
+
+def test_rejected_probe_is_a_value_and_can_become_a_required_measurement(compiler):
+    from deckkit.layout import LayoutOverflow, LayoutRejection
+    from deckkit.views import Canvas
+
+    def draw(context, size):
+        size.require(height=pt(90))
+        return ()
+
+    class Parent(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            (child,) = children
+            offer = proposal.replacing(height=pt(30))
+            rejection = child.probe(offer)
+            assert isinstance(rejection, LayoutRejection)
+            assert rejection.required == (None, pt(90))
+            assert rejection.exception() is not rejection.exception()
+            with pytest.raises(LayoutOverflow) as caught:
+                child.measure(offer)
+            assert caught.value.rejection == rejection
+            return LayoutPlan.box(pt(1), pt(1))
+
+    compiler.compile_view(Parent(Canvas(draw)), trace=True)

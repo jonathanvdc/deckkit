@@ -504,6 +504,14 @@ even at rank zero. Selecting that fallback re-raises its original error.
 The optional `describe` callback specializes the resulting
 decision for a domain such as font sizing.
 
+For a tentative offer call `child.probe(proposal)`. This returns the
+same `Measurement` as `child.measure(proposal)` on success. A sizing
+failure returns an immutable `LayoutRejection` with the comparisons and
+an optional reason. Raise `rejection.exception()` if the offer becomes
+mandatory. Both methods share the pass cache, including failed attempts.
+Each request binds evidence to its own proposal. A cached rejection does
+not retain the layout pass through an exception traceback.
+
 A `FitSelection` exposes the chosen `child`, `measurement` and `value`.
 Its `wrapping()` method carries the decision into the plan. To place
 additional children, pass `fit=selection.decision` to `LayoutPlan`.

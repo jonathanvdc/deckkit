@@ -16,7 +16,7 @@ from .evidence import (
     OpaqueValue,
     SnapshotValue,
 )
-from .measurement import LayoutChild, LayoutContext, _Rejection
+from .measurement import LayoutChild, LayoutContext, LayoutRejection
 from .plans import LayoutResult
 from .proposals import ProposedSize
 
@@ -75,7 +75,7 @@ class TraceRecorder:
         pending: _PendingRequest,
         child: LayoutChild,
         context: LayoutContext,
-        result: LayoutResult | _Rejection | None,
+        result: LayoutResult | LayoutRejection | None,
         cached: MeasurementResult | None,
     ) -> MeasurementRequest:
         current = self._stack.pop()
@@ -114,7 +114,7 @@ class TraceRecorder:
         self,
         index: int,
         child: LayoutChild,
-        result: LayoutResult | _Rejection | None,
+        result: LayoutResult | LayoutRejection | None,
     ) -> MeasurementResult:
         if isinstance(result, LayoutResult):
             return MeasurementResult(

@@ -16,12 +16,12 @@ from .measurement import (
     LayoutDependencies,
     LayoutOccurrence,
     LayoutOverflow,
+    LayoutRejection,
     LayoutTraits,
     Measurement,
     MeasurementEnvironment,
     SharedWidth,
     SharedWidthGroup,
-    _Rejection,
 )
 from .placement import resolve_vertical_alignment
 from .plans import LayoutResult
@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class _Computation:
-    result: LayoutResult | _Rejection
+    result: LayoutResult | LayoutRejection
     evidence: MeasurementResult | None = None
 
 
@@ -59,14 +59,14 @@ class _Child(LayoutChild):
     def dependencies(self) -> LayoutDependencies:
         return self.layout_pass.resolver.resolved[self.occurrence].dependencies
 
-    def measure(
+    def probe(
         self,
         proposal: ProposedSize,
         *,
         environment: MeasurementEnvironment | None = None,
         observe: Callable[[MeasurementRequest], None] | None = None,
-    ) -> Measurement:
-        return self.layout_pass.measure(
+    ) -> Measurement | LayoutRejection:
+        return self.layout_pass.probe(
             self, proposal, environment or self.environment, observe
         )
 
@@ -250,13 +250,13 @@ class LayoutPass:
                 self._active.remove(group)
         return widths_cache[key]
 
-    def measure(
+    def probe(
         self,
         child: _Child,
         proposal: ProposedSize,
         environment: MeasurementEnvironment,
         observe: Callable[[MeasurementRequest], None] | None,
-    ) -> Measurement:
+    ) -> Measurement | LayoutRejection:
         cache = self.cache
         context = self.context
         declared = self.resolver.reads.get(child.occurrence)
@@ -275,8 +275,8 @@ class LayoutPass:
             if cached is None:
                 cached = _Computation(self._attempt(child, proposal, context))
                 cache.results[key] = cached
-            if isinstance(cached.result, _Rejection):
-                raise cached.result.exception(child.view_identity)
+            if isinstance(cached.result, LayoutRejection):
+                return cached.result._bound(child.view_identity)
             return Measurement(child, proposal, cached.result)
         pending = recorder.begin(proposal)
         outcome = None
@@ -298,13 +298,13 @@ class LayoutPass:
             cache.results[key] = _Computation(outcome, request.result)
         if observe is not None:
             observe(request)
-        if isinstance(outcome, _Rejection):
-            raise outcome.exception(child.view_identity, pending.local_proposal.binding)
+        if isinstance(outcome, LayoutRejection):
+            return outcome._bound(child.view_identity, pending.local_proposal.binding)
         return Measurement._recorded(child, outcome, request)
 
     def _attempt(
         self, child: _Child, proposal: ProposedSize, context: LayoutContext
-    ) -> LayoutResult | _Rejection:
+    ) -> LayoutResult | LayoutRejection:
         try:
             return self._compute(child, proposal, context)
         except LayoutOverflow as error:

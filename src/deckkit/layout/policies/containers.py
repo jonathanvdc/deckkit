@@ -16,6 +16,7 @@ from .. import (
     LayoutOccurrence,
     LayoutOverflow,
     LayoutPlan,
+    LayoutRejection,
     LayoutSize,
     LayoutValueKey,
     LayoutValues,
@@ -151,19 +152,19 @@ class _StackMeasurement:
 
         def respond(
             i: int, offer: LayoutDimension
-        ) -> tuple[LayoutDimension, Measurement | LayoutOverflow]:
+        ) -> tuple[LayoutDimension, Measurement | LayoutRejection]:
             try:
                 measured = self.flexible(i, offer, stretch)
             except LayoutOverflow as rejected:
                 # A capped sibling may still release space. Keep this child
                 # active without guessing a minimum from a nested constraint.
-                return offer, rejected
+                return offer, rejected.rejection
             return measured.allocation.dimension(self.main), measured
 
         free = (available - used).clamped(minimum=pt(0))
         for i, result in distribute(free, self.weights, respond).items():
-            if isinstance(result, LayoutOverflow):
-                raise result
+            if isinstance(result, LayoutRejection):
+                raise result.exception()
             self.plans[i] = result
 
     def alignment(self) -> tuple[LayoutDimension, dict[int, Length]]:
