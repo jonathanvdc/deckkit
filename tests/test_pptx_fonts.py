@@ -275,3 +275,29 @@ def test_pptx_rejects_unusable_font_configuration_before_writing(
             embedded_fonts=fonts,
         )
     assert not output.exists()
+
+
+def test_native_table_embeds_the_font_of_an_interword_space_at_a_wrap(tmp_path):
+    from deckkit.themes import SpanStyle
+    from deckkit.views.semantic import Table, TableColumn
+
+    table = Table(
+        ["hello gemm"],
+        columns=[
+            TableColumn(
+                "ID",
+                str,
+                width=pt(120),
+                cell=lambda s: Text(s).style(" ", SpanStyle(face=CodeFont)),
+            )
+        ],
+        pptx="native",
+    )
+    output = tmp_path / "wrap.pptx"
+    Deck([Slide(table)]).write_pptx(output)
+    with ZipFile(output) as archive:
+        root = ET.fromstring(archive.read("ppt/presentation.xml"))
+        assert "Source Code Pro" in {
+            entry[0].get("typeface")
+            for entry in root.findall("./{*}embeddedFontLst/{*}embeddedFont")
+        }

@@ -14,7 +14,8 @@ from fontTools.ttLib import TTFont
 
 from .._bundled_fonts import is_bundled_face
 from ..drawables import Drawable, DrawableText
-from ..fonts import EmbeddedFont, FontEmbeddingError, FontFile
+from ..drawables.table import DrawableTable
+from ..fonts import EmbeddedFont, FontEmbeddingError, FontFile, ResolvedFont
 from ..structure import SlideLocation
 from ._font_embedding import open_embeddable_font
 
@@ -29,6 +30,17 @@ _FontUse = tuple[SlideLocation, int]
 _FontKey = tuple[str, bool, bool]
 
 
+def _faces(scene: Drawable) -> Iterable[ResolvedFont]:
+    for node in scene.walk():
+        if isinstance(node, DrawableText):
+            yield node.font
+        elif isinstance(node, DrawableTable):
+            for cell in node.wrap_spaces:
+                for space in cell:
+                    if space is not None:
+                        yield space.font
+
+
 def collect_embedded_fonts(
     scenes: Iterable[tuple[SlideLocation, int, Drawable]],
     explicit: Sequence[EmbeddedFont],
@@ -40,10 +52,7 @@ def collect_embedded_fonts(
     families: dict[str, tuple[str, dict[tuple[bool, bool], FontFile]]] = {}
     uses: dict[_FontKey, _FontUse] = {}
     for location, step, scene in scenes:
-        for node in scene.walk():
-            if not isinstance(node, DrawableText):
-                continue
-            face = node.font
+        for face in _faces(scene):
             typeface = face.powerpoint_typeface
             name_key = typeface.name.casefold()
             style = (typeface.bold, typeface.italic)

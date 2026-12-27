@@ -56,7 +56,11 @@ def lower_native_graphics(
                         or current.metadata.shadow is not None
                     ):
                         raise incompatible(current, "uses opacity or a shadow")
-                if current != first:
+                if current != first or (
+                    isinstance(current, DrawableTable)
+                    and isinstance(first, DrawableTable)
+                    and current.wrap_spaces != first.wrap_spaces
+                ):
                     raise incompatible(graphic, "changes across slide builds")
     targets: dict[str, int] = {}
     for step, build in enumerate(slide.animation.builds, start=1):

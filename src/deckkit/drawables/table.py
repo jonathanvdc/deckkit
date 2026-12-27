@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
 from typing import TYPE_CHECKING
 
 from ..geometry import RelativePoint
@@ -13,6 +14,7 @@ from .line import DrawableLine
 
 if TYPE_CHECKING:
     from ..layout.specifications import EdgeInsets
+    from ..measurement import MeasuredTextRun
 
 
 @dataclass(frozen=True)
@@ -51,3 +53,19 @@ class DrawableTableRow(DrawableGroup):
 @dataclass(frozen=True)
 class DrawableTable(DrawableGroup):
     geometry: TableGeometry | None = None
+
+    @cached_property
+    def wrap_spaces(self) -> tuple[tuple[MeasuredTextRun | None, ...], ...]:
+        """Spaces omitted at visual wraps, by cell and row of text.
+
+        Native cells can reflow, so these runs affect editing and fonts even
+        though they do not contribute to the visible shapes.
+        """
+        return tuple(
+            tuple(line.wrap_space for line in source.measured.lines)
+            for row in self.children
+            if isinstance(row, DrawableTableRow)
+            for cell in row.cells
+            for part in cell.children
+            if (source := part.metadata.text_source) is not None
+        )

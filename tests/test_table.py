@@ -698,3 +698,30 @@ def test_native_wrapped_paragraphs_allow_mixed_line_heights(tmp_path):
     Deck([Slide(table)]).write_pptx(path)
     cell = Presentation(path).slides[0].shapes[0].table.cell(1, 0)
     assert cell.text_frame.paragraphs[0].line_spacing == 1.0
+
+
+def test_native_tables_distinguish_paragraphs_from_identically_wrapped_text(tmp_path):
+    from deckkit import Deck
+    from deckkit.themes import CodeFont, SpanStyle
+
+    class Changes(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            label = "hello\ngemm" if context.state["step"] else "hello gemm"
+            return Table(
+                [label],
+                columns=[
+                    TableColumn(
+                        "ID",
+                        str,
+                        width=pt(120),
+                        cell=lambda s: Text(s).style("gemm", SpanStyle(face=CodeFont)),
+                    )
+                ],
+                pptx="native",
+            )
+
+    with pytest.raises(ValueError, match="changes across slide builds"):
+        Deck([Changes()]).write_pptx(tmp_path / "break.pptx")
