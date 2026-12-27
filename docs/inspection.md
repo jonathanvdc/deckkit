@@ -352,7 +352,16 @@ distance and one intersection witness. These rules use visible oriented
 rectangles and route centerlines, ignoring stroke thickness and paint
 cutouts. They ignore hidden placements unless `include_hidden=True`.
 A shared boundary or endpoint alone has zero clearance and is allowed
-by the overlap and crossing checks.
+by the overlap and crossing checks. A collapsed frame has no interior.
+It still has zero clearance from a containing box. An overlay draws a
+conflict only when both participants are in its scope.
+
+Use `scene.check(check_placements)` to report visible automatic labels that
+could not find a clear candidate. This check uses the same scoring as
+placement, including space reserved by hidden siblings and the buffer
+around connector bends. Each warning exposes `details.interference` with
+overlap area in square points, route crossings and vertex buffer overlap.
+Pass `checks=(check_placements,)` to `LayoutOverlay` to mark those labels.
 
 ## Choose overlay layers
 

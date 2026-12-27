@@ -899,3 +899,25 @@ def check_graph(layout: GraphLayout, context: GraphLayoutContext) -> None:
     assert_type(
         Graph(nodes, [Edge("a", "b")], layout=LayeredLayout(node_spacing=pt(12))), Graph
     )
+
+
+def check_spatial_rules(deck: Deck) -> None:
+    from deckkit.inspection import (
+        LayoutSelector,
+        SpatialPair,
+        check_placements,
+        minimum_clearance,
+        no_crossings,
+        no_overlap,
+        spatial_pairs,
+    )
+
+    scene = deck.inspect().slide(1).state()
+    labels = LayoutSelector(view_type=Text)
+    scene.check(
+        check_placements,
+        no_overlap(labels),
+        no_crossings("edge", labels),
+        minimum_clearance(labels, None, pt(1)),
+    )
+    assert_type(next(spatial_pairs(scene.layout, labels, maximum=pt(2))), SpatialPair)

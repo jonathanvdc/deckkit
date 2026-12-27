@@ -82,10 +82,11 @@ class LayoutSelector:
         )
 
 
-LayoutRoot = Union["LayoutNode", ViewIdentity, LayoutSelector, str, int]
+Selection = Union[str, int, LayoutSelector, ViewIdentity]
+LayoutRoot = Union["LayoutNode", Selection]
 
 
-def root_selector(root: LayoutSelector | ViewIdentity | str | int) -> LayoutSelector:
+def root_selector(root: Selection) -> LayoutSelector:
     if isinstance(root, LayoutSelector):
         return root
     if isinstance(root, ViewIdentity):

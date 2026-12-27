@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Union
+from typing import TYPE_CHECKING
 
 from ..geometry import OrientedBounds
 from ..identity import ViewIdentity
@@ -12,13 +12,12 @@ from ..spatial import Proximity, Region, proximity
 from ..units import Length, exceeds, pt, require_length
 from .checks import DiagnosticCode, SceneCheck
 from .diagnostics import Diagnostic, Severity
-from .queries import LayoutRoot, LayoutSelector, root_selector
+from .queries import LayoutRoot, Selection, root_selector
 from .snapshot import LayoutNode, LayoutSnapshot
 
 if TYPE_CHECKING:
     from .report import SceneInspection
 
-Selection = Union[str, int, LayoutSelector, ViewIdentity]
 Exclusion = Callable[[LayoutNode, LayoutNode], bool]
 
 
@@ -41,8 +40,8 @@ class SpatialConflict:
 def _region(node: LayoutNode, include_hidden: bool) -> Region | None:
     if node.hidden and not include_hidden:
         return None
-    if node.path is not None:
-        return node.path
+    if (path := node.path) is not None:
+        return path
     attachment = node.exports.attachment
     if attachment is None:
         return OrientedBounds.from_local(node.geometry.bounds, node.transform)

@@ -131,7 +131,7 @@ class PlacementConflict:
 
 @SceneCheck
 def check_placements(scene: SceneInspection) -> Iterator[Diagnostic]:
-    """Report automatic placement fallbacks, including hidden reservations."""
+    """Report visible labels forced to overlap an obstacle or a hidden reservation."""
     for node in scene.layout.walk():
         cost = node.interference
         if cost is None or node.hidden:
