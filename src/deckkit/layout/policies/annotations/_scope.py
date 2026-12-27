@@ -159,13 +159,16 @@ class AnchorScope:
                 if resolved.exports.hosts_labels
                 else (full_size and not resolved.exports.anchors)
             )
-            self._register(resolved, backdrop=not annotation and backdrop)
             # Nested scopes publish their label identities, so their final
             # transforms, reserved visibility and placement are respected.
             nested = resolved.placement.result.values.get(LABELS)
             if nested:
                 labels.update(nested.children)
-            if resolved.anchors_available and resolved.occurrence.identity in labels:
+            is_label = resolved.occurrence.identity in labels
+            # The frame is already registered separately, where both route
+            # and label queries can exempt a targeted child and its ancestors.
+            self._register(resolved, backdrop=is_label or (not annotation and backdrop))
+            if resolved.anchors_available and is_label:
                 self.labels.append(
                     (
                         resolved.occurrence,
@@ -181,8 +184,6 @@ class AnchorScope:
         if root is None:
             self.suppress(resolved.occurrence)
         else:
-            # A full-size backdrop (for example a Canvas containing paths)
-            # can host labels. Authored labels of any size reserve their box.
             self.bounds[identity] = (
                 replace(root, obstacle=False) if root.obstacle and backdrop else root
             )

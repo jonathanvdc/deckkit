@@ -618,7 +618,7 @@ def test_canvas_backdrop_can_host_labels_on_connecting_routes(compiler, padding)
     compiler.compile_view(Annotated(canvas, edge, caption))
 
 
-@pytest.mark.parametrize("wrapped", [False, True])
+@pytest.mark.parametrize("wrapped", ["none", "inner", "outer"])
 @pytest.mark.parametrize("declaration", ["before", "after", "nested"])
 def test_canvas_inside_an_annotation_can_host_its_own_path_label(
     compiler, wrapped, declaration
@@ -630,7 +630,14 @@ def test_canvas_inside_an_annotation_can_host_its_own_path_label(
     canvas = Canvas(
         lambda *_: CanvasScene(Line(point(20, 50), point(180, 50), key="axis"))
     )
-    host = Label(Anchor("a"), canvas.padding(pt(0)) if wrapped else canvas, key="plot")
+    if wrapped == "inner":
+        host = Label(Anchor("a"), canvas.key("plot").padding(pt(0)))
+    else:
+        host = Label(
+            Anchor("a"),
+            canvas.padding(pt(0)) if wrapped == "outer" else canvas,
+            key="plot",
+        )
     note = Label(
         PathAnchor.descendant("plot", "axis"),
         Rectangle().frame(width=pt(8), height=pt(8)),
