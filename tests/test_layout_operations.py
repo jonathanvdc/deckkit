@@ -615,7 +615,7 @@ def test_search_can_probe_overflowing_fallback_first(compiler, trace):
 
 
 def test_custom_layout_can_declare_shared_widths(compiler):
-    from deckkit.layout import LayoutDependencies, LayoutPlan, SharedWidthGroup
+    from deckkit.layout import LayoutPlan, SharedWidth, SharedWidthGroup
     from deckkit.views import LayoutView, Rectangle, VStack
 
     group = SharedWidthGroup()
@@ -624,8 +624,8 @@ def test_custom_layout_can_declare_shared_widths(compiler):
         def resolve_layout(self, lookup):
             return self
 
-        def dependencies(self, children):
-            return LayoutDependencies(shared_widths=((group, children[0]),))
+        def relationships(self, children):
+            return (SharedWidth(group, children[0]),)
 
         def measure(self, proposal, children, context):
             return LayoutPlan.box(context.shared_width(group), pt(10))
@@ -688,6 +688,7 @@ def test_shared_dependencies_follow_siblings_through_wrappers(compiler, trace):
         LayoutDependencies,
         LayoutPlan,
         MeasurementKey,
+        SharedWidth,
         SharedWidthGroup,
     )
     from deckkit.layout.policies import SharedWidthLayout
@@ -717,7 +718,10 @@ def test_shared_dependencies_follow_siblings_through_wrappers(compiler, trace):
             return self
 
         def dependencies(self, children):
-            return LayoutDependencies(frozenset(), width_groups=frozenset({group}))
+            return LayoutDependencies(frozenset())
+
+        def relationships(self, children):
+            return (SharedWidth(group),)
 
         def measure(self, proposal, children, context):
             return LayoutPlan.box(context.shared_width(group), pt(5))
@@ -750,3 +754,43 @@ def test_shared_dependencies_follow_siblings_through_wrappers(compiler, trace):
         Member(Marker()).padding(pt(1)),
     )
     compiler.compile_view(view, trace=trace)
+
+
+def test_relationships_register_before_dependency_calculation(compiler):
+    from deckkit.layout import (
+        LayoutDependencies,
+        LayoutPlan,
+        SharedWidth,
+        SharedWidthGroup,
+    )
+    from deckkit.views import LayoutView, Rectangle
+
+    group = SharedWidthGroup()
+    events = []
+
+    class Member(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def relationships(self, children):
+            events.append(("register", children[0].key))
+            return (SharedWidth(group, children[0]),)
+
+        def dependencies(self, children):
+            events.append(("resolve", children[0].occurrence.key))
+            return LayoutDependencies.combining(children)
+
+        def measure(self, proposal, children, context):
+            return LayoutPlan.box(context.shared_width(group), pt(10))
+
+    from deckkit.views import VStack
+
+    compiler.compile_view(
+        VStack(Member(Rectangle().key("a")), Member(Rectangle().key("b")))
+    )
+    assert events == [
+        ("register", "a"),
+        ("register", "b"),
+        ("resolve", "a"),
+        ("resolve", "b"),
+    ]

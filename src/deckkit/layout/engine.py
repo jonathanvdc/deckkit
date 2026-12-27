@@ -23,6 +23,7 @@ from .measurement import (
     LayoutTraits,
     Measurement,
     MeasurementEnvironment,
+    SharedWidth,
     SharedWidthGroup,
 )
 from .placement import Placement
@@ -46,12 +47,18 @@ class _DeclaresDependencies(Protocol):
     def dependencies(self, children: Sequence[LayoutChild]) -> LayoutDependencies: ...
 
 
+@runtime_checkable
+class _DeclaresRelationships(Protocol):
+    def relationships(
+        self, children: Sequence[LayoutOccurrence]
+    ) -> Sequence[SharedWidth]: ...
+
+
 class _Child(LayoutChild):
     def __init__(
         self,
         node: ExpandedView,
         context: LayoutContext,
-        shared_widths: dict[SharedWidthGroup, list[_Child]],
     ) -> None:
         self.node = node
         self.context = context
@@ -69,22 +76,8 @@ class _Child(LayoutChild):
         self._traits = LayoutTraits(
             meta.hidden, meta.flex, meta.flex_minimum, meta.stretches_cross_axis
         )
-        self.children = tuple(
-            _Child(child, context, shared_widths) for child in node.layout_children
-        )
-        declared = self._declare()
-        for group, member in declared.shared_widths:
-            if not any(member is c for c in self.children):
-                raise ValueError("Shared widths require direct children")
-            shared_widths.setdefault(group, []).append(cast(_Child, member))
-        # Width groups can read inputs outside this subtree. Until all members
-        # are registered, conservatively depend on the full environment.
-        self._pending: LayoutDependencies | None = (
-            declared
-            if declared.groups or any(c._pending is not None for c in self.children)
-            else None
-        )
-        self._dependencies = LayoutDependencies() if declared.groups else declared
+        self.children = tuple(_Child(child, context) for child in node.layout_children)
+        self._dependencies: LayoutDependencies | None = None
         self._cache: dict[
             tuple[ProposedSize, MeasurementEnvironment], _Computation
         ] = {}
@@ -99,6 +92,7 @@ class _Child(LayoutChild):
 
     @property
     def dependencies(self) -> LayoutDependencies:
+        assert self._dependencies is not None
         return self._dependencies
 
     def _declare(self) -> LayoutDependencies:
@@ -251,59 +245,65 @@ def _draw(
     )
 
 
-def _resolve_groups(
-    root: _Child, members: dict[SharedWidthGroup, list[_Child]]
-) -> dict[SharedWidthGroup, LayoutDependencies]:
-    """Resolve nonlocal inputs before forming cache keys or choosing search strategies."""
-    groups: dict[SharedWidthGroup, LayoutDependencies] = {}
-    active: set[SharedWidthGroup] = set()
+class DependencyResolver:
+    """Register relationships first, then evaluate dependencies once in dependency order."""
 
-    def group_inputs(group: SharedWidthGroup) -> LayoutDependencies:
-        if group in groups:
-            return groups[group]
-        if group in active:
-            raise ValueError("Circular shared width dependency")
-        if group not in members:
-            raise ValueError("No participants registered for shared width")
-        active.add(group)
-        for child in members[group]:
-            resolve(child)
-        active.remove(group)
-        groups[group] = LayoutDependencies.combining(members[group])
-        return groups[group]
+    def __init__(self, root: _Child):
+        self.members: dict[SharedWidthGroup, list[_Child]] = {}
+        self.groups: dict[SharedWidthGroup, LayoutDependencies] = {}
+        self._reads: dict[_Child, tuple[SharedWidthGroup, ...]] = {}
+        self._active: set[_Child] = set()
+        self._register(root)
+        self._resolve(root)
 
-    def resolve(child: _Child) -> None:
-        declared = child._pending
-        if declared is None:
-            return
-        for c in child.children:
-            resolve(c)
-        # Ancestors can mask or remap inputs (e.g. a font sizing scope).
-        if child.children:
-            updated = child._declare()
-            if (
-                updated.shared_widths != declared.shared_widths
-                or updated.groups != declared.groups
-            ):
-                raise ValueError(
-                    "Shared width membership must be independent of measurement inputs"
+    def _register(self, child: _Child) -> None:
+        policy = child.node.layout
+        if isinstance(policy, _DeclaresRelationships):
+            declared = tuple(
+                policy.relationships(tuple(c.occurrence for c in child.children))
+            )
+            self._reads[child] = tuple(link.group for link in declared)
+            for link in declared:
+                if link.participant is None:
+                    continue
+                member = next(
+                    (c for c in child.children if c.occurrence is link.participant),
+                    None,
                 )
-            declared = updated
-        for group in declared.groups:
-            group_deps = group_inputs(group)
-            declared = declared.including_width(group_deps)
-        child._dependencies = declared
-        child._pending = None
+                if member is None:
+                    raise ValueError("Shared widths require direct children")
+                self.members.setdefault(link.group, []).append(member)
+        for c in child.children:
+            self._register(c)
 
-    resolve(root)
-    return groups
+    def _group_inputs(self, group: SharedWidthGroup) -> LayoutDependencies:
+        if group not in self.groups:
+            if group not in self.members:
+                raise ValueError("No participants registered for shared width")
+            for child in self.members[group]:
+                self._resolve(child)
+            self.groups[group] = LayoutDependencies.combining(self.members[group])
+        return self.groups[group]
+
+    def _resolve(self, child: _Child) -> None:
+        if child._dependencies is not None:
+            return
+        if child in self._active:
+            raise ValueError(f"Circular shared width dependency at {child.identity}")
+        self._active.add(child)
+        for c in child.children:
+            self._resolve(c)
+        declared = child._declare()
+        for group in self._reads.get(child, ()):
+            declared = declared.including_width(self._group_inputs(group))
+        child._dependencies = declared
+        self._active.remove(child)
 
 
 def _measure_tree(
     node: ExpandedView, proposal: ProposedSize, context: LayoutContext
 ) -> Measurement:
     """Keep measurement caches and shared widths local to a layout pass."""
-    shared_widths: dict[SharedWidthGroup, list[_Child]] = {}
 
     active: set[SharedWidthGroup] = set()
 
@@ -333,8 +333,10 @@ def _measure_tree(
         return shared_width(group, environment.restricted(groups[group].inputs))
 
     context = replace(context, _shared_width=lookup)
-    child = _Child(node, context, shared_widths)
-    groups = _resolve_groups(child, shared_widths)
+    child = _Child(node, context)
+    resolver = DependencyResolver(child)
+    shared_widths = resolver.members
+    groups = resolver.groups
     try:
         return child.measure(proposal)
     finally:

@@ -33,6 +33,7 @@ from .measurement import (
     Measurement,
     MeasurementEnvironment,
     MeasurementKey,
+    SharedWidth,
     SharedWidthGroup,
 )
 from .placement import (
@@ -102,6 +103,7 @@ __all__ = [
     "PlacementDecoration",
     "ProposedSize",
     "ResolvedGeometry",
+    "SharedWidth",
     "SharedWidthGroup",
     "StackAxis",
     "VerticalAlignment",

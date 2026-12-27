@@ -214,6 +214,14 @@ class LayoutTraits:
 
 
 @dataclass(frozen=True)
+class SharedWidth:
+    """Read a shared width and optionally contribute a direct child's ideal width."""
+
+    group: SharedWidthGroup
+    participant: LayoutOccurrence | None = None
+
+
+@dataclass(frozen=True)
 class LayoutDependencies:
     """Subtree inputs and those for which increasing a value can only worsen fit.
 
@@ -222,12 +230,6 @@ class LayoutDependencies:
 
     inputs: frozenset[MeasurementKey[Any]] | None = None
     monotone: frozenset[MeasurementKey[Any]] = frozenset()
-    shared_widths: tuple[tuple[SharedWidthGroup, LayoutChild], ...] = ()
-    width_groups: frozenset[SharedWidthGroup] = frozenset()
-
-    @property
-    def groups(self) -> frozenset[SharedWidthGroup]:
-        return self.width_groups.union(group for group, _ in self.shared_widths)
 
     def including_width(self, group: LayoutDependencies) -> LayoutDependencies:
         # Changes to a shared width can improve or worsen another child's fit.

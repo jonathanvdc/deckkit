@@ -30,10 +30,12 @@ from .. import (
     LayoutDependencies,
     LayoutDimension,
     LayoutExports,
+    LayoutOccurrence,
     LayoutPlan,
     LayoutSize,
     LayoutViolation,
     ProposedSize,
+    SharedWidth,
     SharedWidthGroup,
 )
 from ..specifications import (
@@ -426,11 +428,13 @@ class SharedWidthLayout:
 
     group: SharedWidthGroup
 
-    def dependencies(self, children: Sequence[LayoutChild]) -> LayoutDependencies:
+    dependencies = staticmethod(LayoutDependencies.combining)
+
+    def relationships(
+        self, children: Sequence[LayoutOccurrence]
+    ) -> tuple[SharedWidth, ...]:
         (child,) = children
-        return LayoutDependencies(
-            inputs=frozenset(), shared_widths=((self.group, child),)
-        )
+        return (SharedWidth(self.group, child),)
 
     def measure(
         self,
