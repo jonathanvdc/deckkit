@@ -18,8 +18,7 @@ from ..units import Length, exceeds, matches, pt
 if TYPE_CHECKING:
     from .comparison import BuildComparison
     from .report import SceneInspection
-    from .snapshot import LayoutNode
-    from .trace import MeasurementTrace
+    from .snapshot import LayoutNode, LayoutSnapshot
 
 
 def _name(identity: ViewIdentity) -> str:
@@ -277,7 +276,8 @@ def _local_limits(node: LayoutNode) -> Iterator[str]:
         yield f"{source} has a local {limit.axis} limit of {_size(limit.available)}. The enclosing offer is {_size(outer)}."
 
 
-def explain(node: LayoutNode, trace: MeasurementTrace | None = None) -> str:
+def explain(node: LayoutNode, layout: LayoutSnapshot | None = None) -> str:
+    trace = layout.trace if layout is not None else None
     box = node.geometry.bounds
     required = node.geometry.fitting_bounds
     lines = [_name(node.identity)]
@@ -342,7 +342,16 @@ def explain(node: LayoutNode, trace: MeasurementTrace | None = None) -> str:
 
     lines.extend(d.text for d in descriptions(node))
     lines.extend(dict.fromkeys(_local_limits(node)))
-    if trace is not None and node.measurement is not None:
+    if layout is not None and trace is not None and node.measurement is not None:
+        ancestor = layout.parent(node)
+        while ancestor is not None:
+            parent = ancestor.measurement
+            if parent is not None and parent.cached_from is not None:
+                lines.append(
+                    f"Placed under {_name(ancestor.identity)}, which reused measurement #{parent.cached_from} at request #{parent.index}."
+                )
+                break
+            ancestor = layout.parent(ancestor)
         request = node.measurement
         if request.cached_from is not None:
             lines.append(f"Reused measurement #{request.cached_from}.")

@@ -253,7 +253,9 @@ slide, or `deck.compile(trace=True)` to reuse the compilation for export.
 Use `build.layout.explain(root)` with a key, identity, selector or node
 to inspect a placement. Omit `root` for the whole layout. A traced
 explanation shows the nested work for the placed request. Counts for a
-fit decision describe its original search, even for a cache hit. Each
+fit decision describe its original search, even for a cache hit. If a
+parent reused a measurement, the report identifies the nearest such
+parent. Its descendants still describe the original requests. Each
 candidate can require several probes. Local limits are shown alongside
 the enclosing offer when a participant uses a different frame.
 

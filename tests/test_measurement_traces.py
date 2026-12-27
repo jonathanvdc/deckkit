@@ -1029,6 +1029,10 @@ def test_trace_stats_count_actual_descendants_across_reused_plans(compiler):
     assert trace.parent(choice).index == stack.cached_from
     assert f"Reused measurement #{stack.cached_from}" in scene.layout.explain("stack")
     assert f"Measurement #{choice.index} issued" in scene.layout.explain("choice")
+    assert (
+        f"reused measurement #{stack.cached_from} at request #{stack.index}"
+        in scene.layout.explain("choice")
+    )
     with pytest.raises(TypeError, match="request"):
         trace.descendant_stats(None)
     for r in trace.requests:
