@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Protocol
 
-from ..measurement import grapheme_ends
+from .._characters import grapheme_ends
 from ..selection import SourceIndex, TextRange, normalize_newlines
 from ..theme import ColorStyle, SpanStyle
 

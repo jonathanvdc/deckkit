@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from difflib import SequenceMatcher
 from typing import Literal
 
-from ..measurement import grapheme_ends
+from .._characters import grapheme_ends
 from ..selection import TextRange
 from .code_document import CodeLine
 

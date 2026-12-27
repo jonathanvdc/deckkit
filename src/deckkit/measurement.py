@@ -14,20 +14,14 @@ from warnings import warn
 
 import uharfbuzz as hb
 from PIL import ImageFont
-from regex import compile as compile_regex
 
+from ._characters import grapheme_ends
 from ._line_breaks import NO_BREAKS, BreakPoint, Breaks, RowMetrics, plan_rows
 from .fonts import Font, FontResolver, ResolvedFont
 from .units import Length, exceeds, pt, require_length
 
 TextFlow = Literal["wrapped", "verbatim"]
-_GRAPHEMES = compile_regex(r"\X")
 _TAB_STOP = 4
-
-
-def grapheme_ends(text: str) -> list[int]:
-    """Return source offsets after each user-perceived character."""
-    return [match.end() for match in _GRAPHEMES.finditer(text)]
 
 
 def tab_width(column: int) -> int:
@@ -235,11 +229,7 @@ def _font_runs(
 
     # Split only at boundaries shared by HarfBuzz and Unicode grapheme clusters.
     boundaries = [0]
-    boundaries.extend(
-        match.start()
-        for match in _GRAPHEMES.finditer(text)
-        if match.start() and match.start() in clusters
-    )
+    boundaries.extend(i for i in grapheme_ends(text) if i < len(text) and i in clusters)
     boundaries.append(len(text))
     missing_starts = iter(sorted(missing))
     next_missing = next(missing_starts, len(text))

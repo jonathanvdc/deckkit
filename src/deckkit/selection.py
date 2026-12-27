@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Literal, Union
 
-from .measurement import grapheme_ends
+from ._characters import grapheme_ends
 
 
 def normalize_newlines(text: str) -> str:

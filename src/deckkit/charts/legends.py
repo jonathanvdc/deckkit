@@ -4,6 +4,7 @@ from collections.abc import Callable, Hashable
 from dataclasses import dataclass, field
 from typing import Literal
 
+from .._characters import grapheme_ends
 from ..canvas import (
     CanvasContext,
     CanvasElement,
@@ -16,7 +17,6 @@ from ..canvas import (
 )
 from ..drawables import Bounds
 from ..geometry import Point
-from ..measurement import grapheme_ends
 from ..theme import ChartLegendTextStyle, ColorStyle
 from ..units import Length, pt
 from .content import DomainContribution

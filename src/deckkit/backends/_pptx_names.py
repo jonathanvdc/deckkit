@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any, Literal
 
+from .._characters import grapheme_ends
 from .._xml import xml_label
 from ..drawables import Drawable, DrawableGroup, DrawableRichText, DrawableText
 from ..identity import KeySegment
-from ..measurement import grapheme_ends
 from ._pptx_drawing import walk_shapes
 from ._pptx_native import NativeGraphic
 
