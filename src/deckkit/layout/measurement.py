@@ -30,7 +30,6 @@ from .provenance import ProposalBinding, SizeExpression
 
 if TYPE_CHECKING:
     from ..views import View
-    from ._recording import TraceRecorder
     from .evidence import MeasurementRequest
     from .placement import Placement
     from .plans import LayoutPlan
@@ -97,7 +96,7 @@ class LayoutContext:
     measurer: TextMeasurer
     font_resolver: FontResolver
     environment: MeasurementEnvironment = MeasurementEnvironment()
-    _trace: TraceRecorder | None = field(default=None, repr=False, compare=False)
+    tracing: bool = False
     _shared_width: (
         Callable[
             [SharedWidthGroup, MeasurementEnvironment],
@@ -111,10 +110,6 @@ class LayoutContext:
         if self._shared_width is None:
             raise ValueError("Shared widths require an active layout pass")
         return self._shared_width(group, self.environment)
-
-    @property
-    def tracing(self) -> bool:
-        return self._trace is not None
 
 
 class LayoutOverflow(ValueError):
@@ -191,7 +186,7 @@ class ChildRole(Enum):
     ALTERNATIVE = auto()
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class LayoutOccurrence:
     """Static identity of one expanded view, independent of a layout pass."""
 
