@@ -139,7 +139,13 @@ class ResolvedConnector(ResolvedAnnotation):
         bounds: Mapping[AnchorTarget, AnchorGeometry],
         container: Bounds,
     ) -> Placement:
-        context = RoutingContext(
+        context = self.routing_context(bounds, container)
+        return self.place_path(child, self.route.route(context))
+
+    def routing_context(
+        self, bounds: Mapping[AnchorTarget, AnchorGeometry], container: Bounds
+    ) -> RoutingContext:
+        return RoutingContext(
             _endpoint(self.start, bounds),
             _endpoint(self.end, bounds),
             self.gap,
@@ -149,7 +155,8 @@ class ResolvedConnector(ResolvedAnnotation):
                 for p in self.waypoints
             ),
         )
-        route = self.route.route(context)
+
+    def place_path(self, child: LayoutChild, route: PathGeometry) -> Placement:
         if not isinstance(route, PathGeometry):
             raise TypeError("Connector routes must return PathGeometry")
         path = route.trimmed(self.gap, self.gap)
@@ -355,6 +362,104 @@ def _endpoint(
 
 
 @dataclass(frozen=True)
+class _Task:
+    """An annotation keeps its declaration slot while dependencies are resolved."""
+
+    index: int
+    annotation: ResolvedAnnotation
+    child: LayoutChild
+
+    @property
+    def order(self) -> tuple[int, int]:
+        if isinstance(self.annotation, ResolvedLabel) and self.annotation.automatic:
+            return (1, -self.annotation.priority)
+        return (0, 0)
+
+    def suppress_if_unavailable(self, anchors: _Anchors) -> Placement | None:
+        annotation, child = self.annotation, self.child
+        if not anchors.unavailable or not any(
+            anchors.is_unavailable(target) for target in annotation.dependencies
+        ):
+            return None
+        # A missing waypoint alone cannot hide a visible connector.
+        suppressed = annotation.inherit_visibility and any(
+            anchors.is_unavailable(target)
+            for target in annotation.visibility_dependencies
+        )
+        if not (child.traits.hidden or suppressed):
+            raise ValueError(
+                f"Visible annotation depends on an unavailable attachment at {child.identity}"
+            )
+        anchors.suppress(child.occurrence)
+        empty = LayoutPlan.box(
+            pt(0),
+            pt(0),
+            exports=LayoutExports(
+                anchor_available=False,
+                targets=annotation.targets
+                if isinstance(annotation, ResolvedConnector)
+                else None,
+            ),
+        )
+        return Measurement(child, None, empty.resolve(child.view_identity)).place(
+            hidden=True
+        )
+
+    def publish(self, placement: Placement, anchors: _Anchors) -> Placement:
+        if self.annotation.inherit_visibility and any(
+            not anchors.bounds[target].visible
+            for target in self.annotation.visibility_dependencies
+        ):
+            placement = replace(placement, hidden=True)
+        anchors.collect(placement, annotation=True)
+        return placement
+
+
+def _place_annotations(
+    annotations: Sequence[ResolvedAnnotation],
+    children: Sequence[LayoutChild],
+    anchors: _Anchors,
+    container: Bounds,
+) -> dict[int, Placement]:
+    """Resolve forward references and let automatic labels see all ready obstacles."""
+    pending = [_Task(i, a, c) for i, (a, c) in enumerate(zip(annotations, children))]
+    pending.sort(key=lambda task: task.order)
+    placements: dict[int, Placement] = {}
+    while pending:
+        deferred: list[_Task] = []
+        for position, task in enumerate(pending):
+            if task.order[0] and deferred and len(deferred) < position:
+                # Retry forward references unlocked by this pass first.
+                deferred.extend(pending[position:])
+                break
+            empty = task.suppress_if_unavailable(anchors)
+            if empty is not None:
+                placements[task.index] = empty
+            elif any(
+                anchors.is_pending(target) for target in task.annotation.dependencies
+            ):
+                deferred.append(task)
+            else:
+                placement = task.annotation.place(task.child, anchors.bounds, container)
+                placements[task.index] = task.publish(placement, anchors)
+        if len(deferred) == len(pending):
+            unresolved = sorted(
+                {
+                    str(anchor)
+                    for task in deferred
+                    for anchor in task.annotation.dependencies
+                    if anchor not in anchors.bounds
+                }
+            )
+            raise ValueError(
+                "Annotation dependencies could not be resolved; "
+                "there may be a cycle involving: " + ", ".join(unresolved)
+            )
+        pending = deferred
+    return placements
+
+
+@dataclass(frozen=True)
 class AnnotatedLayout:
     dependencies = staticmethod(LayoutDependencies.combining)
 
@@ -391,83 +496,9 @@ class AnnotatedLayout:
         if len(annotation_children) != len(annotations):
             raise ValueError("Annotated child and annotation counts differ")
         container = Bounds(pt(0), pt(0), main.width, main.height)
-        pending = list(enumerate(zip(annotations, annotation_children)))
-
-        # Give automatic labels all available fixed geometry before choosing a side.
-        def order(item: ResolvedAnnotation) -> tuple[int, int]:
-            if isinstance(item, ResolvedLabel) and item.automatic:
-                return (1, -item.priority)
-            return (0, 0)
-
-        pending.sort(key=lambda item: order(item[1][0]))
-        annotation_placements: dict[int, Placement] = {}
-        while pending:
-            deferred: list[tuple[int, tuple[ResolvedAnnotation, LayoutChild]]] = []
-            for position, (index, (annotation, child)) in enumerate(pending):
-                if (
-                    isinstance(annotation, ResolvedLabel)
-                    and annotation.automatic
-                    and deferred
-                    and len(deferred) < position
-                ):
-                    # Retry forward references unlocked by this pass first.
-                    deferred.extend(pending[position:])
-                    break
-                if anchors.unavailable and any(
-                    anchors.is_unavailable(target) for target in annotation.dependencies
-                ):
-                    # A missing waypoint alone cannot hide a visible connector.
-                    suppressed = annotation.inherit_visibility and any(
-                        anchors.is_unavailable(target)
-                        for target in annotation.visibility_dependencies
-                    )
-                    if not (child.traits.hidden or suppressed):
-                        raise ValueError(
-                            f"Visible annotation depends on an unavailable attachment at {child.identity}"
-                        )
-                    anchors.suppress(child.occurrence)
-                    annotation_placements[index] = Measurement(
-                        child,
-                        None,
-                        LayoutPlan.box(
-                            pt(0),
-                            pt(0),
-                            exports=LayoutExports(
-                                anchor_available=False,
-                                targets=annotation.targets
-                                if isinstance(annotation, ResolvedConnector)
-                                else None,
-                            ),
-                        ).resolve(child.view_identity),
-                    ).place(hidden=True)
-                    continue
-                if any(
-                    anchors.is_pending(target) for target in annotation.dependencies
-                ):
-                    deferred.append((index, (annotation, child)))
-                    continue
-                placement = annotation.place(child, bounds, container)
-                if annotation.inherit_visibility and any(
-                    not bounds[target].visible
-                    for target in annotation.visibility_dependencies
-                ):
-                    placement = replace(placement, hidden=True)
-                annotation_placements[index] = placement
-                anchors.collect(placement, annotation=True)
-            if len(deferred) == len(pending):
-                unresolved = sorted(
-                    {
-                        str(anchor)
-                        for _, (annotation, _) in deferred
-                        for anchor in annotation.dependencies
-                        if anchor not in bounds
-                    }
-                )
-                raise ValueError(
-                    "Annotation dependencies could not be resolved; "
-                    "there may be a cycle involving: " + ", ".join(unresolved)
-                )
-            pending = deferred
+        annotation_placements = _place_annotations(
+            annotations, annotation_children, anchors, container
+        )
         # Resolve dependencies in any order, then paint in declaration order
         # within each layer. The content keeps its original view identity.
         background: list[Placement] = []
