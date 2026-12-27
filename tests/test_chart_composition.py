@@ -716,3 +716,13 @@ def test_bar_label_selection_runs_once_and_only_for_eligible_rows(compiler):
             x_scale=BandScaleSpec(domain=("None", "-1", "1", "5")),
         )
         assert normal == [1] * n and clipped == [5] * n
+
+
+def test_legend_breaks_oversized_words_only_at_grapheme_boundaries():
+    from deckkit.charts.legends import _wrap
+
+    label = "é✍️👩‍💻"
+    assert _wrap(label, lambda part: len(part) <= 3) == ("é", "✍️", "👩‍💻")
+    assert _wrap("foo bar  baz", lambda part: len(part) <= 6) == ("foo", "bar", "baz")
+    with pytest.raises(ValueError, match="Legend entry"):
+        _wrap("é", lambda part: len(part) == 1)

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Hashable
+from collections.abc import Callable, Hashable
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -16,6 +16,7 @@ from ..canvas import (
 )
 from ..drawables import Bounds
 from ..geometry import Point
+from ..measurement import grapheme_ends
 from ..theme import ChartLegendTextStyle, ColorStyle
 from ..units import Length, pt
 from .content import DomainContribution
@@ -70,6 +71,47 @@ class _Entry:
         return pt(18) if self.symbol == "line" else _SWATCH
 
 
+def _wrap(text: str, fits: Callable[[str], bool]) -> tuple[str, ...]:
+    """Prefer words, breaking an oversized word only between graphemes."""
+    boundaries = [0, *grapheme_ends(text)]
+    result: list[str] = []
+    first = 0
+    last = len(boundaries) - 1
+    while first < last:
+        # Bracket this line locally. Measuring the full remaining suffix on
+        # every line is quadratic for a long legend in a narrow frame.
+        lo = first
+        hi = min(first + 8, last)
+        while fits(text[boundaries[first] : boundaries[hi]]):
+            lo = hi
+            if hi == last:
+                return (*result, text[boundaries[first] :])
+            hi = min(last, first + 2 * (hi - first))
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            if fits(text[boundaries[first] : boundaries[mid]]):
+                lo = mid
+            else:
+                hi = mid
+        if lo == first:
+            raise ValueError("Legend entry cannot fit the chart width")
+        split = next(
+            (
+                i
+                for i in range(lo, first, -1)
+                if text[boundaries[i] : boundaries[i + 1]].isspace()
+            ),
+            lo,
+        )
+        result.append(text[boundaries[first] : boundaries[split]].rstrip())
+        first = split
+        while (
+            first < last and text[boundaries[first] : boundaries[first + 1]].isspace()
+        ):
+            first += 1
+    return tuple(result) or ("",)
+
+
 def _entry(
     canvas: CanvasContext,
     text: str,
@@ -87,29 +129,11 @@ def _entry(
         if color is None
         else (pt(18) if symbol == "line" else _SWATCH) + _LABEL_GAP
     )
-    lines = []
-    remaining = text
-    while size(remaining).width + sample > available:
-        lo, hi = 0, len(remaining)
-        while hi - lo > 1:
-            mid = (lo + hi) // 2
-            if size(remaining[:mid]).width + sample <= available:
-                lo = mid
-            else:
-                hi = mid
-        if lo == 0:
-            raise ValueError("Legend entry cannot fit the chart width")
-        space = remaining.rfind(" ", 0, lo + 1)
-        split = space if space > 0 else lo
-        lines.append(remaining[:split])
-        remaining = remaining[split:].lstrip()
-    lines.append(remaining)
+    lines = _wrap(text, lambda line: size(line).width + sample <= available)
     metrics = [size(line) for line in lines]
     height = max(b.height for b in metrics)
     width = max(b.width for b in metrics) + sample
-    return _Entry(
-        tuple(lines), color, width, max(pt(12), height * len(lines)), height, symbol
-    )
+    return _Entry(lines, color, width, max(pt(12), height * len(lines)), height, symbol)
 
 
 @dataclass
