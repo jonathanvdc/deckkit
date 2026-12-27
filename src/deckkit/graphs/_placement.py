@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import combinations
-from math import fsum
+from math import fsum, ulp
 
 from ..constraints import (
     Axis,
@@ -142,7 +142,18 @@ class _RowPacking:
             for i in sorted(range(len(slots)), key=lambda i: abs(i - slot)):
                 if 0 < i < len(fixed):
                     if room[i - 1] < need:
-                        continue
+                        # Only speculate on numerical ties while generating
+                        # preferences. The solver still verifies every gap.
+                        if prefer_first is None:
+                            continue
+                        before, after = fixed[i - 1], fixed[i]
+                        tolerance = 4 * max(
+                            ulp(self.positions[before].points),
+                            ulp(self.positions[after].points),
+                            ulp(need.points),
+                        )
+                        if (need - room[i - 1]).points > tolerance:
+                            continue
                     room[i - 1] -= need
                 slots[i].append(key)
                 break
@@ -312,10 +323,9 @@ class _PackingSearch:
                     continue
                 rows = self._rows(solution)
             candidate = rows.order(self.graph, hard=True)
-            if branch.rules or self.preferred:
-                packed = self._fit(candidate)
-                if packed is not None:
-                    return candidate, packed
+            packed = self._fit(candidate)
+            if packed is not None:
+                return candidate, packed
             trials.extend(self._branches(branch, rows, candidate))
         # Minimize the final conflict only after exhausting the alternatives.
         return self.graph, self.problem.solve(failed)

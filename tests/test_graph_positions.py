@@ -717,3 +717,22 @@ def test_soft_ties_cannot_hide_a_feasible_order_of_nearby_point_nodes():
     )
     points = layout.layout(_fractional_context("cba", 0)).centers
     assert points["a"].x < points["b"].x < points["c"].x
+
+
+@pytest.mark.parametrize("offset", [0, 30, 150.2])
+def test_translating_tightly_packed_fractional_pins_preserves_the_free_slot(offset):
+    from deckkit.units import matches
+
+    layout = LayeredLayout(
+        constraints=[Pin("c", x=pt(offset)), Pin("a", x=pt(offset + 120.2))]
+    )
+    points = layout.layout(_fractional_context("abc", 40.1)).centers
+    assert matches(points["b"].x, pt(offset + 60.1))
+
+
+def test_nearly_fitting_a_slot_still_permits_hard_recovery():
+    layout = LayeredLayout(
+        constraints=[Pin("c", x=pt(30)), Pin("a", x=pt(150.2 - 1e-7))]
+    )
+    points = layout.layout(_fractional_context("abc", 40.1)).centers
+    assert points["b"].x < points["c"].x or points["b"].x > points["a"].x
