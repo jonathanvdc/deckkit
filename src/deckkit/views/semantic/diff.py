@@ -36,7 +36,7 @@ from ...theme import (
 )
 from ...tokens import DesignToken, TokenResolver
 from ...units import Length, exceeds, pt, require_length
-from ..code import _resolve_code_line
+from ..code import _listing_typography, _resolve_code_line
 from ..code_document import CodeDocument, CodeHighlighter, CodeLine, _scope
 from ..layout_view import LayoutView
 from ..rectangle import Rectangle
@@ -449,7 +449,11 @@ class Diff(StyledSemanticView["Diff.Style"]):
         policy = _DiffLayout(tuple(rows), style, self.width)
         return (
             _DiffListing(policy, children)
-            .font(style.typography)
+            .with_tokens(
+                _listing_typography(
+                    style.typography, code_role=context.environment[CodeTextStyle]
+                )
+            )
             .background(Rectangle(fill=style.background))
         )
 

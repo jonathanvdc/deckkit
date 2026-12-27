@@ -35,8 +35,8 @@ from ..layout import (
     ProposedSize,
 )
 from ..selection import SourceIndex, TextSelection
-from ..theme import AccentColor, CodeTextStyle, Color
-from ..tokens import DesignToken
+from ..theme import AccentColor, CodeTextStyle, Color, TextStyle, Typography
+from ..tokens import DesignToken, TokenOverrides
 from ..units import Length, pt, require_length
 from ._ranges import _TextRanges
 from .build_animation import BuildAnimatedView, BuildSlot
@@ -97,6 +97,14 @@ class CodeMarkRegion:
 CodeMarkRegionStyle = DesignToken[CodeMarkRegion](
     "code.mark_region", lambda _: CodeMarkRegion(), value_type=CodeMarkRegion
 )
+
+
+def _listing_typography(
+    typography: Typography, *, code_role: Typography | None = None
+) -> TokenOverrides:
+    # Bind both roles at the listing boundary. Re-evaluating CodeTextStyle
+    # inside generated text could apply a transform of TextStyle twice.
+    return {TextStyle: typography, CodeTextStyle: code_role or typography}
 
 
 def _resolve_code_line(
@@ -284,8 +292,6 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]], _Soft
             _resolve_code_line(line, self.language, context) for line in self.lines
         )
         lines = _styled_lines(lines, self._range_styles)
-        # Resolve at the listing boundary. Its typography may itself depend
-        # on the surrounding TextStyle, which the generated rows replace.
         typography = context.environment[CodeTextStyle]
         names = self._text_names()
         if self.animate_lines:
@@ -295,7 +301,6 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]], _Soft
                 end = start + len(self.lines[i].text)
                 texts.append(
                     Text(line, flow="verbatim", text_role="code")
-                    .font(typography)
                     ._row_slice(
                         i + 1, start, len(self.lines[i].indent), self._range_anchors
                     )
@@ -304,9 +309,7 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]], _Soft
                     .key(name)
                 )
         else:
-            text = Text(lines[0], *lines[1:], flow="verbatim", text_role="code").font(
-                typography
-            )
+            text = Text(lines[0], *lines[1:], flow="verbatim", text_role="code")
             text = text._with_breaks(self._breaks)
             for name, selected in self._range_anchors:
                 text = text._with_anchor(f"range:{name}", selected)
@@ -316,7 +319,7 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]], _Soft
             if self._typing is not None
             else texts
         )
-        return _CodeListing(*content)
+        return _CodeListing(*content).with_tokens(_listing_typography(typography))
 
     def _marks(self, context: Context) -> list[tuple[CodeMarkRun, str, View]]:
         marks: list[tuple[CodeMarkRun, str, View]] = []

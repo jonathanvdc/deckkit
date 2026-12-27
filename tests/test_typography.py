@@ -693,3 +693,47 @@ def test_direct_listing_font_leaves_proportional_decoration_in_its_own_role():
     custom = Code("x").font(size=pt(17)).with_token(CodeFont, Font("Source Sans 3"))
     (sample,) = compiler.compile_view(custom, inspect=True).layout.font_samples()
     assert sample.size == pt(17) and not sample.resolved.fixed_pitch
+
+
+def test_code_typography_derived_from_prose_applies_once_to_explicit_code_spans():
+    from dataclasses import replace
+
+    from deckkit.themes import CodeTextStyle, TextStyle
+    from deckkit.views import Code, CodeLine, CodeSpan
+    from deckkit.views.semantic import Diff, DiffHunk, DiffLine, Terminal
+
+    line = CodeLine(CodeSpan("x", style=SpanStyle(font=CodeTextStyle)), " y")
+    compiler = Compiler(ClarityTheme())
+    half = CodeTextStyle.transform(
+        lambda values: replace(values[TextStyle], size=values[TextStyle].size * 0.5)
+    )
+    for listing in (
+        Code(line),
+        Code(line, animate_lines=True),
+        Diff(DiffHunk(DiffLine("added", line))),
+        Terminal(Code(line)),
+    ):
+        view = listing.with_token(CodeTextStyle, half)
+        runs = compiler.compile_view(view, inspect=True).layout.font_samples(
+            text_role="code"
+        )
+        assert "".join(r.text for r in runs) == "x y"
+        assert {r.size for r in runs} == {compiler.environment[TextStyle].size * 0.5}
+
+
+def test_custom_diff_typography_respects_explicit_inline_code_role():
+    from deckkit.themes import CodeTextStyle
+    from deckkit.views import CodeLine, CodeSpan
+    from deckkit.views.semantic import Diff, DiffHunk, DiffLine
+
+    source = CodeLine(CodeSpan("x", style=SpanStyle(font=CodeTextStyle)), " y")
+    diff = (
+        Diff(DiffHunk(DiffLine("added", source)))
+        .style(typography=Typography(Font("Source Code Pro"), pt(30)))
+        .font(size=pt(13))
+    )
+    layout = Compiler(ClarityTheme()).compile_view(diff, inspect=True).layout
+    assert [(s.text, s.size) for s in layout.font_samples(text_role="code")] == [
+        ("x", pt(13)),
+        (" y", pt(30)),
+    ]

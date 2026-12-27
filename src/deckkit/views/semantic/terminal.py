@@ -44,7 +44,7 @@ from ...theme import (
 from ...tokens import DesignToken, TokenResolver
 from ...units import Length, pt, require_length
 from ..build_animation import BuildAnimatedView, BuildSlot
-from ..code import Code, CodeMarkRegion, CodeMarkRegionStyle
+from ..code import Code, CodeMarkRegion, CodeMarkRegionStyle, _listing_typography
 from ..ellipse import Ellipse
 from ..hstack import HStack
 from ..layout_view import LayoutView
@@ -377,11 +377,10 @@ class Terminal(StyledSemanticView["Terminal.Style"], BuildAnimatedView[frozenset
             entries.append(view.hidden(when=index >= self.visible_entries))
         panel: View = (
             _TerminalContent(layout, header, *entries)
-            .font(style.typography)
             .foreground_style(style.foreground)
             .with_tokens(
                 {
-                    CodeTextStyle: style.typography,
+                    **_listing_typography(style.typography),
                     CodeMarkRegionStyle: CodeMarkRegion(
                         style.padding, style.padding, fill_width=True
                     ),
