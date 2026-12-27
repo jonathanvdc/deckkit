@@ -6,11 +6,16 @@ from dataclasses import dataclass
 from enum import Enum
 
 from .animation import (
+    AfterPrevious,
+    AnimationProgram,
     Easing,
     EffectInstance,
     EffectKind,
     FallbackPolicy,
+    OnAdvance,
     TransitionEffect,
+    Trigger,
+    WithPrevious,
 )
 from .geometry import Bounds
 
@@ -75,3 +80,74 @@ def resolve_timing(effect: EffectInstance) -> EffectTiming:
     if mode is Interpolation.DISCRETE:
         duration = 0
     return EffectTiming(mode, delay, duration, animation.easing, reason)
+
+
+@dataclass(frozen=True)
+class ScheduledEffect:
+    source: EffectInstance
+    timing: EffectTiming
+    start_ms: int
+
+    @property
+    def end_ms(self) -> int:
+        return self.start_ms + self.timing.duration_ms
+
+    def progress(self, time: int) -> float:
+        if time >= self.end_ms:
+            return 1
+        fraction = (time - self.start_ms) / self.timing.duration_ms
+        if self.timing.easing is Easing.EASE_IN_OUT:
+            return fraction * fraction * (3 - 2 * fraction)
+        if self.timing.easing is Easing.EASE_IN:
+            return fraction * fraction
+        if self.timing.easing is Easing.EASE_OUT:
+            return 1 - (1 - fraction) ** 2
+        return fraction
+
+
+@dataclass(frozen=True)
+class ScheduledBuild:
+    """Offsets from the most recent presenter click or slide opening."""
+
+    trigger: Trigger
+    start_ms: int
+    end_ms: int
+    effects: tuple[ScheduledEffect, ...]
+
+
+class ScheduleError(ValueError):
+    def __init__(self, step: int, message: str):
+        self.step = step
+        super().__init__(message)
+
+
+def schedule(
+    program: AnimationProgram, *, minimum_duration_ms: int = 0
+) -> tuple[ScheduledBuild, ...]:
+    """Resolve a timeline on the target's clock, independent of click holds."""
+    result = []
+    start = end = 0
+    for step, build in enumerate(program.builds, 1):
+        trigger = build.trigger
+        if isinstance(trigger, OnAdvance):
+            start = 0
+        elif isinstance(trigger, (AfterPrevious, WithPrevious)):
+            start = (end if isinstance(trigger, AfterPrevious) else start) + round(
+                trigger.delay * 1000
+            )
+        else:
+            raise TypeError(f"Unsupported build trigger: {type(trigger).__name__}")
+        end = start
+        effects = []
+        for effect in build.effects:
+            try:
+                timing = resolve_timing(effect)
+            except ValueError as error:
+                raise ScheduleError(step, str(error)) from error
+            event = ScheduledEffect(effect, timing, start + timing.delay_ms)
+            effects.append(event)
+            end = max(
+                end, event.start_ms + max(minimum_duration_ms, timing.duration_ms)
+            )
+        result.append(ScheduledBuild(trigger, start, end, tuple(effects)))
+    return tuple(result)

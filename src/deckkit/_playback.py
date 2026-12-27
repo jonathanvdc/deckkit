@@ -8,11 +8,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from itertools import chain
 
-from ._animation_timing import Interpolation, resolve_timing
+from ._animation_timing import Interpolation, schedule
 from .animation import (
-    AfterPrevious,
-    Easing,
-    EffectInstance,
     OnAdvance,
     VisualState,
 )
@@ -34,42 +31,6 @@ _UNCHANGED = Placement()
 class Frame:
     drawable: Drawable
     placements: dict[str, Placement]
-
-
-@dataclass(frozen=True)
-class _Effect:
-    source: EffectInstance
-    start: int
-    duration: int
-    easing: Easing
-    translate: bool
-
-    @property
-    def end(self) -> int:
-        return self.start + self.duration
-
-    def progress(self, time: int) -> float:
-        if time >= self.end:
-            return 1
-        fraction = (time - self.start) / self.duration
-        if self.easing is Easing.EASE_IN_OUT:
-            return fraction * fraction * (3 - 2 * fraction)
-        if self.easing is Easing.EASE_IN:
-            return fraction * fraction
-        if self.easing is Easing.EASE_OUT:
-            return 1 - (1 - fraction) ** 2
-        return fraction
-
-
-def _schedule(source: EffectInstance, start: int) -> _Effect:
-    timing = resolve_timing(source)
-    return _Effect(
-        source,
-        start + timing.delay_ms,
-        timing.duration_ms,
-        timing.easing,
-        timing.interpolation is Interpolation.TRANSLATE,
-    )
 
 
 @dataclass(frozen=True)
@@ -159,25 +120,17 @@ class Playback:
         )
         self.starts = [0]
         self.ends = [0]
-        self.end = previous_start = previous_end = 0
+        self.end = origin = 0
         scheduled = []
-        for build in slide.animation.builds:
+        for build in schedule(slide.animation):
             if isinstance(build.trigger, OnAdvance):
-                start = self.end + click_hold_ms
-            else:
-                anchor = (
-                    previous_end
-                    if isinstance(build.trigger, AfterPrevious)
-                    else previous_start
-                )
-                start = anchor + round(build.trigger.delay * 1000)
-            effects = [_schedule(effect, start) for effect in build.effects]
-            previous_start = start
-            previous_end = max((effect.end for effect in effects), default=start)
-            self.end = max(self.end, previous_end)
-            self.starts.append(start)
+                origin = self.end + click_hold_ms
+            self.end = max(self.end, origin + build.end_ms)
+            self.starts.append(origin + build.start_ms)
             self.ends.append(self.end)
-            scheduled.append(tuple(sorted(effects, key=lambda effect: effect.start)))
+            scheduled.append(
+                tuple(replace(e, start_ms=origin + e.start_ms) for e in build.effects)
+            )
         self._builds = tuple(scheduled)
 
     def sample_times(self, interval_ms: int, quantum_ms: int) -> list[int]:
@@ -185,8 +138,8 @@ class Playback:
         # occur between the regular interpolation samples.
         times = {0, self.end, *self.starts}
         for effect in chain.from_iterable(self._builds):
-            times.update(range(effect.start, effect.end, interval_ms))
-            times.update((effect.start, effect.end))
+            times.update(range(effect.start_ms, effect.end_ms, interval_ms))
+            times.update((effect.start_ms, effect.end_ms))
         return sorted(
             {((time + quantum_ms - 1) // quantum_ms) * quantum_ms for time in times}
         )
@@ -223,7 +176,7 @@ class Playback:
             source = effect.source
             if source.local_slot is not None:
                 slots[source.identity] = source.local_slot
-            if effect.start > time:
+            if effect.start_ms > time:
                 continue
             before, after = source.before, source.after
             progress = effect.progress(time)
@@ -239,7 +192,7 @@ class Playback:
                 visible[source.identity] = (
                     (_Artwork.from_state(after, source.space),) if after else ()
                 )
-            elif effect.translate:
+            elif effect.timing.interpolation is Interpolation.TRANSLATE:
                 assert before is not None and after is not None
                 visible[source.identity] = (
                     _Artwork.from_state(

@@ -6,12 +6,11 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from enum import Enum
 
-from .._animation_timing import Interpolation, resolve_timing
+from .._animation_timing import Interpolation, ScheduledEffect, ScheduleError, schedule
 from .._diagnostics import SlideLocation
 from ..animation import (
     AfterPrevious,
     AnimationProgram,
-    EffectInstance,
     EffectKind,
     OnAdvance,
     WithPrevious,
@@ -51,6 +50,7 @@ class PptxBuild:
     trigger: PptxTrigger
     delay_ms: int
     behaviors: tuple[PptxBehavior, ...]
+    start_ms: int
 
 
 @dataclass(frozen=True)
@@ -80,12 +80,9 @@ def _trigger(value: object) -> tuple[PptxTrigger, int]:
 
 
 def _lower_effect(
-    effect: EffectInstance,
+    event: ScheduledEffect,
 ) -> tuple[PptxBehavior, PptxLoweringDiagnostic | None]:
-    try:
-        timing = resolve_timing(effect)
-    except ValueError as error:
-        raise PptxLoweringError(str(error)) from error
+    effect, timing = event.source, event.timing
     fade = timing.interpolation is Interpolation.DISSOLVE
     diagnostic = None
     if effect.kind is EffectKind.INSERT:
@@ -116,16 +113,23 @@ def plan(
 ) -> PptxAnimationPlan:
     builds = []
     diagnostics = []
-    for step, build in enumerate(program.builds, start=1):
-        with location.context(step) if location else nullcontext():
-            trigger, trigger_delay = _trigger(build.trigger)
-            behaviors = []
-            for effect in build.effects:
-                behavior, diagnostic = _lower_effect(effect)
-                behaviors.append(behavior)
-                if diagnostic is not None:
-                    diagnostics.append(diagnostic)
-            builds.append(PptxBuild(trigger, trigger_delay, tuple(behaviors)))
+    # Native visibility sets and motion paths require at least one millisecond.
+    try:
+        scheduled = schedule(program, minimum_duration_ms=1)
+    except ScheduleError as error:
+        with location.context(error.step) if location else nullcontext():
+            raise PptxLoweringError(str(error)) from error
+    for build in scheduled:
+        trigger, trigger_delay = _trigger(build.trigger)
+        behaviors = []
+        for event in build.effects:
+            behavior, diagnostic = _lower_effect(event)
+            behaviors.append(behavior)
+            if diagnostic is not None:
+                diagnostics.append(diagnostic)
+        builds.append(
+            PptxBuild(trigger, trigger_delay, tuple(behaviors), build.start_ms)
+        )
     return PptxAnimationPlan(tuple(builds), tuple(diagnostics))
 
 

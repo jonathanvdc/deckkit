@@ -292,7 +292,7 @@ def append_timing(
     effect_counts: dict[int, int] = {}
     click_children: Any = None
     effects_element: Any = None
-    group_start = build_start = build_end = 0
+    group_start = 0
     for step, build in enumerate(builds, start=1):
         on_click = build.trigger is PptxTrigger.ON_CLICK
         if on_click or click_children is None:
@@ -305,11 +305,9 @@ def append_timing(
                 begin_with=None if on_click else sequence_time.get("id"),
             )
             effects_element = None
-            build_start = build_end = 0
 
         after_previous = build.trigger is PptxTrigger.AFTER_PREVIOUS
-        build_start = (build_end if after_previous else build_start) + build.delay_ms
-        build_end = build_start
+        build_start = build.start_ms
         # With Previous shares the current group. After Previous starts a new
         # one, so its delay is measured from the beginning of the click.
         if effects_element is None or after_previous:
@@ -322,7 +320,6 @@ def append_timing(
                 group_id = effect_counts.get(effect.shape_id, 0)
                 effect_counts[effect.shape_id] = group_id + 1
                 start = build_start + effect.delay
-                build_end = max(build_end, start + effect.duration)
                 _append_effect(
                     effects_element,
                     ids,
