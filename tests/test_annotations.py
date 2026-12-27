@@ -336,8 +336,11 @@ def test_custom_annotation_receives_target_geometry_mapping(compiler):
             class Plan(ResolvedAnnotation):
                 dependencies = (target,)
 
-                def place(self, child, bounds, container):
-                    box = bounds[target].bounds
+                def place(self, child, context):
+                    box = context.bounds[target].bounds
+                    assert context.container == box
+                    with pytest.raises(TypeError):
+                        context.bounds[target] = None
                     return child.measure(ProposedSize()).place(box.x + box.width, box.y)
 
             return Plan()

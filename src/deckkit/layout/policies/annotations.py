@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
+from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
 from functools import cached_property
 from heapq import heapify, heappop, heappush
 from itertools import chain
+from types import MappingProxyType
 from typing import Union
 
 from ..._label_placement import Beside, LabelPosition, Obstacles
@@ -107,6 +109,67 @@ class ResolvedAnchor:
         return Endpoint(point, geometry.region, self.position)
 
 
+@dataclass(frozen=True)
+class AnnotationContext:
+    """Read-only geometry available for the duration of one placement.
+
+    All positions are relative to the measured content. Dependencies
+    have settled, while independent annotations may still be pending.
+    """
+
+    container: Bounds
+    bounds: Mapping[AnchorTarget, AnchorGeometry]
+    _hosts: AbstractSet[ViewIdentity]
+    _labels: Sequence[tuple[LayoutOccurrence, OrientedBounds]]
+
+    def label_obstacles(
+        self, excluding: tuple[AnchorTarget, ...] = ()
+    ) -> tuple[OrientedBounds, ...]:
+        """An endpoint on a label, including a descendant, can reach that label."""
+        owners = {_owner(t) for t in excluding}
+        return tuple(
+            box
+            for occurrence, box in self._labels
+            if occurrence.identity not in owners
+            and owners.isdisjoint(occurrence.keyed_descendants)
+        )
+
+    def obstacles(
+        self,
+        target: AnchorTarget,
+        *,
+        include_target_box: bool = False,
+        leader: Endpoint | None = None,
+    ) -> Obstacles:
+        """Score each original obstacle once, allowing a label inside its host."""
+        anchor = self.bounds[target]
+        original = anchor.origin or target
+        source = self.bounds.get(original, anchor)
+        # Canvas items passed through wrappers still belong to the canvas.
+        host = (
+            original.owner
+            if isinstance(original, ExportedAnchor) and original.owner in self._hosts
+            else None
+        )
+        boxes = (
+            g.region
+            for key, g in self.bounds.items()
+            if key != host
+            and (
+                (include_target_box and g is source)
+                or (g.origin is None and g.obstacle and g.path is None)
+            )
+        )
+        paths = (
+            g.path
+            for g in self.bounds.values()
+            if g.origin is None and g.path is not None and (g.obstacle or g is source)
+        )
+        return Obstacles.collect(
+            chain(self.label_obstacles(), boxes), paths, leader=leader
+        )
+
+
 class ResolvedAnnotation(ABC):
     inherit_visibility: bool = False
 
@@ -124,8 +187,7 @@ class ResolvedAnnotation(ABC):
     def place(
         self,
         child: LayoutChild,
-        bounds: Mapping[AnchorTarget, AnchorGeometry],
-        container: Bounds,
+        context: AnnotationContext,
     ) -> Placement:
         raise NotImplementedError
 
@@ -179,28 +241,25 @@ class ResolvedConnector(ResolvedAnnotation):
     def place(
         self,
         child: LayoutChild,
-        bounds: Mapping[AnchorTarget, AnchorGeometry],
-        container: Bounds,
+        context: AnnotationContext,
     ) -> Placement:
-        context = self.routing_context(bounds, container)
-        return self.place_path(child, self.route.route(context))
+        return self.place_path(child, self.route.route(self.routing_context(context)))
 
     def routing_context(
         self,
-        bounds: Mapping[AnchorTarget, AnchorGeometry],
-        container: Bounds,
-        obstacles: tuple[OrientedBounds, ...] = (),
+        context: AnnotationContext,
     ) -> RoutingContext:
+        bounds = context.bounds
         return RoutingContext(
             self.start.endpoint(bounds[self.start.target]),
             self.end.endpoint(bounds[self.end.target]),
             self.gap,
-            container,
+            context.container,
             tuple(
                 p if isinstance(p, Point) else p.endpoint(bounds[p.target]).point
                 for p in self.waypoints
             ),
-            obstacles,
+            context.label_obstacles(self.dependencies) if self.avoid_labels else (),
         )
 
     def place_path(self, child: LayoutChild, route: PathGeometry) -> Placement:
@@ -257,25 +316,21 @@ class ResolvedLabel(ResolvedAnnotation):
     def place(
         self,
         child: LayoutChild,
-        bounds: Mapping[AnchorTarget, AnchorGeometry],
-        container: Bounds,
-        *,
-        reserved: tuple[OrientedBounds, ...] = (),
+        context: AnnotationContext,
     ) -> Placement:
+        bounds, container = context.bounds, context.container
         plan = child.measure(
             ProposedSize()
             if isinstance(self.placement, Beside)
             else ProposedSize(container.width, container.height)
         )
         obstacles = (
-            _obstacles(
-                bounds,
-                bounds[self.anchor.target],
-                isinstance(self.placement, Beside),
-                self.leader_origin.endpoint(bounds[self.leader_origin.target])
+            context.obstacles(
+                self.anchor.target,
+                include_target_box=isinstance(self.placement, Beside),
+                leader=self.leader_origin.endpoint(bounds[self.anchor.target])
                 if self.leader
                 else None,
-                reserved,
             )
             if self.automatic
             else None
@@ -320,37 +375,6 @@ class ResolvedLabel(ResolvedAnnotation):
         )
 
 
-def _obstacles(
-    bounds: Mapping[AnchorTarget, AnchorGeometry],
-    target: AnchorGeometry,
-    include_target_box: bool,
-    leader: Endpoint | None,
-    reserved: tuple[OrientedBounds, ...],
-) -> Obstacles:
-    # Only the owner contributes geometry. A forwarded attachment still
-    # needs its own route, even when other labels may cross that route.
-    source = bounds.get(target.origin, target) if target.origin else target
-    return Obstacles.collect(
-        chain(
-            reserved,
-            (
-                g.region
-                for g in bounds.values()
-                if (include_target_box and g is source)
-                or (g.origin is None and g.obstacle and g.path is None)
-            ),
-        ),
-        # A wrapper re-exports its child's route. Score only the
-        # original so adding a wrapper cannot change its weight.
-        (
-            g.path
-            for g in bounds.values()
-            if g.origin is None and g.path is not None and (g.obstacle or g is source)
-        ),
-        leader=leader,
-    )
-
-
 @dataclass(frozen=True)
 class _Labels:
     children: frozenset[ViewIdentity]
@@ -368,32 +392,9 @@ class _Anchors:
         self.hosts: set[ViewIdentity] = set()
         self.labels: list[tuple[LayoutOccurrence, OrientedBounds]] = []
 
-    def for_annotation(
-        self, annotation: ResolvedAnnotation
-    ) -> Mapping[AnchorTarget, AnchorGeometry]:
-        """A label on a canvas item can occupy the canvas, including nested ones."""
-        if isinstance(annotation, ResolvedLabel) and annotation.automatic:
-            target = annotation.anchor.target
-            if isinstance(target, ExportedAnchor):
-                original = self.bounds[target].origin or target
-                owner = original.owner
-                if owner in self.hosts:
-                    return {
-                        **self.bounds,
-                        owner: replace(self.bounds[owner], obstacle=False),
-                    }
-        return self.bounds
-
-    def label_obstacles(
-        self, excluding: tuple[AnchorTarget, ...] = ()
-    ) -> tuple[OrientedBounds, ...]:
-        """An endpoint on a label, including a descendant, can reach that label."""
-        owners = {_owner(t) for t in excluding}
-        return tuple(
-            box
-            for occurrence, box in self.labels
-            if occurrence.identity not in owners
-            and owners.isdisjoint(occurrence.keyed_descendants)
+    def context(self, container: Bounds) -> AnnotationContext:
+        return AnnotationContext(
+            container, MappingProxyType(self.bounds), self.hosts, self.labels
         )
 
     def is_unavailable(self, target: AnchorTarget) -> bool:
@@ -579,34 +580,17 @@ def _place_ready(
     anchors: _Anchors,
     container: Bounds,
 ) -> tuple[Placement, ...]:
+    context = anchors.context(container)
     policy = batch[0].group_route
-    if policy is None and not batch[0].after_labels:
+    if policy is None:
         (task,) = batch
-        bounds = anchors.for_annotation(task.annotation)
-        if isinstance(task.annotation, ResolvedLabel) and task.annotation.automatic:
-            return (
-                task.annotation.place(
-                    task.child, bounds, container, reserved=anchors.label_obstacles()
-                ),
-            )
-        return (task.annotation.place(task.child, bounds, container),)
+        return (task.annotation.place(task.child, context),)
     connectors = []
     for task in batch:
         assert isinstance(task.annotation, ResolvedConnector)
         connectors.append(task.annotation)
-    requests = tuple(
-        c.routing_context(
-            anchors.bounds,
-            container,
-            anchors.label_obstacles(c.dependencies) if c.avoid_labels else (),
-        )
-        for c in connectors
-    )
-    paths = (
-        group_paths(policy, requests)
-        if policy is not None
-        else (connectors[0].route.route(requests[0]),)
-    )
+    requests = tuple(c.routing_context(context) for c in connectors)
+    paths = group_paths(policy, requests)
     return tuple(
         c.place_path(t.child, path) for c, t, path in zip(connectors, batch, paths)
     )
