@@ -25,6 +25,7 @@ from ..layout import (
     ProposedSize,
     ResolvedGeometry,
 )
+from ..sizing import SizeDerivation
 from ..units import Length
 from ._explanation import explain
 from .queries import LayoutQuery
@@ -71,10 +72,13 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
         return self.measurement.result.fit if self.measurement else None
 
     @property
-    def limiting_constraints(self) -> tuple[ConstraintFailure, ...]:
-        if self.fit:
-            return self.fit.limiting_constraints
+    def constraints(self) -> tuple[ConstraintFailure, ...]:
+        """Failures in this placement against its actual proposal."""
         return self.measurement.constraints if self.measurement else ()
+
+    @property
+    def sizing(self) -> SizeDerivation | None:
+        return self.measurement.result.sizing if self.measurement else None
 
     def explain(self) -> str:
         """Describe local geometry and any recorded sizing and fitting decisions."""

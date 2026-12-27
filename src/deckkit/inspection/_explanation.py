@@ -104,10 +104,12 @@ def explain(node: LayoutNode) -> str:
             )
 
     limit = fit.limiting_candidate if fit else None
-    prefix = (
+    trial_prefix = (
         f"At {_trial(limit)}, " if limit and isinstance(limit.value, Length) else ""
     )
-    for constraint in node.limiting_constraints:
+    limits = fit.limiting_constraints if fit and limit is not fit.selected else ()
+    for constraint in (*node.constraints, *limits):
+        prefix = trial_prefix if any(constraint is c for c in limits) else ""
         source = (
             describe_variants(constraint.variants)
             if constraint.variants

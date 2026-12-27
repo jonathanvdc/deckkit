@@ -283,10 +283,10 @@ def test_explanations_show_the_real_limit_without_recompiling():
     )
     plain = deck.inspect().slide(1).state().layout.find(key="fit")
     assert "Font size 10 pt" in plain.explain() and "trace=True" in plain.explain()
-    assert plain.limiting_constraints == ()
+    assert plain.constraints == ()
     node = deck.inspect(trace=True).slide(1).state().layout.find(key="fit")
     assert node.fit.limiting_candidate.value == pt(18)
-    assert node.limiting_constraints == node.fit.limiting_constraints
+    assert not node.constraints and node.fit.limiting_constraints
     assert "Selected 10 pt using binary" in node.explain()
     assert (
         "At 18 pt, variant 'long' needs 108 pt of width, 90 pt available"
@@ -592,3 +592,20 @@ def test_shared_marker_columns_reference_the_same_maximum(compiler):
     widths = [n.measurement.result.sizing.width for n in markers]
     assert len(widths) == 3 and all(w is widths[0] for w in widths)
     assert widths[0].operation == "maximum" and len(widths[0].inputs) == 3
+
+
+def test_selected_geometry_and_selection_limit_have_independent_constraints(compiler):
+    def box(w, h):
+        return Rectangle().frame(width=pt(w), height=pt(h))
+
+    choice = ViewThatFits(box(130, 10), box(40, 110), Text("other"), axes="width").key(
+        "choice"
+    )
+    node = compiler.compile_view(
+        choice.frame(width=pt(100), height=pt(90)), trace=True
+    ).layout.find(key="choice")
+    (current,) = node.constraints
+    (limit,) = node.fit.limiting_constraints
+    assert current.axis == "height" and current.required == pt(110)
+    assert limit.axis == "width" and limit.required == pt(130)
+    assert "110 pt of height" in node.explain() and "130 pt of width" in node.explain()
