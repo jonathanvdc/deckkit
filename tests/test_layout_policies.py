@@ -720,3 +720,24 @@ def test_vertical_flex_composes_padding_and_nested_limits(compiler):
     stack = VStack(first, Spacer(), spacing=pt(0)).frame(height=pt(100))
     layout = compiler.compile_view(stack).drawable.children[0].children[0]
     assert [item.bounds.height for item in layout.children] == [pt(25), pt(75)]
+
+
+def test_stack_flex_limits_follow_reserved_axes_and_rotation(compiler):
+    from deckkit.views import Variants
+
+    small = Rectangle().frame(width=pt(10), height=pt(20))
+    large = Rectangle().frame(width=pt(80), height=pt(40))
+    for view, expected in [
+        (small.rotation(90), 20),
+        (small.reserve_size(large, axes="height"), 10),
+        (small.reserve_size(large, axes="width"), 80),
+        (Variants({1: small, 2: large}, selection=1), 80),
+        (Variants({1: small, 2: large}, selection=1, reserve=None), 10),
+        (small.position(x=pt(0), y=pt(0), anchor=RelativePoint.top_left), 50),
+    ]:
+        stack = HStack(view.flex(), Spacer(), spacing=pt(0)).frame(width=pt(100))
+        layout = compiler.compile_view(stack).drawable.children[0].children[0]
+        assert [item.bounds.width for item in layout.children] == [
+            pt(expected),
+            pt(100 - expected),
+        ]

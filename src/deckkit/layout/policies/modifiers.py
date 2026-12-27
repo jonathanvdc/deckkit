@@ -16,7 +16,7 @@ from ...fitting import (
     select_first_fitting,
     select_largest_fitting,
 )
-from ...geometry import RelativePoint, Transform
+from ...geometry import RelativePoint, Transform, rotated_size
 from ...units import Length
 from .. import (
     Axes,
@@ -35,6 +35,7 @@ from .. import (
     LayoutOverflow,
     LayoutPlan,
     LayoutSize,
+    LayoutValueKey,
     LayoutValues,
     LayoutViolation,
     Measurement,
@@ -96,12 +97,20 @@ class LayeredLayout:
 
 @dataclass(frozen=True)
 class PlacementLayout:
-    preferences = staticmethod(_content_preferences)
     dependencies = staticmethod(LayoutDependencies.combining)
 
     x: Length
     y: Length
     anchor: RelativePoint | None
+
+    def preferences(self, children: Sequence[LayoutOccurrence]) -> LayoutValues:
+        values = _content_preferences(children)
+        if self.anchor is None:
+            return values
+        # Positioning fills both offered axes, even around fixed content.
+        return values.with_value(FlexWidth, FlexRange()).with_value(
+            FlexHeight, FlexRange()
+        )
 
     def measure(
         self,
@@ -372,6 +381,15 @@ class VariantLayout:
     key: Hashable
     reservation: ReservedSizeLayout | None
 
+    def preferences(self, children: Sequence[LayoutOccurrence]) -> LayoutValues:
+        # Bounds describe the slot. A variant's weight belongs to that variant.
+        values = (
+            self.reservation.preferences(children)
+            if self.reservation
+            else _content_preferences(children)
+        )
+        return values.selecting(FlexWidth, FlexHeight)
+
     def measure(
         self,
         proposal: ProposedSize,
@@ -392,12 +410,29 @@ class VariantLayout:
 
 @dataclass(frozen=True)
 class ReservedSizeLayout:
-    preferences = staticmethod(_content_preferences)
     dependencies = staticmethod(LayoutDependencies.preserving)
 
     axes: Axes
     alignment: RelativePoint
     variants: tuple[Hashable, ...] = ()
+
+    def preferences(self, children: Sequence[LayoutOccurrence]) -> LayoutValues:
+        values = _content_preferences(children)
+        axes = AxisSet.of(self.axes)
+
+        def largest(key: LayoutValueKey[FlexRange]) -> FlexRange:
+            bounds = [c.traits.preferences.get(key) or FlexRange() for c in children]
+            caps = [b.maximum for b in bounds if b.maximum is not None]
+            return FlexRange(
+                max(b.minimum for b in bounds),
+                max(caps) if len(caps) == len(bounds) else None,
+            )
+
+        if axes.width:
+            values = values.with_value(FlexWidth, largest(FlexWidth))
+        if axes.height:
+            values = values.with_value(FlexHeight, largest(FlexHeight))
+        return values
 
     def measure(
         self,
@@ -453,10 +488,25 @@ class ReservedSizeLayout:
 
 @dataclass(frozen=True)
 class RotationLayout:
-    preferences = staticmethod(_content_preferences)
     dependencies = staticmethod(LayoutDependencies.combining)
 
     degrees: float
+
+    def preferences(self, children: Sequence[LayoutOccurrence]) -> LayoutValues:
+        values = _content_preferences(children)
+        if self.degrees % 180 == 0:
+            return values
+        w = values.get(FlexWidth) or FlexRange()
+        h = values.get(FlexHeight) or FlexRange()
+        if self.degrees % 180 == 90:
+            return values.with_value(FlexWidth, h).with_value(FlexHeight, w)
+        x, y = rotated_size(w.minimum, h.minimum, self.degrees)
+        if w.maximum is None or h.maximum is None:
+            width, height = FlexRange(x), FlexRange(y)
+        else:
+            u, v = rotated_size(w.maximum, h.maximum, self.degrees)
+            width, height = FlexRange(x, u), FlexRange(y, v)
+        return values.with_value(FlexWidth, width).with_value(FlexHeight, height)
 
     def measure(
         self,
