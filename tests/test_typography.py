@@ -769,3 +769,29 @@ def test_unchanged_diff_uses_stable_typography_assignments():
     assert not compiler.changes(
         compiler.compile_view(view), compiler.compile_view(view)
     )
+
+
+@pytest.mark.parametrize("flow", ["wrapped", "verbatim"])
+@pytest.mark.parametrize("height", [18, 40])
+def test_vertical_style_changes_preserve_kerning_and_wrap(flow, height):
+    font = Font("Source Sans 3")
+    base = Text("A To", flow=flow).font(Typography(font, pt(20)))
+    styled = base.style(
+        "o", SpanStyle(font=Typography(font, pt(20), line_height=pt(height)))
+    )
+    compiler = Compiler(ClarityTheme())
+
+    def measured(view):
+        drawing = compiler.compile_view(view.frame(width=pt(36))).drawable
+        return next(
+            node.metadata.text_source.measured
+            for node in drawing.walk()
+            if node.metadata.text_source
+        )
+
+    original = measured(base)
+    mixed = measured(styled)
+    assert len(mixed.lines) == 1
+    assert mixed.width == original.width
+    assert mixed.height == max(pt(height), original.height)
+    assert [run.text for run in mixed.lines[0].glyph_runs()] == ["A To"]

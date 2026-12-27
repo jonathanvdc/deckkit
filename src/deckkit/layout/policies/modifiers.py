@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import Hashable, Sequence
 from dataclasses import dataclass, replace
 
-from ..._font_metrics import monotone_sizes
 from ..._font_fitting import (
     FontFitDecision,
     FontSize,
@@ -11,6 +10,7 @@ from ..._font_fitting import (
     FontSizeSet,
     SharedFontSize,
 )
+from ..._font_metrics import monotone_sizes
 from ...fitting import (
     BinarySearch,
     DescendingSearch,

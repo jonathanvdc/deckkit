@@ -352,6 +352,9 @@ class _ShapedRow:
     pieces: list[_TextPiece]
     indent: Length = pt(0)
     separator: _TextPiece | None = None
+    # When line-height boundaries fall within one shaped run, retain
+    # the original spans for vertical alignment.
+    vertical: list[_TextPiece] | None = None
 
     @property
     def width(self) -> Length:
@@ -359,7 +362,7 @@ class _ShapedRow:
 
     def metrics(self) -> tuple[Length, Length]:
         """Height and baseline of a visual row."""
-        pieces = self.pieces
+        pieces = self.vertical or self.pieces
         # A fallback face shares the same baseline and leading as an
         # explicitly requested run of that face. Respect exact line heights.
         ascent = max(item.metrics.ascent for item in pieces)
@@ -411,6 +414,46 @@ class _Shaper:
             )
             start += len(value)
 
+    def row(self, pieces: list[_TextPiece]) -> _ShapedRow:
+        """Preserve horizontal shaping through changes to vertical metrics."""
+        if len(pieces) < 2:
+            return _ShapedRow(pieces)
+
+        def key(piece: _TextPiece) -> tuple[ResolvedFont, Font, Length, bool, bool]:
+            return (
+                piece.font,
+                piece.requested_font,
+                piece.source.size,
+                bool(piece.source.fallback_fonts),
+                bool(piece.text),
+            )
+
+        runs = []
+        for _, group in groupby(pieces, key):
+            spans = list(group)
+            if len(spans) == 1:
+                runs.append(spans[0])
+                continue
+            tallest = max(spans, key=lambda item: item.metrics.line_height)
+            text = "".join(span.text for span in spans)
+            measured = measure_run(
+                self.measurer,
+                text,
+                tallest.font,
+                tallest.source.size,
+                self.width,
+                tallest.source.line_spacing,
+            )
+            runs.append(
+                replace(
+                    tallest,
+                    text=text,
+                    measurement=measured,
+                    offsets=tuple(end for span in spans for end in span.offsets),
+                )
+            )
+        return _ShapedRow(runs, vertical=pieces if len(runs) != len(pieces) else None)
+
     def wrapped(self, line: StyledTextLine, offset: int) -> Iterator[_ShapedRow]:
         text = "".join(span.text for span in line.spans)
         ends = tuple(
@@ -431,7 +474,7 @@ class _Shaper:
                     )
                 )
                 start = stop
-            return _ShapedRow(pieces)
+            return self.row(pieces)
 
         for position, row in wrap_words(text, self.width, shape, offset=offset):
             if position is not None:
@@ -463,11 +506,9 @@ class _Shaper:
             yield from self.wrapped(line, start)
             return
 
-        original = self.preserved(line, start, 0)
-        if not breaks or not exceeds(
-            sum((p.width for p in original), pt(0)), self.width
-        ):
-            yield _ShapedRow(original)
+        original = self.row(self.preserved(line, start, 0))
+        if not breaks or not exceeds(original.width, self.width):
+            yield original
             return
         style = next((span for span in line.spans if span.text.strip()), line.spans[0])
         space = next(self.pieces(" ", style)).width
@@ -627,7 +668,7 @@ def _reflow(
     start: int,
     breaks: tuple[BreakPoint, ...],
     space: Length,
-    original: list[_TextPiece],
+    original: _ShapedRow,
 ) -> Iterator[_ShapedRow]:
     """Shape candidate rows in their own context, retaining logical tab stops."""
     columns = logical_columns("".join(s.text for s in line.spans))
@@ -643,7 +684,7 @@ def _reflow(
     # A dense set of hints can have quadratically many distinct fragments,
     # each with per-character offsets and shaped carets. Bound that working set.
     @lru_cache(maxsize=64)
-    def pieces(a: int, b: int) -> list[_TextPiece]:
+    def shape(a: int, b: int) -> _ShapedRow:
         if a == start and b == end:
             return original
         fragment = StyledTextLine(
@@ -654,22 +695,22 @@ def _reflow(
             ),
             line.background,
         )
-        return shaper.preserved(fragment, a, columns[a - start])
+        return shaper.row(shaper.preserved(fragment, a, columns[a - start]))
 
     def measure(a: int, b: int) -> RowMetrics:
-        fragment = pieces(a, b)
+        fragment = shape(a, b)
 
         def caret(at: int) -> Length:
             # Keep kerning and ligatures across the alignment caret.
             x = pt(0)
-            for piece in fragment:
+            for piece in fragment.pieces:
                 count = bisect_right(piece.offsets, at)
                 x += piece.prefix_width(count, shaper.measurer)
                 if count < len(piece.text):
                     break
             return x
 
-        return RowMetrics(sum((p.width for p in fragment), pt(0)), caret)
+        return RowMetrics(fragment.width, caret)
 
     for row in plan_rows(start, end, breaks, shaper.width, measure, space):
-        yield _ShapedRow(pieces(row.start, row.end), row.indent)
+        yield replace(shape(row.start, row.end), indent=row.indent)
