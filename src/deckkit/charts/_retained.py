@@ -6,6 +6,7 @@ from collections.abc import Hashable, Mapping
 from dataclasses import dataclass, replace
 from math import isclose, isfinite
 
+from .._font_metrics import missing_clusters
 from ..canvas import CanvasElement, CanvasItem, CanvasScene, CanvasText
 from ..drawables import DrawableGroup, DrawableText
 from ..drawables.chart import BarPlot, ChartAxis, ChartData, ChartText, DrawableChart
@@ -128,12 +129,25 @@ def chart_data(
     def text(style: Typography, color: str) -> ChartText:
         return ChartText(canvas.font_resolver.resolve(style.font), style.size, color)
 
+    ticks = text(env[ChartTickTextStyle], ink) if x or y else None
+    # Office chooses its own tick density. Even categories hidden by the
+    # preview's collision pass can appear when the chart is resized.
+    if (
+        isinstance(plot, BarPlot)
+        and (y if plot.horizontal else x)
+        and ticks is not None
+        and env[ChartTickTextStyle].fallback_fonts
+    ):
+        for label in plot.categories:
+            if missing_clusters(label, ticks.font)[1]:
+                return f"cannot preserve font fallback for category {label!r}"
+
     return ChartData(
         plot=plot,
         x=_axis(context.x_scale, x, drawing.x_ticks),
         y=_axis(context.y_scale, y, drawing.y_ticks),
         legend=position,
-        ticks=text(env[ChartTickTextStyle], ink) if x or y else None,
+        ticks=ticks,
         titles=text(env[ChartAxisTitleTextStyle], ink)
         if (x and x.title) or (y and y.title)
         else None,

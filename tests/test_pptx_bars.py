@@ -230,3 +230,52 @@ def test_no_legend_does_not_resolve_colors_for_unpainted_cells(tmp_path):
         (Color("#ABABAB"), DesignToken("unused")), domain=("A", "B")
     )
     assert not _export(tmp_path, mark, legend=None, color_scale=scale).has_legend
+
+
+@pytest.mark.parametrize("horizontal", [False, True])
+@pytest.mark.parametrize("visible", [True, False])
+def test_native_category_font_coverage_includes_thinned_ticks(
+    tmp_path, horizontal, visible
+):
+    from deckkit.fonts import Font
+    from deckkit.themes import ChartTickTextStyle, Typography
+    from deckkit.units import pt
+
+    labels = ["a", "Ɓ" * 32, "c"]
+    category, amount = value("X", str), value("Y", len)
+    mark = BarMark(
+        labels,
+        x=amount if horizontal else category,
+        y=category if horizontal else amount,
+        orientation="horizontal" if horizontal else "vertical",
+    )
+    axis = Axis() if visible else None
+    view = (
+        Chart(
+            mark,
+            pptx="native",
+            x_axis=None if horizontal else axis,
+            y_axis=axis if horizontal else None,
+            legend=None,
+        )
+        .with_token(
+            ChartTickTextStyle,
+            Typography(
+                Font("Source Code Pro"), pt(15), fallback_fonts=(Font("Source Sans 3"),)
+            ),
+        )
+        .frame(width=pt(500) if horizontal else pt(200), height=pt(200))
+    )
+    deck = Deck([Slide(view)])
+    path = tmp_path / "category.pptx"
+    if visible:
+        if not horizontal:
+            assert all(
+                "Ɓ" not in run.text
+                for run in deck.inspect().slide(1).state().layout.font_samples()
+            )
+        with pytest.raises(ValueError, match="font fallback for category"):
+            deck.write_pptx(path)
+    else:
+        deck.write_pptx(path)
+        assert Presentation(path).slides[0].shapes[0].has_chart
