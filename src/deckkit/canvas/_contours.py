@@ -78,12 +78,16 @@ class Contour:
     def outline(self) -> tuple[Point, ...]:
         return (*self.points, self.points[0]) if self.closed else self.points
 
-    def strokes(self, clip: Bounds) -> Iterable[tuple[Point, ...]]:
+    def strokes(self, clip: Bounds) -> Iterable[Contour]:
+        if self.closed and encloses(clip, Bounds.enclosing(self.points)):
+            yield self
+            return
         runs = list(clipped_runs(self.outline, clip))
         # A closed shape has no cap or dash restart at its first vertex.
         if self.closed and len(runs) > 1 and _same_point(runs[0][0], runs[-1][-1]):
             runs[0] = runs.pop() + runs[0][1:]
-        return runs
+        for run in runs:
+            yield Contour(run)
 
 
 def flatten_path(
@@ -178,12 +182,12 @@ def _rounded_outline(bounds: Bounds, rx: Length, ry: Length) -> Contour:
 class ClippedContours:
     """Open strokes and closed fills have different behavior at the crop edge."""
 
-    fills: tuple[tuple[Point, ...], ...]
-    strokes: tuple[tuple[Point, ...], ...]
+    fills: tuple[Contour, ...]
+    strokes: tuple[Contour, ...]
 
     @property
     def bounds(self) -> Bounds | None:
-        points = tuple(p for run in (*self.fills, *self.strokes) for p in run)
+        points = tuple(p for run in (*self.fills, *self.strokes) for p in run.points)
         return Bounds.enclosing(points) if points else None
 
 
@@ -191,12 +195,12 @@ def clip_contours(
     contours: Iterable[Contour], clip: Bounds, *, filled: bool, stroked: bool
 ) -> ClippedContours:
     fills = []
-    strokes: list[tuple[Point, ...]] = []
+    strokes: list[Contour] = []
     for contour in contours:
         if filled:
             polygon = _clip_polygon(contour.points, clip)
             if polygon:
-                fills.append(polygon)
+                fills.append(Contour(polygon, closed=True))
         if stroked:
             strokes.extend(contour.strokes(clip))
     return ClippedContours(tuple(fills), tuple(strokes))

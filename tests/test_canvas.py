@@ -1331,3 +1331,16 @@ def test_self_intersecting_fill_with_zero_signed_area_survives_clipping():
     )
     clip = Bounds(pt(10), pt(10), pt(80), pt(80))
     assert CanvasScene(bow, clip=clip).anchors["bow"] == clip
+
+
+def test_clipped_control_polygon_keeps_a_closed_stroke_join(compiler):
+    commands = (
+        MoveTo(_point(10, 10)),
+        LineTo(_point(90, 10)),
+        QuadraticTo(_point(110, 50), _point(10, 90)),
+        ClosePath(),
+    )
+    scene = CanvasScene(Path(commands), clip=Bounds(pt(0), pt(0), pt(100), pt(100)))
+    result = compiler.compile_view(Canvas(lambda *_: scene))
+    (outline,) = [n for n in result.drawable.walk() if isinstance(n, DrawablePath)]
+    assert isinstance(outline.commands[-1], PathClose)

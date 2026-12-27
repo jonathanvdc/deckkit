@@ -19,10 +19,10 @@ from ..drawables import (
     PathLine,
     PathMove,
 )
-from ..geometry import Point
 from ..units import pt
 from ._contours import (
     ClippedContours,
+    Contour,
     area_overlap,
     clip_contours,
     clip_segment,
@@ -100,17 +100,17 @@ def _paint_contours(
     color = node.color if isinstance(node, DrawableRectangle) else node.fill
     split = bool(contours.fills and contours.strokes)
 
-    def path(runs: tuple[tuple[Point, ...], ...], *, fill: bool) -> DrawablePath:
+    def path(runs: tuple[Contour, ...], *, fill: bool) -> DrawablePath:
         commands: list[DrawablePathCommand] = []
         for run in runs:
-            commands.append(PathMove(run[0]))
-            commands.extend(PathLine(p) for p in run[1:])
-            if fill:
+            commands.append(PathMove(run.points[0]))
+            commands.extend(PathLine(p) for p in run.points[1:])
+            if run.closed:
                 commands.append(PathClose())
         part = "fill" if fill else "stroke"
         return DrawablePath(
             f"{node.identity}/{part}" if split else node.identity,
-            Bounds.enclosing(tuple(p for run in runs for p in run)),
+            Bounds.enclosing(tuple(p for run in runs for p in run.points)),
             node.metadata.for_part() if split else node.metadata,
             tuple(commands),
             color if fill else None,
