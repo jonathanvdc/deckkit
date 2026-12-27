@@ -34,6 +34,16 @@ class PositionSolution:
     centers: Mapping[str, Point]
     unmet: tuple[PreferenceViolation, ...]
 
+    @property
+    def penalty(self) -> float:
+        """Weighted preference error for comparing feasible placements."""
+        weights = {
+            "weak": kiwi.strength.weak,
+            "medium": kiwi.strength.medium,
+            "strong": kiwi.strength.strong,
+        }
+        return fsum(i.error.points * weights[i.relation.strength] for i in self.unmet)
+
 
 class PositionConflict(ValueError):
     """A minimal conflicting set of authored required constraints."""
@@ -112,25 +122,71 @@ def solve_positions(
     Width and height are fixed. The input x and y are weak tie breakers for
     underdetermined axes. All authored preferences have higher strength.
     """
-    sizes = keyed(bounds, "layout")
-    rules = tuple(constraints)
-    solver = kiwi.Solver()
-    boxes = {
-        k: _Box(kiwi.Variable(k + ".x"), kiwi.Variable(k + ".y"), b.width, b.height)
-        for k, b in sizes.items()
-    }
-    clauses: list[_Clause] = []
-    for i, rule in enumerate(rules):
-        # Minimize conflicts by complete declaration. A later clause of
-        # this same rule may make an earlier reported rule redundant.
-        group = [_Clause(i, rel, _compile(rel, boxes)) for rel in rule.relations()]
-        clauses.extend(group)
-        try:
-            for item in group:
-                solver.addConstraint(item.compiled)
-        except kiwi.UnsatisfiableConstraint:
-            raise _conflict(clauses, rules) from None
+    return PositionProblem(bounds, constraints).solve()
 
+
+class PositionProblem:
+    """A measured system reusable with different additional constraints.
+
+    Expand each common declaration once. Each trial has an independent
+    solver and starts with the same measured suggestions.
+    """
+
+    def __init__(
+        self, bounds: Mapping[K, Bounds], constraints: Iterable[PositionConstraint]
+    ):
+        self._sizes = keyed(bounds, "layout")
+        self._rules = tuple((rule, tuple(rule.relations())) for rule in constraints)
+
+    def solve(self, additional: Iterable[PositionConstraint] = ()) -> PositionSolution:
+        """Return a solution, explaining incompatible required declarations."""
+        result = self._solve(additional, explain=True)
+        assert result is not None
+        return result
+
+    def try_solve(
+        self, additional: Iterable[PositionConstraint] = ()
+    ) -> PositionSolution | None:
+        """Return None on a conflict without the cost of minimizing its cause."""
+        return self._solve(additional, explain=False)
+
+    def _solve(
+        self, additional: Iterable[PositionConstraint], *, explain: bool
+    ) -> PositionSolution | None:
+        sizes = self._sizes
+        solver = kiwi.Solver()
+        boxes = {
+            k: _Box(kiwi.Variable(k + ".x"), kiwi.Variable(k + ".y"), b.width, b.height)
+            for k, b in sizes.items()
+        }
+        clauses: list[_Clause] = []
+        pairs = (
+            *self._rules,
+            *((rule, tuple(rule.relations())) for rule in additional),
+        )
+        rules = tuple(rule for rule, _ in pairs)
+        for i, (_, relations) in enumerate(pairs):
+            # Minimize conflicts by complete declaration. A later clause of
+            # this same rule may make an earlier reported rule redundant.
+            group = [_Clause(i, rel, _compile(rel, boxes)) for rel in relations]
+            clauses.extend(group)
+            try:
+                for item in group:
+                    solver.addConstraint(item.compiled)
+            except kiwi.UnsatisfiableConstraint:
+                if not explain:
+                    return None
+                raise _conflict(clauses, rules) from None
+        return _finish(solver, boxes, sizes, clauses, rules)
+
+
+def _finish(
+    solver: kiwi.Solver,
+    boxes: Mapping[str, _Box],
+    sizes: Mapping[str, Bounds],
+    clauses: list[_Clause],
+    rules: tuple[PositionConstraint, ...],
+) -> PositionSolution:
     # First optimize the author's preferences. Adding low-weight stays
     # can change that optimum in high-leverage systems. Compare the total
     # cost instead of freezing individual residuals as extra equalities,

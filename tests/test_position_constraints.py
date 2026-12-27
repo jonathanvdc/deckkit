@@ -263,3 +263,28 @@ def test_initial_coordinates_survive_when_stays_would_change_authored_optimum():
     assert result.centers["a"].x.points == pytest.approx(100)
     assert result.centers["a"].y == box().center.y
     assert result.centers["b"] == box().center
+
+
+def test_position_problem_shares_declarations_without_sharing_trial_state():
+    from deckkit.constraints import PositionProblem
+
+    calls = []
+    pref = Pin("a", x=pt(100), strength="strong")
+
+    class Custom:
+        def relations(self):
+            calls.append(True)
+            return pref.relations()
+
+    rule = Custom()
+    problem = PositionProblem({"a": box()}, [rule])
+    one = Pin("a", x=pt(10))
+    two = Pin("a", x=pt(20))
+    assert problem.try_solve([one, two]) is None
+    assert problem.solve([one]).penalty > problem.solve([two]).penalty
+    assert problem.solve().penalty == 0
+    assert problem.solve([one]).unmet[0].constraint is rule
+    with pytest.raises(PositionConflict) as error:
+        problem.solve([one, two])
+    assert error.value.constraints == (one, two)
+    assert len(calls) == 1

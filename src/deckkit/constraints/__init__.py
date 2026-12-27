@@ -13,6 +13,7 @@ from ._rules import (
 )
 from ._solver import (
     PositionConflict,
+    PositionProblem,
     PositionSolution,
     PreferenceViolation,
     solve_positions,
@@ -29,6 +30,7 @@ __all__ = [
     "Pin",
     "PositionConflict",
     "PositionConstraint",
+    "PositionProblem",
     "PositionSolution",
     "PreferenceViolation",
     "Relation",
