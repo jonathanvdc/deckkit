@@ -19,6 +19,13 @@ from .context import ResolvedPositionScale
 from .scales import BandScale
 from .ticks import check_tick_count
 
+GRID_WIDTH = pt(0.5)
+AXIS_WIDTH = pt(1)
+_AXIS_STROKE = Stroke(ChartAxisColor, AXIS_WIDTH)
+_TICK_LENGTH = pt(4)
+_LABEL_GAP = pt(2)
+_TITLE_GAP = pt(6)
+
 
 @dataclass(frozen=True)
 class Axis:
@@ -27,22 +34,25 @@ class Axis:
     ticks: tuple[Hashable, ...] | None = None
     formatter: Callable[[object], str] | None = None
     grid: bool = True
-    label_policy: Literal["automatic", "all"] = "automatic"
+    label_policy: Literal["automatic", "all", "none"] = "automatic"
     label_rotation: float = 0.0
+    line: Stroke | None = _AXIS_STROKE
+    tick_mark: Stroke | None = _AXIS_STROKE
 
     def __post_init__(self) -> None:
         check_tick_count(self.tick_count)
         if self.formatter is not None and not callable(self.formatter):
             raise TypeError("Axis formatter must be callable")
-        if self.label_policy not in ("automatic", "all"):
-            raise ValueError("Axis label policy must be automatic or all")
+        for name, stroke in (("line", self.line), ("tick_mark", self.tick_mark)):
+            if stroke is not None and not isinstance(stroke, Stroke):
+                raise TypeError(f"Axis.{name} must be a Stroke or None")
+        if self.label_policy not in ("automatic", "all", "none"):
+            raise ValueError("Axis label policy must be automatic, all or none")
         if not isfinite(self.label_rotation):
             raise ValueError("Axis label rotation must be finite")
 
 
 DEFAULT_AXIS = Axis()
-GRID_WIDTH = pt(0.5)
-AXIS_WIDTH = pt(1)
 
 
 @dataclass(frozen=True)
@@ -101,12 +111,32 @@ class MeasuredAxis:
         return max(self.limits[0] + half, min(preferred, self.limits[1] - half))
 
     @property
+    def tick_length(self) -> Length:
+        return _TICK_LENGTH if self.spec.tick_mark and self.ticks else pt(0)
+
+    @property
+    def label_offset(self) -> Length:
+        return self.tick_length + (
+            _LABEL_GAP if self.tick_length > pt(0) else _TITLE_GAP
+        )
+
+    def title_offset(self, label_depth: Length) -> Length:
+        depth = (
+            self.label_offset + label_depth if label_depth > pt(0) else self.tick_length
+        )
+        return depth + _TITLE_GAP
+
+    @property
     def thickness(self) -> Length:
         tick = max(
             (b.height if self.channel == "x" else b.width for _, _, b in self.ticks),
             default=pt(0),
         )
-        return pt(8) + tick + (self.title.height + pt(4) if self.spec.title else pt(0))
+        if self.spec.title:
+            return self.title_offset(tick) + self.title.height
+        return (
+            self.label_offset + tick + _LABEL_GAP if tick > pt(0) else self.tick_length
+        )
 
 
 @dataclass(frozen=True)
@@ -209,21 +239,27 @@ def _draw_axis(
             else Point(plot.x - outside, along)
         )
 
-    stroke = Stroke(ChartAxisColor, AXIS_WIDTH)
     grid = Stroke(ChartGridColor, GRID_WIDTH)
-    result: list[CanvasElement] = [Line(point(start), point(end), stroke)]
+    result: list[CanvasElement] = []
+    if spec.line:
+        result.append(Line(point(start), point(end), spec.line))
     label_depth = pt(0)
     for tick in ticks:
         pos = tick.position
         if spec.grid and start < pos < end:
             result.append(Line(point(pos, -depth), point(pos), grid))
-        result.append(Line(point(pos), point(pos, pt(4)), stroke))
+        if spec.tick_mark:
+            result.append(
+                Line(point(pos), point(pos, axis.tick_length), spec.tick_mark)
+            )
+        if spec.label_policy == "none":
+            continue
         size = tick.bounds.height if horizontal else tick.bounds.width
         label_depth = max(label_depth, size)
         result.append(
             CanvasText(
                 tick.label,
-                point(tick.center, pt(6) + size / 2),
+                point(tick.center, axis.label_offset + size / 2),
                 typography=ChartTickTextStyle,
                 color=ChartAxisColor,
                 horizontal_alignment="center",
@@ -236,7 +272,7 @@ def _draw_axis(
         result.append(
             CanvasText(
                 spec.title,
-                point(center, pt(12) + label_depth + axis.title.height / 2),
+                point(center, axis.title_offset(label_depth) + axis.title.height / 2),
                 typography=ChartAxisTitleTextStyle,
                 color=ChartAxisColor,
                 horizontal_alignment="center",
@@ -285,6 +321,9 @@ def _measure_ticks(
 ) -> tuple[tuple[float | Hashable, str, Bounds], ...]:
     items = []
     values = _ticks(scale, axis)
+    if axis.label_policy == "none":
+        empty = Bounds(pt(0), pt(0), pt(0), pt(0))
+        return tuple((value, "", empty) for value in values)
     for value, label in zip(values, _labels(scale, axis, values)):
         bounds = CanvasText(
             label,

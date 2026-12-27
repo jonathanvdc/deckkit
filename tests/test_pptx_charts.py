@@ -133,6 +133,12 @@ def test_shapes_remain_default_and_svg_keeps_measured_geometry(tmp_path):
     "chart, reason",
     [
         (Chart(_line(label=True), pptx="native"), "direct line labels"),
+        (Chart(_line(), x_axis=Axis(tick_mark=None), pptx="native"), "custom x-axis"),
+        (Chart(_line(), y_axis=Axis(line=None), pptx="native"), "custom y-axis"),
+        (
+            Chart(_line(), y_axis=Axis(label_policy="none"), pptx="native"),
+            "custom y-axis",
+        ),
         (Chart(_line(), x_axis=Axis(formatter=str), pptx="native"), "custom x-axis"),
         (Chart(_line(), legend=Legend(title="Custom"), pptx="native"), "custom legend"),
         (Chart(_line(visible=lambda v: v[0] == "New"), pptx="native"), "visible"),

@@ -19,7 +19,7 @@ from ..theme import (
     PrimaryColor,
     Typography,
 )
-from .axes import AXIS_WIDTH, GRID_WIDTH, Axis, AxisDrawing
+from .axes import AXIS_WIDTH, DEFAULT_AXIS, GRID_WIDTH, Axis, AxisDrawing
 from .content import MarkPlan
 from .context import ChartContext, ResolvedPositionScale
 from .legends import Legend
@@ -75,14 +75,17 @@ def chart_data(
         if isinstance(scale, LogScale):
             return "requires linear numeric axes"
         if spec and (
-            spec.ticks is not None
+            spec.line != DEFAULT_AXIS.line
+            or spec.tick_mark != DEFAULT_AXIS.tick_mark
+            or spec.label_policy == "none"
+            or spec.ticks is not None
             or spec.formatter is not None
             or (
                 spec.label_rotation
                 and (not isinstance(scale, BandScale) or abs(spec.label_rotation) > 90)
             )
         ):
-            return f"uses custom {name}-axis ticks, formatting or rotation"
+            return f"uses custom {name}-axis strokes, ticks, formatting or rotation"
     if plan.plot_data is None:
         return "requires a supported single plot"
     plot = plan.plot_data(context)
