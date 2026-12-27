@@ -57,7 +57,7 @@ class Chart(CompositeView):
     """Draw marks on shared scales and optionally avoid data label collisions.
 
     With label_policy="automatic", the chart moves point and bar labels and
-    omits those that cannot fit. The default "all" keeps their fixed anchors.
+    omits those that cannot fit. The default "all" keeps every label, shifting point labels at plot edges.
     """
 
     content: ChartContent

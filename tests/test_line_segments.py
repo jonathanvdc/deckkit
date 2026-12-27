@@ -461,3 +461,25 @@ def test_omitted_direct_label_reselects_when_the_final_inset_changes_the_endpoin
     assert [n.text for n in draw(compiler, mark, x_scale=scale, y_scale=scale)[1]] == [
         "show"
     ]
+
+
+def test_longer_replacement_direct_label_stays_inside_the_plot(compiler):
+    from deckkit.charts import LinearScaleSpec
+
+    scale = LinearScaleSpec(domain=(0, 1))
+    mark = LineMark(
+        enumerate((0.3, 1, -1, 2.3e-9)),
+        x=value("x", lambda r: r[1]),
+        y=value("y", lambda r: 0.5),
+        point_radius=pt(0),
+        series="S",
+        label=lambda r: "Short" if r[0] == 3 else "A much longer fallback",
+    )
+    paths, labels, _ = draw(compiler, mark, x_scale=scale, y_scale=scale)
+    assert [n.text for n in labels] == ["A much longer fallback"]
+    assert (
+        pt(12)
+        <= labels[0].bounds.x
+        < labels[0].bounds.x + labels[0].bounds.width
+        < paths[0].commands[1].point.x
+    )

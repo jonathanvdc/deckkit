@@ -129,6 +129,38 @@ class _Label:
     keys: tuple[str, ...]
     target: CanvasElement | Bounds
 
+    def at(self, box: Bounds, plot: Bounds) -> CanvasItem:
+        text = self.text
+        if box != self.preferred:
+            text = replace(
+                text,
+                position=Point(
+                    text.position.x + (box.x - self.preferred.x),
+                    text.position.y + (box.y - self.preferred.y),
+                ),
+            )
+        return CanvasItem(text, plot, visible=self.visible)
+
+    def fixed(self, plot: Bounds) -> CanvasItem:
+        box = self.preferred
+        # A final inset can change a line's last visible observation and
+        # hence its label width. Keep every point label that can fit in view.
+        if (
+            self.kind == "point"
+            and not _contains(plot, box)
+            and box.width <= plot.width
+            and box.height <= plot.height
+        ):
+            for candidate in _candidates(self, box.y, plot):
+                if _contains(plot, candidate):
+                    return self.at(candidate, plot)
+            box = replace(
+                box,
+                x=max(plot.x, min(box.x, plot.x + plot.width - box.width)),
+                y=max(plot.y, min(box.y, plot.y + plot.height - box.height)),
+            )
+        return self.at(box, plot)
+
     @cached_property
     def tip(self) -> Point:
         """Rightmost boundary at the preferred height, or the nearest visible row."""
@@ -361,20 +393,19 @@ def place_labels(
             layer.omitted.extend(request.keys)
             continue
         visible = owner.visible and request.visible
+        label = _Label(
+            request.text,
+            owner.region,
+            request.text.measured_anchor_bounds(canvas),
+            request.kind,
+            visible,
+            request.keys,
+            request.mark,
+        )
         if automatic:
-            labels.append(
-                _Label(
-                    request.text,
-                    owner.region,
-                    request.text.measured_anchor_bounds(canvas),
-                    request.kind,
-                    visible,
-                    request.keys,
-                    request.mark,
-                )
-            )
+            labels.append(label)
         else:
-            layer.items.append(CanvasItem(request.text, plot, visible=visible))
+            layer.items.append(label.fixed(plot))
             layer.omitted.extend(request.keys[1:])
     if labels:
         _place_automatically(labels, plot, layout, layer)
@@ -416,15 +447,7 @@ def _place_automatically(
                 layer.items.append(CanvasItem(leader, plot, visible=label.visible))
             else:
                 layer.omitted.extend(label.keys[1:])
-            text = label.text
-            shifted = replace(
-                text,
-                position=Point(
-                    text.position.x + (box.x - preferred.x),
-                    text.position.y + (box.y - preferred.y),
-                ),
-            )
-            layer.items.append(CanvasItem(shifted, plot, visible=label.visible))
+            layer.items.append(label.at(box, plot))
             break
         else:
             layer.omitted.extend(label.keys)
