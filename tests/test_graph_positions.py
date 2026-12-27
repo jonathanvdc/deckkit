@@ -537,7 +537,7 @@ def test_disjoint_reference_does_not_trigger_refinement_or_change_guides():
     context = replace(_context("abcde"), edges=edges)
     base = LayeredLayout(constraints=[Align("a", "b")])
     extra = KeepPositions(GraphLayoutResult({}))
-    assert replace(base, constraints=[*base.constraints, extra]).layout(
+    assert replace(base, constraints=(*base.constraints, extra)).layout(
         context
     ) == base.layout(context)
 
@@ -602,7 +602,7 @@ def test_no_op_refinement_preserves_all_guide_tracks(direction):
     a = baseline.centers["A"]
     pin = Pin("A", y=a.y) if direction in ("down", "up") else Pin("A", x=a.x)
     for rule in [pin, KeepPositions(baseline)]:
-        actual = replace(layout, constraints=[rule]).layout(context)
+        actual = replace(layout, constraints=(rule,)).layout(context)
         assert actual.centers == baseline.centers
         assert actual.waypoints == baseline.waypoints
 
@@ -663,3 +663,22 @@ def test_new_siblings_can_break_ties_differently_in_independent_rows(direction):
     result = policy.layout(graph("abcdef", ("ad", "be", "cf")))
     assert not result.unmet
     assert all(result.centers[k] == p for k, p in prior.centers.items())
+
+
+def test_sub_point_solver_residuals_do_not_break_a_shared_track():
+    from dataclasses import replace
+
+    box = Bounds(pt(0), pt(0), pt(40.1), pt(20))
+    pairs = ("AB", "AC", "AD", "AE", "BC", "CD", "CE")
+    context = GraphLayoutContext(
+        {k: NodeGeometry(box, box, box) for k in "ABCDE"},
+        tuple(LayoutEdge(pair, *pair) for pair in pairs),
+        ProposedSize(),
+    )
+    policy = LayeredLayout()
+    before = policy.layout(context)
+    after = replace(policy, constraints=(Pin("A", y=before.centers["A"].y),)).layout(
+        context
+    )
+    assert len(before.waypoints["AD"]) == 2
+    assert after.waypoints == before.waypoints

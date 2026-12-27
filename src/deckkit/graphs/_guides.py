@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from itertools import groupby
 
 from ..geometry import Point
-from ..units import Length, pt
+from ..units import Length, exceeds, matches, pt
 from ._layers import LayerGeometry
 from ._ordering import LayerGraph, Vertex
 
@@ -19,7 +19,7 @@ def _tracks(
 ) -> dict[Vertex, Length]:
     """Keep each guide in its available space after moving the real nodes."""
     cross = geometry.axes.cross
-    if all(centers[k] == points[k] for k in centers):
+    if all(matches(cross(centers[k]), cross(points[k])) for k in centers):
         return {k: cross(p) for k, p in points.items()}
     breadth, gap = geometry.breadth, geometry.gap
     coordinates: dict[Vertex, Length] = {k: cross(p) for k, p in centers.items()}
@@ -87,7 +87,7 @@ def _straighten(
             if i + 1 < len(row):
                 following = row[i + 1]
                 right = min(right, cross[following] - breadth[following] / 2 - gap)
-        if left <= right:
+        if not exceeds(left, right):
             target = sum((cross[k] for k in indices), pt(0)) / len(indices)
             for key in indices:
                 cross[key] = min(right, max(left, target))
