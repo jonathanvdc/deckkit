@@ -246,7 +246,8 @@ class LineMark(ChartContent, Generic[Datum]):
     each series, and the color scale overrides the resulting stroke color.
 
     An optional segment(a,b) chooses how to connect successive rows
-    within a run. Return None to leave a gap, or LineSegment to draw it.
+    within a group, including rows awaiting a reveal. Return None to leave
+    a gap, or LineSegment to draw it.
 
     Set label=True to name each series at its last visible observation, or
     pass a function of that row returning custom text or None to omit it.
@@ -542,18 +543,20 @@ class _Lines(PreparedChartContent, Generic[Datum]):
                 if self.mark.key is not None or self.mark.series is not None
                 else None
             )
-            names = (
-                tuple(
-                    keys.run(row.key if row.key is not None else i)
-                    for i, row in enumerate(rows)
-                )
-                if keys
-                else ()
+            ids = tuple(
+                row.key if row.key is not None else i for i, row in enumerate(rows)
             )
+            if keys:
+                declared.extend(keys.run(k) for k in ids)
+                declared.extend(keys.vertex(k) for k in ids)
             for run in plan.runs:
-                name = names[run.vertices[0].index] if names else None
+                name = None
+                if keys:
+                    first = ids[run.vertices[0].index]
+                    name = (
+                        keys.run(first) if len(run.vertices) > 1 else keys.vertex(first)
+                    )
                 run.draw(result, context, name, self.mark.point_radius, end)
-            declared.extend(names)
             key = keys.end() if keys and self.mark.label is not None else None
             declared.extend(datum_parts(key, label=True, leader=True))
             if end is None:

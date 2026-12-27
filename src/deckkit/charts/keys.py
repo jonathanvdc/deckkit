@@ -131,6 +131,10 @@ class SeriesKeys:
         """Select a continuous line by its first row’s key or group-local index."""
         return f"{self._prefix}/run:{_key(first)}"
 
+    def vertex(self, key: str | int) -> str:
+        """Select a line observation independently of the path it starts."""
+        return f"{self._prefix}/vertex:{_key(key)}"
+
     def end(self, *, part: _EndPart = "mark") -> str:
         """Select a direct line label, endpoint marker or leader."""
         if part not in ("mark", "label", "leader"):

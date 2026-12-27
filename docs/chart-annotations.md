@@ -184,7 +184,9 @@ Use a stable, explicit `series` name to avoid depending on the axis label.
 A line with `series` and no `key` uses the first observation’s index within
 its group for each run. `cpu.run()` selects the run starting at index zero.
 A lone observation paints a dot when its radius is positive. Use `Anchor`
-for a dot and `cpu.end()` if that dot carries the direct label. A zero
+with `cpu.vertex(2018)` for the dot. Its `run` attachment is unavailable,
+so a path callout disappears automatically. Use `cpu.end()` if that dot
+carries the direct label. A zero
 `point_radius` suppresses the marker. The label on a connected run still
 has its own attachment. An interval with zero `cap_length` omits both caps.
 
@@ -235,6 +237,7 @@ Adjacent connections with the same stroke and visibility stay on one path.
 Set `LineSegment(starts_run=True)` on the first connection of a new path
 to give it a separate attachment even when both paths look the same. For a
 staged reveal, keep `starts_run` stable and change `visible`. Hidden
-connections reserve their stroke width and geometry. A group color channel
+connections reserve their stroke width and geometry. Opacity only changes
+the paint. Use `visible=False` to hide labels and callouts as well. A group color channel
 overrides the stroke color. A direct label follows the last visible endpoint.
 Use shape export for segmented lines.

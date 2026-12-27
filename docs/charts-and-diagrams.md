@@ -552,6 +552,9 @@ to remove the dots and suppress isolated observations.
 
 ## Show a trend over time
 
+For forecasts, gaps or staged reveals, see
+[change style at a data point](chart-annotations.md#change-style-at-a-data-point).
+
 `LineMark` connects observations in the order you supply them. Sort by the
 x value first if the data arrives out of order. The x channel accepts
 numeric positions or categories, while the y channel takes numbers.

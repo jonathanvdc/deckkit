@@ -996,7 +996,7 @@ def test_line_gaps_are_local_to_each_category(compiler, hidden):
     assert dot.fill_opacity == a.stroke_opacity == 0.7
     assert dot.bounds.x < a.bounds.x
     assert len({a.identity, b.identity, dot.identity}) == 3
-    assert dot.identity.endswith("/run:1") and b.identity.endswith("/run:1")
+    assert dot.identity.endswith("/vertex:1") and b.identity.endswith("/run:1")
     assert a.identity.endswith("/run:3")
 
 

@@ -216,3 +216,16 @@ def test_markerless_label_checks_the_final_data_area(compiler):
         point_radius=pt(0),
     )
     assert draw(compiler, mark, x_scale=scale, y_scale=scale) == ([], [], [])
+
+
+def test_path_caption_suppresses_when_a_gap_leaves_only_a_dot(compiler):
+    from deckkit.annotations import Anchor
+
+    keys = SeriesKeys("CPU")
+    dot = Label(Anchor.descendant("plot", keys.vertex(100)), "Dot")
+    path = Label(PathAnchor.descendant("plot", keys.run(100)), "Path")
+    _, labels, markers = draw(
+        compiler, line(lambda a, b: None if a == 0 else LineSegment()), dot, path
+    )
+    assert len(markers) == 1
+    assert [n.text for n in labels] == ["Dot"]
