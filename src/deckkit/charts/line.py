@@ -18,10 +18,10 @@ from ._marks import (
     StrokeValue,
     _point_label,
     _point_label_overflow,
-    _series_key,
     check_positions,
     group_domain,
     observe,
+    series_keys,
     with_color,
 )
 from .content import (
@@ -35,6 +35,7 @@ from .content import (
     Value,
 )
 from .context import ChartContext
+from .keys import SeriesKeys
 from .labels import DataLabel, LabelSpec, resolve_label
 from .scales import BandScale
 
@@ -314,12 +315,12 @@ class _Lines(PreparedChartContent, Generic[Datum]):
                 line.points,
                 self._stroke(context, line),
             )
-            prefix = _series_key(
+            keys = series_keys(
                 self.mark.series or self.mark.y.label, category, self.grouped
             )
             hidden = not any(p.visible for p in rows)
             for element in self._series_elements(
-                context, rows, stroke, prefix, end, include_hidden=hidden
+                context, rows, stroke, keys, end, include_hidden=hidden
             ):
                 result.add(element, visible=not hidden)
             if end is None:
@@ -327,7 +328,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             x = context.center("x", rows[end.index].x)
             y = context.position("y", end.ordinate)
             key = (
-                f"{prefix}/end"
+                keys.end()
                 if self.mark.key is not None or self.mark.series is not None
                 else None
             )
@@ -354,7 +355,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
         context: ChartContext,
         rows: Sequence[_Sample[Datum]],
         stroke: Stroke,
-        prefix: str,
+        keys: SeriesKeys,
         end: _LineLabel | None,
         *,
         include_hidden: bool,
@@ -386,7 +387,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
                     if self.mark.key is not None
                     else index
                 )
-                cluster_key = f"{prefix}/run:{anchor}"
+                cluster_key = keys.run(anchor)
             if len(points) > 1:
                 yield Path(
                     (MoveTo(points[0]), *(LineTo(point) for point in points[1:])),

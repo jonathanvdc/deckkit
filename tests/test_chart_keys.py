@@ -1,0 +1,53 @@
+import pytest
+
+from deckkit.annotations import Anchor, Annotated, Label, PathAnchor
+from deckkit.charts import Chart, LineMark, PointMark, SeriesKeys, value
+from deckkit.drawables import DrawableText
+
+
+def test_user_ids_are_escaped_per_component():
+    assert SeriesKeys("R/datum:a").datum("b") != SeriesKeys("R").datum("a/datum:b")
+    assert SeriesKeys("R").datum("a%2Fb") != SeriesKeys("R").datum("a/b")
+    assert SeriesKeys("R/group:'A'").run() != SeriesKeys("R", group="A").run()
+
+
+def test_attach_to_grouped_series_and_its_label(compiler):
+    line = LineMark(
+        [1, 2],
+        x=value("x", float),
+        y=value("y", float),
+        key=str,
+        color=value("team", lambda _: "A/B"),
+        series="cost",
+        label=True,
+    )
+    keys = SeriesKeys("cost", group="A/B")
+    view = Annotated(
+        Chart(line).key("plot"),
+        Label(PathAnchor.descendant("plot", keys.run("1")), "Halfway"),
+        Label(Anchor.descendant("plot", keys.end(part="label")), "Cost"),
+    )
+    assert {
+        n.text
+        for n in compiler.compile_view(view).drawable.walk()
+        if isinstance(n, DrawableText)
+    } >= {"Halfway", "Cost"}
+
+
+def test_keyed_point_uses_channel_label_when_series_is_omitted(compiler):
+    point = PointMark(
+        [1], x=value("x", float), y=value("Count", float), key=lambda _: "x/y"
+    )
+    key = SeriesKeys("Count").datum("x/y")
+    compiler.compile_view(
+        Annotated(
+            Chart(point).key("plot"), Label(Anchor.descendant("plot", key), "Here")
+        )
+    )
+
+
+def test_unknown_parts_rejected():
+    with pytest.raises(ValueError, match="part"):
+        SeriesKeys("cost").datum(0, part="foo")
+    with pytest.raises(ValueError, match="part"):
+        SeriesKeys("cost").end(part="missing")

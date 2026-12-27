@@ -17,10 +17,10 @@ from ._marks import (
     PositionValue,
     StyleValue,
     _label_bounds,
-    _series_key,
     check_positions,
     group_domain,
     observe,
+    series_keys,
     with_color,
 )
 from .content import (
@@ -33,6 +33,7 @@ from .content import (
     Value,
 )
 from .context import ChartContext
+from .keys import label_key, missing_key
 from .labels import DataLabel, LabelRequest, LabelSpec, resolve_label
 from .scales import BandScale, BandScaleSpec, LinearScale
 
@@ -231,12 +232,12 @@ class _Bars(PreparedChartContent, Generic[Datum]):
             if groups is not None:
                 start += groups(group)
             center = start + width / 2
-            prefix = _series_key(
+            keys = series_keys(
                 self.mark.series,
                 group,
                 self.mark.group is not None or self.mark.color is not None,
             )
-            key = f"{prefix}/datum:{self.mark.key(datum)}" if self.mark.key else None
+            key = keys.datum(self.mark.key(datum)) if self.mark.key else None
             if raw is None:
                 assert self.mark.missing_label is not None
                 marker = self._missing_marker(
@@ -279,7 +280,7 @@ class _Bars(PreparedChartContent, Generic[Datum]):
                     color=spec.paint(datum, fill, PrimaryColor),
                     horizontal_alignment=horizontal_alignment,
                     vertical_alignment=vertical_alignment,
-                    key=f"label:{key}" if key else None,
+                    key=label_key(key) if key else None,
                 )
                 result.labels.append(
                     LabelRequest(
@@ -312,7 +313,7 @@ class _Bars(PreparedChartContent, Generic[Datum]):
             color=PrimaryColor,
             horizontal_alignment="center",
             vertical_alignment="center",
-            key=f"missing:{key}" if key else None,
+            key=missing_key(key) if key else None,
         )
 
     def _plot_data(

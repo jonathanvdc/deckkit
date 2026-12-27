@@ -16,9 +16,9 @@ from ._marks import (
     StyleValue,
     _point_label,
     _point_label_overflow,
-    _series_key,
     check_positions,
     observe,
+    series_keys,
     with_color,
 )
 from .content import (
@@ -178,10 +178,10 @@ class _Points(PreparedChartContent, Generic[Datum]):
             )
             center_x = context.center("x", point.x)
             center_y = context.center("y", point.y)
-            prefix = _series_key(
+            keys = series_keys(
                 mark.series or mark.y.label, category, mark.color is not None
             )
-            key = f"{prefix}/datum:{mark.key(datum)}" if mark.key else None
+            key = keys.datum(mark.key(datum)) if mark.key else None
             bounds = Bounds(
                 center_x - radius, center_y - radius, radius * 2, radius * 2
             )

@@ -23,6 +23,7 @@ from .content import (
     Value,
 )
 from .context import ChartContext
+from .keys import SeriesKeys
 
 Datum = TypeVar("Datum")
 _Axis = Literal["x", "y"]
@@ -194,7 +195,7 @@ class _Intervals(PreparedChartContent, Generic[Datum]):
             context.position(magnitude, value) for value in offsets
         )
         prefix = (
-            f"series:{self.mark.series}/datum:{self.mark.key(datum)}"
+            SeriesKeys(self.mark.series).datum(self.mark.key(datum))
             if self.mark.key
             else None
         )

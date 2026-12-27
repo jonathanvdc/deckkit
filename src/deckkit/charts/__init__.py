@@ -18,6 +18,7 @@ from .content import (
 )
 from .context import ChartContext, ResolvedPositionScale
 from .interval import IntervalMark
+from .keys import SeriesKeys
 from .labels import DataLabel, LabelRequest
 from .legends import Legend, LegendEntry
 from .line import LineMark
@@ -72,6 +73,7 @@ __all__ = [
     "RegionMark",
     "ResolvedPositionScale",
     "RuleMark",
+    "SeriesKeys",
     "Value",
     "chart_content",
     "nice_domain",

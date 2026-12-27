@@ -23,6 +23,7 @@ from ..drawables import Bounds
 from ..geometry import OrientedBounds, Point
 from ..theme import ColorStyle
 from ..units import Length, pt
+from .keys import leader_key
 
 _GAP = pt(2)
 _EPSILON = pt(1e-7)
@@ -213,7 +214,7 @@ def _leader(label: _Label, box: Bounds) -> Line | None:
         Point(label.mark.x + label.mark.width, text.position.y),
         Point(box.x - _GAP, box.y + box.height / 2),
         Stroke(text.color, pt(1)),
-        key=f"leader:{text.key}" if text.key else None,
+        key=leader_key(text.key) if text.key else None,
     )
 
 

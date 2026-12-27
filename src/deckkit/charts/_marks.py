@@ -11,6 +11,7 @@ from ..theme import AccentColor, ChartDataLabelTextStyle, ColorStyle
 from ..units import Length, pt
 from .content import ChartOverflow, DomainContribution, Value
 from .context import ChartContext
+from .keys import SeriesKeys, label_key
 from .labels import LabelRequest
 
 Datum = TypeVar("Datum")
@@ -62,7 +63,7 @@ def _point_label(
         typography=ChartDataLabelTextStyle,
         color=color,
         vertical_alignment="center",
-        key=f"label:{key}" if key else None,
+        key=label_key(key) if key else None,
     )
     return LabelRequest(text, bounds, "point", visible)
 
@@ -121,9 +122,8 @@ def with_color(
     )
 
 
-def _series_key(series: str, category: Hashable | None, grouped: bool) -> str:
-    prefix = f"series:{series}"
-    return f"{prefix}/group:{category!r}" if grouped else prefix
+def series_keys(series: str, category: Hashable | None, grouped: bool) -> SeriesKeys:
+    return SeriesKeys(series, category) if grouped else SeriesKeys(series)
 
 
 def group_domain(
