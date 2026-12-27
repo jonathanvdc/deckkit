@@ -724,8 +724,7 @@ def test_legend_breaks_oversized_words_only_at_grapheme_boundaries():
     label = "é✍️👩‍💻"
     assert _wrap(label, lambda part: len(part) <= 3) == ("é", "✍️", "👩‍💻")
     assert _wrap("foo bar  baz", lambda part: len(part) <= 6) == ("foo", "bar", "baz")
-    with pytest.raises(ValueError, match="Legend entry"):
-        _wrap("é", lambda part: len(part) == 1)
+    assert _wrap("é", lambda part: len(part) == 1) == ("é",)
 
 
 def test_ideal_probe_resolves_chart_anchors_before_final_layout(compiler):
@@ -772,3 +771,37 @@ def test_grid_can_probe_an_annotated_chart_at_zero_width(compiler):
     grid = Grid(GridRow(annotated), columns=(fr(1),)).frame(width=pt(400))
     nodes = compiler.compile_view(grid).drawable.walk()
     assert any(isinstance(n, DrawableText) and n.text == "Label" for n in nodes)
+
+
+@pytest.mark.parametrize("width,height", [(40, 300), (210, 60)])
+def test_legend_fit_failures_select_the_next_chart(compiler, width, height):
+    from deckkit.views import ViewThatFits
+
+    legend = Legend(
+        position="top", entries=(LegendEntry("Long legend with a wrapped swatch", RED),)
+    )
+    view = ViewThatFits(Chart(RuleMark(x=1), legend=legend), "x").frame(
+        width=pt(width), height=pt(height)
+    )
+    assert [
+        n.text
+        for n in compiler.compile_view(view).drawable.walk()
+        if isinstance(n, DrawableText)
+    ] == ["x"]
+
+
+def test_grid_can_reflow_a_tall_legend_at_the_actual_column_width(compiler):
+    from deckkit.views import Grid, GridRow, fr
+
+    points = PointMark(
+        range(10),
+        x=value("x", int),
+        y=value("y", int),
+        color=value("series", lambda i: f"European country {i}"),
+    )
+    chart = Chart(points, legend=Legend(position="top")).frame(height=pt(280))
+    grid = Grid(GridRow(chart), columns=(fr(1),)).frame(width=pt(900))
+    nodes = compiler.compile_view(grid).drawable.walk()
+    assert any(
+        isinstance(n, DrawableText) and n.text == "European country 9" for n in nodes
+    )

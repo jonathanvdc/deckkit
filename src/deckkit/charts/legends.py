@@ -94,7 +94,11 @@ def _wrap(text: str, fits: Callable[[str], bool]) -> tuple[str, ...]:
             else:
                 hi = mid
         if lo == first:
-            raise ValueError("Legend entry cannot fit the chart width")
+            # Preserve the whole character. The caller needs its actual
+            # extent to explain a failed width constraint.
+            result.append(text[boundaries[first] : boundaries[first + 1]])
+            first += 1
+            continue
         split = next(
             (
                 i
@@ -194,6 +198,13 @@ def layout_legend(
         _entry(canvas, s.label, s.color, available, s.symbol) for s in samples
     )
 
+    widest = max(e.width for e in entries)
+    required = widest if horizontal else max(widest / 0.75, widest + _PLOT_GAP)
+    size.require(
+        width=size.width - area.width + required,
+        reason="Legend entry cannot fit the chart width",
+    )
+
     # Pack whole swatch-label pairs. Use the same measured rows for reserving
     # space and drawing so wrapped legends cannot run into the axis title.
     rows: list[_Row] = []
@@ -214,10 +225,13 @@ def layout_legend(
         else min(_ROW_GAP, max(pt(0), area.height - total) / max(1, len(rows) - 1))
     )
     height = total + gap * (len(rows) - 1)
-    if height > area.height + pt(1e-7) or (
-        horizontal and height + _PLOT_GAP >= area.height
-    ):
-        raise ValueError("Legend is too tall for the chart frame")
+    size.require(
+        height=size.height
+        - area.height
+        + height
+        + (_PLOT_GAP if horizontal else pt(0)),
+        reason="Legend is too tall for the chart frame",
+    )
     if horizontal:
         remaining = max(pt(0), area.height - height - _PLOT_GAP)
         if legend.position == "top":
@@ -228,8 +242,7 @@ def layout_legend(
             y_limits = pt(0), plot.y + plot.height
             y += area.height - height
     else:
-        width = max(entry.width for entry in entries)
-        remaining = max(pt(0), area.width - width - _PLOT_GAP)
+        remaining = max(pt(0), area.width - widest - _PLOT_GAP)
         plot = Bounds(area.x, area.y, remaining, area.height)
         x_limits = pt(0), plot.x + plot.width
 
