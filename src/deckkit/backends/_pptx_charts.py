@@ -63,7 +63,15 @@ def _check_label(node: DrawableChart, value: str) -> None:
 
 
 def _style(target: Any, style: ChartText) -> None:
-    apply_font(target, style.font, style.size, style.color, 1, None)
+    apply_font(
+        target,
+        style.font,
+        style.size,
+        style.color,
+        1,
+        None,
+        explicit_typeface=style.explicit_typeface,
+    )
 
 
 def _axis(target: Any, spec: ChartAxis, data: ChartData) -> None:

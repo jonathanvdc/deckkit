@@ -355,7 +355,7 @@ def test_native_chart_anchor_uses_the_exported_manual_plot_area(tmp_path):
     )
 
 
-@pytest.mark.parametrize("title", ["Ɓ", "xƁ", "x", None])
+@pytest.mark.parametrize("title", ["Ɓ", "xƁ", "x", "∑", None])
 def test_native_chart_never_substitutes_the_primary_for_a_used_fallback(
     tmp_path, title
 ):
@@ -382,4 +382,8 @@ def test_native_chart_never_substitutes_the_primary_for_a_used_fallback(
             deck.write_pptx(path)
     else:
         deck.write_pptx(path)
-        assert Presentation(path).slides[0].shapes[0].has_chart
+        chart = Presentation(path).slides[0].shapes[0].chart
+        if title:
+            (style,) = chart._chartSpace.xpath(".//c:title//a:defRPr")
+            for slot in ("latin", "ea", "cs", "sym"):
+                assert style.xpath(f"./a:{slot}/@typeface") == ["Source Code Pro"]

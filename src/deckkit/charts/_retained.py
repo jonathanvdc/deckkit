@@ -127,7 +127,12 @@ def chart_data(
     ink = canvas.color(ChartAxisColor).hex
 
     def text(style: Typography, color: str) -> ChartText:
-        return ChartText(canvas.font_resolver.resolve(style.font), style.size, color)
+        return ChartText(
+            canvas.font_resolver.resolve(style.font),
+            style.size,
+            color,
+            explicit_typeface=bool(style.fallback_fonts),
+        )
 
     ticks = text(env[ChartTickTextStyle], ink) if x or y else None
     # Office chooses its own tick density. Even categories hidden by the
@@ -136,7 +141,7 @@ def chart_data(
         isinstance(plot, BarPlot)
         and (y if plot.horizontal else x)
         and ticks is not None
-        and env[ChartTickTextStyle].fallback_fonts
+        and ticks.explicit_typeface
     ):
         for label in plot.categories:
             if missing_clusters(label, ticks.font)[1]:

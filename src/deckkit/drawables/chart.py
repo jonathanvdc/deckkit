@@ -78,6 +78,7 @@ class ChartText:
     font: ResolvedFont
     size: Length
     color: str
+    explicit_typeface: bool
 
 
 @dataclass(frozen=True)
