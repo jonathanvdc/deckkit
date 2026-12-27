@@ -167,3 +167,12 @@ def test_grouped_rows_keep_their_individual_captions(tmp_path):
     (group,) = Presentation(path).slides[0].shapes
     assert group.name == "Lines"
     assert [s.name for s in group.shapes] == ["Top", "Bottom"]
+
+
+def test_canvas_keys_are_safe_for_exported_drawing_paths():
+    from deckkit.canvas import Rect
+    from deckkit.geometry import Bounds
+    from deckkit.units import pt
+
+    with pytest.raises(ValueError, match="XML"):
+        Rect(Bounds(pt(0), pt(0), pt(10), pt(10)), key="raw\x01key")

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from math import isfinite
 
+from .._xml import require_xml_text
 from ..drawables import Bounds
 from ..geometry import Point
 from ..units import pt
@@ -12,6 +13,8 @@ def validate_key(key: str | None) -> None:
         raise TypeError("Canvas element keys must be strings")
     if key is not None and not key:
         raise ValueError("Canvas element keys must not be empty")
+    if key is not None:
+        require_xml_text(key, "Canvas element key")
 
 
 def validate_bounds(bounds: Bounds) -> None:
