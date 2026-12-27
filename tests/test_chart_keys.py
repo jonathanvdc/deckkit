@@ -98,3 +98,44 @@ def test_grouped_keys_reject_ambiguous_representations(kind):
         ).prepare()
     with pytest.raises(TypeError, match="hashable"):
         SeriesKeys("Team", group=([],))
+
+
+def test_interval_part_and_missing_bar_names_are_public(compiler):
+    from deckkit.charts import BarMark, IntervalMark
+    from deckkit.units import pt
+
+    interval = IntervalMark(
+        [5],
+        category=value("group", str),
+        estimate=value("Time", float),
+        lower=value("lower", lambda _: 4.0),
+        upper=value("upper", lambda _: 6.0),
+        key=str,
+    )
+    parts = ("interval", "lower", "upper", "estimate")
+    names = [SeriesKeys("Time").datum("5", part=p) for p in parts]
+    bars = BarMark(
+        [1, 2],
+        x=value("Amount", lambda n: None if n == 2 else float(n)),
+        y=value("Names", str),
+        orientation="horizontal",
+        key=str,
+        missing_label="n/a",
+    )
+    for mark, targets in (
+        (interval, names),
+        (bars, [SeriesKeys("Amount").datum(2, part="missing")]),
+    ):
+        chart = Chart(mark).frame(width=pt(420), height=pt(220)).key("plot")
+        captions = [
+            Label(Anchor.descendant("plot", key), f"test-{i}")
+            for i, key in enumerate(targets)
+        ]
+        scene = compiler.compile_view(Annotated(chart, *captions))
+        assert len(
+            [
+                n
+                for n in scene.drawable.walk()
+                if isinstance(n, DrawableText) and n.text.startswith("test-")
+            ]
+        ) == len(targets)

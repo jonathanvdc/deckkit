@@ -138,3 +138,55 @@ nonblocking by default. For custom scenes, implement `attachments(context)`
 and return a mapping of names to `LocalAnchor` values. This replaces
 `measured_anchors(context)`. Use `scene.attachments(context)[name].geometry`
 for the measured shape.
+
+## Follow an observation or a line
+
+Use `SeriesKeys` to attach to a mark itself. The caption in this example
+follows the slope even if the aspect ratio changes. Hiding the whole series
+also hides its caption.
+
+```python
+from deckkit.annotations import BesidePath, PathAnchor
+from deckkit.charts import SeriesKeys
+
+cpu = SeriesKeys("CPU")
+performance = LineMark(
+    [(2018, 0.1), (2020, 0.5), (2024, 0.8)],
+    x=value("Year", lambda row: row[0]),
+    y=value("Trend", lambda row: row[1]),
+    series=cpu.name,
+    key=lambda row: row[0],
+)
+explained = Annotated(
+    Chart(performance, x_axis=years, y_axis=schematic).key("chart"),
+    Label(
+        PathAnchor.descendant("chart", cpu.run(2018), segment=1),
+        Text("Slower growth"),
+        placement=BesidePath("below", gap=pt(12)),
+    ),
+)
+```
+
+The table lists the names to pass to `Anchor.descendant` or, for continuous
+paths, `PathAnchor.descendant`. Supply a `key` function for the row IDs.
+Use a stable, explicit `series` name to avoid depending on the axis label.
+
+| Attachment | Name |
+| --- | --- |
+| Observation on a bar or point mark | `cpu.datum(2018)` |
+| Its data label or leader | `cpu.datum(2018, part="label")` or `part="leader"` |
+| Missing-value marker on a bar | `cpu.datum(2018, part="missing")` |
+| Interval, its estimate or caps | `cpu.datum(2018, part="interval")` or `part="estimate"`, `"lower"`, `"upper"` |
+| Connected run starting in 2018 | `cpu.run(2018)` |
+| Direct line label | `cpu.end(part="label")` |
+| Endpoint marker for that label | `cpu.end()` |
+
+A line with `series` and no `key` uses the first observation’s index within
+its group for each run. `cpu.run()` selects the run starting at index zero.
+A lone observation paints a dot when its radius is positive. Use `Anchor`
+for a dot and `cpu.end()` if that dot carries the direct label.
+
+For grouped marks, select a group with `SeriesKeys("CPU", group="Old")`.
+This is the `group` channel, or the `color` channel when grouping by color.
+Use stable, distinct representations for custom group values. A grouped
+mark rejects ambiguous names during preparation.
