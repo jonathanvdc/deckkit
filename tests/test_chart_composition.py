@@ -428,3 +428,26 @@ def test_nested_marks_prepare_once_per_render(compiler):
     for _ in range(2):
         draw(compiler, spec)
     assert events == ["prepare", "domains", "measure", "layout"] * 2
+
+
+@pytest.mark.parametrize("kind", [PointMark])
+def test_position_and_color_channels_run_once_per_row_per_render(compiler, kind):
+    from collections import Counter
+
+    calls = Counter()
+
+    def channel(name):
+        def get(row):
+            calls[name] += 1
+            return row[name]
+
+        return value(name, get)
+
+    data = [{"x": 0, "y": 1, "color": "a"}, {"x": 1, "y": 2, "color": "a"}]
+    mark = kind(
+        data, x=channel("x"), y=channel("y"), color=channel("color"), label=True
+    )
+    assert not calls
+    for n in range(1, 3):
+        draw(compiler, mark)
+        assert calls == {"x": 2 * n, "y": 2 * n, "color": 2 * n}

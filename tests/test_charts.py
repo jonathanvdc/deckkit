@@ -250,14 +250,7 @@ def test_point_mark_lowers_styled_points_with_stable_keys(compiler):
 
 
 def test_point_mark_insets_scale_range_for_rendered_radius(compiler):
-    observed = []
-
-    class ObservedPointMark(PointMark):
-        def layout(self, context):
-            observed.append(context)
-            return super().layout(context)
-
-    mark = ObservedPointMark(
+    mark = PointMark(
         ({"x": 0, "y": 0}, {"x": 10, "y": 10}),
         x=value("X", lambda row: row["x"]),
         y=value("Y", lambda row: row["y"]),
@@ -277,7 +270,8 @@ def test_point_mark_insets_scale_range_for_rendered_radius(compiler):
         node for node in compiled.drawable.walk() if isinstance(node, DrawableEllipse)
     ]
     assert len(points) == 2
-    assert observed[-1].x_scale(0) == observed[-1].plot_bounds.x + pt(6)
+    assert points[0].bounds.x == pt(12)
+    assert points[1].bounds.x + points[1].bounds.width == pt(88)
 
 
 def test_point_labels_fit_at_the_plot_edges_and_follow_their_points(compiler):

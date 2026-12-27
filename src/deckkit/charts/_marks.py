@@ -67,6 +67,60 @@ def _point_label(
     return LabelRequest(text, bounds, "point", visible)
 
 
+Ordinate = TypeVar("Ordinate")
+
+
+@dataclass(frozen=True)
+class Observation(Generic[Datum, Ordinate]):
+    row: Datum
+    x: PositionValue
+    y: Ordinate
+    color: Hashable | None
+    group: Hashable | None
+    visible: bool
+
+
+def observe(
+    data: Iterable[Datum],
+    x: Value[Datum, PositionValue],
+    y: Value[Datum, Ordinate],
+    color: Value[Datum, Hashable] | None,
+    visible: Callable[[Datum], bool] | None,
+    group: Value[Datum, Hashable] | None = None,
+) -> tuple[Observation[Datum, Ordinate], ...]:
+    """Evaluate each channel once per observation, including hidden rows."""
+    result = []
+    for row in data:
+        category = color(row) if color is not None else None
+        result.append(
+            Observation(
+                row,
+                x(row),
+                y(row),
+                category,
+                category if group is None or group is color else group(row),
+                visible is None or visible(row),
+            )
+        )
+    return tuple(result)
+
+
+def with_color(
+    position: tuple[DomainContribution, ...],
+    data: Iterable[Observation[Datum, Ordinate]],
+    color: Value[Datum, Hashable] | None,
+    symbol: Literal["square", "line", "point"] = "square",
+) -> tuple[DomainContribution, ...]:
+    if color is None:
+        return position
+    return (
+        *position,
+        DomainContribution.categorical(
+            "color", (item.color for item in data), label=color.label, symbol=symbol
+        ),
+    )
+
+
 def _with_color(
     position: tuple[DomainContribution, ...],
     data: Iterable[Datum],
