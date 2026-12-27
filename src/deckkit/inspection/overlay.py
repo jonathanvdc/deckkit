@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Union
+from typing import TYPE_CHECKING
 
 from ..geometry import Bounds, PathGeometry, Point, Transform
 from ..identity import ViewIdentity
@@ -14,13 +14,12 @@ from ._explanation import descriptions
 from .changes import ChangeKind
 from .checks import BoundaryDetails, OverflowDetails
 from .diagnostics import Diagnostic
+from .queries import LayoutRoot
 from .snapshot import LayoutNode
 
 if TYPE_CHECKING:
     from .comparison import BuildComparison, PlacementComparison
     from .report import SceneInspection
-
-OverlayRoot = Union[LayoutNode, ViewIdentity, str, int]
 
 
 @dataclass(frozen=True)
@@ -65,17 +64,9 @@ class LayoutOverlay:
             raise ValueError("max_depth must be a non-negative integer or None")
 
     def build(
-        self, scene: SceneInspection, *, root: OverlayRoot | None = None
+        self, scene: SceneInspection, *, root: LayoutRoot | None = None
     ) -> tuple[OverlayGroup, ...]:
-        if root is None:
-            start = scene.layout.root
-        elif isinstance(root, LayoutNode):
-            scene.layout.require_member(root)
-            start = root
-        elif isinstance(root, ViewIdentity):
-            start = scene.layout.lookup(root)
-        else:
-            start = scene.layout.find(key=root)
+        start = scene.layout.root if root is None else scene.layout.subtree(root)
 
         groups = []
         included: dict[ViewIdentity, LayoutNode] = {}
@@ -271,7 +262,7 @@ class ComparisonOverlay:
     kinds: frozenset[ChangeKind] | None = None
 
     def build(
-        self, diff: BuildComparison, *, root: OverlayRoot | None = None
+        self, diff: BuildComparison, *, root: LayoutRoot | None = None
     ) -> tuple[OverlayGroup, ...]:
         if root is not None:
             diff = diff.within(root)

@@ -628,3 +628,24 @@ def test_comparison_scopes_compose_before_resolving_ambiguous_keys():
     for outside in ("right", right.identity, right.before, right.after):
         with pytest.raises(LookupError):
             left.within(outside)
+
+
+def test_layout_drawing_and_svg_queries_accept_the_same_roots():
+    from deckkit.inspection import LayoutSelector
+
+    panel = VStack(Text("inside")).key("panel")
+    slide = builds(
+        HStack(panel, Text("outside")), HStack(panel.offset(x=pt(10)), Text("outside"))
+    )
+    diff = slide.compare(0, 1)
+    scene = diff.after
+    node = scene.layout.find(key="panel")
+    for root in (node, node.identity, "panel", LayoutSelector(key="panel")):
+        assert scene.layout.subtree(root) is node
+        assert scene.layout.find(identity=node.identity) is node
+        assert not scene.drawing.find_all(text="outside", within=root)
+        assert scene.drawing.find(text="inside", within=root)
+        assert scene.render_svg(root=root) == scene.render_svg(root=node)
+        assert diff.render_svg(root=root) == diff.render_svg(root=node)
+    with pytest.raises(ValueError, match="selected scene"):
+        scene.drawing.find_all(within=diff.before.layout.find(key="panel"))

@@ -6,7 +6,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from functools import cached_property
-from typing import TYPE_CHECKING, Generic, TypedDict, TypeVar
+from typing import TYPE_CHECKING, Generic, TypedDict, TypeVar, Union
 
 from typing_extensions import Unpack
 
@@ -59,10 +59,12 @@ class LayoutSelector:
     local_overflow: bool | None = None
     role: ChildRole | None = None
     where: Callable[[LayoutNode], bool] | None = None
+    identity: ViewIdentity | None = None
 
     def matches(self, node: LayoutNode) -> bool:
         return (
-            (self.key is None or node.key == str(self.key))
+            (self.identity is None or self.identity == node.identity)
+            and (self.key is None or node.key == str(self.key))
             and (self.scope is None or node.scope == self.scope)
             and (self.view_type is None or issubclass(node.view_type, self.view_type))
             and (
@@ -78,6 +80,17 @@ class LayoutSelector:
             and (self.role is None or node.role is self.role)
             and (self.where is None or self.where(node))
         )
+
+
+LayoutRoot = Union["LayoutNode", ViewIdentity, LayoutSelector, str, int]
+
+
+def root_selector(root: LayoutSelector | ViewIdentity | str | int) -> LayoutSelector:
+    if isinstance(root, LayoutSelector):
+        return root
+    if isinstance(root, ViewIdentity):
+        return LayoutSelector(identity=root)
+    return LayoutSelector(key=root)
 
 
 def selector_for(
@@ -110,7 +123,7 @@ class _DrawingFilters(TypedDict, total=False):
     text: str
     drawable_type: type[Drawable]
     identity: str
-    within: LayoutNode
+    within: LayoutRoot
     where: Callable[[Drawable], bool]
 
 
@@ -143,13 +156,12 @@ class DrawingQuery(Query[Drawable]):
         text: str | None = None,
         drawable_type: type[Drawable] | None = None,
         identity: str | None = None,
-        within: LayoutNode | None = None,
+        within: LayoutRoot | None = None,
         where: Callable[[Drawable], bool] | None = None,
     ) -> tuple[Drawable, ...]:
         owners = None
         if within is not None:
-            self.layout.require_member(within)
-            owners = {node.identity for node in within.walk()}
+            owners = {node.identity for node in self.layout.subtree(within).walk()}
         return self._select(
             lambda d: (
                 (text is None or (isinstance(d, DrawableText) and d.text == text))

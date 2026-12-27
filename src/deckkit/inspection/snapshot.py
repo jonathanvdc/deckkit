@@ -29,7 +29,7 @@ from ..layout.evidence import MeasurementRequest
 from ..layout.provenance import SizeDerivation
 from ..units import Length
 from ._explanation import explain
-from .queries import LayoutQuery
+from .queries import LayoutQuery, LayoutRoot, root_selector
 from .trace import MeasurementTrace
 
 if TYPE_CHECKING:
@@ -151,6 +151,15 @@ class LayoutSnapshot(LayoutQuery):
     @cached_property
     def _index(self) -> TreeIndex[ViewIdentity, LayoutNode]:
         return TreeIndex(self.root, lambda n: n.identity, lambda n: n.children)
+
+    def subtree(self, root: LayoutRoot) -> LayoutNode:
+        """Resolve one root in this snapshot, checking ownership of supplied nodes."""
+        if isinstance(root, LayoutNode):
+            self.require_member(root)
+            return root
+        if isinstance(root, ViewIdentity):
+            return self.lookup(root)
+        return self.find(root_selector(root))
 
     def get(self, identity: ViewIdentity) -> LayoutNode | None:
         return self._index.nodes.get(identity)

@@ -19,8 +19,8 @@ from ..layout import AnchorGeometry
 from ..units import POINT_TOLERANCE, Length, pt, require_length
 from ._filters import _NodeFilters
 from .changes import ChangeKind
-from .overlay import ComparisonOverlay, OverlayRoot
-from .queries import LayoutSelector, Query, selector_for
+from .overlay import ComparisonOverlay
+from .queries import LayoutRoot, LayoutSelector, Query, root_selector, selector_for
 from .snapshot import BoundsKind, LayoutNode, Space
 
 if TYPE_CHECKING:
@@ -354,7 +354,7 @@ class BuildComparison(Query[PlacementComparison]):
     def walk(self) -> Iterator[PlacementComparison]:
         return iter(self.matched)
 
-    def within(self, root: OverlayRoot | LayoutSelector) -> BuildComparison:
+    def within(self, root: LayoutRoot) -> BuildComparison:
         """Select the union of the two subtrees, including reparented items."""
         old, new = self.before.layout, self.after.layout
         if isinstance(root, LayoutNode):
@@ -363,23 +363,13 @@ class BuildComparison(Query[PlacementComparison]):
             root = root.identity
         # Resolve against the current selection. A chain of within() calls
         # can disambiguate keys repeated in sibling component scopes.
-        if isinstance(root, ViewIdentity):
-            identity = root
-
-            def matches(node: LayoutNode) -> bool:
-                return node.identity == identity
-        else:
-            selector = (
-                root if isinstance(root, LayoutSelector) else LayoutSelector(key=root)
-            )
-            matches = selector.matches
-
+        selector = root_selector(root)
         included: set[ViewIdentity] = set()
         for side in (
             chain((p.before for p in self.matched), self.removed),
             chain((p.after for p in self.matched), self.inserted),
         ):
-            nodes = tuple(n for n in side if matches(n))
+            nodes = tuple(n for n in side if selector.matches(n))
             if nodes:
                 node = LayoutNode._one(nodes, root)
                 included.update(n.identity for n in node.walk())
@@ -397,7 +387,7 @@ class BuildComparison(Query[PlacementComparison]):
         selector: LayoutSelector | None = None,
         *,
         changed: ChangeKind | None = None,
-        within: OverlayRoot | LayoutSelector | None = None,
+        within: LayoutRoot | None = None,
         where: Callable[[PlacementComparison], bool] | None = None,
         **filters: Unpack[_NodeFilters],
     ) -> tuple[PlacementComparison, ...]:
@@ -416,7 +406,7 @@ class BuildComparison(Query[PlacementComparison]):
         selector: LayoutSelector | None = None,
         *,
         changed: ChangeKind | None = None,
-        within: OverlayRoot | LayoutSelector | None = None,
+        within: LayoutRoot | None = None,
         where: Callable[[PlacementComparison], bool] | None = None,
         **filters: Unpack[_NodeFilters],
     ) -> PlacementComparison:
@@ -430,7 +420,7 @@ class BuildComparison(Query[PlacementComparison]):
     def render_svg(
         self,
         *,
-        root: OverlayRoot | None = None,
+        root: LayoutRoot | None = None,
         overlay: ComparisonOverlay = _DEFAULT_OVERLAY,
         embed_fonts: bool = False,
     ) -> str:
@@ -441,7 +431,7 @@ class BuildComparison(Query[PlacementComparison]):
         self,
         path: str | PathLike[str],
         *,
-        root: OverlayRoot | None = None,
+        root: LayoutRoot | None = None,
         overlay: ComparisonOverlay = _DEFAULT_OVERLAY,
         embed_fonts: bool = False,
     ) -> Path:

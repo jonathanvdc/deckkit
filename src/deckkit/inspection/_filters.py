@@ -6,7 +6,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Literal, TypedDict
 
 from ..animation import StepEnum
-from ..identity import KeyScope
+from ..identity import KeyScope, ViewIdentity
 from ..layout import ChildRole
 from ..units import Length
 
@@ -18,6 +18,7 @@ _When = Literal["always", "present", "visible"]
 
 class _NodeFilters(TypedDict, total=False):
     key: str | int
+    identity: ViewIdentity
     scope: KeyScope
     view_type: type[object]
     layout_type: type[object]

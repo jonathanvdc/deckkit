@@ -41,7 +41,7 @@ from .diagnostics import (
     Severity,
 )
 from .overlay import ComparisonOverlay, LayoutOverlay, OverlayGroup, OverlayMark
-from .queries import DrawingQuery, LayoutSelector
+from .queries import DrawingQuery, LayoutRoot, LayoutSelector
 from .report import DeckInspection, SceneInspection, SlideInspection
 from .snapshot import FontSample, LayoutNode, LayoutSnapshot, distinct_font_sizes
 from .stability import (
@@ -87,6 +87,7 @@ __all__ = [
     "LargestFitDecision",
     "LayoutNode",
     "LayoutOverlay",
+    "LayoutRoot",
     "LayoutSelector",
     "LayoutSnapshot",
     "MeasurementPhase",

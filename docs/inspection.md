@@ -34,6 +34,10 @@ search includes its root. `find` requires exactly one result and raises
 `LookupError` if the key is missing or ambiguous. Use `find_all` to keep all
 matches in placement order. Keys may recur in different scopes. Start from
 a shorter subtree or specify an exact `scope` to disambiguate them.
+Use `scene.layout.subtree(root)` to resolve a key, `LayoutSelector`,
+`ViewIdentity`, or a node from that scene. Drawing queries accept the
+same roots with `within=root`, and scene and comparison overlays accept
+them with `root=root`.
 
 ```python
 bar_node = frame.find(key="bar")

@@ -17,8 +17,8 @@ from ..units import Length
 from .checks import Check, SceneCheck, SceneRule, check_boundaries, check_layout
 from .comparison import DEFAULT_TOLERANCE, BuildComparison
 from .diagnostics import DiagnosticLocation, Diagnostics
-from .overlay import LayoutOverlay, OverlayGroup, OverlayRoot
-from .queries import DrawingQuery
+from .overlay import LayoutOverlay, OverlayGroup
+from .queries import DrawingQuery, LayoutRoot
 from .snapshot import LayoutNode, LayoutSnapshot
 from .trace import MeasurementTrace
 
@@ -69,7 +69,7 @@ class SceneInspection:
     def render_svg(
         self,
         *,
-        root: OverlayRoot | None = None,
+        root: LayoutRoot | None = None,
         overlay: LayoutOverlay = _DEFAULT_OVERLAY,
         embed_fonts: bool = False,
     ) -> str:
@@ -90,7 +90,7 @@ class SceneInspection:
         self,
         path: str | PathLike[str],
         *,
-        root: OverlayRoot | None = None,
+        root: LayoutRoot | None = None,
         overlay: LayoutOverlay = _DEFAULT_OVERLAY,
         embed_fonts: bool = False,
     ) -> Path:
@@ -160,7 +160,7 @@ class DeckInspection:
         *,
         slide: int = 1,
         step: int = 0,
-        root: OverlayRoot | None = None,
+        root: LayoutRoot | None = None,
         overlay: LayoutOverlay = _DEFAULT_OVERLAY,
         embed_fonts: bool = False,
     ) -> Path:
