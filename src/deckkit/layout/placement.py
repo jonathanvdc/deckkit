@@ -136,7 +136,11 @@ class Placement:
 
     @cached_property
     def exports(self) -> LayoutExports:
-        exports = self.result.exports
+        exports = (
+            self.result._exports_for(self.children)
+            if self._decorations
+            else self.result.exports
+        )
         for layer in self._decorations:
             decoration = layer.get(self.child.view_identity)
             if decoration is not None:

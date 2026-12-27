@@ -332,10 +332,10 @@ class LayoutPass:
                 guide, compute = modifier[1]
                 result = replace(
                     result,
-                    exports=replace(
-                        result.exports,
+                    local_exports=replace(
+                        result.local_exports,
                         vertical_guides={
-                            **result.exports.vertical_guides,
+                            **result.local_exports.vertical_guides,
                             guide: compute(result),
                         },
                     ),

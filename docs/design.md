@@ -189,8 +189,9 @@ evidence so a snapshot can outlive the pass.
 Use `placement.decorated(PlacementDecoration(...))` for anchors, paths or
 cutouts. To target descendants, pass a mapping from view identities to
 decorations to `placement.decorating_subtree(...)`. Rendering and inspection
-read the resulting `placement.exports`. The measured result
-and its trace remain unchanged.
+read the resulting `placement.exports`. A placement forwards changes to
+descendant attachments through its wrappers, including newly added names.
+The measured result and its trace remain unchanged.
 
 A layout can set `measured.place(hidden=True)` to suppress painting while
 retaining the child’s size, identity and anchors. `placement.is_hidden`

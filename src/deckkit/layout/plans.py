@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
+from functools import cached_property
 from typing import TYPE_CHECKING
 
 from ..geometry import Bounds, RelativePoint
@@ -228,28 +229,28 @@ class LayoutPlan:
             if value < pt(0):
                 raise ValueError(f"Invalid layout size at {owner}: {bounds}")
         selected = []
-        placed: dict[ViewIdentity, Placement] = {}
-        for placement in self.placements:
+        placed: dict[ViewIdentity, int] = {}
+        for index, placement in enumerate(self.placements):
             child = placement.child
             identity = child.view_identity
             if identity in placed:
                 raise ValueError(
                     f"Layout at {owner} placed child {identity} more than once"
                 )
-            placed[identity] = placement
+            placed[identity] = index
             if child.occurrence.role is ChildRole.REFERENCE:
                 raise ValueError("A measurement reference cannot be placed")
             if child.occurrence.role is ChildRole.ALTERNATIVE:
                 selected.append(identity)
 
-        def placement_for(key: ViewIdentity) -> Placement:
+        def index_for(key: ViewIdentity) -> int:
             try:
                 return placed[key]
             except KeyError:
                 raise ValueError(f"Missing placement for {key}") from None
 
         def projected(key: ViewIdentity) -> LayoutRect:
-            return placement_for(key).projected
+            return self.placements[index_for(key)].projected
 
         decisions = self.decisions
         if decisions.alternatives != tuple(selected):
@@ -273,14 +274,14 @@ class LayoutPlan:
                     for v in nested
                 )
             evidence.extend(nested)
-        exports = self.exports
-        if self.forward_from is not None:
-            exports = exports.forwarding(placement_for(self.forward_from))
         return LayoutResult(
             measured_at=proposal,
             summary=FitSummary(owner, self.geometry, tuple(evidence)),
             placements=self.placements,
-            exports=exports.inheriting(self.placements),
+            local_exports=self.exports.inheriting(self.placements),
+            _forward_index=index_for(self.forward_from)
+            if self.forward_from is not None
+            else None,
             decisions=decisions,
             violations=violations,
             local_overflow=local,
@@ -299,7 +300,8 @@ class LayoutResult:
     measured_at: ProposedSize | None = field(repr=False)
     summary: FitSummary
     placements: tuple[Placement, ...]
-    exports: LayoutExports
+    local_exports: LayoutExports
+    _forward_index: int | None = field(repr=False)
     decisions: LayoutDecisions
     violations: tuple[LayoutViolation, ...]
     local_overflow: AxisSet
@@ -307,6 +309,16 @@ class LayoutResult:
     values: LayoutValues
     fit: FitDecision[object] | None = field(compare=False, repr=False)
     _has_selections: bool = field(repr=False)
+
+    def _exports_for(self, placements: tuple[Placement, ...]) -> LayoutExports:
+        """Reapply forwarding to placed children after geometry edits."""
+        if self._forward_index is None:
+            return self.local_exports
+        return self.local_exports.forwarding(placements[self._forward_index])
+
+    @cached_property
+    def exports(self) -> LayoutExports:
+        return self._exports_for(self.placements)
 
     @property
     def sizing(self) -> SizeDerivation | None:

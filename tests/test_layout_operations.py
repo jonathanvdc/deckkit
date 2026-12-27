@@ -958,3 +958,36 @@ def test_published_measurement_values_follow_the_callers_offer(compiler, trace):
     assert result.bounds.width == pt(100)
     if trace:
         assert result.sizing.width.label == "second"
+
+
+def test_descendant_decoration_reprojects_forwarded_anchors(compiler):
+    from deckkit.geometry import Bounds
+    from deckkit.layout import LayoutPlan, LocalAnchor, PlacementDecoration
+    from deckkit.views import LayoutView, Text
+
+    class Edit(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            original = children[0].measure(proposal).place()
+            source = next(
+                p for p in original.resolve().walk() if p.occurrence.key == "text"
+            )
+            update = PlacementDecoration(
+                anchors={
+                    "word": LocalAnchor(Bounds(pt(8), pt(10), pt(13), pt(11))),
+                    "new": LocalAnchor(Bounds(pt(6), pt(12), pt(2), pt(2))),
+                }
+            )
+            changed = original.decorating_subtree({source.occurrence.identity: update})
+            assert "new" not in original.exports.anchors
+            return LayoutPlan.wrapping(changed)
+
+    child = Text("word").anchor("word", "word").key("text").padding(pt(3)).rotation(90)
+    layout = compiler.compile_view(Edit(child), inspect=True).layout
+    for name in ("new", "word"):
+        assert (
+            layout.root.anchor(name).bounds
+            == layout.find(key="text").anchor(name).bounds
+        )
