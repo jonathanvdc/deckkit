@@ -109,3 +109,14 @@ def test_fraction_preserves_the_upper_endpoint_exactly(compiler):
         return top
 
     _draw(compiler, endpoint, plot_insets=ChartInsets(top=pt(12.1)))
+
+
+def test_named_plot_points_are_an_immutable_part_of_the_chart_value():
+    from copy import deepcopy
+
+    target = PlotPoint(1, 2)
+    chart = Chart(RuleMark(y=1), anchors={"target": target})
+    assert deepcopy(chart).anchors == chart.anchors
+    assert hash(chart) == hash(Chart(RuleMark(y=1), anchors={"target": target}))
+    with pytest.raises(TypeError):
+        chart.anchors["target"] = PlotPoint(3, 4)

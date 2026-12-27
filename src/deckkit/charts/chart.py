@@ -63,7 +63,7 @@ class Chart(CompositeView):
     """
 
     content: ChartContent
-    anchors: Mapping[str, PlotAnchor]
+    _anchors: tuple[tuple[str, PlotAnchor], ...]
     x_scale: PositionScaleSpec | None
     y_scale: PositionScaleSpec | None
     color_scale: ColorScaleSpec | None
@@ -104,7 +104,7 @@ class Chart(CompositeView):
                 raise ValueError("Chart anchor names must be nonempty strings")
             if not callable(anchor):
                 raise TypeError(f"Chart anchor {name!r} must be callable")
-        object.__setattr__(self, "anchors", MappingProxyType(named))
+        object.__setattr__(self, "_anchors", tuple(named.items()))
         marks = chart_content(content)
         object.__setattr__(self, "content", marks)
         object.__setattr__(self, "x_scale", x_scale)
@@ -115,6 +115,10 @@ class Chart(CompositeView):
         object.__setattr__(self, "y_axis", y_axis)
         object.__setattr__(self, "legend", legend)
         object.__setattr__(self, "label_policy", label_policy)
+
+    @property
+    def anchors(self) -> Mapping[str, PlotAnchor]:
+        return MappingProxyType(dict(self._anchors))
 
     def body(self, context: Context) -> View:
         return Canvas(self._render, ideal_size=CanvasSize(pt(320), pt(180)))
@@ -202,9 +206,7 @@ class Chart(CompositeView):
             *clipped,
             *legend.elements,
         )
-        anchors = {
-            name: resolve(chart_context) for name, resolve in self.anchors.items()
-        }
+        anchors = {name: resolve(chart_context) for name, resolve in self._anchors}
         if self.pptx == "native":
             data_model = chart_data(
                 plan, chart_context, self.x_axis, self.y_axis, key, drawing, labels

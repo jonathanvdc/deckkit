@@ -322,3 +322,29 @@ def test_native_major_unit_follows_collision_thinning_in_the_measured_plot(tmp_p
     Deck([Slide(chart)]).write_pptx(path)
     x = Presentation(path).slides[0].shapes[0].chart.category_axis
     assert x.major_unit == pytest.approx(0.2)
+
+
+def test_native_chart_anchor_uses_the_exported_manual_plot_area(tmp_path):
+    from deckkit.annotations import Anchor, Annotated, Label
+    from deckkit.charts import PlotPoint
+    from deckkit.views import Rectangle
+
+    chart = _chart(anchors={"point": PlotPoint(2.5, 15)}).key("plot")
+    target = Label(
+        Anchor.descendant("plot", "point"),
+        Rectangle().frame(width=pt(10), height=pt(10)),
+    )
+    path = tmp_path / "anchor.pptx"
+    Deck([Slide(Annotated(chart, target))]).write_pptx(path)
+    plot, marker = Presentation(path).slides[0].shapes
+
+    def component(name):
+        (v,) = plot.chart._chartSpace.xpath(f".//c:manualLayout/c:{name}/@val")
+        return float(v)
+
+    assert marker.left + marker.width / 2 == pytest.approx(
+        plot.left + plot.width * (component("x") + component("w") * 0.25), abs=1
+    )
+    assert marker.top + marker.height / 2 == pytest.approx(
+        plot.top + plot.height * (component("y") + component("h") * 0.25), abs=1
+    )
