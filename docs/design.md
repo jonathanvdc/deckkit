@@ -93,11 +93,21 @@ owning view with the generated component identifier. Use `str(identity)`
 for display. Inspection uses the same typed tree matcher on the final placed
 nodes. See [compare builds](inspection.md#compare-builds).
 
-Build compilation compares
-adjacent drawable states to record triggers, effects, and their
-endpoints. The PowerPoint backend translates that program into native
-timing. See [Builds and export](builds-and-export.md) for the author-facing
-timing and fallback options.
+## Compile and schedule builds
+
+The compiler passes the laid-out states to [build assembly](../src/deckkit/animation/_compile.py).
+For each pair of states, [scene indexing](../src/deckkit/animation/_scene.py)
+records inherited animations, transitions and motion spaces. [Local slot
+plans](../src/deckkit/animation/_local.py) claim the artwork they control.
+The remaining artwork uses the same visual change classifier.
+
+The resulting `AnimationProgram` retains triggers and effect endpoints.
+[Scheduling](../src/deckkit/animation/_timing.py) resolves interpolation,
+fallbacks and overlapping updates relative to each presenter click. A
+superseding update starts from the last visible state, so its duration can
+affect later `AfterPrevious` triggers. Frame sampling adds click holds.
+PowerPoint uses the same scheduler with a one-millisecond minimum for
+native effects. See [Builds and export](builds-and-export.md) for examples.
 
 ## Export to PowerPoint
 
