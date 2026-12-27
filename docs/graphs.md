@@ -103,6 +103,51 @@ node-local rectangle or `None` for a known but unavailable port. Use
 `context.require_port_bounds(port)` when placement requires that rectangle.
 Both methods reject unknown node and member names.
 
+## Evolve a graph across builds
+
+Use `GraphEvolution.revealing` when the final graph determines the layout.
+Each stage lists the elements it introduces. Unlisted elements are present
+from the start. Node and member order comes from the complete graph, even
+when a new member appears to the left of an existing one.
+
+```python
+from deckkit.graphs import Edge, Graph, GraphElements, GraphEvolution, LayeredLayout, NodeGroup, Port
+
+complete = Graph(
+    {"expression": NodeGroup({"sum": "+", "product": "×"}, enclosure="visible"),
+     "input": "x"},
+    [Edge(Port("expression", "product"), "input", key="original"),
+     Edge(Port("expression", "sum"), "input", key="alternative")],
+    layout=LayeredLayout(),
+)
+rewrites = GraphEvolution.revealing(complete, {
+    "start": GraphElements(),
+    "expand": GraphElements(members=[("expression", "sum")]),
+})
+opening = rewrites.at("start")
+assert rewrites.changes("expand").added.edges == {"alternative"}
+```
+
+Use `nodes=[...]` to reveal whole nodes or `edges=[...]` to delay an
+individual link. Hidden elements keep their slots. Edges and dependent
+labels follow their targets unless given a visibility override. A visible
+enclosure can change size and reroute edges as its members appear.
+
+For insertions, removal, retargeting or different layouts, pass complete
+graphs to `GraphEvolution({version: graph, ...})`. Use
+[`KeepPositions`](#keep-part-of-a-graph-in-place) to anchor an expanding
+graph. Each version works on its own, including when jumping directly to
+a later build. With step enum keys, `step.latest(evolution.versions)`
+holds a version through intervening steps.
+
+`changes(version)` compares with the previous entry in declaration order,
+starting with an empty graph. `GraphChanges.between(before, after)`
+compares any pair. Changes concern active node, member and edge keys and
+retargeted edges. Give parallel links explicit keys so their identities
+survive reordering. Only directly authored visibility on nodes, direct
+`NodeGroup` members and edges participates. Inspect the compiled layout
+for conditional content inside other views, visual style and geometry.
+
 ## Connect to ports
 
 ```python
