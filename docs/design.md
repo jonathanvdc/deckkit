@@ -168,7 +168,7 @@ A leaf that only reads `gap` can return
 `LayoutCapabilities(dependencies=frozenset({gap}))`. A container that reads
 no inputs itself can use `LayoutCapabilities.combining(children)`.
 
-The [font search](../src/deckkit/_font_fitting.py) tries the largest size
+The [fitting search](../src/deckkit/fitting.py) tries the largest size
 first. It uses binary search only for a key known to have monotone fitting
 behavior. A container can use `LayoutCapabilities.preserving(children)` if it
 preserves that guarantee for every child. Flexible allocation and changing
@@ -176,42 +176,81 @@ alternatives can violate it. The conservative search tests remaining sizes
 in descending order. An independent sizing scope can exclude inputs it fully
 overrides from its dependencies.
 
-### Record custom fitting decisions
+### Compose traceable measurements
 
-The engine observes each request and reuses the same result on a cache hit.
-A policy can associate any subset of requests with a choice by passing
-`observe=search.observe(value, phase)` to `child.measure`. The observer receives
-the exact request, including a caught overflow or cache hit. Keep the search
-local to one policy invocation. A delegated policy can return its evidence
-on the resulting plan even if the caller adds more placements.
+The same layout operations compute lengths during ordinary rendering and
+record how each length was obtained during traced rendering. For example,
+a wrapper can reserve 5 pt on each side and 2 pt above and below its child.
 
 ```python
-from deckkit.inspection import FitDecision, FitSearch
 from deckkit.layout import LayoutPlan, Placement
+from deckkit.units import pt
+
+
+class Inset:
+    def measure(self, proposal, children, context):
+        (child,) = children
+        measured = child.measure(proposal.inset(pt(10), pt(4)))
+        return LayoutPlan.wrapping(
+            Placement(child, measured, pt(5), pt(2)),
+            geometry=measured.geometry.padded(pt(10), pt(4)),
+        )
+```
+
+Here `inset` subtracts the total padding from constrained axes. The
+child's `geometry.padded` adds it to both allocation and fitting bounds.
+Use `proposal.remaining(width=sidebar.allocation.width)` to subtract a
+sibling's width, `constrained` to apply limits or `replacing` to override
+individual axes. An ideal axis stays unconstrained until given a value.
+
+`proposal.dimension("width")` returns a `LayoutDimension` or `None`.
+Use `proposal.resolved("width", fallback)` when a length is needed even
+on an ideal axis. `measured.size` gives the fitting dimensions and
+`measured.allocation` gives the space allocated to the child. Their
+widths and heights support arithmetic, clamping and aggregation through
+`LayoutDimension.maximum`, `minimum` and `total` in `deckkit.sizing`.
+Pass the resulting dimensions directly to `LayoutPlan.box`. Reading
+`.value` gives a plain `Length` for a coordinate or an external API.
+Calculations performed on plain lengths lose their derivation.
+
+### Select a fitting candidate
+
+```python
+from deckkit.layouts import select_first_fitting, select_largest_fitting
 
 
 class CompactWidth:
     def measure(self, proposal, children, context):
-        regular, compact = children
-        search = FitSearch[str](proposal, "width") if context.tracing else None
-        for key, child in (("regular", regular), ("compact", compact)):
-            observer = search.observe(key, "proposed") if search else None
-            measured = child.measure(proposal, observe=observer)
-            if measured.fits(proposal, "width"):
-                break
-        decision = None
-        if search:
-            decision = FitDecision(search.axes, search.candidates, search.index(key))
-        return LayoutPlan.wrapping(Placement(child, measured), fit=decision)
+        return select_first_fitting(
+            children, proposal, axes="width", measurement="ideal"
+        ).wrapping()
+
+
+class PreferredWidth:
+    def measure(self, proposal, children, context):
+        return select_largest_fitting(
+            [pt(120), pt(180), pt(240)],
+            children[0],
+            proposal,
+            axes="width",
+            propose=lambda width: proposal.replacing(width=width),
+        ).wrapping()
 ```
 
-Use `context.sizing_of(measured)` while tracing to forward a measured
-dimension. For a padded wrapper, pass
-`sizing=context.sizing_of(measured).padded(horizontal, vertical)` together
-with the padded geometry. `SizeContribution.maximum` and
-`SizeContribution.total` describe cross-axis and additive sizing.
-If a policy changes the geometry, supply the corresponding derivation
-or omit it. The recorder accepts a placement without sizing evidence.
+First-fit tries alternatives in order and places the last as a fallback.
+An ideal probe tests the child's natural size before remeasuring a
+promising candidate with the actual proposal. Largest-fit takes a sequence
+in ascending preference order. It tries the highest rank first and uses
+the lowest as fallback. Set `monotone=True` for binary search only when
+every smaller rank must fit once a rank fits. Supply `environment=` to
+vary measurement inputs for each value. Both searches test against the
+original proposal, including when a probe receives a different offer.
+
+A `FitSelection` exposes the chosen `child`, `measurement` and `value`.
+Its `wrapping()` method carries the decision into the plan. To place
+additional children, pass `fit=selection.decision` to `LayoutPlan`.
+For a policy with its own search algorithm, `FitSearch.observe` can still
+associate individual requests with candidates.
 
 ### Adaptive layouts
 
@@ -226,13 +265,13 @@ origin lets a parent align the primary content within a constrained frame.
 `placement.fitting_bounds` applies translation and rotation.
 `LayoutGeometry.union(placements)` combines contributing rectangles.
 
-A policy that can still place overflowing content can return
-`LayoutPlan.box(..., violations=(LayoutViolation(axes, available, required),))`.
-Use `AxisSet(width=True)` for a horizontal violation. Supply both rectangles
-in local coordinates and optionally identify the measured child with
-`subject=child.view_identity`. Use `kind="containment"` for positioned content. A frame can compute the axes with
-`measured.geometry.exceeds(ProposedSize(width, height))`. Record a violation
-only when the policy constrains that dimension. A proposal alone is advisory.
+A proposal alone is advisory. To constrain a placement, pass
+`constraints=(FitsWithin(placement, "width"),)` to `LayoutPlan`,
+`LayoutPlan.box` or `LayoutPlan.wrapping`. `FitsWithin` checks projected
+size. `Contains` also checks the edges after translation. Each rule
+receives the allocated bounds and returns a local `LayoutViolation` only
+when it fails. Use `LayoutPlan.framing` for aligned content constrained by
+a frame and `LayoutPlan.rotating` for a rotated child.
 
 Child overflow propagates unless a placement declares
 `contributes_to_fit=False`. Sizing references can pass along violation

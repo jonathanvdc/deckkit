@@ -101,6 +101,8 @@ assert fit.limiting_candidate.value == pt(16)
 assert not node.constraints
 (limit,) = fit.limiting_constraints
 assert limit.axis == "width" and limit.available == pt(95)
+assert limit.available_source == node.proposal.source("width")
+assert limit.available_source.label == "frame"
 assert round(limit.required.points, 2) == 96
 assert not build.diagnostics
 build.write_svg(
@@ -139,14 +141,19 @@ their applied font size through `node.decisions.font_size`.
   `exception` and disqualifies the entire probe, even on an ignored axis.
 - `limit.path` follows contributing sizes and `limit.variants` keeps nested
   keys in outer-to-inner order. An empty tuple means no variant contributed.
+  `limit.available_source` explains the local limit when known. A column
+  inside a group can impose a narrower limit than the group received.
   Multiple sources can tie. A sizing reference or rejected alternative
   may have no placement. The SVG layer annotates the final owner when
   available and otherwise the fitting view.
 
 ### Explain where a dimension came from
 
-`node.sizing` contains optional width and height derivations supplied by
-layout policies. Each `SizeContribution` describes the operation, measured
+`node.proposal.source("width")` explains the width offered to a placement.
+For a flexible child it can show the parent width minus siblings and gaps.
+`node.sizing` explains the resulting fitting width and height. Both are
+optional. DeckKit collects these calculations as policies compose
+[layout operations](design.md#compose-traceable-measurements). Each `SizeContribution` describes the operation, measured
 extent and inputs. A maximum exposes every tie through `controlling`.
 Sums keep padding and spacing separate from the measured children.
 
@@ -190,8 +197,12 @@ for request in trace.find_all(cache_hit=True):
 
 `trace.requests` records requests in call order within one build. Each
 `parent` index identifies the calling measurement. Cache hits link back
-to the original request through `cached_from` and share its immutable `result`. A placement links to the
-measurement that produced its plan. Use `trace.find_all` to search by
+to the original request through `cached_from` and share its immutable
+`result`. Numeric proposals with different origins can share a computation.
+The shared result uses symbolic proposal inputs. Read `request.sizing` to
+resolve them for a particular call. A cached parent reuses its original
+child calls. Read `node.sizing`, `node.proposal` and `node.fit` for the
+origins at the final placement. Use `trace.find_all` to search by
 identity, key, view or layout type, role, cache status or predicate.
 Each `request.environment` entry records a name, type and whether the input
 affects caching. Primitive values and lengths are preserved. Opaque values

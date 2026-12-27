@@ -88,6 +88,7 @@ from deckkit.inspection import (
     MeasurementTrace,
     PlacementComparison,
     SceneInspection,
+    SizeContribution,
     SizeDerivation,
     SlideInspection,
     StabilityCheck,
@@ -110,6 +111,8 @@ from deckkit.layout import (
     Placement,
     ProposedSize,
 )
+from deckkit.layouts import FitSelection, select_first_fitting, select_largest_fitting
+from deckkit.sizing import LayoutDimension, LayoutSize
 from deckkit.themes import (
     AccentColor,
     BaseFont,
@@ -187,6 +190,16 @@ class CustomLayout:
         measured = child.measure(constraints)
         assert_type(measured, Measurement)
         assert_type(measured.plan, LayoutPlan)
+        assert_type(measured.size, LayoutSize)
+        assert_type(measured.allocation.width, LayoutDimension)
+        assert_type(constraints.dimension("width"), Optional[LayoutDimension])
+        assert_type(constraints.remaining(width=measured.size.width), ProposedSize)
+        assert_type(
+            select_first_fitting(children, constraints), FitSelection[ViewIdentity]
+        )
+        assert_type(
+            select_largest_fitting([1, 2], child, constraints), FitSelection[int]
+        )
         return LayoutPlan.box(
             measured.width, measured.height, (Placement(child, measured),)
         )
@@ -633,6 +646,10 @@ def check_api(compiler: Compiler) -> None:
     assert_type(node.measurement, Optional[MeasurementRequest])
     assert_type(node.fit, Optional[FitDecision[object]])
     assert_type(node.sizing, Optional[SizeDerivation])
+    if node.proposal:
+        assert_type(node.proposal.source("width"), Optional[SizeContribution])
+    for cause in node.constraints:
+        assert_type(cause.available_source, Optional[SizeContribution])
     if isinstance(node.fit, FontFitDecision):
         assert_type(node.fit.selected_size, Length)
     if isinstance(node.fit, AlternativeFitDecision):
