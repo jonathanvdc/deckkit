@@ -770,7 +770,11 @@ example = Annotated(
 
 A string selects one exact match. Import `TextSelection` from
 `deckkit.views` to be more specific. All selections refer to the source
-before wrapping and tab expansion. Endpoints must respect grapheme boundaries.
+before wrapping and tab expansion. `Text` and `Code` convert CRLF and CR
+line endings to LF, including in literal queries. Count offsets in
+`view.source.text`, where every line break occupies one position. Endpoints
+must respect grapheme boundaries. For typed helpers, `Selection` accepts a
+string or any `TextSelection`, including a `TextRange`.
 
 | Selection | Meaning |
 | --- | --- |

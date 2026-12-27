@@ -10,6 +10,11 @@ from typing import Literal, Union
 from .measurement import grapheme_ends
 
 
+def normalize_newlines(text: str) -> str:
+    """Use a single LF for every authored line break, including the last."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 class TextSelection(ABC):
     """A reusable query evaluated independently against each source version."""
 
@@ -137,13 +142,14 @@ class _Literal(TextSelection):
     def _resolve(self, source: SourceIndex) -> ResolvedSelection:
         if not isinstance(self.text, str) or not self.text:
             raise ValueError("A text selection must not be empty")
+        needle = normalize_newlines(self.text)
         which = self.occurrence
         if which not in (None, "all") and (type(which) is not int or which < 1):
             raise ValueError("Expected a one-based occurrence or 'all'")
         found = []
         end = 0
-        while (start := source.text.find(self.text, end)) >= 0:
-            end = start + len(self.text)
+        while (start := source.text.find(needle, end)) >= 0:
+            end = start + len(needle)
             found.append(TextRange(start, end))
             if which == len(found):
                 return ResolvedSelection((found[-1],))

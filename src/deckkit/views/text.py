@@ -19,7 +19,7 @@ from ..expanded_views import ExpandedMetadata, ExpandedText
 from ..layout.policies import TextLayout
 from ..measurement import StyledTextLine, StyledTextSpan, TextFlow
 from ..paint import LinearGradient
-from ..selection import ResolvedSelection, SourceIndex
+from ..selection import ResolvedSelection, SourceIndex, normalize_newlines
 from ..theme import Color, ColorStyle, ForegroundColor, SpanStyle, TextStyle
 from ._ranges import _RangeStyle, _TextRanges
 from .build_animation import BuildAnimatedView, BuildSlot
@@ -37,7 +37,7 @@ class TextSpan:
     def __post_init__(self) -> None:
         if not isinstance(self.text, str):
             raise TypeError("TextSpan.text must be a string")
-        if "\n" in self.text:
+        if "\n" in self.text or "\r" in self.text:
             raise ValueError(
                 "TextSpan cannot contain newlines; use separate TextLine values"
             )
@@ -150,7 +150,9 @@ class Text(_TextRanges, PrimitiveView):
         if isinstance(content, str):
             if lines:
                 raise TypeError("Additional TextLine values require a TextLine first")
-            structured = tuple(TextLine(line) for line in content.split("\n"))
+            structured = tuple(
+                TextLine(line) for line in normalize_newlines(content).split("\n")
+            )
         elif isinstance(content, TextLine):
             structured = (content, *lines)
         else:

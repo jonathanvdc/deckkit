@@ -215,3 +215,15 @@ def test_query_and_source_resolve_share_grapheme_validation():
             source.resolve(selection)
     word = TextRange(0, 2)
     assert word.resolve(source) == source.resolve(word)
+
+
+@pytest.mark.parametrize("factory", [Text, lambda s: Text(s, flow="verbatim"), Code])
+def test_selection_offsets_follow_normalized_newlines(compiler, factory):
+    text = factory("hi\r\nbye\r")
+    assert text.source.text == "hi\nbye\n"
+    assert text.source.resolve("hi\r\nbye").ranges == (TextRange(0, 6),)
+    assert text.source.resolve(TextSelection.lines(1)).ranges == (TextRange(0, 2),)
+    assert text.source.resolve("bye").ranges == (TextRange(3, 6),)
+    assert text.source.resolve(TextSelection.lines(3)).lines == (3, 3)
+    bounds, _ = measured_anchor(compiler, text.anchor("focus", TextSelection.lines(1)))
+    assert bounds.width.points > 0

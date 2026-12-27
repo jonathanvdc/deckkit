@@ -33,6 +33,7 @@ from ...layout import (
     ProposedSize,
 )
 from ...layout.specifications import EdgeInsets, FrameMaximum, unbounded
+from ...selection import normalize_newlines
 from ...theme import (
     CodeTextStyle,
     Color,
@@ -58,7 +59,7 @@ TerminalChrome = Literal["dots", "title", "none"]
 
 
 def _lines(value: str) -> list[str]:
-    return value.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    return normalize_newlines(value).split("\n")
 
 
 @dataclass(frozen=True)

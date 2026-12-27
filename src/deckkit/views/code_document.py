@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from typing import Protocol
 
-from ..selection import SourceIndex, TextRange
+from ..selection import SourceIndex, TextRange, normalize_newlines
 from ..theme import ColorStyle, SpanStyle
 
 
@@ -31,7 +31,7 @@ class CodeSpan:
     def __post_init__(self) -> None:
         if not isinstance(self.text, str):
             raise TypeError("CodeSpan.text must be a string")
-        if "\n" in self.text:
+        if "\n" in self.text or "\r" in self.text:
             raise ValueError(
                 "CodeSpan cannot contain newlines; use separate CodeLine values"
             )
@@ -127,7 +127,7 @@ class CodeDocument:
         if not isinstance(source, str):
             raise TypeError("Code source must be a string")
         _scope(language, "CodeDocument.language")
-        source = source.replace("\r\n", "\n").replace("\r", "\n")
+        source = normalize_newlines(source)
         if language is None:
             if highlighter is not None:
                 raise ValueError("A highlighter requires a language")

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from ...context import Context
 from ...geometry import RelativePoint
+from ...selection import normalize_newlines
 from ...theme import (
     AccentColor,
     ColorStyle,
@@ -140,7 +141,7 @@ class TimelineEvent(SemanticView):
         )
         copy: View
         if isinstance(self.content, str):
-            first, *rest = self.content.split("\n")
+            first, *rest = normalize_newlines(self.content).split("\n")
             line = TextLine(label, f" {first}") if first else TextLine(label)
             copy = Text(line, *(TextLine(text) for text in rest))
         else:
