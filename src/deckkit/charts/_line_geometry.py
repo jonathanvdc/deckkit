@@ -117,7 +117,7 @@ class Span:
             paint, show = stroke, active
         yield Run(self.vertices[start:], paint, show)
 
-    def width(self, projection: Projection) -> Length:
+    def max_stroke_width(self, projection: Projection) -> Length:
         """Reserve all potentially drawn strokes, including future reveals."""
         width = pt(0)
         for i, segment in enumerate(self.connections):
@@ -143,7 +143,7 @@ class Site:
     incoming: tuple[Vertex, Stroke] | None
     outgoing: tuple[Vertex, Stroke] | None
 
-    def paint(self, projection: Projection, *, marker: bool) -> Stroke | None:
+    def incident_stroke(self, projection: Projection, *, marker: bool) -> Stroke | None:
         for edge in (self.outgoing, self.incoming):
             if edge is not None:
                 neighbour, stroke = edge
@@ -200,7 +200,7 @@ def last_endpoint(
             for site in reversed(locations)
             if site.visible
             and projection.contains(site.vertex)
-            and site.paint(projection, marker=marker) is not None
+            and site.incident_stroke(projection, marker=marker) is not None
         ),
         None,
     )

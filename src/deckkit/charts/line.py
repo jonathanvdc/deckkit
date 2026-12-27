@@ -145,7 +145,7 @@ class _LinePlan:
                 shape = CanvasItem(
                     marker, projection.context.plot_bounds
                 ).anchor_geometry(projection.context.canvas)
-            elif site.paint(projection, marker=False) is not None:
+            elif site.incident_stroke(projection, marker=False) is not None:
                 point = projection.point(site.vertex)
                 shape = Bounds(point.x, point.y, pt(0), pt(0))
             else:
@@ -165,7 +165,7 @@ class _LinePlan:
         for site in self.eventual:
             if (
                 not projection.contains(site.vertex)
-                or site.paint(projection, marker=False) is None
+                or site.incident_stroke(projection, marker=False) is None
             ):
                 continue
             for index in range(site.first, site.vertex.index + 1):
@@ -462,7 +462,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             locations,
             eventual,
             self._end_label(projection, line, locations, eventual),
-            max((span.width(projection) for span in spans), default=pt(0)),
+            max((span.max_stroke_width(projection) for span in spans), default=pt(0)),
         )
 
     def plan(self, context: ChartContext) -> MarkPlan:
@@ -495,7 +495,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             if (
                 end is not None
                 and not self.mark.point_radius.points
-                and end.endpoint.paint(projection, marker=False) is None
+                and end.endpoint.incident_stroke(projection, marker=False) is None
             ):
                 # The fitted label margin can collapse the last subpixel
                 # connection. Keep the measured budget and reselect a row.
@@ -545,7 +545,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
         endpoint = end.endpoint
         point = projection.point(endpoint.vertex)
         radius = self.mark.point_radius
-        stroke = endpoint.paint(projection, marker=bool(radius.points))
+        stroke = endpoint.incident_stroke(projection, marker=bool(radius.points))
         if stroke is None:
             return None
         owner: Bounds | Ellipse
