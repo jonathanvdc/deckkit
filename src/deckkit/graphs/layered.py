@@ -8,11 +8,11 @@ from typing import Literal
 
 from ..constraints import PreferenceViolation
 from ..geometry import Bounds, Point
-from ..units import pt
+from ..units import Length, pt
 from ._alignment import coordinates
 from ._constraints import Constraints
 from ._guides import waypoints
-from ._layers import LayerGeometry, _Layers
+from ._layers import Direction, LayerGeometry, _Layers
 from ._ordering import LayerGraph, Vertex
 from ._placement import refine
 from ._ranking import ranks as assign_ranks
@@ -21,18 +21,26 @@ from .layout import GraphLayoutContext, GraphLayoutResult
 from .reference import KeepPositions
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class LayeredLayout(_Layers):
     """Arrange directed edges in successive layers, allowing shared children."""
 
-    constraints: Iterable[LayerConstraint] = ()
+    constraints: tuple[LayerConstraint, ...] = ()
     ordering: Literal["automatic", "declared"] = "automatic"
 
-    def __post_init__(self) -> None:
-        super().__post_init__()
-        if self.ordering not in ("automatic", "declared"):
+    def __init__(
+        self,
+        direction: Direction = _Layers.direction,
+        node_spacing: Length = _Layers.node_spacing,
+        layer_spacing: Length = _Layers.layer_spacing,
+        constraints: Iterable[LayerConstraint] = (),
+        ordering: Literal["automatic", "declared"] = "automatic",
+    ) -> None:
+        super().__init__(direction, node_spacing, layer_spacing)
+        if ordering not in ("automatic", "declared"):
             raise ValueError("LayeredLayout ordering must be automatic or declared")
-        rules = tuple(self.constraints)
+        object.__setattr__(self, "ordering", ordering)
+        rules = tuple(constraints)
         for rule in rules:
             if not isinstance(
                 rule, (SameLayer, LayerGap, LayerOrder, Align, KeepPositions)

@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from ..units import Length, pt
 from ._constraints import Constraints
-from ._layers import _Layers
+from ._layers import Direction, _Layers
 from ._ordering import ordered
 from .constraints import LayerOrder
 from .layout import GraphLayoutContext, GraphLayoutResult
@@ -63,15 +63,21 @@ def _pack(
     return combined
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class TreeLayout(_Layers):
     """Lay out a directed tree or forest, with edges pointing from parent to child."""
 
-    constraints: Sequence[LayerOrder] = ()
+    constraints: tuple[LayerOrder, ...] = ()
 
-    def __post_init__(self) -> None:
-        super().__post_init__()
-        rules = tuple(self.constraints)
+    def __init__(
+        self,
+        direction: Direction = _Layers.direction,
+        node_spacing: Length = _Layers.node_spacing,
+        layer_spacing: Length = _Layers.layer_spacing,
+        constraints: Iterable[LayerOrder] = (),
+    ) -> None:
+        super().__init__(direction, node_spacing, layer_spacing)
+        rules = tuple(constraints)
         for rule in rules:
             if not isinstance(rule, LayerOrder):
                 raise TypeError("TreeLayout supports only LayerOrder constraints")

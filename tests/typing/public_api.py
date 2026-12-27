@@ -930,7 +930,11 @@ def check_graph(layout: GraphLayout, context: GraphLayoutContext) -> None:
         SameLayer("b", "c"),
         Align("a", "b", strength="medium"),
     ]
-    assert_type(LayeredLayout(constraints=iter(mixed)), LayeredLayout)
+    layered = assert_type(LayeredLayout(constraints=iter(mixed)), LayeredLayout)
+    assert_type(layered.constraints, tuple[LayerConstraint, ...])
+    assert_type(layered.constraints[0], LayerConstraint)
+    tree = TreeLayout(constraints=iter([LayerOrder("left", "right")]))
+    assert_type(tree.constraints, tuple[LayerOrder, ...])
 
     relative = RelativeLayout(Pin(k, x=pt(10)) for k in ("a", "b"))
     assert_type(relative.layout(context).unmet, tuple[PreferenceViolation, ...])
