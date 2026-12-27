@@ -67,12 +67,16 @@ def test_theme_shadow_on_card_surface_preserves_size_and_exports_natively(
     assert surface.element.xpath(".//a:outerShdw//a:alpha/@val") == ["40000"]
 
 
-def test_canvas_effect_is_clipped_and_preserves_the_source_anchor(compiler, tmp_path):
+def test_clipped_effect_preserves_the_visible_source_anchor(compiler, tmp_path):
     shape_bounds = Bounds(pt(3), pt(7), pt(30), pt(20))
     crop = Bounds(pt(0), pt(0), pt(32), pt(30))
 
     def draw(context, size):
-        return CanvasScene(Rect(shape_bounds, key="tile", shadow=LIFT), clip=crop)
+        return CanvasScene(
+            Rect(shape_bounds, key="tile", shadow=LIFT),
+            anchors={"source": shape_bounds},
+            clip=crop,
+        )
 
     view = Canvas(draw).frame(width=pt(60), height=pt(40))
     result = compiler.compile_view(view)
@@ -87,7 +91,9 @@ def test_canvas_effect_is_clipped_and_preserves_the_source_anchor(compiler, tmp_
     (filter_,) = tree.findall(".//{*}filter")
     assert filter_.find("./{*}feGaussianBlur").get("in") == "SourceAlpha"
     assert filter_.find("./{*}feOffset").get("dx") == "-3.0"
-    assert draw(None, None).anchors["tile"] == shape_bounds
+    anchors = draw(None, None).anchors
+    assert anchors["tile"] == shape_bounds.intersection(crop)
+    assert anchors["source"] == shape_bounds
     with pytest.raises(ValueError, match="shadow_fallback=ShadowFallback.RASTERIZE"):
         pptx.render(CompiledDeck.from_views(result), tmp_path / "clipped.pptx")
 
