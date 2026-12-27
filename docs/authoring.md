@@ -112,6 +112,33 @@ status = HStack(
 )
 ```
 
+## Address slides by key
+
+Assign a unique key to a slide to select it across edits and reordering.
+
+```python
+from deckkit import Deck
+from deckkit.views import Slide
+
+deck = Deck([Slide("Introduction"), Slide("Revenue").key("results")])
+deck = deck.with_notes({"results": "Discuss the annual totals."})
+report = deck.inspect()
+results = report.slide("results")
+warnings = report.diagnostics.filter(slide="results").warnings
+```
+
+`deck.slide("results")`, `deck.compile().slide("results")`, and
+`deck.write_svg("results.svg", slide="results")` use the same address.
+Integers are one-based numbers and strings are keys, even `"2"`.
+Sequence indexing such as `deck[0]` stays zero-based. Pass a step enum
+member or its index to `state()` or the `step=` argument of image export.
+When you expand builds into individual slides, the first build keeps the key.
+
+The key also identifies the root of the layout tree. When a descendant
+uses the same key, narrow layout queries with a view type or scope.
+`dataclasses.replace` on a custom slide reinitializes it without modifiers.
+Reapply any modifiers including the key after replacing its fields.
+
 ## Number slides and sections
 
 Use `SlideNumber()` wherever you would place text, including in a shared
@@ -143,6 +170,10 @@ results = TitledSlide(
     notes="Ask for guesses.\n\nExplain how the benchmark was measured.",
 )
 ```
+
+Use `slide.with_notes(text)` or `deck.with_notes({"results": text, 3: None})`
+to replace or clear selected notes. Other slides keep their notes.
+Slides that compute their own notes control that value themselves.
 
 To compute notes on a custom slide, override the `speaker_notes` property
 and return a string. PowerPoint displays it in the Notes pane and Presenter View. See
