@@ -10,6 +10,7 @@ from .constraints import (
     MeasuredAlignment,
     SameLayer,
 )
+from .evolution import GraphChanges, GraphElements, GraphEvolution
 from .explicit import ExplicitLayout
 from .graph import Edge, Graph
 from .group import NodeGroup
@@ -37,6 +38,9 @@ __all__ = [
     "EdgeEndpoint",
     "ExplicitLayout",
     "Graph",
+    "GraphChanges",
+    "GraphElements",
+    "GraphEvolution",
     "GraphLayout",
     "GraphLayoutContext",
     "GraphLayoutResult",
