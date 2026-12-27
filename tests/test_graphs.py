@@ -2125,3 +2125,68 @@ def test_unavailable_graph_node_skips_routing_but_checks_required_ports(
     if not distributed:
         with pytest.raises(ValueError, match="Unavailable"):
             compiler.compile_view(diagram(alignment=True))
+
+
+@pytest.mark.parametrize("parent_width", [60, 65, 70])
+def test_guide_can_move_outside_a_tightly_pinned_interval(compiler, parent_width):
+    diagram = Graph(
+        {"p": box(parent_width), **{key: box(20) for key in "xzyab"}},
+        [Edge("p", k) for k in "xzy"]
+        + [Edge("x", "a"), Edge("y", "b"), Edge("p", "a")],
+        layout=LayeredLayout(
+            ordering="declared",
+            node_spacing=pt(10),
+            constraints=[
+                Align(Port("p", side="left"), "x"),
+                Align(Port("p", side="right"), "y"),
+            ],
+        ),
+    )
+    scene = compiler.compile_view(diagram)
+    p, x, z, y, *_ = [d.bounds for d in nodes(scene, DrawableRectangle)]
+    assert p.x == x.center.x < z.center.x < y.center.x == p.x + p.width
+    shortcut = nodes(scene, DrawableConnector)[-1]
+    for start, end in zip(shortcut.points, shortcut.points[1:]):
+        assert all(b.clip_interval(start, end) is None for b in (x, z, y))
+
+
+@pytest.mark.parametrize("ordering", ["xzwy", "wxzy", "xzyw"])
+def test_optional_sibling_moves_outside_pins_while_mandatory_one_stays(
+    compiler, ordering
+):
+    diagram = Graph(
+        {"p": box(60), **{k: box(80 if k == "w" else 20) for k in ordering}},
+        [Edge("p", k) for k in ordering],
+        layout=LayeredLayout(
+            node_spacing=pt(10),
+            constraints=[
+                Align(Port("p", side="left"), "x"),
+                Align(Port("p", side="right"), "y"),
+                LayerOrder("x", "z", "y"),
+            ],
+        ),
+    )
+    scene = compiler.compile_view(diagram)
+    p, *others = [d.bounds for d in nodes(scene, DrawableRectangle)]
+    positions = {k: box.center.x for k, box in zip(ordering, others)}
+    assert positions["x"] == p.x
+    assert positions["y"] == p.x + p.width
+    assert positions["z"] == p.center.x
+    assert positions["w"] <= positions["x"] - pt(60) or positions["w"] >= positions[
+        "y"
+    ] + pt(60)
+
+
+def test_overfull_pinned_interval_counts_unordered_occupants(compiler):
+    diagram = Graph(
+        {key: box(20) for key in range(14)},
+        layout=LayeredLayout(
+            node_spacing=pt(10),
+            constraints=[
+                Align(Port(0, offset_x=pt(389)), 13),
+                *(LayerOrder(0, i, 13) for i in range(1, 13)),
+            ],
+        ),
+    )
+    with pytest.raises(ValueError, match="spacing.*'0'.*'13'.*1 additional"):
+        compiler.compile_view(diagram)

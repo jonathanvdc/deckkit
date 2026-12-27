@@ -4,9 +4,26 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from itertools import combinations
+from math import fsum
 
 from ..units import Length, pt
 from ._ordering import Vertex, ordered
+
+
+def _reachable(start: Vertex, links: Mapping[Vertex, list[Vertex]]) -> set[Vertex]:
+    reached: set[Vertex] = set()
+    pending = [start]
+    while pending:
+        for v in links.get(pending.pop(), ()):
+            if v not in reached:
+                reached.add(v)
+                pending.append(v)
+    return reached
+
+
+class ColumnConflict(ValueError):
+    """A particular vertex order cannot satisfy the measured gaps."""
 
 
 def _relax(
@@ -23,7 +40,9 @@ def _relax(
                     changed = True
         if not changed:
             return
-    raise ValueError("Conflicting order or insufficient spacing between aligned nodes")
+    raise ColumnConflict(
+        "Conflicting order or insufficient spacing between aligned nodes"
+    )
 
 
 @dataclass(frozen=True)
@@ -59,6 +78,100 @@ class Columns:
         """Signed minimum distance between two column origins for this pair."""
         return self.beyond[left] + self.before[right] + self.gap
 
+    def recover_order(
+        self,
+        layers: Sequence[Sequence[Vertex]],
+        orders: Sequence[Sequence[tuple[str, str]]],
+    ) -> list[list[Vertex]]:
+        """Separate actual overlaps when none of the preferred orders fit.
+
+        Begin with only the authored inequalities. Free vertices and guides
+        always fit outside the interval spanned by the constrained vertices.
+        """
+        mandatory: list[tuple[Vertex, Vertex]] = [
+            pair for row in orders for pair in row
+        ]
+        constrained: set[Vertex] = {k for pair in mandatory for k in pair}
+        for v, group in self.group.items():
+            if v != group:
+                constrained.update((v, group))
+        rows = [[v for v in row if v in constrained] for row in layers]
+        for row, rules in zip(rows, orders):
+            self._check_capacity(row, rules)
+
+        preferred = {key: i for row in rows for i, key in enumerate(row)}
+        pending = [mandatory]
+        while pending:
+            pairs = pending.pop()
+            try:
+                centers = self._earliest(rows, pairs)
+            except ColumnConflict:
+                continue
+            trial = [sorted(row, key=centers.__getitem__) for row in rows]
+            overlap = self._overlap(trial, centers)
+            if overlap is None:
+                return [
+                    row + [v for v in original if v not in constrained]
+                    for row, original in zip(trial, layers)
+                ]
+            a, b = sorted(overlap, key=preferred.__getitem__)
+            if self.group[a] != self.group[b]:
+                # Any solution must separate this pair one way or the other.
+                # Explore the preferred order first.
+                pending.extend(([*pairs, (b, a)], [*pairs, (a, b)]))
+        raise ColumnConflict(
+            "Conflicting order or insufficient spacing between aligned nodes"
+        )
+
+    def _earliest(
+        self, rows: list[list[Vertex]], pairs: list[tuple[Vertex, Vertex]]
+    ) -> dict[Vertex, Length]:
+        origins = {self.group[k]: pt(0) for row in rows for k in row}
+        after: dict[Vertex, list[tuple[Vertex, Length]]] = {k: [] for k in origins}
+        for left, right in pairs:
+            after[self.group[left]].append(
+                (self.group[right], self.separation(left, right))
+            )
+        _relax(origins, after)
+        return {k: origins[self.group[k]] + self.shift[k] for row in rows for k in row}
+
+    def _overlap(
+        self, rows: list[list[Vertex]], centers: Mapping[Vertex, Length]
+    ) -> tuple[Vertex, Vertex] | None:
+        for row in rows:
+            for a, b in zip(row, row[1:]):
+                required = self.separation(a, b) + self.shift[b] - self.shift[a]
+                if (required - (centers[b] - centers[a])).points > 1e-8:
+                    return a, b
+        return None
+
+    def _check_capacity(
+        self, row: list[Vertex], orders: Sequence[tuple[str, str]]
+    ) -> None:
+        """Reject an overfull pinned interval without permuting its occupants."""
+        pins: dict[Vertex, list[Vertex]] = {}
+        for key in row:
+            pins.setdefault(self.group[key], []).append(key)
+        successors: dict[Vertex, list[Vertex]] = {}
+        parents: dict[Vertex, list[Vertex]] = {}
+        for a, b in orders:
+            successors.setdefault(a, []).append(b)
+            parents.setdefault(b, []).append(a)
+        for peers in pins.values():
+            for left, right in combinations(peers, 2):
+                # All nodes reachable from left and leading to right are
+                # mandatory occupants regardless of their relative order.
+                interior = _reachable(left, successors) & _reachable(right, parents)
+                shortfall = self.separation(left, right).points + fsum(
+                    (self.before[v] + self.beyond[v] + self.gap).points
+                    for v in interior
+                )
+                if shortfall > 1e-8:
+                    raise ColumnConflict(
+                        f"Insufficient spacing between aligned nodes {left!r} and {right!r}. "
+                        f"The interval needs {shortfall:g} additional points"
+                    )
+
     def fit(
         self, layers: Sequence[Sequence[Vertex]], cross: dict[Vertex, Length]
     ) -> None:
@@ -74,7 +187,7 @@ class Columns:
                 distance = self.separation(left, right)
                 if a == b:
                     if self.shift[left] == self.shift[right] or distance.points > 1e-8:
-                        raise ValueError(
+                        raise ColumnConflict(
                             f"Alignment requires {left!r} and {right!r} in different layers "
                             "or enough separation to preserve node spacing"
                         )

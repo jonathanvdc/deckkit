@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from bisect import bisect_right, insort
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from heapq import heapify, heappop, heappush
 from typing import TypeVar, Union
 
@@ -43,7 +43,7 @@ def ordered(row: list[_Key], pairs: Sequence[tuple[_Key, _Key]]) -> list[_Key]:
     return result
 
 
-@dataclass
+@dataclass(frozen=True)
 class LayerGraph:
     layers: list[list[Vertex]]
     incoming: dict[Vertex, list[Vertex]]
@@ -102,30 +102,31 @@ class LayerGraph:
                     insort(seen, i)
         return count
 
-    def reduce_crossings(
-        self, orders: Sequence[Sequence[tuple[str, str]]] = ()
-    ) -> None:
-        """Sweep both ways, keeping declaration order on tied crossing counts."""
-        if orders:
-            self.layers = [
-                ordered(row, pairs) for row, pairs in zip(self.layers, orders)
-            ]
-        score = self.crossings()
+    def orderings(
+        self, orders: Sequence[Sequence[tuple[str, str]]]
+    ) -> tuple[LayerGraph, ...]:
+        """Try crossing reduction, retaining the original legal order as a fallback."""
+        initial = replace(
+            self,
+            layers=[ordered(row, pairs) for row, pairs in zip(self.layers, orders)],
+        )
+        score = initial.crossings()
         if not score:
-            return
-        best = self.layers.copy()
+            return (initial,)
+        trial = replace(initial, layers=initial.layers.copy())
+        best = initial
         for _ in range(4):
             for reverse in (False, True):
                 neighbors = self.outgoing if reverse else self.incoming
                 rows = (
-                    range(len(self.layers) - 2, -1, -1)
+                    range(len(trial.layers) - 2, -1, -1)
                     if reverse
-                    else range(1, len(self.layers))
+                    else range(1, len(trial.layers))
                 )
                 for i in rows:
-                    previous = self.layers[i + 1 if reverse else i - 1]
+                    previous = trial.layers[i + 1 if reverse else i - 1]
                     positions = {key: j for j, key in enumerate(previous)}
-                    row = self.layers[i]
+                    row = trial.layers[i]
                     means = {
                         key: sum(positions[n] for n in neighbors[key])
                         / len(neighbors[key])
@@ -134,13 +135,11 @@ class LayerGraph:
                         for j, key in enumerate(row)
                     }
                     candidate = sorted(row, key=means.__getitem__)
-                    self.layers[i] = (
-                        ordered(candidate, orders[i]) if orders else candidate
-                    )
-                current = self.crossings()
+                    trial.layers[i] = ordered(candidate, orders[i])
+                current = trial.crossings()
                 if current < score:
-                    best = self.layers.copy()
+                    best = replace(trial, layers=trial.layers.copy())
                     score = current
                     if not score:
-                        return
-        self.layers = best
+                        return best, initial
+        return (initial,) if best is initial else (best, initial)

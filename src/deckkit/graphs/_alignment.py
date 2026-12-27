@@ -3,30 +3,27 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import replace
 
 from ..units import Length, pt
-from ._columns import Columns
+from ._columns import ColumnConflict, Columns
 from ._ordering import LayerGraph, Vertex, ordered
 
 
-def _order_columns(
+def _column_orders(
     graph: LayerGraph,
     columns: Mapping[str, str],
     shifts: Mapping[str, Length],
     rows: Mapping[str, int],
     orders: list[list[tuple[str, str]]],
-    *,
-    compact: bool,
-) -> None:
+) -> list[LayerGraph]:
     """Compare consistent column orders, keeping every hard precedence."""
     # Only equal coordinates are the same column for ordering. Ports at
     # different offsets can straddle another node or a routing channel.
     groups = {key: key for key in rows}
     representatives: dict[tuple[str, Length], str] = {}
     for key, column in columns.items():
-        groups[key] = representatives.setdefault(
-            (column, pt(0) if compact else shifts[key]), key
-        )
+        groups[key] = representatives.setdefault((column, shifts[key]), key)
     # Include precedence via unaligned nodes, e.g. a < b < c.
     pairs = [
         (groups[a], groups[b])
@@ -38,28 +35,21 @@ def _order_columns(
     by_row: dict[int, list[str]] = {}
     for key in columns:
         by_row.setdefault(rows[key], []).append(key)
-    repeated = {
-        row
-        for row, keys in by_row.items()
-        if len({groups[k] for k in keys}) < len(keys)
-    }
+    for keys in by_row.values():
+        siblings: dict[str, list[str]] = {}
+        for k in keys:
+            siblings.setdefault(columns[k], []).append(k)
+        for peers in siblings.values():
+            peers.sort(key=shifts.__getitem__)
+            pairs.extend(
+                (groups[a], groups[b])
+                for a, b in zip(peers, peers[1:])
+                if groups[a] != groups[b]
+            )
 
-    if not compact:
-        for keys in by_row.values():
-            siblings: dict[str, list[str]] = {}
-            for k in keys:
-                siblings.setdefault(columns[k], []).append(k)
-            for peers in siblings.values():
-                peers.sort(key=shifts.__getitem__)
-                pairs.extend(
-                    (groups[a], groups[b])
-                    for a, b in zip(peers, peers[1:])
-                    if groups[a] != groups[b]
-                )
+    candidates: list[LayerGraph] = []
 
-    initial = graph.layers.copy()
-
-    def candidate(priority: list[str]) -> tuple[int, int, float]:
+    def candidate(priority: list[str]) -> None:
         # Move the members of each column together, then let ordinary
         # sweeps place unaligned vertices and routing guides around them.
         feasible = ordered(priority, pairs)
@@ -68,21 +58,11 @@ def _order_columns(
         for row, shared in by_row.items():
             keys = sorted(shared, key=lambda k: (index[groups[k]], shifts[k]))
             fixed[row].extend(zip(keys, keys[1:]))
-        graph.layers = initial.copy()
-        graph.reduce_crossings(fixed)
-        # Separate ports on one parent can fix the positions of several
-        # siblings. Keep them together so no guide splits a rigid block.
-        for row in repeated:
-            blocks: dict[Vertex, list[Vertex]] = {}
-            for v in graph.layers[row]:
-                group = groups[v] if isinstance(v, str) else v
-                blocks.setdefault(group, []).append(v)
-            constraints: list[tuple[Vertex, Vertex]] = [
-                (groups[a], groups[b]) for a, b in fixed[row] if groups[a] != groups[b]
-            ]
-            graph.layers[row] = [
-                v for g in ordered(list(blocks), constraints) for v in blocks[g]
-            ]
+        for item in graph.orderings(fixed):
+            if all(item.layers != other.layers for other in candidates):
+                candidates.append(item)
+
+    def score(graph: LayerGraph) -> tuple[int, int, float]:
         # Relative horizontal travel estimates edge length before sizing.
         pos = _relative_positions(graph)
         travel = sum(abs(pos[k] - pos[n]) for k in pos for n in graph.outgoing[k])
@@ -93,14 +73,13 @@ def _order_columns(
         )
         return graph.crossings(), turns, travel
 
-    score = candidate(declared)
+    candidate(declared)
     if all(len(shared) < 2 for shared in by_row.values()):
-        return
-    best = graph.layers
+        return candidates
     # Pool neighbor preferences across every occurrence of each column.
     # Internal links never vote against moving their own column.
     for neighbors in (graph.incoming, graph.outgoing):
-        pos = _relative_positions(graph)
+        pos = _relative_positions(min(candidates, key=score))
         votes: dict[str, list[float]] = {g: [] for g in declared}
         fallback: dict[str, list[float]] = {g: [] for g in declared}
         for key, group in groups.items():
@@ -118,11 +97,8 @@ def _order_columns(
                 else sum(fallback[g]) / len(fallback[g])
             ),
         )
-        trial = candidate(priority)
-        if trial < score:
-            score = trial
-            best = graph.layers
-        graph.layers = best
+        candidate(priority)
+    return sorted(candidates, key=score)
 
 
 def _relative_positions(graph: LayerGraph) -> dict[Vertex, float]:
@@ -233,29 +209,25 @@ def coordinates(
 ) -> dict[Vertex, Length]:
     """Order and fit measured rows, then straighten available guide tracks."""
     if columns:
-        initial = graph.layers.copy()
         geometry = Columns.build(columns, shifts, breadth, gap)
-
-        def fit(compact: bool) -> dict[Vertex, Length]:
-            graph.layers = initial.copy()
-            _order_columns(graph, columns, shifts, rows, orders, compact=compact)
-            preferred = _align(graph, breadth, gap)
-            geometry.fit(graph.layers, preferred)
-            return preferred
-
-        try:
-            cross = fit(False)
-        except ValueError as error:
-            if not any(v != pt(0) for v in shifts.values()):
-                raise
-            # A movable guide or unrelated sibling may be too wide to fit
-            # between the pins. Try it outside, honoring every authored order.
+        candidates = _column_orders(graph, columns, shifts, rows, orders)
+        for trial in candidates:
+            cross = _align(trial, breadth, gap)
             try:
-                cross = fit(True)
-            except ValueError:
-                raise error from None
+                geometry.fit(trial.layers, cross)
+            except ColumnConflict:
+                if not any(v != pt(0) for v in shifts.values()):
+                    raise
+                continue
+            graph = trial
+            break
+        else:
+            layers = geometry.recover_order(candidates[0].layers, orders)
+            graph = replace(graph, layers=layers)
+            cross = _align(graph, breadth, gap)
+            geometry.fit(layers, cross)
     else:
-        graph.reduce_crossings(orders)
+        graph = graph.orderings(orders)[0]
         cross = _align(graph, breadth, gap)
     if graph.guides:
         _straighten(graph, cross, breadth, gap)
