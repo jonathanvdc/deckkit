@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from bisect import bisect_left
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from itertools import groupby
@@ -16,6 +16,7 @@ import uharfbuzz as hb
 from PIL import ImageFont
 from regex import compile as compile_regex
 
+from ._line_breaks import BreakPoint, plan_rows
 from .fonts import Font, FontResolver, ResolvedFont
 from .units import Length, exceeds, pt, require_length
 
@@ -428,6 +429,7 @@ def layout_styled_text(
     *,
     font_sample: str = "",
     initial_column: int = 0,
+    breaks: tuple[BreakPoint, ...] = (),
 ) -> MeasuredRichText:
     """Shape and wrap styled logical lines into positioned visual runs."""
 
@@ -484,9 +486,8 @@ def layout_styled_text(
             result.append((pending_space, current))
         return result
 
-    def preserved(line: StyledTextLine, offset: int) -> list[_TextPiece]:
+    def preserved(line: StyledTextLine, offset: int, column: int) -> list[_TextPiece]:
         result: list[_TextPiece] = []
-        column = initial_column if offset == 0 else 0
         for span in line.spans:
             value = ""
             offsets = []
@@ -586,6 +587,7 @@ def layout_styled_text(
         background: str | None,
         fallback: StyledTextSpan,
         line_start: int,
+        indent: Length = pt(0),
     ) -> None:
         if not pieces:
             pieces = [next(measure_pieces("", fallback))]
@@ -609,7 +611,7 @@ def layout_styled_text(
             else None
         )
         baseline = _baseline_offset(ascent, descent, height)
-        x = pt(0)
+        x = indent
         runs: list[MeasuredTextRun] = []
         for item in pieces:
             runs.extend(paint_runs(item, x))
@@ -634,12 +636,23 @@ def layout_styled_text(
         line_start = offset
         offset += sum(len(span.text) for span in logical.spans) + 1  # Logical newline.
         if flow == "verbatim":
-            add_visual_line(
-                preserved(logical, line_start),
-                logical.background,
-                logical.spans[0],
-                line_start,
-            )
+            column = initial_column if not line_start else 0
+            local = tuple(b for b in breaks if line_start < b.offset < offset - 1)
+            if local:
+                space = next(measure_pieces(" ", logical.spans[0])).width
+                for pieces, indent in _reflow(
+                    logical, line_start, column, local, width, space, preserved
+                ):
+                    add_visual_line(
+                        pieces, logical.background, logical.spans[0], line_start, indent
+                    )
+            else:
+                add_visual_line(
+                    preserved(logical, line_start, column),
+                    logical.background,
+                    logical.spans[0],
+                    line_start,
+                )
             continue
         current: list[_TextPiece] = []
         current_width = pt(0)
@@ -668,3 +681,47 @@ def layout_styled_text(
         (*logical_starts, len(visual_lines)),
         tuple(empty_row_offsets),
     )
+
+
+def _reflow(
+    line: StyledTextLine,
+    start: int,
+    column: int,
+    breaks: tuple[BreakPoint, ...],
+    width: Length,
+    space: Length,
+    shape: Callable[[StyledTextLine, int, int], list[_TextPiece]],
+) -> Iterator[tuple[list[_TextPiece], Length]]:
+    """Shape candidate rows in their own context, retaining logical tab stops."""
+    columns = [column]
+    spans = []
+    left = start
+    for span in line.spans:
+        right = left + len(span.text)
+        spans.append((left, right, span))
+        for c in span.text:
+            column += tab_width(column) if c == "\t" else 1
+            columns.append(column)
+        left = right
+
+    end = left
+    fragments: dict[tuple[int, int], list[_TextPiece]] = {}
+
+    def pieces(a: int, b: int) -> list[_TextPiece]:
+        if (a, b) not in fragments:
+            fragment = StyledTextLine(
+                tuple(
+                    replace(span, text=span.text[max(a - lo, 0) : b - lo])
+                    for lo, hi, span in spans
+                    if a < hi and b > lo
+                ),
+                line.background,
+            )
+            fragments[a, b] = shape(fragment, a, columns[a - start])
+        return fragments[a, b]
+
+    def measure(a: int, b: int) -> Length:
+        return sum((p.width for p in pieces(a, b)), pt(0)) if a < b else pt(0)
+
+    for row in plan_rows(start, end, breaks, width, measure, space):
+        yield pieces(row.start, row.end), row.indent

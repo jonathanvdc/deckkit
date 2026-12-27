@@ -37,3 +37,25 @@ def test_mixing_independent_and_grouped_breaks():
     assert wrap(
         5, BreakPoint(3, 0, group=1), BreakPoint(6, 0), BreakPoint(9, 0, group=1)
     ) == [(0, 3, 0), (3, 6, 0), (6, 9, 0), (9, 12, 0)]
+
+
+def test_measured_rows_preserve_authored_source_and_tab_positions(compiler):
+    from deckkit.drawables import DrawableRichText, DrawableText
+    from deckkit.views import Text
+
+    source = "a\tword\tb"
+    view = (
+        Text(source, flow="verbatim")
+        ._with_breaks((BreakPoint(2, 1),))
+        .frame(width=pt(90))
+    )
+    scene = compiler.compile_view(view)
+    node = next(
+        n
+        for n in scene.drawable.walk()
+        if isinstance(n, (DrawableRichText, DrawableText))
+    )
+    measured = node.metadata.text_source.geometry.measured
+    assert measured.logical_line_starts == (0, 2)
+    assert measured.source_offsets == ((1, 2, 2, 2), (3, 4, 5, 6, 7, 7, 7, 7, 8))
+    assert measured.lines[1].runs[0].x > pt(0)

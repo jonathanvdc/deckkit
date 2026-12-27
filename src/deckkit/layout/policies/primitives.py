@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from ..._font_fitting import FontSize
+from ..._line_breaks import BreakPoint
 from ...canvas import CanvasContext, CanvasRenderer, CanvasScene, CanvasSize, scene_from
 from ...canvas.context import CanvasOverflow
 from ...context import Environment
@@ -47,11 +48,14 @@ class TextLayout:
     range_anchors: tuple[tuple[str, ResolvedSelection], ...] = ()
 
     base_size: Length | None = None
+    breaks: tuple[BreakPoint, ...] = ()
 
     def dependencies(self, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
         keys = frozenset((FontSize,))
         return LayoutDependencies(
-            keys, keys if self.flow == "verbatim" else frozenset(), simple_box=True
+            keys,
+            keys if self.flow == "verbatim" and not self.breaks else frozenset(),
+            simple_box=True,
         )
 
     def _lines_at_size(self, size: Length | None) -> tuple[StyledTextLine, ...]:
@@ -89,6 +93,7 @@ class TextLayout:
             self.flow,
             font_sample=self.font_sample,
             initial_column=self.initial_column,
+            breaks=self.breaks,
         )
         guides = {}
         if measured_text.lines:

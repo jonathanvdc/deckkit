@@ -6,6 +6,7 @@ from functools import cached_property
 
 from typing_extensions import Self
 
+from .._line_breaks import BreakPoint
 from ..animation import (
     BuildChange,
     LocalAnimation,
@@ -143,6 +144,7 @@ class Text(_TextRanges, PrimitiveView):
     fill: LinearGradient | None = None
     _preserve_rows: bool = False
     _initial_column: int = 0
+    _breaks: tuple[BreakPoint, ...] = ()
 
     def __init__(
         self,
@@ -227,6 +229,11 @@ class Text(_TextRanges, PrimitiveView):
         )
         return result
 
+    def _with_breaks(self, breaks: tuple[BreakPoint, ...]) -> Self:
+        result = self.preserve_row_positions()
+        object.__setattr__(result, "_breaks", breaks)
+        return result
+
     def preserve_row_positions(self) -> Self:
         """Keep the measured positions of individual text rows during export."""
         result = copy(self)
@@ -293,6 +300,7 @@ class Text(_TextRanges, PrimitiveView):
                 base_size=context.environment[TextStyle].size,
                 range_anchors=self._range_anchors,
                 initial_column=self._initial_column,
+                breaks=self._breaks,
             ),
             self.flow,
             resolved_lines,
