@@ -7,6 +7,7 @@ from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import TYPE_CHECKING, Literal
 
+from .geometry import Bounds, RelativePoint
 from .units import Length, pt, require_length
 
 if TYPE_CHECKING:
@@ -51,11 +52,19 @@ class Binding:
             return sizing
         return SizeDerivation(width, height)
 
+    def dimension(self, d: LayoutDimension) -> LayoutDimension:
+        if d.source is None or not d.source._has_parameter:
+            return d
+        return replace(d, source=self.resolve(d.source))
+
     def geometry(self, geometry: LayoutGeometry) -> LayoutGeometry:
-        return (
-            replace(geometry, sizing=self.sizing(geometry.sizing))
-            if geometry.sizing
-            else geometry
+        return geometry.map_rectangles(
+            lambda rect: LayoutRect(
+                self.dimension(rect.x),
+                self.dimension(rect.y),
+                self.dimension(rect.width),
+                self.dimension(rect.height),
+            )
         )
 
     def violation(self, violation: LayoutViolation) -> LayoutViolation:
@@ -454,4 +463,83 @@ class LayoutSize:
             LayoutDimension.maximum("height", [s.height for s in sizes])
             if height
             else sizes[0].height,
+        )
+
+
+@dataclass(frozen=True)
+class LayoutRect:
+    """Local geometry whose coordinates and extents retain their derivations."""
+
+    x: LayoutDimension
+    y: LayoutDimension
+    width: LayoutDimension
+    height: LayoutDimension
+
+    def __post_init__(self) -> None:
+        if (
+            self.x.axis != "width"
+            or self.y.axis != "height"
+            or self.width.axis != "width"
+            or self.height.axis != "height"
+        ):
+            raise ValueError("Invalid axes for a layout rectangle")
+
+    @classmethod
+    def box(cls, size: LayoutSize, x: Length = pt(0), y: Length = pt(0)) -> LayoutRect:
+        return cls(
+            LayoutDimension("width", x),
+            LayoutDimension("height", y),
+            size.width,
+            size.height,
+        )
+
+    @classmethod
+    def from_bounds(cls, box: Bounds) -> LayoutRect:
+        return cls.box(
+            LayoutSize(
+                LayoutDimension("width", box.width),
+                LayoutDimension("height", box.height),
+            ),
+            box.x,
+            box.y,
+        )
+
+    @cached_property
+    def bounds(self) -> Bounds:
+        return Bounds(self.x.value, self.y.value, self.width.value, self.height.value)
+
+    @property
+    def size(self) -> LayoutSize:
+        return LayoutSize(self.width, self.height)
+
+    def sized(self, size: LayoutSize) -> LayoutRect:
+        return LayoutRect(self.x, self.y, size.width, size.height)
+
+    def translated(
+        self, dx: LayoutDimension | Length, dy: LayoutDimension | Length
+    ) -> LayoutRect:
+        return LayoutRect(self.x + dx, self.y + dy, self.width, self.height)
+
+    def inset(self, horizontal: Length, vertical: Length) -> LayoutRect:
+        return LayoutRect(
+            self.x + horizontal,
+            self.y + vertical,
+            self.width.subtracting(2 * horizontal, "inset").clamped(minimum=pt(0)),
+            self.height.subtracting(2 * vertical, "inset").clamped(minimum=pt(0)),
+        )
+
+    def aligned(self, size: LayoutSize, anchor: RelativePoint) -> LayoutRect:
+        return LayoutRect(
+            self.x + (self.width - size.width) * anchor.x,
+            self.y + (self.height - size.height) * anchor.y,
+            size.width,
+            size.height,
+        )
+
+    def filling(self, offer: ProposedSize) -> LayoutRect:
+        return LayoutRect(
+            LayoutDimension("width", pt(0)) if offer.width else self.x,
+            LayoutDimension("height", pt(0)) if offer.height else self.y,
+            offer.width or self.width,
+            offer.height or self.height,
         )

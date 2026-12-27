@@ -370,7 +370,14 @@ class ReservedSizeLayout:
         axes = AxisSet.of(self.axes)
         main = plans[0]
         allocation = LayoutSize.maximum(
-            [p.allocation for p in plans], width=axes.width, height=axes.height
+            [
+                p.allocation.variant(self.variants[i])
+                if self.variants
+                else p.allocation
+                for i, p in enumerate(plans)
+            ],
+            width=axes.width,
+            height=axes.height,
         )
         required = LayoutSize.maximum(
             [

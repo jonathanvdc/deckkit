@@ -339,3 +339,31 @@ def test_live_and_detached_assessment_share_the_measured_origin(compiler):
     assert live.constraints == n.measurement.assess(limit).constraints
     assert live.constraints[0].owner == n.identity
     assert live.constraints[0].path[0].label == "slot"
+
+
+def test_allocation_and_fitting_keep_independent_origins(compiler):
+    from deckkit.layout import LayoutGeometry, LayoutPlan
+    from deckkit.views import LayoutView
+
+    class Policy:
+        def measure(self, proposal, children, context):
+            natural = LayoutGeometry.box(
+                proposal.fixed("width", pt(30), "content"), pt(20)
+            )
+            return LayoutPlan.box(
+                proposal.fixed("width", pt(50), "slot"),
+                pt(20),
+                fitting_bounds=natural.fitting,
+            )
+
+    class Custom(LayoutView):
+        def resolve_layout(self, lookup):
+            return Policy()
+
+    rects = compiler.compile_view(
+        Custom().padding(pt(5)), trace=True
+    ).layout.root.geometry
+    assert rects.allocation.width.value == pt(60)
+    assert rects.fitting.width.value == pt(40)
+    assert rects.allocation.width.source.inputs[0].inputs[0].label == "slot"
+    assert rects.fitting.width.source.inputs[0].inputs[0].label == "content"

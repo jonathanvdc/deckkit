@@ -28,6 +28,7 @@ from .measurement import TextMeasurer
 from .sizing import (
     Binding,
     LayoutDimension,
+    LayoutRect,
     LayoutSize,
     SizeContribution,
     SizeDerivation,
@@ -681,18 +682,21 @@ class Measurement:
         raw = self.plan.geometry
         if self._request is None or self.proposal is None:
             return raw
-        inner = self.proposal.binding.sizing(raw.sizing) if raw.sizing else None
+        geometry = self.proposal.binding.geometry(raw)
 
-        def source(axis: Dimension) -> SizeContribution:
-            return SizeContribution(
-                axis,
-                getattr(raw.fitting_bounds, axis),
+        def forward(d: LayoutDimension) -> LayoutDimension:
+            source = SizeContribution(
+                d.axis,
+                d.value,
                 "forward",
-                (inner.dimension(axis),) if inner else (),
+                (d.source,) if d.source else (),
                 request=self._request,
             )
+            return replace(d, source=source)
 
-        return replace(raw, sizing=SizeDerivation(source("width"), source("height")))
+        return geometry.map_rectangles(
+            lambda r: r.sized(LayoutSize(forward(r.width), forward(r.height)))
+        )
 
     @property
     def size(self) -> LayoutSize:
@@ -700,7 +704,7 @@ class Measurement:
 
     @property
     def allocation(self) -> LayoutSize:
-        return self.geometry.allocation
+        return self.geometry.allocation.size
 
     def fits(self, proposal: ProposedSize, axes: Axes = "both") -> bool:
         return self.plan.fits(proposal, axes)
@@ -864,39 +868,32 @@ class LayoutSelection:
 class LayoutGeometry:
     """Allocation and fitting rectangle in the same local coordinate system."""
 
-    bounds: Bounds
-    fitting_bounds: Bounds
-    sizing: SizeDerivation | None = field(default=None, compare=False, repr=False)
+    allocation: LayoutRect
+    fitting: LayoutRect
+
+    @property
+    def bounds(self) -> Bounds:
+        return self.allocation.bounds
+
+    @property
+    def fitting_bounds(self) -> Bounds:
+        return self.fitting.bounds
 
     @property
     def size(self) -> LayoutSize:
-        box = self.fitting_bounds
-        return LayoutSize(
-            LayoutDimension(
-                "width", box.width, self.sizing.width if self.sizing else None
-            ),
-            LayoutDimension(
-                "height", box.height, self.sizing.height if self.sizing else None
-            ),
-        )
+        return self.fitting.size
 
     @property
-    def allocation(self) -> LayoutSize:
-        if self.bounds == self.fitting_bounds:
-            return self.size
-        return LayoutSize(
-            LayoutDimension.fixed(
-                "width",
-                self.bounds.width,
-                label="allocation",
-                trace=self.sizing is not None,
-            ),
-            LayoutDimension.fixed(
-                "height",
-                self.bounds.height,
-                label="allocation",
-                trace=self.sizing is not None,
-            ),
+    def sizing(self) -> SizeDerivation | None:
+        return self.size.sizing
+
+    def map_rectangles(
+        self, transform: Callable[[LayoutRect], LayoutRect]
+    ) -> LayoutGeometry:
+        allocation = transform(self.allocation)
+        return LayoutGeometry(
+            allocation,
+            allocation if self.fitting is self.allocation else transform(self.fitting),
         )
 
     @classmethod
@@ -905,11 +902,8 @@ class LayoutGeometry:
         width: Length | LayoutDimension,
         height: Length | LayoutDimension,
         *,
-        fitting_bounds: Bounds | None = None,
+        fitting_bounds: Bounds | LayoutRect | None = None,
     ) -> LayoutGeometry:
-        if isinstance(width, Length) and isinstance(height, Length):
-            box = Bounds(pt(0), pt(0), width, height)
-            return cls(box, fitting_bounds or box)
         w = (
             width
             if isinstance(width, LayoutDimension)
@@ -920,14 +914,10 @@ class LayoutGeometry:
             if isinstance(height, LayoutDimension)
             else LayoutDimension("height", height)
         )
-        box = Bounds(pt(0), pt(0), w.value, h.value)
-        return cls(
-            box,
-            fitting_bounds or box,
-            LayoutSize(w, h).sizing
-            if fitting_bounds is None or fitting_bounds == box
-            else None,
-        )
+        allocated = LayoutRect.box(LayoutSize(w, h))
+        if isinstance(fitting_bounds, Bounds):
+            fitting_bounds = LayoutRect.from_bounds(fitting_bounds)
+        return cls(allocated, fitting_bounds or allocated)
 
     @classmethod
     def container(
@@ -958,9 +948,10 @@ class LayoutGeometry:
             )
 
         return cls(
-            Bounds(pt(0), pt(0), allocation.width.value, allocation.height.value),
-            fit,
-            LayoutSize(project("width"), project("height")).sizing,
+            LayoutRect.box(allocation),
+            LayoutRect.box(
+                LayoutSize(project("width"), project("height")), fit.x, fit.y
+            ),
         )
 
     @staticmethod
@@ -978,45 +969,14 @@ class LayoutGeometry:
         )
 
     def variant(self, key: Hashable) -> LayoutGeometry:
-        return (
-            replace(self, sizing=self.size.variant(key).sizing) if self.sizing else self
-        )
+        return self.map_rectangles(lambda rect: rect.sized(rect.size.variant(key)))
 
     def filling(self, proposal: ProposedSize) -> LayoutGeometry:
-        """Fill proposed axes and retain both rectangles on ideal axes."""
-        width, height = proposal.dimension("width"), proposal.dimension("height")
-        if width is None and height is None:
-            return self
-        fit = self.fitting_bounds
-        size = LayoutSize(width or self.size.width, height or self.size.height)
-        return LayoutGeometry(
-            Bounds(
-                pt(0),
-                pt(0),
-                width.value if width else self.bounds.width,
-                height.value if height else self.bounds.height,
-            ),
-            Bounds(
-                pt(0) if width else fit.x,
-                pt(0) if height else fit.y,
-                size.width.value,
-                size.height.value,
-            ),
-            size.sizing,
-        )
+        return self.map_rectangles(lambda rect: rect.filling(proposal))
 
     def padded(self, horizontal: Length, vertical: Length) -> LayoutGeometry:
-        fit = self.fitting_bounds
-        size = self.size.padded(horizontal, vertical)
-        return LayoutGeometry(
-            Bounds(
-                pt(0),
-                pt(0),
-                self.bounds.width + horizontal,
-                self.bounds.height + vertical,
-            ),
-            Bounds(fit.x, fit.y, size.width.value, size.height.value),
-            size.sizing,
+        return self.map_rectangles(
+            lambda rect: rect.sized(rect.size.padded(horizontal, vertical))
         )
 
     def aligned(self, width: Length, height: Length, alignment: RelativePoint) -> Point:
@@ -1030,19 +990,6 @@ class LayoutGeometry:
             (height - self.bounds.height) * alignment.y
             if self.bounds.height <= height
             else (height - fit.height) * alignment.y - fit.y,
-        )
-
-    def aligned_fit(
-        self, offset: Point, required: tuple[Length, Length], alignment: RelativePoint
-    ) -> Bounds:
-        """Expand the child's fitting rectangle about its alignment point."""
-        box = self.fitting_bounds
-        width, height = required
-        return Bounds(
-            offset.x + box.x + (box.width - width) * alignment.x,
-            offset.y + box.y + (box.height - height) * alignment.y,
-            width,
-            height,
         )
 
     def limits(self, proposal: ProposedSize, overflow: AxisSet, axes: Axes) -> AxisSet:
@@ -1316,7 +1263,7 @@ def _evaluate(
     constraints: Sequence[LayoutConstraint], geometry: LayoutGeometry
 ) -> tuple[LayoutViolation, ...]:
     return tuple(
-        replace(v, available_sizing=geometry.allocation.sizing)
+        replace(v, available_sizing=geometry.allocation.size.sizing)
         if v.available_sizing is None and v.available == geometry.bounds
         else v
         for rule in constraints
@@ -1350,7 +1297,7 @@ class LayoutPlan:
         height: Length | LayoutDimension,
         placements: tuple[Placement, ...] = (),
         *,
-        fitting_bounds: Bounds | None = None,
+        fitting_bounds: Bounds | LayoutRect | None = None,
         violations: tuple[LayoutViolation, ...] = (),
         constraints: Sequence[LayoutConstraint] = (),
         payload: object = None,
@@ -1469,9 +1416,8 @@ class LayoutPlan:
             rotation=degrees,
         )
         geometry = LayoutGeometry(
-            Bounds(pt(0), pt(0), width, height),
-            p.fitting_bounds,
-            p.projected_size.sizing,
+            LayoutRect.from_bounds(Bounds(pt(0), pt(0), width, height)),
+            LayoutRect.box(p.projected_size, p.fitting_bounds.x, p.fitting_bounds.y),
         )
         return cls(geometry, (p,)).forwarding(p)
 
@@ -1490,10 +1436,10 @@ class LayoutPlan:
         width, height = allocation.width.value, allocation.height.value
         size = required or allocation
         offset = measured.geometry.aligned(width, height, alignment)
-        fit = measured.geometry.aligned_fit(
-            offset, (size.width.value, size.height.value), alignment
+        fit = measured.geometry.fitting.translated(offset.x, offset.y).aligned(
+            size, alignment
         )
-        geometry = LayoutGeometry(Bounds(pt(0), pt(0), width, height), fit, size.sizing)
+        geometry = LayoutGeometry(LayoutRect.box(allocation), fit)
         p = Placement(child, measured, offset.x, offset.y)
         return cls.wrapping(
             p, geometry=geometry, violations=violations, constraints=(FitsWithin(p),)

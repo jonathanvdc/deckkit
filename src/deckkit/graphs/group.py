@@ -73,7 +73,7 @@ class _GroupLayout:
             if members
             else LayoutPlan.box(pt(0), pt(0))
         )
-        size = content.geometry.allocation.padded(2 * pad, 2 * pad)
+        size = content.geometry.allocation.size.padded(2 * pad, 2 * pad)
         width, height = size.width.value, size.height.value
         placements = tuple(
             replace(p, x=p.x + pad, y=p.y + pad) for p in content.placements
