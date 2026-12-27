@@ -8,6 +8,7 @@ from deckkit.charts import (
     LogScaleSpec,
     PlotFraction,
     PlotPoint,
+    PlotRegion,
     PointMark,
     RuleMark,
     value,
@@ -120,3 +121,42 @@ def test_named_plot_points_are_an_immutable_part_of_the_chart_value():
     assert hash(chart) == hash(Chart(RuleMark(y=1), anchors={"target": target}))
     with pytest.raises(TypeError):
         chart.anchors["target"] = PlotPoint(3, 4)
+
+
+@pytest.mark.parametrize("domain", [(10, 10000), (1e4, 10)])
+def test_region_clips_to_the_visible_log_domain(compiler, domain):
+    (target,) = [
+        n
+        for n in _draw(
+            compiler, PlotRegion(x=domain), x_scale=LogScaleSpec(domain=(1, 100))
+        )
+        if isinstance(n, DrawableRectangle)
+    ]
+    assert target.bounds.center.x == pt(12 + 276 * 0.75)
+    assert target.bounds.center.y == pt(90)
+
+
+def test_region_can_use_one_band_and_a_fraction(compiler):
+    def resolve(ctx):
+        bounds = PlotRegion(y=("A", "A"), x=(PlotFraction(0.25), PlotFraction(0.5)))(
+            ctx
+        )
+        assert bounds.height.points == pytest.approx(ctx.y_scale.bandwidth.points)
+        return bounds
+
+    nodes = _draw(
+        compiler,
+        resolve,
+        mark=RuleMark(x=0),
+        y_scale=BandScaleSpec(domain=("A", "B"), padding_outer=0, padding_inner=0),
+    )
+    (target,) = [n for n in nodes if isinstance(n, DrawableRectangle)]
+    assert target.bounds.center.x == pt(12 + 276 * 0.375)
+    assert target.bounds.center.y == pt(12 + 156 * 0.75)
+
+
+@pytest.mark.parametrize(
+    "region", [PlotRegion(x=(0, 0)), PlotRegion(y=(3, 4)), PlotRegion(x=(2, 1))]
+)
+def test_empty_regions_are_unavailable(compiler, region):
+    assert not any(isinstance(n, DrawableRectangle) for n in _draw(compiler, region))

@@ -27,7 +27,11 @@ class PlotFraction:
 
 
 def _coordinate(
-    context: ChartContext, channel: Literal["x", "y"], value: Hashable
+    context: ChartContext,
+    channel: Literal["x", "y"],
+    value: Hashable,
+    *,
+    clamp: bool = False,
 ) -> Length | None:
     scale = context.x_scale if channel == "x" else context.y_scale
     if isinstance(value, PlotFraction):
@@ -38,6 +42,8 @@ def _coordinate(
             raise TypeError(f"Plot {channel} coordinate must be numeric")
         if not isfinite(value):
             raise ValueError(f"Plot {channel} coordinate must be finite")
+        if clamp:
+            value = max(scale.domain[0], min(scale.domain[1], value))
     if not context.contains(channel, value):
         return None
     return context.center(channel, value)
@@ -56,3 +62,49 @@ class PlotPoint:
         if x is None or y is None:
             return None
         return Bounds(x, y, pt(0), pt(0))
+
+
+_Range = tuple[Hashable, Hashable]
+
+
+def _span(
+    context: ChartContext, channel: Literal["x", "y"], interval: _Range | None
+) -> tuple[Length, Length] | None:
+    scale = context.x_scale if channel == "x" else context.y_scale
+    low, high = sorted(scale.output)
+    if interval is None:
+        return low, high
+    edges: list[Length] = []
+    for value in interval:
+        center = _coordinate(context, channel, value, clamp=True)
+        if center is None:
+            return None
+        if isinstance(scale, BandScale) and not isinstance(value, PlotFraction):
+            start = scale(value)
+            edges.extend((start, start + scale.bandwidth))
+        else:
+            edges.append(center)
+    start, end = max(low, min(edges)), min(high, max(edges))
+    return (start, end) if start < end else None
+
+
+@dataclass(frozen=True)
+class PlotRegion:
+    """The visible part of a data rectangle. Omitted axes span the entire range."""
+
+    x: _Range | None = None
+    y: _Range | None = None
+
+    def __post_init__(self) -> None:
+        for channel, interval in (("x", self.x), ("y", self.y)):
+            if interval is not None and (
+                not isinstance(interval, tuple) or len(interval) != 2
+            ):
+                raise TypeError(f"PlotRegion.{channel} must be a pair of coordinates")
+
+    def __call__(self, context: ChartContext) -> Bounds | None:
+        x = _span(context, "x", self.x)
+        y = _span(context, "y", self.y)
+        if x is None or y is None:
+            return None
+        return Bounds(x[0], y[0], x[1] - x[0], y[1] - y[0])
