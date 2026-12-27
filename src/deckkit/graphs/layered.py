@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from ..constraints import PreferenceViolation
+from ..constraints._model import is_position_constraint
 from ..geometry import Bounds, Point
 from ..units import Length, pt
 from ._alignment import coordinates
@@ -44,7 +45,7 @@ class LayeredLayout(_Layers):
         for rule in rules:
             if not isinstance(
                 rule, (SameLayer, LayerGap, LayerOrder, Align, KeepPositions)
-            ) and not callable(getattr(rule, "relations", None)):
+            ) and not is_position_constraint(rule):
                 raise TypeError(f"Unsupported LayeredLayout constraint {rule!r}")
         object.__setattr__(self, "constraints", rules)
 

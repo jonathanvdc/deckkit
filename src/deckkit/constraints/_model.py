@@ -71,3 +71,8 @@ class PositionConstraint(Protocol):
     """A declaration can contribute one or many independent relations."""
 
     def relations(self) -> Iterable[Relation]: ...
+
+
+def is_position_constraint(value: object) -> bool:
+    """Check a declaration without consuming a single-use relations iterable."""
+    return callable(getattr(value, "relations", None))

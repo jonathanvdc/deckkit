@@ -13,7 +13,13 @@ import kiwisolver as kiwi
 from .._keys import K, components, keyed
 from ..geometry import Bounds, Point
 from ..units import POINT_TOLERANCE, Length, pt, require_length
-from ._model import Axis, PositionConstraint, Relation, _check_weight
+from ._model import (
+    Axis,
+    PositionConstraint,
+    Relation,
+    _check_weight,
+    is_position_constraint,
+)
 
 # Align the post-solve check with Kiwi's feasibility threshold. The
 # reporting tolerance for preferences would hide some required failures.
@@ -194,10 +200,26 @@ def solve_positions(
 def _expanded(
     rules: Iterable[PositionConstraint], sizes: Mapping[str, Bounds]
 ) -> tuple[tuple[PositionConstraint, tuple[_Equation, ...]], ...]:
-    return tuple(
-        (rule, tuple(_Equation.measure(r, sizes) for r in rule.relations()))
-        for rule in rules
-    )
+    def equations(rule: PositionConstraint) -> Iterator[_Equation]:
+        if not is_position_constraint(rule):
+            raise TypeError(
+                f"Expected a position constraint with relations(), got {type(rule).__name__}"
+            )
+        values = rule.relations()
+        try:
+            relations = iter(values)
+        except TypeError as error:
+            raise TypeError(
+                f"{type(rule).__name__}.relations() must return an iterable of Relation values"
+            ) from error
+        for relation in relations:
+            if not isinstance(relation, Relation):
+                raise TypeError(
+                    f"{type(rule).__name__}.relations() must yield Relation values, got {type(relation).__name__}"
+                )
+            yield _Equation.measure(relation, sizes)
+
+    return tuple((rule, tuple(equations(rule))) for rule in rules)
 
 
 class PositionProblem:

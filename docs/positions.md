@@ -28,7 +28,9 @@ content = Annotated(
 
 Mapping keys identify the children for connectors and inspection. They
 share the usual view key namespace, where `0` and `"0"` refer to the same
-item. Declaration order controls painting.
+item. Giving the layout a key does not create a new scope for those names.
+To reuse a diagram with the same item keys twice on one slide, place each
+instance inside its own `CompositeView`. Declaration order controls painting.
 
 ## Choose the relationships
 

@@ -604,3 +604,25 @@ def test_position_inspection_projects_authored_relation_and_term_subclasses(comp
     assert findings[0].details.relation == expected
     assert scene.layout.root.measurement.result.decisions.unmet[0].relation == expected
     assert type(Custom.from_violations(solution.unmet).detached()) is PositionDecisions
+
+
+@pytest.mark.parametrize("additional", [True, False])
+def test_position_problems_validate_the_extension_contract_at_expansion(additional):
+    from deckkit.constraints import PositionProblem
+
+    class OneRelation:
+        def relations(self):
+            return Relation("x", (Term("a"),))
+
+    class Nested:
+        def relations(self):
+            yield Pin("a", x=pt(3))
+
+    for rule, message in (
+        (1, "position constraint with relations"),
+        (OneRelation(), "OneRelation.*iterable of Relation"),
+        (Nested(), "Nested.*yield Relation values, got Pin"),
+    ):
+        with pytest.raises(TypeError, match=message):
+            problem = PositionProblem({"a": box()}, [] if additional else [rule])
+            problem.solve([rule] if additional else [])
