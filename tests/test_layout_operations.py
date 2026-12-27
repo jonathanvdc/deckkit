@@ -1059,3 +1059,26 @@ def test_shared_width_inputs_do_not_import_sibling_scope_requirements():
     assert opaque.inputs is None and size in opaque.required
     scoped = opaque.providing(size)
     assert scoped.inputs is None and size not in scoped.required
+
+
+@pytest.mark.parametrize("padding", [pt(0), pt(8)])
+def test_embedding_a_plan_starts_a_new_output_boundary(padding):
+    from deckkit.layout import LayoutPlan, LayoutRect, LayoutValueKey, LayoutValues
+
+    slot = LayoutValueKey("slot", LayoutRect)
+    count = LayoutValueKey("count", int)
+    box = LayoutPlan.box(pt(10), pt(20)).geometry.allocation
+    values = LayoutValues().with_value(slot, box).with_value(count, 1)
+    plan = LayoutPlan.box(pt(10), pt(20), values=values, presentation_data="inner")
+    embedded = plan.embedded(padding=padding)
+    assert embedded.presentation_data is None
+    assert embedded.values.get(slot) is None
+    assert embedded.values.get(count) is None
+    translated = values.require(slot).translated(padding, padding)
+    forwarded = values.selecting(count).with_value(slot, translated)
+    outer = plan.embedded(padding=padding, values=forwarded)
+    assert outer.values.require(slot).bounds.x == padding
+    assert outer.values.require(count) == 1
+    assert plan.values.require(slot).bounds.x == pt(0)
+    with pytest.raises(ValueError, match="padding"):
+        plan.embedded(padding=pt(-1))

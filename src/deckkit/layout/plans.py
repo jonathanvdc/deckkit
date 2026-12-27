@@ -194,13 +194,24 @@ class LayoutPlan:
             forward_from=primary.child.view_identity,
         )
 
-    def embedded(self, *, padding: Length) -> LayoutPlan:
-        """Embed a policy in a new export boundary, preserving local fitting rules.
+    def embedded(
+        self, *, padding: Length, values: LayoutValues = _NO_VALUES
+    ) -> LayoutPlan:
+        """Translate an inner plan and open a new presentation and export boundary.
 
-        The enclosing policy must supply its own exports in its own coordinates. Constraints
-        still see the inner allocation and the final placements relative to it.
+        Supply only values that make sense in the enclosing coordinates.
+        Constraints see the inner allocation and placements relative to it.
         """
-        plan = replace(self, exports=LayoutExports(), forward_from=None)
+        require_length(padding)
+        if padding < pt(0):
+            raise ValueError("Embedded padding must be nonnegative")
+        plan = replace(
+            self,
+            exports=LayoutExports(),
+            forward_from=None,
+            presentation_data=None,
+            values=values,
+        )
         if padding == pt(0):
             return plan
         return replace(

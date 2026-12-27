@@ -312,7 +312,10 @@ when the composition cannot guarantee monotonicity.
 If the delegate arranges the contents of a padded container, use
 `plan.embedded(padding=amount)` to translate placements, preserve the
 fitting geometry and evaluate the inner constraints in local coordinates.
-The container supplies its own exports. See the
+The container supplies its own exports, presentation data and layout
+values. To forward a coordinate-independent count, pass
+`values=plan.values.selecting(LineCount)` to `embedded`. Translate any
+positions into the outer coordinates before publishing them. See the
 [`NodeGroup` policy](../src/deckkit/graphs/group.py) for an example.
 
 ### Publish layout values
