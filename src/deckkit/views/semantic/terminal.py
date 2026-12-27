@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from copy import copy
 from dataclasses import dataclass, field
 from math import isfinite
 from typing import Literal
@@ -256,7 +255,7 @@ class Terminal(StyledSemanticView["Terminal.Style"], BuildAnimatedView[frozenset
             raise TypeError("replay requires a Typing value")
         if not isfinite(output_delay) or output_delay < 0:
             raise ValueError("Terminal output_delay must be finite and nonnegative")
-        result = copy(self)
+        result = self._copy()
         object.__setattr__(result, "_typing", typing)
         object.__setattr__(result, "_output_delay", output_delay)
         return result

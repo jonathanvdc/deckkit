@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from copy import copy
 from dataclasses import dataclass, field
 from functools import cached_property
 
@@ -191,7 +190,7 @@ class Text(_TextRanges, PrimitiveView):
 
     def _present(self, typing: Typing | None) -> View:
         # Keep block decorations outside the single-text typing slot.
-        content = copy(self)
+        content = self._copy()
         object.__setattr__(content, "_decorations", ())
         object.__setattr__(content, "_modifiers", ())
         primary: View = _TypedText(content, typing) if typing is not None else content
@@ -216,7 +215,7 @@ class Text(_TextRanges, PrimitiveView):
         initial_column: int,
         anchors: tuple[tuple[str, ResolvedSelection], ...],
     ) -> Self:
-        result = copy(self)
+        result = self._copy()
         object.__setattr__(result, "_initial_column", initial_column)
         object.__setattr__(
             result,
@@ -238,7 +237,7 @@ class Text(_TextRanges, PrimitiveView):
 
     def preserve_row_positions(self) -> Self:
         """Keep the measured positions of individual text rows during export."""
-        result = copy(self)
+        result = self._copy()
         object.__setattr__(result, "_preserve_rows", True)
         return result
 

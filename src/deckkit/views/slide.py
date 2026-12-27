@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from copy import copy
 from dataclasses import dataclass, field
 
 from typing_extensions import Self
@@ -84,7 +83,7 @@ class Slide(SemanticView):
             )
         if notes is not None and not isinstance(notes, str):
             raise TypeError("Slide notes must be a string or None")
-        result = copy(self)
+        result = self._copy()
         object.__setattr__(result, "_speaker_notes", notes)
         return result
 

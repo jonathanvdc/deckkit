@@ -115,13 +115,19 @@ _NO_FONT_CHANGES = _FontChanges()
 class View:
     _modifiers: tuple[Modifier, ...] = ()
 
-    def _with(self, modifier: Modifier, *, prepend: bool = False) -> Self:
+    def _copy(self, *, modifiers: tuple[Modifier, ...] | None = None) -> Self:
+        # Slotted dataclass subclasses may copy only their declared fields.
         result = copy(self)
+        object.__setattr__(
+            result, "_modifiers", self._modifiers if modifiers is None else modifiers
+        )
+        return result
+
+    def _with(self, modifier: Modifier, *, prepend: bool = False) -> Self:
         modifiers = (
             (modifier, *self._modifiers) if prepend else (*self._modifiers, modifier)
         )
-        object.__setattr__(result, "_modifiers", modifiers)
-        return result
+        return self._copy(modifiers=modifiers)
 
     def key(self, value: str | int) -> Self:
         return self._with(("key", str(value)))

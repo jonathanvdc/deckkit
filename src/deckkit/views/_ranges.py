@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from copy import copy
 from dataclasses import dataclass, field
 from typing import ClassVar
 
@@ -32,7 +31,7 @@ class _RangeStyle:
 
 
 @dataclass(frozen=True, init=False)
-class _TextRanges:
+class _TextRanges(View):
     _highlight_whole_lines: ClassVar[bool] = False
     _decorations: tuple[_Decoration, ...] = field(default=(), init=False)
     _range_styles: tuple[_RangeStyle, ...] = field(default=(), init=False)
@@ -64,7 +63,7 @@ class _TextRanges:
             self.text[r.start : r.end].strip("\n") for r in selected.ranges
         ):
             raise ValueError("A range anchor cannot select only line breaks")
-        result = copy(self)
+        result = self._copy()
         object.__setattr__(
             result, "_range_anchors", (*self._range_anchors, (name, selected))
         )
@@ -85,7 +84,7 @@ class _TextRanges:
         self, selected: ResolvedSelection, style: SpanStyle, key: str | None
     ) -> Self:
         styles = (_RangeStyle(r, style) for r in selected.ranges)
-        result = copy(self)
+        result = self._copy()
         object.__setattr__(result, "_range_styles", (*self._range_styles, *styles))
         return result._with_anchor(key, selected) if key is not None else result
 
