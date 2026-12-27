@@ -2340,3 +2340,40 @@ def test_feedback_checks_only_the_exposed_leg_at_the_enclosure(compiler, reverse
     assert all(
         m.clip_interval(a, b) is None for a, b in zip(pts, pts[1:]) for m in members
     )
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("gap", [0, 2, 3, 5])
+def test_automatic_route_turns_before_a_close_blocker(compiler, reverse, gap):
+    port = Port("a", side="right")
+    graph = Graph(
+        {k: box() for k in "abc"},
+        [Edge("b", port, gap=pt(gap)) if reverse else Edge(port, "b", gap=pt(gap))],
+        layout=ExplicitLayout(
+            {"a": point(40, 60), "b": point(150, 60), "c": point(84, 60)}
+        ),
+    )
+    scene = compiler.compile_view(graph)
+    pts = nodes(scene, DrawableConnector)[0].points
+    assert len(pts) > 2
+    for a, b in zip(pts, pts[1:]):
+        assert all(
+            node.bounds.clip_interval(a, b) is None
+            for node in nodes(scene, DrawableRectangle)
+        )
+
+
+def test_enclosed_endpoint_requires_an_explicit_route_to_cross_an_obstacle(compiler):
+    def graph(route):
+        return Graph(
+            {"a": box(), "b": box(), "c": box(100, 60)},
+            [Edge("a", "b", route=route)],
+            layout=ExplicitLayout(
+                {"a": point(60, 60), "b": point(180, 60), "c": point(60, 60)}
+            ),
+        )
+
+    with pytest.raises(ValueError, match="No clear automatic route"):
+        compiler.compile_view(graph(Automatic()))
+    (edge,) = nodes(compiler.compile_view(graph("straight")), DrawableConnector)
+    assert edge.start == point(80, 60) and edge.end == point(160, 60)

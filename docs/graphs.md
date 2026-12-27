@@ -205,8 +205,10 @@ including custom ones. Set `route=Automatic(clearance=pt(10))` on an
 `deckkit.graphs`. The connector's `gap` still controls endpoint spacing.
 
 Hidden nodes reserve their space. The router can reduce clearance or
-discard an obstructed guide if necessary. Overlapping nodes can prevent
-a clear path. Labels and other edges are not obstacles. An authored
+discard an obstructed guide if necessary. If it cannot find a clear path,
+for instance because a node encloses an endpoint, it raises `ValueError`.
+Use `route="straight"` to allow an edge to cross intervening nodes.
+Labels and other edges are not obstacles. An authored
 route such as `"straight"`, `Orthogonal()` or `Polyline(...)` bypasses
 automatic routing.
 

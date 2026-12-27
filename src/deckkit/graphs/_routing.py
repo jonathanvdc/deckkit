@@ -133,14 +133,21 @@ def _square_detour(path: list[Point], obstacles: list[Bounds]) -> list[Point]:
     return best
 
 
-def _exit(endpoint: Endpoint, distance: Length) -> Point:
+def _exit(endpoint: Endpoint, distance: Length, blockers: Sequence[Bounds]) -> Point:
     """Leave an explicit side anchor along its outward normal."""
     p, pos = endpoint.point, endpoint.position
     if pos is None:
         return p
     dx = 2 * pos.x - 1 if pos.x in (0, 1) else 0
     dy = 2 * pos.y - 1 if pos.y in (0, 1) else 0
-    return Point(p.x + distance * dx, p.y + distance * dy)
+    if not dx and not dy:
+        return p
+    target = Point(p.x + distance * dx, p.y + distance * dy)
+    # Preserve the departure normal even if the full stub would end
+    # on or inside a neighbor. Trimming the gap can cross this bend.
+    hits = (box.clip_interval(p, target, include_touch=True) for box in blockers)
+    first = min((hit[0] for hit in hits if hit and hit[0] > 0), default=None)
+    return target if first is None else p.interpolate(target, first / 2)
 
 
 def _exits(endpoint: Endpoint, track: Bounds) -> list[Point]:
@@ -210,10 +217,23 @@ class GraphRouter:
         for guides in choices:
             for margin in dict.fromkeys((self.clearance, pt(0))):
                 bends = self._route(context, guides, margin)
-                if bends is not None:
-                    return context.via(*bends)
-        # Explicit placements can overlap or enclose an endpoint completely.
-        return context.via(*suggested)
+                if bends is None:
+                    continue
+                path = context.via(*bends)
+                # Attachment clips the first and last legs to the boxes.
+                # A later detour must not re-enter an automatic endpoint.
+                if context.start.position is None and _blocked(
+                    path.points[1:], (context.start.bounds,)
+                ):
+                    continue
+                if context.end.position is None and _blocked(
+                    path.points[:-1], (context.end.bounds,)
+                ):
+                    continue
+                return path
+        raise ValueError(
+            "No clear automatic route between nodes. Specify a Polyline route."
+        )
 
     def _lane(self, context: RoutingContext) -> tuple[Point, ...]:
         """Fan short links out about the midpoint of the exposed segment."""
@@ -282,7 +302,7 @@ class GraphRouter:
                         if any(
                             box.clip_interval(inner.point, start) for box in obstacles
                         ):
-                            stub = _exit(inner, margin + context.gap + pt(1))
+                            stub = _exit(inner, margin + context.gap + pt(1), obstacles)
                             if stub == inner.point or any(
                                 box.clip_interval(inner.point, stub)
                                 for box in obstacles
@@ -315,7 +335,8 @@ class GraphRouter:
         obstacles = [_inflate(box, margin) for box in self.obstacles]
         start, end = context.start, context.end
         distance = margin + context.gap + pt(1)
-        a, b = _exit(start, distance), _exit(end, distance)
+        a = _exit(start, distance, [*obstacles, end.bounds])
+        b = _exit(end, distance, [*obstacles, start.bounds])
         # A side that already faces the other endpoint needs no extra bend.
         if (
             not guides
