@@ -171,3 +171,54 @@ class OuterChannel(GroupedRoute):
             self.spacing * sign,
             exterior=True,
         )
+
+
+@dataclass(frozen=True)
+class Bracket:
+    """Compare two positions using a straight span and equal-length tips.
+
+    Automatic endpoints use the outside of both measured boxes. Explicit
+    anchors use their actual points. Connector.gap moves the whole bracket
+    outward without changing the length of either tip.
+    """
+
+    side: Literal["top", "bottom", "left", "right"] = "top"
+    depth: Length = pt(8)
+
+    def __post_init__(self) -> None:
+        if self.side not in ("top", "bottom", "left", "right"):
+            raise ValueError("Unknown bracket side")
+        require_length(self.depth)
+        if self.depth <= pt(0):
+            raise ValueError("Bracket depth must be positive")
+
+    def route(self, context: RoutingContext) -> PathGeometry:
+        horizontal = self.side in ("top", "bottom")
+        axis: _Axis = "horizontal" if horizontal else "vertical"
+        before = self.side in ("top", "left")
+
+        def edge(port: Endpoint) -> Length:
+            if port.position is not None:
+                return port.point.y if horizontal else port.point.x
+            low, high = _span(port.bounds, axis)
+            return low if before else high
+
+        start, end = context.start, context.end
+        a, b = (
+            (start.point.x, end.point.x) if horizontal else (start.point.y, end.point.y)
+        )
+        if matches(a, b):
+            coordinate = "x" if horizontal else "y"
+            raise ValueError(
+                f"A {self.side} bracket needs distinct {coordinate} coordinates"
+            )
+        near = (min if before else max)(edge(start), edge(end))
+        # ResolvedConnector trims the gap at both ends after routing.
+        far = near + (self.depth + context.gap) * (-1 if before else 1)
+
+        def point(along: Length, across: Length) -> Point:
+            return Point(along, across) if horizontal else Point(across, along)
+
+        return PathGeometry(
+            (point(a, near), point(a, far), point(b, far), point(b, near))
+        )
