@@ -43,6 +43,25 @@ from .scales import BandScale
 
 
 @dataclass(frozen=True)
+class LineSegment:
+    """Style one connection between two consecutive observations.
+
+    Inherit the series stroke by default. Set starts_run at an intentional
+    boundary to give the next path its own anchor even when the paint matches.
+    """
+
+    stroke: Stroke | None = None
+    visible: bool = True
+    starts_run: bool = False
+
+    def __post_init__(self) -> None:
+        if self.stroke is not None and not isinstance(self.stroke, Stroke):
+            raise TypeError("LineSegment.stroke must be a Stroke")
+        if not isinstance(self.visible, bool) or not isinstance(self.starts_run, bool):
+            raise TypeError("LineSegment.visible and starts_run must be booleans")
+
+
+@dataclass(frozen=True)
 class _Vertex:
     index: int
     x: PositionValue
@@ -138,6 +157,9 @@ class LineMark(ChartContent, Generic[Datum]):
     contribute to the scales. A stroke callback receives the first row of
     each series, and the color scale overrides the resulting stroke color.
 
+    An optional segment(a,b) chooses how to connect successive rows
+    within a run. Return None to leave a gap, or LineSegment to draw it.
+
     Set label=True to name each series at its last visible observation, or
     pass a function of that row returning custom text or None to omit it.
     """
@@ -150,6 +172,7 @@ class LineMark(ChartContent, Generic[Datum]):
     color: Value[Datum, Hashable] | None
     visible: Callable[[Datum], bool] | None
     stroke: StrokeValue[Datum]
+    segment: Callable[[Datum, Datum], LineSegment | None] | None
     point_radius: Length
     key: Callable[[Datum], str | int] | None
     series: str | None
@@ -167,6 +190,7 @@ class LineMark(ChartContent, Generic[Datum]):
         group_domain: Sequence[Hashable] | None = None,
         visible: Callable[[Datum], bool] | None = None,
         stroke: StrokeValue[Datum] = _DEFAULT_LINE_STROKE,
+        segment: Callable[[Datum, Datum], LineSegment | None] | None = None,
         point_radius: Length = pt(2),
         key: Callable[[Datum], str | int] | None = None,
         series: str | None = None,
@@ -178,6 +202,8 @@ class LineMark(ChartContent, Generic[Datum]):
             raise TypeError("LineMark visible must be callable")
         if not isinstance(stroke, Stroke) and not callable(stroke):
             raise TypeError("LineMark.stroke must be a Stroke or callable")
+        if segment is not None and not callable(segment):
+            raise TypeError("LineMark.segment must be callable")
         require_length(point_radius)
         if point_radius < pt(0):
             raise ValueError("LineMark point radius must be nonnegative")
@@ -197,6 +223,7 @@ class LineMark(ChartContent, Generic[Datum]):
         object.__setattr__(self, "color", color)
         object.__setattr__(self, "visible", visible)
         object.__setattr__(self, "stroke", stroke)
+        object.__setattr__(self, "segment", segment)
         object.__setattr__(self, "point_radius", point_radius)
         object.__setattr__(self, "key", key)
         if series is not None:
@@ -282,6 +309,8 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             return "requires numeric line axes"
         if self.mark.label is not None:
             return "uses direct line labels"
+        if self.mark.segment is not None:
+            return "uses a line segment callback"
         lines = []
         for line in self.series:
             stroke = self._stroke(context, line)
@@ -339,7 +368,44 @@ class _Lines(PreparedChartContent, Generic[Datum]):
                 for i, row in entries
                 if row.x is not None and row.y is not None
             )
-            yield _Run(vertices, stroke, visible)
+            if self.mark.segment is None:
+                yield _Run(vertices, stroke, visible)
+            else:
+                yield from self._segments(
+                    line, vertices, stroke, visible, self.mark.segment
+                )
+
+    def _segments(
+        self,
+        line: _Series[Datum],
+        vertices: tuple[_Vertex, ...],
+        base: Stroke,
+        visible: bool,
+        select: Callable[[Datum, Datum], LineSegment | None],
+    ) -> Iterable[_Run]:
+        # Keep an uninterrupted polyline for joins, dash phase and path labels.
+        # A change of paint shares the vertex. An explicit gap shares nothing.
+        start = 0
+        paint, show = base, visible
+        for i in range(1, len(vertices)):
+            a, b = vertices[i - 1], vertices[i]
+            spec = select(line.points[a.index].row, line.points[b.index].row)
+            if spec is None:
+                yield _Run(vertices[start:i], paint, show)
+                start = i
+                paint, show = base, visible
+                continue
+            if not isinstance(spec, LineSegment):
+                raise TypeError("LineMark.segment must return LineSegment or None")
+            stroke = spec.stroke or base
+            if spec.stroke is not None and self.mark.color is not None:
+                stroke = replace(stroke, style=base.style)
+            active = visible and spec.visible
+            if i - start > 1 and (spec.starts_run or paint != stroke or show != active):
+                yield _Run(vertices[start:i], paint, show)
+                start = i - 1
+            paint, show = stroke, active
+        yield _Run(vertices[start:], paint, show)
 
     def _end_label(
         self, context: ChartContext, line: _Series[Datum], runs: tuple[_Run, ...]

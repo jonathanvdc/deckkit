@@ -39,6 +39,7 @@ from deckkit.charts import (
     IntervalMark,
     Legend,
     LineMark,
+    LineSegment,
     LogScale,
     LogScaleSpec,
     MarkLayout,
@@ -612,7 +613,13 @@ def check_api(compiler: Compiler) -> None:
         LineMark[Timing],
     )
     assert_type(
-        LineMark([Timing("Emit", 15)], x=pass_name, y=duration, label=True),
+        LineMark(
+            [Timing("Emit", 15)],
+            x=pass_name,
+            y=duration,
+            label=True,
+            segment=lambda a, b: LineSegment(visible=duration(a) <= duration(b)),
+        ),
         LineMark[Timing],
     )
     assert_type(Sparkline([1, None, 2]).style(height=pt(20)), Sparkline)

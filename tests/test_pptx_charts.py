@@ -14,6 +14,7 @@ from deckkit.charts import (
     Legend,
     LinearScaleSpec,
     LineMark,
+    LineSegment,
     OrdinalScaleSpec,
     value,
 )
@@ -132,6 +133,10 @@ def test_shapes_remain_default_and_svg_keeps_measured_geometry(tmp_path):
 @pytest.mark.parametrize(
     "chart, reason",
     [
+        (
+            Chart(_line(segment=lambda a, b: LineSegment()), pptx="native"),
+            "segment callback",
+        ),
         (Chart(_line(label=True), pptx="native"), "direct line labels"),
         (Chart(_line(), x_axis=Axis(tick_mark=None), pptx="native"), "custom x-axis"),
         (Chart(_line(), y_axis=Axis(line=None), pptx="native"), "custom y-axis"),

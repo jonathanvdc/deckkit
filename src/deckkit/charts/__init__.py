@@ -21,7 +21,7 @@ from .interval import IntervalMark
 from .keys import SeriesKeys
 from .labels import DataLabel, LabelRequest
 from .legends import Legend, LegendEntry
-from .line import LineMark
+from .line import LineMark, LineSegment
 from .point import PointMark
 from .rule import RegionMark, RuleMark
 from .scales import (
@@ -55,6 +55,7 @@ __all__ = [
     "Legend",
     "LegendEntry",
     "LineMark",
+    "LineSegment",
     "LinearScale",
     "LinearScaleSpec",
     "LogScale",

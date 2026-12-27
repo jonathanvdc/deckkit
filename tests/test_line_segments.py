@@ -1,0 +1,125 @@
+"""Per-connection styling, discontinuities and stable line attachments."""
+
+import pytest
+
+from deckkit.annotations import Annotated, Label, PathAnchor
+from deckkit.canvas import Stroke
+from deckkit.charts import Chart, LineMark, LineSegment, SeriesKeys, value
+from deckkit.drawables import DrawableEllipse, DrawablePath, DrawableText
+from deckkit.themes import Color
+from deckkit.units import pt
+
+BLUE = Color("#0000CC")
+RED = Color("#CC0000")
+
+
+def line(segment, **opts):
+    return LineMark(
+        range(5),
+        x=value("Time", float),
+        y=value("Cost", float),
+        series="CPU",
+        key=lambda i: 100 + i,
+        stroke=Stroke(BLUE, pt(3)),
+        segment=segment,
+        **opts,
+    )
+
+
+def draw(compiler, mark, *args, **kwargs):
+    chart = (
+        Chart(mark, x_axis=None, y_axis=None, legend=None, **kwargs)
+        .frame(width=pt(500), height=pt(300))
+        .key("plot")
+    )
+    drawing = compiler.compile_view(Annotated(chart, *args) if args else chart).drawable
+    return (
+        [n for n in drawing.walk() if isinstance(n, DrawablePath)],
+        [n for n in drawing.walk() if isinstance(n, DrawableText)],
+        [n for n in drawing.walk() if isinstance(n, DrawableEllipse)],
+    )
+
+
+def test_segment_change_joins_at_shared_point_and_uses_terminal_color(compiler):
+    seen = []
+
+    def segment(a, b):
+        seen.append((a, b))
+        return (
+            LineSegment()
+            if a < 2
+            else LineSegment(Stroke(RED, pt(12), dash=(pt(4), pt(2))))
+        )
+
+    paths, labels, markers = draw(compiler, line(segment, label=True))
+    assert seen == [(0, 1), (1, 2), (2, 3), (3, 4)]
+    first, second = paths
+    assert len(first.commands) == len(second.commands) == 3
+    assert first.commands[-1].point == second.commands[0].point
+    assert first.stroke == BLUE.hex
+    assert second.stroke == labels[0].color == markers[0].fill == RED.hex
+    assert second.dash == (pt(4), pt(2))
+    assert first.bounds.x == pt(12 + 6)
+    assert second.bounds.y >= pt(12 + 6)
+
+
+def test_segment_breaks_isolate_rows_without_dropping_them(compiler):
+    def segment(a, b):
+        return None if 2 in (a, b) else LineSegment()
+
+    paths, _, dots = draw(compiler, line(segment))
+    assert len(paths) == 2 and len(dots) == 1
+    assert (
+        paths[0].commands[-1].point.x
+        < dots[0].bounds.center.x
+        < paths[1].commands[0].point.x
+    )
+    assert not draw(compiler, line(segment, point_radius=pt(0)))[2]
+
+
+@pytest.mark.parametrize("reveal", [False, True])
+def test_segment_reveal_keeps_same_keys_for_identical_paint(compiler, reveal):
+    mark = line(
+        lambda a, b: LineSegment(visible=a < 2 or reveal, starts_run=a == 2),
+        label=lambda i: f"At {i}",
+        point_radius=pt(0),
+    )
+    key = SeriesKeys("CPU").run(102)
+    caption = Label(PathAnchor.descendant("plot", key), "Second")
+    paths, labels, _ = draw(compiler, mark, caption)
+    assert len(paths) == 1 + int(reveal)
+    assert len(paths[0].commands) == 3
+    assert {n.text for n in labels} == ({"At 4", "Second"} if reveal else {"At 2"})
+
+
+def test_segment_selectors_work_locally_with_groups_and_gaps(compiler):
+    rows = [("A", 0), ("B", 0), ("A", 1), ("B", 1), ("A", 2), ("A", 3)]
+    calls = []
+
+    def select(a, b):
+        calls.append((a, b))
+        return LineSegment(Stroke(RED, pt(5)))
+
+    mark = LineMark(
+        rows,
+        x=value("x", lambda r: r[1]),
+        y=value("y", lambda r: None if r[1] == 2 else r[1]),
+        color=value("group", lambda r: r[0]),
+        segment=select,
+    )
+    paths, _, dots = draw(compiler, mark)
+    assert calls == [(rows[0], rows[2]), (rows[1], rows[3])]
+    assert len(paths) == 2 and len(dots) == 1
+    assert all(p.stroke_width == pt(5) for p in paths)
+    assert len({p.stroke for p in paths}) == 2
+
+
+def test_invalid_segment_specification(compiler):
+    with pytest.raises(TypeError, match="segment"):
+        line(False)
+    with pytest.raises(TypeError, match="LineSegment"):
+        draw(compiler, line(lambda a, b: Stroke()))
+    with pytest.raises(TypeError, match="LineSegment"):
+        LineSegment(stroke="red")
+    with pytest.raises(TypeError, match="LineSegment"):
+        LineSegment(visible=1)
