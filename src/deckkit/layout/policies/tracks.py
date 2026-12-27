@@ -28,7 +28,7 @@ from .. import (
     ProposedSize,
 )
 from ..provenance import ProposalBinding
-from ._distribution import Share, distribute
+from ._distribution import distribute
 
 
 @dataclass(frozen=True)
@@ -448,18 +448,22 @@ def _allocate(
 
     extra = available - preferred
     if extra.value > POINT_TOLERANCE:
-        growing = {}
-        for index, column in enumerate(columns):
-            if isinstance(column, ColumnWidth) and column.weight > 0:
-                limit = limits.maximums[index]
-                capacity = None if limit is None else limit - widths[index]
-                growing[index] = Share(column.weight, maximum=capacity)
-        for index, growth in distribute(extra, growing).items():
-            cap = limits.maximums[index]
-            if cap is not None and growth == growing[index].maximum:
-                widths[index] = cap
-            else:
-                widths[index] += growth.labeled("extra width")
+        growing = {
+            i: column.weight
+            for i, column in enumerate(columns)
+            if isinstance(column, ColumnWidth) and column.weight > 0
+        }
+
+        def grow(
+            i: int, offer: LayoutDimension
+        ) -> tuple[LayoutDimension, LayoutDimension]:
+            cap = limits.maximums[i]
+            if cap is not None and widths[i].value + offer.value >= cap.value:
+                return cap - widths[i], cap
+            return offer, widths[i] + offer.labeled("extra width")
+
+        for i, width in distribute(extra, growing, grow).items():
+            widths[i] = width
     return widths
 
 

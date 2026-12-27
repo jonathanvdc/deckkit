@@ -23,7 +23,7 @@ from .. import (
     resolve_vertical_alignment,
 )
 from ..specifications import FlexRange
-from ._distribution import Share, distribute
+from ._distribution import distribute
 
 FlexWidth = LayoutValueKey("flex width", FlexRange)
 FlexHeight = LayoutValueKey("flex height", FlexRange)
@@ -40,19 +40,17 @@ def _flex_shares(
     axis: StackAxis,
 ) -> dict[int, LayoutDimension]:
     key = FlexWidth if axis == "horizontal" else FlexHeight
-    shares = {}
-    for i in indices:
-        preferences = children[i].traits.preferences
-        weight = preferences.require(FlexWeight)
-        limits = preferences.get(key)
-        shares[i] = Share(
-            weight,
-            remaining.constant(limits.minimum, "flex minimum") if limits else None,
-            remaining.constant(limits.maximum, "flex maximum")
-            if limits and limits.maximum is not None
-            else None,
-        )
-    return distribute(remaining, shares)
+    weights = {i: children[i].traits.preferences.require(FlexWeight) for i in indices}
+
+    def accept(
+        i: int, offer: LayoutDimension
+    ) -> tuple[LayoutDimension, LayoutDimension]:
+        limits = children[i].traits.preferences.get(key)
+        if limits is not None:
+            offer = offer.clamped(limits.minimum, limits.maximum)
+        return offer, offer
+
+    return distribute(remaining, weights, accept)
 
 
 @dataclass(frozen=True)

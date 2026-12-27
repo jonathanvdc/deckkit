@@ -1,68 +1,60 @@
-"""Divide a proposal among weighted recipients with hard lower and upper limits."""
+"""Weighted allocation for stacks and growing tracks."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
 from math import fsum
+from typing import TypeVar
 
 from ...units import pt
 from ..dimensions import LayoutDimension
 
-
-@dataclass(frozen=True)
-class Share:
-    weight: float
-    minimum: LayoutDimension | None = None
-    maximum: LayoutDimension | None = None
+_T = TypeVar("_T")
 
 
 def distribute(
-    total: LayoutDimension, shares: Mapping[int, Share]
-) -> dict[int, LayoutDimension]:
-    """Choose a common length per weight, honoring each limit where it binds.
+    total: LayoutDimension,
+    weights: Mapping[int, float],
+    respond: Callable[[int, LayoutDimension], tuple[LayoutDimension, _T]],
+) -> dict[int, _T]:
+    """Propose proportional shares and retain each recipient's final response.
 
-    Below the feasible range all minimums win. Above it all maximums win.
-    Inputs have positive finite weights and ordered, nonnegative limits.
+    The response pairs actual consumption with a result, such as a child
+    measurement or a resolved column width. Each round settles at least one
+    recipient, even for responses that don't follow a simple clamping rule.
     """
-    active = dict(shares)
-    fixed: dict[int, LayoutDimension] = {}
-    remaining = total
+    active = dict(weights)
+    settled: list[LayoutDimension] = []
+    results: dict[int, _T] = {}
     while active:
-        # Normalize before summing. Very small weights may regain significance
-        # when the largest recipient reaches its maximum.
-        scale = max(item.weight for item in active.values())
-        weight = fsum(item.weight / scale for item in active.values())
-        proposed = {
-            i: remaining * ((item.weight / scale) / weight)
-            for i, item in active.items()
-        }
-        below = {}
-        above = {}
-        for i, item in active.items():
-            length = proposed[i].value
-            if item.minimum is not None and length < item.minimum.value:
-                below[i] = item.minimum
-            elif item.maximum is not None and length > item.maximum.value:
-                above[i] = item.maximum
-        if not below and not above:
-            fixed.update(proposed)
-            break
-
-        # If clamping costs space, the final length per weight can only
-        # decrease. Only the lower limits are then certain to bind. Conversely
-        # if clamping frees space only the upper limits are safe to pin.
-        cost = fsum(
-            limit.value.points - proposed[i].value.points
-            for group in (below, above)
-            for i, limit in group.items()
-        )
-        pinned = below if cost >= 0 else above
-        fixed.update(pinned)
-        for i in pinned:
-            del active[i]
-        if active:
-            used = LayoutDimension.total(total.axis, tuple(fixed.values()))
+        remaining = total
+        if settled:
+            used = LayoutDimension.total(total.axis, settled)
             remaining = (total - used).clamped(minimum=pt(0))
 
-    return fixed
+        # Normalize before summing. Tiny weights can regain significance
+        # after the largest recipient reaches its maximum.
+        scale = max(active.values())
+        weight = fsum(w / scale for w in active.values())
+        larger: dict[int, LayoutDimension] = {}
+        smaller: dict[int, LayoutDimension] = {}
+        differences = []
+        for i, w in active.items():
+            offer = remaining * ((w / scale) / weight)
+            used, results[i] = respond(i, offer)
+            difference = used.value.points - offer.value.points
+            if difference:
+                differences.append(difference)
+                (larger if difference > 0 else smaller)[i] = used
+
+        # If the proposed split costs too much, the length per weight must
+        # decrease. Only the lower limits are then certain to bind. Conversely
+        # if clamping frees space only the upper limits are safe to pin.
+        cost = fsum(differences)
+        if not cost:
+            break
+        pinned = larger if cost > 0 else smaller
+        settled.extend(pinned.values())
+        for i in pinned:
+            del active[i]
+    return results
