@@ -58,6 +58,7 @@ Modifier = Union[
     tuple[Literal["opacity"], float],
     tuple[Literal["shadow"], ShadowStyle],
     tuple[Literal["grouped"], bool],
+    tuple[Literal["name"], str],
     tuple[Literal["variable_occurrence"], "Occurrence[Any]"],
     tuple[
         Literal["alignment_guide"],
@@ -357,9 +358,16 @@ class View:
             raise TypeError("shadow() requires a Shadow or a shadow token")
         return self._with(("shadow", style))
 
-    def grouped(self) -> Self:
-        """Preserve this view's painted children as an editable export group."""
-        return self._with(("grouped", True))
+    def named(self, name: str) -> Self:
+        """Label this object for editing without changing its identity."""
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("An object name must be a nonempty string")
+        return self._with(("name", name))
+
+    def grouped(self, name: str | None = None) -> Self:
+        """Preserve this view's painted children as a named, editable group."""
+        view = self.named(name) if name is not None else self
+        return view._with(("grouped", True))
 
     def background(
         self, decoration: str | View, *, alignment: RelativePoint | None = None

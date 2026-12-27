@@ -155,6 +155,7 @@ def expand_view(
             shadow=resolve_shadow(mods.get("shadow"), environment),
             role=child_role,
             grouped=mods.get("grouped", False),
+            name=mods.get("name"),
             link=mods.get("link"),
         )
         expanded: ExpandedView

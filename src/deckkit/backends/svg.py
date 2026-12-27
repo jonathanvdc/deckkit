@@ -384,6 +384,8 @@ def _render(
             if link.tooltip:
                 SubElement(parent, "title").text = link.tooltip
         group = SubElement(parent, "g", id=node.identity)
+        if node.metadata.name:
+            group.set("data-deckkit-name", node.metadata.name)
         if node.metadata.grouped:
             group.set("data-deckkit-group", "true")
             if node.metadata.group_rotation:

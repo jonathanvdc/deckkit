@@ -29,7 +29,7 @@ class DrawableMetadata:
     opacity: float = 1.0
     shadow: ResolvedShadow | None = None
     grouped: bool = False
-    group_name: str | None = None
+    name: str | None = None
     group_rotation: float = 0.0
     shadow_clip: Bounds | None = None
     link: SlideLink | None = None

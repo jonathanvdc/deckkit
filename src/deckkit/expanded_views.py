@@ -62,6 +62,7 @@ class ExpandedMetadata:
     shadow: ResolvedShadow | None = field(default=None, metadata={"tracked": True})
     role: ChildRole = ChildRole.CONTENT
     grouped: bool = field(default=False, metadata={"tracked": True})
+    name: str | None = None
     link: SlideLink | None = field(default=None, metadata={"tracked": True})
 
 

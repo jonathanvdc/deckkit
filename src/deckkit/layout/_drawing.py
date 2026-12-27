@@ -62,6 +62,7 @@ def _draw_body(
         node.transition,
         node.animation_boundary,
         opacity,
+        name=node.metadata.name,
         link=link,
         owner=child.view_identity,
     )
@@ -92,6 +93,7 @@ def _draw_body(
             drawable.metadata,
             shadow=shadow,
             grouped=node.metadata.grouped,
-            group_name=node.metadata.key if node.metadata.grouped else None,
+            name=node.metadata.name
+            or (node.metadata.key if node.metadata.grouped else None),
         ),
     )
