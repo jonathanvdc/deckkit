@@ -252,6 +252,14 @@ alternatives can violate it. The conservative search tests remaining sizes
 in descending order. An independent sizing scope can exclude inputs it fully
 overrides from its dependencies.
 
+A policy can add an input with `dependencies.reading(key)`. Set
+`required=True` to identify a participant that expects an enclosing scope
+to supply that input. The scope checks `key in child.dependencies.required`
+and calls `dependencies.providing(key)` to consume the requirement. An
+opaque wrapper retains its children's requirements. An indirect input from
+a shared width affects the cache without importing another subtree's
+participants.
+
 ### Share a measured width
 
 Create a `SharedWidthGroup` from `deckkit.layout` for each independent

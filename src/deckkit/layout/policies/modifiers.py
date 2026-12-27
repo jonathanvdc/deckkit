@@ -291,15 +291,12 @@ class FontParticipantLayout:
     def dependencies(self, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
         (child,) = children
         inner = child.dependencies
-        if inner.inputs is None:
-            return LayoutDependencies()
-        keys = (inner.inputs - {FontSize}) | {SharedFontSize}
+        outer = inner.providing(FontSize).reading(SharedFontSize, required=True)
         # Both inputs now receive the same value. Recompute the guarantee
         # even if nested participants already marked their own input safe.
-        safe = inner.monotone - {FontSize, SharedFontSize}
         if inner.is_monotone(FontSize) and inner.is_monotone(SharedFontSize):
-            safe |= {SharedFontSize}
-        return LayoutDependencies(keys, safe)
+            return replace(outer, monotone=outer.monotone | {SharedFontSize})
+        return outer
 
     def measure(
         self,
@@ -330,15 +327,14 @@ class FitFontLayout:
 
     def dependencies(self, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
         (child,) = children
-        if not child.dependencies.reads(SharedFontSize):
+        if SharedFontSize not in child.dependencies.required:
             raise ValueError(
                 "FontSizeGroup has no participants. Call fit_font() on the views "
                 "that should share its size."
             )
-        keys = child.dependencies.inputs
-        if keys is None:
-            return LayoutDependencies()
-        return LayoutDependencies(keys - {FontSize, SharedFontSize})
+        return LayoutDependencies.combining(children).providing(
+            FontSize, SharedFontSize
+        )
 
     def measure(
         self,

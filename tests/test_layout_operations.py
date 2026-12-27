@@ -1045,3 +1045,17 @@ def test_layout_keys_accept_numeric_widening_and_validate_on_write():
     for invalid in (-1, 0, float("inf"), float("nan")):
         with pytest.raises(ValueError, match="Flex weight"):
             Rectangle().layout_preference(FlexWeight, invalid)
+
+
+def test_shared_width_inputs_do_not_import_sibling_scope_requirements():
+    from deckkit.layout import LayoutDependencies, MeasurementKey
+
+    size = MeasurementKey("size", int)
+    own = LayoutDependencies.union()
+    participant = own.reading(size, required=True)
+    reader = own.including_width(participant)
+    assert reader.reads(size) and size not in reader.required
+    opaque = LayoutDependencies.union(LayoutDependencies(), participant)
+    assert opaque.inputs is None and size in opaque.required
+    scoped = opaque.providing(size)
+    assert scoped.inputs is None and size not in scoped.required

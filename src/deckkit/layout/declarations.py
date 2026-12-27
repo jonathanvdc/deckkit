@@ -39,7 +39,11 @@ def dependencies_of(
     """Use conservative dependencies for policies without an explicit declaration."""
     if isinstance(policy, DeclaresDependencies):
         return policy.dependencies(children)
-    return LayoutDependencies()
+    # Opaque wrappers may read any input. Their children still need
+    # the same enclosing scopes as they would under a known container.
+    return LayoutDependencies.union(
+        LayoutDependencies(), *(child.dependencies for child in children)
+    )
 
 
 def relationships_of(

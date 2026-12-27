@@ -239,6 +239,29 @@ class LayoutDependencies:
 
     inputs: frozenset[MeasurementKey[Any]] | None = None
     monotone: frozenset[MeasurementKey[Any]] = frozenset()
+    # A possible cache dependency (including unknown inputs or a shared width)
+    # does not prove the subtree contains a participant in a sizing scope.
+    required: frozenset[MeasurementKey[Any]] = frozenset()
+
+    def reading(
+        self, key: MeasurementKey[Any], *, required: bool = False
+    ) -> LayoutDependencies:
+        """Add an input, optionally requiring it from an enclosing scope."""
+        return replace(
+            self,
+            inputs=None if self.inputs is None else self.inputs | {key},
+            monotone=self.monotone - {key},
+            required=self.required | {key} if required else self.required,
+        )
+
+    def providing(self, *keys: MeasurementKey[Any]) -> LayoutDependencies:
+        """Hide locally supplied inputs from the enclosing sizing scope."""
+        return replace(
+            self,
+            inputs=None if self.inputs is None else self.inputs.difference(keys),
+            monotone=self.monotone.difference(keys),
+            required=self.required.difference(keys),
+        )
 
     def including_width(self, group: LayoutDependencies) -> LayoutDependencies:
         # Changes to a shared width can improve or worsen another child's fit.
@@ -259,12 +282,17 @@ class LayoutDependencies:
     @classmethod
     def union(cls, *dependencies: LayoutDependencies) -> LayoutDependencies:
         """Read all inputs of the combined policies, without assuming monotonicity."""
-        keys: set[MeasurementKey[Any]] = set()
+        inputs: set[MeasurementKey[Any]] | None = set()
+        required: set[MeasurementKey[Any]] = set()
         for dependency in dependencies:
+            required.update(dependency.required)
             if dependency.inputs is None:
-                return cls()
-            keys.update(dependency.inputs)
-        return cls(frozenset(keys))
+                inputs = None
+            elif inputs is not None:
+                inputs.update(dependency.inputs)
+        return cls(
+            None if inputs is None else frozenset(inputs), required=frozenset(required)
+        )
 
     @classmethod
     def combining(cls, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
@@ -280,7 +308,7 @@ class LayoutDependencies:
             for k in combined.inputs
             if all(c.dependencies.is_monotone(k) for c in children)
         )
-        return cls(combined.inputs, safe)
+        return replace(combined, monotone=safe)
 
 
 class LayoutChildInfo(Protocol):

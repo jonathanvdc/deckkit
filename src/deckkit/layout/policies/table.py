@@ -54,8 +54,7 @@ class CellLayout:
 class TableRowLayout:
     @staticmethod
     def dependencies(children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
-        keys = LayoutDependencies.combining(children).inputs
-        return LayoutDependencies(None if keys is None else keys | {_COLUMNS})
+        return LayoutDependencies.combining(children).reading(_COLUMNS)
 
     cells: tuple[CellLayout, ...]
     columns: tuple[ColumnSpec, ...]
@@ -130,8 +129,7 @@ class TableRowLayout:
 class TableLayout:
     @staticmethod
     def dependencies(children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
-        keys = LayoutDependencies.combining(children).inputs
-        return LayoutDependencies(None if keys is None else keys - {_COLUMNS})
+        return LayoutDependencies.combining(children).providing(_COLUMNS)
 
     columns: tuple[ColumnSpec, ...]
 

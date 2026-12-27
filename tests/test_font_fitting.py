@@ -332,3 +332,29 @@ def test_ordinary_top_alignment_keeps_binary_search(compiler):
         compiler.compile_view(view, trace=True).layout.find(key="fit").fit.strategy
         == "binary"
     )
+
+
+def test_font_group_requires_an_actual_participant_under_opaque_layouts(compiler):
+    from deckkit.graphs import Graph, TreeLayout
+    from deckkit.layout import LayoutPlan
+    from deckkit.views import LayoutView
+
+    class Opaque(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            return LayoutPlan.wrapping(children[0].measure(proposal).place())
+
+    def group(content):
+        return FontSizeGroup(content, sizes=[pt(13)])
+
+    for unmarked in (
+        Opaque(Code("unchanged")),
+        group(Opaque(Code("independent").fit_font())),
+        Graph({"x": "abc"}, layout=TreeLayout()),
+    ):
+        with pytest.raises(ValueError, match="no participants"):
+            compiler.compile_view(group(unmarked))
+    assert _text(compiler, group(Opaque(Code("marked").fit_font()))).font_size == pt(13)
+    assert _text(compiler, group(Opaque(Code("marked")).fit_font())).font_size == pt(13)
