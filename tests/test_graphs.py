@@ -2031,3 +2031,43 @@ def test_unreserved_member_subtree_does_not_affect_shared_widths(
         VStack(row, Marker(box(30)).key("other")), inspect=True
     )
     assert scene.layout.find(key="other").bounds.width == pt(width)
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_group_layout_delegates_shared_width_to_participating_members(compiler, trace):
+    from deckkit.layout import SharedWidthGroup
+    from deckkit.layout.policies import SharedWidthLayout
+    from deckkit.views import VStack
+
+    policy = SharedWidthLayout(SharedWidthGroup())
+
+    def row(width):
+        return NodeGroup(
+            {"old": box(170).hidden(), "tag": box(width).hidden(when=not width)},
+            layout=policy,
+            padding=pt(3),
+            background=Rectangle(),
+            reserve_hidden=False,
+        )
+
+    scene = compiler.compile_view(
+        VStack(row(0), row(30), row(60)), inspect=True, trace=trace
+    )
+    assert [n.bounds.width for n in scene.layout.find_all(view_type=NodeGroup)] == [
+        pt(6),
+        pt(66),
+        pt(66),
+    ]
+
+
+def test_group_combines_member_policy_and_background_inputs(compiler):
+    from deckkit.views import FontSizeGroup, Text
+
+    def group(background):
+        return FontSizeGroup(
+            NodeGroup({"a": box()}, background=background), sizes=[pt(10)]
+        )
+
+    with pytest.raises(ValueError, match="no participants"):
+        compiler.compile_view(group(Rectangle()))
+    compiler.compile_view(group(Text("background").fit_font()))

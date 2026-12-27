@@ -255,6 +255,14 @@ delegates measurement should also delegate these methods. Call
 from `deckkit.layout`. Both use the same defaults as the layout pass.
 Supply the same children in the same order to all three phases. Account
 separately for any additional children, such as a background.
+`LayoutDependencies.union(content, background)` combines two declarations
+when the composition cannot guarantee monotonicity.
+
+If the delegate arranges the contents of a padded container, use
+`plan.embedded(padding=amount)` to translate placements, preserve the
+fitting geometry and evaluate the inner constraints in local coordinates.
+The container supplies its own exports. See the
+[`NodeGroup` policy](../src/deckkit/graphs/group.py) for an example.
 
 ### Publish layout values
 

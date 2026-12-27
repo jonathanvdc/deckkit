@@ -12,12 +12,18 @@ from ..identity import ViewIdentity
 from ..layout import (
     Layout,
     LayoutChild,
+    LayoutChildInfo,
     LayoutContext,
+    LayoutDependencies,
     LayoutExports,
+    LayoutOccurrence,
     LayoutPlan,
     MemberGeometry,
     NodeGeometry,
     ProposedSize,
+    SharedWidth,
+    dependencies_of,
+    relationships_of,
 )
 from ..layout.policies import StackLayout
 from ..units import Length, pt, require_length
@@ -49,6 +55,23 @@ class _GroupLayout:
     padding: Length
     participating: tuple[str, ...]
     enclosure: _Enclosure
+
+    def relationships(
+        self, children: Sequence[LayoutOccurrence]
+    ) -> Sequence[SharedWidth]:
+        members = children[: len(self.participating)]
+        return relationships_of(self.layout, members) if members else ()
+
+    def dependencies(self, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
+        members = children[: len(self.participating)]
+        content = (
+            dependencies_of(self.layout, members)
+            if members
+            else LayoutDependencies.union()
+        )
+        if len(children) == len(members):
+            return content
+        return LayoutDependencies.union(content, children[-1].dependencies)
 
     def measure(
         self,

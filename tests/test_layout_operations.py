@@ -699,7 +699,11 @@ def test_wrapper_evaluates_constraints_once_with_current_allocation_and_placemen
 
 
 @pytest.mark.parametrize("trace", [False, True])
-def test_shared_dependencies_follow_siblings_through_wrappers(compiler, trace):
+@pytest.mark.parametrize("embedded", [False, True])
+def test_shared_dependencies_follow_siblings_through_wrappers(
+    compiler, trace, embedded
+):
+    from deckkit.graphs import NodeGroup
     from deckkit.layout import (
         LayoutDependencies,
         LayoutPlan,
@@ -767,7 +771,14 @@ def test_shared_dependencies_follow_siblings_through_wrappers(compiler, trace):
     view = Probe(
         Reader().padding(pt(1)),
         Member(Rectangle().frame(width=pt(10))).padding(pt(1)),
-        Member(Marker()).padding(pt(1)),
+        NodeGroup(
+            {"marker": Marker()},
+            layout=SharedWidthLayout(group),
+            padding=pt(1),
+            background=Rectangle(),
+        )
+        if embedded
+        else Member(Marker()).padding(pt(1)),
     )
     compiler.compile_view(view, trace=trace)
 

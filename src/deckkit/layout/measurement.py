@@ -264,13 +264,18 @@ class LayoutDependencies:
         return not self.reads(key) or key in self.monotone
 
     @classmethod
-    def combining(cls, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
+    def union(cls, *dependencies: LayoutDependencies) -> LayoutDependencies:
+        """Read all inputs of the combined policies, without assuming monotonicity."""
         keys: set[MeasurementKey[Any]] = set()
-        for child in children:
-            if child.dependencies.inputs is None:
+        for dependency in dependencies:
+            if dependency.inputs is None:
                 return cls()
-            keys.update(child.dependencies.inputs)
+            keys.update(dependency.inputs)
         return cls(frozenset(keys))
+
+    @classmethod
+    def combining(cls, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
+        return cls.union(*(child.dependencies for child in children))
 
     @classmethod
     def preserving(cls, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
