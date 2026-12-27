@@ -7,23 +7,29 @@ from math import isfinite
 
 from ..canvas import CanvasElement, CanvasItem, CanvasScene
 from ..drawables import DrawableGroup
-from ..drawables.chart import ChartAxis, ChartData, ChartText, DrawableChart
+from ..drawables.chart import BarPlot, ChartAxis, ChartData, ChartText, DrawableChart
 from ..theme import (
     ChartAxisColor,
     ChartAxisTitleTextStyle,
+    ChartDataLabelTextStyle,
     ChartGridColor,
     ChartLegendTextStyle,
     ChartTickTextStyle,
+    PrimaryColor,
     Typography,
 )
 from .axes import GRID_WIDTH, Axis
 from .content import MarkPlan
-from .context import ChartContext
+from .context import ChartContext, ResolvedPositionScale
 from .legends import Legend
-from .scales import LinearScale
+from .scales import BandScale, LogScale
 
 
-def _axis(scale: LinearScale, spec: Axis | None) -> ChartAxis:
+def _axis(scale: ResolvedPositionScale, spec: Axis | None) -> ChartAxis:
+    if isinstance(scale, BandScale):
+        if spec is None:
+            return ChartAxis(None, False, None, False, None)
+        return ChartAxis(None, True, spec.title, spec.grid, None, spec.label_rotation)
     if spec is None:
         return ChartAxis(scale.domain, False, None, False, None)
     ticks = scale.ticks(spec.tick_count)
@@ -39,13 +45,16 @@ def chart_data(
     y: Axis | None,
     legend: Legend | None,
 ) -> ChartData | str:
-    if not isinstance(context.x_scale, LinearScale) or not isinstance(
-        context.y_scale, LinearScale
-    ):
-        return "requires linear numeric axes"
-    for name, spec in (("x", x), ("y", y)):
+    for name, spec, scale in (("x", x, context.x_scale), ("y", y, context.y_scale)):
+        if isinstance(scale, LogScale):
+            return "requires linear numeric axes"
         if spec and (
-            spec.ticks is not None or spec.formatter is not None or spec.label_rotation
+            spec.ticks is not None
+            or spec.formatter is not None
+            or (
+                spec.label_rotation
+                and (not isinstance(scale, BandScale) or abs(spec.label_rotation) > 90)
+            )
         ):
             return f"uses custom {name}-axis ticks, formatting or rotation"
     if plan.plot_data is None:
@@ -64,7 +73,8 @@ def chart_data(
         actual = tuple(
             (e.label, canvas.color(e.color).hex, e.symbol) for e in legend.entries
         )
-        expected = tuple((s.name, s.color, "line") for s in plot.series)
+        symbol = "square" if isinstance(plot, BarPlot) else "line"
+        expected = tuple((s.name, s.color, symbol) for s in plot.series)
         if actual != expected:
             return "requires one matching legend entry per series in plot order"
         position = legend.position
@@ -84,6 +94,9 @@ def chart_data(
         if (x and x.title) or (y and y.title)
         else None,
         text(env[ChartLegendTextStyle], canvas.color().hex) if legend else None,
+        text(env[ChartDataLabelTextStyle], canvas.color(PrimaryColor).hex)
+        if isinstance(plot, BarPlot) and plot.labels
+        else None,
         ink,
         canvas.color(ChartGridColor).hex,
         GRID_WIDTH,

@@ -7,7 +7,7 @@ from typing import Generic, Literal, TypeVar
 
 from ..canvas import CanvasElement
 from ..drawables import Bounds
-from ..drawables.chart import LinePlot
+from ..drawables.chart import PlotData
 from ..units import Length, pt, require_length
 from .context import ChartContext
 from .labels import LabelRequest
@@ -110,7 +110,7 @@ class MarkPlan:
 
     geometry: ChartOverflow = ChartOverflow()
     labels: ChartOverflow = ChartOverflow()
-    plot_data: Callable[[ChartContext], LinePlot | str] | None = None
+    plot_data: Callable[[ChartContext], PlotData | str] | None = None
 
     def fit(self, plot: Bounds) -> ChartOverflow:
         # Drop optional insets one dimension at a time. If even the symbols

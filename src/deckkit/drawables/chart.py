@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, Union
 
 from ..fonts import ResolvedFont
 from ..units import Length
@@ -29,12 +29,44 @@ class LinePlot:
 
 
 @dataclass(frozen=True)
+class BarSeries:
+    name: str
+    values: tuple[float | None, ...]
+    colors: tuple[str | None, ...]
+
+    @property
+    def color(self) -> str | None:
+        colors = {color for color in self.colors if color is not None}
+        return colors.pop() if len(colors) == 1 else None
+
+
+@dataclass(frozen=True)
+class BarLabels:
+    inside: bool
+    prefix: str
+    suffix: str
+
+
+@dataclass(frozen=True)
+class BarPlot:
+    categories: tuple[str, ...]
+    series: tuple[BarSeries, ...]
+    horizontal: bool
+    gap_ratio: float
+    labels: BarLabels | None
+
+
+PlotData = Union[LinePlot, BarPlot]
+
+
+@dataclass(frozen=True)
 class ChartAxis:
-    domain: tuple[float, float]
+    domain: tuple[float, float] | None
     visible: bool
     title: str | None
     grid: bool
     interval: float | None
+    rotation: float = 0
 
 
 @dataclass(frozen=True)
@@ -46,13 +78,14 @@ class ChartText:
 
 @dataclass(frozen=True)
 class ChartData:
-    plot: LinePlot
+    plot: PlotData
     x: ChartAxis
     y: ChartAxis
     legend: Literal["top", "bottom", "right"] | None
     ticks: ChartText | None
     titles: ChartText | None
     legend_text: ChartText | None
+    label_text: ChartText | None
     axis_color: str
     grid_color: str
     grid_width: Length

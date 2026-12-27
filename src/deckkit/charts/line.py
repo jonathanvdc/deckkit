@@ -179,6 +179,10 @@ class _Lines(PreparedChartContent, Generic[Datum]):
         return line.stroke
 
     def _plot_data(self, context: ChartContext) -> LinePlot | str:
+        if isinstance(context.x_scale, BandScale) or isinstance(
+            context.y_scale, BandScale
+        ):
+            return "requires numeric line axes"
         if self.mark.label is not None:
             return "uses direct line labels"
         lines = []

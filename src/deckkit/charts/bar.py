@@ -6,6 +6,7 @@ from typing import Generic, Literal
 
 from ..canvas import CanvasText, Rect
 from ..drawables import Bounds
+from ..drawables.chart import BarLabels, BarPlot, BarSeries
 from ..geometry import Point
 from ..theme import AccentColor, ChartDataLabelTextStyle, ColorStyle, PrimaryColor
 from ..units import Length, pt
@@ -33,7 +34,7 @@ from .content import (
 )
 from .context import ChartContext
 from .labels import DataLabel, LabelRequest, LabelSpec, resolve_label
-from .scales import BandScale, BandScaleSpec
+from .scales import BandScale, BandScaleSpec, LinearScale
 
 
 @dataclass(frozen=True)
@@ -307,6 +308,63 @@ class _Bars(PreparedChartContent, Generic[Datum]):
             key=f"missing:{key}" if key else None,
         )
 
+    def _plot_data(
+        self, context: ChartContext, bars: tuple[_Bar[Datum], ...]
+    ) -> BarPlot | str:
+        horizontal = self.mark.orientation == "horizontal"
+        band, scale = (
+            (context.y_scale, context.x_scale)
+            if horizontal
+            else (context.x_scale, context.y_scale)
+        )
+        if not isinstance(band, BandScale) or not isinstance(scale, LinearScale):
+            return "requires a band scale and a linear value scale"
+        if self.mark.baseline != 0 or not scale.domain[0] <= 0 <= scale.domain[1]:
+            return "requires a zero baseline in the value domain"
+        if self.mark.missing_label or self.mark.clipped_label:
+            return "uses missing or clipped bar annotations"
+        spec = self.mark.label
+        if spec is not None and (spec.text is not None or spec.color is not None):
+            return "uses custom bar text or label colors"
+        labels = (
+            BarLabels(spec.position == "inside", spec.prefix, spec.suffix)
+            if spec
+            else None
+        )
+        grouped = self.mark.position == "grouped"
+        groups = self.groups if grouped else (None,)
+        if not all(item.visible for item in self.data):
+            return "uses hidden bars"
+        if sum(self._values(item)[1] is not None for item in self.data) != len(bars):
+            return "uses filtered or clipped bars"
+        table: dict[tuple[Hashable, Hashable], tuple[float | None, str | None]] = {}
+        for bar in bars:
+            key = (bar.item.group if grouped else None, bar.category)
+            if key in table:
+                return "requires at most one bar per category and series"
+            if (
+                bar.amount is None
+                or bar.fill is None
+                or not scale.domain[0] <= bar.amount <= scale.domain[1]
+            ):
+                return "uses missing or clipped bar annotations"
+            table[key] = (bar.amount, context.canvas.color(bar.fill).hex)
+        series = []
+        if not table:
+            return "requires at least one visible bar"
+        for group in groups:
+            entries = [table.get((group, k), (None, None)) for k in band.domain]
+            name = str(group) if grouped else self.mark.series
+            series.append(
+                BarSeries(
+                    name, tuple(v for v, _ in entries), tuple(c for _, c in entries)
+                )
+            )
+        gap_ratio = len(groups) * band.padding_inner / (1 - band.padding_inner)
+        return BarPlot(
+            tuple(map(str, band.domain)), tuple(series), horizontal, gap_ratio, labels
+        )
+
     def plan(self, context: ChartContext) -> MarkPlan:
         vertical = self.mark.orientation == "vertical"
         scale = context.y_scale if vertical else context.x_scale
@@ -345,6 +403,7 @@ class _Bars(PreparedChartContent, Generic[Datum]):
         in_domain = tuple(bars)
         return MarkPlan(
             lambda final: self._layout(final, in_domain),
+            plot_data=lambda final: self._plot_data(final, in_domain),
             labels=ChartOverflow(top=positive, bottom=negative)
             if vertical
             else ChartOverflow(left=negative, right=positive),

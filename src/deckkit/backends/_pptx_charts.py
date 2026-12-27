@@ -7,9 +7,16 @@ from io import BytesIO
 from typing import Any
 
 from .._xml import require_xml_text
-from ..drawables.chart import ChartAxis, ChartData, ChartText, DrawableChart
+from ..drawables.chart import (
+    BarPlot,
+    ChartAxis,
+    ChartData,
+    ChartText,
+    DrawableChart,
+    LinePlot,
+)
 from ..units import pt
-from ._pptx_drawing import apply_font, apply_stroke, xml_element
+from ._pptx_drawing import apply_fill, apply_font, apply_stroke, xml_element
 from ._pptx_native import incompatible
 
 
@@ -53,8 +60,9 @@ def _style(target: Any, style: ChartText) -> None:
 def _axis(target: Any, spec: ChartAxis, data: ChartData) -> None:
     from pptx.enum.chart import XL_AXIS_CROSSES, XL_TICK_MARK
 
-    target.minimum_scale, target.maximum_scale = spec.domain
-    target.crosses = XL_AXIS_CROSSES.MINIMUM
+    if spec.domain:
+        target.minimum_scale, target.maximum_scale = spec.domain
+        target.crosses = XL_AXIS_CROSSES.MINIMUM
     target.visible = spec.visible
     target.has_major_gridlines = spec.grid
     if spec.interval:
@@ -69,6 +77,9 @@ def _axis(target: Any, spec: ChartAxis, data: ChartData) -> None:
     target.major_tick_mark = XL_TICK_MARK.NONE
     assert data.ticks is not None
     _style(target.tick_labels.font, data.ticks)
+    if spec.rotation:
+        (body,) = target._element.xpath("./c:txPr/a:bodyPr")
+        body.set("rot", str(round(spec.rotation * 60000)))
     if spec.title:
         target.has_title = True
         frame = target.axis_title.text_frame
@@ -77,44 +88,110 @@ def _axis(target: Any, spec: ChartAxis, data: ChartData) -> None:
         _style(frame.paragraphs[0].font, data.titles)
 
 
+def _workbook(
+    node: DrawableChart, plot: LinePlot | BarPlot
+) -> tuple[Any, _WorkbookData]:
+    from pptx.chart.data import CategoryChartData, XyChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+
+    if isinstance(plot, LinePlot):
+        xy = XyChartData()  # type: ignore[no-untyped-call]
+        for line in plot.series:
+            _check_label(node, line.name)
+            series = xy.add_series(line.name)  # type: ignore[no-untyped-call]
+            for x, y in line.points:
+                series.add_data_point(x, y)
+        return XL_CHART_TYPE.XY_SCATTER_LINES_NO_MARKERS, _WorkbookData(xy)
+    table = CategoryChartData()  # type: ignore[no-untyped-call]
+    for category in plot.categories:
+        _check_label(node, category)
+    table.categories = plot.categories
+    for bars in plot.series:
+        _check_label(node, bars.name)
+        table.add_series(bars.name, bars.values)  # type: ignore[no-untyped-call]
+    kind = (
+        XL_CHART_TYPE.BAR_CLUSTERED
+        if plot.horizontal
+        else XL_CHART_TYPE.COLUMN_CLUSTERED
+    )
+    return kind, _WorkbookData(table)
+
+
+def _label_format(prefix: str, suffix: str) -> str:
+    def literal(text: str) -> str:
+        if not text:
+            return ""
+        return '"' + text.replace('"', r'"\""') + '"'
+
+    before, after = literal(prefix), literal(suffix)
+    number = before + "General" + after
+    return number if not prefix else number + ";" + before + "-General" + after
+
+
+def _style_bars(chart: Any, data: ChartData, plot: BarPlot) -> None:
+    from pptx.enum.chart import XL_DATA_LABEL_POSITION
+
+    bars = chart.plots[0]
+    bars.gap_width = min(500, round(100 * plot.gap_ratio))
+    for native, series in zip(chart.series, plot.series):
+        if series.color is not None:
+            apply_fill(native.format.fill, series.color, 1)
+        else:
+            for i, color in enumerate(series.colors):
+                if color is not None:
+                    apply_fill(native.points[i].format.fill, color, 1)
+    if plot.labels:
+        bars.has_data_labels = True
+        labels = bars.data_labels
+        labels.show_value = True
+        labels.position = (
+            XL_DATA_LABEL_POSITION.INSIDE_END
+            if plot.labels.inside
+            else XL_DATA_LABEL_POSITION.OUTSIDE_END
+        )
+        labels.number_format = _label_format(plot.labels.prefix, plot.labels.suffix)
+        assert data.label_text is not None
+        _style(labels.font, data.label_text)
+
+
 def add_native_chart(shapes: Any, node: DrawableChart, name: str | None) -> Any:
-    from pptx.chart.data import XyChartData
-    from pptx.enum.chart import XL_CHART_TYPE, XL_LEGEND_POSITION
+    from pptx.enum.chart import XL_LEGEND_POSITION
     from pptx.util import Pt
 
     data = node.data
     assert data is not None
-    sheet = XyChartData()  # type: ignore[no-untyped-call]
-    for line in data.plot.series:
-        _check_label(node, line.name)
-        series = sheet.add_series(line.name)  # type: ignore[no-untyped-call]
-        for x, y in line.points:
-            series.add_data_point(x, y)
+    kind, sheet = _workbook(node, data.plot)
     box = node.bounds
     shape = shapes.add_chart(
-        XL_CHART_TYPE.XY_SCATTER_LINES_NO_MARKERS,
+        kind,
         Pt(box.x.points),
         Pt(box.y.points),
         Pt(box.width.points),
         Pt(box.height.points),
-        _WorkbookData(sheet),
+        sheet,
     )
     shape.name = name or node.identity
     chart = shape.chart
     if data.ticks:
         _style(chart.font, data.ticks)
-    for native, line in zip(chart.series, data.plot.series):
-        apply_stroke(
-            native.format.line,
-            line.color,
-            line.width,
-            line.dash,
-            line.opacity,
-            line.line_cap,
-            line.line_join,
-        )
-    _axis(chart.category_axis, data.x, data)
-    _axis(chart.value_axis, data.y, data)
+    category, value = data.x, data.y
+    if isinstance(data.plot, BarPlot):
+        _style_bars(chart, data, data.plot)
+        if data.plot.horizontal:
+            category, value = value, category
+    else:
+        for native, line in zip(chart.series, data.plot.series):
+            apply_stroke(
+                native.format.line,
+                line.color,
+                line.width,
+                line.dash,
+                line.opacity,
+                line.line_cap,
+                line.line_join,
+            )
+    _axis(chart.category_axis, category, data)
+    _axis(chart.value_axis, value, data)
     chart.has_legend = data.legend is not None
     if data.legend:
         chart.legend.position = {

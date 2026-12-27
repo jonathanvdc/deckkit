@@ -1,0 +1,120 @@
+from io import BytesIO
+from xml.etree import ElementTree
+from zipfile import ZipFile
+
+import pytest
+from pptx import Presentation
+from pptx.enum.chart import XL_CHART_TYPE, XL_DATA_LABEL_POSITION
+
+from deckkit import Deck
+from deckkit.charts import (
+    Axis,
+    BandScaleSpec,
+    BarMark,
+    Chart,
+    DataLabel,
+    Legend,
+    LinearScaleSpec,
+    value,
+)
+from deckkit.themes import Color
+from deckkit.views import Slide
+
+
+def _export(tmp_path, mark, **options):
+    path = tmp_path / "bars.pptx"
+    chart = Chart(mark, pptx="native", **options)
+    Deck([Slide(chart)]).write_pptx(path)
+    return Presentation(path).slides[0].shapes[0].chart
+
+
+@pytest.mark.parametrize("horizontal", [False, True])
+def test_native_bars_keep_domain_and_group_order_with_sparse_categories(
+    tmp_path, horizontal
+):
+    rows = [("α", "A", 3), ("α", "B", 5), ("β", "B", -1)]
+    category = value("Grade", lambda r: r[0])
+    quantity = value("Score", lambda r: r[2])
+    mark = BarMark(
+        rows,
+        x=quantity if horizontal else category,
+        y=category if horizontal else quantity,
+        orientation="horizontal" if horizontal else "vertical",
+        color=value("Team", lambda r: r[1]),
+        position="grouped",
+    )
+    band = BandScaleSpec(domain=("β", "α"))
+    scale = LinearScaleSpec(domain=(-2, 10))
+    chart = _export(
+        tmp_path,
+        mark,
+        legend=Legend(title=""),
+        x_scale=scale if horizontal else band,
+        y_scale=band if horizontal else scale,
+    )
+    assert chart.chart_type == (
+        XL_CHART_TYPE.BAR_CLUSTERED if horizontal else XL_CHART_TYPE.COLUMN_CLUSTERED
+    )
+    assert [s.name for s in chart.series] == ["A", "B"]
+    assert [c.label for c in chart.plots[0].categories] == ["β", "α"]
+    assert [s.values for s in chart.series] == [(None, 3), (-1, 5)]
+    assert chart.value_axis.minimum_scale == -2
+    assert chart.value_axis.maximum_scale == 10
+    assert chart.has_legend and not chart.plots[0].has_data_labels
+
+
+def _bars(data, **kwargs):
+    return BarMark(
+        data,
+        x=value("Label", lambda r: r[0]),
+        y=value("Time", lambda r: r[1]),
+        **kwargs,
+    )
+
+
+def test_category_names_and_suffixes_stay_literal_in_the_workbook(tmp_path):
+    rows = [("=2+2", 32), ("https://example.org/", 60)]
+    chart = _export(
+        tmp_path,
+        _bars(
+            rows,
+            fill=lambda r: Color("#123456" if r[1] == 32 else "#FF0000"),
+            label=DataLabel(position="inside", suffix="%"),
+        ),
+        x_axis=Axis(label_rotation=-45, grid=False),
+    )
+    labels = chart.plots[0].data_labels
+    assert labels.number_format == 'General"%"' and not labels.number_format_is_linked
+    assert labels.position == XL_DATA_LABEL_POSITION.INSIDE_END
+    assert chart.category_axis._element.xpath("./c:txPr/a:bodyPr/@rot") == [
+        str(-45 * 60000)
+    ]
+    assert [str(p.format.fill.fore_color.rgb) for p in chart.series[0].points] == [
+        "123456",
+        "FF0000",
+    ]
+    with ZipFile(tmp_path / "bars.pptx") as package:
+        (book,) = [s for s in package.namelist() if s.endswith(".xlsx")]
+        with ZipFile(BytesIO(package.read(book))) as workbook:
+            sheet = ElementTree.fromstring(workbook.read("xl/worksheets/sheet1.xml"))
+            assert not sheet.findall(".//{*}f") and not sheet.findall(".//{*}hyperlink")
+            assert [
+                c.find("{*}v").text
+                for c in sheet.findall(".//{*}c")
+                if c.get("t", "n") == "n"
+            ] == ["32", "60"]
+
+
+@pytest.mark.parametrize(
+    "bars,reason",
+    [
+        (_bars([("a", 1), ("a", 2)]), "one bar"),
+        (_bars([("a", 1)], label=lambda r: "Here"), "custom bar text"),
+        (_bars([("a", 3)], baseline=1), "zero baseline"),
+        (_bars([("a", 3)], visible=lambda _: False), "hidden"),
+        (_bars([("a", None), ("b", 2)], missing_label="missing"), "missing"),
+    ],
+)
+def test_unrepresentable_bar_features_suggest_shape_export(tmp_path, bars, reason):
+    with pytest.raises(ValueError, match=f"Slide 1.*{reason}.*shapes"):
+        _export(tmp_path, bars)
