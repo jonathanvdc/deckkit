@@ -642,3 +642,24 @@ def test_overfull_interval_is_rejected_independently_of_occupant_order(
         layers(pitch * 7 - 1).layout(context)
     calls = 0
     assert not layers(pitch * 7).layout(context).unmet
+
+
+@pytest.mark.parametrize("direction", ["down", "left"])
+def test_new_siblings_can_break_ties_differently_in_independent_rows(direction):
+    from dataclasses import replace
+
+    from deckkit.graphs import KeepPositions, LayerOrder
+
+    def graph(keys, pairs):
+        return replace(
+            _context(keys), edges=tuple(LayoutEdge(pair, *pair) for pair in pairs)
+        )
+
+    prior = LayeredLayout(direction).layout(graph("acdf", ("ad", "cf")))
+    policy = LayeredLayout(
+        direction,
+        constraints=[KeepPositions(prior), LayerOrder("a", "b"), LayerOrder("e", "f")],
+    )
+    result = policy.layout(graph("abcdef", ("ad", "be", "cf")))
+    assert not result.unmet
+    assert all(result.centers[k] == p for k, p in prior.centers.items())

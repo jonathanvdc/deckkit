@@ -224,20 +224,39 @@ class _PackingSearch:
     def _preferences(
         self, rows: _RowPacking
     ) -> tuple[LayerGraph, PositionSolution | None]:
+        """Break mixed ties globally, then try one improvement per affected row."""
         candidate = rows.order(self.graph)
         packed = self._fit(candidate)
         if (
-            (packed is None or packed.unmet)
-            and self.preferred
-            and self.required - self.preferred
+            not self.preferred
+            or not self.required - self.preferred
+            or (packed is not None and not packed.unmet)
         ):
-            other = rows.order(self.graph, prefer_first=False)
-            if other.layers != candidate.layers:
-                alternate = self._fit(other)
-                if alternate is not None and (
-                    packed is None or alternate.penalty < packed.penalty
+            return candidate, packed
+        mirror = rows.order(self.graph, prefer_first=False)
+        affected = [
+            i for i, (a, b) in enumerate(zip(candidate.layers, mirror.layers)) if a != b
+        ]
+        if not affected:
+            return candidate, packed
+        other = self._fit(mirror)
+        if other is not None and (packed is None or other.penalty < packed.penalty):
+            candidate, mirror, packed = mirror, candidate, other
+        # One row may need to insert a sibling before retained nodes while
+        # the next must insert after them. Avoid the product of all ties.
+        if len(affected) > 1 and packed is not None:
+            for i in affected:
+                if not packed.unmet:
+                    break
+                layers = candidate.layers.copy()
+                layers[i] = mirror.layers[i]
+                trial = replace(candidate, layers=layers)
+                improved = self._fit(trial)
+                if (
+                    improved is not None
+                    and improved.penalty + POINT_TOLERANCE.points < packed.penalty
                 ):
-                    return other, alternate
+                    candidate, packed = trial, improved
         return candidate, packed
 
     def _branches(
