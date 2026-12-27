@@ -6,11 +6,10 @@ from dataclasses import replace
 from typing import cast
 
 from ..fitting import FitDecision
-from ..identity import RootSegment, ViewIdentity
+from ..identity import ViewIdentity
 from ..units import Length
 from .axes import AxisSet
 from .constraints import FitSummary
-from .engine import _Child
 from .evidence import (
     EnvironmentOverride,
     MeasurementRequest,
@@ -19,7 +18,7 @@ from .evidence import (
     SnapshotValue,
     _MeasurementRef,
 )
-from .measurement import LayoutContext, LayoutOverflow
+from .measurement import LayoutChild, LayoutContext, LayoutOverflow
 from .plans import LayoutPlan
 from .proposals import ProposedSize
 
@@ -64,7 +63,7 @@ class TraceRecorder:
     def complete(
         self,
         reference: _MeasurementRef,
-        child: _Child,
+        child: LayoutChild,
         context: LayoutContext,
         result: LayoutPlan | None,
         error: LayoutOverflow | None,
@@ -72,8 +71,7 @@ class TraceRecorder:
     ) -> MeasurementRequest:
         index, offer, original = self._stack.pop()
         assert reference.index == index and reference.scope is self._scope
-        segment = child.view_identity.segments[-1]
-        assert not isinstance(segment, RootSegment)
+        occurrence = child.occurrence
         environment = tuple(
             EnvironmentOverride(
                 key.name,
@@ -92,10 +90,10 @@ class TraceRecorder:
             index,
             reference.parent,
             child.view_identity,
-            child.node.metadata.key,
-            segment.view_type,
-            type(child.node.layout),
-            child.role,
+            occurrence.key,
+            occurrence.view_type,
+            occurrence.layout_type,
+            occurrence.role,
             offer,
             environment,
             computed,
@@ -107,7 +105,7 @@ class TraceRecorder:
     def _result(
         self,
         index: int,
-        child: _Child,
+        child: LayoutChild,
         result: LayoutPlan | None,
         failure: LayoutOverflow | None,
     ) -> MeasurementResult:

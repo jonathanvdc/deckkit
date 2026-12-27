@@ -594,7 +594,7 @@ def test_hidden_placement_reserves_geometry_and_updates_the_logical_tree(compile
             (child,) = children
             measured = child.measure(proposal)
             placement = measured.place(hidden=True)
-            assert placement.is_hidden and not child.hidden
+            assert placement.is_hidden and not child.traits.hidden
             return LayoutPlan.wrapping(placement)
 
     view = HStack(

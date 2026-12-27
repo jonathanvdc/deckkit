@@ -279,9 +279,9 @@ class LayoutPlan:
         selected = []
         for placement in self.placements:
             child = placement.child
-            if child.role is ChildRole.REFERENCE:
+            if child.occurrence.role is ChildRole.REFERENCE:
                 raise ValueError("A measurement reference cannot be placed")
-            if child.role is ChildRole.ALTERNATIVE:
+            if child.occurrence.role is ChildRole.ALTERNATIVE:
                 selected.append(child.view_identity)
         alternatives = tuple(selected)
         if alternatives != self.decisions.alternatives:

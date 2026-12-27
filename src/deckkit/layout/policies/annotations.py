@@ -305,7 +305,7 @@ class AnnotatedLayout:
                         anchors.is_unavailable(target)
                         for target in annotation.visibility_dependencies
                     )
-                    if not (child.hidden or suppressed):
+                    if not (child.traits.hidden or suppressed):
                         raise ValueError(
                             f"Visible annotation depends on an unavailable attachment at {child.identity}"
                         )

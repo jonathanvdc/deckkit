@@ -5,14 +5,14 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cached_property
-from typing import TYPE_CHECKING, Literal, cast
+from typing import TYPE_CHECKING, Literal
 
 from .._matching import TreeIndex
 from ..drawables import Drawable, DrawableText
 from ..drawables.geometry import drawing_elements
 from ..fitting import FitDecision
 from ..geometry import Bounds, Point, RelativePoint, Transform
-from ..identity import DrawableIdentity, KeyScope, RootSegment, ViewIdentity
+from ..identity import DrawableIdentity, KeyScope, ViewIdentity
 from ..layout import (
     AxisSet,
     ChildRole,
@@ -33,7 +33,6 @@ from .queries import LayoutQuery
 from .trace import MeasurementTrace
 
 if TYPE_CHECKING:
-    from ..layout.engine import _Child
     from ..views import View
 
 
@@ -189,7 +188,7 @@ def capture(
         parent: ResolvedGeometry | None = None,
         parent_offer: ProposedSize | None = None,
     ) -> LayoutNode:
-        item = cast("_Child", placement.child)
+        item = placement.child.occurrence
         measured = placement.measurement
         offer = measured.proposal
         geometry = measured.plan.geometry
@@ -199,21 +198,18 @@ def capture(
             geometry = geometry.bound(offer.binding)
             violations = tuple(v.bound(offer.binding) for v in violations)
         resolved = placement.resolve(parent)
-        meta = item.node.metadata
-        segment = item.view_identity.segments[-1]
-        assert not isinstance(segment, RootSegment)
         return LayoutNode(
-            identity=item.view_identity,
-            key=meta.key,
-            scope=meta.key_scope,
-            view_type=segment.view_type,
-            layout_type=type(item.node.layout),
+            identity=item.identity,
+            key=item.key,
+            scope=item.scope,
+            view_type=item.view_type,
+            layout_type=item.layout_type,
             role=item.role,
             proposal=offer,
             measurement=measured._request if trace else None,
             local_transform=placement.transform,
             decisions=measured.plan.decisions,
-            fonts=tuple(fonts.get(item.view_identity, ())),
+            fonts=tuple(fonts.get(item.identity, ())),
             geometry=geometry,
             violations=violations,
             overflow=measured.plan.overflow,

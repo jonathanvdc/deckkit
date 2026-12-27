@@ -17,7 +17,7 @@ from typing import (
 )
 
 from ..fonts import FontResolver
-from ..identity import ViewIdentity
+from ..identity import KeyScope, ViewIdentity
 from ..measurement import TextMeasurer
 from ..units import Length, pt
 from .axes import Axes, AxisSet
@@ -29,6 +29,7 @@ from .proposals import ProposedSize
 from .provenance import ProposalBinding, SizeExpression
 
 if TYPE_CHECKING:
+    from ..views import View
     from ._recording import TraceRecorder
     from .evidence import MeasurementRequest
     from .placement import Placement
@@ -191,6 +192,28 @@ class ChildRole(Enum):
 
 
 @dataclass(frozen=True)
+class LayoutOccurrence:
+    """Static identity of one expanded view, independent of a layout pass."""
+
+    identity: ViewIdentity
+    key: str | None
+    scope: KeyScope
+    view_type: type[View]
+    layout_type: type[Layout]
+    role: ChildRole
+
+
+@dataclass(frozen=True)
+class LayoutTraits:
+    """Information used by a parent when arranging a child."""
+
+    hidden: bool = False
+    flex: float = 0
+    flex_minimum: tuple[Length, Length] | None = None
+    stretches_cross_axis: bool = False
+
+
+@dataclass(frozen=True)
 class LayoutDependencies:
     """Subtree inputs and those for which increasing a value can only worsen fit.
 
@@ -247,14 +270,19 @@ class LayoutDependencies:
 class LayoutChild(Protocol):
     """A layout's opaque child: identity, allocation weight and cached measurement."""
 
-    identity: str
-    view_identity: ViewIdentity
-    role: ChildRole
-    stretches_cross_axis: bool
-    hidden: bool
-    dependencies: LayoutDependencies
-    flex: float
-    flex_minimum: tuple[Length, Length] | None
+    @property
+    def occurrence(self) -> LayoutOccurrence: ...
+    @property
+    def traits(self) -> LayoutTraits: ...
+    @property
+    def dependencies(self) -> LayoutDependencies: ...
+    @property
+    def view_identity(self) -> ViewIdentity:
+        return self.occurrence.identity
+
+    @property
+    def identity(self) -> str:
+        return str(self.view_identity)
 
     def measure(
         self,

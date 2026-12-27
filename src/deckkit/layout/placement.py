@@ -135,7 +135,7 @@ class Placement:
     @property
     def is_hidden(self) -> bool:
         """A placement can suppress paint without changing the measured child."""
-        return self.hidden or self.child.hidden
+        return self.hidden or self.child.traits.hidden
 
     @property
     def transform(self) -> Transform:

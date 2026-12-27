@@ -59,7 +59,9 @@ class _GroupLayout:
         pad = self.padding
 
         all_members = children[: len(self.names)]
-        members = tuple(c for c in all_members if self.reserve_hidden or not c.hidden)
+        members = tuple(
+            c for c in all_members if self.reserve_hidden or not c.traits.hidden
+        )
         names = {
             child.view_identity: name for name, child in zip(self.names, all_members)
         }

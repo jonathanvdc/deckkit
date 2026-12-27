@@ -29,26 +29,27 @@ def _flex_shares(
 ) -> dict[int, LayoutDimension]:
     dimension = 0 if axis == "horizontal" else 1
     floors = {
-        i: (getattr(children[i], "flex_minimum", None) or (pt(0), pt(0)))[dimension]
+        i: (children[i].traits.flex_minimum or (pt(0), pt(0)))[dimension]
         for i in indices
     }
     # Reserve the most demanding floors first, then share the remaining space
     # by weight once every unassigned child can receive at least its minimum.
     ordered = sorted(
-        indices, key=lambda i: floors[i].points / children[i].flex, reverse=True
+        indices, key=lambda i: floors[i].points / children[i].traits.flex, reverse=True
     )
     weights = []
     weight = 0.0
     for i in reversed(ordered):
-        weight += children[i].flex
+        weight += children[i].traits.flex
         weights.append(weight)
     shares: dict[int, LayoutDimension] = {}
     for index, (child_index, weight) in enumerate(zip(ordered, reversed(weights))):
-        child_weight = children[child_index].flex
+        child_weight = children[child_index].traits.flex
         floor = floors[child_index]
         if floor <= remaining.value * (child_weight / weight):
             shares.update(
-                (i, remaining * (children[i].flex / weight)) for i in ordered[index:]
+                (i, remaining * (children[i].traits.flex / weight))
+                for i in ordered[index:]
             )
             break
         shares[child_index] = remaining.constant(floor, "flex minimum")
@@ -66,7 +67,7 @@ class StackLayout:
     def dependencies(self, children: Sequence[LayoutChild]) -> LayoutDependencies:
         # Fixed slots with edge alignment preserve monotonicity. Flex shares,
         # custom guides and cross-axis stretching can change sibling proposals.
-        if any(c.flex or c.stretches_cross_axis for c in children) or (
+        if any(c.traits.flex or c.traits.stretches_cross_axis for c in children) or (
             self.vertical_alignment is not None
             and self.vertical_alignment != resolve_vertical_alignment("top")
         ):
@@ -102,14 +103,12 @@ class StackLayout:
             width, height = (value, cross_size) if horizontal else (cross_size, value)
             return proposal.replacing(width=width, height=height, stack_axis=self.axis)
 
-        stretching = tuple(
-            getattr(child, "stretches_cross_axis", False) for child in children
-        )
+        stretching = tuple(child.traits.stretches_cross_axis for child in children)
         plans: dict[int, Measurement] = {}
         gaps = self.spacing * max(0, len(children) - 1)
         flexible = []
         for i, child in enumerate(children):
-            if child.flex:
+            if child.traits.flex:
                 flexible.append(i)
             else:
                 plans[i] = child.measure(

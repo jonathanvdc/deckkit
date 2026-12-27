@@ -11,14 +11,16 @@ from typing import TYPE_CHECKING, Protocol, cast, runtime_checkable
 from ..drawables import Bounds, Drawable, DrawableGroup, DrawableMetadata
 from ..effects import ResolvedShadow
 from ..geometry import Transform
-from ..identity import ViewIdentity
+from ..identity import RootSegment, ViewIdentity
 from ..units import Length, pt
 from .dimensions import LayoutDimension
 from .measurement import (
     LayoutChild,
     LayoutContext,
     LayoutDependencies,
+    LayoutOccurrence,
     LayoutOverflow,
+    LayoutTraits,
     Measurement,
     MeasurementEnvironment,
     SharedWidthGroup,
@@ -44,7 +46,7 @@ class _DeclaresDependencies(Protocol):
     def dependencies(self, children: Sequence[LayoutChild]) -> LayoutDependencies: ...
 
 
-class _Child:
+class _Child(LayoutChild):
     def __init__(
         self,
         node: ExpandedView,
@@ -53,13 +55,20 @@ class _Child:
     ) -> None:
         self.node = node
         self.context = context
-        self.identity = node.identity
-        self.view_identity = node.view_identity
-        self.role = node.metadata.role
-        self.hidden = node.metadata.hidden
-        self.flex = node.metadata.flex
-        self.flex_minimum = node.metadata.flex_minimum
-        self.stretches_cross_axis = node.metadata.stretches_cross_axis
+        meta = node.metadata
+        segment = node.view_identity.segments[-1]
+        assert not isinstance(segment, RootSegment)
+        self._occurrence = LayoutOccurrence(
+            node.view_identity,
+            meta.key,
+            meta.key_scope,
+            segment.view_type,
+            type(node.layout),
+            meta.role,
+        )
+        self._traits = LayoutTraits(
+            meta.hidden, meta.flex, meta.flex_minimum, meta.stretches_cross_axis
+        )
         self.children = tuple(
             _Child(child, context, shared_widths) for child in node.layout_children
         )
@@ -75,10 +84,22 @@ class _Child:
             if declared.groups or any(c._pending is not None for c in self.children)
             else None
         )
-        self.dependencies = LayoutDependencies() if declared.groups else declared
+        self._dependencies = LayoutDependencies() if declared.groups else declared
         self._cache: dict[
             tuple[ProposedSize, MeasurementEnvironment], _Computation
         ] = {}
+
+    @property
+    def occurrence(self) -> LayoutOccurrence:
+        return self._occurrence
+
+    @property
+    def traits(self) -> LayoutTraits:
+        return self._traits
+
+    @property
+    def dependencies(self) -> LayoutDependencies:
+        return self._dependencies
 
     def _declare(self) -> LayoutDependencies:
         policy = self.node.layout
@@ -271,7 +292,7 @@ def _resolve_groups(
         for group in declared.groups:
             group_deps = group_inputs(group)
             declared = declared.including_width(group_deps)
-        child.dependencies = declared
+        child._dependencies = declared
         child._pending = None
 
     resolve(root)
