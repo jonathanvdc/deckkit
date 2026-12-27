@@ -29,9 +29,15 @@ class Automatic:
             raise ValueError("Automatic clearance must be nonnegative")
 
     def route(self, context: RoutingContext) -> PathGeometry:
+        direct = context.via(*context.waypoints)
         if self.avoid_labels and context.label_obstacles:
-            return GraphRouter((), self).route(context)
-        return context.via(*context.waypoints)
+            router = GraphRouter((), self)
+            labels = router.label_boxes(context)
+            if _blocked(
+                direct.points, tuple(box.expanded(self.clearance) for box in labels)
+            ):
+                return replace(router, obstacles=labels)._plan(context)
+        return direct
 
 
 def _distance(a: Point, b: Point) -> float:
@@ -222,21 +228,25 @@ class GraphRouter:
     def clearance(self) -> Length:
         return self.policy.clearance
 
+    def label_boxes(self, context: RoutingContext) -> tuple[Bounds, ...]:
+        # Captions fully inside an endpoint are already protected by its
+        # boundary. A feedback edge still traverses its own enclosure.
+        protected = tuple(
+            port.region
+            for side, port in (("start", context.start), ("end", context.end))
+            if side != self.enclosure_end
+        )
+        return tuple(
+            region.bounds
+            for region in context.label_obstacles
+            if not any(box.encloses(region) for box in protected)
+        )
+
     def route(self, context: RoutingContext) -> PathGeometry:
         if self.avoid_labels and context.label_obstacles:
-            # Captions fully inside an endpoint are already protected by its
-            # boundary. A feedback edge still traverses its own enclosure.
-            protected = tuple(
-                port.region
-                for side, port in (("start", context.start), ("end", context.end))
-                if side != self.enclosure_end
-            )
-            labels = tuple(
-                region.bounds
-                for region in context.label_obstacles
-                if not any(box.encloses(region) for box in protected)
-            )
-            return replace(self, obstacles=self.obstacles + labels)._plan(context)
+            return replace(
+                self, obstacles=self.obstacles + self.label_boxes(context)
+            )._plan(context)
         return self._plan(context)
 
     def _plan(self, context: RoutingContext) -> PathGeometry:

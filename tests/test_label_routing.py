@@ -114,3 +114,20 @@ def test_flush_internal_caption_does_not_block_the_route_origin(compiler):
     )
     layout = compiler.compile_view(view, inspect=True).layout
     assert len(layout.find(key="link").path.points) == 2
+
+
+@pytest.mark.parametrize("offset", [0, 50])
+def test_unrelated_labels_leave_connectors_with_explicit_offset_anchors_unchanged(
+    compiler, offset
+):
+    link = Connector(
+        Anchor("a", RelativePoint.right, offset_x=pt(-6)),
+        Anchor("b", RelativePoint.left),
+        key="link",
+        route=Automatic(avoid_labels=True),
+    )
+    content = HStack(box().key("a"), box().key("b"), spacing=pt(20))
+    tag = Label(Anchor("a", offset_y=pt(offset)), box(4))
+    layout = compiler.compile_view(Annotated(content, link, tag), inspect=True).layout
+    path = layout.find(key="link").path
+    assert len(path.points) == 2 and path.length == pt(26)
