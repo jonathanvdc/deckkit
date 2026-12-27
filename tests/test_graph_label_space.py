@@ -2,9 +2,12 @@
 
 import pytest
 
+from deckkit.annotations import InlinePath, Label, PathAnchor
 from deckkit.constraints import Pin, PositionConflict
 from deckkit.geometry import Bounds
 from deckkit.graphs import (
+    Edge,
+    Graph,
     GraphLayoutContext,
     LabelSpace,
     LayeredLayout,
@@ -14,6 +17,7 @@ from deckkit.graphs import (
 )
 from deckkit.layout import ProposedSize
 from deckkit.units import pt
+from deckkit.views import Rectangle
 
 
 def context(*edges):
@@ -76,3 +80,75 @@ def test_edge_space_requires_nonnegative_dimensions():
         LabelSpace(pt(3), 4)
     with pytest.raises(TypeError, match="LabelSpace"):
         LayoutEdge("x", "a", "b", label_space=pt(40))
+
+
+def box(w=20, h=20):
+    return Rectangle().frame(width=pt(w), height=pt(h))
+
+
+@pytest.mark.parametrize("policy", [TreeLayout, LayeredLayout])
+@pytest.mark.parametrize("visible", [True, False])
+@pytest.mark.parametrize("clearance,span", [(None, 50), (0, 80), (12, 104)])
+def test_edge_clearance_accounts_for_measurement_trim_padding_and_visibility(
+    compiler, policy, visible, clearance, span
+):
+    graph = Graph(
+        {"a": box(), "b": box()},
+        [
+            Edge(
+                "a",
+                "b",
+                key="link",
+                label_clearance=pt(clearance) if clearance is not None else None,
+                gap=pt(6),
+            )
+        ],
+        layout=policy(direction="right", layer_spacing=pt(50)),
+        annotations=[
+            Label(
+                PathAnchor("link"),
+                box(60),
+                visible=visible,
+                placement=InlinePath(padding=pt(4)),
+                key="tag",
+            )
+        ],
+    )
+    layout = compiler.compile_view(graph, inspect=True).layout
+    a, b = layout.find(key="a").bounds, layout.find(key="b").bounds
+    label = layout.find(key="tag")
+    assert b.x - a.x - a.width == pt(span)
+    assert label.bounds.width == pt(60)
+    assert label.visible is visible
+    assert layout.find(key="link").path.length == pt(span - 12)
+
+
+def test_custom_layout_receives_largest_span_and_tangent_projection(compiler):
+    seen = []
+
+    class Record:
+        def layout(self, context):
+            seen.append([edge.label_space for edge in context.edges])
+            return TreeLayout().layout(context)
+
+    graph = Graph(
+        {k: box() for k in "abc"},
+        [Edge("a", "b", key=0, label_clearance=pt(5)), Edge("b", "c", key=1)],
+        layout=Record(),
+        annotations=[
+            Label(PathAnchor(0), box(60, 80), rotation="tangent"),
+            Label(PathAnchor(0), box(120, 10)),
+            Label(PathAnchor(1), box(400, 200)),
+        ],
+    )
+    compiler.compile_view(graph)
+    assert seen and all(
+        spaces == [LabelSpace(pt(130), pt(110)), None] for spaces in seen
+    )
+
+
+def test_label_clearance_must_be_nonnegative_length():
+    with pytest.raises(TypeError, match="Length"):
+        Edge("a", "b", label_clearance=10)
+    with pytest.raises(ValueError, match="nonnegative"):
+        Edge("a", "b", label_clearance=pt(-1))

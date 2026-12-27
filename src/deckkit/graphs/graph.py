@@ -19,6 +19,7 @@ from ..annotations import (
 from ..context import Context
 from ..identity import ViewIdentity
 from ..layout.policies.annotations import ResolvedAnchor, ResolvedPathAnchor
+from ..units import Length, pt, require_length
 from ..views import CompositeView, View
 from ..views.view import _as_view
 from ._integration import graph_view
@@ -37,9 +38,14 @@ class Edge(Connector):
     layer: AnnotationLayer = "background"
     route: Route = field(default_factory=Automatic)
     constrain: bool = True
+    label_clearance: Length | None = None
 
     def __post_init__(self) -> None:
         super().__post_init__()
+        if self.label_clearance is not None:
+            require_length(self.label_clearance)
+            if self.label_clearance < pt(0):
+                raise ValueError("Edge label clearance must be nonnegative")
         if not isinstance(self.constrain, bool):
             raise TypeError("Edge constrain must be a bool")
         if not all(

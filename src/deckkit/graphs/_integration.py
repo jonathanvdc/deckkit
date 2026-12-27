@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
@@ -14,12 +14,14 @@ from ..layout import (
     AnchorGeometry,
     Arrangement,
     LayoutChild,
+    LayoutChildInfo,
     LayoutContext,
     LayoutDependencies,
     LayoutPlan,
     LayoutResult,
     LayoutValueKey,
     LayoutValues,
+    Measurement,
     ProposedSize,
 )
 from ..layout.policies import PositionDecisions
@@ -29,8 +31,10 @@ from ..layout.policies.annotations import (
     ResolvedAnnotation,
     ResolvedConnector,
 )
+from ..units import Length
 from ..views import LayoutView, View
 from ._connections import route_connections
+from ._label_space import SPACES, Reservation, measure_spaces, reservations
 from ._ports import distribute_ports
 from ._routing import Automatic
 from .layout import (
@@ -57,7 +61,9 @@ _ROUTING = LayoutValueKey("graph.routing", _NodeRouting)
 
 @dataclass(frozen=True)
 class _NodeLayout:
-    dependencies = staticmethod(LayoutDependencies.combining)
+    @staticmethod
+    def dependencies(children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
+        return LayoutDependencies.combining(children).reading(SPACES)
 
     keys: tuple[str, ...]
     edges: tuple[LayoutEdge, ...]
@@ -70,8 +76,10 @@ class _NodeLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
+        labels = context.environment.get(SPACES)
+        environment = context.environment.without(SPACES)
         plans = {
-            key: child.measure(ProposedSize())
+            key: child.measure(ProposedSize(), environment=environment)
             for key, child in zip(self.keys, children)
         }
         nodes = {
@@ -87,6 +95,22 @@ class _NodeLayout:
                     graph.require_port_bounds(port)
                 else:
                     graph.port_bounds(port)
+        if labels is not None:
+            spaces = dict(labels.entries)
+            graph = replace(
+                graph,
+                edges=tuple(
+                    replace(edge, label_space=spaces[edge.key])
+                    if edge.key in spaces
+                    and all(
+                        graph.port_bounds(port) is not None
+                        for port in (edge.source_port, edge.target_port)
+                        if port is not None
+                    )
+                    else edge
+                    for edge in self.edges
+                ),
+            )
         result = graph.place(self.strategy)
         arranged = Arrangement.centered(plans, result.centers)
         offset = arranged.offset
@@ -105,7 +129,7 @@ class _NodeLayout:
             values=LayoutValues().with_value(
                 _ROUTING,
                 _NodeRouting(
-                    edges=self.edges,
+                    edges=graph.edges,
                     keys=self.keys,
                     waypoints=MappingProxyType(guides),
                 ),
@@ -113,7 +137,28 @@ class _NodeLayout:
         )
 
 
+@dataclass(frozen=True)
 class _EdgeLayout(AnnotatedLayout):
+    requests: tuple[Reservation, ...] = ()
+
+    @staticmethod
+    def dependencies(children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
+        return LayoutDependencies.combining(children).providing(SPACES)
+
+    def _measure_content(
+        self,
+        content: LayoutChild,
+        proposal: ProposedSize,
+        annotations: Sequence[LayoutChild],
+        context: LayoutContext,
+    ) -> Measurement:
+        if not self.requests:
+            return content.measure(proposal)
+        spaces = measure_spaces(self.requests, annotations)
+        return content.measure(
+            proposal, environment=context.environment.with_value(SPACES, spaces)
+        )
+
     def _annotations_for(
         self, main: LayoutResult, bounds: Mapping[AnchorTarget, AnchorGeometry]
     ) -> tuple[ResolvedAnnotation, ...]:
@@ -147,8 +192,16 @@ class _EdgeLayout(AnnotatedLayout):
 
 class _Diagram(Annotated):
     def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> AnnotatedLayout:
+        from .graph import Edge
+
         layout = super().resolve_layout(lookup)
-        return _EdgeLayout(layout.annotations, layout.background_indices)
+        margins: dict[AnchorTarget, tuple[str, Length]] = {
+            lookup(str(edge.key)): (str(edge.key), edge.label_clearance + edge.gap)
+            for edge in self.annotations
+            if isinstance(edge, Edge) and edge.label_clearance is not None
+        }
+        annotations, requests = reservations(layout.annotations, margins)
+        return _EdgeLayout(annotations, layout.background_indices, requests)
 
 
 @dataclass(frozen=True, init=False)
