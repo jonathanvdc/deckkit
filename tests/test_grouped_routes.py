@@ -93,3 +93,35 @@ def test_group_cycles_conflicts_and_invalid_results_are_actionable(compiler):
     ):
         with pytest.raises(ValueError, match=reason):
             compiler.compile_view(Annotated(row(), pair, extra))
+
+
+@pytest.mark.parametrize("forward", [False, True])
+@pytest.mark.parametrize("available", [False, True])
+def test_unavailable_waypoint_waits_for_endpoint_visibility(
+    compiler, forward, available
+):
+    gone = Port("g", "gone")
+    group = NodeGroup(
+        {"gone": Rectangle().hidden(), "keep": Text("a")}, reserve_hidden=False
+    ).key("g")
+
+    class Guided(GroupedRoute):
+        waypoints = (gone,)
+
+        def route_group(self, requests):
+            return tuple(r.via(*r.waypoints) for r in requests)
+
+    policy = Guided("paths")
+    caption = Label(Anchor("b") if available else gone, "cue", key="caption")
+    pair = (
+        Connector(gone, "a", route=policy),
+        Connector("caption", "a", route=policy, key="return"),
+    )
+    items = (*pair, caption) if forward else (caption, *pair)
+    view = Annotated(HStack(row(), group), *items)
+    if available:
+        with pytest.raises(ValueError, match="unavailable attachment"):
+            compiler.compile_view(view)
+    else:
+        layout = compiler.compile_view(view, inspect=True).layout
+        assert not layout.find(key="return").anchors_available

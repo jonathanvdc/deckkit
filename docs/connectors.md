@@ -380,7 +380,11 @@ class ReturnPath(GroupedRoute):
     def route_group(
         self, requests: tuple[RoutingContext, ...]
     ) -> tuple[PathGeometry, ...]:
-        track = max(r.container.height for r in requests) + pt(16)
+        track = max(
+            end.bounds.y + end.bounds.height + r.gap
+            for r in requests
+            for end in (r.start, r.end)
+        ) + pt(16)
         return tuple(
             r.via(Point(r.start.point.x, track), Point(r.end.point.x, track))
             for r in requests
@@ -392,7 +396,9 @@ returns = ReturnPath("retries")
 
 Pass `route=returns` to every member. Group names are local to the enclosing
 `Annotated` or graph. All policies with the same group name must compare
-equal. Hidden connectors with measured endpoints keep their slots.
+equal. Use `@dataclass(frozen=True)` for policies that add fields so
+equality includes their configuration. Hidden connectors with measured
+endpoints keep their slots.
 Suppressed connectors with unavailable endpoints drop out. Routing waits
 for every dependency, so one path in a group cannot depend on another
 path in the same group. Each connector keeps its own gap, paint, identity,

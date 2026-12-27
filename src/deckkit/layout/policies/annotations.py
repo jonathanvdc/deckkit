@@ -402,6 +402,12 @@ class _Task:
             for target in annotation.visibility_dependencies
         )
         if not (child.traits.hidden or suppressed):
+            # An unresolved endpoint may suppress the whole connector even
+            # when a waypoint has already disappeared.
+            if annotation.inherit_visibility and any(
+                anchors.is_pending(t) for t in annotation.visibility_dependencies
+            ):
+                return None
             raise ValueError(
                 f"Visible annotation depends on an unavailable attachment at {child.identity}"
             )
