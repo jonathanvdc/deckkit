@@ -284,3 +284,29 @@ def test_explanations_show_the_real_limit_without_recompiling():
         in node.explain()
     )
     assert "Selected variant 'short'" in node.find(view_type=Variants).explain()
+
+
+def test_constraint_overlay_scopes_rejected_trials_to_real_placements():
+    from deckkit.inspection import LayoutOverlay
+    from deckkit.views import Code, HStack
+
+    def listing(key):
+        return (
+            Code("0123456789")
+            .fit_font(sizes=[pt(10), pt(18)])
+            .key(key)
+            .frame(width=pt(90))
+        )
+
+    deck = Deck([Slide(HStack(listing("left"), listing("right")))])
+    overlay = LayoutOverlay(bounds=False, constraints=True)
+    with pytest.raises(ValueError, match="trace=True"):
+        deck.inspect().slide(1).state().render_svg(overlay=overlay)
+    scene = deck.inspect(trace=True).slide(1).state()
+    left = scene.layout.find(key="left")
+    assert len(overlay.build(scene)) == 2
+    document = scene.render_svg(root=left, overlay=overlay)
+    assert document.count('data-layer="constraint"') == 1
+    assert "18 pt · width 108 / 90 pt" in document
+    assert 'data-layer="constraint"' not in scene.render_svg()
+    assert not LayoutOverlay(bounds=False, constraints=True, max_depth=0).build(scene)

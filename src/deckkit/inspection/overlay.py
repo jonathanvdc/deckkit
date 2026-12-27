@@ -55,6 +55,7 @@ class LayoutOverlay:
     diagnostics: bool = True
     hidden: bool = False
     max_depth: int | None = None
+    constraints: bool = False
 
     def __post_init__(self) -> None:
         if self.max_depth is not None and (
@@ -76,12 +77,12 @@ class LayoutOverlay:
             start = scene.layout.find(key=root)
 
         groups = []
-        included: set[ViewIdentity] = set()
+        included: dict[ViewIdentity, LayoutNode] = {}
 
         def visit(node: LayoutNode, depth: int) -> None:
             if node.hidden and not self.hidden:
                 return
-            included.add(node.identity)
+            included[node.identity] = node
             marks = tuple(self._marks(node))
             if marks:
                 groups.append(
@@ -92,6 +93,10 @@ class LayoutOverlay:
                     visit(child, depth + 1)
 
         visit(start, 0)
+        if self.constraints:
+            if scene.trace is None:
+                raise ValueError("Constraint overlays require inspect(trace=True)")
+            groups.extend(self._constraints(included))
         if self.diagnostics:
             for finding in scene.diagnostics:
                 identity = finding.location.identity
@@ -100,6 +105,39 @@ class LayoutOverlay:
                     if warning is not None:
                         groups.append(warning)
         return tuple(groups)
+
+    def _constraints(
+        self, included: dict[ViewIdentity, LayoutNode]
+    ) -> Iterator[OverlayGroup]:
+        """Label final placements with limits measured during the search."""
+        labels: dict[ViewIdentity, list[str]] = {}
+        for node in included.values():
+            candidate = node.fit.limiting_candidate if node.fit else None
+            if candidate is None:
+                continue
+            size = candidate.font_size
+            trial = f"{size.points:g} pt" if size is not None else candidate.phase
+            for c in candidate.constraints:
+                # Rejected alternatives and references have no final placement.
+                target = included.get(c.owner, node)
+                caption = f"{trial} · {c.axis} {c.required.points:g} / {c.available.points:g} pt"
+                labels.setdefault(target.identity, []).append(caption)
+
+        color = "#9333ea"
+        for identity, captions in labels.items():
+            target = included[identity]
+            box = target.geometry.bounds
+            marks = [OverlayMark("constraint", box, color)]
+            for i, caption in enumerate(dict.fromkeys(captions)):
+                y = box.y + pt(12 * i)
+                if target.bounds.y >= pt(12 * len(captions)):
+                    y -= pt(12 * len(captions))
+                marks.append(
+                    OverlayMark(
+                        "constraint-label", Point(box.x, y), color, caption=caption
+                    )
+                )
+            yield OverlayGroup(identity, target.transform, tuple(marks), target.hidden)
 
     def _marks(self, node: LayoutNode) -> Iterator[OverlayMark]:
         if self.bounds:
