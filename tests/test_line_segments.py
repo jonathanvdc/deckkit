@@ -484,3 +484,29 @@ def test_longer_replacement_direct_label_stays_inside_the_plot(compiler):
         < paths[0].commands[1].point.x
     )
     assert labels[0].bounds.y + labels[0].bounds.height < paths[0].commands[1].point.y
+
+
+@pytest.mark.parametrize("xs", [(1e16, 0.5), (-1e16, 0.5), (-1e16, 1e16)])
+def test_outlier_clips_symmetrically_even_when_visible_fractions_round_together(
+    compiler, xs
+):
+    from deckkit.charts import LinearScaleSpec
+
+    scale = LinearScaleSpec(domain=(0, 1))
+
+    def render(data):
+        mark = LineMark(
+            data,
+            x=value("x", float),
+            y=value("y", lambda r: 0.5),
+            point_radius=pt(0),
+            label=True,
+        )
+        paths, labels, _ = draw(compiler, mark, x_scale=scale, y_scale=scale)
+        assert len(paths) == 1
+        assert len(labels) == int(0.5 in xs)
+        return [c.point for c in paths[0].commands]
+
+    forward = render(xs)
+    assert forward == render(xs[::-1])[::-1]
+    assert forward[0] != forward[1]

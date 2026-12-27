@@ -5,7 +5,8 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from math import cos, pi, sin
+from fractions import Fraction
+from math import cos, pi, sin, ulp
 
 from ..drawables import (
     DrawablePathCommand,
@@ -38,12 +39,56 @@ def _same_point(a: Point, b: Point) -> bool:
     )
 
 
+def _clip_outliers(
+    start: Point, end: Point, clip: Bounds
+) -> tuple[Point, Point] | None:
+    """Keep exact interval endpoints until both coordinates fit on the slide.
+
+    When an outlier is many orders of magnitude wider than the viewport,
+    the two visible fractions can round to the same float, even at t=1.
+    """
+    lo, hi = Fraction(0), Fraction(1)
+    axes = []
+    for a, b, origin, size in (
+        (start.x, end.x, clip.x, clip.width),
+        (start.y, end.y, clip.y, clip.height),
+    ):
+        x = Fraction(a.points)
+        dx = Fraction(b.points) - x
+        axes.append((x, dx))
+        near = Fraction(origin.points)
+        far = near + Fraction(size.points)
+        if not dx:
+            if not near <= x <= far:
+                return None
+            continue
+        t0, t1 = (near - x) / dx, (far - x) / dx
+        lo, hi = max(lo, min(t0, t1)), min(hi, max(t0, t1))
+        if lo >= hi:
+            return None
+
+    def at(t: Fraction) -> Point:
+        x, y = (Length(float(a + t * d)) for a, d in axes)
+        return Point(x, y)
+
+    return at(lo), at(hi)
+
+
 def clip_segment(start: Point, end: Point, clip: Bounds) -> tuple[Point, Point] | None:
-    interval = clip.clip_interval(start, end, include_touch=True)
-    if interval is None:
-        return None
-    lo, hi = interval
-    a, b = start.interpolate(end, lo), start.interpolate(end, hi)
+    if (
+        max(ulp(v.points) for v in (start.x, start.y, end.x, end.y))
+        > POINT_TOLERANCE.points
+    ):
+        segment = _clip_outliers(start, end, clip)
+        if segment is None:
+            return None
+        a, b = segment
+    else:
+        interval = clip.clip_interval(start, end, include_touch=True)
+        if interval is None:
+            return None
+        lo, hi = interval
+        a, b = start.interpolate(end, lo), start.interpolate(end, hi)
     if _same_point(a, b):
         return None
     return a, b
