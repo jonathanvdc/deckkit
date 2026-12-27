@@ -540,3 +540,26 @@ def test_soft_suggestion_cannot_turn_a_near_singular_equality_into_a_conflict(re
     assert solved.centers["a"].x == solved.centers["b"].x == pt(0)
     assert solved.unmet[0].constraint == prefer
     assert solved.penalty == pytest.approx(50)
+
+
+@pytest.mark.parametrize("strength", ["strong", "required"])
+def test_cancelled_anchor_terms_do_not_loosen_the_remaining_equation(strength):
+    from deckkit.constraints import PositionProblem
+
+    problem = PositionProblem(
+        {"a": box(), "b": box()},
+        [
+            Relation(
+                "x",
+                (Term("a", 1e8, at=1), Term("a", -1e8, at=1), Term("b", 1e-7)),
+                strength=strength,
+            ),
+            Pin("b", x=pt(0.53), strength="weak"),
+        ],
+    )
+    assert problem.solve([Pin("b", x=pt(0))]).penalty == pytest.approx(0.53)
+    shifted = problem.try_solve([Pin("b", x=pt(1))])
+    if strength == "required":
+        assert shifted is None
+    else:
+        assert shifted.penalty == pytest.approx(0.57)

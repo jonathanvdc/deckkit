@@ -96,22 +96,28 @@ class _Equation:
     @classmethod
     def measure(cls, rule: Relation, boxes: Mapping[str, Bounds]) -> _Equation:
         coefficients: dict[str, list[float]] = {}
+        anchors: dict[tuple[str, float], list[float]] = {}
         constants = [-rule.value.points]
         for term in rule.terms:
             key = str(term.key)
             if key not in boxes:
                 raise ValueError(f"Unknown position target {key!r} in {rule!r}")
+            coefficients.setdefault(key, []).append(term.coefficient)
+            anchors.setdefault((key, term.at), []).append(term.coefficient)
+        for (key, at), weights_at_anchor in anchors.items():
             box = boxes[key]
             size = box.width if rule.axis == "x" else box.height
-            coefficients.setdefault(key, []).append(term.coefficient)
-            constants.append((term.at - 0.5) * size.points * term.coefficient)
+            constants.append((at - 0.5) * size.points * fsum(weights_at_anchor))
         weights = []
         for key, values in coefficients.items():
             weight = fsum(values)
             if weight:
                 _check_weight(weight)
                 weights.append((key, weight))
-        return cls(rule, tuple(weights), fsum(constants), max(map(ulp, constants)))
+        # Only feasibility can allow measurement roundoff. A preference
+        # pays for the measured residual even after big offsets cancel.
+        noise = max(map(ulp, constants)) if rule.strength == "required" else 0.0
+        return cls(rule, tuple(weights), fsum(constants), noise)
 
     def offsets(self) -> Iterator[tuple[str, str, Length]]:
         """Only exactly opposite weights give a translation-independent offset."""
