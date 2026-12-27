@@ -87,7 +87,10 @@ def test_group_cycles_conflicts_and_invalid_results_are_actionable(compiler):
         Rungs("  ")
     pair = Connector("a", "b", route=Rungs("pair"), key="first")
     for extra, reason in (
-        (Connector(PathAnchor("first"), "b", route=Rungs("pair")), "cycle"),
+        (
+            Connector(PathAnchor("first"), "b", route=Rungs("pair"), key="second"),
+            "cycle.*pair.*second.*first",
+        ),
         (Connector("b", "a", route=Rungs("pair", 99)), "Conflicting"),
         (Connector("a", "b", route=Broken("broken")), "0 paths for 1"),
     ):

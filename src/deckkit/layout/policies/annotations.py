@@ -385,10 +385,21 @@ class _Task:
         return None
 
     @property
-    def order(self) -> tuple[int, int]:
+    def automatic_label(self) -> ResolvedLabel | None:
         if isinstance(self.annotation, ResolvedLabel) and self.annotation.automatic:
-            return (1, -self.annotation.priority)
-        return (0, 0)
+            return self.annotation
+        return None
+
+    @property
+    def order(self) -> tuple[int, int]:
+        label = self.automatic_label
+        return (1, -label.priority) if label is not None else (0, 0)
+
+    def describe_dependency(self, target: AnchorTarget) -> str:
+        policy = self.group_route
+        prefix = f"route group {policy.group!r}, " if policy else ""
+        name = self.child.occurrence.key or self.child.identity
+        return f"{prefix}{name!r} requires {target}"
 
     def inherits_hidden(self, anchors: _Anchors) -> bool:
         return self.annotation.inherit_visibility and any(
@@ -491,7 +502,11 @@ def _place_annotations(
         previous = len(placements)
         deferred: list[list[_Task]] = []
         for position, batch in enumerate(pending):
-            if batch[0].order[0] and deferred and len(placements) > previous:
+            if (
+                batch[0].automatic_label is not None
+                and deferred
+                and len(placements) > previous
+            ):
                 # Retry forward references unlocked by this pass first.
                 deferred.extend(pending[position:])
                 break
@@ -518,7 +533,7 @@ def _place_annotations(
         if len(placements) == previous:
             unresolved = sorted(
                 {
-                    str(anchor)
+                    task.describe_dependency(anchor)
                     for batch in deferred
                     for task in batch
                     for anchor in task.annotation.dependencies
