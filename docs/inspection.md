@@ -447,6 +447,51 @@ around connector bends. Each warning exposes `details.interference` with
 overlap area in square points, route crossings and vertex buffer overlap.
 Pass `checks=(check_placements,)` to `LayoutOverlay` to mark those labels.
 
+## Inspect graph attachments
+
+Select the graph by its own key, then use its local node and edge keys.
+Unrelated connectors in the annotation layer are outside this namespace.
+
+```python
+from deckkit import Deck
+from deckkit.graphs import Distributed, Edge, Graph, LayeredLayout, NodeGroup, Port
+from deckkit.inspection import minimum_edge_clearance, valid_attachments
+from deckkit.units import pt
+from deckkit.views import Slide
+
+operator = Port("root", "add", Distributed("bottom"))
+formula = Graph(
+    {"root": NodeGroup({"add": "+"}), "x": "x"},
+    [Edge(operator, "x", key="left", gap=pt(2)),
+     Edge(operator, "x", key="right", gap=pt(2))],
+    layout=LayeredLayout(),
+).key("formula")
+example = Deck([Slide(formula)]).inspect()
+graph = example.slide(1).state().layout.graph("formula")
+left = graph.edge("left")
+assert left.source.port == operator
+assert left.source.anchor == graph.node("root").anchor("add")
+assert left.source.point != graph.edge("right").source.point
+assert left.source.point != left.path.points[0]
+assert not example.check(valid_attachments(), minimum_edge_clearance())
+```
+
+Use `layout.graphs()` for all graphs or `node.graphs()` within a subtree.
+`graph()` requires one match. Each endpoint reports the authored port,
+its anchor geometry, the assigned point for fixed and distributed ports
+and the actual contact before trimming. Coordinates are in slide space.
+Boundary ports have no fixed assignment. Hidden routes can keep their
+slots. Unavailable routes have no assignment, contact or path.
+
+`valid_attachments()` checks visible routes against each requested
+boundary or assigned point. `minimum_edge_clearance(pt(4), graph="formula")`
+checks visible paths against other nodes and siblings of member ports.
+An edge may leave its own enclosure. Re-entering an endpoint is a
+conflict even when clearance is zero. Pass the checks to `LayoutOverlay`
+to see missed attachments and conflicts. Across builds,
+`stable_ports(key="left")` checks target identities and contact points,
+allowing changes to the gap or intermediate bends.
+
 ## Choose overlay layers
 
 ```python

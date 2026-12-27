@@ -72,6 +72,7 @@ class DiagnosticCode:
     UNSTABLE_POSITION = "unstable-position"
     UNSTABLE_BOUNDS = "unstable-bounds"
     UNSTABLE_FONT_SIZE = "unstable-font-size"
+    UNSTABLE_PORTS = "unstable-ports"
     UNSTABLE_PATH = "unstable-path"
     UNSTABLE_ANCHOR = "unstable-anchor"
 

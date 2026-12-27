@@ -219,3 +219,37 @@ def test_reentry_evidence_excludes_the_legal_interior_departure():
     (issue,) = scene.check(minimum_edge_clearance())
     first, last = issue.details.proximity.intersection
     assert last.y - first.y == pt(20)
+
+
+def test_port_stability_ignores_gap_but_not_retargeting_at_same_location():
+    from deckkit.animation import SlideTimeline
+    from deckkit.inspection import stable_path, stable_ports
+
+    class Example(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(3)
+
+        def body(self, context):
+            step = context.state["step"]
+            end = "b" if step < 2 else "c"
+            return Graph(
+                {"a": "A", "b": "B", "c": "B"},
+                [
+                    Edge(
+                        "a", end, key="link", route="straight", gap=pt(3 if step else 0)
+                    )
+                ],
+                layout=ExplicitLayout(
+                    {
+                        "a": Point(pt(0), pt(0)),
+                        "b": Point(pt(90), pt(0)),
+                        "c": Point(pt(90), pt(0)),
+                    }
+                ),
+            )
+
+    report = Deck([Example()]).inspect()
+    assert report.check(stable_path(key="link", through_step=1))
+    (issue,) = report.check(stable_ports(key="link"))
+    assert issue.location.step == 2
+    assert issue.details.before[1:] == issue.details.after[1:]

@@ -13,7 +13,7 @@ from typing_extensions import Unpack
 from ..animation import StepEnum
 from ..geometry import Bounds, PathGeometry, Point, RelativePoint
 from ..identity import ViewIdentity
-from ..layout import AnchorGeometry
+from ..layout import AnchorGeometry, ConnectorTargets
 from ..units import Length
 from ._filters import _LayoutFilters, _Options, _When, _Window
 from .checks import Check, DiagnosticCode, SlideCheck
@@ -39,6 +39,7 @@ _Metric = Union[
     Bounds,
     PathGeometry,
     AnchorGeometry,
+    ConnectorTargets,
     FontSizeSample,
     tuple["_Metric", ...],
     None,
@@ -164,6 +165,8 @@ def _changed(a: object, b: object, tolerance: Length | None) -> bool:
         return bounds_changed(a, b, tolerance)
     if isinstance(a, PathGeometry) and isinstance(b, PathGeometry):
         return path_changed(a, b, tolerance)
+    if isinstance(a, ConnectorTargets) and isinstance(b, ConnectorTargets):
+        return a != b
     if isinstance(a, AnchorGeometry) and isinstance(b, AnchorGeometry):
         return anchor_changed(a, b, tolerance)
     if isinstance(a, tuple) and isinstance(b, tuple):
@@ -390,6 +393,21 @@ def stable_bounds(
         parent_relative=space == "parent",
         **options,
     )
+
+
+def stable_ports(
+    selector: LayoutSelector | None = None, **options: Unpack[_Options]
+) -> StabilityCheck[tuple[ConnectorTargets, Point, Point] | None]:
+    """Compare endpoint identities and untrimmed contacts, allowing the route to change."""
+
+    def contacts(node: LayoutNode) -> tuple[ConnectorTargets, Point, Point] | None:
+        targets = node.exports.targets
+        start, end = node.anchor("start"), node.anchor("end")
+        if targets is None or start is None or end is None:
+            return None
+        return targets, start.bounds.center, end.bounds.center
+
+    return _rule(selector, DiagnosticCode.UNSTABLE_PORTS, "Ports", contacts, **options)
 
 
 def stable_path(

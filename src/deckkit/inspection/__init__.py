@@ -75,6 +75,7 @@ from .stability import (
     stable_fitted_font_size,
     stable_font_size,
     stable_path,
+    stable_ports,
     stable_position,
 )
 from .trace import MeasurementStats, MeasurementTrace
@@ -158,6 +159,7 @@ __all__ = [
     "stable_fitted_font_size",
     "stable_font_size",
     "stable_path",
+    "stable_ports",
     "stable_position",
     "valid_attachments",
 ]
