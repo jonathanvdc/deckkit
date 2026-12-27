@@ -603,3 +603,30 @@ def test_boundary_ray_can_exit_after_the_segment_and_touch_a_corner():
         0.5,
     )
     assert box.clip_interval(origin, origin) == (0, 1)
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+@pytest.mark.parametrize("transpose", [True, False])
+def test_orthogonal_route_uses_open_corridor_between_staggered_ports(
+    reverse, transpose
+):
+    from deckkit.annotations import Endpoint, RoutingContext
+    from deckkit.geometry import Bounds
+
+    def endpoint(x, y, side):
+        box = Bounds(*map(pt, (y, x, 20, 40) if transpose else (x, y, 40, 20)))
+        position = RelativePoint(0.5, side) if transpose else RelativePoint(side, 0.5)
+        return Endpoint(box.point_at(position), box, position)
+
+    a, b = endpoint(20, 90, 1), endpoint(40, 30, 0)
+    if reverse:
+        a, b = b, a
+    route = Orthogonal().route(
+        RoutingContext(a, b, pt(0), Bounds(pt(0), pt(0), pt(150), pt(150)))
+    )
+    assert route.points[0] == a.point and route.points[-1] == b.point
+    assert any((p.x if transpose else p.y) == pt(70) for p in route.points)
+    for p, q in zip(route.points, route.points[1:]):
+        assert p.x == q.x or p.y == q.y
+        assert a.bounds.clip_interval(p, q) is None
+        assert b.bounds.clip_interval(p, q) is None

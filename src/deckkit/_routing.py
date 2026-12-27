@@ -206,12 +206,7 @@ def _clear(a: Endpoint, b: Endpoint, bends: tuple[Point, ...]) -> bool:
                 and box.y < port.point.y < box.y + box.height
             ):
                 continue
-            if (
-                max(p.x, q.x) > box.x
-                and min(p.x, q.x) < box.x + box.width
-                and max(p.y, q.y) > box.y
-                and min(p.y, q.y) < box.y + box.height
-            ):
+            if p != q and box.clip_interval(p, q) is not None:
                 return False
     return True
 
@@ -233,6 +228,12 @@ def _outside(
     space = near - origin if direction > 0 else origin - far
     step = min(clearance, space / 2) if space > pt(0) else clearance
     return origin + step * direction
+
+
+def corridor(a: Length, size_a: Length, b: Length, size_b: Length) -> Length | None:
+    """Midline of the open interval separating two projections, if any."""
+    low, high = min(a + size_a, b + size_b), max(a, b)
+    return (low + high) / 2 if low < high else None
 
 
 def _candidates(a: Endpoint, b: Endpoint, clearance: Length) -> list[tuple[Point, ...]]:
@@ -281,8 +282,15 @@ def _candidates(a: Endpoint, b: Endpoint, clearance: Length) -> list[tuple[Point
             x = (start.x + end.x) / 2
             candidates.append((Point(x, start.y), Point(x, end.y)))
         x2 = _outside(end.x, ex, a.bounds.x, a.bounds.x + a.bounds.width, clearance)
-        for y in (low, high):
-            candidates.append(
-                (Point(x1, start.y), Point(x1, y), Point(x2, y), Point(x2, end.y))
-            )
+        middle = corridor(a.bounds.y, a.bounds.height, b.bounds.y, b.bounds.height)
+        for track in (middle, low, high):
+            if track is not None:
+                candidates.append(
+                    (
+                        Point(x1, start.y),
+                        Point(x1, track),
+                        Point(x2, track),
+                        Point(x2, end.y),
+                    )
+                )
     return candidates
