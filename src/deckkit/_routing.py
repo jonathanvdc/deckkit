@@ -20,6 +20,7 @@ class RoutingContext:
     gap: Length
     container: Bounds
     waypoints: tuple[Point, ...] = ()
+    label_obstacles: tuple[OrientedBounds, ...] = ()
 
     def via(self, *points: Point) -> PathGeometry:
         """Attach a route to the requested ports before the shared gap trim."""
@@ -31,6 +32,14 @@ class ConnectorRoute(Protocol):
     """Return an attached path. DeckKit trims the gap at both ends afterward."""
 
     def route(self, context: RoutingContext) -> PathGeometry: ...
+
+
+@runtime_checkable
+class LabelAwareRoute(ConnectorRoute, Protocol):
+    """Opt in to receiving measured label regions before routing."""
+
+    @property
+    def avoid_labels(self) -> bool: ...
 
 
 @dataclass(frozen=True)

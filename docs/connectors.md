@@ -406,6 +406,12 @@ keeps the bend 20 points below Test when the layout changes. Custom routers
 can declare a `waypoints` tuple like `WaypointRoute`. DeckKit resolves its
 dependencies before calling the router with `context.waypoints` in order.
 
+A custom route can set `avoid_labels = True` to implement `LabelAwareRoute`.
+DeckKit schedules it after independent labels and supplies their measured
+rectangles in `context.label_obstacles`, including any rotations. Labels
+attached to this route are placed later. The route chooses how to use the
+rectangles.
+
 ### Plan several routes together
 
 Subclass `GroupedRoute` to choose paths using all the measured endpoints in

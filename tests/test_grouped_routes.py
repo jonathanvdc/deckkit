@@ -165,3 +165,39 @@ def test_unavailable_waypoint_follows_hidden_endpoint_unless_forced(
     else:
         layout = compiler.compile_view(view, inspect=True).layout
         assert not layout.find(key="link").anchors_available
+
+
+def test_joint_routers_can_read_boxes_excluding_their_own_attachments(compiler):
+    measured = []
+
+    @dataclass(frozen=True)
+    class Inspect(GroupedRoute):
+        avoid_labels = True
+
+        def route_group(self, requests):
+            measured.append(tuple(len(r.label_obstacles) for r in requests))
+            return [r.via() for r in requests]
+
+    inspect = Inspect("inspect")
+    view = Annotated(
+        HStack(
+            Rectangle().frame(width=pt(20), height=pt(20)).key("a"),
+            Rectangle().frame(width=pt(20), height=pt(20)).key("b"),
+            spacing=pt(180),
+        ),
+        Connector("a", "b", route=inspect),
+        Connector("a", "tag", route=inspect),
+        Connector("child", "b", route=inspect),
+        Label(
+            Anchor("next", offset_x=pt(30)),
+            HStack(Rectangle().frame(width=pt(10), height=pt(10)).key("child")),
+            key="tag",
+        ),
+        Label(
+            Anchor("a", offset_x=pt(40)),
+            Rectangle().frame(width=pt(20), height=pt(20)),
+            key="next",
+        ),
+    )
+    compiler.compile_view(view)
+    assert measured and all(counts == (2, 1, 1) for counts in measured)

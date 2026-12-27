@@ -16,6 +16,7 @@ from ..._routing import (
     ConnectorRoute,
     Endpoint,
     GroupedRoute,
+    LabelAwareRoute,
     RoutingContext,
     Straight,
     group_paths,
@@ -108,6 +109,11 @@ class ResolvedConnector(ResolvedAnnotation):
     gap: Length
     waypoints: tuple[Point | ResolvedAnchor | ResolvedPathAnchor, ...]
     inherit_visibility: bool = True
+    label_obstacles: tuple[OrientedBounds, ...] = ()
+
+    @property
+    def avoid_labels(self) -> bool:
+        return isinstance(self.route, LabelAwareRoute) and self.route.avoid_labels
 
     @property
     def targets(self) -> ConnectorTargets:
@@ -161,6 +167,7 @@ class ResolvedConnector(ResolvedAnnotation):
                 p if isinstance(p, Point) else _endpoint(p, bounds).point
                 for p in self.waypoints
             ),
+            self.label_obstacles,
         )
 
     def place_path(self, child: LayoutChild, route: PathGeometry) -> Placement:
@@ -298,6 +305,22 @@ class _Anchors:
     def __init__(self) -> None:
         self.bounds: dict[AnchorTarget, AnchorGeometry] = {}
         self.unavailable: set[AnchorTarget] = set()
+        self.labels: list[tuple[LayoutOccurrence, OrientedBounds]] = []
+
+    def label_obstacles(
+        self, connector: ResolvedConnector
+    ) -> tuple[OrientedBounds, ...]:
+        """An endpoint on a label, including a descendant, can reach that label."""
+        owners = {
+            t.owner if isinstance(t, ExportedAnchor) else t
+            for t in connector.dependencies
+        }
+        return tuple(
+            box
+            for occurrence, box in self.labels
+            if occurrence.identity not in owners
+            and owners.isdisjoint(occurrence.keyed_descendants)
+        )
 
     def is_unavailable(self, target: AnchorTarget) -> bool:
         return target in self.unavailable or (
@@ -391,7 +414,30 @@ class _Task:
         return None
 
     @property
+    def after_labels(self) -> bool:
+        return (
+            isinstance(self.annotation, ResolvedConnector)
+            and self.annotation.avoid_labels
+        )
+
+    def with_obstacles(self, anchors: _Anchors) -> _Task:
+        if (
+            isinstance(self.annotation, ResolvedConnector)
+            and self.annotation.avoid_labels
+        ):
+            return replace(
+                self,
+                annotation=replace(
+                    self.annotation,
+                    label_obstacles=anchors.label_obstacles(self.annotation),
+                ),
+            )
+        return self
+
+    @property
     def order(self) -> tuple[int, int]:
+        if self.after_labels:
+            return (2, 0)
         label = self.automatic_label
         return (1, -label.priority) if label is not None else (0, 0)
 
@@ -444,6 +490,15 @@ class _Task:
         if self.inherits_hidden(anchors):
             placement = replace(placement, hidden=True)
         anchors.collect(placement, annotation=True)
+        if isinstance(self.annotation, ResolvedLabel):
+            anchors.labels.append(
+                (
+                    self.child.occurrence,
+                    OrientedBounds.from_local(
+                        placement.result.bounds, placement.transform
+                    ),
+                )
+            )
         return placement
 
 
@@ -503,7 +558,7 @@ def _place_annotations(
         deferred: list[list[_Task]] = []
         for position, batch in enumerate(pending):
             if (
-                batch[0].automatic_label is not None
+                (batch[0].automatic_label is not None or batch[0].after_labels)
                 and deferred
                 and len(placements) > previous
             ):
@@ -526,6 +581,8 @@ def _place_annotations(
             ):
                 deferred.append(active)
                 continue
+            if active[0].after_labels:
+                active = [task.with_obstacles(anchors) for task in active]
             for task, placement in zip(
                 active, _place_ready(active, anchors.bounds, container)
             ):
