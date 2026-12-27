@@ -436,7 +436,7 @@ def test_indexed_request_paths_and_detached_font_inputs():
 def test_delegated_choice_can_add_placements_without_changing_trace_semantics(compiler):
     from dataclasses import replace
 
-    from deckkit.layouts.modifiers import ViewThatFitsLayout
+    from deckkit.layout.policies.modifiers import ViewThatFitsLayout
 
     class Policy:
         def measure(self, proposal, children, context):

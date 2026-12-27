@@ -116,6 +116,12 @@ drawing order, and animation targets for one physical slide.
 
 ## Extend layout
 
+Import layout contracts such as `LayoutPlan` and `ProposedSize` from
+`deckkit.layout`. Reusable implementations such as `StackLayout` and
+`FrameLayout` live in `deckkit.layout.policies` alongside the fitting
+strategies. The [policy modules](../src/deckkit/layout/policies/) also
+contain the implementations used by built-in views.
+
 Subclass `LayoutView` and return a policy from `resolve_layout(lookup)`.
 Implement `Layout.measure(proposal, children, context)` on the policy. It
 receives opaque children that can be measured, along with services for

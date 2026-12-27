@@ -69,7 +69,7 @@ class Variants(LayoutView, Generic[_Key]):
         return self._reservation.axes if self._reservation else None
 
     def resolve_layout(self, lookup: object) -> Layout:
-        from ..layouts.modifiers import ReservedSizeLayout, VariantLayout
+        from ..layout.policies.modifiers import ReservedSizeLayout, VariantLayout
 
         spec = self._reservation
         reservation = (
@@ -111,6 +111,6 @@ class ViewThatFits(LayoutView):
         )
 
     def resolve_layout(self, lookup: object) -> Layout:
-        from ..layouts.modifiers import ViewThatFitsLayout
+        from ..layout.policies.modifiers import ViewThatFitsLayout
 
         return ViewThatFitsLayout(self.axes, self.measurement)

@@ -271,7 +271,6 @@ def test_core_has_no_backend_imports():
         "semantic",
         "theme",
         "layout",
-        "layouts",
         "view_expansion",
         "drawables",
         "reconcile",

@@ -3,21 +3,30 @@ from __future__ import annotations
 from collections.abc import Hashable, Sequence
 from dataclasses import dataclass, replace
 
-from .._font_fitting import (
+from ..._font_fitting import (
     FontFitDecision,
     FontSize,
     FontSizeRange,
     FontSizeSet,
     SharedFontSize,
 )
-from ..fitting import (
+from ...fitting import (
     BinarySearch,
     DescendingSearch,
     select_first_fitting,
     select_largest_fitting,
 )
-from ..geometry import RelativePoint, Transform
-from ..layout import (
+from ...geometry import RelativePoint, Transform
+from ...units import Length
+from ...views.modifier_views import (
+    EdgeInsets,
+    EdgeSet,
+    FrameMaximum,
+    FrameSpec,
+    _padding_insets,
+    unbounded,
+)
+from .. import (
     Axes,
     AxisSet,
     Contains,
@@ -34,15 +43,6 @@ from ..layout import (
     LayoutViolation,
     Placement,
     ProposedSize,
-)
-from ..units import Length
-from ..views.modifier_views import (
-    EdgeInsets,
-    EdgeSet,
-    FrameMaximum,
-    FrameSpec,
-    _padding_insets,
-    unbounded,
 )
 
 

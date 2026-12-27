@@ -44,7 +44,7 @@ class _ContentModifier(LayoutView):
 @dataclass(frozen=True, init=False)
 class FontParticipant(_ContentModifier):
     def resolve_layout(self, lookup: object) -> Layout:
-        from ..layouts.modifiers import FontParticipantLayout
+        from ..layout.policies.modifiers import FontParticipantLayout
 
         return FontParticipantLayout()
 
@@ -80,7 +80,7 @@ class FontSizeGroup(_ContentModifier):
         object.__setattr__(self, "axes", axes)
 
     def resolve_layout(self, lookup: object) -> Layout:
-        from ..layouts.modifiers import FitFontLayout
+        from ..layout.policies.modifiers import FitFontLayout
 
         return FitFontLayout(self.sizes, self.axes)
 
@@ -97,7 +97,7 @@ class SizeReservationSpec:
             raise TypeError("Size reservation alignment must be a RelativePoint")
 
     def layout(self) -> Layout:
-        from ..layouts.modifiers import ReservedSizeLayout
+        from ..layout.policies.modifiers import ReservedSizeLayout
 
         return ReservedSizeLayout(self.axes, self.alignment)
 
@@ -138,7 +138,7 @@ class Layered(_ContentModifier):
         super().__init__(content, _as_view(decoration, "Background or overlay"))
 
     def resolve_layout(self, lookup: object) -> Layout:
-        from ..layouts.modifiers import LayeredLayout
+        from ..layout.policies.modifiers import LayeredLayout
 
         return LayeredLayout(self.alignment, self.in_front)
 
@@ -162,7 +162,7 @@ class Placed(_ContentModifier):
         super().__init__(content)
 
     def resolve_layout(self, lookup: object) -> Layout:
-        from ..layouts.modifiers import PlacementLayout
+        from ..layout.policies.modifiers import PlacementLayout
 
         return PlacementLayout(self.x, self.y, self.anchor)
 
@@ -313,7 +313,7 @@ class Frame(_ContentModifier):
 
     @property
     def _layout_flex_minimum(self) -> tuple[Length, Length] | None:
-        from ..layouts.modifiers import _clamp
+        from ..layout.policies.modifiers import _clamp
 
         base = super()._layout_flex_minimum
         if base is None:
@@ -325,7 +325,7 @@ class Frame(_ContentModifier):
         )
 
     def resolve_layout(self, lookup: object) -> Layout:
-        from ..layouts import FrameLayout
+        from ..layout.policies import FrameLayout
 
         return FrameLayout(self.spec)
 
@@ -351,7 +351,7 @@ class Padding(_ContentModifier):
         )
 
     def resolve_layout(self, lookup: object) -> Layout:
-        from ..layouts import PaddingLayout
+        from ..layout.policies import PaddingLayout
 
         return PaddingLayout(self.insets)
 
@@ -369,6 +369,6 @@ class Rotation(_ContentModifier):
         super().__init__(content)
 
     def resolve_layout(self, lookup: object) -> Layout:
-        from ..layouts.modifiers import RotationLayout
+        from ..layout.policies.modifiers import RotationLayout
 
         return RotationLayout(self.degrees)

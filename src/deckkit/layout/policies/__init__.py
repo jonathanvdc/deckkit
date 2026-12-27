@@ -10,6 +10,7 @@ from ...fitting import (
 )
 from .annotations import AnnotatedLayout, ConnectorLayout
 from .containers import OverlayLayout, PassthroughLayout, StackLayout
+from .modifiers import FrameLayout, PaddingLayout
 from .primitives import CanvasLayout, ImageLayout, ShapeLayout, TextLayout
 
 __all__ = [
@@ -19,8 +20,10 @@ __all__ = [
     "ConnectorLayout",
     "DescendingSearch",
     "FitSelection",
+    "FrameLayout",
     "ImageLayout",
     "OverlayLayout",
+    "PaddingLayout",
     "PassthroughLayout",
     "SearchStrategy",
     "ShapeLayout",
