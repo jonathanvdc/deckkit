@@ -962,3 +962,33 @@ def test_hidden_leaf_remains_visible_during_its_exit_fade(compiler):
 def test_timing_is_validated_at_declaration(make, seconds):
     with pytest.raises(TypeError if isinstance(seconds, bool) else ValueError):
         make(seconds)
+
+
+def test_exiting_layers_retain_their_order_among_surviving_siblings(compiler):
+    from deckkit._playback import Playback
+    from deckkit.drawables import DrawableText
+    from deckkit.views import ZStack
+
+    class Fade(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            return ZStack(
+                *(
+                    Text(letter).key(letter).transition(Transition.fade(0.4))
+                    for letter in ("BD" if context.state["step"] else "ABCDE")
+                )
+            )
+
+    playback = Playback(compiler.compile_slide(Fade()), 100)
+
+    def order(t):
+        return "".join(
+            n.text
+            for n in playback.frame(t).drawable.walk()
+            if isinstance(n, DrawableText)
+        )
+
+    assert order(0) == order(300) == "ABCDE"
+    assert order(500) == "BD"

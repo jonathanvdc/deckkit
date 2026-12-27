@@ -146,6 +146,30 @@ class _Scene:
         visit(root, None, None)
 
 
+def _merge_children(current: dict[str, None], earlier: list[str]) -> dict[str, None]:
+    """Retain exiting siblings immediately below their next surviving neighbor."""
+    if not current:
+        return dict.fromkeys(earlier)
+    pending: list[str] = []
+    below: dict[str, list[str]] = {}
+    for key in earlier:
+        if key in current:
+            if pending:
+                below[key] = pending
+                pending = []
+        else:
+            pending.append(key)
+    if not below:
+        current.update(dict.fromkeys(pending))
+        return current
+    result: dict[str, None] = {}
+    for key in current:
+        result.update(dict.fromkeys(below.get(key, ())))
+        result[key] = None
+    result.update(dict.fromkeys(pending))
+    return result
+
+
 class Playback:
     """Lay out a slide's builds on a clock and sample its scene at a time."""
 
@@ -294,12 +318,17 @@ class Playback:
         for index in scene_order:
             scene = self.scenes[index]
             for key, node in scene.nodes.items():
-                if key in nodes:
-                    continue
-                nodes[key] = (node, index)
-                parent = scene.parents[key]
-                if parent is not None:
-                    children[parent][key] = None
+                nodes.setdefault(key, (node, index))
+                if isinstance(node, DrawableGroup):
+                    # Preorder visits a group before its own descendants.
+                    # A previously seen child outside the group was reparented.
+                    order = children[key]
+                    siblings = [
+                        child.identity
+                        for child in node.children
+                        if child.identity not in nodes or child.identity in order
+                    ]
+                    children[key] = _merge_children(order, siblings)
         for key, art in visible.items():
             if art and key not in nodes:
                 slot = slots[key]
