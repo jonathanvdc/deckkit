@@ -109,7 +109,10 @@ def test_reference_survives_roundoff_at_the_data_boundary(compiler):
 
 
 @pytest.mark.parametrize("paint", [True, False])
-def test_named_background_does_not_block_external_automatic_callouts(compiler, paint):
+@pytest.mark.parametrize("padding", [0, 5])
+def test_named_background_does_not_block_external_automatic_callouts(
+    compiler, paint, padding
+):
     from deckkit.annotations import Beside
     from deckkit.charts import PlotPoint
 
@@ -124,8 +127,10 @@ def test_named_background_does_not_block_external_automatic_callouts(compiler, p
             anchors={"window": PlotRegion(), "point": PlotPoint(0.5, 0.5)},
         )
     )
+    if padding:
+        plot = plot.padding(pt(padding)).key("host")
     caption = Label(
-        Anchor.descendant("plot", "point"),
+        Anchor.descendant("host" if padding else "plot", "point"),
         "Value",
         placement=Beside("right", fallback="error"),
     )

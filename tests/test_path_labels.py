@@ -563,3 +563,29 @@ def test_tangent_leaders_trim_to_oriented_label_edge(compiler, gap):
     scene = compiler.compile_view(diagram, inspect=True).layout
     line = scene.root.children[0]
     assert line.path.length.points == pytest.approx(gap)
+
+
+@pytest.mark.parametrize("padding", [None, 0, 10])
+@pytest.mark.parametrize("crosses", [False, True])
+def test_decorative_route_still_protects_its_own_label_through_wrappers(
+    compiler, padding, crosses
+):
+    from deckkit.annotations import Beside
+    from deckkit.canvas import CanvasItem, CanvasScene, Line
+    from deckkit.views import Canvas
+
+    line = Line(point(0, 100), point(180, 100), key="w")
+    drawing = Canvas(lambda *_: CanvasScene(CanvasItem(line, obstacle=False)))
+    if padding is not None:
+        drawing = drawing.padding(pt(padding))
+    label = Label(
+        Anchor.descendant("plot", "w", offset_y=pt(10 if crosses else 0)),
+        Rectangle().frame(width=pt(20), height=pt(20)),
+        placement=Beside("above", alternatives=(), fallback="error"),
+    )
+    view = Annotated(drawing.key("plot"), label)
+    if crosses:
+        with pytest.raises(ValueError, match="No clear placement"):
+            compiler.compile_view(view)
+    else:
+        compiler.compile_view(view)

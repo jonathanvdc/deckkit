@@ -246,9 +246,8 @@ class ResolvedLabel(ResolvedAnnotation):
         obstacles = (
             _obstacles(
                 bounds,
-                bounds[self.anchor.target]
-                if isinstance(self.placement, Beside)
-                else None,
+                bounds[self.anchor.target],
+                isinstance(self.placement, Beside),
                 _endpoint(self.leader_origin, bounds) if self.leader else None,
             )
             if self.automatic
@@ -294,14 +293,19 @@ class ResolvedLabel(ResolvedAnnotation):
 
 def _obstacles(
     bounds: Mapping[AnchorTarget, AnchorGeometry],
-    source: AnchorGeometry | None,
+    target: AnchorGeometry,
+    include_target_box: bool,
     leader: Endpoint | None,
 ) -> Obstacles:
+    # Only the owner contributes geometry. A forwarded attachment still
+    # needs its own route, even when other labels may cross that route.
+    source = bounds.get(target.origin, target) if target.origin else target
     return Obstacles.collect(
         (
             g.region
             for g in bounds.values()
-            if g is source or (g.origin is None and g.obstacle and g.path is None)
+            if (include_target_box and g is source)
+            or (g.origin is None and g.obstacle and g.path is None)
         ),
         # A wrapper re-exports its child's route. Score only the
         # original so adding a wrapper cannot change its weight.
@@ -367,8 +371,19 @@ class _Anchors:
     ) -> None:
         content = item.resolve(annotation=annotation)
         labels = {item.child.view_identity} if label else set()
+        # Plain wrappers forward attachments from their primary child. Its
+        # rectangular frame is still a backdrop when padding changes the size.
+        hosts = {
+            a.origin.owner
+            for a in content.exports.anchors.values()
+            if a.origin is not None
+        }
         for resolved in content.walk():
-            self._register(resolved, None if annotation else content.bounds)
+            backdrop = not annotation and (
+                resolved.bounds == content.bounds
+                or resolved.occurrence.identity in hosts
+            )
+            self._register(resolved, backdrop=backdrop)
             # Nested scopes publish their label identities, so their final
             # transforms, reserved visibility and placement are respected.
             nested = resolved.placement.result.values.get(_LABELS)
@@ -384,7 +399,7 @@ class _Anchors:
                     )
                 )
 
-    def _register(self, resolved: ResolvedPlacement, background: Bounds | None) -> None:
+    def _register(self, resolved: ResolvedPlacement, *, backdrop: bool) -> None:
         identity = resolved.occurrence.identity
         root = resolved.anchor()
         if root is None:
@@ -393,9 +408,7 @@ class _Anchors:
             # A full-size backdrop (for example a Canvas containing paths)
             # can host labels. Authored labels of any size reserve their box.
             self.bounds[identity] = (
-                replace(root, obstacle=False)
-                if root.obstacle and root.bounds == background
-                else root
+                replace(root, obstacle=False) if root.obstacle and backdrop else root
             )
             for name, local in resolved.exports.anchors.items():
                 if local.shape is None:
