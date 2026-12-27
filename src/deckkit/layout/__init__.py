@@ -57,6 +57,7 @@ from .placement import (
 )
 from .plans import LayoutPlan, LayoutResult
 from .proposals import ProposedSize
+from .provenance import ProposalBinding
 from .values import LayoutValueKey, LayoutValues
 
 __all__ = [
@@ -106,6 +107,7 @@ __all__ = [
     "NodeGeometry",
     "Placement",
     "PlacementDecoration",
+    "ProposalBinding",
     "ProposedSize",
     "ResolvedGeometry",
     "ResolvedPlacement",

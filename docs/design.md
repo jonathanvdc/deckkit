@@ -172,7 +172,9 @@ failures via `violations=...`. Read the combined geometry from
 `measured.result.exports`. Local failures are in `measured.result.violations`.
 The `FitSummary` in `measured.result.summary` includes contributing
 descendant failures. Replacing a result in a measurement drops its trace
-association. The result must belong to the same child.
+association. The result must belong to the same child. Copying a measurement
+retains its proposal binding. To change the offered size, measure the child
+again.
 
 Call `placement.resolve().walk()` to traverse the placed subtree in
 enclosing coordinates. The renderer and inspector share the resolved
@@ -265,6 +267,20 @@ Use immutable values. `get(key)` returns `None` for an absent key.
 passes `values=measured.values`. For private drawing data, pass
 `presentation_data=metrics` to the plan and retrieve it with
 `placement.presentation_data(Metrics)` in the presentation.
+
+Use `measured.values` to read an output at the current call site. The
+cached `measured.result.values` still holds the local expressions from
+the original calculation. DeckKit binds a published `LayoutDimension`,
+`LayoutSize`, `LayoutRect` or `LayoutGeometry` automatically. For a record
+containing dimensions, supply a `bind(value, binding)` function on its key
+that returns a copy with each dimension resolved through
+`dimension.bound(binding)`. For example, `ResolvedTracks` uses
+`bind=TrackAllocation.bound`.
+
+Environment inputs participate in the numeric cache key. Prefer passing
+plain lengths for measurements from a different coordinate system. If an
+input depends on a proposal, the same proposal parameters must reach the
+child. The table policy forwards its width unchanged to its rows.
 
 ### Lay out columns
 

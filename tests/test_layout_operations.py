@@ -904,3 +904,43 @@ def test_measurement_cannot_be_reassigned_a_different_offer(compiler, trace):
             return LayoutPlan.wrapping(m.place())
 
     compiler.compile_view(Wrapper(Rectangle()), trace=trace)
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_published_measurement_values_follow_the_callers_offer(compiler, trace):
+    from deckkit.layout import LayoutPlan, LayoutValueKey, LayoutValues
+    from deckkit.views import LayoutView
+
+    width = LayoutValueKey("width", LayoutDimension)
+
+    class Publisher(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            return LayoutPlan.box(
+                pt(1), pt(1), values=LayoutValues().with_value(width, proposal.width)
+            )
+
+    class Forward(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            (child,) = children
+            a, b = (
+                child.measure(proposal.replacing(width=pt(100), label=label))
+                for label in ["first", "second"]
+            )
+            assert a.result is b.result
+            if trace:
+                assert a.values.require(width).source.label == "first"
+                assert b.values.require(width).source.label == "second"
+            return LayoutPlan.box(b.values.require(width), pt(10), (b.place(),))
+
+    result = compiler.compile_view(
+        Forward(Publisher()), trace=trace, inspect=True
+    ).layout.root
+    assert result.bounds.width == pt(100)
+    if trace:
+        assert result.sizing.width.label == "second"

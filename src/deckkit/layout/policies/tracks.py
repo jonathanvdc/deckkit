@@ -21,6 +21,7 @@ from .. import (
     ProposedSize,
 )
 from ..comparison import TOLERANCE, exceeds
+from ..provenance import ProposalBinding
 
 
 @dataclass(frozen=True)
@@ -79,6 +80,11 @@ class TrackAllocation:
         ):
             raise ValueError("Tracks require nonnegative widths and spacing")
 
+    def bound(self, binding: ProposalBinding) -> TrackAllocation:
+        return TrackAllocation(
+            tuple(d.bound(binding) for d in self.dimensions), self.spacing
+        )
+
     @cached_property
     def _positions(self) -> tuple[tuple[Length, ...], LayoutDimension]:
         return LayoutDimension.spaced("width", self.dimensions, self.spacing)
@@ -105,7 +111,7 @@ class TrackAllocation:
         )[1]
 
 
-ResolvedTracks = LayoutValueKey("columns", TrackAllocation)
+ResolvedTracks = LayoutValueKey("columns", TrackAllocation, bind=TrackAllocation.bound)
 
 
 def resolve_tracks(

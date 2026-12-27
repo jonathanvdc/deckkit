@@ -322,8 +322,10 @@ class Measurement:
         object.__setattr__(value, "_request", request)
         return value
 
-    @property
+    @cached_property
     def values(self) -> LayoutValues:
+        if self.proposal is not None and self.proposal._traced:
+            return self.result.values.bound(self.proposal.binding)
         return self.result.values
 
     @property

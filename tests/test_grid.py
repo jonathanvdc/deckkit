@@ -396,3 +396,34 @@ def test_track_allocation_resolves_origins_and_half_open_spans():
         tracks.span(0, 4)
     with pytest.raises(ValueError, match="beyond"):
         resolve_tracks([pt(20)], [demand], ProposedSize())
+
+
+def test_fractional_tracks_publish_request_relative_widths(compiler):
+    from deckkit.layout import LayoutPlan
+    from deckkit.layout.policies import ResolvedTracks
+    from deckkit.views import LayoutView
+
+    class FirstColumn(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            (child,) = children
+            child.measure(proposal.replacing(width=pt(100), label="first"))
+            measurement = child.measure(proposal.replacing(width=pt(100), label="slot"))
+            tracks = measurement.values.require(ResolvedTracks)
+            return LayoutPlan.box(tracks.span(0, 1), pt(12))
+
+    grid = Grid(GridRow("A", "B"), columns=(fr(1), fr(1)), horizontal_spacing=pt(0))
+    node = compiler.compile_view(FirstColumn(grid), trace=True).layout.root
+    assert node.bounds.width == pt(50)
+    terms = []
+
+    def collect(term):
+        terms.append((term.label, term.extent))
+        for operand in term.inputs:
+            collect(operand)
+
+    collect(node.sizing.width)
+    assert ("slot", pt(100)) in terms
+    assert all(label not in ("first", "canvas") for label, _ in terms)
