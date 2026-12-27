@@ -13,13 +13,29 @@ from .constraints import (
     LayerGap,
     LayerOrder,
     SameLayer,
-    _groups,
 )
 from .layout import GraphLayoutContext
 
 Constraint = Union[SameLayer, LayerGap, LayerOrder, Align]
 _Group = TypeVar("_Group")
 _Key = TypeVar("_Key", bound=Union[str, int])
+
+
+def components(
+    keys: Iterable[_Key], pairs: Iterable[tuple[_Key, _Key]]
+) -> dict[_Key, _Key]:
+    """Collapse connected keys, preserving their original declaration order."""
+    parent = {key: key for key in keys}
+
+    def root(key: _Key) -> _Key:
+        while parent[key] != key:
+            parent[key] = parent[parent[key]]
+            key = parent[key]
+        return key
+
+    for left, right in pairs:
+        parent[root(right)] = root(left)
+    return {key: root(key) for key in parent}
 
 
 def cycle(pairs: Sequence[tuple[_Key, _Key]]) -> list[_Key]:
@@ -133,14 +149,14 @@ class Constraints:
         vertical: bool = True,
     ) -> Constraints:
         nodes = context.nodes
-        same = []
+        same: list[tuple[str, str]] = []
         aligned = []
         distances = []
         precedence: list[tuple[str, str]] = []
         for rule in rules:
             rule._check(nodes)
             if isinstance(rule, SameLayer):
-                same.append(rule)
+                same.extend((rule.keys[0], k) for k in rule.keys[1:])
             elif isinstance(rule, LayerGap):
                 distances.append((rule.keys[0], rule.keys[1], rule.minimum))
             elif isinstance(rule, LayerOrder):
@@ -148,7 +164,7 @@ class Constraints:
             else:
                 aligned.append(rule)
         columns, shifts = _columns(context, aligned, vertical)
-        return cls(_groups(nodes, same), distances, precedence, columns, shifts)
+        return cls(components(nodes, same), distances, precedence, columns, shifts)
 
     def orders(
         self, group: Callable[[str], _Group], requirement: str

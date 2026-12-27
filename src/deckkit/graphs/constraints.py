@@ -75,20 +75,3 @@ class Align(_Group):
         keys = tuple(p.node if isinstance(p, Port) else p for p in targets)
         super().__init__(keys[0], keys[1], *keys[2:])
         object.__setattr__(self, "targets", targets)
-
-
-def _groups(keys: Iterable[str], rules: Iterable[_Group]) -> dict[str, str]:
-    """Collapse overlapping equality groups, preserving the original key order."""
-    parent = {key: key for key in keys}
-
-    def root(key: str) -> str:
-        while parent[key] != key:
-            parent[key] = parent[parent[key]]
-            key = parent[key]
-        return key
-
-    for rule in rules:
-        first = root(rule.keys[0])
-        for other in rule.keys[1:]:
-            parent[root(other)] = first
-    return {key: root(key) for key in parent}

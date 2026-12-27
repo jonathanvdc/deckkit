@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from itertools import combinations
+from itertools import chain, combinations
 from math import fsum
 
 from ..units import Length, pt
+from ._constraints import components
 from ._ordering import Vertex, topological_order
 
 
@@ -91,14 +92,30 @@ class Columns:
         mandatory: list[tuple[Vertex, Vertex]] = [
             pair for row in orders for pair in row
         ]
-        constrained: set[Vertex] = {k for pair in mandatory for k in pair}
-        for v, group in self.group.items():
-            if v != group:
-                constrained.update((v, group))
-        rows = [[v for v in row if v in constrained] for row in layers]
-        for row, rules in zip(rows, orders):
-            self._check_capacity(row, rules)
+        # The order of independent components is free. Keep it consistent
+        # across layers so solving one cannot create a cycle through another.
+        component = components(self.group, chain(self.group.items(), mandatory))
+        parts: dict[Vertex, dict[int, list[Vertex]]] = {}
+        rules: dict[Vertex, list[tuple[Vertex, Vertex]]] = {}
+        for a, b in mandatory:
+            rules.setdefault(component[a], []).append((a, b))
+        for i, (layer, order) in enumerate(zip(layers, orders)):
+            self._check_capacity(layer, order)
+            for v in layer:
+                parts.setdefault(component[v], {}).setdefault(i, []).append(v)
 
+        result: list[list[Vertex]] = [[] for row in layers]
+        for part, by_layer in parts.items():
+            rows = list(by_layer.values())
+            if part in rules:
+                rows = self._separate(rows, rules[part])
+            for i, row in zip(by_layer, rows):
+                result[i].extend(row)
+        return result
+
+    def _separate(
+        self, rows: list[list[Vertex]], mandatory: list[tuple[Vertex, Vertex]]
+    ) -> list[list[Vertex]]:
         preferred = {key: i for row in rows for i, key in enumerate(row)}
         pending = [mandatory]
         while pending:
@@ -110,10 +127,7 @@ class Columns:
             trial = [sorted(row, key=centers.__getitem__) for row in rows]
             overlap = self._overlap(trial, centers)
             if overlap is None:
-                return [
-                    row + [v for v in original if v not in constrained]
-                    for row, original in zip(trial, layers)
-                ]
+                return trial
             a, b = sorted(overlap, key=preferred.__getitem__)
             if self.group[a] != self.group[b]:
                 # Any solution must separate this pair one way or the other.
@@ -146,7 +160,7 @@ class Columns:
         return None
 
     def _check_capacity(
-        self, row: list[Vertex], orders: Sequence[tuple[str, str]]
+        self, row: Sequence[Vertex], orders: Sequence[tuple[str, str]]
     ) -> None:
         """Reject an overfull pinned interval without permuting its occupants."""
         pins: dict[Vertex, list[Vertex]] = {}
@@ -182,9 +196,19 @@ class Columns:
         after: dict[Vertex, list[tuple[Vertex, Length]]] = {k: [] for k in members}
         pairs = []
         for row in layers:
+            # A repeated column closes a cycle within this row. Sum its
+            # separations here rather than relaxing the entire graph.
+            cursor = pt(0)
+            last = {self.group[row[0]]: cursor}
             for left, right in zip(row, row[1:]):
                 a, b = self.group[left], self.group[right]
                 distance = self.separation(left, right)
+                cursor += distance
+                if a != b and b in last and (cursor - last[b]).points > 1e-8:
+                    raise ColumnConflict(
+                        "Insufficient spacing in the proposed column order"
+                    )
+                last[b] = cursor
                 if a == b:
                     if self.shift[left] == self.shift[right] or distance.points > 1e-8:
                         raise ColumnConflict(

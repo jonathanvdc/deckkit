@@ -2238,3 +2238,29 @@ def test_order_cycle_shows_real_order_and_alignment_hops(compiler):
         compiler.compile_view(graph)
     assert "'a' → 'b'" in str(exc.value)
     assert "'d' → 'c'" in str(exc.value)
+
+
+def test_independent_alignment_groups_recover_in_consistent_order(compiler):
+    keys = "azwbcdef"
+    graph = Graph(
+        {k: box(20) for k in keys},
+        [Edge("a", "e"), Edge("b", "f")],
+        layout=LayeredLayout(
+            node_spacing=pt(10),
+            constraints=[
+                Align(Port("a", offset_x=pt(60)), "b"),
+                LayerOrder("a", "z", "b"),
+                Align(Port("c", offset_x=pt(30)), "d"),
+                Align("a", "f"),
+                Align("c", "e"),
+            ],
+        ),
+    )
+    a, z, w, b, c, d, e, f = [
+        n.bounds.center.x
+        for n in nodes(compiler.compile_view(graph), DrawableRectangle)
+    ]
+    assert a == f and c == e
+    assert z - a == b - z == d - c == pt(30)
+    row = sorted([a, b, c, d, z, w])
+    assert min(y - x for x, y in zip(row, row[1:])) >= pt(30)
