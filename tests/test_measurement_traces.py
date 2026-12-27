@@ -971,3 +971,26 @@ def test_rejected_probe_is_a_value_and_can_become_a_required_measurement(compile
             return LayoutPlan.box(pt(1), pt(1))
 
     compiler.compile_view(Parent(Canvas(draw)), trace=True)
+
+
+def test_stack_preserves_fitting_evidence_at_equal_allocation(compiler):
+    from deckkit.layout import LayoutRect, LayoutSize
+    from deckkit.views import HStack
+
+    class Content(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            height = proposal.fixed("height", pt(12))
+            fit = LayoutRect.box(
+                LayoutSize(proposal.fixed("width", pt(80), "needed"), height)
+            )
+            return LayoutPlan.box(
+                proposal.fixed("width", pt(80), "allocated"), height, fitting_bounds=fit
+            )
+
+    view = ViewThatFits(HStack(Content()), "x").key("choice").frame(width=pt(50))
+    node = compiler.compile_view(view, trace=True).layout.find(key="choice")
+    (failure,) = node.fit.limiting_constraints
+    assert "needed" in [s.label for s in failure.path]

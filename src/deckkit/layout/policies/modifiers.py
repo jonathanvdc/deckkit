@@ -235,7 +235,9 @@ class FrameLayout:
             measured,
             frame(measured.allocation),
             s.alignment,
-            required=frame(measured.size),
+            required=None
+            if measured.geometry.shares_allocation
+            else frame(measured.size),
         )
 
 
@@ -402,13 +404,17 @@ class ReservedSizeLayout:
             width=axes.width,
             height=axes.height,
         )
-        required = LayoutSize.maximum(
-            [
-                p.size.variant(self.variants[i]) if self.variants else p.size
-                for i, p in enumerate(plans)
-            ],
-            width=axes.width,
-            height=axes.height,
+        required = (
+            None
+            if all(p.geometry.shares_allocation for p in plans)
+            else LayoutSize.maximum(
+                [
+                    p.size.variant(self.variants[i]) if self.variants else p.size
+                    for i, p in enumerate(plans)
+                ],
+                width=axes.width,
+                height=axes.height,
+            )
         )
         width, height = allocation.width.value, allocation.height.value
         violations: list[LayoutViolation] = []

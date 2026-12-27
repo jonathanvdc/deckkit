@@ -159,10 +159,15 @@ class LayoutPlan:
         width, height = allocation.width.value, allocation.height.value
         size = required or allocation
         offset = measured.geometry.aligned(width, height, alignment)
-        fit = measured.geometry.fitting.translated(offset.x, offset.y).aligned(
-            size, alignment
+        allocated = LayoutRect.box(allocation)
+        fit = (
+            allocated
+            if required is None and measured.geometry.shares_allocation
+            else measured.geometry.fitting.translated(offset.x, offset.y).aligned(
+                size, alignment
+            )
         )
-        geometry = LayoutGeometry(LayoutRect.box(allocation), fit)
+        geometry = LayoutGeometry(allocated, fit)
         p = measured.place(offset.x, offset.y)
         return cls.wrapping(
             p, geometry=geometry, violations=violations, constraints=(FitsWithin(p),)

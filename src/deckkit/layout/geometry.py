@@ -24,6 +24,11 @@ class LayoutGeometry:
     fitting: LayoutRect
 
     @property
+    def shares_allocation(self) -> bool:
+        """The fitting rectangle comes from the same calculation as the allocation."""
+        return self.allocation is self.fitting
+
+    @property
     def is_box(self) -> bool:
         """Whether the fitting bounds fill the local allocation."""
         a, b = self.allocation, self.fitting
@@ -97,8 +102,7 @@ class LayoutGeometry:
         if (
             rectangles
             and all(
-                p.contributes_to_fit
-                and p.result.geometry.bounds == p.result.geometry.fitting_bounds
+                p.contributes_to_fit and p.result.geometry.shares_allocation
                 for p in placements
             )
             and matches(min(r.x.value for r in rectangles), pt(0))
