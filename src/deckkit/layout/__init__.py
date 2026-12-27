@@ -20,29 +20,25 @@ from typing import (
     runtime_checkable,
 )
 
-from .effects import ResolvedShadow
-from .fonts import FontResolver
-from .geometry import Cutout, PathGeometry, Point, RelativePoint, Transform
-from .identity import ViewIdentity
-from .measurement import TextMeasurer
-from .sizing import (
-    Binding,
-    LayoutDimension,
-    LayoutRect,
-    LayoutSize,
-    SizeContribution,
-    SizeDerivation,
-)
-from .units import Length, pt, require_length
+from ..effects import ResolvedShadow
+from ..fonts import FontResolver
+from ..geometry import Cutout, PathGeometry, Point, RelativePoint, Transform
+from ..identity import ViewIdentity
+from ..measurement import TextMeasurer
+from ..units import Length, pt, require_length
+from .dimensions import LayoutDimension as LayoutDimension
+from .dimensions import LayoutRect as LayoutRect
+from .dimensions import LayoutSize as LayoutSize
+from .provenance import Binding, SizeContribution, SizeDerivation
 
 if TYPE_CHECKING:
-    from .expanded_views import ExpandedView
-    from .fitting import FitDecision
-    from .inspection import LayoutSnapshot, MeasurementRequest
-    from .inspection._recording import TraceRecorder
-    from .inspection.trace import MeasurementResult
+    from ..expanded_views import ExpandedView
+    from ..fitting import FitDecision
+    from ..inspection import LayoutSnapshot, MeasurementRequest
+    from ..inspection._recording import TraceRecorder
+    from ..inspection.trace import MeasurementResult
 
-from .drawables import (
+from ..drawables import (
     Bounds,
     Drawable,
     DrawableGroup,
@@ -1830,7 +1826,7 @@ class LayoutEngine:
         context = self.context
         recorder = None
         if trace:
-            from .inspection._recording import TraceRecorder
+            from ..inspection._recording import TraceRecorder
 
             recorder = TraceRecorder()
             context = replace(context, _trace=recorder)
@@ -1845,7 +1841,7 @@ class LayoutEngine:
         )
         snapshot = None
         if inspect or trace:
-            from .inspection.snapshot import capture
+            from ..inspection.snapshot import capture
 
             snapshot = capture(
                 child, measurement, canvas, recorder.finish() if recorder else None

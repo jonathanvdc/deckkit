@@ -23,7 +23,7 @@ from ..layout import (
     ProposedSize,
     assess_fit,
 )
-from ..sizing import SizeDerivation
+from ..layout.provenance import SizeDerivation
 from ..units import Length
 from .queries import Query
 

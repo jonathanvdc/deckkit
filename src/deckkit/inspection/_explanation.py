@@ -11,7 +11,7 @@ from .._font_fitting import FontFitDecision
 from ..fitting import FitCandidate, LargestFitDecision
 from ..identity import KeySegment, RootSegment, ViewIdentity
 from ..layout import DIMENSIONS, AxisSet, ConstraintFailure
-from ..sizing import SizeContribution
+from ..layout.provenance import SizeContribution
 from ..units import Length, pt
 
 if TYPE_CHECKING:

@@ -9,8 +9,10 @@ from ..layout import (
     LayoutCapabilities,
     LayoutChild,
     LayoutContext,
+    LayoutDimension,
     LayoutGeometry,
     LayoutPlan,
+    LayoutSize,
     Measurement,
     Placement,
     ProposedSize,
@@ -18,7 +20,6 @@ from ..layout import (
     VerticalAlignment,
     resolve_vertical_alignment,
 )
-from ..sizing import LayoutDimension, LayoutSize
 from ..units import Length, pt, require_length
 
 

@@ -497,7 +497,7 @@ def test_font_decision_preserves_discrete_domain():
 
 
 def test_size_derivation_keeps_maximum_ties_and_additive_terms():
-    from deckkit.sizing import LayoutDimension
+    from deckkit.layout import LayoutDimension
 
     widths = tuple(
         LayoutDimension.fixed("width", pt(w), trace=True) for w in (10, 20, 20)

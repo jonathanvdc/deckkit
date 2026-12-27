@@ -27,13 +27,14 @@ from ..layout import (
     LayoutChild,
     LayoutContext,
     LayoutDecisions,
+    LayoutDimension,
     LayoutExports,
     LayoutPlan,
+    LayoutSize,
     LayoutViolation,
     Placement,
     ProposedSize,
 )
-from ..sizing import LayoutDimension, LayoutSize
 from ..units import Length
 from ..views.modifier_views import (
     EdgeInsets,

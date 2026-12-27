@@ -14,6 +14,7 @@ from ..layout import (
     LayoutCapabilities,
     LayoutChild,
     LayoutContext,
+    LayoutDimension,
     LayoutExports,
     LayoutPlan,
     ProposedSize,
@@ -25,7 +26,6 @@ from ..measurement import (
     layout_styled_text,
 )
 from ..selection import ResolvedSelection
-from ..sizing import LayoutDimension
 from ..text_geometry import TextGeometry
 from ..units import Length, pt
 

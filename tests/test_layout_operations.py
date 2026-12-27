@@ -2,7 +2,7 @@
 
 import pytest
 
-from deckkit.sizing import LayoutDimension
+from deckkit.layout import LayoutDimension
 from deckkit.units import pt
 
 
@@ -372,7 +372,7 @@ def test_allocation_and_fitting_keep_independent_origins(compiler):
 @pytest.mark.parametrize("angle", [0, 45, 90, -30, 180])
 def test_rectangles_project_and_combine_actual_edges(angle):
     from deckkit.geometry import Transform
-    from deckkit.sizing import LayoutRect, LayoutSize
+    from deckkit.layout import LayoutRect, LayoutSize
 
     size = LayoutSize(
         LayoutDimension.fixed("width", pt(20), trace=True),

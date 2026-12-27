@@ -11,7 +11,7 @@ from ..fitting import (
     MeasurementProbe,
 )
 from ..layout import ConstraintFailure, FitAssessment
-from ..sizing import SizeContribution, SizeDerivation
+from ..layout.provenance import SizeContribution, SizeDerivation
 from .changes import ChangeKind
 from .checks import (
     BoundaryDetails,

@@ -106,13 +106,14 @@ from deckkit.layout import (
     Layout,
     LayoutChild,
     LayoutContext,
+    LayoutDimension,
     LayoutPlan,
+    LayoutSize,
     Measurement,
     Placement,
     ProposedSize,
 )
 from deckkit.layouts import FitSelection, select_first_fitting, select_largest_fitting
-from deckkit.sizing import LayoutDimension, LayoutSize
 from deckkit.themes import (
     AccentColor,
     BaseFont,

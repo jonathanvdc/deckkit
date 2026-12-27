@@ -44,7 +44,7 @@ scoped environment token and resolves the text before measurement. This lets a
 reference use the correct width even when its target appears on a later slide.
 See [Number and reference content](variables.md) for the authoring API.
 
-[Layout](../src/deckkit/layout.py) proposes sizes, measures the expanded
+[Layout](../src/deckkit/layout/) proposes sizes, measures the expanded
 tree, and places the measured plans. Geometry stays in physical
 `Length` values through placement. The text measurer uses HarfBuzz for
 shaped advances and Pillow's FreeType metrics for vertical measurement.
@@ -208,7 +208,7 @@ Use `proposal.resolved("width", fallback)` when a length is needed even
 on an ideal axis. `measured.size` gives the fitting dimensions and
 `measured.allocation` gives the space allocated to the child. Their
 widths and heights support arithmetic, clamping and aggregation through
-`LayoutDimension.maximum`, `minimum` and `total` in `deckkit.sizing`.
+`LayoutDimension.maximum`, `minimum` and `total` in `deckkit.layout`.
 Pass the resulting dimensions directly to `LayoutPlan.box`. Reading
 `.value` gives a plain `Length` for a coordinate or an external API.
 Calculations performed on plain lengths lose their derivation.

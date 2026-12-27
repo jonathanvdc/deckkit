@@ -25,7 +25,7 @@ from ..layout import (
     ProposedSize,
     ResolvedGeometry,
 )
-from ..sizing import SizeDerivation
+from ..layout.provenance import SizeDerivation
 from ..units import Length
 from ._explanation import explain
 from .queries import LayoutQuery
