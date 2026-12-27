@@ -119,14 +119,16 @@ def plan_rows(
     initial = _State(0, pt(0), frozenset(), ())
     queue = [_Plan(0, 1, (), initial, ())]
     seen: set[_State] = set()
+    pending: dict[_State | None, _Plan] = {initial: queue[0]}
 
     while queue:
         plan = heappop(queue)
         state = plan.state
         if state is None:
             return plan.rows
-        if state in seen:
+        if pending.get(state) is not plan:
             continue
+        del pending[state]
         seen.add(state)
         i = state.index
         left = breaks[i - 1].offset if i else start
@@ -146,7 +148,13 @@ def plan_rows(
             row = Row(left, right, state.indent)
             extent = state.indent + metrics.width
             excess = (extent - limit).points if exceeds(extent, limit) else 0
-            heappush(queue, plan.append(row, following, excess, floor))
+            # Prefix costs are comparable only at identical continuation
+            # states, including alignment references and pending groups.
+            candidate = plan.append(row, following, excess, floor)
+            previous = pending.get(following)
+            if following not in seen and (previous is None or candidate < previous):
+                pending[following] = candidate
+                heappush(queue, candidate)
             # A longer fragment can be narrower due to contextual shaping.
             # Only a mandatory break can rule out every longer candidate.
             if point is not None and point.group in state.active:

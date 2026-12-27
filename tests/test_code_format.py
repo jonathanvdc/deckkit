@@ -525,3 +525,22 @@ def test_safe_code_breaks_do_not_shape_every_pair_of_hints(monkeypatch):
     )
     assert 1 < len(source.measured.lines) < count_words
     assert len(calls) < count_words
+
+
+def test_equivalent_continuations_do_not_queue_every_prefix(monkeypatch):
+    from deckkit import _line_breaks
+
+    schedule = _line_breaks.heappush
+    pushed = []
+
+    def observe(queue, plan):
+        pushed.append(plan)
+        schedule(queue, plan)
+
+    monkeypatch.setattr(_line_breaks, "heappush", observe)
+    n = 80
+    rows = plan_rows(
+        0, n, [BreakPoint(i, 0) for i in range(1, n)], pt(10), monospace, pt(1)
+    )
+    assert [row.end for row in rows] == list(range(10, n + 1, 10))
+    assert len(pushed) < n * n // 4
