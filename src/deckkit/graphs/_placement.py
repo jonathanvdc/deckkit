@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import replace
+from itertools import combinations
 
 from ..constraints import (
     Axis,
@@ -157,7 +158,10 @@ def _reorder(
     ) -> Iterator[tuple[str, str]]:
         for row in candidate.layers:
             keys = [k for k in row if isinstance(k, str) and k in required]
-            for a, b in zip(keys, keys[1:]):
+            # A movable vertex between two incompatible pins must not
+            # hide their conflict. Compare every pair that actually
+            # overlaps, including non-neighbors.
+            for a, b in combinations(keys, 2):
                 width = (
                     boxes[a].width + boxes[b].width
                     if vertical

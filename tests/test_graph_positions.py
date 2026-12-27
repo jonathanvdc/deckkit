@@ -551,8 +551,10 @@ def test_incremental_positions_win_ties_with_a_new_sibling(a, b):
     assert not layout.layout(_context("abc")).unmet
 
 
+@pytest.mark.parametrize("middle", [False, True])
 def test_hard_conflict_is_found_before_exploring_unrelated_preference_orders(
     monkeypatch,
+    middle,
 ):
     from deckkit.constraints import PositionProblem, Relation, Term
     from deckkit.graphs import KeepPositions
@@ -560,6 +562,10 @@ def test_hard_conflict_is_found_before_exploring_unrelated_preference_orders(
     keys = "abcdef"
     prior = LayeredLayout(node_spacing=pt(10)).layout(_context(keys))
     rules = [Relation("x", (Term(k),), ">=") for k in keys]
+    if middle:
+        rules.extend(
+            [Relation("x", (Term("z"),), ">="), Pin("z", x=pt(915), strength="strong")]
+        )
     layout = LayeredLayout(
         constraints=[
             KeepPositions(prior),
@@ -579,4 +585,4 @@ def test_hard_conflict_is_found_before_exploring_unrelated_preference_orders(
 
     monkeypatch.setattr(PositionProblem, "try_solve", count)
     with pytest.raises(PositionConflict):
-        layout.layout(_context(keys + "xy"))
+        layout.layout(_context(keys + ("xzy" if middle else "xy")))
