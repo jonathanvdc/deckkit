@@ -4,6 +4,7 @@ from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Generic, Literal, TypeVar, Union
 
+from .._keys import key_name
 from ..canvas import CanvasContext, CanvasText, Stroke
 from ..drawables import Bounds
 from ..geometry import Point
@@ -11,7 +12,7 @@ from ..theme import AccentColor, ChartDataLabelTextStyle, ColorStyle
 from ..units import Length, pt
 from .content import ChartOverflow, DomainContribution, Value
 from .context import ChartContext
-from .keys import SeriesKeys, label_key
+from .keys import SeriesKeys, label_key, leader_key, missing_key
 from .labels import LabelRequest
 
 Datum = TypeVar("Datum")
@@ -79,6 +80,26 @@ class Observation(Generic[Datum, Ordinate]):
     color: Hashable | None
     group: Hashable | None
     visible: bool
+    key: str | None
+
+    def datum_key(self, series: str, grouped: bool) -> str | None:
+        if self.key is None:
+            return None
+        return series_keys(series, self.group, grouped).datum(self.key)
+
+
+def datum_parts(
+    key: str | None, *, label: bool, leader: bool = False, missing: bool = False
+) -> Iterable[str]:
+    if key is None:
+        return
+    yield key
+    if label:
+        yield label_key(key)
+        if leader:
+            yield leader_key(label_key(key))
+    if missing:
+        yield missing_key(key)
 
 
 def observe(
@@ -88,6 +109,8 @@ def observe(
     color: Value[Datum, Hashable] | None,
     visible: Callable[[Datum], bool] | None,
     group: Value[Datum, Hashable] | None = None,
+    *,
+    key: Callable[[Datum], str | int] | None = None,
 ) -> tuple[Observation[Datum, Ordinate], ...]:
     """Evaluate each channel once per observation, including hidden rows."""
     result = []
@@ -101,6 +124,7 @@ def observe(
                 category,
                 category if group is None or group is color else group(row),
                 visible is None or visible(row),
+                key_name(key(row), "mark") if key is not None else None,
             )
         )
     return tuple(result)

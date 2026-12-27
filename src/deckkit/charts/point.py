@@ -17,8 +17,8 @@ from ._marks import (
     _point_label,
     _point_label_overflow,
     check_positions,
+    datum_parts,
     observe,
-    series_keys,
     with_color,
 )
 from .content import (
@@ -95,7 +95,9 @@ class PointMark(ChartContent, Generic[Datum]):
                 raise ValueError("PointMark radius must be positive")
 
     def prepare(self) -> PreparedChartContent:
-        data = observe(self.data, self.x, self.y, self.color, self.visible)
+        data = observe(
+            self.data, self.x, self.y, self.color, self.visible, key=self.key
+        )
         if self.key is not None and self.color is not None:
             validate_groups(item.group for item in data)
         return _Points(self, data)
@@ -180,8 +182,7 @@ class _Points(PreparedChartContent, Generic[Datum]):
             )
             center_x = context.center("x", point.x)
             center_y = context.center("y", point.y)
-            keys = series_keys(mark.series, category, mark.color is not None)
-            key = keys.datum(mark.key(datum)) if mark.key is not None else None
+            key = point.datum_key(mark.series, mark.color is not None)
             bounds = Bounds(
                 center_x - radius, center_y - radius, radius * 2, radius * 2
             )
@@ -192,4 +193,14 @@ class _Points(PreparedChartContent, Generic[Datum]):
                         bounds, text, mark.label.paint(datum, fill, fill), key, visible
                     )
                 )
+        if mark.key is not None:
+            result.declare(
+                name
+                for p in self.data
+                for name in datum_parts(
+                    p.datum_key(mark.series, mark.color is not None),
+                    label=mark.label is not None,
+                    leader=True,
+                )
+            )
         return result

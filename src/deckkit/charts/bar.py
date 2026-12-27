@@ -18,9 +18,9 @@ from ._marks import (
     StyleValue,
     _label_bounds,
     check_positions,
+    datum_parts,
     group_domain,
     observe,
-    series_keys,
     with_color,
 )
 from .content import (
@@ -134,7 +134,15 @@ class BarMark(ChartContent, Generic[Datum]):
             raise TypeError("BarMark missing_label must be a string")
 
     def prepare(self) -> PreparedChartContent:
-        data = observe(self.data, self.x, self.y, self.color, self.visible, self.group)
+        data = observe(
+            self.data,
+            self.x,
+            self.y,
+            self.color,
+            self.visible,
+            self.group,
+            key=self.key,
+        )
         if self.key is not None and (self.group is not None or self.color is not None):
             validate_groups((item.group for item in data), self.group_domain or ())
         return _Bars(self, data, group_domain(data, self.group_domain))
@@ -227,6 +235,7 @@ class _Bars(PreparedChartContent, Generic[Datum]):
             groups = _GROUP_BANDS.resolve(self.groups, (pt(0), width))
             width = groups.bandwidth
 
+        grouped = self.mark.group is not None or self.mark.color is not None
         for bar in bars:
             item, raw = bar.item, bar.amount
             datum, group, visible = item.row, item.group, item.visible
@@ -234,14 +243,7 @@ class _Bars(PreparedChartContent, Generic[Datum]):
             if groups is not None:
                 start += groups(group)
             center = start + width / 2
-            keys = series_keys(
-                self.mark.series,
-                group,
-                self.mark.group is not None or self.mark.color is not None,
-            )
-            key = (
-                keys.datum(self.mark.key(datum)) if self.mark.key is not None else None
-            )
+            key = item.datum_key(self.mark.series, grouped)
             if raw is None:
                 assert self.mark.missing_label is not None
                 marker = self._missing_marker(
@@ -291,6 +293,16 @@ class _Bars(PreparedChartContent, Generic[Datum]):
                         text, bounds, "inside" if inside else "outside", visible
                     )
                 )
+        if self.mark.key is not None:
+            result.declare(
+                name
+                for row in self.data
+                for name in datum_parts(
+                    row.datum_key(self.mark.series, grouped),
+                    label=self.mark.label is not None or bool(self.mark.clipped_label),
+                    missing=self.mark.missing_label is not None,
+                )
+            )
         return result
 
     def _missing_marker(

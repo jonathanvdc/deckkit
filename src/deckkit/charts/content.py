@@ -11,6 +11,7 @@ from ..drawables.chart import PlotData
 from ..geometry import PathGeometry
 from ..units import Length, pt, require_length
 from .context import ChartContext
+from .keys import leader_key
 from .labels import LabelRequest
 
 Datum = TypeVar("Datum")
@@ -175,6 +176,26 @@ class MarkLayout:
         self.elements.extend(other.elements)
         self.labels.extend(other.labels)
         self.obstacles.extend(other.obstacles)
+
+    def declare(self, names: Iterable[str]) -> None:
+        """Finish a mark by declaring every conditional part of a keyed symbol.
+
+        A part without a corresponding element or label request is unavailable.
+        Keep these names local to the mark so a sibling cannot borrow its key.
+        """
+        active = {
+            entry.element.key if isinstance(entry, CanvasItem) else entry.key
+            for entry in self.elements
+        }
+        active.update(entry.key for entry in self.background)
+        for request in self.labels:
+            if request.text.key is not None:
+                active.add(request.text.key)
+                if request.kind == "point":
+                    active.add(leader_key(request.text.key))
+        for name in names:
+            if name not in active:
+                self.anchor(name, None)
 
     def add(self, element: CanvasElement, *, visible: bool = True) -> None:
         self.elements.append(element if visible else CanvasItem(element, visible=False))

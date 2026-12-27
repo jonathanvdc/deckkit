@@ -207,3 +207,45 @@ def test_unused_leader_is_a_known_unavailable_attachment(compiler, policy):
         isinstance(n, DrawableText) and n.text == "Missing"
         for n in compiler.compile_view(view).drawable.walk()
     )
+
+
+@pytest.mark.parametrize("kind", [BarMark, PointMark])
+def test_filtered_data_retains_unavailable_keys_without_styling_the_filtered_row(
+    compiler, kind
+):
+    from deckkit.charts import BandScaleSpec, SeriesKeys
+
+    names = SeriesKeys("Cost")
+    calls = []
+
+    def fill(n):
+        from deckkit.themes import Color
+
+        assert n == 1
+        return Color("#123456")
+
+    mark = kind(
+        [1, 2],
+        x=value("Band", str),
+        y=value("Cost", float),
+        key=lambda n: calls.append(n) or n,
+        label=True,
+        fill=fill,
+    )
+    view = Chart(
+        mark, x_axis=None, y_axis=None, x_scale=BandScaleSpec(domain=("1",))
+    ).key("plot")
+    result = compiler.compile_view(
+        Annotated(
+            view,
+            *[
+                Label(Anchor.descendant("plot", names.datum(2, part=part)), "Filtered")
+                for part in ("mark", "label")
+            ],
+        )
+    )
+    assert not any(
+        isinstance(n, DrawableText) and n.text == "Filtered"
+        for n in result.drawable.walk()
+    )
+    assert calls == [1, 2]
