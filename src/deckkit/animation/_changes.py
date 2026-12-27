@@ -14,40 +14,37 @@ from ..drawables import (
     DrawableText,
 )
 from ..geometry import Point
-from ..measurement import MeasuredRichText, MeasuredText
-from ..units import Length, pt
+from ..measurement import (
+    MeasuredRichText,
+    MeasuredText,
+    MeasuredTextLine,
+    MeasuredTextRun,
+)
+from ..units import Length, matches
 from . import EffectKind, VisualState
 
 
-def _local_length(value: Length) -> Length:
-    return pt(round(value.points, 9))
-
-
-def _text_metrics(
-    metrics: MeasuredText | MeasuredRichText,
-) -> MeasuredText | MeasuredRichText:
-    """Ignore subtraction noise when moving an indent into the text origin."""
-    if isinstance(metrics, MeasuredText):
-        return replace(metrics, width=_local_length(metrics.width))
-    lines = tuple(
-        replace(
-            line,
-            width=_local_length(line.width),
-            runs=tuple(
-                replace(
-                    run,
-                    x=_local_length(run.x),
-                    width=_local_length(run.width),
-                    metrics=replace(
-                        run.metrics, width=_local_length(run.metrics.width)
-                    ),
-                )
-                for run in line.runs
-            ),
+def _same_text_metrics(before: object, after: object) -> bool:
+    """Compare visual lengths pairwise. Quantization has unstable half-way ties."""
+    if before == after:
+        return True
+    if type(before) is not type(after):
+        return False
+    if isinstance(before, Length) and isinstance(after, Length):
+        return matches(before, after)
+    if isinstance(before, tuple) and isinstance(after, tuple):
+        return len(before) == len(after) and all(
+            _same_text_metrics(a, b) for a, b in zip(before, after)
         )
-        for line in metrics.lines
-    )
-    return replace(metrics, width=_local_length(metrics.width), lines=lines)
+    if isinstance(
+        before, (MeasuredText, MeasuredRichText, MeasuredTextLine, MeasuredTextRun)
+    ):
+        return all(
+            _same_text_metrics(getattr(before, f.name), getattr(after, f.name))
+            for f in fields(before)
+            if f.compare
+        )
+    return False
 
 
 def _visual_properties(drawable: Drawable) -> tuple[tuple[str, Any], ...]:
@@ -103,9 +100,7 @@ def _same_appearance(before: Drawable, after: Drawable) -> bool:
         return False
     if isinstance(before, (DrawableText, DrawableRichText)):
         assert isinstance(after, (DrawableText, DrawableRichText))
-        return before.metrics == after.metrics or _text_metrics(
-            before.metrics
-        ) == _text_metrics(after.metrics)
+        return _same_text_metrics(before.metrics, after.metrics)
     return True
 
 

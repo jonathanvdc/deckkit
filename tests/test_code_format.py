@@ -459,7 +459,10 @@ def test_large_indent_shapes_the_first_row_before_animated_continuations(
     assert geometry(True) == geometry(False)
 
 
-@pytest.mark.parametrize("source,highlight", [("x", None), ("f(hello, world)", ")")])
+@pytest.mark.parametrize(
+    "source,highlight",
+    [("x", None), ("b", None), ("e", None), ("f(hello, world)", ")")],
+)
 def test_subtraction_roundoff_cannot_turn_reindentation_into_a_content_change(
     compiler, source, highlight
 ):
