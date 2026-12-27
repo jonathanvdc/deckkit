@@ -578,6 +578,7 @@ def check_api(compiler: Compiler) -> None:
     assert_type(Chart(bars, RuleMark(y=2), y_scale=log_scale), Chart)
     series = SeriesKeys("CPU", group="test")
     assert_type(series.run(), str)
+    assert_type(series.vertex("start"), str)
     assert_type(series.datum(1, part="label"), str)
     elements: list[CanvasElement] = []
     chart_items: list[CanvasItem] = []

@@ -165,12 +165,12 @@ def sites(runs: tuple[Run, ...]) -> Iterable[Site]:
 
 
 def last_endpoint(
-    context: ChartContext, runs: tuple[Run, ...], *, marker: bool
+    context: ChartContext, locations: tuple[Site, ...], *, marker: bool
 ) -> Site | None:
     return next(
         (
             site
-            for site in reversed(tuple(sites(runs)))
+            for site in reversed(locations)
             if site.visible
             and site.vertex.in_domain(context)
             and site.paint(context, marker=marker) is not None

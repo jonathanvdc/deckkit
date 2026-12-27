@@ -297,3 +297,49 @@ def test_path_attachment_requires_one_nonempty_continuous_arc(
     )
     assert not labels
     assert bool(paths) == (visible and len(points) == 3)
+
+
+@pytest.mark.parametrize("later", [True, False])
+def test_observation_anchors_keep_shared_bend_visible_during_segment_reveal(
+    compiler, later
+):
+    from deckkit.annotations import Anchor
+
+    mark = line(
+        lambda a, b: LineSegment(visible=later or a < 2, starts_run=a == 2),
+        point_radius=pt(0),
+    )
+    keys = SeriesKeys("CPU")
+    captions = [
+        Label(Anchor.descendant("plot", keys.vertex(100 + i)), str(i)) for i in range(5)
+    ]
+    paths, labels, dots = draw(compiler, mark, *captions)
+    assert [n.text for n in labels] == list("01234" if later else "012")
+    assert labels[2].bounds.center == paths[0].commands[-1].point
+    assert not dots
+
+
+@pytest.mark.parametrize("radius", [0, 3])
+def test_vertex_guides_follow_missing_clipped_isolated_and_repeated_observations(
+    compiler, radius
+):
+    from deckkit.annotations import Anchor
+    from deckkit.charts import LinearScaleSpec
+
+    values = [(-1, 1), (1, 1), (1, 1), (2, 2), (3, None), (4, 2)]
+    mark = LineMark(
+        values,
+        x=value("x", lambda r: r[0]),
+        y=value("y", lambda r: r[1]),
+        series="Cost",
+        label=True,
+        point_radius=pt(radius),
+    )
+    captions = [
+        Label(Anchor.descendant("plot", SeriesKeys("Cost").vertex(i)), str(i))
+        for i in range(len(values))
+    ]
+    _, labels, _ = draw(
+        compiler, mark, *captions, x_scale=LinearScaleSpec(domain=(0, 5))
+    )
+    assert {n.text for n in labels} == set("1235" if radius else "123") | {"Cost"}
