@@ -2190,3 +2190,49 @@ def test_overfull_pinned_interval_counts_unordered_occupants(compiler):
     )
     with pytest.raises(ValueError, match="spacing.*'0'.*'13'.*1 additional"):
         compiler.compile_view(diagram)
+
+
+def test_rank_cycle_names_actual_edges_instead_of_group_representatives(compiler):
+    graph = Graph(
+        {k: box() for k in "azb"},
+        [Edge("z", "b"), Edge("b", "z")],
+        layout=LayeredLayout(constraints=[SameLayer("a", "z")]),
+    )
+    with pytest.raises(ValueError, match="'z' → 'b' → 'z'|'b' → 'z' → 'b'") as exc:
+        compiler.compile_view(graph)
+    assert "'a'" not in str(exc.value)
+
+
+def test_rank_diagnostic_preserves_strongest_parallel_arc(compiler):
+    graph = Graph(
+        {k: box() for k in "abc"},
+        [Edge("b", "c")],
+        layout=LayeredLayout(
+            constraints=[
+                SameLayer("a", "c"),
+                LayerGap("a", "b", 4),
+                LayerGap("a", "b", 2),
+            ]
+        ),
+    )
+    with pytest.raises(ValueError, match="5 layer steps"):
+        compiler.compile_view(graph)
+
+
+def test_order_cycle_shows_real_order_and_alignment_hops(compiler):
+    graph = Graph(
+        {k: box() for k in "abcd"},
+        [Edge("a", "c"), Edge("b", "d")],
+        layout=LayeredLayout(
+            constraints=[
+                Align("a", "c"),
+                Align("b", "d"),
+                LayerOrder("a", "b"),
+                LayerOrder("d", "c"),
+            ]
+        ),
+    )
+    with pytest.raises(ValueError, match="Conflicting order") as exc:
+        compiler.compile_view(graph)
+    assert "'a' → 'b'" in str(exc.value)
+    assert "'d' → 'c'" in str(exc.value)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from graphlib import CycleError, TopologicalSorter
 from typing import TypeVar, Union
@@ -32,6 +32,41 @@ def cycle(pairs: Sequence[tuple[_Key, _Key]]) -> list[_Key]:
     except CycleError as exc:
         return list(exc.args[1])
     raise AssertionError("Expected a cycle")
+
+
+@dataclass(frozen=True)
+class ConflictPath:
+    """One cycle through collapsed groups, expressed in authored node names."""
+
+    start: str
+    end: str
+    path: str
+    distance: int
+
+    @classmethod
+    def find(
+        cls, groups: Mapping[str, str], links: Iterable[tuple[str, str, int]]
+    ) -> ConflictPath:
+        arcs: dict[tuple[str, str], tuple[str, str, int]] = {}
+        for source, target, distance in links:
+            key = groups[source], groups[target]
+            if key not in arcs or distance > arcs[key][2]:
+                arcs[key] = (source, target, distance)
+        chain = cycle(list(arcs))
+        steps = [arcs[pair] for pair in zip(chain, chain[1:])]
+        # Start at an equality hop so the endpoints expose the contradiction.
+        for i, (source, _, _) in enumerate(steps):
+            if source != steps[i - 1][1]:
+                steps = steps[i:] + steps[:i]
+                break
+        start = previous = steps[0][0]
+        path = [repr(start)]
+        for source, target, _ in steps:
+            if source != previous:
+                path.append(f" = {source!r}")
+            path.append(f" → {target!r}")
+            previous = target
+        return cls(start, previous, "".join(path), sum(d for _, _, d in steps))
 
 
 def _columns(

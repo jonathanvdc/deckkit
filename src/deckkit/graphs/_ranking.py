@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from ._constraints import Constraints, cycle
+from ._constraints import ConflictPath, Constraints
 from .layout import GraphLayoutContext
 
 
@@ -34,27 +34,13 @@ def ranks(context: GraphLayoutContext, constraints: Constraints) -> dict[str, in
 def _conflict(
     groups: Mapping[str, str], links: list[tuple[str, str, int]]
 ) -> ValueError:
-    # Expand each collapsed arc back to its authored nodes and show only
-    # the cycle. Downstream nodes blocked by it are not part of the conflict.
-    arcs = {(groups[a], groups[b]): (a, b, d) for a, b, d in links}
-    chain = cycle(list(arcs))
-    steps = [arcs[pair] for pair in zip(chain, chain[1:])]
-    for i, (a, _, _) in enumerate(steps):
-        end = steps[i - 1][1]
-        if a != end:
-            steps = steps[i:] + steps[:i]
-            path = repr(a)
-            for j, (source, target, _) in enumerate(steps):
-                if j and source != steps[j - 1][1]:
-                    path += f" = {source!r}"
-                path += f" → {target!r}"
-            distance = sum(d for _, _, d in steps)
-            return ValueError(
-                f"LayeredLayout cycle: SameLayer groups {a!r} and {end!r}, "
-                f"but {path} requires at least {distance} layer steps"
-            )
-    path = " → ".join(repr(x) for x in chain)
+    conflict = ConflictPath.find(groups, links)
+    if conflict.start != conflict.end:
+        return ValueError(
+            f"LayeredLayout cycle: SameLayer groups {conflict.start!r} and {conflict.end!r}, "
+            f"but {conflict.path} requires at least {conflict.distance} layer steps"
+        )
     return ValueError(
-        f"LayeredLayout found a cycle {path}. Check LayerGap constraints "
+        f"LayeredLayout found a cycle {conflict.path}. Check LayerGap constraints "
         "or set constrain=False on feedback edges"
     )

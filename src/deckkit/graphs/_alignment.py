@@ -7,7 +7,8 @@ from dataclasses import replace
 
 from ..units import Length, pt
 from ._columns import ColumnConflict, Columns
-from ._ordering import LayerGraph, Vertex, ordered
+from ._constraints import ConflictPath
+from ._ordering import LayerGraph, Vertex, topological_order
 
 
 def _column_orders(
@@ -25,12 +26,7 @@ def _column_orders(
     for key, column in columns.items():
         groups[key] = representatives.setdefault((column, shifts[key]), key)
     # Include precedence via unaligned nodes, e.g. a < b < c.
-    pairs = [
-        (groups[a], groups[b])
-        for row in orders
-        for a, b in row
-        if groups[a] != groups[b]
-    ]
+    relations = [pair for row in orders for pair in row]
     declared = list(dict.fromkeys(groups.values()))
     by_row: dict[int, list[str]] = {}
     for key in columns:
@@ -41,18 +37,23 @@ def _column_orders(
             siblings.setdefault(columns[k], []).append(k)
         for peers in siblings.values():
             peers.sort(key=shifts.__getitem__)
-            pairs.extend(
-                (groups[a], groups[b])
-                for a, b in zip(peers, peers[1:])
-                if groups[a] != groups[b]
-            )
+            relations.extend(zip(peers, peers[1:]))
+
+    pairs = [(groups[a], groups[b]) for a, b in relations if groups[a] != groups[b]]
 
     candidates: list[LayerGraph] = []
 
     def candidate(priority: list[str]) -> None:
         # Move the members of each column together, then let ordinary
         # sweeps place unaligned vertices and routing guides around them.
-        feasible = ordered(priority, pairs)
+        feasible = topological_order(priority, pairs)
+        if feasible is None:
+            conflict = ConflictPath.find(
+                groups, ((a, b, 1) for a, b in relations if groups[a] != groups[b])
+            )
+            raise ValueError(
+                f"Conflicting order constraints on aligned nodes: {conflict.path}"
+            )
         index = {group: i for i, group in enumerate(feasible)}
         fixed = [row.copy() for row in orders]
         for row, shared in by_row.items():
