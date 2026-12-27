@@ -44,7 +44,7 @@ Open `preview.svg` in your browser. If the example already defines a
 | Keep references current | [Citations](variables.md#cite-a-source-on-its-first-use-slide) · [Figures](variables.md#number-figures-and-refer-to-them-from-other-slides) · [Slide and section numbers](authoring.md#number-slides-and-sections) |
 | Style a deck | [Theme overrides](themes-and-fonts.md#customize-clarity) · [Style precedence](themes-and-fonts.md#choose-which-style-wins) · [Typography](themes-and-fonts.md#style-text-and-code) · [Font embedding](themes-and-fonts.md#make-fonts-available-to-readers) |
 | Debug a layout | [Query placements](inspection.md) · [Explain fitting](inspection.md#explain-fitting-decisions) · [Compare builds](inspection.md#compare-builds) · [Check stability](inspection.md#check-stability) · [Read diagnostics](inspection.md#read-diagnostics) · [Draw SVG overlays](inspection.md#choose-overlay-layers) |
-| Share the result | [Choose an export format](builds-and-export.md#choose-an-export-format) · [Editable groups](authoring.md#add-shadows-and-preserve-groups) · [Native tables](builds-and-export.md#export-tables-to-powerpoint) |
+| Share the result | [Choose an export format](builds-and-export.md#choose-an-export-format) · [Editable groups](authoring.md#add-shadows-and-preserve-groups) · [Native tables](builds-and-export.md#export-tables-to-powerpoint) · [Editable chart data](builds-and-export.md#export-charts-with-editable-data) |
 
 For a failed render, [locate the slide and build](builds-and-export.md#find-the-slide-behind-an-error)
 and [troubleshoot common problems](builds-and-export.md#troubleshoot-common-export-problems).

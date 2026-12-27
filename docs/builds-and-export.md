@@ -353,7 +353,7 @@ specific files. [Themes and fonts](themes-and-fonts.md#make-fonts-available-to-r
 covers embedding permissions and supplying a different face for PowerPoint.
 
 PowerPoint supports native appear, disappear, fade, motion paths, and build
-timing. A chart exports as editable marks and labels. To keep those parts
+timing. By default, a chart exports as editable marks and labels. To keep those parts
 together, [group the chart](authoring.md#add-shadows-and-preserve-groups).
 
 When a view moves without changing size, PowerPoint can move the existing
@@ -393,6 +393,45 @@ pptx.render(compiled.expanding_steps(), "results-static.pptx")
 logical slide. When you expand the builds for a static PowerPoint export,
 each resulting slide gets a copy of the original notes. SVG, PNG, and GIF
 exports contain only the slide visuals.
+
+### Export charts with editable data
+
+Use `Chart(pptx="native")` to let a reader change the values in PowerPoint
+with **Chart Design → Edit Data**. The chart and its workbook travel together.
+SVG, PNG and GIF still use DeckKit’s measured drawing.
+
+```python
+from deckkit.charts import Axis, Chart, Legend, LineMark, value
+from deckkit.units import pt
+
+trend = Chart(
+    LineMark(
+        [("A", 1, 9), ("A", 3, 15), ("A", 10, 20),
+         ("B", 1, 5), ("B", 10, 12)],
+        x=value("Day", lambda row: row[1]),
+        y=value("Orders", lambda row: row[2]),
+        color=value("Region", lambda row: row[0]),
+    ),
+    x_axis=Axis(title="Day", grid=False),
+    y_axis=Axis(title="Orders"),
+    legend=Legend(title="", position="bottom"),
+    pptx="native",
+).frame(width=pt(600), height=pt(300))
+```
+
+A single `LineMark` with linear axes becomes an XY chart. The distance
+from day 3 to day 10 stays seven times the distance between consecutive
+days. Each line needs at least two visible, in-domain points. Use an
+untitled legend with one entry per series, or `legend=None`. Office draws
+ticks and typography inside the measured chart frame, so exact text
+spacing can differ. Excel has limited numeric precision. For closely
+spaced large values, plot differences from a common baseline.
+
+The chart must stay static across builds. Other views on the slide can
+animate. Use `pptx="shapes"` for custom ticks and marks, direct line labels,
+clipping, missing values, or when callouts must follow the exact vector
+geometry. Native export rejects unsupported content with the slide and
+a reason. PowerPoint edits to the workbook do not move external annotations.
 
 ### Export tables to PowerPoint
 
