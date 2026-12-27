@@ -272,6 +272,23 @@ def _visual_state(node: Drawable, space: MotionSpace | None, step: int) -> Visua
     )
 
 
+def _effect_kind(
+    before: VisualState | None, after: VisualState | None
+) -> EffectKind | None:
+    """Classify both authored endpoints and local slot intermediates."""
+    if before is None:
+        return EffectKind.INSERT if after is not None else None
+    if after is None:
+        return EffectKind.REMOVE
+    if type(before.drawable) is not type(after.drawable) or _visual_properties(
+        before.drawable
+    ) != _visual_properties(after.drawable):
+        return EffectKind.CHANGE
+    if before.bounds != after.bounds:
+        return EffectKind.MOVE
+    return None
+
+
 def _compile_build(
     before: CompiledView,
     after: CompiledView,
@@ -289,24 +306,13 @@ def _compile_build(
         space = motion.space_for(identity)
         left = _visual_state(a.drawable, space, motion.index - 1) if a else None
         right = _visual_state(b.drawable, space, motion.index) if b else None
-        transition = None
-        if a is None:
-            assert b is not None
-            kind = EffectKind.INSERT
-            animation, transition = b.animation, b.transition
-        elif b is None:
-            kind = EffectKind.REMOVE
-            animation, transition = a.animation, a.transition
-        else:
-            animation = b.animation
-            if type(a.drawable) is not type(b.drawable) or _visual_properties(
-                a.drawable
-            ) != _visual_properties(b.drawable):
-                kind = EffectKind.CHANGE
-            elif left and right and left.bounds != right.bounds:
-                kind = EffectKind.MOVE
-            else:
-                continue
+        kind = _effect_kind(left, right)
+        if kind is None:
+            continue
+        item = b or a
+        assert item is not None
+        animation = item.animation
+        transition = item.transition if left is None or right is None else None
         effects.append(
             EffectInstance(
                 identity,
@@ -542,22 +548,13 @@ class _SlotPlayback:
         for identity in dict.fromkeys((*self.current, *target)):
             before, after = self.current.get(identity), target.get(identity)
             transition = None
-            if before is None or after is None:
-                kind = EffectKind.INSERT if before is None else EffectKind.REMOVE
-                if not timing.is_discrete:
-                    transition = Transition(
-                        TransitionEffect.FADE, TransitionEffect.FADE, timing
-                    )
-            elif type(before.drawable) is not type(
-                after.drawable
-            ) or _visual_properties(before.drawable) != _visual_properties(
-                after.drawable
-            ):
-                kind = EffectKind.CHANGE
-            elif before.bounds != after.bounds:
-                kind = EffectKind.MOVE
-            else:
+            kind = _effect_kind(before, after)
+            if kind is None:
                 continue
+            if (before is None or after is None) and not timing.is_discrete:
+                transition = Transition(
+                    TransitionEffect.FADE, TransitionEffect.FADE, timing
+                )
             space = (
                 self.motion.space_for(identity)
                 if identity in self.initial or identity in self.final
