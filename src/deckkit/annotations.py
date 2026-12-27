@@ -339,6 +339,7 @@ class Label(Annotation):
     rotation: Literal["tangent"] | None = None
     priority: int = 0
     contributes_to_fit: bool = False
+    leader: Stroke | None = None
     layer: AnnotationLayer = "foreground"
     key: str | int | None = None
     visible: bool | None = None
@@ -356,12 +357,18 @@ class Label(Annotation):
         rotation: Literal["tangent"] | None = None,
         priority: int = 0,
         contributes_to_fit: bool = False,
+        leader: Stroke | None = None,
     ) -> None:
         _validate_annotation(layer, key, visible)
         if type(priority) is not int:
             raise TypeError("Label priority must be an integer")
         if not isinstance(contributes_to_fit, bool):
             raise TypeError("contributes_to_fit must be a boolean")
+        if leader is not None and not isinstance(leader, Stroke):
+            raise TypeError("Label leader must be a Stroke")
+        if leader is not None and isinstance(placement, InlinePath):
+            raise ValueError("Inline labels cannot have a leader")
+        object.__setattr__(self, "leader", leader)
         object.__setattr__(self, "priority", priority)
         object.__setattr__(self, "contributes_to_fit", contributes_to_fit)
         object.__setattr__(self, "key", key)
@@ -403,6 +410,7 @@ class Label(Annotation):
             inherit_visibility=self.visible is None,
             priority=self.priority,
             contributes_to_fit=self.contributes_to_fit,
+            leader=self.leader is not None,
         )
 
 
@@ -417,6 +425,11 @@ class Annotated(LayoutView):
         super().__init__(
             _as_view(content, "Annotated.content"),
             *(annotation.view for annotation in annotations),
+            *(
+                _Connector("none", "none", a.leader)
+                for a in annotations
+                if isinstance(a, Label) and a.leader is not None
+            ),
         )
 
     def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> AnnotatedLayout:

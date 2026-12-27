@@ -12,7 +12,7 @@ from ..._path_labels import (
     automatic,
     path_position,
 )
-from ..._routing import ConnectorRoute, Endpoint, RoutingContext
+from ..._routing import ConnectorRoute, Endpoint, RoutingContext, Straight
 from ...drawables import Bounds
 from ...geometry import (
     OrientedBounds,
@@ -161,6 +161,16 @@ class ResolvedLabel(ResolvedAnnotation):
     inherit_visibility: bool = True
     priority: int = 0
     contributes_to_fit: bool = False
+    leader: bool = False
+
+    def leader_to(self, identity: ViewIdentity) -> ResolvedConnector:
+        start = self.anchor
+        if isinstance(start, ResolvedAnchor) and (
+            isinstance(self.placement, Beside) or start.position == RelativePoint.center
+        ):
+            start = ResolvedAnchor(start.target, None, pt(0), pt(0))
+        end = ResolvedAnchor(identity, None, pt(0), pt(0))
+        return ResolvedConnector(start, end, Straight(), pt(0), ())
 
     @property
     def automatic(self) -> bool:
@@ -326,7 +336,15 @@ class AnnotatedLayout:
         content = main.place()
         anchors.collect(content)
         bounds = anchors.bounds
-        annotations = self._annotations_for(main.result, bounds)
+        declared = self._annotations_for(main.result, bounds)
+        # Extra leader children follow the authored ones so they never shift
+        # a label's slot or need a synthetic authored key.
+        leaders = tuple(
+            a.leader_to(c.view_identity)
+            for a, c in zip(declared, annotation_children)
+            if isinstance(a, ResolvedLabel) and a.leader
+        )
+        annotations = (*declared, *leaders)
         if len(annotation_children) != len(annotations):
             raise ValueError("Annotated child and annotation counts differ")
         container = Bounds(pt(0), pt(0), main.width, main.height)
@@ -411,8 +429,12 @@ class AnnotatedLayout:
         # within each layer. The content keeps its original view identity.
         background: list[Placement] = []
         foreground: list[Placement] = []
-        for index in range(len(annotations)):
-            layer = background if index in self.background_indices else foreground
+        for index, annotation in enumerate(annotations):
+            layer = (
+                background
+                if index >= len(declared) or index in self.background_indices
+                else foreground
+            )
             include = (
                 isinstance(annotation, ResolvedLabel) and annotation.contributes_to_fit
             )

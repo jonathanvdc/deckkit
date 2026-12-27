@@ -70,7 +70,9 @@ def test_priority_reserves_space_without_reordering_layers(compiler):
     )
 
 
-def test_label_can_participate_in_fitting(compiler):
+@pytest.mark.parametrize("has_leader", [True, False])
+def test_label_can_participate_in_fitting(compiler, has_leader):
+    from deckkit.canvas import Stroke
     from deckkit.views import ViewThatFits
 
     def result(include):
@@ -82,6 +84,7 @@ def test_label_can_participate_in_fitting(compiler):
                 placement=Beside(),
                 key="note",
                 contributes_to_fit=include,
+                leader=Stroke() if has_leader else None,
             ),
         )
         return compiler.compile_view(
@@ -111,3 +114,40 @@ def test_automatic_fallback_can_be_inspected(compiler):
     assert 'data-diagnostic="placement-conflict"' in scene.render_svg(
         overlay=LayoutOverlay(checks=(check_placements,))
     )
+
+
+@pytest.mark.parametrize("hidden", [False, True])
+def test_leader_tracks_boundaries_and_visibility_without_needing_keys(compiler, hidden):
+    from deckkit.canvas import Stroke
+
+    diagram = Annotated(
+        rect().key("source").hidden(when=hidden),
+        Label(Anchor("source"), rect(), placement=Beside(gap=pt(18)), leader=Stroke()),
+    )
+    layout = compiler.compile_view(diagram, inspect=True).layout
+    line, source, note = layout.root.children
+    assert line.hidden == note.hidden == hidden
+    assert line.path.length == pt(18)
+    assert line.path.points[0] == source.bounds.point_at(RelativePoint.right)
+    assert line.path.points[-1] == note.bounds.point_at(RelativePoint.left)
+
+
+def test_graph_leaders_use_the_selected_member_port(compiler):
+    from deckkit.canvas import Stroke
+    from deckkit.graphs import Graph, NodeGroup, Port, TreeLayout
+
+    graph = Graph(
+        {"node": NodeGroup({"op": rect()})},
+        layout=TreeLayout(),
+        annotations=[
+            Label(
+                Port("node", "op"),
+                rect(),
+                placement=Beside("below", gap=pt(14)),
+                leader=Stroke(),
+            )
+        ],
+    )
+    layout = compiler.compile_view(graph, inspect=True).layout
+    (line,) = [n.path for n in layout.walk() if n.path]
+    assert line.length == pt(14)
