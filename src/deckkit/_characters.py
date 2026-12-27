@@ -6,6 +6,7 @@ from bisect import bisect_left
 from collections.abc import Iterable, Iterator
 from re import finditer
 
+from fontTools.unicodedata import script
 from regex import compile as compile_regex
 
 _GRAPHEMES = compile_regex(r"\X")
@@ -96,3 +97,26 @@ def emergency_breaks(text: str) -> Iterator[tuple[int, bool]]:
         else:
             for stop in grapheme_ends(part):
                 yield start + stop, space
+
+
+def script_ranges(text: str) -> Iterator[tuple[int, int]]:
+    """Split at script changes without separating a grapheme.
+
+    Neutral clusters stay with the preceding script. Leading punctuation
+    joins the first script, matching HarfBuzz's segment inference.
+    """
+    start = 0
+    current = None
+    if not text.isascii():
+        for cluster in _GRAPHEMES.finditer(text):
+            for char in cluster.group():
+                code = script(char)
+                if code in ("Zyyy", "Zinh", "Zzzz"):
+                    continue
+                if current is not None and current != code:
+                    yield start, cluster.start()
+                    start = cluster.start()
+                current = code
+                break
+    if start < len(text):
+        yield start, len(text)

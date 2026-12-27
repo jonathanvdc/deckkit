@@ -11,7 +11,7 @@ from warnings import warn
 import uharfbuzz as hb
 from PIL import ImageFont
 
-from ._characters import expand_tabs
+from ._characters import expand_tabs, script_ranges
 from ._line_breaks import wrap_words
 from .fonts import ResolvedFont
 from .units import Length, pt, require_length
@@ -93,17 +93,33 @@ def _shape(text: str, font: hb.Font) -> hb.Buffer:
     return buffer
 
 
+@dataclass(frozen=True)
+class _Clusters:
+    advances: tuple[tuple[int, int], ...]
+    missing: frozenset[int]
+
+
 @lru_cache(maxsize=2048)
+def _clusters(text: str, path: str, index: int) -> _Clusters:
+    """Use the same glyph clusters for fallback, advances and carets."""
+    font = _shaping_font(path, index)
+    advances: dict[int, int] = {}
+    missing: set[int] = set()
+    for start, end in script_ranges(text):
+        buffer = _shape(text[start:end], font)
+        for info, pos in zip(buffer.glyph_infos, buffer.glyph_positions):
+            cluster = start + info.cluster
+            advances[cluster] = advances.get(cluster, 0) + pos.x_advance
+            if info.codepoint == 0:
+                missing.add(cluster)
+    return _Clusters(tuple(sorted(advances.items())), frozenset(missing))
+
+
 def missing_clusters(
     text: str, face: ResolvedFont
 ) -> tuple[frozenset[int], frozenset[int]]:
-    if not text:
-        return frozenset(), frozenset()
-    glyphs = _shape(text, _shaping_font(face.path, face.index)).glyph_infos
-    return (
-        frozenset(glyph.cluster for glyph in glyphs),
-        frozenset(glyph.cluster for glyph in glyphs if glyph.codepoint == 0),
-    )
+    result = _clusters(text, face.path, face.index)
+    return frozenset(offset for offset, _ in result.advances), result.missing
 
 
 class PillowMeasurer:
@@ -160,26 +176,20 @@ class PillowMeasurer:
         )
 
 
-def _carets(value: str, font: hb.Font, size: Length) -> tuple[tuple[float, ...], bool]:
-    if not value:
-        return (0.0,), False
-    buffer = _shape(value, font)
-    missing = any(info.codepoint == 0 for info in buffer.glyph_infos)
-    # Keep advances from a single shaping pass. Divide a multi-character
-    # cluster across its source units in logical order.
-    advances: dict[int, int] = {}
-    for info, pos in zip(buffer.glyph_infos, buffer.glyph_positions):
-        advances[info.cluster] = advances.get(info.cluster, 0) + pos.x_advance
-    stops = sorted(advances) + [len(value)]
+def _carets(
+    clusters: _Clusters, length: int, size: Length, upem: int
+) -> tuple[float, ...]:
+    # Divide each shaped cluster over its source units in logical order.
     total = 0
     carets = [0.0]
-    for a, b in zip(stops, stops[1:]):
-        for i in range(1, b - a + 1):
+    for i, (start, advance) in enumerate(clusters.advances):
+        end = clusters.advances[i + 1][0] if i + 1 < len(clusters.advances) else length
+        for count in range(1, end - start + 1):
             carets.append(
-                (total + advances[a] * i / (b - a)) * size.points / font.face.upem
+                (total + advance * count / (end - start)) * size.points / upem
             )
-        total += advances[a]
-    return tuple(carets), missing
+        total += advance
+    return tuple(carets)
 
 
 @lru_cache(maxsize=2048)
@@ -189,7 +199,8 @@ def _measure_line(
     """Intrinsic glyph advances are independent of the layout proposal."""
     font = PillowMeasurer._font(face.path, face.index, size.points)
     shaping_font = _shaping_font(face.path, face.index)
-    carets, missing = _carets(text, shaping_font, size)
+    clusters = _clusters(text, face.path, face.index)
+    carets = _carets(clusters, len(text), size, shaping_font.face.upem)
     ascent, descent = (v / 4 for v in font.getmetrics())
     line_height = (ascent + descent) * line_spacing
     family, style = font.getname()
@@ -211,4 +222,4 @@ def _measure_line(
         else None,
         descent=pt(descent),
         carets=carets,
-    ), missing
+    ), bool(clusters.missing)

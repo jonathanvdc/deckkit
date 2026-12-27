@@ -721,3 +721,23 @@ def test_wrapped_words_share_kerning_and_carets_with_the_rendered_line(make_font
     assert row.width == pt(28)
     assert row.source_offsets == (1, 2, 5)
     assert row.runs[-1].x == pt(16)
+
+
+def test_non_latin_prefix_preserves_latin_shaping_and_logical_offsets(make_font):
+    from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
+    from fontTools.ttLib import TTFont
+
+    from deckkit._characters import script_ranges
+
+    request = Font("Several scripts")
+    path = make_font(request.family, extra_advances={"Α": 600})
+    with TTFont(path) as font:
+        addOpenTypeFeaturesFromString(
+            font, "languagesystem latn dflt; feature kern { pos A A -100; } kern;"
+        )
+        font.save(path)
+    face = FileFontResolver({request: str(path)}).resolve(request)
+    result = PillowMeasurer.measure("Α AA", face, pt(20), pt(41), flow="verbatim")
+    assert result.carets == (0, 12, 18, 28, 40)
+    assert PillowMeasurer.measure("Α AA", face, pt(20), pt(41)).lines == ("Α AA",)
+    assert list(script_ranges(" (Ά) AA")) == [(0, 6), (6, 8)]
