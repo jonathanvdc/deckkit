@@ -132,7 +132,7 @@ class CompiledSlide:
         location = states[0].location
         normalized = tuple(
             view
-            if view.location == location and view.step == step
+            if view.location is location and view.step == step
             else replace(view, location=location, step=step)
             for step, view in enumerate(states)
         )
@@ -149,7 +149,7 @@ class CompiledSlide:
         return self.initial.location
 
     def _at(self, location: SlideLocation) -> CompiledSlide:
-        if self.location == location:
+        if self.location is location:
             return self
         return replace(
             self, states=tuple(replace(v, location=location) for v in self.states)

@@ -155,14 +155,24 @@ class DeckOutline:
         for section, batch in section_runs(locations):
             if section is not None:
                 number += 1
-                section = replace(
-                    section,
-                    number=number,
-                    first_slide=len(result) + 1,
-                    slide_count=len(batch),
-                )
+                # Reuse an unchanged heading. Every location in this run
+                # must point to one instance, even after a partial reorder.
+                if (section.number, section.first_slide, section.slide_count) != (
+                    number,
+                    len(result) + 1,
+                    len(batch),
+                ):
+                    section = replace(
+                        section,
+                        number=number,
+                        first_slide=len(result) + 1,
+                        slide_count=len(batch),
+                    )
             for item in batch:
-                result.append(replace(item, number=len(result) + 1, section=section))
+                index = len(result) + 1
+                if item.number != index or item.section is not section:
+                    item = replace(item, number=index, section=section)
+                result.append(item)
         return cls(tuple(result))
 
     @cached_property

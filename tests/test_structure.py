@@ -368,3 +368,18 @@ def test_notes_preserve_implicit_openers_for_future_deck_extensions():
     annotated = deck.with_notes({2: "notes"})
     extended = replace(annotated, entries=(*annotated.entries, Slide("End")))
     assert extended.outline.section("intro").slide_count == 3
+
+
+def test_repeated_reindexing_keeps_anonymous_sections_intact():
+    from deckkit import CompiledDeck, Section
+
+    original = Deck([Section("Topic", [Slide(s) for s in "abc"])]).compile()
+    reverse = CompiledDeck(reversed(original.slides))
+    assert (
+        reverse.outline
+        == CompiledDeck(reverse.slides).outline
+        == reverse.expanding_steps().outline
+    )
+    assert all(
+        s.location.section is reverse.outline.sections[0] for s in reverse.slides
+    )
