@@ -94,6 +94,32 @@ class MeasuredTextLine:
     baseline: Length
     background: str | None
 
+    def glyph_runs(self) -> Iterator[MeasuredTextRun]:
+        """Paint glyphs independently of highlight and decoration boundaries."""
+
+        def shaping_key(run: MeasuredTextRun) -> tuple[int, str]:
+            return id(run._piece or run), run.color
+
+        for _, group in groupby(self.runs, shaping_key):
+            first, *rest = group
+            if not rest:
+                yield first
+                continue
+            # Use the visible runs, not the complete source piece. The last
+            # one may be truncated by a typing animation.
+            text = first.text + "".join(run.text for run in rest)
+            width = rest[-1].x + rest[-1].width - first.x
+            metrics = replace(first.metrics, lines=(text,), width=width, carets=())
+            yield replace(
+                first,
+                text=text,
+                width=width,
+                metrics=metrics,
+                background=None,
+                underline=None,
+                strikethrough=None,
+            )
+
 
 @dataclass(frozen=True)
 class MeasuredRichText:

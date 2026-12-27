@@ -566,9 +566,7 @@ def test_pptx_builds_keep_highlighted_code_and_backgrounds_together(
         assert str(run_background.fill.fore_color.rgb) == "AAFFAA"
         assert [run.text for run in text.text_frame.paragraphs[0].runs] == [
             "print",
-            "(",
-            value,
-            ")",
+            f"({value})",
         ]
         expected = ["exit"] if index == 0 and initial is not None else ["entr", "exit"]
         for shape in (line_background, run_background, text):

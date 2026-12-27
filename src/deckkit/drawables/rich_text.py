@@ -108,6 +108,7 @@ def measured_text_drawable(
         )
 
     drawables: list[Drawable] = []
+    glyphs: list[DrawableText] = []
     y = content_bounds.y
     for line_index, line in enumerate(measured_text.lines):
         if line.background is not None:
@@ -127,18 +128,12 @@ def measured_text_drawable(
                 )
             )
         for run_index, run in enumerate(line.runs):
-            run_y = y + line.baseline - run.metrics.baseline
-            run_bounds = Bounds(
-                content_bounds.x + run.x,
-                run_y,
-                run.width,
-                line.height,
-            )
+            run_x = content_bounds.x + run.x
             if run.background is not None:
                 background_bounds = Bounds(
-                    run_bounds.x,
+                    run_x,
                     y,
-                    run_bounds.width,
+                    run.width,
                     line.height,
                 )
                 drawables.append(
@@ -161,7 +156,7 @@ def measured_text_drawable(
                 if rule and run.width.points > 0:
                     color, thickness = rule
                     box = Bounds(
-                        run_bounds.x,
+                        run_x,
                         y + line.baseline + dy - thickness / 2,
                         run.width,
                         thickness,
@@ -175,7 +170,14 @@ def measured_text_drawable(
                             color,
                         )
                     )
-            drawables.append(
+        for run_index, run in enumerate(line.glyph_runs()):
+            run_bounds = Bounds(
+                content_bounds.x + run.x,
+                y + line.baseline - run.metrics.baseline,
+                run.width,
+                line.height,
+            )
+            glyphs.append(
                 DrawableText(
                     f"{identity}/line:{line_index}/run:{run_index}",
                     run_bounds,
@@ -196,7 +198,7 @@ def measured_text_drawable(
         metadata,
         content_bounds,
         measured_text,
-        tuple(drawables),
+        (*drawables, *glyphs),
         gradient,
         rotation,
         placement,

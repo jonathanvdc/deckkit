@@ -169,7 +169,9 @@ def test_structured_text_materializes_styled_runs_and_backgrounds(compiler, tmp_
         node for node in group.children if isinstance(node, DrawableRectangle)
     ]
 
-    assert [run.text for run in runs] == ["def", " greet", "(name):"]
+    assert [run.text for run in runs] == ["def", " greet(name):"]
+    spans = group.metrics.lines[0].runs
+    assert [span.text for span in spans] == ["def", " greet", "(name):"]
     assert runs[0].color == compiler.environment[AccentColor].hex
     surface = compiler.environment[SurfaceColor].hex
     assert [background.color for background in backgrounds] == [
@@ -178,7 +180,7 @@ def test_structured_text_materializes_styled_runs_and_backgrounds(compiler, tmp_
     ]
     assert backgrounds[0].bounds.width == group.content_bounds.width
     assert backgrounds[1].bounds.x == runs[1].bounds.x
-    assert backgrounds[1].bounds.width == runs[1].bounds.width
+    assert backgrounds[1].bounds.width == spans[1].width < runs[1].bounds.width
 
     rendered_svg = svg.render(compiled.drawable)
     assert surface in rendered_svg
@@ -204,8 +206,7 @@ def test_structured_text_materializes_styled_runs_and_backgrounds(compiler, tmp_
     assert text_shape.text_frame.word_wrap is False
     assert [run.text for run in text_shape.text_frame.paragraphs[0].runs] == [
         "def",
-        " greet",
-        "(name):",
+        " greet(name):",
     ]
 
 

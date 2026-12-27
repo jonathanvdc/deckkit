@@ -156,7 +156,7 @@ def _add_text(
             paragraph.line_spacing = (
                 1.0 if node.text_placement == "rows" else Pt(visual_line.height.points)
             )
-            for measured_run in visual_line.runs:
+            for measured_run in visual_line.glyph_runs():
                 run = paragraph.add_run()
                 run.text = measured_run.text
                 apply_font(

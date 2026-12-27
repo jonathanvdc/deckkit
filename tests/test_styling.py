@@ -79,7 +79,6 @@ def test_native_gradient_fills_resolve_stops_and_compose_with_opacity(
     assert [text.get("fill") for text in root.findall(".//{*}text")] == [
         "url(#deckkit-gradient-2)",
         "url(#deckkit-gradient-3)",
-        "url(#deckkit-gradient-3)",
     ]
     output = tmp_path / "gradients.pptx"
     pptx.render(CompiledDeck.from_views(compiled), output)
@@ -89,7 +88,7 @@ def test_native_gradient_fills_resolve_stops_and_compose_with_opacity(
     assert shape.element.xpath(".//a:gradFill//a:alpha/@val") == ["25000", "50000"]
     assert plain.element.xpath(".//a:rPr/a:gradFill//a:alpha/@val") == ["50000"]
     assert highlight.element.xpath(".//a:solidFill/a:srgbClr/@val") == ["123456"]
-    assert rich.element.xpath(".//a:rPr/a:gradFill//a:alpha/@val") == ["50000", "50000"]
+    assert rich.element.xpath(".//a:rPr/a:gradFill//a:alpha/@val") == ["50000"]
 
 
 @pytest.mark.parametrize("component", [Card, Pill, PipelineStage])

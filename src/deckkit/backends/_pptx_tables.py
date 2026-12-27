@@ -162,7 +162,7 @@ def _write_cell_text(
             paragraph.alignment = alignment
             paragraph.space_before = paragraph.space_after = Pt(0)
             paragraph.line_spacing = Pt(line.height.points)
-            for measured in line.runs:
+            for measured in line.glyph_runs():
                 run = paragraph.add_run()
                 run.text = measured.text
                 apply_font(

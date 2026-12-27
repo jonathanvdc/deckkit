@@ -419,3 +419,33 @@ def test_animated_indent_highlight_and_anchor_share_the_aligned_baseline(
     assert bounds.height.points == pytest.approx(highlight.bounds.height.points)
     lines = {n.text: n.content_bounds for n in nodes if isinstance(n, DrawableText)}
     assert lines["next"].y >= bounds.y + bounds.height
+
+
+def test_highlight_paints_under_unbroken_glyphs_in_svg_and_pptx(compiler, tmp_path):
+    from xml.etree import ElementTree
+
+    from pptx import Presentation
+
+    from deckkit.views import Underline
+
+    view = (
+        Text("Toffi")
+        .font(size=pt(100))
+        .highlight("o")
+        .decorate("i", Underline(AccentColor))
+    )
+    compiled = compiler.compile_view(view)
+    root = ElementTree.fromstring(svg.render(compiled.drawable))
+    paint = [e for e in root.iter() if e.tag.endswith(("}text", "}rect"))]
+    assert [e.text for e in paint if e.tag.endswith("}text")] == ["Toffi"]
+    assert paint[-1].text == "Toffi"
+    assert len(paint) >= 3
+    path = tmp_path / "kerning.pptx"
+    pptx.render(CompiledDeck.from_views(compiled), path)
+    assert [
+        r.text
+        for s in Presentation(path).slides[0].shapes
+        if s.has_text_frame
+        for p in s.text_frame.paragraphs
+        for r in p.runs
+    ] == ["Toffi"]
