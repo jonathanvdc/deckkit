@@ -474,8 +474,10 @@ asks the left edge of the input to line up with the center of the parser.
 The layout tries a second sibling order suggested by the preferences
 when that could lower their weighted cost. A feasible arrangement can
 still have unmet preferences. `check_positions` reports these with the
-node and member names. An unmet port alignment's `constraint` is a
-`MeasuredAlignment` whose `source` holds the original `Align`.
+node and member names in `details.relation` and the distance in
+`details.error`. For a port alignment,
+`GraphLayoutResult.unmet[i].constraint` is a `MeasuredAlignment`
+whose `source` holds the original `Align`.
 
 ## Place nodes by relationships
 

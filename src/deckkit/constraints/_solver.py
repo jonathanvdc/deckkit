@@ -157,6 +157,18 @@ class PositionProblem:
         self._sizes = keyed(bounds, "layout")
         self._rules = _expanded(constraints)
 
+    def targets(self, axis: Axis) -> frozenset[str]:
+        """Keys mentioned by common declarations on the requested axis."""
+        if axis not in ("x", "y"):
+            raise ValueError("Expected an x or y axis")
+        return frozenset(
+            str(t.key)
+            for _, rels in self._rules
+            for r in rels
+            if r.axis == axis
+            for t in r.terms
+        )
+
     def solve(self, additional: Iterable[PositionConstraint] = ()) -> PositionSolution:
         """Return a solution, explaining incompatible required declarations."""
         result = self._solve(additional, explain=True)

@@ -92,19 +92,49 @@ def _reorder(
     def cross(point: Point) -> Length:
         return point.x if vertical else point.y
 
+    constrained = problem.targets("x" if vertical else "y")
+
     def order(solution: PositionSolution) -> LayerGraph:
-        # A new order is free to move guides outside a pinned interval.
-        layers: list[list[Vertex]] = []
-        for row in graph.layers:
-            nodes = sorted(
-                (k for k in row if isinstance(k, str)),
+        def breadth(k: Vertex) -> Length:
+            return boxes[k].width if vertical else boxes[k].height
+
+        def arrange(row: list[Vertex]) -> list[Vertex]:
+            # Only vertices mentioned by cross-axis rules can force an
+            # infeasible interval. Keep an unconstrained vertex in its
+            # preferred slot whenever there is room, then try nearby slots.
+            fixed = sorted(
+                (k for k in row if isinstance(k, str) and k in constrained),
                 key=lambda k: cross(solution.centers[k]),
             )
-            middle = len(row) // 2
-            before = [k for k in row[:middle] if isinstance(k, int)]
-            beyond = [k for k in row[middle:] if isinstance(k, int)]
-            layers.append([*before, *nodes, *beyond])
-        return replace(graph, layers=layers)
+            if not fixed:
+                return row
+            slots: list[list[Vertex]] = [[] for _ in range(len(fixed) + 1)]
+            room = [
+                cross(solution.centers[b])
+                - cross(solution.centers[a])
+                - (breadth(a) + breadth(b)) / 2
+                - gap
+                for a, b in zip(fixed, fixed[1:])
+            ]
+            slot = 0
+            for key in row:
+                if isinstance(key, str) and key in constrained:
+                    slot += 1
+                    continue
+                need = breadth(key) + gap
+                for i in sorted(range(len(slots)), key=lambda i: abs(i - slot)):
+                    if 0 < i < len(fixed):
+                        if room[i - 1] < need:
+                            continue
+                        room[i - 1] -= need
+                    slots[i].append(key)
+                    break
+            result = list(slots[0])
+            for name, free in zip(fixed, slots[1:]):
+                result.extend([name, *free])
+            return result
+
+        return replace(graph, layers=[arrange(row) for row in graph.layers])
 
     def overlap(
         candidate: LayerGraph,
@@ -112,7 +142,7 @@ def _reorder(
         separated: frozenset[frozenset[str]],
     ) -> tuple[str, str] | None:
         for row in candidate.layers:
-            keys = [k for k in row if isinstance(k, str)]
+            keys = [k for k in row if isinstance(k, str) and k in constrained]
             for a, b in zip(keys, keys[1:]):
                 width = (
                     boxes[a].width + boxes[b].width
@@ -128,7 +158,7 @@ def _reorder(
                     return a, b
         return None
 
-    after = RightOf if vertical else Below
+    failed: tuple[PositionConstraint, ...] = ()
     trials: list[tuple[tuple[PositionConstraint, ...], frozenset[frozenset[str]]]] = [
         ((), frozenset())
     ]
@@ -136,6 +166,7 @@ def _reorder(
         rules, separated = trials.pop()
         trial = problem.try_solve(rules)
         if trial is None:
+            failed = rules
             continue
         if best is not None and trial.penalty + POINT_TOLERANCE.points >= best.penalty:
             return graph, best
@@ -154,11 +185,12 @@ def _reorder(
             continue
         a, b = pair
         seen = separated | {frozenset(pair)}
-        trials.append(((*rules, after(a, b, gap, minimum=True)), seen))
-        trials.append(((*rules, after(b, a, gap, minimum=True)), seen))
+        for left, right in ((b, a), (a, b)):
+            separate = _separate(left, right, gap, vertical, "minimum node spacing")
+            trials.append(((*rules, separate), seen))
 
     # Explain the structural spacing conflict only after exhausting alternatives.
-    return graph, problem.solve(packing)
+    return graph, problem.solve(failed)
 
 
 def _move_guides(

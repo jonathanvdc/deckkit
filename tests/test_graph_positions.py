@@ -367,3 +367,57 @@ def test_measured_alignment_requires_known_nodes_and_identifies_port_offsets():
         for side in ("left", "right")
     }
     assert len(labels) == 2
+
+
+def test_unrelated_free_siblings_do_not_block_feasible_port_preferences():
+    from dataclasses import replace
+
+    from deckkit.graphs import Port
+
+    box = Bounds(pt(0), pt(0), pt(120), pt(20))
+    context = replace(
+        _context("abc"),
+        nodes={"p": NodeGeometry(box, box, box), **_context("abc").nodes},
+        edges=tuple(LayoutEdge("p" + k, "p", k) for k in "abc"),
+    )
+    layout = LayeredLayout(
+        constraints=[
+            Align(Port("p", side="left"), "a", strength="strong"),
+            Align("p", "c", strength="strong"),
+        ]
+    )
+    result = layout.layout(context)
+    assert not result.unmet
+
+
+def test_irrelevant_order_is_omitted_from_conflicting_pins(monkeypatch):
+    from deckkit.constraints import PositionProblem
+
+    calls = 0
+    original = PositionProblem.try_solve
+
+    def count(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        assert calls <= 8
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(PositionProblem, "try_solve", count)
+    pins = [Pin("h", x=pt(1000)), Pin("i", x=pt(1030))]
+    opposite = RightOf("a", "b", pt(20))
+    with pytest.raises(PositionConflict) as conflict:
+        LayeredLayout(constraints=[*pins, opposite]).layout(_context("abcdefghi"))
+    assert all(pin in conflict.value.constraints for pin in pins)
+    assert opposite not in conflict.value.constraints
+
+
+def test_reordered_siblings_do_not_displace_a_distant_guide():
+    context = _guided_context(40)
+    context = GraphLayoutContext(
+        {**context.nodes, **_context("xy").nodes},
+        (*context.edges, LayoutEdge("zx", "z", "x"), LayoutEdge("zy", "z", "y")),
+        ProposedSize(),
+    )
+    baseline = LayeredLayout().layout(context)
+    changed = LayeredLayout(constraints=[RightOf("x", "y", pt(20))]).layout(context)
+    assert baseline.waypoints == changed.waypoints
