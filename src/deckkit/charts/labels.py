@@ -103,6 +103,14 @@ class LabelRequest:
     kind: Literal["point", "outside", "inside"] = "point"
     visible: bool = True
 
+    @property
+    def keys(self) -> tuple[str, ...]:
+        """All named parts, whether placed, omitted or waiting for a reveal."""
+        key = self.text.key
+        if key is None:
+            return ()
+        return (key, leader_key(key)) if self.kind == "point" else (key,)
+
 
 @dataclass(frozen=True)
 class _Label:
@@ -111,6 +119,7 @@ class _Label:
     preferred: Bounds
     kind: Literal["point", "outside", "inside"]
     visible: bool
+    keys: tuple[str, ...]
 
 
 def _contains(outer: Bounds, box: Bounds) -> bool:
@@ -245,11 +254,17 @@ def place_labels(
     if not automatic:
         for request in requests:
             layer.items.append(CanvasItem(request.text, plot, visible=request.visible))
-            if request.kind == "point" and request.text.key:
-                layer.omitted.append(leader_key(request.text.key))
+            layer.omitted.extend(request.keys[1:])
         return layer
     labels = [
-        _Label(r.text, r.mark, r.text.measured_anchor_bounds(canvas), r.kind, r.visible)
+        _Label(
+            r.text,
+            r.mark,
+            r.text.measured_anchor_bounds(canvas),
+            r.kind,
+            r.visible,
+            r.keys,
+        )
         for r in requests
     ]
     if not labels:
@@ -313,8 +328,8 @@ def place_labels(
             reserved_labels.append(box)
             if leader is not None:
                 layer.items.append(CanvasItem(leader, plot, visible=label.visible))
-            elif label.kind == "point" and label.text.key:
-                layer.omitted.append(leader_key(label.text.key))
+            else:
+                layer.omitted.extend(label.keys[1:])
             text = label.text
             shifted = replace(
                 text,
@@ -326,8 +341,5 @@ def place_labels(
             layer.items.append(CanvasItem(shifted, plot, visible=label.visible))
             break
         else:
-            if label.text.key is not None:
-                layer.omitted.append(label.text.key)
-                if label.kind == "point":
-                    layer.omitted.append(leader_key(label.text.key))
+            layer.omitted.extend(label.keys)
     return layer

@@ -11,7 +11,6 @@ from ..drawables.chart import PlotData
 from ..geometry import PathGeometry
 from ..units import Length, pt, require_length
 from .context import ChartContext
-from .keys import leader_key
 from .labels import LabelRequest
 
 Datum = TypeVar("Datum")
@@ -189,10 +188,7 @@ class MarkLayout:
         }
         active.update(entry.key for entry in self.background)
         for request in self.labels:
-            if request.text.key is not None:
-                active.add(request.text.key)
-                if request.kind == "point":
-                    active.add(leader_key(request.text.key))
+            active.update(request.keys)
         for name in names:
             if name not in active:
                 self.anchor(name, None)
