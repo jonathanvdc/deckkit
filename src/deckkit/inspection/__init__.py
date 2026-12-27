@@ -10,6 +10,7 @@ from ..fitting import (
     MeasurementProbe,
 )
 from ..layout import ConstraintFailure, FitAssessment
+from ..sizing import SizeContribution, SizeDerivation
 from .changes import ChangeKind
 from .checks import (
     BoundaryDetails,
@@ -100,6 +101,8 @@ __all__ = [
     "SceneCheck",
     "SceneInspection",
     "Severity",
+    "SizeContribution",
+    "SizeDerivation",
     "SizingInput",
     "SlideCheck",
     "SlideInspection",

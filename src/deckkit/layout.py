@@ -25,6 +25,7 @@ from .fonts import FontResolver
 from .geometry import Cutout, PathGeometry, Point, RelativePoint, Transform
 from .identity import ViewIdentity
 from .measurement import TextMeasurer
+from .sizing import SizeContribution, SizeDerivation
 from .units import Length, pt, require_length
 
 if TYPE_CHECKING:
@@ -159,6 +160,8 @@ class ConstraintFailure:
     available_bounds: Bounds | None = None
     required_bounds: Bounds | None = None
     sizing: SizingInput | None = None
+    path: tuple[SizeContribution, ...] = ()
+    variants: tuple[Hashable, ...] = ()
 
     @property
     def offset(self) -> Length:
@@ -351,6 +354,26 @@ class LayoutContext:
     _shared_width: (
         Callable[[_SharedWidthGroup, MeasurementEnvironment], Length] | None
     ) = field(default=None, repr=False, compare=False)
+
+    def sizing_of(
+        self, measurement: Measurement, *, variants: tuple[Hashable, ...] = ()
+    ) -> SizeDerivation:
+        """Forward the measured fitting dimensions and their recorded sources."""
+        request = self._trace.request_for(measurement) if self._trace else None
+        box = measurement.geometry.fitting_bounds
+        sizing = measurement.plan.sizing
+
+        def extent(axis: Dimension) -> SizeContribution:
+            return SizeContribution(
+                axis,
+                getattr(box, axis),
+                "forward",
+                (sizing.dimension(axis),) if sizing else (),
+                request=request,
+                variants=variants,
+            )
+
+        return SizeDerivation(extent("width"), extent("height"))
 
     @property
     def tracing(self) -> bool:
@@ -903,6 +926,7 @@ class LayoutPlan:
     violations: tuple[LayoutViolation, ...] = ()
     decisions: LayoutDecisions = LayoutDecisions()
     fit: FitDecision[object] | None = field(default=None, compare=False, repr=False)
+    sizing: SizeDerivation | None = field(default=None, compare=False, repr=False)
     local_overflow: AxisSet = field(init=False)
     overflow: AxisSet = field(init=False)
     selection: LayoutSelection = field(init=False)
@@ -1006,6 +1030,7 @@ class LayoutPlan:
         violations: tuple[LayoutViolation, ...] = (),
         decisions: LayoutDecisions = LayoutDecisions(),
         fit: FitDecision[object] | None = None,
+        sizing: SizeDerivation | None = None,
     ) -> LayoutPlan:
         """Place one child, forwarding its exports and shadow in the wrapper's frame."""
         return cls(
@@ -1014,6 +1039,9 @@ class LayoutPlan:
             violations=violations,
             decisions=decisions,
             fit=fit,
+            sizing=sizing
+            if geometry is not None or sizing is not None
+            else primary.plan.sizing,
         ).forwarding(primary)
 
     def __post_init__(self) -> None:

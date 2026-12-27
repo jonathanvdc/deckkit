@@ -97,6 +97,13 @@ class TraceRecorder:
                 return self._record(origin).result.sizing
         return ()
 
+    def request_for(self, measurement: Measurement) -> MeasurementRequest | None:
+        return (
+            self._record(measurement._trace_id)
+            if measurement._trace_id is not None
+            else None
+        )
+
     def _record(self, index: int) -> MeasurementRequest:
         attempt = self._records[index]
         assert attempt is not None
