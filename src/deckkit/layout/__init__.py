@@ -21,8 +21,10 @@ from .constraints import (
 )
 from .declarations import (
     DeclaresDependencies,
+    DeclaresPreferences,
     DeclaresRelationships,
     dependencies_of,
+    preferences_of,
     relationships_of,
 )
 from .dimensions import LayoutDimension, LayoutRect, LayoutSize
@@ -81,6 +83,7 @@ __all__ = [
     "ConstraintFailure",
     "Contains",
     "DeclaresDependencies",
+    "DeclaresPreferences",
     "DeclaresRelationships",
     "Dimension",
     "ExportedAnchor",
@@ -128,6 +131,7 @@ __all__ = [
     "VerticalAlignment",
     "VerticalAlignmentName",
     "dependencies_of",
+    "preferences_of",
     "relationships_of",
     "resolve_vertical_alignment",
     "validate_axes",

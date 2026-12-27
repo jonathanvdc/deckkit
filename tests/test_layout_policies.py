@@ -630,3 +630,45 @@ def test_stack_shares_are_invariant_to_large_finite_weights(compiler):
     stack = HStack(Rectangle().flex(1e308), Rectangle().flex(1e308), spacing=pt(0))
     layout = compiler.compile_view(stack).drawable.children[0]
     assert [child.bounds.width for child in layout.children] == [pt(480), pt(480)]
+
+
+def test_layout_preferences_are_static_scoped_and_typed(compiler):
+    from deckkit.layout import LayoutValueKey, LayoutValues
+
+    order = LayoutValueKey("order", int)
+    unrelated = LayoutValueKey("order", int)
+    color = LayoutValueKey("color", str)
+    observations = []
+
+    class Leaf:
+        def preferences(self, children):
+            assert not children
+            return LayoutValues().with_value(order, 1).with_value(color, "blue")
+
+        def measure(self, proposal, children, context):
+            return LayoutPlan.box(pt(10), pt(10))
+
+    class Parent:
+        def preferences(self, children):
+            values = [child.traits.preferences for child in children]
+            observations.append([v.get(order) for v in values])
+            assert values[0].require(color) == "blue"
+            assert values[0].get(unrelated) is None
+            return LayoutValues()
+
+        def measure(self, proposal, children, context):
+            assert children[0].traits.preferences.require(order) == 4
+            return LayoutPlan.box(pt(0), pt(0))
+
+    leaf = CustomLayoutView(Leaf())
+    compiler.compile_view(
+        CustomLayoutView(
+            Parent(),
+            leaf.layout_preference(order, 3).layout_preference(order, 4),
+            leaf,
+            HStack(leaf),
+        )
+    )
+    assert observations == [[4, 1, None]]
+    with pytest.raises(TypeError, match="order requires int"):
+        leaf.layout_preference(order, "later")

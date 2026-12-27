@@ -30,7 +30,14 @@ from ..units import Length, pt, require_weight
 if TYPE_CHECKING:
     from ..fonts import Font
     from ..geometry import RelativePoint
-    from ..layout import Axes, LayoutResult, VerticalAlignment, VerticalAlignmentName
+    from ..layout import (
+        Axes,
+        LayoutResult,
+        LayoutValueKey,
+        LayoutValues,
+        VerticalAlignment,
+        VerticalAlignmentName,
+    )
     from ..layout.specifications import EdgeInsets, EdgeSet, FrameMaximum
     from ..variables import Occurrence
 
@@ -44,6 +51,7 @@ Modifier = Union[
     tuple[Literal["transition"], Transition],
     tuple[Literal["tokens"], Mapping[DesignToken[Any], TokenAssignment[Any]]],
     tuple[Literal["flex"], float],
+    tuple[Literal["layout_preference"], "LayoutValues"],
     tuple[Literal["boundary"], bool],
     tuple[Literal["hidden"], bool],
     tuple[Literal["opacity"], float],
@@ -312,6 +320,12 @@ class View:
             RelativePoint.center if alignment is None else alignment,
         )
         return ReservedSize(self, spec)
+
+    def layout_preference(self, key: LayoutValueKey[T], value: T) -> Self:
+        """Provide an immutable value to the parent before measurement."""
+        from ..layout import LayoutValues
+
+        return self._with(("layout_preference", LayoutValues().with_value(key, value)))
 
     def flex(self, weight: float = 1) -> Self:
         require_weight(weight, "Flex weight")

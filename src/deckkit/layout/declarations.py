@@ -12,6 +12,7 @@ from .measurement import (
     LayoutOccurrence,
     SharedWidth,
 )
+from .values import LayoutValues
 
 
 @runtime_checkable
@@ -48,3 +49,19 @@ def relationships_of(
     if isinstance(policy, DeclaresRelationships):
         return policy.relationships(children)
     return ()
+
+
+@runtime_checkable
+class DeclaresPreferences(Protocol):
+    """Publish static values for a parent policy before it measures children."""
+
+    def preferences(self, children: Sequence[LayoutOccurrence]) -> LayoutValues: ...
+
+
+def preferences_of(
+    policy: Layout, children: Sequence[LayoutOccurrence]
+) -> LayoutValues:
+    """Only pass child preferences through wrappers that opt into forwarding."""
+    if isinstance(policy, DeclaresPreferences):
+        return policy.preferences(children)
+    return LayoutValues()

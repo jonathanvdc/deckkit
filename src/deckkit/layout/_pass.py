@@ -8,7 +8,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from ..identity import RootSegment
-from .declarations import dependencies_of, relationships_of
+from .declarations import dependencies_of, preferences_of, relationships_of
 from .dimensions import LayoutDimension
 from .measurement import (
     LayoutChild,
@@ -189,6 +189,10 @@ class LayoutPass:
                 if child.occurrence.key is not None:
                     keyed.append(child.view_identity)
                 keyed.extend(child.occurrence.keyed_descendants)
+        preferences = preferences_of(node.layout, tuple(c.occurrence for c in children))
+        for modifier in node.modifiers:
+            if modifier[0] == "layout_preference":
+                preferences = preferences.merging(modifier[1])
         occurrence = LayoutOccurrence(
             node.view_identity,
             meta.key,
@@ -202,6 +206,7 @@ class LayoutPass:
                 meta.flex_minimum,
                 meta.stretches_cross_axis,
                 frozenset(guides),
+                preferences,
             ),
             tuple(keyed),
         )

@@ -215,6 +215,7 @@ class LayoutTraits:
     stretches_cross_axis: bool = False
     # Explicit guides can reach ancestors through inherited placement offsets.
     guide_overrides: frozenset[VerticalAlignment] = frozenset()
+    preferences: LayoutValues = field(default_factory=LayoutValues)
 
 
 @dataclass(frozen=True, eq=False)

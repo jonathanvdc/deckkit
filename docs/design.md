@@ -149,6 +149,22 @@ but may place each supplied child at most once. Repeated occurrences need
 distinct child identities. Use finite, nonnegative dimensions. Negative
 offsets and paint outside the allocation are allowed. A proposal is advisory, and clipping is explicit.
 
+### Preferences before measurement
+
+Use `view.layout_preference(key, value)` to supply an immutable input to
+its parent. For example, a flow layout can define
+`BreakBefore = LayoutValueKey("break before", bool)` and read
+`child.traits.preferences.get(BreakBefore)` before deciding what space
+to offer each item. A policy can also publish defaults by implementing
+`preferences(children)` from `DeclaresPreferences`. It receives child
+occurrences and returns a `LayoutValues` collection. Explicit modifiers
+override those defaults, with the last modifier winning for each key.
+
+A wrapper chooses what to forward. A policy with no declaration starts
+with empty preferences. Use `preferences_of(policy, children)` when
+delegating. Keep values that depend on the proposal in the measured
+plan's outputs instead.
+
 ### From policy to drawing
 
 Each call to `LayoutEngine.layout_result` starts a fresh

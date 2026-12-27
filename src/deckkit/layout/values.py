@@ -1,4 +1,4 @@
-"""Typed outputs shared by layout policies within one measurement."""
+"""Typed layout preferences and measurement outputs."""
 
 from __future__ import annotations
 
@@ -47,6 +47,14 @@ class LayoutValues:
         if not self._items:
             return self
         return LayoutValues(tuple((k, k._bound(v, binding)) for k, v in self._items))
+
+    def merging(self, overrides: LayoutValues) -> LayoutValues:
+        """Keep one value per key, with explicit overrides taking precedence."""
+        if not self._items:
+            return overrides
+        if not overrides._items:
+            return self
+        return LayoutValues(tuple(dict((*self._items, *overrides._items)).items()))
 
     def selecting(self, *keys: LayoutValueKey[Any]) -> LayoutValues:
         """Retain only the published outputs named by a wrapper."""
