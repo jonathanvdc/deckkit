@@ -213,3 +213,25 @@ def test_mistyped_label_preference_does_not_accidentally_opt_in(compiler):
 
     with pytest.raises(TypeError, match="avoid_labels must be a boolean"):
         compiler.compile_view(Annotated(row(), Connector("a", "b", route=Wrong())))
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("force", [True, None])
+def test_suppressing_a_route_can_suppress_other_group_members(compiler, reverse, force):
+    group = NodeGroup(
+        {"gone": Rectangle().hidden(), "keep": Text("a")}, reserve_hidden=False
+    ).key("g")
+    policy = Rungs("paths")
+    links = (
+        Connector(PathAnchor("uses"), "b", key="also", route=policy, visible=force),
+        Connector(PathAnchor("removed"), "a", key="uses", route=policy),
+        Connector(Port("g", "gone"), "b", key="removed", route=policy),
+    )
+    view = Annotated(HStack(row(), group), *(links[::-1] if reverse else links))
+    if force:
+        with pytest.raises(ValueError, match="unavailable attachment"):
+            compiler.compile_view(view)
+    else:
+        layout = compiler.compile_view(view, inspect=True).layout
+        for key in ("also", "uses", "removed"):
+            assert not layout.find(key=key).anchors_available

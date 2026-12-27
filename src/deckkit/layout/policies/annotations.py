@@ -611,14 +611,21 @@ class _Schedule:
     def take(self, anchors: _Anchors, placements: dict[int, Placement]) -> list[_Task]:
         _, index = heappop(self.ready)
         self.queued.remove(index)
-        active = []
-        for task in self.pending.pop(index):
-            empty = task.suppress_if_unavailable(anchors)
-            if empty is not None:
-                placements[task.index] = empty
-                self.completed(task)
-            else:
-                active.append(task)
+        active = self.pending.pop(index)
+        # A suppressed member can make another member of the same route
+        # group unavailable, even one declared earlier in that group.
+        while active:
+            survivors = []
+            for task in active:
+                empty = task.suppress_if_unavailable(anchors)
+                if empty is None:
+                    survivors.append(task)
+                else:
+                    placements[task.index] = empty
+                    self.completed(task)
+            if len(survivors) == len(active):
+                break
+            active = survivors
         waiting = {
             _owner(target)
             for task in active
