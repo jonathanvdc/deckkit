@@ -151,3 +151,12 @@ def test_graph_leaders_use_the_selected_member_port(compiler):
     layout = compiler.compile_view(graph, inspect=True).layout
     (line,) = [n.path for n in layout.walk() if n.path]
     assert line.length == pt(14)
+
+
+def test_route_along_label_border_counts_as_contact():
+    from deckkit._label_placement import Obstacles
+    from deckkit.geometry import Bounds, OrientedBounds, PathGeometry, Point
+
+    route = PathGeometry((Point(pt(0), pt(20)), Point(pt(120), pt(20))))
+    obstacles = Obstacles.collect([], [route])
+    assert obstacles.score(OrientedBounds(Bounds(pt(20), pt(20), pt(80), pt(30)))).clear

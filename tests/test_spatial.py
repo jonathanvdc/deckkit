@@ -16,6 +16,9 @@ def path(*xy):
 @pytest.mark.parametrize(
     "a,b,distance,overlap",
     [
+        (box(0, 0), box(5, 5, 0, 0), 0, False),
+        (box(0, 0), box(-20, 5, 40, 0), 0, False),
+        (path((0, 0), (10, 10)), box(5, 0, 0, 20), 0, False),
         (box(0, 0), box(13, 14), 5, False),
         (box(0, 0), box(10, 0), 0, False),
         (box(0, 0), box(5, 5), 0, True),

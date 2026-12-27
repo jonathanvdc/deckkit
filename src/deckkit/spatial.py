@@ -86,17 +86,42 @@ def _crossing(a: Point, b: Point, c: Point, d: Point) -> tuple[Point, ...]:
     return (a.interpolate(b, lo), a.interpolate(b, hi))
 
 
+def interior_interval(
+    box: OrientedBounds, a: Point, b: Point
+) -> tuple[float, float] | None:
+    """Fractions inside a rectangle, excluding runs along its boundary."""
+    interval = box.interval(a, b)
+    if interval is not None:
+        lo, hi = interval
+        if box.contains(a.interpolate(b, (lo + hi) / 2), inset=POINT_TOLERANCE):
+            return interval
+    return None
+
+
 def _path_overlap(path: PathGeometry, box: OrientedBounds) -> tuple[Point, ...]:
     for a, b in _segments(path):
-        interval = box.interval(a, b)
-        if interval is None:
-            continue
-        start, end = interval
-        # A segment following an edge only touches the rectangle.
-        mid = a.interpolate(b, (start + end) / 2)
-        if box.contains(mid, inset=POINT_TOLERANCE):
+        interval = interior_interval(box, a, b)
+        if interval is not None:
+            start, end = interval
             return (a.interpolate(b, start), a.interpolate(b, end))
     return ()
+
+
+def _contact(first: Region, second: Region) -> Point | None:
+    """An empty frame has no interior, but can still touch another region."""
+    if not isinstance(first, OrientedBounds) or (
+        first.box.width.points and first.box.height.points
+    ):
+        return None
+    a, b = first.corners[0], first.corners[2]
+    if isinstance(second, OrientedBounds):
+        interval = second.interval(a, b)
+        return a.interpolate(b, interval[0]) if interval else None
+    for c, d in _segments(second):
+        hit = _crossing(a, b, c, d)
+        if hit:
+            return hit[0]
+    return None
 
 
 def _overlap(first: Region, second: Region) -> tuple[Point, ...]:
@@ -128,6 +153,10 @@ def proximity(first: Shape, second: Shape) -> Proximity:
     overlap = _overlap(left, right)
     if overlap:
         return Proximity(overlap[0], overlap[0], overlap)
+
+    contact = _contact(left, right) or _contact(right, left)
+    if contact is not None:
+        return Proximity(contact, contact)
 
     def pairs() -> Iterator[Proximity]:
         for a, b in _segments(left):

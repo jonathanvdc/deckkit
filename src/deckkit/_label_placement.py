@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from .geometry import Bounds, OrientedBounds, PathGeometry, Point
-from .spatial import Interference
+from .spatial import Interference, interior_interval
 from .units import Length, pt, require_length
 
 
@@ -36,7 +36,7 @@ class Obstacles:
     def score(self, region: OrientedBounds) -> Interference:
         return Interference(
             sum(region.overlap_area(b) for b in self.boxes),
-            sum(region.interval(a, b) is not None for a, b in self.segments),
+            sum(interior_interval(region, a, b) is not None for a, b in self.segments),
             sum(region.overlap_area(v) for v in self.vertices),
         )
 
