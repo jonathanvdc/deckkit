@@ -141,3 +141,30 @@ def test_flex_space_records_other_members_and_spacing(compiler):
 
     assert any(c.request and c.request.key == "fixed" for c in walk(offer))
     assert any(c.label == "spacing" and c.extent == pt(10) for c in walk(offer))
+
+
+def test_custom_selection_automatically_groups_ideal_and_actual_probes(compiler):
+    from deckkit.layouts import select_first_fitting
+    from deckkit.views import LayoutView, Rectangle, Text
+
+    class Policy:
+        def measure(self, proposal, children, context):
+            return select_first_fitting(
+                children, proposal, axes="width", measurement="ideal"
+            ).wrapping()
+
+    class Choice(LayoutView):
+        def resolve_layout(self, lookup):
+            return Policy()
+
+    view = (
+        Choice(Rectangle().frame(width=pt(200)), Text("ok"), Text("fallback"))
+        .key("choice")
+        .frame(width=pt(110))
+    )
+    traced = compiler.compile_view(view, trace=True).layout.find(key="choice")
+    assert [len(c.probes) for c in traced.fit.candidates] == [1, 2]
+    assert traced.fit.selected_alternative == traced.children[0].identity
+    assert (
+        compiler.compile_view(view, inspect=True).layout.find(key="choice").fit is None
+    )

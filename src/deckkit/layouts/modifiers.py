@@ -10,9 +10,8 @@ from .._font_fitting import (
     SharedFontSize,
     select_font_plan,
 )
-from ..fitting import AlternativeFitDecision, FitSearch, FontFitDecision
+from ..fitting import FitSearch, FontFitDecision, select_first_fitting
 from ..geometry import Bounds, RelativePoint, Transform
-from ..identity import ViewIdentity
 from ..layout import (
     Axes,
     AxisSet,
@@ -24,7 +23,6 @@ from ..layout import (
     LayoutContext,
     LayoutDecisions,
     LayoutExports,
-    LayoutOverflow,
     LayoutPlan,
     LayoutViolation,
     Measurement,
@@ -264,48 +262,9 @@ class ViewThatFitsLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
-        ideal = proposal.ideal(self.axes) if self.measurement == "ideal" else None
-        search = (
-            FitSearch[ViewIdentity](proposal, self.axes) if context.tracing else None
-        )
-        for child in children[:-1]:
-            try:
-                if ideal is not None:
-                    trial = child.measure(
-                        ideal,
-                        observe=search.observe(child.view_identity, "ideal")
-                        if search
-                        else None,
-                    )
-                    if not trial.fits(proposal, self.axes):
-                        continue
-                measured = child.measure(
-                    proposal,
-                    observe=search.observe(child.view_identity, "proposed")
-                    if search
-                    else None,
-                )
-            except LayoutOverflow:
-                continue
-            if measured.fits(proposal, self.axes):
-                break
-        else:
-            child = children[-1]
-            measured = child.measure(
-                proposal,
-                observe=search.observe(child.view_identity, "fallback")
-                if search
-                else None,
-            )
-        fit = None
-        if search:
-            fit = AlternativeFitDecision(
-                search.axes,
-                search.candidates,
-                search.index(child.view_identity),
-                self.measurement,
-            )
-        return LayoutPlan.wrapping(Placement(child, measured), fit=fit)
+        return select_first_fitting(
+            children, proposal, axes=self.axes, measurement=self.measurement
+        ).wrapping()
 
 
 @dataclass(frozen=True)

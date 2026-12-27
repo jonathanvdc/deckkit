@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Generic, Literal, TypeVar
 
@@ -14,6 +14,12 @@ from .layout import (
     ConstraintFailure,
     FitAssessment,
     FitMeasurement,
+    LayoutChild,
+    LayoutDecisions,
+    LayoutOverflow,
+    LayoutPlan,
+    Measurement,
+    Placement,
     ProposedSize,
 )
 from .units import Length
@@ -154,3 +160,65 @@ class FitSearch(Generic[_Value]):
 
     def index(self, value: _Value) -> int:
         return next(i for i, c in enumerate(self._candidates) if c.value == value)
+
+
+@dataclass(frozen=True)
+class FitSelection(Generic[_T_co]):
+    """The winning value and live measurement, with optional detached evidence."""
+
+    value: _T_co
+    child: LayoutChild
+    measurement: Measurement
+    decision: FitDecision[object] | None
+
+    def wrapping(self, *, decisions: LayoutDecisions | None = None) -> LayoutPlan:
+        return LayoutPlan.wrapping(
+            Placement(self.child, self.measurement),
+            decisions=decisions or LayoutDecisions(),
+            fit=self.decision,
+        )
+
+
+def select_first_fitting(
+    candidates: Sequence[LayoutChild],
+    proposal: ProposedSize,
+    *,
+    axes: Axes = "both",
+    measurement: FitMeasurement = "proposed",
+) -> FitSelection[ViewIdentity]:
+    """Prefer the first fitting alternative. Always place the final fallback."""
+    if not candidates:
+        raise ValueError("At least one alternative is required")
+    if measurement not in ("ideal", "proposed"):
+        raise ValueError("Expected ideal or proposed measurement")
+    search = FitSearch[ViewIdentity](proposal, axes)
+    ideal = proposal.ideal(axes) if measurement == "ideal" else None
+    for child in candidates[:-1]:
+        try:
+            if ideal is not None:
+                trial = child.measure(
+                    ideal, observe=search.observe(child.view_identity, "ideal")
+                )
+                if not trial.fits(proposal, axes):
+                    continue
+            measured = child.measure(
+                proposal, observe=search.observe(child.view_identity, "proposed")
+            )
+        except LayoutOverflow:
+            continue
+        if measured.fits(proposal, axes):
+            break
+    else:
+        child = candidates[-1]
+        measured = child.measure(
+            proposal, observe=search.observe(child.view_identity, "fallback")
+        )
+    decision = None
+    if search.candidates:
+        decision = AlternativeFitDecision(
+            search.axes,
+            search.candidates,
+            search.index(child.view_identity),
+            measurement,
+        )
+    return FitSelection(child.view_identity, child, measured, decision)

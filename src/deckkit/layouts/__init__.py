@@ -1,5 +1,6 @@
 """Composable layout policies, independent of views and rendering backends."""
 
+from ..fitting import FitSelection, select_first_fitting
 from .annotations import AnnotatedLayout, ConnectorLayout
 from .containers import OverlayLayout, PassthroughLayout, StackLayout
 from .modifiers import FrameLayout, PaddingLayout
@@ -9,6 +10,7 @@ __all__ = [
     "AnnotatedLayout",
     "CanvasLayout",
     "ConnectorLayout",
+    "FitSelection",
     "FrameLayout",
     "ImageLayout",
     "OverlayLayout",
@@ -17,4 +19,5 @@ __all__ = [
     "ShapeLayout",
     "StackLayout",
     "TextLayout",
+    "select_first_fitting",
 ]
