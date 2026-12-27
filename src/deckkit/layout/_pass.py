@@ -54,7 +54,6 @@ class _DeclaresRelationships(Protocol):
 class _Entry:
     node: ExpandedView
     occurrence: LayoutOccurrence
-    traits: LayoutTraits
     children: tuple[_Child, ...]
 
 
@@ -67,10 +66,6 @@ class _Child(LayoutChild):
     @property
     def occurrence(self) -> LayoutOccurrence:
         return self.entry.occurrence
-
-    @property
-    def traits(self) -> LayoutTraits:
-        return self.entry.traits
 
     @property
     def dependencies(self) -> LayoutDependencies:
@@ -91,8 +86,11 @@ class _Child(LayoutChild):
 @dataclass(frozen=True)
 class _ChildInfo:
     occurrence: LayoutOccurrence
-    traits: LayoutTraits
     dependencies: LayoutDependencies
+
+    @property
+    def traits(self) -> LayoutTraits:
+        return self.occurrence.traits
 
 
 class DependencyResolver:
@@ -160,9 +158,7 @@ class DependencyResolver:
         )
         for group in self.reads.get(child.occurrence, ()):
             declared = declared.including_width(self._group_inputs(group))
-        self.resolved[child.occurrence] = _ChildInfo(
-            child.occurrence, child.traits, declared
-        )
+        self.resolved[child.occurrence] = _ChildInfo(child.occurrence, declared)
         self._active.remove(child)
 
 
@@ -211,16 +207,15 @@ class LayoutPass:
             segment.view_type,
             type(node.layout),
             meta.role,
-        )
-        traits = LayoutTraits(
-            meta.hidden, meta.flex, meta.flex_minimum, meta.stretches_cross_axis
+            LayoutTraits(
+                meta.hidden, meta.flex, meta.flex_minimum, meta.stretches_cross_axis
+            ),
         )
 
         self.views[occurrence] = node
         entry = _Entry(
             node,
             occurrence,
-            traits,
             tuple(self._build(c) for c in node.layout_children),
         )
         return _Child(self, entry, self.context.environment)

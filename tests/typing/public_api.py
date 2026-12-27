@@ -197,6 +197,7 @@ class CustomLayout:
     def dependencies(self, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
         child = children[0]
         assert_type(child.traits, LayoutTraits)
+        assert_type(child.occurrence.traits, LayoutTraits)
         assert_type(child.occurrence, LayoutOccurrence)
         assert_type(child.dependencies, LayoutDependencies)
         return LayoutDependencies.combining(children)

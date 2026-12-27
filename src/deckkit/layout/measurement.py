@@ -206,6 +206,16 @@ class ChildRole(Enum):
     ALTERNATIVE = auto()
 
 
+@dataclass(frozen=True)
+class LayoutTraits:
+    """Information used by a parent when arranging a child."""
+
+    hidden: bool = False
+    flex: float = 0
+    flex_minimum: tuple[Length, Length] | None = None
+    stretches_cross_axis: bool = False
+
+
 @dataclass(frozen=True, eq=False)
 class LayoutOccurrence:
     """Static identity of one expanded view, independent of a layout pass."""
@@ -216,16 +226,7 @@ class LayoutOccurrence:
     view_type: type[View]
     layout_type: type[Layout]
     role: ChildRole
-
-
-@dataclass(frozen=True)
-class LayoutTraits:
-    """Information used by a parent when arranging a child."""
-
-    hidden: bool = False
-    flex: float = 0
-    flex_minimum: tuple[Length, Length] | None = None
-    stretches_cross_axis: bool = False
+    traits: LayoutTraits
 
 
 @dataclass(frozen=True)
@@ -290,7 +291,9 @@ class LayoutChildInfo(Protocol):
     @property
     def occurrence(self) -> LayoutOccurrence: ...
     @property
-    def traits(self) -> LayoutTraits: ...
+    def traits(self) -> LayoutTraits:
+        return self.occurrence.traits
+
     @property
     def dependencies(self) -> LayoutDependencies: ...
 

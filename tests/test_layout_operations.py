@@ -789,12 +789,13 @@ def test_relationships_register_before_dependency_calculation(compiler):
             return self
 
         def relationships(self, children):
+            assert not children[0].traits.hidden
             events.append(("register", children[0].key))
             return (SharedWidth(group, children[0]),)
 
         def dependencies(self, children):
             assert not hasattr(children[0], "measure")
-            assert children[0].traits.hidden is False
+            assert children[0].traits is children[0].occurrence.traits
             events.append(("resolve", children[0].occurrence.key))
             return LayoutDependencies.combining(children)
 

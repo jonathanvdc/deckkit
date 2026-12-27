@@ -228,7 +228,8 @@ to center one child in the widest ideal width of all participants.
 `ItemList` uses this policy for its marker column.
 
 A custom policy can define `relationships(self, children)`. Its arguments
-are direct child occurrences. Return `(SharedWidth(group, children[0]),)`
+are direct child occurrences. Each occurrence includes its layout traits,
+so policies can choose participants before resolving dependencies. Return `(SharedWidth(group, children[0]),)`
 to contribute the first child's ideal width or `(SharedWidth(group),)`
 to read the group without contributing. During measurement, call
 `context.shared_width(group)` to obtain a `LayoutDimension`. Each
