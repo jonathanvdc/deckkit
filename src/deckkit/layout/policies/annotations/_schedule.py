@@ -18,7 +18,7 @@ from ... import (
     Measurement,
     Placement,
 )
-from ...anchors import anchor_owner
+from ...anchors import anchor_owner, index_by_anchor_owner
 from ._plans import ResolvedAnnotation, ResolvedConnector, ResolvedLabel
 from ._scope import (
     AnchorScope,
@@ -184,11 +184,9 @@ class _Schedule:
         self.ranked = False
         self.unplaceable: set[int] = set()
         self.has_labels = any(isinstance(t.annotation, ResolvedLabel) for t in tasks)
-        producers = {
-            owner: task.index
-            for task in tasks
-            for owner in task.child.occurrence.anchor_owners
-        }
+        producers = index_by_anchor_owner(
+            (task.child.occurrence, task.index) for task in tasks
+        )
         for task in tasks:
             for target in task.annotation.inputs:
                 state = anchors.state(target)

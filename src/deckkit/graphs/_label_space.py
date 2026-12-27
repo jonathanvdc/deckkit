@@ -16,7 +16,7 @@ from ..layout import (
     MeasurementKey,
     ProposedSize,
 )
-from ..layout.anchors import anchor_owner
+from ..layout.anchors import anchor_owner, index_by_anchor_owner
 from ..layout.policies.annotations import (
     ResolvedAnnotation,
     ResolvedLabel,
@@ -115,11 +115,9 @@ def measure_spaces(
     children: Sequence[LayoutChild],
     plans: tuple[ResolvedAnnotation, ...],
 ) -> EdgeSpaces:
-    producers = {
-        key: plan
-        for child, plan in zip(children, plans)
-        for key in child.occurrence.anchor_owners
-    }
+    producers = index_by_anchor_owner(
+        (child.occurrence, plan) for child, plan in zip(children, plans)
+    )
     entries = []
     for request in requests:
         label = request.measure(children[request.child])

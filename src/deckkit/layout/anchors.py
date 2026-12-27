@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
-from typing import Union
+from typing import TYPE_CHECKING, TypeVar, Union
 
 from ..geometry import Bounds, OrientedBounds, PathGeometry, Transform
 from ..identity import ViewIdentity
 
+if TYPE_CHECKING:
+    from .measurement import LayoutOccurrence
+
+_T = TypeVar("_T")
 _IDENTITY = Transform()
 
 
@@ -28,6 +33,17 @@ AnchorTarget = Union[ViewIdentity, ExportedAnchor]
 
 def anchor_owner(target: AnchorTarget) -> ViewIdentity:
     return target.owner if isinstance(target, ExportedAnchor) else target
+
+
+def index_by_anchor_owner(
+    entries: Iterable[tuple[LayoutOccurrence, _T]],
+) -> dict[ViewIdentity, _T]:
+    """Associate each addressable descendant with the enclosing child's value."""
+    return {
+        owner: value
+        for occurrence, value in entries
+        for owner in occurrence.anchor_owners
+    }
 
 
 @dataclass(frozen=True)
