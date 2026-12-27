@@ -108,24 +108,21 @@ class LayoutContext:
         return self._shared_width(group, self.environment)
 
 
+@dataclass(eq=False, repr=False)
 class LayoutOverflow(ValueError):
-    """A failed probe, retaining the comparisons that made layout impossible."""
+    """A failed probe retaining local comparisons and their parent-axis effects."""
 
-    def __init__(
-        self,
-        available: LayoutDimension | LayoutSize,
-        required: LayoutDimension | LayoutSize,
-        *,
-        owner: ViewIdentity | None = None,
-        variants: tuple[Hashable, ...] = (),
-        reason: str | None = None,
-    ):
-        self.reason = reason
-        self.variants = variants
-        self.limit, self.demand = available, required
+    limit: LayoutDimension | LayoutSize
+    demand: LayoutDimension | LayoutSize
+    owner: ViewIdentity | None = None
+    variants: tuple[Hashable, ...] = ()
+    reason: str | None = None
+    _projection: tuple[AxisSet, AxisSet] = (AxisSet(width=True), AxisSet(height=True))
+
+    def __post_init__(self) -> None:
+        available, required = self.limit, self.demand
         pairs: tuple[tuple[LayoutDimension, LayoutDimension], ...]
-        self.owner = owner
-        self.identity = str(owner) if owner else None
+        self.identity = str(self.owner) if self.owner else None
         if isinstance(available, LayoutSize) and isinstance(required, LayoutSize):
             pairs = (
                 (available.width, required.width),
@@ -156,8 +153,8 @@ class LayoutOverflow(ValueError):
             f"but only {a.value.points:,.6g} pt is available."
             for a, b in self.comparisons
         )
-        if reason:
-            details = f"{reason}. {details}"
+        if self.reason:
+            details = f"{self.reason}. {details}"
         path = f"\nView path: {self.identity}" if self.identity else ""
         super().__init__(
             f"{details} Shorten content, increase its frame, or allocate flexible space."
@@ -172,7 +169,7 @@ class LayoutOverflow(ValueError):
                 origin,
                 a,
                 b,
-                AxisSet.of(a.axis),
+                self._projection[0 if a.axis == "width" else 1],
                 "exception",
                 variants=self.variants,
             )
@@ -180,24 +177,24 @@ class LayoutOverflow(ValueError):
         )
 
     def in_variant(self, key: Hashable) -> LayoutOverflow:
-        return LayoutOverflow(
-            self.limit,
-            self.demand,
-            owner=self.owner,
-            variants=(key, *self.variants),
-            reason=self.reason,
+        return replace(self, variants=(key, *self.variants))
+
+    def rotated(self, degrees: float) -> LayoutOverflow:
+        """Project each local axis separately through the enclosing rotation."""
+        width, height = self._projection
+        return replace(
+            self, _projection=(width.rotated(degrees), height.rotated(degrees))
         )
 
     def propagated(
         self, owner: ViewIdentity, binding: ProposalBinding | None
     ) -> LayoutOverflow:
         """Translate a local comparison into the calling policy's coordinates."""
-        return LayoutOverflow(
-            self.limit.bound(binding) if binding else self.limit,
-            self.demand.bound(binding) if binding else self.demand,
+        return replace(
+            self,
+            limit=self.limit.bound(binding) if binding else self.limit,
+            demand=self.demand.bound(binding) if binding else self.demand,
             owner=self.owner or owner,
-            variants=self.variants,
-            reason=self.reason,
         )
 
 

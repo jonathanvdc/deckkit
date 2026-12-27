@@ -446,7 +446,11 @@ class RotationLayout:
         # Quarter turns exchange the two independent limits exactly. An
         # oblique bounding box has no such inverse for an unknown child.
         offer = proposal.transposed() if self.degrees % 180 == 90 else proposal
-        return LayoutPlan.rotating(child.measure(offer), self.degrees)
+        try:
+            measured = child.measure(offer)
+        except LayoutOverflow as failure:
+            raise failure.rotated(self.degrees) from failure
+        return LayoutPlan.rotating(measured, self.degrees)
 
 
 @dataclass(frozen=True)

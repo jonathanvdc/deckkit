@@ -209,6 +209,8 @@ class FitSummary:
         axes = AxisSet()
         for v in self.violations:
             axes |= v.overflow
+        for failure in self.exceptions:
+            axes |= failure.contribution
         return axes
 
     @cached_property
@@ -245,10 +247,7 @@ class FitSummary:
         owner, violations = self.owner, self.failures
         mask = AxisSet.of(axes)
         if geometry is None:
-            affected = AxisSet()
-            for cause in violations:
-                affected |= cause.contribution
-            return FitAssessment(False, affected, violations)
+            return FitAssessment(False, overflow, violations)
         exceeded = geometry.fitting.exceeds(proposal) & mask
         affected = exceeded | (overflow & mask)
         causes = [

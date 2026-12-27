@@ -830,3 +830,31 @@ def test_combined_dimensions_only_name_a_common_variant(compiler):
     assert failure(split.rotation(45)).variants == ()
     # Same spelling in unrelated occurrences must not imply the same branch.
     assert failure(HStack(square, square)).variants == ()
+
+
+@pytest.mark.parametrize(
+    ("angle", "axis"), [(90, "height"), (180, "width"), (45, "both")]
+)
+def test_failed_probe_keeps_local_comparison_and_rotates_its_contribution(
+    compiler, angle, axis
+):
+    from deckkit.layout import AxisSet
+    from deckkit.views import Canvas
+
+    def render(context, size):
+        size.require(width=pt(180), reason="Wide plot")
+        return ()
+
+    view = ViewThatFits(Canvas(render).key("panel").rotation(angle), "ok").key("choice")
+    scene = compiler.compile_view(
+        view.frame(width=pt(120), height=pt(100)), trace=True
+    ).inspect()
+    fit = scene.layout.find(key="choice").fit
+    (failure,) = fit.limiting_constraints
+    expected = AxisSet.of(axis)
+    assert fit.limiting_axes == failure.contribution == expected
+    assert fit.rejected[0].outcome.request.result.overflow == expected
+    assert scene.trace.find(key="panel").result.overflow == AxisSet.of("width")
+    assert failure.axis == "width" and failure.required == pt(180)
+    assert failure.required_source.label == "Wide plot"
+    assert failure.available == pt(100 if angle == 90 else 120)
