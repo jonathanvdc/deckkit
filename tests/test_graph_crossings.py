@@ -54,3 +54,15 @@ def test_second_seed_recovers_planar_layout_for_a_shared_expression():
     best, *_, initial = graph.orderings([[]] * 4)
     assert initial.layers == graph.layers
     assert best.crossings() == 0
+
+
+def test_middle_rank_considers_both_fans_with_fixed_outer_rows():
+    rows = ["abc", "defg", "hij"]
+    pairs = ["ad", "af", "bd", "be", "cd", "dh", "dj", "ej", "fi", "fj", "gi", "gj"]
+    graph = LayerGraph.build(
+        {k: i for i, row in enumerate(rows) for k in row},
+        tuple(LayoutEdge(pair, *pair) for pair in pairs),
+    )
+    best = graph.orderings([[("a", "b"), ("b", "c")], [], [("h", "i"), ("i", "j")]])[0]
+    assert best.crossings() == 5
+    assert best.layers[1] == list("fdge")
