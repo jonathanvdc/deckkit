@@ -6,7 +6,7 @@ import reprlib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from enum import Enum
-from typing import TYPE_CHECKING, Generic, TypeVar
+from typing import TYPE_CHECKING, Generic, TypeVar, Union, overload
 
 from typing_extensions import Unpack
 
@@ -33,6 +33,17 @@ if TYPE_CHECKING:
     from .report import SceneInspection, SlideInspection
 
 _T_co = TypeVar("_T_co", covariant=True)
+_Metric = Union[
+    Length,
+    Point,
+    Bounds,
+    PathGeometry,
+    AnchorGeometry,
+    FontSample,
+    tuple["_Metric", ...],
+    None,
+]
+_M = TypeVar("_M", bound=_Metric)
 
 
 class StabilityFailure(str, Enum):
@@ -78,6 +89,8 @@ class StabilityDetails(Generic[_T_co]):
 
 
 def _describe(a: object, b: object, tolerance: Length | None) -> str:
+    if a is None or b is None:
+        return "became unavailable" if b is None else "became available"
     if isinstance(a, Point) and isinstance(b, Point):
         distances = []
         for d, positive, negative in (
@@ -131,6 +144,8 @@ def _describe(a: object, b: object, tolerance: Length | None) -> str:
 def _changed(a: object, b: object, tolerance: Length | None) -> bool:
     if tolerance is None:
         return a != b
+    if a is None or b is None:
+        return a is not b
     if isinstance(a, Length) and isinstance(b, Length):
         return differs(a, b, tolerance)
     if isinstance(a, Point) and isinstance(b, Point):
@@ -278,6 +293,28 @@ def _rule(
         required,
         parent_relative=parent_relative,
     )
+
+
+@overload
+def stable(
+    selector: LayoutSelector | None = None,
+    *,
+    measure: Callable[[LayoutNode], _M],
+    name: str = "Measurement",
+    tolerance: Length | None,
+    **options: Unpack[_Window],
+) -> StabilityCheck[_M]: ...
+
+
+@overload
+def stable(
+    selector: LayoutSelector | None = None,
+    *,
+    measure: Callable[[LayoutNode], _T_co],
+    name: str = "Measurement",
+    tolerance: None = None,
+    **options: Unpack[_Window],
+) -> StabilityCheck[_T_co]: ...
 
 
 def stable(

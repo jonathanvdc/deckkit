@@ -514,7 +514,9 @@ raises `LookupError`, as does an unavailable initial built-in measurement.
   set of runs also produces a warning. For an aggregate, pass
   `measure=distinct_font_sizes` to `stable`.
 - `stable` compares custom values by equality. Pass a length tolerance for
-  lengths, geometry or tuples of those measurements. Built-in checks and
+  lengths, geometry or tuples of those measurements. Optional values may
+  be `None`, with a change reported when a value appears or disappears.
+  Built-in checks and
   comparisons allow `pt(1e-6)` per coordinate by default.
 
 `StabilityDetails` carries the baseline step, values, tolerance and failure

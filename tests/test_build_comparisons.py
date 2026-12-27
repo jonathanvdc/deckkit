@@ -663,3 +663,27 @@ def test_zero_tolerance_self_comparison_under_nested_rotations():
         .rotation(12.5)
     )
     assert not slide.compare(0, 0, tolerance=pt(0)).changed
+
+
+def test_custom_geometry_can_be_absent_with_a_tolerance():
+    from deckkit.inspection import stable
+
+    label = Text("Label").key("x")
+    slide = builds(label.hidden(), label.hidden(), label)
+    (finding,) = slide.check(
+        stable(key="x", measure=lambda n: n.visible_bounds, tolerance=pt(1))
+    )
+    assert finding.location.step == 2
+    assert "became available" in finding.message
+    assert (
+        len(
+            slide.check(
+                stable(
+                    key="x",
+                    measure=lambda n: (n.visible_bounds, n.bounds),
+                    tolerance=pt(1),
+                )
+            )
+        )
+        == 1
+    )

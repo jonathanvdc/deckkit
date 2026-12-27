@@ -773,6 +773,11 @@ def check_api(compiler: Compiler) -> None:
         ),
         Diagnostics,
     )
+    assert_type(
+        stable(selector, measure=lambda n: n.visible_bounds, tolerance=pt(1)),
+        StabilityCheck[Optional[Bounds]],
+    )
+    stable(selector, measure=lambda n: n.key, tolerance=pt(1))  # type: ignore[type-var]
     stable_bounds(key="item", when="painted")  # type: ignore[arg-type]
     assert_type(
         comparison.render_svg(root=owner, overlay=ComparisonOverlay(paths=True)), str
