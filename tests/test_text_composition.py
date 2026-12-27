@@ -56,3 +56,37 @@ def test_composed_paragraph_wraps_and_styles_across_fragments(compiler):
 
     assert measure(paragraph).bounds == measure(reference).bounds
     assert measure(paragraph).font_samples() == measure(reference).font_samples()
+
+
+def test_key_selects_one_repeated_fragment_even_after_restyling(compiler):
+    from deckkit.views import TextRange
+
+    part = TextSpan.code("map", key="call")
+    text = Text.compose("map\r\nmap ", part).highlight(TextRange(8, 9))
+    expected = (
+        Text(TextLine("map"), TextLine("map ", TextSpan.code("map")))
+        .anchor("call", TextRange(8, 11))
+        .highlight(TextRange(8, 9))
+    )
+
+    def call(view):
+        return (
+            compiler.compile_view(view, inspect=True)
+            .inspect()
+            .layout.root.anchor("call")
+        )
+
+    assert call(text) is not None
+    assert call(text) == call(expected)
+    assert call(Text(TextLine(part))) is not None
+    with pytest.raises(ValueError, match="Duplicate text anchor"):
+        text.anchor("call", TextRange(0, 3))
+
+
+def test_span_keys_respect_source_boundaries():
+    with pytest.raises(ValueError, match="Duplicate text anchor"):
+        Text.compose(TextSpan("x", key="k"), "\n", TextSpan.code("y", key="k"))
+    with pytest.raises(ValueError, match="grapheme"):
+        Text.compose(TextSpan("e", key="k"), "\u0301")
+    with pytest.raises(ValueError, match="nonempty"):
+        TextSpan("", key="k")

@@ -21,7 +21,7 @@ from ..expanded_views import ExpandedMetadata, ExpandedText
 from ..layout.policies import TextLayout
 from ..measurement import StyledTextLine, StyledTextSpan, TextFlow
 from ..paint import LinearGradient
-from ..selection import ResolvedSelection, SourceIndex, normalize_newlines
+from ..selection import ResolvedSelection, SourceIndex, TextRange, normalize_newlines
 from ..theme import (
     CodeFont,
     Color,
@@ -43,20 +43,27 @@ from .view import View
 class TextSpan:
     text: str
     style: SpanStyle = field(default_factory=SpanStyle)
+    key: str | None = None
 
     @classmethod
-    def code(cls, text: str, style: SpanStyle | None = None) -> Self:
+    def code(
+        cls, text: str, style: SpanStyle | None = None, *, key: str | None = None
+    ) -> Self:
         """Use the theme's code face at the surrounding paragraph size."""
         base = SpanStyle(face=CodeFont, text_role="code")
         if style is not None and not isinstance(style, SpanStyle):
             raise TypeError("TextSpan style must be a SpanStyle")
-        return cls(text, base.overlay(style) if style is not None else base)
+        return cls(text, base.overlay(style) if style is not None else base, key=key)
 
     def __post_init__(self) -> None:
         if not isinstance(self.style, SpanStyle):
             raise TypeError("TextSpan style must be a SpanStyle")
         if not isinstance(self.text, str):
             raise TypeError("TextSpan.text must be a string")
+        if self.key is not None and (
+            not isinstance(self.key, str) or not self.key or not self.text
+        ):
+            raise ValueError("A keyed span requires a nonempty key and text")
         if "\n" in self.text or "\r" in self.text:
             raise ValueError(
                 "TextSpan cannot contain newlines; use separate TextLine values"
@@ -216,6 +223,21 @@ class Text(_TextRanges, PrimitiveView):
         names = [name for line in structured for name, _ in line.boundaries]
         if len(names) != len(set(names)):
             raise ValueError("Text boundary names must be unique")
+        # Resolve once in normalized source coordinates. Later styling may
+        # split an authored fragment into multiple spans or glyph runs.
+        offset = 0
+        anchors: dict[str, ResolvedSelection] = {}
+        for line in structured:
+            for span in line.spans:
+                end = offset + len(span.text)
+                if span.key is not None:
+                    if span.key in anchors:
+                        raise ValueError(f"Duplicate text anchor {span.key!r}")
+                    anchors[span.key] = self.source.resolve(TextRange(offset, end))
+                offset = end
+            offset += 1
+        if anchors:
+            object.__setattr__(self, "_range_anchors", tuple(anchors.items()))
 
     @classmethod
     def compose(
