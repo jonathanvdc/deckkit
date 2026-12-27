@@ -263,3 +263,13 @@ def test_highlights_preserve_anchor_kerning_without_measurer_carets():
     marked, _ = measured_anchor(compiler, view.highlight("T"))
     assert marked.x.points == pytest.approx(expected.x.points)
     assert marked.width.points == pytest.approx(expected.width.points)
+
+
+def test_selection_projection_uses_exclusive_ends_and_empty_rows():
+    selected = Text("xx xx x").source.resolve(
+        TextSelection.literal("x", occurrence="all")
+    )
+    assert selected.intersecting(1, 4) == (TextRange(1, 2), TextRange(3, 4))
+    assert selected.intersecting(1, 1) == ()
+    assert selected.project(1, 2, 1) is None
+    assert selected.project(1, 1, 3).ranges == (TextRange(0, 1), TextRange(2, 3))

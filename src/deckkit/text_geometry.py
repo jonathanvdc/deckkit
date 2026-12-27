@@ -58,13 +58,21 @@ class TextGeometry:
     def prefix_width(self, run: MeasuredTextRun, count: int) -> Length:
         return run.prefix_width(count, self.measurer)
 
+    @cached_property
+    def _run_starts(self) -> tuple[tuple[int, ...], ...]:
+        return tuple(
+            tuple(accumulate((len(run.text) for run in line.runs), initial=0))
+            for line in self.measured.lines
+        )
+
     def _x(self, row: int, index: int) -> Length:
         line = self.measured.lines[row]
-        for run in line.runs:
-            if index < len(run.text):
-                return run.x + self.prefix_width(run, index)
-            index -= len(run.text)
-        return line.width
+        starts = self._run_starts[row]
+        i = bisect_right(starts, index) - 1
+        if i == len(line.runs):
+            return line.width
+        run = line.runs[i]
+        return run.x + self.prefix_width(run, index - starts[i])
 
     def caret(self, offset: int) -> Point:
         """Insertion point at the top of its row, preferring the preceding glyph."""
@@ -74,30 +82,23 @@ class TextGeometry:
                 return Point(self._x(i, bisect_right(offsets, offset)), self.edges[i])
         return Point(self.measured.lines[-1].width, self.edges[-2])
 
-    def visual_rows(self, selection: ResolvedSelection) -> tuple[int, ...]:
+    def fragments(self, selection: ResolvedSelection) -> tuple[Bounds, ...]:
+        lines = self.measured.lines
         if selection.lines:
             first, last = selection.lines
             return tuple(
-                range(self.logical_line(first).start, self.logical_line(last).stop)
+                Bounds(pt(0), self.edges[i], lines[i].width, lines[i].height)
+                for i in range(
+                    self.logical_line(first).start, self.logical_line(last).stop
+                )
             )
-        return tuple(
-            i
-            for i, row in enumerate(self.measured.source_offsets)
-            if any(
-                bisect_right(row, r.start) < bisect_right(row, r.end)
-                for r in selection.ranges
-            )
-        )
 
-    def fragments(self, selection: ResolvedSelection) -> tuple[Bounds, ...]:
         boxes = []
-        for row in self.visual_rows(selection):
-            line = self.measured.lines[row]
-            if selection.lines:
-                boxes.append(Bounds(pt(0), self.edges[row], line.width, line.height))
+        for row, offsets in enumerate(self.measured.source_offsets):
+            if not offsets:
                 continue
-            offsets = self.measured.source_offsets[row]
-            for r in selection.ranges:
+            # Each offset points just past a rendered source character.
+            for r in selection.intersecting(offsets[0] - 1, offsets[-1]):
                 first, last = (
                     bisect_right(offsets, r.start),
                     bisect_right(offsets, r.end),
@@ -105,7 +106,12 @@ class TextGeometry:
                 if first < last:
                     x = self._x(row, first)
                     boxes.append(
-                        Bounds(x, self.edges[row], self._x(row, last) - x, line.height)
+                        Bounds(
+                            x,
+                            self.edges[row],
+                            self._x(row, last) - x,
+                            lines[row].height,
+                        )
                     )
         return tuple(boxes)
 

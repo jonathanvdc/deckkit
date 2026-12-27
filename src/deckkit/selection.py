@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 from functools import cached_property
 from typing import Literal, Union
@@ -69,6 +70,26 @@ class ResolvedSelection:
     # Whole lines include empty rows, which cannot be represented by text slices.
     lines: tuple[int, int] | None = None
 
+    def __post_init__(self) -> None:
+        if any(a.end > b.start for a, b in zip(self.ranges, self.ranges[1:])):
+            raise ValueError("Selection ranges must be disjoint and in source order")
+
+    @cached_property
+    def _starts(self) -> tuple[int, ...]:
+        return tuple(r.start for r in self.ranges)
+
+    @cached_property
+    def _ends(self) -> tuple[int, ...]:
+        return tuple(r.end for r in self.ranges)
+
+    def intersecting(self, start: int, end: int) -> tuple[TextRange, ...]:
+        """Source ranges that overlap the half-open interval, without clipping."""
+        if end <= start:
+            return ()
+        return self.ranges[
+            bisect_right(self._ends, start) : bisect_left(self._starts, end)
+        ]
+
     def project(self, row: int, offset: int, length: int) -> ResolvedSelection | None:
         """Intersect with a piece of an authored row and rebase onto its text."""
         if self.lines:
@@ -79,8 +100,7 @@ class ResolvedSelection:
             )
         clipped = tuple(
             TextRange(max(0, r.start - offset), min(length, r.end - offset))
-            for r in self.ranges
-            if max(offset, r.start) < min(offset + length, r.end)
+            for r in self.intersecting(offset, offset + length)
         )
         return ResolvedSelection(clipped) if clipped else None
 
