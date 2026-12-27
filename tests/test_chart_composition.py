@@ -869,7 +869,7 @@ def _custom_layout_nodes(compiler, layout, **options):
 @pytest.mark.parametrize("policy", ["all", "automatic"])
 @pytest.mark.parametrize("state", ["visible", "hidden", "cropped", "absent"])
 def test_custom_inside_label_follows_its_own_path(compiler, policy, state):
-    from deckkit.canvas import CanvasItem, MoveTo, LineTo, Path
+    from deckkit.canvas import CanvasItem, LineTo, MoveTo, Path
 
     box = Bounds(pt(40), pt(30), pt(160), pt(110))
     points = [
@@ -914,7 +914,7 @@ def test_inside_label_only_ignores_the_selected_mark_instance(compiler, extra):
 
 
 def test_filled_shape_obstacle_includes_its_border(compiler):
-    from deckkit.canvas import MoveTo, LineTo, Path, Stroke
+    from deckkit.canvas import LineTo, MoveTo, Path, Stroke
 
     points = [Point(pt(x), pt(y)) for x, y in [(0, 0), (100, 0), (100, 100), (0, 100)]]
     text = CanvasText("X", Point(pt(106), pt(50)))
@@ -932,3 +932,19 @@ def test_filled_shape_obstacle_includes_its_border(compiler):
 
     assert place(1)
     assert not place(40)
+
+
+@pytest.mark.parametrize("policy", ["all", "automatic"])
+def test_collision_only_obstacles_cannot_own_labels(compiler, policy):
+    from deckkit.canvas import Rect
+
+    symbol = Rect(Bounds(pt(20), pt(20), pt(100), pt(100)))
+    request = LabelRequest(CanvasText("A", Point(pt(130), pt(70))), symbol)
+    with pytest.raises(ValueError, match="missing from the mark layout"):
+        _custom_layout_nodes(
+            compiler, MarkLayout([], [request], [symbol]), label_policy=policy
+        )
+    nodes = _custom_layout_nodes(
+        compiler, MarkLayout([symbol], [request], [symbol]), label_policy=policy
+    )
+    assert of_type(nodes, DrawableText)

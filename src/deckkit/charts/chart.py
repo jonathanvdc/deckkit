@@ -188,7 +188,8 @@ class Chart(CompositeView):
             plot_bounds,
             data,
             layout.labels,
-            [*marks, *layout.obstacles],
+            marks,
+            layout.obstacles,
             automatic=self.label_policy == "automatic",
         )
         drawing = axes.draw(chart_context.x_scale, chart_context.y_scale)

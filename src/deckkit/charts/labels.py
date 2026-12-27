@@ -260,59 +260,44 @@ class _Owner:
 
 
 @dataclass
-class _Field:
+class _LabelField:
     """Index the exact mark instances retained by the layout after clipping."""
 
     owners: dict[int, _Owner] = field(default_factory=dict)
     boxes: list[OrientedBounds] = field(default_factory=list)
     segments: list[SegmentObstacle] = field(default_factory=list)
 
-    def collect(
+    def add(
         self,
         canvas: CanvasContext,
         data: Bounds,
-        entries: Iterable[CanvasItem | CanvasElement | Bounds],
-        requested: set[int],
-        automatic: bool,
+        item: CanvasItem,
+        *,
+        reserve: bool,
+        retain: bool = False,
     ) -> None:
-        for entry in entries:
-            if isinstance(entry, Bounds):
-                if automatic:
-                    self.boxes.append(OrientedBounds(entry))
-                continue
-            item = entry if isinstance(entry, CanvasItem) else CanvasItem(entry)
-            element = item.element
-            retain = id(element) in requested
-            reserve = automatic and item.obstacle
-            area = (
-                not isinstance(element, (Line, Path))
-                or isinstance(element, Path)
-                and element.fill is not None
-            )
-            if retain or (reserve and area):
-                shape = item.anchor_geometry(canvas)
-                box = (
-                    shape
-                    if isinstance(shape, Bounds)
-                    else shape.bounds
-                    if shape
-                    else None
-                )
-                region = OrientedBounds(box) if box else None
-                if retain:
-                    if id(element) in self.owners:
-                        raise ValueError("LabelRequest refers to a repeated element")
-                    self.owners[id(element)] = _Owner(region, item.visible)
-                if reserve and area and region is not None:
-                    self.boxes.append(region)
-            if reserve:
-                clip = item.clip or data
-                if not clip.width.points or not clip.height.points:
-                    continue
-                for start, end, radius in _segments(element):
-                    clipped = clip_segment(start, end, clip)
-                    if clipped:
-                        self.segments.append(SegmentObstacle(*clipped, radius))
+        element = item.element
+        reserve = reserve and item.obstacle
+        area = not isinstance(element, (Line, Path)) or (
+            isinstance(element, Path) and element.fill is not None
+        )
+        if retain or (reserve and area):
+            shape = item.anchor_geometry(canvas)
+            if shape is not None and not isinstance(shape, Bounds):
+                shape = shape.bounds
+            region = OrientedBounds(shape) if shape is not None else None
+            if retain:
+                if id(element) in self.owners:
+                    raise ValueError("LabelRequest refers to a repeated element")
+                self.owners[id(element)] = _Owner(region, item.visible)
+            if reserve and area and region is not None:
+                self.boxes.append(region)
+        clip = item.clip or data
+        if reserve and clip.width.points and clip.height.points:
+            for start, end, radius in _segments(element):
+                clipped = clip_segment(start, end, clip)
+                if clipped:
+                    self.segments.append(SegmentObstacle(*clipped, radius))
 
     def owner(self, mark: CanvasElement | Bounds) -> _Owner:
         if isinstance(mark, Bounds):
@@ -330,6 +315,7 @@ def place_labels(
     plot: Bounds,
     data: Bounds,
     requests: Iterable[LabelRequest],
+    marks: Iterable[CanvasItem],
     obstacles: Iterable[CanvasItem | CanvasElement | Bounds],
     *,
     automatic: bool,
@@ -338,14 +324,19 @@ def place_labels(
     pending = tuple(requests)
     if not pending:
         return layer
-    layout = _Field()
-    layout.collect(
-        canvas,
-        data,
-        obstacles,
-        {id(r.mark) for r in pending if isinstance(r.mark, CanvasElement)},
-        automatic,
-    )
+    layout = _LabelField()
+    requested = {id(r.mark) for r in pending if isinstance(r.mark, CanvasElement)}
+    for item in marks:
+        layout.add(
+            canvas, data, item, retain=id(item.element) in requested, reserve=automatic
+        )
+    if automatic:
+        for entry in obstacles:
+            if isinstance(entry, Bounds):
+                layout.boxes.append(OrientedBounds(entry))
+            else:
+                item = entry if isinstance(entry, CanvasItem) else CanvasItem(entry)
+                layout.add(canvas, data, item, reserve=True)
     labels = []
     for request in pending:
         owner = layout.owner(request.mark)
@@ -373,7 +364,7 @@ def place_labels(
 
 
 def _place_automatically(
-    labels: list[_Label], plot: Bounds, layout: _Field, layer: LabelLayer
+    labels: list[_Label], plot: Bounds, layout: _LabelField, layer: LabelLayer
 ) -> None:
     occupied, segments = layout.boxes, layout.segments
     reserved_labels: list[Bounds] = []
