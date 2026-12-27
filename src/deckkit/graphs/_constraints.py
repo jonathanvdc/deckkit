@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from graphlib import CycleError, TopologicalSorter
 from typing import TypeVar, Union
 
+from .._keys import components
 from ..constraints import PositionConstraint
 from ..units import Length, pt
 from .constraints import (
@@ -22,23 +23,6 @@ from .reference import GraphPosition, resolve_positions
 
 _Group = TypeVar("_Group")
 _Key = TypeVar("_Key", bound=Union[str, int])
-
-
-def components(
-    keys: Iterable[_Key], pairs: Iterable[tuple[_Key, _Key]]
-) -> dict[_Key, _Key]:
-    """Collapse connected keys, preserving their original declaration order."""
-    parent = {key: key for key in keys}
-
-    def root(key: _Key) -> _Key:
-        while parent[key] != key:
-            parent[key] = parent[parent[key]]
-            key = parent[key]
-        return key
-
-    for left, right in pairs:
-        parent[root(right)] = root(left)
-    return {key: root(key) for key in parent}
 
 
 def cycle(pairs: Sequence[tuple[_Key, _Key]]) -> list[_Key]:

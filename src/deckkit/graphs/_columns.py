@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from itertools import chain, combinations
 from math import fsum
 
+from .._keys import components
 from ..units import Length, pt
-from ._constraints import components
 from ._ordering import RowPrecedence, Vertex, topological_order
 
 
