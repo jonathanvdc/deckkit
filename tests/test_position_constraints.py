@@ -426,3 +426,18 @@ def test_roundoff_on_a_strong_equation_does_not_reject_measured_tie_breakers():
     assert all(p.y == pt(10) for p in result.centers.values())
     assert result.centers["b"].x.points == pytest.approx(19.8)
     assert result.penalty == 0
+
+
+@pytest.mark.parametrize("scale", [1e-7, 1, 1e8])
+def test_required_center_differences_are_independent_of_equation_units(scale):
+    result = solve_positions(
+        {"a": box(), "b": box()},
+        [
+            Pin("a", x=pt(107.1)),
+            Pin("b", x=pt(137.2)),
+            Relation(
+                "x", (Term("b", scale), Term("a", -scale)), value=pt(30.1 * scale)
+            ),
+        ],
+    )
+    assert not result.unmet

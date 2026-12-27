@@ -92,44 +92,56 @@ def _conflict(
 class _Box:
     x: kiwi.Variable
     y: kiwi.Variable
-    width: Length
-    height: Length
-
-    def coordinate(self, axis: Axis) -> tuple[kiwi.Variable, Length]:
-        return (self.x, self.width) if axis == "x" else (self.y, self.height)
 
 
-def _compile(relation: Relation, boxes: Mapping[str, _Box]) -> kiwi.Constraint:
-    weights: dict[str, list[float]] = {}
-    constants = [-relation.value.points]
-    for term in relation.terms:
-        key = str(term.key)
-        if key not in boxes:
-            raise ValueError(f"Unknown position target {key!r} in {relation!r}")
-        _, size = boxes[key].coordinate(relation.axis)
-        weights.setdefault(key, []).append(term.coefficient)
-        constants.append((term.at - 0.5) * size.points * term.coefficient)
-    terms = []
-    for key, coefficients in weights.items():
-        weight = fsum(coefficients)
-        if weight:
-            _check_weight(weight)
-            variable, _ = boxes[key].coordinate(relation.axis)
-            terms.append(kiwi.Term(variable, weight))
-    constant = fsum(constants)
-    expression = kiwi.Expression(terms, constant)
-    # Kiwi uses an absolute feasibility threshold. Scaling a required
-    # row up leaves its feasible set intact. Scaling a soft row would
-    # change its contribution to the objective.
-    if relation.strength == "required":
-        scale = (
-            max(abs(t.coefficient()) for t in terms)
-            if terms
-            else max(abs(t.coefficient) for t in relation.terms)
-        )
-        if scale < 1:
-            expression = expression / scale
-    return kiwi.Constraint(expression, relation.op, relation.strength)
+@dataclass(frozen=True)
+class _Equation:
+    """A measured relation in center coordinates, independent of any solver trial."""
+
+    source: Relation
+    weights: tuple[tuple[str, float], ...]
+    constant: float
+
+    @classmethod
+    def measure(cls, rule: Relation, boxes: Mapping[str, Bounds]) -> _Equation:
+        coefficients: dict[str, list[float]] = {}
+        constants = [-rule.value.points]
+        for term in rule.terms:
+            key = str(term.key)
+            if key not in boxes:
+                raise ValueError(f"Unknown position target {key!r} in {rule!r}")
+            box = boxes[key]
+            size = box.width if rule.axis == "x" else box.height
+            coefficients.setdefault(key, []).append(term.coefficient)
+            constants.append((term.at - 0.5) * size.points * term.coefficient)
+        weights = []
+        for key, values in coefficients.items():
+            weight = fsum(values)
+            if weight:
+                _check_weight(weight)
+                weights.append((key, weight))
+        return cls(rule, tuple(weights), fsum(constants))
+
+    def compile(self, boxes: Mapping[str, _Box]) -> kiwi.Constraint:
+        rule = self.source
+        terms = [
+            kiwi.Term(boxes[k].x if rule.axis == "x" else boxes[k].y, weight)
+            for k, weight in self.weights
+        ]
+        expression = kiwi.Expression(terms, self.constant)
+        if rule.strength == "required":
+            # Kiwi's feasibility tolerance is absolute. Scale small rows up,
+            # and normalize equal weights without erasing small mixed terms.
+            # Soft weights are part of the author's objective and stay intact.
+            magnitudes = {abs(w) for _, w in self.weights}
+            scale = (
+                max(magnitudes)
+                if magnitudes
+                else max(abs(t.coefficient) for t in rule.terms)
+            )
+            if scale < 1 or (len(magnitudes) == 1 and scale > 1):
+                expression = expression / scale
+        return kiwi.Constraint(expression, rule.op, rule.strength)
 
 
 def solve_positions(
@@ -144,9 +156,12 @@ def solve_positions(
 
 
 def _expanded(
-    rules: Iterable[PositionConstraint],
-) -> tuple[tuple[PositionConstraint, tuple[Relation, ...]], ...]:
-    return tuple((rule, tuple(rule.relations())) for rule in rules)
+    rules: Iterable[PositionConstraint], sizes: Mapping[str, Bounds]
+) -> tuple[tuple[PositionConstraint, tuple[_Equation, ...]], ...]:
+    return tuple(
+        (rule, tuple(_Equation.measure(r, sizes) for r in rule.relations()))
+        for rule in rules
+    )
 
 
 class PositionProblem:
@@ -160,7 +175,7 @@ class PositionProblem:
         self, bounds: Mapping[K, Bounds], constraints: Iterable[PositionConstraint]
     ):
         self._sizes = keyed(bounds, "layout")
-        self._rules = _expanded(constraints)
+        self._rules = _expanded(constraints, self._sizes)
 
     def relations_for(
         self, axis: Axis, *, required: bool | None = None
@@ -169,11 +184,11 @@ class PositionProblem:
         if axis not in ("x", "y"):
             raise ValueError("Expected an x or y axis")
         return tuple(
-            r
-            for _, rels in self._rules
-            for r in rels
-            if r.axis == axis
-            and (required is None or (r.strength == "required") == required)
+            row.source
+            for _, rows in self._rules
+            for row in rows
+            if row.source.axis == axis
+            and (required is None or (row.source.strength == "required") == required)
         )
 
     def targets(self, axis: Axis, *, required: bool | None = None) -> frozenset[str]:
@@ -202,17 +217,16 @@ class PositionProblem:
         sizes = self._sizes
         solver = kiwi.Solver()
         boxes = {
-            k: _Box(kiwi.Variable(k + ".x"), kiwi.Variable(k + ".y"), b.width, b.height)
-            for k, b in sizes.items()
+            k: _Box(kiwi.Variable(k + ".x"), kiwi.Variable(k + ".y")) for k in sizes
         }
         pairs = (
             *self._rules,
-            *_expanded(additional),
+            *_expanded(additional, sizes),
         )
         rules = tuple(rule for rule, _ in pairs)
         # Validate the whole trial before treating a conflict as recoverable.
         clauses = [
-            _Clause(i, rel, _compile(rel, boxes))
+            _Clause(i, rel.source, rel.compile(boxes))
             for i, (_, relations) in enumerate(pairs)
             for rel in relations
         ]
