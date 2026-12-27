@@ -20,7 +20,13 @@ from ..units import POINT_TOLERANCE, Length, pt, require_length
 from ._filters import _NodeFilters
 from .changes import ChangeKind
 from .overlay import ComparisonOverlay
-from .queries import LayoutRoot, LayoutSelector, Query, root_selector, selector_for
+from .queries import (
+    LayoutRoot,
+    LayoutSelector,
+    PlacementQuery,
+    root_selector,
+    selector_for,
+)
 from .snapshot import BoundsKind, LayoutNode, Space
 
 if TYPE_CHECKING:
@@ -316,7 +322,7 @@ class PlacementComparison(Match[ViewIdentity, LayoutNode]):
 
 
 @dataclass(frozen=True)
-class BuildComparison(Query[PlacementComparison]):
+class BuildComparison(PlacementQuery[PlacementComparison]):
     """A directional comparison with one pair per shared typed identity."""
 
     before: SceneInspection
@@ -356,6 +362,10 @@ class BuildComparison(Query[PlacementComparison]):
                 for m in matches.matched
             ),
         )
+
+    @staticmethod
+    def _node(item: PlacementComparison) -> LayoutNode:
+        return item.after
 
     def walk(self) -> Iterator[PlacementComparison]:
         return iter(self.matched)
@@ -400,11 +410,10 @@ class BuildComparison(Query[PlacementComparison]):
         """Filter matches by destination properties, kind and a pair predicate."""
         source = self if within is None else self.within(within)
         select = selector_for(selector, filters)
-        return source._select(
-            lambda p: (
-                select.matches(p.after) and (changed is None or changed in p.kinds)
-            ),
-            where,
+        return tuple(
+            p
+            for p in source._matching(select)
+            if (changed is None or changed in p.kinds) and (where is None or where(p))
         )
 
     def find(

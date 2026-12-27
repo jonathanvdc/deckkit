@@ -128,6 +128,9 @@ def test_comparison_uses_scopes_and_local_allocation_under_rotation():
 
     diff = builds(columns(0), columns(90)).compare(Stage.FIRST, Stage.LAST)
     a, b = diff.before.layout.find_all(key=0)
+    assert [p.identity for p in diff.find_all(key="0")] == [a.identity, b.identity]
+    assert diff.find(key=0, scope=b.scope).identity == b.identity
+    assert not diff.find_all(key=0, scope=b.scope, where=lambda p: p.rotated)
     match = diff.lookup(a.identity)
     assert match.rotated and match.bounds_changed() and not match.resized
     assert not diff.lookup(b.identity).rotated

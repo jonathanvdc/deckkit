@@ -103,12 +103,43 @@ def selector_for(
     return selector
 
 
-class LayoutQuery(Query["LayoutNode"]):
+class PlacementQuery(Query[_T]):
+    """Search by a placement, whether returning the placement or its comparison."""
+
+    @staticmethod
+    @abstractmethod
+    def _node(item: _T) -> LayoutNode: ...
+
+    @cached_property
+    def _by_key(self) -> dict[tuple[str, KeyScope | None], list[_T]]:
+        # Keep traversal order, including ambiguous unscoped lookups.
+        index: dict[tuple[str, KeyScope | None], list[_T]] = {}
+        for item in self.walk():
+            node = self._node(item)
+            if node.key is not None:
+                index.setdefault((node.key, None), []).append(item)
+                index.setdefault((node.key, node.scope), []).append(item)
+        return index
+
+    def _matching(self, selector: LayoutSelector) -> Iterator[_T]:
+        candidates = (
+            self.walk()
+            if selector.key is None
+            else iter(self._by_key.get((str(selector.key), selector.scope), ()))
+        )
+        return (item for item in candidates if selector.matches(self._node(item)))
+
+
+class LayoutQuery(PlacementQuery["LayoutNode"]):
+    @staticmethod
+    def _node(item: LayoutNode) -> LayoutNode:
+        return item
+
     def find_all(
         self, selector: LayoutSelector | None = None, **filters: Unpack[_LayoutFilters]
     ) -> tuple[LayoutNode, ...]:
         """Search all descendant scopes, or specify an exact lexical scope."""
-        return self._select(selector_for(selector, filters).matches)
+        return tuple(self._matching(selector_for(selector, filters)))
 
     def find(
         self, selector: LayoutSelector | None = None, **filters: Unpack[_LayoutFilters]
