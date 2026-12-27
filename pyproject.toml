@@ -10,7 +10,7 @@ readme = "README.md"
 license = "MIT AND OFL-1.1"
 license-files = ["LICENSE", "src/deckkit/_font_assets/*-LICENSE.txt"]
 requires-python = ">=3.9"
-dependencies = ["Pillow>=10", "uharfbuzz>=0.40", "fonttools>=4.49", "regex>=2024.11.6", "typing-extensions>=4.6"]
+dependencies = ["kiwisolver>=1.4.7", "Pillow>=10", "uharfbuzz>=0.40", "fonttools>=4.49", "regex>=2024.11.6", "typing-extensions>=4.6"]
 
 [project.optional-dependencies]
 pptx = ["python-pptx>=1.0"]

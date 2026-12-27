@@ -1,0 +1,65 @@
+"""Linear relationships between positions on measured boxes."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+from math import isfinite
+from typing import Literal, Protocol
+
+from .._keys import Key, key_name
+from ..units import Length, pt, require_length
+
+Axis = Literal["x", "y"]
+Strength = Literal["required", "strong", "medium", "weak"]
+Comparison = Literal["==", "<=", ">="]
+
+
+@dataclass(frozen=True)
+class Term:
+    """One weighted point along an axis, from the near (0) to far (1) edge."""
+
+    key: Key
+    coefficient: float = 1
+    at: float = 0.5
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "key", key_name(self.key, "layout"))
+        if (
+            not isfinite(self.coefficient)
+            or self.coefficient == 0
+            or not isfinite(self.at)
+        ):
+            raise ValueError(
+                "Term requires a nonzero finite weight and a finite anchor"
+            )
+
+
+@dataclass(frozen=True)
+class Relation:
+    """Compare a linear combination of coordinates to a length."""
+
+    axis: Axis
+    terms: tuple[Term, ...]
+    op: Comparison = "=="
+    value: Length = pt(0)
+    strength: Strength = "required"
+
+    def __post_init__(self) -> None:
+        require_length(self.value)
+        object.__setattr__(self, "terms", tuple(self.terms))
+        if not self.terms or not all(isinstance(t, Term) for t in self.terms):
+            raise ValueError("A relation needs one or more terms")
+        if self.axis not in ("x", "y") or self.op not in ("==", "<=", ">="):
+            raise ValueError("Unknown axis or comparison")
+        if self.strength not in ("required", "strong", "medium", "weak"):
+            raise ValueError(f"Unknown constraint strength {self.strength!r}")
+
+    def relations(self) -> tuple[Relation, ...]:
+        return (self,)
+
+
+class PositionConstraint(Protocol):
+    """A declaration can contribute one or many independent relations."""
+
+    def relations(self) -> Iterable[Relation]: ...

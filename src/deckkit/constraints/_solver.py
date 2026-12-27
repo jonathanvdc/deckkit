@@ -1,0 +1,129 @@
+"""Adapt measured center coordinates to the Cassowary solver."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+
+import kiwisolver as kiwi
+
+from .._keys import K, keyed
+from ..geometry import Bounds, Point
+from ..units import POINT_TOLERANCE, Length, pt
+from ._model import Axis, PositionConstraint, Relation
+
+
+@dataclass(frozen=True)
+class PreferenceViolation:
+    constraint: PositionConstraint
+    relation: Relation
+    error: Length
+
+
+@dataclass(frozen=True)
+class PositionSolution:
+    centers: Mapping[str, Point]
+    unmet: tuple[PreferenceViolation, ...]
+
+
+class PositionConflict(ValueError):
+    """A minimal conflicting set of authored required constraints."""
+
+    def __init__(self, constraints: tuple[PositionConstraint, ...]):
+        self.constraints = constraints
+        super().__init__(
+            "Incompatible position constraints: " + ", ".join(map(repr, constraints))
+        )
+
+
+@dataclass(frozen=True)
+class _Clause:
+    index: int
+    relation: Relation
+    compiled: kiwi.Constraint
+
+
+def _conflict(
+    clauses: list[_Clause], rules: tuple[PositionConstraint, ...]
+) -> PositionConflict:
+    # Only do the extra solves on the error path. Minimize by declaration
+    # so a distribution spanning many boxes is reported as a single rule.
+    required = [c for c in clauses if c.relation.strength == "required"]
+    indices = dict.fromkeys(c.index for c in required)
+    for candidate in tuple(indices):
+        solver = kiwi.Solver()
+        try:
+            for clause in required:
+                if clause.index in indices and clause.index != candidate:
+                    solver.addConstraint(clause.compiled)
+        except kiwi.UnsatisfiableConstraint:
+            del indices[candidate]
+    return PositionConflict(tuple(rules[i] for i in indices))
+
+
+@dataclass(frozen=True)
+class _Box:
+    x: kiwi.Variable
+    y: kiwi.Variable
+    width: Length
+    height: Length
+
+    def coordinate(self, axis: Axis) -> tuple[kiwi.Variable, Length]:
+        return (self.x, self.width) if axis == "x" else (self.y, self.height)
+
+
+def _compile(relation: Relation, boxes: Mapping[str, _Box]) -> kiwi.Constraint:
+    terms = []
+    constant = -relation.value.points
+    for term in relation.terms:
+        key = str(term.key)
+        if key not in boxes:
+            raise ValueError(f"Unknown position target {key!r} in {relation!r}")
+        var, size = boxes[key].coordinate(relation.axis)
+        terms.append(kiwi.Term(var, term.coefficient))
+        constant += (term.at - 0.5) * size.points * term.coefficient
+    return kiwi.Constraint(
+        kiwi.Expression(terms, constant), relation.op, relation.strength
+    )
+
+
+def solve_positions(
+    bounds: Mapping[K, Bounds], constraints: Iterable[PositionConstraint]
+) -> PositionSolution:
+    """Place measured boxes in a shared coordinate system, returning their centers.
+
+    Width and height are fixed. The input x and y are weak tie breakers for
+    underdetermined axes. All authored preferences have higher strength.
+    """
+    sizes = keyed(bounds, "layout")
+    rules = tuple(constraints)
+    solver = kiwi.Solver()
+    boxes = {
+        k: _Box(kiwi.Variable(k + ".x"), kiwi.Variable(k + ".y"), b.width, b.height)
+        for k, b in sizes.items()
+    }
+    clauses: list[_Clause] = []
+    for i, rule in enumerate(rules):
+        for relation in rule.relations():
+            compiled = _compile(relation, boxes)
+            clauses.append(_Clause(i, relation, compiled))
+            try:
+                solver.addConstraint(compiled)
+            except kiwi.UnsatisfiableConstraint:
+                raise _conflict(clauses, rules) from None
+    for key, box in boxes.items():
+        preferred = sizes[key].center
+        for variable, target in ((box.x, preferred.x), (box.y, preferred.y)):
+            solver.addConstraint((variable == target.points) | 0.001)
+    solver.updateVariables()
+    centers = {k: Point(pt(b.x.value()), pt(b.y.value())) for k, b in boxes.items()}
+    unmet = []
+    for clause in clauses:
+        if clause.compiled.violated():
+            error = pt(abs(clause.compiled.expression().value()))
+            if error > POINT_TOLERANCE:
+                unmet.append(
+                    PreferenceViolation(rules[clause.index], clause.relation, error)
+                )
+    return PositionSolution(MappingProxyType(centers), tuple(unmet))
