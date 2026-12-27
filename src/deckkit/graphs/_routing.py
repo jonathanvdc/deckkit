@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from math import copysign
 from typing import Literal, final
 
@@ -47,91 +47,107 @@ class Automatic:
     def route(self, context: RoutingContext) -> PathGeometry:
         direct = context.via(*context.waypoints)
         if self.avoid_labels and context.label_obstacles:
-            router = GraphRouter((), self)
-            boxes = router.label_boxes(context)
+            boxes = _label_boxes(context, "link")
             if blocked(direct.points, tuple(b.expanded(self.clearance) for b in boxes)):
-                return replace(router, obstacles=boxes).plan(context)
+                return _RouteSearch(context, boxes, self.clearance).plan()
         return direct
+
+
+def _label_boxes(context: RoutingContext, topology: Topology) -> tuple[Bounds, ...]:
+    # Captions fully inside an endpoint are already protected by its
+    # boundary. A feedback edge still traverses its own enclosure.
+    protected = tuple(
+        port
+        for side, port in (
+            ("from_enclosure", context.start),
+            ("to_enclosure", context.end),
+        )
+        if side != topology
+    )
+    return tuple(
+        region.bounds
+        for region in context.label_obstacles
+        if not any(
+            port.region.encloses(region)
+            and (
+                port.position is None
+                or not port.region.contains(port.point, inset=POINT_TOLERANCE)
+                or region.contains(port.point)
+            )
+            for port in protected
+        )
+    )
 
 
 @dataclass(frozen=True)
 class GraphRouter:
+    """Bind graph-specific geometry to one automatic edge occurrence."""
+
     obstacles: tuple[Bounds, ...]
     policy: Automatic
-    topology: Topology = "link"
-    key: str | None = None
-    index: int = 0
-    count: int = 1
+    topology: Topology
+    key: str
+    index: int
+    count: int
 
     @property
     def avoid_labels(self) -> bool:
         return self.policy.avoid_labels
 
-    @property
-    def clearance(self) -> Length:
-        return self.policy.clearance
-
-    def label_boxes(self, context: RoutingContext) -> tuple[Bounds, ...]:
-        # Captions fully inside an endpoint are already protected by its
-        # boundary. A feedback edge still traverses its own enclosure.
-        protected = tuple(
-            port
-            for side, port in (
-                ("from_enclosure", context.start),
-                ("to_enclosure", context.end),
-            )
-            if side != self.topology
-        )
-        return tuple(
-            region.bounds
-            for region in context.label_obstacles
-            if not any(
-                port.region.encloses(region)
-                and (
-                    port.position is None
-                    or not port.region.contains(port.point, inset=POINT_TOLERANCE)
-                    or region.contains(port.point)
-                )
-                for port in protected
-            )
-        )
-
     def route(self, context: RoutingContext) -> PathGeometry:
-        router = self
-        if self.avoid_labels and context.label_obstacles:
-            router = replace(self, obstacles=self.obstacles + self.label_boxes(context))
+        obstacles = self.obstacles
+        if self.avoid_labels:
+            obstacles += _label_boxes(context, self.topology)
+        search = _RouteSearch(
+            context,
+            obstacles,
+            self.policy.clearance,
+            self.topology,
+            self.index,
+            self.count,
+        )
         try:
-            return router.plan(context)
+            return search.plan()
         except ValueError as exc:
             raise ValueError(f"Edge {self.key!r}. {exc}") from exc
 
-    def plan(self, context: RoutingContext) -> PathGeometry:
+
+@dataclass(frozen=True)
+class _RouteSearch:
+    """Rank candidates and validate the attached path against its surroundings."""
+
+    context: RoutingContext
+    obstacles: tuple[Bounds, ...]
+    clearance: Length
+    topology: Topology = "link"
+    index: int = 0
+    count: int = 1
+
+    def plan(self) -> PathGeometry:
         # If all attempts to follow a layout guide hit obstacles, fall back
         # to the same policies that would apply without any guides.
-        if context.waypoints:
-            path = self._via(context, context.waypoints)
+        if self.context.waypoints:
+            path = self._via(self.context.waypoints)
             if path is not None:
                 return path
         if self.topology != "link":
-            return self._feedback(context)
+            return self._feedback()
         if self.count > 1:
-            lane = self._lane(context)
-            if lane and lane != context.waypoints:
-                path = self._via(context, lane)
+            lane = self._lane()
+            if lane and lane != self.context.waypoints:
+                path = self._via(lane)
                 if path is not None:
                     return path
-        path = self._via(context, ())
+        path = self._via(())
         if path is None:
             raise ValueError(
                 "No clear automatic route between nodes. Specify a Polyline route."
             )
         return path
 
-    def _valid(
-        self, context: RoutingContext, path: PathGeometry, obstacles: Sequence[Bounds]
-    ) -> bool:
+    def _valid(self, path: PathGeometry, obstacles: Sequence[Bounds]) -> bool:
         """Check only the exposed path after both boundaries have attached."""
-        a, b = context.start, context.end
+        a, b = self.context.start, self.context.end
         points = path.points
         if blocked(points, obstacles):
             return False
@@ -141,27 +157,25 @@ class GraphRouter:
             return False
         if self.topology != "link":
             outer = a if self.topology == "from_enclosure" else b
-            if path.length <= context.gap * 2 or not any(
+            if path.length <= self.context.gap * 2 or not any(
                 not outer.region.contains(p) for p in points[1:-1]
             ):
                 return False
         return not retraces(points)
 
-    def _via(
-        self, context: RoutingContext, guides: tuple[Point, ...]
-    ) -> PathGeometry | None:
+    def _via(self, guides: tuple[Point, ...]) -> PathGeometry | None:
         for margin in dict.fromkeys((self.clearance, pt(0))):
             obstacles = [box.expanded(margin) for box in self.obstacles]
-            bends = self._route(context, guides, margin, obstacles)
+            bends = self._route(guides, margin, obstacles)
             if bends is not None:
-                path = context.via(*bends)
-                if self._valid(context, path, obstacles):
+                path = self.context.via(*bends)
+                if self._valid(path, obstacles):
                     return path
         return None
 
-    def _lane(self, context: RoutingContext) -> tuple[Point, ...]:
+    def _lane(self) -> tuple[Point, ...]:
         """Fan short links out about the midpoint of the exposed segment."""
-        a, b = context.via().points
+        a, b = self.context.via().points
         length = point_distance(a, b)
         offset = 12 * (self.index - (self.count - 1) / 2)
         if not offset or not length:
@@ -171,7 +185,7 @@ class GraphRouter:
         # Put the whole bundle on a line between the facing boundaries.
         # Offsetting along the segment normal can move a guide inside a
         # wide endpoint, even when the segment itself clears both boxes.
-        u, v = context.start.extent, context.end.extent
+        u, v = self.context.start.extent, self.context.end.extent
         x = corridor(u.x, u.width, v.x, v.width)
         y = corridor(u.y, u.height, v.y, v.height)
         if x is not None and dx and (y is None or abs(dx) >= abs(dy)):
@@ -200,10 +214,10 @@ class GraphRouter:
                 passed = hi
         return (Point(mid.x + pt(nx * distance), mid.y + pt(ny * distance)),)
 
-    def _feedback(self, context: RoutingContext) -> PathGeometry:
+    def _feedback(self) -> PathGeometry:
         """Exit via a clear side and return along an exterior track."""
-        radius = context.gap + pt(12 * (1 + self.index))
-        box = Bounds.union((context.start.extent, context.end.extent))
+        radius = self.context.gap + pt(12 * (1 + self.index))
+        box = Bounds.union((self.context.start.extent, self.context.end.extent))
         for margin, track in tracks(
             box,
             self.obstacles,
@@ -213,14 +227,14 @@ class GraphRouter:
         ):
             obstacles = [b.expanded(margin) for b in self.obstacles]
             paths = feedback_paths(
-                context,
+                self.context,
                 track,
                 obstacles,
                 margin,
                 reverse=self.topology == "from_enclosure",
             )
             best = min(
-                (p for p in paths if self._valid(context, p, obstacles)),
+                (p for p in paths if self._valid(p, obstacles)),
                 key=lambda p: p.length,
                 default=None,
             )
@@ -232,14 +246,13 @@ class GraphRouter:
 
     def _route(
         self,
-        context: RoutingContext,
         guides: tuple[Point, ...],
         margin: Length,
         obstacles: list[Bounds],
     ) -> list[Point] | None:
         obstacles = obstacles.copy()
-        start, end = context.start, context.end
-        distance = margin + context.gap + pt(1)
+        start, end = self.context.start, self.context.end
+        distance = margin + self.context.gap + pt(1)
         a = exit_point(
             start,
             distance,
@@ -255,7 +268,7 @@ class GraphRouter:
         # A side that already faces the other endpoint needs no extra bend.
         if (
             not guides
-            and (not obstacles or not blocked(context.via().points, obstacles))
+            and (not obstacles or not blocked(self.context.via().points, obstacles))
             and all(
                 p == port.point
                 or port.bounds.clip_interval(start.point, end.point) is None
