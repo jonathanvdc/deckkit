@@ -804,19 +804,9 @@ def test_order_search_compares_weighted_cost_below_reporting_threshold(strength)
     assert result.centers["d"].x == pt(0)
 
 
-@pytest.mark.parametrize(
-    "scale,distance", [(2, 60), (0.5, 60), (1, 0), (1, 70), (1, 49.9)]
-)
-@pytest.mark.parametrize("other_layer", [False, True])
-def test_capacity_uses_measured_offsets_and_end_margins(
-    monkeypatch, scale, distance, other_layer
-):
-    from deckkit.constraints import PositionProblem, Relation, Term
-    from deckkit.graphs import LayerGap, SameLayer
+def _limit_trials(monkeypatch):
+    from deckkit.constraints import PositionProblem
 
-    if other_layer and distance == 0:
-        # A zero offset across layers permits the two centers to coincide.
-        distance = 1
     calls = 0
     original = PositionProblem.try_solve
 
@@ -827,6 +817,22 @@ def test_capacity_uses_measured_offsets_and_end_margins(
         return original(*args, **kwargs)
 
     monkeypatch.setattr(PositionProblem, "try_solve", count)
+
+
+@pytest.mark.parametrize(
+    "scale,distance", [(2, 60), (0.5, 60), (1, 0), (1, 70), (1, 49.9)]
+)
+@pytest.mark.parametrize("other_layer", [False, True])
+def test_capacity_uses_measured_offsets_and_end_margins(
+    monkeypatch, scale, distance, other_layer
+):
+    from deckkit.constraints import Relation, Term
+    from deckkit.graphs import LayerGap, SameLayer
+
+    if other_layer and distance == 0:
+        # A zero offset across layers permits the two centers to coincide.
+        distance = 1
+    _limit_trials(monkeypatch)
     inside = "abcdef"
     width = 5 * 60 + 2 * (distance if other_layer else max(distance, 60))
     rules = [
@@ -849,3 +855,33 @@ def test_zero_width_aligned_siblings_reject_coincident_centers_in_any_order(keys
     layout = LayeredLayout(node_spacing=pt(0), constraints=[Align("a", "c")])
     with pytest.raises(ValueError, match="different layers"):
         layout.layout(_fractional_context(keys, 0))
+
+
+@pytest.mark.parametrize("widen_first,minimum", [(True, 312), (False, 430)])
+def test_capacity_uses_distinct_nodes_at_the_two_ends(
+    monkeypatch, widen_first, minimum
+):
+    from deckkit.constraints import Relation, Term
+    from deckkit.graphs import LayerGap, SameLayer
+
+    _limit_trials(monkeypatch)
+    inside = "abcdef"
+    context = _context("X" + inside + "Y")
+    rules = [Pin("X", x=pt(0))]
+    if widen_first:
+        from dataclasses import replace
+
+        wide = Bounds(pt(0), pt(0), pt(60), pt(20))
+        context = replace(
+            context, nodes={**context.nodes, "a": NodeGeometry(wide, wide, wide)}
+        )
+        rules.extend([SameLayer(*inside), LayerGap("X", "a", minimum=1)])
+    for k in inside:
+        for a, b in (("X", k), (k, "Y")):
+            if widen_first:
+                rules.append(Relation("x", (Term(b), Term(a, -1)), ">=", pt(1)))
+            else:
+                rules.append(RightOf(b, a, pt(20 if k == "a" else 30), minimum=True))
+    with pytest.raises(PositionConflict, match="layer capacity"):
+        LayeredLayout(constraints=[*rules, Pin("Y", x=pt(minimum - 1))]).layout(context)
+    LayeredLayout(constraints=[*rules, Pin("Y", x=pt(minimum))]).layout(context)
