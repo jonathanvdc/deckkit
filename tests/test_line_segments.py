@@ -175,3 +175,44 @@ def test_partial_markerless_reveal_still_reserves_its_future_label(compiler, seg
         return dot.bounds
 
     assert render(-1) == render(0) == render(1)
+
+
+@pytest.mark.parametrize("radius", [0, 3])
+def test_marker_at_clip_boundary_uses_the_remaining_stroke(compiler, radius):
+    from deckkit.charts import LinearScaleSpec
+
+    mark = line(
+        lambda a, b: LineSegment() if a < 2 else LineSegment(Stroke(RED, pt(3))),
+        label=True,
+        point_radius=pt(radius),
+    )
+    paths, labels, dots = draw(compiler, mark, x_scale=LinearScaleSpec(domain=(0, 2)))
+    assert len(paths) == 1
+    assert paths[0].stroke == labels[0].color == BLUE.hex
+    assert all(dot.fill == BLUE.hex for dot in dots)
+
+
+@pytest.mark.parametrize("radius", [0, 3])
+def test_repeated_terminal_sample_on_a_visible_stroke_supplies_label(compiler, radius):
+    mark = LineMark(
+        [(0, "first"), (1, "previous"), (1, "final")],
+        x=value("x", lambda r: r[0]),
+        y=value("y", lambda r: 0.5),
+        label=lambda r: r[1],
+        point_radius=pt(radius),
+    )
+    assert [n.text for n in draw(compiler, mark)[1]] == ["final"]
+
+
+def test_markerless_label_checks_the_final_data_area(compiler):
+    from deckkit.charts import LinearScaleSpec
+
+    scale = LinearScaleSpec(domain=(0, 1))
+    mark = LineMark(
+        [-1, 2.3e-9],
+        x=value("x", float),
+        y=value("y", lambda x: 0.5),
+        label=lambda x: "Longer Label",
+        point_radius=pt(0),
+    )
+    assert draw(compiler, mark, x_scale=scale, y_scale=scale) == ([], [], [])

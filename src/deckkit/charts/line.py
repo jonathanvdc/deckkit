@@ -84,20 +84,28 @@ class _Run:
     stroke: Stroke
     visible: bool
 
-    def endpoint(self, context: ChartContext, *, marker: bool) -> _Vertex | None:
-        if marker:
-            return next(
-                (v for v in reversed(self.vertices) if v.in_domain(context)), None
-            )
-        # A boundary touch alone leaves no painted stroke to label.
-        for i in reversed(range(1, len(self.vertices))):
-            a, b = self.vertices[i - 1 : i + 1]
-            if not (a.in_domain(context) or b.in_domain(context)):
-                continue
-            if clip_segment(
-                a.project(context), b.project(context), context.data_bounds
+    def endpoint(self, context: ChartContext, *, marker: bool) -> _Endpoint | None:
+        stop = len(self.vertices)
+        while stop:
+            vertex = self.vertices[stop - 1]
+            start = stop - 1
+            # Repeated samples at one point share the incident paint. Keep
+            # the last observation as the source of label text and style.
+            while (
+                start
+                and self.vertices[start - 1].x == vertex.x
+                and self.vertices[start - 1].y == vertex.y
             ):
-                return b if b.in_domain(context) else a
+                start -= 1
+            if vertex.in_domain(context):
+                neighbours = (
+                    *self.vertices[stop : stop + 1],
+                    *self.vertices[max(0, start - 1) : start],
+                )
+                endpoint = _Endpoint(vertex, self.stroke, neighbours)
+                if marker or endpoint.connected(context):
+                    return endpoint
+            stop = start
         return None
 
     def draw(
@@ -122,7 +130,7 @@ class _Run:
         elif (
             radius.points
             and first.in_domain(context)
-            and (end is None or first != end.vertex)
+            and (end is None or first != end.endpoint.vertex)
         ):
             result.add(
                 _marker(first.project(context), radius, self.stroke, key),
@@ -140,11 +148,44 @@ def _marker(point: Point, radius: Length, stroke: Stroke, key: str | None) -> El
 
 
 @dataclass(frozen=True)
-class _LineLabel:
+class _Endpoint:
     vertex: _Vertex
+    stroke: Stroke
+    neighbours: tuple[_Vertex, ...]
+
+    def connected(self, context: ChartContext) -> bool:
+        point = self.vertex.project(context)
+        return any(
+            clip_segment(point, v.project(context), context.data_bounds) is not None
+            for v in self.neighbours
+        )
+
+
+def _last_endpoint(
+    context: ChartContext, runs: tuple[_Run, ...], *, marker: bool
+) -> _Endpoint | None:
+    # At a segment boundary prefer the visible stroke to a marker inferred
+    # from an outgoing edge which has been clipped away completely.
+    fallback = None
+    for run in reversed(runs):
+        if not run.visible:
+            continue
+        if fallback and run.vertices[-1].index < fallback.vertex.index:
+            break
+        end = run.endpoint(context, marker=marker)
+        if end is None or (fallback and end.vertex.index < fallback.vertex.index):
+            continue
+        if not marker or end.connected(context):
+            return end
+        fallback = end
+    return fallback
+
+
+@dataclass(frozen=True)
+class _LineLabel:
+    endpoint: _Endpoint
     text: str
     visible: bool
-    stroke: Stroke
 
 
 @dataclass(frozen=True)
@@ -448,20 +489,15 @@ class _Lines(PreparedChartContent, Generic[Datum]):
                 runs = tuple(
                     run for span in spans for run in span.runs(reveal_all=True)
                 )
-            for run in reversed(runs):
-                if not run.visible:
-                    continue
-                end = run.endpoint(context, marker=bool(self.mark.point_radius.points))
-                if end is None:
-                    continue
+            end = _last_endpoint(
+                context, runs, marker=bool(self.mark.point_radius.points)
+            )
+            if end is not None:
                 text = spec.resolve_text(
-                    line.points[end.index].row, lambda: self._series_name(line.category)
+                    line.points[end.vertex.index].row,
+                    lambda: self._series_name(line.category),
                 )
-                return (
-                    _LineLabel(end, text, visible, run.stroke)
-                    if text is not None
-                    else None
-                )
+                return _LineLabel(end, text, visible) if text is not None else None
         return None
 
     def _plan(self, context: ChartContext, line: _Series[Datum]) -> _LinePlan:
@@ -522,17 +558,23 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             declared.extend(datum_parts(key, label=True, leader=True))
             if end is None:
                 continue
-            point = end.vertex.project(context)
+            endpoint = end.endpoint
+            point = endpoint.vertex.project(context)
             radius = self.mark.point_radius
             owner: Bounds | Ellipse
             if radius.points:
-                owner = _marker(point, radius, end.stroke, key)
+                owner = _marker(point, radius, endpoint.stroke, key)
                 result.add(owner, visible=end.visible)
             else:
+                # A final inset can reduce a subpixel segment to a tangent.
+                if not endpoint.connected(context):
+                    continue
                 owner = Bounds(point.x, point.y, pt(0), pt(0))
             assert self.mark.label is not None
             paint = self.mark.label.paint(
-                rows[end.vertex.index].row, end.stroke.style, end.stroke.style
+                rows[endpoint.vertex.index].row,
+                endpoint.stroke.style,
+                endpoint.stroke.style,
             )
             result.labels.append(_point_label(owner, end.text, paint, key, end.visible))
         if declared:
