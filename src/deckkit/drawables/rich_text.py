@@ -59,6 +59,7 @@ def measured_text_drawable(
     )
     if all(
         line.background is None
+        and not line.indent.points
         and line.height == first.metrics.line_height
         and line.baseline == first.metrics.baseline
         for line in measured_text.lines

@@ -14,7 +14,7 @@ from ..drawables import (
     DrawableText,
 )
 from ..drawables.table import DrawableTable, DrawableTableRow
-from ._pptx_drawing import apply_font, apply_stroke, rgb_color
+from ._pptx_drawing import apply_font, apply_indent, apply_stroke, rgb_color
 
 if TYPE_CHECKING:
     from ..compiler import CompiledSlide
@@ -162,6 +162,7 @@ def _write_cell_text(
             paragraph.alignment = alignment
             paragraph.space_before = paragraph.space_after = Pt(0)
             paragraph.line_spacing = Pt(line.height.points)
+            apply_indent(paragraph, line.indent)
             for measured in line.glyph_runs():
                 run = paragraph.add_run()
                 run.text = measured.text

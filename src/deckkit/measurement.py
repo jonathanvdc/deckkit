@@ -96,6 +96,10 @@ class MeasuredTextLine:
     baseline: Length
     background: str | None
 
+    @property
+    def indent(self) -> Length:
+        return self.runs[0].x if self.runs else pt(0)
+
     def glyph_runs(self) -> Iterator[MeasuredTextRun]:
         """Paint glyphs independently of highlight and decoration boundaries."""
 

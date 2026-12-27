@@ -30,6 +30,12 @@ def rgb_color(value: str) -> Any:
     return RGBColor.from_string(value[1:])  # type: ignore[no-untyped-call]
 
 
+def apply_indent(paragraph: Any, indent: Length) -> None:
+    """Keep continuation indentation editable, independent of font metrics."""
+    if indent.points:
+        paragraph._p.get_or_add_pPr().set("marL", str(emu(indent)))
+
+
 def apply_font(
     target: Any,
     face: ResolvedFont,

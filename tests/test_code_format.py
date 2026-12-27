@@ -59,3 +59,39 @@ def test_measured_rows_preserve_authored_source_and_tab_positions(compiler):
     assert measured.logical_line_starts == (0, 2)
     assert measured.source_offsets == ((1, 2, 2, 2), (3, 4, 5, 6, 7, 7, 7, 7, 8))
     assert measured.lines[1].runs[0].x > pt(0)
+
+
+def test_export_preserves_indentation_without_synthetic_source_spaces(
+    compiler, tmp_path
+):
+    from xml.etree import ElementTree as ET
+
+    import pytest
+
+    from deckkit import CompiledDeck
+    from deckkit.backends import pptx, svg
+    from deckkit.views import Text
+
+    Presentation = pytest.importorskip("pptx").Presentation
+    source = "prefix(arguments)"
+    content = (
+        Text(source, flow="verbatim")
+        ._with_breaks((BreakPoint(7, 0, 2),))
+        .frame(width=pt(100))
+    )
+    compiled = compiler.compile_view(content)
+    rows = [
+        n
+        for n in ET.fromstring(svg.render(compiled.drawable)).iter()
+        if n.tag.endswith("}text")
+    ]
+    assert [n.text for n in rows] == ["prefix(", "arguments)"]
+    indent = float(rows[1].get("x")) - float(rows[0].get("x"))
+    assert indent > 0
+    path = tmp_path / "call.pptx"
+    pptx.render(CompiledDeck.from_views(compiled), path)
+    shapes = Presentation(path).slides[0].shapes
+    assert [s.text for s in shapes] == ["prefix(", "arguments)"]
+    assert int(shapes[1].element.xpath(".//a:pPr")[0].get("marL")) == round(
+        indent * 12700
+    )
