@@ -175,3 +175,22 @@ def test_typed_prefix_follows_moving_shadowed_terminal():
         node.get("transform") for node in ancestors_of_prefix if node.get("transform")
     ] == ["translate(-40 0)"]
     assert any(node.get("filter") is not None for node in ancestors_of_prefix)
+
+
+def test_playback_seeks_in_both_directions_across_overlapping_builds():
+    slide = Deck([Builds()], theme=ClarityTheme()).compile().slides[0]
+    playback = Playback(slide, 300)
+    times = (0, 350, 425, 500, 640, 700, 900)
+    frames = {t: playback.frame(t) for t in times}
+    for t in reversed(times):
+        assert playback.frame(t) == frames[t]
+
+    def rectangles(markup):
+        return [
+            e.attrib for e in ET.fromstring(markup).iter() if e.tag.endswith("}rect")
+        ]
+
+    for index, t in playback.settled_steps():
+        assert rectangles(svg._render_frame(playback.frame(t))) == rectangles(
+            svg.render(slide.states[index].drawable)
+        )

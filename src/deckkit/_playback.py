@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
+from itertools import chain
 
 from .animation import (
     AfterPrevious,
@@ -39,7 +41,6 @@ class Frame:
 @dataclass(frozen=True)
 class _Effect:
     source: EffectInstance
-    build: int
     start: int
     duration: int
     easing: Easing
@@ -62,9 +63,7 @@ class _Effect:
         return fraction
 
 
-def _schedule(
-    source: EffectInstance, build: int, start: int, group_motion: bool
-) -> _Effect:
+def _schedule(source: EffectInstance, start: int, group_motion: bool) -> _Effect:
     transition = source.transition
     animation = transition.animation if transition else source.animation
     duration = animation.duration
@@ -94,7 +93,6 @@ def _schedule(
             duration = 0
     return _Effect(
         source,
-        build,
         start + round(animation.delay * 1000),
         round(duration * 1000),
         animation.easing,
@@ -191,7 +189,7 @@ class Playback:
         self.ends = [0]
         self.end = previous_start = previous_end = 0
         scheduled = []
-        for number, build in enumerate(slide.animation.builds, start=1):
+        for build in slide.animation.builds:
             if isinstance(build.trigger, OnAdvance):
                 start = self.end + click_hold_ms
             else:
@@ -202,7 +200,7 @@ class Playback:
                 )
                 start = anchor + round(build.trigger.delay * 1000)
             effects = [
-                _schedule(effect, number, start, effect.identity in self.spaces)
+                _schedule(effect, start, effect.identity in self.spaces)
                 for effect in build.effects
             ]
             previous_start = start
@@ -210,14 +208,14 @@ class Playback:
             self.end = max(self.end, previous_end)
             self.starts.append(start)
             self.ends.append(self.end)
-            scheduled.extend(effects)
-        self.effects = tuple(sorted(scheduled, key=lambda effect: effect.start))
+            scheduled.append(tuple(sorted(effects, key=lambda effect: effect.start)))
+        self._builds = tuple(scheduled)
 
     def sample_times(self, interval_ms: int, quantum_ms: int) -> list[int]:
         # Keep gaps as frame holds and keep discrete effects even when they
         # occur between the regular interpolation samples.
         times = {0, self.end, *self.starts}
-        for effect in self.effects:
+        for effect in chain.from_iterable(self._builds):
             times.update(range(effect.start, effect.end, interval_ms))
             times.update((effect.start, effect.end))
         return sorted(
@@ -231,36 +229,33 @@ class Playback:
                 yield step, time
 
     def frame(self, time: int) -> Frame:
-        step = max(index for index, start in enumerate(self.starts) if start <= time)
-        scene_order = (
-            step,
-            *range(step - 1, -1, -1),
-            *range(step + 1, len(self.scenes)),
-        )
+        if time < 0:
+            raise ValueError("Playback time must be nonnegative")
+        step = bisect_right(self.starts, time) - 1
+        # A compiled endpoint is a complete checkpoint. Replay the current
+        # build and any overlapping predecessors, even on a backward seek.
+        baseline = max(0, bisect_right(self.ends, time, hi=step) - 1)
+        scene_order = range(step, baseline - 1, -1)
         visible: dict[str, tuple[_Artwork, ...]] = {
-            key: (art,) for key, art in self.scenes[0].leaves.items()
+            key: (art,) for key, art in self.scenes[baseline].leaves.items()
         }
         locations: dict[str, tuple[float, float]] = {}
         for key, space in self.spaces.items():
-            initial = space.origins[0]
+            initial = space.origins[baseline]
             parent_origin = (
-                self.spaces[space.parent].origins[0] if space.parent else None
+                self.spaces[space.parent].origins[baseline] if space.parent else None
             )
             locations[key] = (
                 initial.x.points - (parent_origin.x.points if parent_origin else 0),
                 initial.y.points - (parent_origin.y.points if parent_origin else 0),
             )
         slots = {}
-        latest_build: dict[str, int] = {}
-        for effect in self.effects:
+        for effect in chain.from_iterable(self._builds[baseline:step]):
             source = effect.source
             if source.local_slot is not None:
                 slots[source.identity] = source.local_slot
-            if effect.start > time or effect.build < latest_build.get(
-                source.identity, 0
-            ):
+            if effect.start > time:
                 continue
-            latest_build[source.identity] = effect.build
             before, after = source.before, source.after
             progress = effect.progress(time)
             if source.identity in self.spaces:
@@ -381,7 +376,7 @@ class Playback:
                         current_y - art.source_origin[1],
                     )
                 else:
-                    x, y = position(art.space, 0)
+                    x, y = position(art.space, baseline)
                 placement = Placement(
                     x + art.placement.x - px,
                     y + art.placement.y - py,
