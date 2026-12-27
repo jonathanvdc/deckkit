@@ -35,3 +35,47 @@ chart = Chart(trend, x_axis=years, y_axis=schematic)
 Both `line` and `tick_mark` accept a `Stroke`. Use the default shape export
 for these controls. See [editable PowerPoint charts](builds-and-export.md#export-charts-with-editable-data)
 for the subset supported by native charts.
+
+## Attach views to data
+
+Give the chart a key and name each attachment in `anchors`. Reuse the
+ordinary [labels and connectors](connectors.md) for callouts. The chart
+resolves each `PlotPoint` after fitting its axes, legend and mark margins.
+
+```python
+from deckkit.annotations import Anchor, Annotated, Label
+from deckkit.charts import PlotFraction, PlotPoint
+from deckkit.geometry import RelativePoint
+from deckkit.views import Text
+
+plot = Chart(
+    trend,
+    x_axis=years,
+    y_axis=schematic,
+    anchors={
+        "bend": PlotPoint(2020, 0.5),
+        "caption": PlotPoint(2022, PlotFraction(0.2)),
+    },
+).key("history")
+annotated = Annotated(
+    plot,
+    Label(
+        Anchor.descendant("history", "bend", offset_y=pt(-12)),
+        Text("2020"),
+        alignment=RelativePoint.bottom,
+    ),
+    Label(Anchor.descendant("history", "caption"), Text("Slower growth")),
+)
+```
+
+- Numbers follow the scale, including logarithmic scales. Categories select
+  the center of a whole band, even when it contains several bars.
+- `PlotFraction(0)` selects the left or bottom of the data area. `PlotFraction(1)`
+  selects the right or top. Fractions measure physical distance on that scale.
+- Attachments leave domains unchanged. A point outside either domain suppresses
+  dependent annotations. A point inside the domain still exists when a nearby
+  mark is hidden. To reveal the label with a build, set `Label(visible=...)`.
+- For custom geometry, supply a function from `ChartContext` to `Bounds`,
+  `PathGeometry` or `None`. A callback such as `lambda ctx: ctx.data_bounds`
+  exports the data area itself. Paths support `PathAnchor` sampling. Cutting a
+  gap for an `InlinePath` label requires an actual painted line.
