@@ -99,7 +99,9 @@ def test_impossible_channel_does_not_silently_double_back():
         Channel("row", "horizontal").route_group(links)
     with pytest.raises(ValueError, match="No common vertical"):
         Channel("wide", "vertical", pt(80)).route_group(links)
-    with pytest.raises(ValueError, match="distinct entry"):
+    with pytest.raises(
+        ValueError, match="distinct entry and exit y coordinates on connector 1"
+    ):
         OuterChannel("loop", "right").route(request((20, 30), (120, 30)))
     with pytest.raises(ValueError, match="positive"):
         OuterChannel("loop", "top", pt(0))

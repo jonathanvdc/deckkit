@@ -445,7 +445,11 @@ class ReturnPath(GroupedRoute):
 returns = ReturnPath("retries")
 ```
 
-Pass `route=returns` to every member. Group names are local to the enclosing
+Pass `route=returns` to every member. For this particular track, the
+built-in `OuterChannel("retries", "bottom", clearance=pt(16), around="endpoints")`
+also checks for degenerate turns and endpoint crossings.
+
+Group names are local to the enclosing
 `Annotated` or graph. All policies with the same group name must compare
 equal. Use `@dataclass(frozen=True)` for policies that add fields so
 equality includes their configuration. Hidden connectors with measured

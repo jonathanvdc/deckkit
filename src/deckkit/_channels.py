@@ -67,8 +67,10 @@ def _paths(
             p, q = Point(position, a.y), Point(position, b.y)
         if matches(p.x, q.x) and matches(p.y, q.y):
             if exterior:
+                coordinate = "x" if axis == "horizontal" else "y"
                 raise ValueError(
-                    f"Channel {group!r} needs distinct entry and exit points. Offset the ports."
+                    f"Channel {group!r} needs distinct entry and exit {coordinate} coordinates "
+                    f"on connector {i + 1}. Offset the ports."
                 )
             path = r.via()
         else:
