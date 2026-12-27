@@ -15,6 +15,7 @@ from ...layout import (
     Layout,
     LayoutChild,
     LayoutContext,
+    LayoutDependencies,
     LayoutDimension,
     LayoutOverflow,
     LayoutPlan,
@@ -523,6 +524,8 @@ class _DiffListing(LayoutView):
 
 @dataclass(frozen=True)
 class _DiffLayout:
+    dependencies = staticmethod(LayoutDependencies.combining)
+
     rows: tuple[_Row, ...]
     style: Diff.Style
     width: FrameMaximum | None

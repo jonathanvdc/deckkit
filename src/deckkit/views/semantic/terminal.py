@@ -28,6 +28,7 @@ from ...layout import (
     Layout,
     LayoutChild,
     LayoutContext,
+    LayoutDependencies,
     LayoutPlan,
     ProposedSize,
 )
@@ -423,6 +424,8 @@ class _TerminalContent(LayoutView):
 
 @dataclass(frozen=True)
 class _TerminalContentLayout:
+    dependencies = staticmethod(LayoutDependencies.combining)
+
     has_header: bool
     header_spacing: Length
     entry_spacing: Length

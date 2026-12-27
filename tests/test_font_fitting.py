@@ -358,3 +358,24 @@ def test_font_group_requires_an_actual_participant_under_opaque_layouts(compiler
             compiler.compile_view(group(unmarked))
     assert _text(compiler, group(Opaque(Code("marked").fit_font()))).font_size == pt(13)
     assert _text(compiler, group(Opaque(Code("marked")).fit_font())).font_size == pt(13)
+
+
+def test_unmarked_components_share_work_across_font_probes(compiler):
+    from deckkit.graphs import Graph, TreeLayout
+    from deckkit.views.semantic import Diff, Terminal
+
+    for component in (
+        Graph({"x": "abc"}, layout=TreeLayout()),
+        Terminal("Ready"),
+        Diff.from_text("a", "b"),
+    ):
+        view = FontSizeGroup(
+            VStack(component.key("fixed"), Code("longer expression").fit_font()),
+            sizes=[pt(10), pt(30)],
+        ).frame(width=pt(150))
+        scene = compiler.compile_view(view, trace=True).inspect()
+        first, second = scene.trace.find_all(key="fixed")
+        assert first.result is second.result
+        assert all(
+            not v.relevant for v in first.environment if v.name == "shared-font-size"
+        )

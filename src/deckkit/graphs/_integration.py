@@ -15,6 +15,7 @@ from ..layout import (
     Arrangement,
     LayoutChild,
     LayoutContext,
+    LayoutDependencies,
     LayoutPlan,
     LayoutResult,
     LayoutValueKey,
@@ -56,6 +57,8 @@ _ROUTING = LayoutValueKey("graph.routing", _NodeRouting)
 
 @dataclass(frozen=True)
 class _NodeLayout:
+    dependencies = staticmethod(LayoutDependencies.combining)
+
     keys: tuple[str, ...]
     edges: tuple[LayoutEdge, ...]
     strategy: GraphLayout
