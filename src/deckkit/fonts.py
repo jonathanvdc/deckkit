@@ -152,9 +152,12 @@ def _face(path: str, index: int) -> ResolvedFont:
     )
     try:
         with TTFont(path, fontNumber=index, lazy=True) as font:
-            if "post" in font:
+            # isFixedPitch occupies bytes 12..15 in the common post
+            # header. Avoid parsing every glyph name during discovery.
+            header = font.getTableData("post") if "post" in font else b""
+            if len(header) >= 16:
                 default_face = replace(
-                    default_face, fixed_pitch=bool(font["post"].isFixedPitch)
+                    default_face, fixed_pitch=bool(int.from_bytes(header[12:16], "big"))
                 )
             if "OS/2" not in font or "name" not in font:
                 return default_face

@@ -551,3 +551,21 @@ def test_sample_matches_the_actual_resolved_face_for_each_fallback_run(glyph_fal
         "Primary Face",
     ]
     assert "".join(s.text for s in samples) == "A→A"
+
+
+@pytest.mark.parametrize("length,expected", [(8, None), (32, True), (34, True)])
+def test_font_discovery_needs_only_the_fixed_post_header(tmp_path, length, expected):
+    from struct import pack_into, unpack_from
+
+    from deckkit._bundled_fonts import DefaultFontResolver
+
+    face = DefaultFontResolver().resolve(Font("Source Code Pro"))
+    data = bytearray(Path(face.path).read_bytes())
+    count = unpack_from(">H", data, 4)[0]
+    directory = next(
+        i for i in range(12, 12 + 16 * count, 16) if data[i : i + 4] == b"post"
+    )
+    pack_into(">I", data, directory + 12, length)
+    (tmp_path / "test.ttf").write_bytes(data)
+    discovered = SystemFontResolver((tmp_path,)).resolve(Font("Source Code Pro"))
+    assert discovered.fixed_pitch is expected
