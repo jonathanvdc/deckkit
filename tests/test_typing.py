@@ -699,3 +699,31 @@ def test_synchronized_typing_shows_an_authored_prefix_immediately(compiler, tail
     inserted = _insertions(compiled.animation.builds[0])
     assert inserted[0][0] == 0 and inserted[0][1].text == "$ "
     assert len(inserted) == (2 if tail else 1)
+
+
+def test_reordering_lines_after_typing_does_not_constrain_powerpoint_paint_order(
+    compiler, tmp_path
+):
+    class Listing(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(3)
+
+        def body(self, context):
+            step = context.state["step"]
+            return (
+                Code("a\nb" if step < 2 else "b\na", animate_lines=True)
+                .type_in()
+                .hidden(when=step == 0)
+                .animation(Animation.smooth())
+            )
+
+    slide = compiler.compile_slide(Listing())
+    assert any(e.local_slot for e in slide.animation.builds[0].effects)
+    assert (
+        len([e for e in slide.animation.builds[1].effects if e.kind == EffectKind.MOVE])
+        == 2
+    )
+    path = tmp_path / "typed.pptx"
+    pptx.render(CompiledDeck((slide,)), path)
+    reopened = pytest.importorskip("pptx").Presentation(path)
+    assert reopened.slides[0].element.xpath(".//p:animMotion")

@@ -31,6 +31,7 @@ class ExportItem:
     parent: GroupAddress
     version: int = 0
     name: str | None = None
+    placeholder: bool = False
 
     @property
     def group_address(self) -> GroupAddress:
@@ -66,7 +67,11 @@ def export_items(
                 parent = item.group_address
                 name = None
             elif node.identity in slots:
-                items[node.identity] = ExportItem(node, parent, name=name)
+                # Index the slot to place intermediate artwork without
+                # treating the slot itself as a painted sibling.
+                items[node.identity] = ExportItem(
+                    node, parent, name=name, placeholder=True
+                )
             for child in node.children:
                 visit(child, parent, name)
         else:
@@ -137,6 +142,8 @@ def reordered_shapes(
         key
         for key, item in before.items()
         if key in after
+        and not item.placeholder
+        and not after[key].placeholder
         and item.parent == after[key].parent
         and (
             not isinstance(item.node, DrawableGroup)
