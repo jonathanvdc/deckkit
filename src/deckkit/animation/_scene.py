@@ -115,9 +115,10 @@ def _motion_members(root: Drawable, spaces: set[str]) -> dict[str, str | None]:
 
 def motion_spaces(
     states: tuple[Drawable, ...],
-    owners: set[str],
+    animated_owners: Sequence[set[str]],
     animated_slots: Sequence[set[str]],
 ) -> tuple[dict[str, MotionSpace], tuple[dict[str, str | None], ...]]:
+    owners = {owner for updates in animated_owners for owner in updates}
     if not owners:
         return {}, tuple({} for _ in states)
     slots = {slot for updates in animated_slots for slot in updates}
@@ -133,8 +134,11 @@ def motion_spaces(
     ]
     moving = {
         owner
-        for owner in owners
-        if len({points[owner] for points in origins if owner in points}) > 1
+        for i, updates in enumerate(animated_owners)
+        for owner in updates
+        if owner in origins[i]
+        and owner in origins[i + 1]
+        and origins[i][owner] != origins[i + 1][owner]
     }
     zero = Point(pt(0), pt(0))
     members = tuple(_motion_members(state, moving) for state in states)

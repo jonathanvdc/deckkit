@@ -127,8 +127,8 @@ def compile_animation(
         with location.context(index):
             local_plans.append(_local_plans(old, new))
     with location.context():
-        # A slot needs its own motion space only if its contents are
-        # updated on the same transition that moves the slot.
+        # Group owners and slots only when their content animation coincides
+        # with movement. A later independent move can animate its leaves.
         animated_slots = []
         for plans, (_, left), (_, right) in zip(
             local_plans, participants, participants[1:]
@@ -146,7 +146,7 @@ def compile_animation(
             )
         spaces, members = motion_spaces(
             tuple(s.drawable for s in states),
-            {owner for plan in local_plans for owner in plan},
+            [set(plans) for plans in local_plans],
             animated_slots,
         )
     programs = []

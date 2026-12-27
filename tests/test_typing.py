@@ -727,3 +727,27 @@ def test_reordering_lines_after_typing_does_not_constrain_powerpoint_paint_order
     pptx.render(CompiledDeck((slide,)), path)
     reopened = pytest.importorskip("pptx").Presentation(path)
     assert reopened.slides[0].element.xpath(".//p:animMotion")
+
+
+def test_reordering_typed_components_after_their_reveal_uses_leaf_motion(
+    compiler, tmp_path
+):
+    from deckkit.views import VStack
+
+    class Listings(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(3)
+
+        def body(self, context):
+            step = context.state["step"]
+            rows = "ab" if step < 2 else "ba"
+            return VStack(
+                *(
+                    Code(x, animate_lines=True).type_in().hidden(when=step == 0).key(x)
+                    for x in rows
+                )
+            ).animation(Animation.smooth())
+
+    slide = compiler.compile_slide(Listings())
+    assert not slide.animation.motion_spaces
+    pptx.render(CompiledDeck((slide,)), tmp_path / "typed-swap.pptx")
