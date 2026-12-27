@@ -124,7 +124,8 @@ def _contact(first: Region, second: Region) -> Point | None:
     return None
 
 
-def _overlap(first: Region, second: Region) -> tuple[Point, ...]:
+def intersection(first: Region, second: Region) -> tuple[Point, ...]:
+    """One overlap witness, without a nearest-point search for disjoint shapes."""
     if isinstance(first, OrientedBounds):
         if isinstance(second, OrientedBounds):
             return first.intersection_polygon(second)
@@ -150,7 +151,7 @@ def proximity(first: Shape, second: Shape) -> Proximity:
     """Find clearance and one intersection witness for rectangles and polylines."""
     left = OrientedBounds(first) if isinstance(first, Bounds) else first
     right = OrientedBounds(second) if isinstance(second, Bounds) else second
-    overlap = _overlap(left, right)
+    overlap = intersection(left, right)
     if overlap:
         return Proximity(overlap[0], overlap[0], overlap)
 

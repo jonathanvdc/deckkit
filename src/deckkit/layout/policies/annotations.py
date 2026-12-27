@@ -166,7 +166,10 @@ class ResolvedLabel(ResolvedAnnotation):
     @property
     def leader_origin(self) -> ResolvedAnchor | ResolvedPathAnchor:
         start = self.anchor
-        if isinstance(start, ResolvedAnchor) and start.position == RelativePoint.center:
+        if isinstance(start, ResolvedAnchor) and start.position in (
+            None,
+            RelativePoint.center,
+        ):
             start = ResolvedAnchor(start.target, None, pt(0), pt(0))
         return start
 

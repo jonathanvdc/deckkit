@@ -8,8 +8,8 @@ from typing import Literal
 
 from ._routing import Endpoint, RoutingContext
 from .geometry import Bounds, OrientedBounds, PathGeometry, Point
-from .spatial import Interference, interior_interval, proximity
-from .units import Length, pt, require_length
+from .spatial import Interference, interior_interval, intersection
+from .units import POINT_TOLERANCE, Length, pt, require_length
 
 
 @dataclass(frozen=True)
@@ -30,6 +30,7 @@ class Obstacles:
     segments: tuple[SegmentObstacle, ...]
     vertices: tuple[OrientedBounds, ...] = ()
     leader: Endpoint | None = None
+    routes: tuple[PathGeometry, ...] = ()
 
     @classmethod
     def collect(
@@ -51,7 +52,7 @@ class Obstacles:
             for route in routes
             for a, b in zip(route.points, route.points[1:])
         )
-        return cls(tuple(dict.fromkeys(boxes)), segments, vertices, leader)
+        return cls(tuple(dict.fromkeys(boxes)), segments, vertices, leader, routes)
 
     def _leader_crossings(self, region: OrientedBounds) -> int:
         if self.leader is None:
@@ -64,11 +65,8 @@ class Obstacles:
         return sum(
             interior_interval(box, a, b) is not None
             for box in self.boxes
-            if not box.contains(self.leader.point)
-        ) + sum(
-            proximity(line, PathGeometry((segment.a, segment.b))).overlaps
-            for segment in self.segments
-        )
+            if not box.contains(self.leader.point, inset=POINT_TOLERANCE)
+        ) + sum(bool(intersection(line, route)) for route in self.routes)
 
     def clear(self, region: OrientedBounds, *, ignore: Bounds | None = None) -> bool:
         """Short-circuit the score for layouts that reject any conflict."""

@@ -219,3 +219,57 @@ def test_leader_is_part_of_automatic_scoring(compiler):
     )
     layout = compiler.compile_view(diagram, inspect=True).layout
     assert layout.find(key="note").bounds.x < layout.find(key="source").bounds.x
+
+
+def test_port_offset_moves_caption_without_detaching_the_leader(compiler):
+    from deckkit.canvas import Stroke
+    from deckkit.graphs import Graph, Port, TreeLayout
+
+    graph = Graph(
+        {"a": rect()},
+        layout=TreeLayout(),
+        annotations=[
+            Label(
+                Port("a", offset_x=pt(30)), rect(), placement=Beside(), leader=Stroke()
+            )
+        ],
+    )
+    layout = compiler.compile_view(graph, inspect=True).layout
+    (leader,) = [n.path for n in layout.walk() if n.path]
+    assert leader.length == pt(34)
+
+
+def test_adjacent_box_is_not_exempt_when_leader_starts_on_its_border(compiler):
+    from deckkit.canvas import Stroke
+
+    diagram = Annotated(
+        HStack(rect().key("source"), rect(20).key("block"), spacing=pt(0)),
+        Label(
+            Anchor("source", RelativePoint.right),
+            rect(),
+            placement=Beside(gap=pt(40), alternatives=(), fallback="error"),
+            leader=Stroke(),
+        ),
+    )
+    with pytest.raises(ValueError, match="No clear placement"):
+        compiler.compile_view(diagram)
+
+
+@pytest.mark.parametrize("split", [True, False])
+def test_leader_conflict_is_independent_of_vertices(split):
+    from deckkit._label_placement import Obstacles
+    from deckkit.annotations import Endpoint
+    from deckkit.geometry import Bounds, OrientedBounds, PathGeometry, Point
+
+    def p(x, y):
+        return Point(pt(x), pt(y))
+
+    start = Endpoint(p(0, 0), Bounds(pt(0), pt(0), pt(0), pt(0)), RelativePoint.center)
+    path = PathGeometry((p(15, -10), *([p(25, 0)] if split else []), p(35, 10)))
+    obstacles = Obstacles.collect((), [path], leader=start)
+    assert (
+        obstacles.score(
+            OrientedBounds(Bounds(pt(50), pt(-10), pt(20), pt(20)))
+        ).crossings
+        == 1
+    )
