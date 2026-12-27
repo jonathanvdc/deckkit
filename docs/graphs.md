@@ -16,8 +16,8 @@ other views that need a proposed size. A layout chooses node centers.
 `Edge` accepts connector options such as `route`, `stroke`, `gap`, markers
 and visibility. Edges paint behind the nodes by default.
 
-Use `annotations` for labels, callouts and extra connectors that should
-have no effect on node placement. Give an edge a key to attach a label
+Use `annotations` for labels, callouts and extra connectors. By default
+they leave the nodes in place. Give an edge a key to attach a label
 to its route. Unkeyed edges get stable keys from their endpoint pair and
 occurrence. Supply distinct keys when reordering parallel edges.
 
@@ -276,6 +276,43 @@ nodes to reserve their space and hide incident edges. A tree must
 be acyclic with at most one distinct parent per node. Set `constrain=False` on
 a feedback edge, or choose
 `LayeredLayout` if the graph itself has shared children.
+
+## Reserve space for edge labels
+
+Set `label_clearance` on an `Edge` to let `TreeLayout` or `LayeredLayout`
+make room for captions. For example, this tree grows horizontally as
+the caption gets wider.
+
+```python
+from deckkit.annotations import InlinePath, Label, PathAnchor
+from deckkit.graphs import Edge, Graph, TreeLayout
+from deckkit.units import pt
+
+compile_steps = Graph(
+    {"source": "Source", "target": "Target"},
+    [Edge("source", "target", key="step", gap=pt(5), label_clearance=pt(12))],
+    layout=TreeLayout(direction="right"),
+    annotations=[
+        Label(PathAnchor("step"), "Optimize", placement=InlinePath(padding=pt(4))),
+    ],
+)
+```
+
+DeckKit measures each direct path label at its ideal size before placing
+nodes. Give proposal-dependent views a frame. A horizontal layout uses
+the caption width, a vertical layout its height. For tangent rotation it
+uses the diagonal to allow for any angle. Each end also gets the inline
+padding, edge `gap` and `label_clearance`. Zero requests measurement
+with no extra clearance. The default `None` skips measurement.
+
+Parallel edges and multiple captions share the largest request. Hidden
+captions reserve space across builds. The usual `layer_spacing` still
+applies as a minimum. Long edges can use space across several layers.
+Edges with `constrain=False` do not move nodes.
+
+This reserves a span between layers. For off-center captions, routed
+paths or several labels on one line, check the actual geometry with
+`no_overlap`. Use `BesidePath(side="auto")` to try different positions.
 
 ## Arrange a directed acyclic graph
 
@@ -609,7 +646,9 @@ intrinsic node bounds by normalized string key, a tuple of `LayoutEdge` values
 in input order and the parent's size proposal. Each edge has a stable
 string `key`, a `source` and `target` node key and flags for `automatic` routing
 and `constrain`. Use `context.topology` for placement and `context.edges`
-to see all connections.
+to see all connections. `edge.label_space` is a `LabelSpace` with the
+requested horizontal and vertical spans, or `None`. Custom layouts
+choose whether to use it.
 An authored route still affects ranking but reserves no automatic channel.
 
 Return a `GraphLayoutResult` with a center for each node. Its optional

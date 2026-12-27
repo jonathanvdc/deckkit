@@ -1151,3 +1151,10 @@ def custom_annotation() -> None:
             return Plan()
 
     assert_type(Annotated(Text("A").key("corner"), Corner()), Annotated)
+
+
+def measured_edge_labels(edge: LayoutEdge) -> None:
+    from deckkit.graphs import LabelSpace
+
+    assert_type(Edge("start", "end", label_clearance=pt(10)), Edge)
+    assert_type(edge.label_space, Optional[LabelSpace])
