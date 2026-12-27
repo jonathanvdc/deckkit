@@ -207,7 +207,7 @@ def coordinates(
     shifts: Mapping[str, Length],
     rows: Mapping[str, int],
     orders: list[list[tuple[str, str]]],
-) -> dict[Vertex, Length]:
+) -> tuple[LayerGraph, dict[Vertex, Length]]:
     """Order and fit measured rows, then straighten available guide tracks."""
     if columns:
         geometry = Columns.build(columns, shifts, breadth, gap)
@@ -232,4 +232,4 @@ def coordinates(
         cross = _align(graph, breadth, gap)
     if graph.guides:
         _straighten(graph, cross, breadth, gap)
-    return cross
+    return graph, cross

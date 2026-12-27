@@ -53,7 +53,7 @@ class LayeredLayout(_Layers):
             for k in graph.incoming
         }
         breadth = {k: self._breadth(b) for k, b in boxes.items()}
-        cross = coordinates(
+        graph, cross = coordinates(
             graph, breadth, self.node_spacing, columns, constraints.shifts, rows, orders
         )
         points = self._project(graph.layers, boxes, cross, occupied)
