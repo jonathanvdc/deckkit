@@ -1,5 +1,14 @@
 """Inspect final layout decisions independently of the rendering backend."""
 
+from ..fitting import (
+    AlternativeFitDecision,
+    FitCandidate,
+    FitDecision,
+    FitSearch,
+    FontFitDecision,
+    MeasurementPhase,
+    MeasurementProbe,
+)
 from ..layout import ConstraintFailure, FitAssessment
 from .changes import ChangeKind
 from .checks import (
@@ -42,8 +51,6 @@ from .stability import (
 )
 from .trace import (
     EnvironmentOverride,
-    FitCandidate,
-    FitExplanation,
     MeasurementFailure,
     MeasurementRequest,
     MeasurementResult,
@@ -52,6 +59,7 @@ from .trace import (
 )
 
 __all__ = [
+    "AlternativeFitDecision",
     "AnchorComparison",
     "BoundaryDetails",
     "BuildComparison",
@@ -70,7 +78,9 @@ __all__ = [
     "EnvironmentOverride",
     "FitAssessment",
     "FitCandidate",
-    "FitExplanation",
+    "FitDecision",
+    "FitSearch",
+    "FontFitDecision",
     "FontSample",
     "FontSizeDetails",
     "LayoutNode",
@@ -78,6 +88,8 @@ __all__ = [
     "LayoutSelector",
     "LayoutSnapshot",
     "MeasurementFailure",
+    "MeasurementPhase",
+    "MeasurementProbe",
     "MeasurementRequest",
     "MeasurementResult",
     "MeasurementTrace",

@@ -1,14 +1,18 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable, Sequence
+from collections.abc import Hashable, Sequence
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from ..inspection.trace import FitCandidate, MeasurementRequest, ProbePhase
-
-from .._font_fitting import FontSize, SharedFontSize, select_font_plan
+from .._font_fitting import (
+    FontSize,
+    FontSizeRange,
+    FontSizeSet,
+    SharedFontSize,
+    select_font_plan,
+)
+from ..fitting import AlternativeFitDecision, FitSearch, FontFitDecision
 from ..geometry import Bounds, RelativePoint, Transform
+from ..identity import ViewIdentity
 from ..layout import (
     Axes,
     AxisSet,
@@ -276,37 +280,6 @@ class FrameLayout:
         )
 
 
-class _Search:
-    """Local to one policy invocation, including delegated policies."""
-
-    def __init__(self, proposal: ProposedSize, axes: Axes) -> None:
-        self.proposal = proposal
-        self.axes = axes
-        self.candidates: list[FitCandidate] = []
-
-    def observer(
-        self, phase: ProbePhase, size: Length | None = None
-    ) -> Callable[[MeasurementRequest], None]:
-        def record(request: MeasurementRequest) -> None:
-            from ..inspection.trace import FitCandidate
-
-            self.candidates.append(
-                FitCandidate(
-                    phase,
-                    request,
-                    request.constraints_for(self.proposal, self.axes),
-                    False,
-                    size,
-                )
-            )
-
-        return record
-
-    def select(self, index: int) -> tuple[FitCandidate, ...]:
-        self.candidates[index] = replace(self.candidates[index], selected=True)
-        return tuple(self.candidates)
-
-
 @dataclass(frozen=True)
 class ViewThatFitsLayout:
     capabilities = staticmethod(LayoutCapabilities.combining)
@@ -321,17 +294,25 @@ class ViewThatFitsLayout:
         context: LayoutContext,
     ) -> LayoutPlan:
         ideal = proposal.ideal(self.axes) if self.measurement == "ideal" else None
-        search = _Search(proposal, self.axes) if context.tracing else None
+        search = (
+            FitSearch[ViewIdentity](proposal, self.axes) if context.tracing else None
+        )
         for child in children[:-1]:
             try:
                 if ideal is not None:
                     trial = child.measure(
-                        ideal, observe=search.observer("ideal") if search else None
+                        ideal,
+                        observe=search.observe(child.view_identity, "ideal")
+                        if search
+                        else None,
                     )
                     if not trial.fits(proposal, self.axes):
                         continue
                 measured = child.measure(
-                    proposal, observe=search.observer("proposed") if search else None
+                    proposal,
+                    observe=search.observe(child.view_identity, "proposed")
+                    if search
+                    else None,
                 )
             except LayoutOverflow:
                 continue
@@ -340,13 +321,19 @@ class ViewThatFitsLayout:
         else:
             child = children[-1]
             measured = child.measure(
-                proposal, observe=search.observer("fallback") if search else None
+                proposal,
+                observe=search.observe(child.view_identity, "fallback")
+                if search
+                else None,
             )
         fit = None
         if search:
-            from ..inspection.trace import FitExplanation
-
-            fit = FitExplanation(self.axes, search.select(-1))
+            fit = AlternativeFitDecision(
+                search.axes,
+                search.candidates,
+                search.index(child.view_identity),
+                self.measurement,
+            )
         return LayoutPlan.wrapping(Placement(child, measured), fit=fit)
 
 
@@ -386,7 +373,7 @@ class FontParticipantLayout:
 
 @dataclass(frozen=True)
 class FitFontLayout:
-    sizes: Sequence[Length]
+    sizes: FontSizeRange | FontSizeSet
     axes: Axes
 
     def capabilities(self, children: Sequence[LayoutChild]) -> LayoutCapabilities:
@@ -410,12 +397,12 @@ class FitFontLayout:
         (child,) = children
 
         monotone = child.capabilities.is_monotone(SharedFontSize)
-        search = _Search(proposal, self.axes) if context.tracing else None
+        search = FitSearch[Length](proposal, self.axes) if context.tracing else None
 
         def probe(size: Length) -> Measurement:
             return child.measure(
                 proposal,
-                observe=search.observer("font", size) if search else None,
+                observe=search.observe(size, "font") if search else None,
                 environment=context.environment.without(FontSize).with_value(
                     SharedFontSize, size
                 ),
@@ -431,17 +418,12 @@ class FitFontLayout:
         primary = Placement(child, best)
         fit = None
         if search:
-            from ..inspection.trace import FitExplanation
-
-            index = next(
-                i for i, c in enumerate(search.candidates) if c.font_size == size
-            )
-            fit = FitExplanation(
-                self.axes,
-                search.select(index),
+            fit = FontFitDecision(
+                search.axes,
+                search.candidates,
+                search.index(size),
+                self.sizes,
                 "binary" if monotone else "descending",
-                self.sizes[0],
-                self.sizes[-1],
             )
         return LayoutPlan.wrapping(
             primary, decisions=LayoutDecisions(font_size=size), fit=fit

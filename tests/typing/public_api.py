@@ -75,7 +75,7 @@ from deckkit.inspection import (
     ConstraintFailure,
     DeckInspection,
     Diagnostics,
-    FitExplanation,
+    FitDecision,
     LayoutNode,
     LayoutOverlay,
     LayoutSelector,
@@ -619,7 +619,7 @@ def check_api(compiler: Compiler) -> None:
         assert_type(traced.trace.children(attempt), tuple[MeasurementRequest, ...])
     node = traced.layout.find(key="listing")
     assert_type(node.measurement, Optional[MeasurementRequest])
-    assert_type(node.fit, Optional[FitExplanation])
+    assert_type(node.fit, Optional[FitDecision[object]])
     assert_type(node.limiting_constraints, tuple[ConstraintFailure, ...])
     assert_type(node.explain(), str)
     assert_type(traced.render_svg(overlay=LayoutOverlay(constraints=True)), str)

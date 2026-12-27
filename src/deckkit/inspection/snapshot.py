@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Literal, cast
 from .._matching import TreeIndex
 from ..drawables import Drawable, DrawableText
 from ..drawables.geometry import drawing_elements
+from ..fitting import FitDecision
 from ..geometry import Bounds, Point, RelativePoint, Transform
 from ..identity import DrawableIdentity, KeyScope, RootSegment, ViewIdentity
 from ..layout import (
@@ -27,7 +28,7 @@ from ..layout import (
 from ..units import Length
 from ._explanation import explain
 from .queries import LayoutQuery
-from .trace import FitExplanation, MeasurementRequest, MeasurementTrace
+from .trace import MeasurementRequest, MeasurementTrace
 
 if TYPE_CHECKING:
     from ..layout import _Child
@@ -66,7 +67,7 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
     children: tuple[LayoutNode, ...]
 
     @property
-    def fit(self) -> FitExplanation | None:
+    def fit(self) -> FitDecision[object] | None:
         return self.measurement.result.fit if self.measurement else None
 
     @property

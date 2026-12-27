@@ -5,10 +5,11 @@ from __future__ import annotations
 from enum import Enum
 from typing import TYPE_CHECKING
 
+from ..fitting import FitCandidate, FontFitDecision
 from ..identity import KeySegment, RootSegment, ViewIdentity
 from ..layout import AxisSet
 from ..units import Length
-from .trace import FitCandidate, SizingInput
+from .trace import SizingInput
 
 if TYPE_CHECKING:
     from .snapshot import LayoutNode
@@ -37,10 +38,10 @@ def describe_input(item: SizingInput) -> str:
     return _name(item.measurement.identity)
 
 
-def _trial(candidate: FitCandidate) -> str:
-    if candidate.font_size is not None:
-        return _size(candidate.font_size)
-    return f"{_name(candidate.measurement.identity)} ({candidate.phase})"
+def _trial(candidate: FitCandidate[object]) -> str:
+    if isinstance(candidate.value, Length):
+        return _size(candidate.value)
+    return f"{_name(candidate.outcome.request.identity)} ({candidate.outcome.phase})"
 
 
 def explain(node: LayoutNode) -> str:
@@ -67,14 +68,14 @@ def explain(node: LayoutNode) -> str:
             if mask.width
             else "height"
         )
-        policy = f"{fit.strategy} on {axes}"
-        if fit.minimum is not None:
-            policy += f" from {_size(fit.minimum)} to {_size(fit.maximum)}"
+        policy = f"first-fit on {axes}"
+        if isinstance(fit, FontFitDecision):
+            policy = f"{fit.strategy} on {axes} from {_size(fit.sizes[0])} to {_size(fit.sizes[-1])}"
         lines.append(f"Selected {_trial(fit.selected)} using {policy}")
         trials = []
         for c in fit.candidates:
             status = "fits" if c.fits else "rejected"
-            if c.selected:
+            if c is fit.selected:
                 status = "selected" if c.fits else "selected with overflow"
             trials.append(f"{_trial(c)} {status}")
         lines.append("Tried " + ", ".join(trials))
@@ -96,7 +97,9 @@ def explain(node: LayoutNode) -> str:
                 lines.append(f"{axis.capitalize()} set by " + ", ".join(sources))
 
     limit = fit.limiting_candidate if fit else None
-    prefix = f"At {_trial(limit)}, " if limit and limit.font_size is not None else ""
+    prefix = (
+        f"At {_trial(limit)}, " if limit and isinstance(limit.value, Length) else ""
+    )
     for constraint in node.limiting_constraints:
         source = (
             describe_input(constraint.sizing)

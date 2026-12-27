@@ -29,7 +29,8 @@ from .units import Length, pt, require_length
 
 if TYPE_CHECKING:
     from .expanded_views import ExpandedView
-    from .inspection import FitExplanation, LayoutSnapshot, MeasurementRequest
+    from .fitting import FitDecision
+    from .inspection import LayoutSnapshot, MeasurementRequest
     from .inspection._recording import TraceRecorder
     from .inspection.trace import SizingInput
 
@@ -901,7 +902,7 @@ class LayoutPlan:
     exports: LayoutExports = field(default_factory=LayoutExports)
     violations: tuple[LayoutViolation, ...] = ()
     decisions: LayoutDecisions = LayoutDecisions()
-    fit: FitExplanation | None = field(default=None, compare=False, repr=False)
+    fit: FitDecision[object] | None = field(default=None, compare=False, repr=False)
     local_overflow: AxisSet = field(init=False)
     overflow: AxisSet = field(init=False)
     selection: LayoutSelection = field(init=False)
@@ -1004,7 +1005,7 @@ class LayoutPlan:
         geometry: LayoutGeometry | None = None,
         violations: tuple[LayoutViolation, ...] = (),
         decisions: LayoutDecisions = LayoutDecisions(),
-        fit: FitExplanation | None = None,
+        fit: FitDecision[object] | None = None,
     ) -> LayoutPlan:
         """Place one child, forwarding its exports and shadow in the wrapper's frame."""
         return cls(

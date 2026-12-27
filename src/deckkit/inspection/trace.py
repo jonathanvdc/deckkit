@@ -5,10 +5,11 @@ from __future__ import annotations
 from collections.abc import Callable, Hashable, Iterator
 from dataclasses import dataclass, replace
 from functools import cached_property
-from typing import TYPE_CHECKING, Literal, TypedDict
+from typing import TYPE_CHECKING, TypedDict
 
 from typing_extensions import Unpack
 
+from ..fitting import FitDecision
 from ..identity import ViewIdentity
 from ..layout import (
     Axes,
@@ -22,7 +23,7 @@ from ..layout import (
     ProposedSize,
     assess_fit,
 )
-from ..units import Length, pt
+from ..units import Length
 from .queries import Query
 
 if TYPE_CHECKING:
@@ -69,7 +70,7 @@ class MeasurementResult:
     failure: MeasurementFailure | None = None
     violations: tuple[ConstraintFailure, ...] = ()
     sizing: tuple[SizingInput, ...] = ()
-    fit: FitExplanation | None = None
+    fit: FitDecision[object] | None = None
     decisions: LayoutDecisions | None = None
 
 
@@ -133,76 +134,6 @@ class MeasurementRequest:
     @property
     def cache_hit(self) -> bool:
         return self.cached_from is not None
-
-
-ProbePhase = Literal["ideal", "proposed", "fallback", "font"]
-SearchStrategy = Literal["first-fit", "binary", "descending"]
-
-
-@dataclass(frozen=True)
-class FitCandidate:
-    """A real probe tested against the fitting policy's outer proposal."""
-
-    phase: ProbePhase
-    measurement: MeasurementRequest
-    constraints: tuple[ConstraintFailure, ...]
-    selected: bool
-    font_size: Length | None = None
-
-    @property
-    def fits(self) -> bool:
-        return self.measurement.result.failure is None and not self.constraints
-
-
-@dataclass(frozen=True)
-class FitExplanation:
-    axes: Axes
-    candidates: tuple[FitCandidate, ...]
-    strategy: SearchStrategy = "first-fit"
-    minimum: Length | None = None
-    maximum: Length | None = None
-
-    @property
-    def selected(self) -> FitCandidate:
-        return next(c for c in self.candidates if c.selected)
-
-    @property
-    def rejected(self) -> tuple[FitCandidate, ...]:
-        return tuple(c for c in self.candidates if not c.selected and not c.fits)
-
-    @property
-    def limiting_candidate(self) -> FitCandidate | None:
-        """Use the next larger tested size, or the previous alternative."""
-        selected = self.selected
-        if not selected.fits:
-            return selected
-        rejected = self.rejected
-        if not rejected:
-            return None
-        if selected.font_size is not None:
-            larger = [
-                c
-                for c in rejected
-                if c.font_size is not None and c.font_size > selected.font_size
-            ]
-            return min(larger, key=lambda c: c.font_size or pt(0), default=None)
-        return rejected[-1]
-
-    @property
-    def limiting_constraints(self) -> tuple[ConstraintFailure, ...]:
-        candidate = self.limiting_candidate
-        return candidate.constraints if candidate else ()
-
-    @property
-    def limiting_axes(self) -> AxisSet:
-        result = AxisSet()
-        for c in self.limiting_constraints:
-            result |= (
-                c.contribution
-                if c.kind == "exception"
-                else c.contribution.on(self.axes)
-            )
-        return result
 
 
 class _Filters(TypedDict, total=False):

@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Union
 from ..geometry import Bounds, PathGeometry, Point, Transform
 from ..identity import ViewIdentity
 from ..layout import FIRST_BASELINE, LAST_BASELINE
-from ..units import pt
+from ..units import Length, pt
 from ._explanation import describe_input
 from .changes import ChangeKind
 from .checks import BoundaryDetails, OverflowDetails
@@ -116,8 +116,12 @@ class LayoutOverlay:
             candidate = node.fit.limiting_candidate if node.fit else None
             if candidate is None:
                 continue
-            size = candidate.font_size
-            trial = f"{size.points:g} pt" if size is not None else candidate.phase
+            size = candidate.value
+            trial = (
+                f"{size.points:g} pt"
+                if isinstance(size, Length)
+                else candidate.outcome.phase
+            )
             for c in candidate.constraints:
                 # Rejected alternatives and references have no final placement.
                 target = included.get(c.owner, node)

@@ -110,16 +110,20 @@ def test_ideal_and_placement_probes_use_the_original_constraint(compiler):
     ).key("choice")
     scene = compiler.compile_view(choice.frame(width=pt(90)), trace=True).inspect()
     fit = scene.layout.find(key="choice").fit
-    first, second, actual = fit.candidates
-    assert [c.phase for c in fit.candidates] == ["ideal", "ideal", "proposed"]
+    from deckkit.inspection import AlternativeFitDecision
+
+    assert isinstance(fit, AlternativeFitDecision)
+    first, second = fit.candidates
+    assert [p.phase for p in second.probes] == ["ideal", "proposed"]
     assert (
-        first.measurement.proposal.width is None and not first.measurement.constraints
+        first.outcome.request.proposal.width is None
+        and not first.outcome.request.constraints
     )
     assert first.constraints[0].available == pt(90) and first.constraints[
         0
     ].required == pt(150)
-    assert not first.fits and second.fits and not second.selected
-    assert fit.selected is actual and actual.measurement.key == "b"
+    assert not first.fits and second.fits and fit.selected is second
+    assert fit.selected_alternative == scene.layout.find(key="b").identity
     assert fit.limiting_constraints == first.constraints
     summary = scene.layout.find(key="choice").explain()
     assert "Frame 'a' (ideal) rejected" in summary
@@ -136,7 +140,7 @@ def test_fallback_can_be_selected_despite_overflow(compiler):
         .layout.find(key="choice")
         .fit
     )
-    assert fit.selected.phase == "fallback" and not fit.selected.fits
+    assert fit.selected.outcome.phase == "fallback" and not fit.selected.fits
     assert fit.limiting_constraints[0].required == pt(110)
 
 
@@ -155,7 +159,7 @@ def test_caught_overflow_is_evidence_not_a_final_diagnostic(compiler):
     scene = compiler.compile_view(view, trace=True).inspect()
     fit = scene.layout.root.fit
     (rejected,) = fit.rejected
-    assert rejected.measurement.result.failure.required == (pt(65), None)
+    assert rejected.outcome.request.result.failure.required == (pt(65), None)
     (failure,) = fit.limiting_constraints
     assert failure.source == scene.trace.find(key="rigid").identity
     assert failure.kind == "exception"
@@ -174,11 +178,11 @@ def test_font_search_explains_only_tested_sizes_and_real_limiting_step():
     scene = Deck([Slide(view)]).inspect(trace=True).slide(1).state()
     node = scene.layout.find(key="listing")
     fit = node.fit
-    assert fit.minimum == pt(10) and fit.maximum == pt(24)
-    assert fit.selected.font_size == node.decisions.font_size == pt(15)
+    assert fit.sizes.minimum == pt(10) and fit.sizes.maximum == pt(24)
+    assert fit.selected_size == node.decisions.font_size == pt(15)
     assert fit.strategy == "binary"
     assert len(fit.candidates) < 15
-    assert tuple(c.measurement for c in fit.candidates) == scene.trace.children(
+    assert tuple(c.outcome.request for c in fit.candidates) == scene.trace.children(
         node.measurement
     )
     assert fit.limiting_axes.width and not fit.limiting_axes.height
@@ -200,7 +204,7 @@ def test_failed_minimum_is_selected_and_explained(compiler):
     scene = compiler.compile_view(view, trace=True).inspect()
     fit = scene.layout.find(key="listing").fit
     assert not fit.selected.fits
-    assert fit.selected.font_size == pt(10)
+    assert fit.selected_size == pt(10)
     assert fit.limiting_constraints == fit.selected.constraints
     assert scene.diagnostics
 
@@ -259,7 +263,7 @@ def test_group_limit_identifies_each_tied_stack_member():
     scene = Deck([Slide(group)]).inspect(trace=True).slide(1).state()
     node = scene.layout.find(key="group")
     assert node.measurement.result.decisions == node.decisions
-    assert node.fit.selected.font_size == pt(15)
+    assert node.fit.selected_size == pt(15)
     assert [
         scene.layout.lookup(c.source).key for c in node.fit.limiting_constraints
     ] == ["left", "right"]
@@ -276,7 +280,7 @@ def test_explanations_show_the_real_limit_without_recompiling():
     assert "Font size 10 pt" in plain.explain() and "trace=True" in plain.explain()
     assert plain.limiting_constraints == ()
     node = deck.inspect(trace=True).slide(1).state().layout.find(key="fit")
-    assert node.fit.limiting_candidate.font_size == pt(18)
+    assert node.fit.limiting_candidate.value == pt(18)
     assert node.limiting_constraints == node.fit.limiting_constraints
     assert "Selected 10 pt using binary" in node.explain()
     assert (
@@ -327,7 +331,7 @@ def test_inner_frame_in_inactive_variant_preserves_its_key_and_reserved_axes():
     view = slot.fit_font(sizes=[pt(10), pt(18)]).key("fit")
     scene = Deck([Slide(view)]).inspect(trace=True).slide(1).state()
     fit = scene.layout.find(key="fit").fit
-    assert fit.selected.font_size == pt(10) and fit.selected.fits
+    assert fit.selected_size == pt(10) and fit.selected.fits
     (constraint,) = fit.limiting_constraints
     assert constraint.axis == "width" and constraint.kind == "extent"
     assert constraint.sizing.variant == "long"
@@ -348,9 +352,12 @@ def test_descending_font_search_preserves_probes_across_nested_alternatives():
     scene = Deck([Slide(view)]).inspect(trace=True).slide(1).state()
     fit = scene.layout.find(key="fit").fit
     assert fit.strategy == "descending"
-    assert [c.font_size for c in fit.candidates] == [pt(20), pt(18)]
-    assert fit.selected.font_size == pt(18)
-    assert scene.layout.find(view_type=ViewThatFits).fit.selected.phase == "fallback"
+    assert [c.value for c in fit.candidates] == [pt(20), pt(18)]
+    assert fit.selected_size == pt(18)
+    assert (
+        scene.layout.find(view_type=ViewThatFits).fit.selected.outcome.phase
+        == "fallback"
+    )
 
 
 def test_axis_sets_and_off_axis_measurement_failure():
@@ -441,3 +448,40 @@ def test_delegated_choice_can_add_placements_without_changing_trace_semantics(co
     assert svg.render(plain.drawable) == svg.render(traced.drawable)
     assert len(traced.layout.root.children) == 2
     assert len(traced.layout.root.fit.candidates) == 1
+
+
+def test_ideal_and_actual_cache_hit_retain_distinct_probes(compiler):
+    from deckkit.views import VStack
+
+    choice = ViewThatFits(
+        Text("ok"), Text("other"), measurement="ideal", axes="height"
+    ).key("choice")
+    scene = compiler.compile_view(VStack(choice), trace=True).inspect()
+    first, second = scene.layout.find(key="choice").fit.selected.probes
+    assert first.request is not second.request
+    assert second.request.cache_hit and first.request.result is second.request.result
+
+
+def test_font_decision_preserves_discrete_domain():
+    from deckkit.inspection import FontFitDecision
+    from deckkit.views import Code, FontSizeSet
+
+    sizes = FontSizeSet([pt(10), pt(12), pt(17)])
+    scene = (
+        Deck(
+            [
+                Slide(
+                    Code("0123456789")
+                    .fit_font(sizes=sizes)
+                    .key("fit")
+                    .frame(width=pt(90))
+                )
+            ]
+        )
+        .inspect(trace=True)
+        .slide(1)
+        .state()
+    )
+    fit = scene.layout.find(key="fit").fit
+    assert isinstance(fit, FontFitDecision)
+    assert fit.sizes is sizes and fit.selected_size == pt(12)
