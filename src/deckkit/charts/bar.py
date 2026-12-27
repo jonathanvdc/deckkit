@@ -7,7 +7,7 @@ from typing import Generic, Literal
 from ..canvas import CanvasText, Rect
 from ..drawables import Bounds
 from ..geometry import Point
-from ..theme import AccentColor, ChartDataLabelTextStyle, PrimaryColor
+from ..theme import AccentColor, ChartDataLabelTextStyle, ColorStyle, PrimaryColor
 from ..units import Length, pt
 from ._marks import (
     _BAR_LABEL_GAP,
@@ -140,6 +140,7 @@ class _Bar(Generic[Datum]):
     category: PositionValue
     amount: float | None
     label: tuple[DataLabel[Datum], str] | None
+    fill: ColorStyle | None = None
 
 
 @dataclass(frozen=True)
@@ -243,13 +244,8 @@ class _Bars(PreparedChartContent, Generic[Datum]):
                 if vertical
                 else Bounds(low, start, extent, width)
             )
-            fill = (
-                context.color(item.color)
-                if self.mark.color is not None
-                else self.mark.fill(datum)
-                if callable(self.mark.fill)
-                else self.mark.fill
-            )
+            fill = bar.fill
+            assert fill is not None
             result.add(Rect(bounds, fill=fill, key=key), visible=visible)
             if bar.label is not None:
                 spec, label = bar.label
@@ -330,7 +326,14 @@ class _Bars(PreparedChartContent, Generic[Datum]):
             if self._outside(raw, scale.domain):
                 continue
             selected = self._label(item.row, raw, scale.domain)
-            bars.append(_Bar(item, category, raw, selected))
+            fill = (
+                context.color(item.color)
+                if self.mark.color is not None
+                else self.mark.fill(item.row)
+                if callable(self.mark.fill)
+                else self.mark.fill
+            )
+            bars.append(_Bar(item, category, raw, selected, fill))
             if selected is None or selected[0].position == "inside":
                 continue
             bounds = _label_bounds(context.canvas, selected[1])

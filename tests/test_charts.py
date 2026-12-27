@@ -1310,3 +1310,29 @@ def test_literal_line_titles_keep_their_string_value_with_affixes(compiler):
         for n in compiler.compile_view(chart).drawable.walk()
         if isinstance(n, DrawableText)
     ] == ["Gain×"]
+
+
+def test_bar_plan_reuses_fill_across_final_layouts(compiler):
+    from deckkit.charts import ChartContext, LinearScale
+    from deckkit.views import Canvas
+
+    def scene(canvas, size):
+        calls = []
+        content = BarMark(
+            [1, 3, 7],
+            x=value("x", str),
+            y=value("y", float),
+            fill=lambda n: calls.append(n) or AccentColor,
+        ).prepare()
+        context = ChartContext(
+            canvas,
+            Bounds(pt(0), pt(0), size.width, size.height),
+            BandScaleSpec().resolve(["1", "3"], (pt(0), size.width)),
+            LinearScale((0, 3), (size.height, pt(0))),
+        )
+        plan = content.plan(context)
+        assert plan.layout(context).elements == plan.layout(context).elements
+        assert calls == [1, 3]
+        return plan.layout(context).elements
+
+    compiler.compile_view(Canvas(scene))
