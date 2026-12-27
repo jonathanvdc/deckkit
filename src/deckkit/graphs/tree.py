@@ -108,13 +108,14 @@ class TreeLayout(_Layers):
         if sum(map(len, layers)) != len(children):
             raise ValueError("TreeLayout requires an acyclic graph. Found a cycle")
 
+        axes = self._axes
         contours: dict[str, _Contour] = {}
         cross: dict[str, Length] = {}
         for layer in reversed(layers):
             for key in layer:
                 outline = _pack(children[key], contours, cross, self.node_spacing)
                 box = context.nodes[key].reserved
-                half = self._breadth(box) / 2
+                half = axes.breadth(box) / 2
                 outline.levels.append((-half - outline.offset, half - outline.offset))
                 contours[key] = outline
         forest = _pack(roots, contours, cross, self.node_spacing)

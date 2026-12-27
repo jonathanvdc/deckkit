@@ -10,11 +10,35 @@ from ..geometry import Bounds, Point
 from ..units import Length, pt, require_length
 
 _Key = TypeVar("_Key")
+Direction = Literal["down", "up", "right", "left"]
+
+
+@dataclass(frozen=True)
+class LayerAxes:
+    """Distance across a row and depth along the directed layout."""
+
+    vertical: bool
+    reverse: bool
+
+    def breadth(self, box: Bounds) -> Length:
+        return box.width if self.vertical else box.height
+
+    def depth(self, box: Bounds) -> Length:
+        return box.height if self.vertical else box.width
+
+    def cross(self, point: Point) -> Length:
+        return point.x if self.vertical else point.y
+
+    def along(self, point: Point) -> Length:
+        return point.y if self.vertical else point.x
+
+    def point(self, cross: Length, along: Length) -> Point:
+        return Point(cross, along) if self.vertical else Point(along, cross)
 
 
 @dataclass(frozen=True)
 class _Layers:
-    direction: Literal["down", "up", "right", "left"] = "down"
+    direction: Direction = "down"
     node_spacing: Length = pt(20)
     layer_spacing: Length = pt(36)
 
@@ -28,8 +52,11 @@ class _Layers:
             if gap < pt(0):
                 raise ValueError(f"{type(self).__name__} spacing must be nonnegative")
 
-    def _breadth(self, box: Bounds) -> Length:
-        return box.width if self.direction in ("up", "down") else box.height
+    @property
+    def _axes(self) -> LayerAxes:
+        return LayerAxes(
+            self.direction in ("up", "down"), self.direction in ("up", "left")
+        )
 
     def _project(
         self,
@@ -39,11 +66,8 @@ class _Layers:
         ranks: Sequence[int] | None = None,
     ) -> dict[_Key, Point]:
         """Place the measured layers along the main axis, preserving sibling order."""
-        vertical = self.direction in ("up", "down")
-        depths = [
-            max(boxes[k].height if vertical else boxes[k].width for k in row)
-            for row in layers
-        ]
+        axes = self._axes
+        depths = [max(axes.depth(boxes[k]) for k in row) for row in layers]
         if ranks is None:
             ranks = range(len(layers))
         total = sum(depths, pt(0)) + self.layer_spacing * ranks[-1]
@@ -51,11 +75,9 @@ class _Layers:
         result = {}
         for layer, depth, rank in zip(layers, depths, ranks):
             along = cursor + self.layer_spacing * rank + depth / 2
-            if self.direction in ("up", "left"):
+            if axes.reverse:
                 along = total - along
             for key in layer:
-                result[key] = (
-                    Point(cross[key], along) if vertical else Point(along, cross[key])
-                )
+                result[key] = axes.point(cross[key], along)
             cursor += depth
         return result

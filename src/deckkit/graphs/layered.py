@@ -40,8 +40,9 @@ class LayeredLayout(_Layers):
         object.__setattr__(self, "constraints", rules)
 
     def layout(self, context: GraphLayoutContext) -> GraphLayoutResult:
+        axes = self._axes
         constraints = Constraints.compile(
-            context, self.constraints, vertical=self.direction in ("down", "up")
+            context, self.constraints, vertical=axes.vertical
         )
         ranks = assign_ranks(context, constraints)
         # Empty layers add spacing but need neither rows nor routing guides.
@@ -56,7 +57,7 @@ class LayeredLayout(_Layers):
             k: context.nodes[k].reserved if isinstance(k, str) else empty
             for k in graph.incoming
         }
-        breadth = {k: self._breadth(b) for k, b in boxes.items()}
+        breadth = {k: axes.breadth(b) for k, b in boxes.items()}
         graph, cross = coordinates(
             graph, breadth, self.node_spacing, columns, constraints.shifts, rows, orders
         )
@@ -67,8 +68,8 @@ class LayeredLayout(_Layers):
                 points,
                 boxes,
                 constraints,
-                self.direction in ("down", "up"),
-                self.direction in ("up", "left"),
+                axes.vertical,
+                axes.reverse,
                 orders,
                 self.node_spacing,
             )
@@ -91,28 +92,21 @@ class LayeredLayout(_Layers):
             return {}
         # Traverse the full thickness of each skipped layer along its reserved
         # channel. Diagonal transitions happen in the gaps between layers.
-        vertical = self.direction in ("up", "down")
-        reverse = self.direction in ("up", "left")
+        axes = self._axes
         passes: dict[int, tuple[Point, Point]] = {}
         for row in graph.layers:
-            half = max(boxes[k].height if vertical else boxes[k].width for k in row) / 2
+            half = max(axes.depth(boxes[k]) for k in row) / 2
             for key in row:
                 if isinstance(key, int):
-                    p = points[key]
-                    if vertical:
-                        entry, departure = (
-                            Point(p.x, p.y - half),
-                            Point(p.x, p.y + half),
-                        )
-                    else:
-                        entry, departure = (
-                            Point(p.x - half, p.y),
-                            Point(p.x + half, p.y),
-                        )
-                    passes[key] = (departure, entry) if reverse else (entry, departure)
+                    cross, along = axes.cross(points[key]), axes.along(points[key])
+                    entry = axes.point(cross, along - half)
+                    departure = axes.point(cross, along + half)
+                    passes[key] = (
+                        (departure, entry) if axes.reverse else (entry, departure)
+                    )
 
         def coordinate(index: int) -> Length:
-            return points[index].x if vertical else points[index].y
+            return axes.cross(points[index])
 
         waypoints = {}
         for name, indices in graph.guides.items():
