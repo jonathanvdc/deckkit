@@ -511,3 +511,59 @@ def test_interval_preparation_captures_bounds_and_visibility(compiler):
     assert x.values == (2, 1, 3) and y.values == ("cpu",)
     assert of_type(draw(compiler, snapshot), DrawableEllipse)
     assert not of_type(draw(compiler, mark), DrawableEllipse)
+
+
+def test_inline_annotation_samples_a_clipped_chart_path(compiler):
+    from deckkit.annotations import Annotated, InlinePath, Label, PathAnchor
+    from deckkit.views import Rectangle
+
+    line = LineMark(
+        [0, 2], x=value("x", float), y=value("y", lambda _: 0.5), series="Test"
+    )
+    plot = Chart(
+        line,
+        x_axis=None,
+        y_axis=None,
+        x_scale=LinearScaleSpec(domain=(0, 1)),
+        y_scale=LinearScaleSpec(domain=(0, 1)),
+    ).key("plot")
+    view = Annotated(
+        plot.frame(width=pt(380), height=pt(220)),
+        Label(
+            PathAnchor.descendant("plot", "series:Test/run:0"),
+            Rectangle().frame(width=pt(10), height=pt(10)),
+            placement=InlinePath(padding=pt(0)),
+        ),
+    )
+    nodes = list(compiler.compile_view(view).drawable.walk())
+    first, last = of_type(nodes, DrawablePath)
+    assert [c.point.x for c in first.commands] == [pt(14), pt(185)]
+    assert [c.point.x for c in last.commands] == [pt(195), pt(366)]
+
+
+def test_annotation_targets_measured_edge_of_chart_label(compiler):
+    from deckkit.annotations import Anchor, Annotated, Label
+    from deckkit.geometry import RelativePoint
+    from deckkit.views import Rectangle
+
+    point = PointMark(
+        [1],
+        x=value("x", float),
+        y=value("y", float),
+        label=lambda _: "Locate me",
+        key=str,
+    )
+    plot = Chart(
+        point, x_axis=None, y_axis=None, x_scale=LinearScaleSpec(domain=(0, 1))
+    ).key("plot")
+    view = Annotated(
+        plot.frame(width=pt(380), height=pt(220)),
+        Label(
+            Anchor.descendant("plot", "label:series:y/datum:1", RelativePoint.right),
+            Rectangle().frame(width=pt(4), height=pt(4)),
+        ),
+    )
+    nodes = list(compiler.compile_view(view).drawable.walk())
+    (text,) = of_type(nodes, DrawableText)
+    (marker,) = of_type(nodes, DrawableRectangle)
+    assert marker.bounds.center.x == text.bounds.x + text.bounds.width

@@ -1,15 +1,12 @@
 from __future__ import annotations
 
 from collections.abc import Hashable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from typing import Literal, Union, cast
 
-from ..canvas import CanvasContext, CanvasElement, CanvasScene, CanvasSize, Line, Path
-from ..canvas._geometry import translate_bounds
-from ..canvas.clipping import clip_drawable
+from ..canvas import CanvasContext, CanvasItem, CanvasScene, CanvasSize, Line, Path
 from ..context import Context
-from ..drawables import Bounds, Drawable, DrawableMetadata
-from ..geometry import Point
+from ..drawables import Bounds
 from ..theme import AccentColor, Color, ColorStyle, MutedColor, PrimaryColor
 from ..units import Length, pt, require_length
 from ..views.canvas import Canvas
@@ -156,9 +153,7 @@ class Chart(CompositeView):
         # may extend into the space specifically reserved for their radii.
         data = chart_context.data_bounds
         marks = tuple(
-            _ClippedChartElement(
-                e, data if isinstance(e, (Line, Path)) else plot_bounds
-            )
+            CanvasItem(e, data if isinstance(e, (Line, Path)) else plot_bounds)
             for e in layout.elements
         )
         labels = place_labels(
@@ -169,7 +164,7 @@ class Chart(CompositeView):
             [*layout.elements, *layout.obstacles],
             automatic=self.label_policy == "automatic",
         )
-        clipped = (*marks, *(_ClippedChartElement(e, plot_bounds) for e in labels))
+        clipped = (*marks, *(CanvasItem(e, plot_bounds) for e in labels))
         axes = lower_axes(
             canvas,
             plot_bounds,
@@ -179,30 +174,6 @@ class Chart(CompositeView):
             self.y_axis,
         )
         return CanvasScene(*axes, *clipped, *legend_elements)
-
-
-@dataclass(frozen=True)
-class _ClippedChartElement(CanvasElement):
-    element: CanvasElement
-    clip: Bounds
-    key: str | None = field(init=False)
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "key", self.element.key)
-
-    @property
-    def anchor_bounds(self) -> Bounds:
-        return self.element.anchor_bounds
-
-    def make_drawable(
-        self,
-        identity: str,
-        origin: Point,
-        context: CanvasContext,
-        metadata: DrawableMetadata,
-    ) -> Drawable:
-        drawable = self.element.make_drawable(identity, origin, context, metadata)
-        return clip_drawable(drawable, translate_bounds(self.clip, origin))
 
 
 def _plot_bounds(size: CanvasSize, insets: ChartInsets) -> Bounds:
