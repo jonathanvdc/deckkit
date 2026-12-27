@@ -649,3 +649,14 @@ def test_layout_drawing_and_svg_queries_accept_the_same_roots():
         assert diff.render_svg(root=root) == diff.render_svg(root=node)
     with pytest.raises(ValueError, match="selected scene"):
         scene.drawing.find_all(within=diff.before.layout.find(key="panel"))
+
+
+def test_zero_tolerance_self_comparison_under_nested_rotations():
+    slide = builds(
+        Text("Hello")
+        .key("label")
+        .rotation(38)
+        .offset(x=pt(101.34), y=pt(67.341))
+        .rotation(12.5)
+    )
+    assert not slide.compare(0, 0, tolerance=pt(0)).changed

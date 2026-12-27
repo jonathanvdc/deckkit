@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from typing_extensions import Unpack
 
 from .._matching import Match
-from ..geometry import Bounds, PathGeometry, Point, RelativePoint
+from ..geometry import Bounds, PathGeometry, Point, RelativePoint, Transform
 from ..identity import ViewIdentity
 from ..layout import AnchorGeometry
 from ..units import POINT_TOLERANCE, Length, pt, require_length
@@ -124,6 +124,7 @@ class PlacementComparison(Match[ViewIdentity, LayoutNode]):
     """One matched occurrence. A move is measured from its top-left corner."""
 
     tolerance: Length
+    _after_parent_transform: Transform | None
 
     @cached_property
     def kinds(self) -> frozenset[ChangeKind]:
@@ -172,7 +173,9 @@ class PlacementComparison(Match[ViewIdentity, LayoutNode]):
         """Move the original allocation through the new parent transform first."""
         if self.reparented:
             return None
-        parent = self.after.local_transform.inverse().then(self.after.transform)
+        parent = self._after_parent_transform
+        if parent is None:
+            return Point(pt(0), pt(0))
         projected = self.before.local_transform.then(parent).bounds(
             self.before.geometry.bounds
         )
@@ -346,6 +349,9 @@ class BuildComparison(Query[PlacementComparison]):
                     m.before_parent,
                     m.after_parent,
                     tolerance,
+                    after.layout.lookup(m.after_parent).transform
+                    if m.after_parent is not None
+                    else None,
                 )
                 for m in matches.matched
             ),
