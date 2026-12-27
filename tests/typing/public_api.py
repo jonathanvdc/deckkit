@@ -482,6 +482,17 @@ def check_api(compiler: Compiler) -> None:
         [Timing("Parse", 38)],
         columns=(TableColumn("Pass", lambda row: row.label), number_column),
     )
+    # Inline construction must infer both the row and each column's value.
+    Table(
+        [Timing("Parse", 38)],
+        columns=(
+            TableColumn("Time", lambda row: row.ms, cell=numeric_cell),
+            TableColumn("Pass", lambda row: row.label, cell=numeric_cell),  # type: ignore[misc]
+            TableColumn("Pass", lambda row: row.label, style_cell=numeric_style),  # type: ignore[misc]
+            TableColumn("Pass", lambda row: row.label, format=hex),  # type: ignore[misc]
+            TableColumn("Time", lambda row: row.ms, format=lambda n: n.upper()),  # type: ignore[attr-defined]
+        ),
+    )
     assert_type(timings, Table[Timing])
     assert_type(timings.style(alternate_row=None), Table[Timing])
     duration: Value[Timing, int] = value("Duration", lambda row: row.ms)

@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from numbers import Real
-from typing import Any, Generic, Literal, TypeVar, overload
+from typing import Generic, Literal, Protocol, TypeVar, overload
 
 from typing_extensions import Self, TypeAlias
 
@@ -84,6 +84,41 @@ class RowStyle:
 
 
 @dataclass(frozen=True)
+class _PreparedCell:
+    content: View
+    style: CellStyle
+    layout: CellLayout
+
+
+_CellFactory: TypeAlias = Callable[[int, RowStyle], _PreparedCell]
+
+
+_Row_contra = TypeVar("_Row_contra", contravariant=True)
+
+
+class _Column(Protocol[_Row_contra]):
+    """Table operations keep the row type. Value callbacks stay inside each column."""
+
+    @property
+    def title(self) -> str | View: ...
+    @property
+    def key(self) -> str | int | None: ...
+    @property
+    def width(self) -> ColumnSpec: ...
+    @property
+    def separator(self) -> Stroke | None: ...
+    @property
+    def style(self) -> CellStyle: ...
+    @property
+    def header_style(self) -> CellStyle: ...
+    @property
+    def _uses_custom_views(self) -> bool: ...
+    def _prepare(
+        self, rows: tuple[_Row_contra, ...], default: CellStyle
+    ) -> _CellFactory: ...
+
+
+@dataclass(frozen=True)
 class TableColumn(Generic[RowT, ValueT]):
     """Select and display one typed value per row."""
 
@@ -112,6 +147,50 @@ class TableColumn(Generic[RowT, ValueT]):
             require_length(self.width)
             if self.width <= pt(0):
                 raise ValueError("A fixed table column width must be positive")
+
+    @property
+    def _uses_custom_views(self) -> bool:
+        return self.cell is not None or isinstance(self.title, View)
+
+    def _prepare(self, rows: tuple[RowT, ...], default: CellStyle) -> _CellFactory:
+        values = tuple(self.value(row) for row in rows)
+        numeric = _numeric(values)
+        alignment = RelativePoint.right if numeric else RelativePoint.left
+
+        def resolve(index: int, row: RowStyle) -> _PreparedCell:
+            header = index == 0
+            style = _cell_style(
+                default,
+                row,
+                self.header_style if header else self.style,
+                alignment,
+                self.style.alignment,
+            )
+            if header:
+                view = Text(self.title) if isinstance(self.title, str) else self.title
+                plain = isinstance(self.title, str)
+            else:
+                value = values[index - 1]
+                view = self._content(value)
+                plain = self.cell is None
+                if self.style_cell is not None:
+                    style = self.style_cell(value, style)
+                    if not isinstance(style, CellStyle):
+                        raise TypeError(
+                            "TableColumn.style_cell must return a CellStyle"
+                        )
+            padding = padding_insets(
+                style.padding if style.padding is not None else pt(0), None
+            )
+            layout = CellLayout(
+                padding,
+                style.alignment or alignment,
+                plain,
+                keep_together=plain and not header and numeric,
+            )
+            return _PreparedCell(view, style, layout)
+
+        return resolve
 
     def _content(self, value: ValueT) -> View:
         if self.cell is not None:
@@ -232,7 +311,7 @@ class Table(StyledSemanticView["Table.Style"], Generic[RowT]):
     )
 
     rows: tuple[RowT, ...]
-    columns: tuple[TableColumn[RowT, Any], ...]
+    columns: tuple[_Column[RowT], ...]
     row_key: Callable[[RowT], str | int] | None
     row_style: Callable[[RowT, int, RowStyle], RowStyle] | None
     pptx: _Pptx
@@ -241,7 +320,7 @@ class Table(StyledSemanticView["Table.Style"], Generic[RowT]):
         self,
         rows: Iterable[RowT],
         *,
-        columns: Iterable[TableColumn[RowT, Any]],
+        columns: Iterable[_Column[RowT]],
         row_key: Callable[[RowT], str | int] | None = None,
         row_style: Callable[[RowT, int, RowStyle], RowStyle] | None = None,
         pptx: _Pptx = "shapes",
@@ -296,11 +375,10 @@ class Table(StyledSemanticView["Table.Style"], Generic[RowT]):
         if len(set(row_keys)) != len(row_keys):
             raise ValueError("Table row keys must be unique")
 
-        values = tuple(
-            tuple(column.value(row) for row in self.rows) for column in self.columns
+        factories = tuple(
+            column._prepare(self.rows, style.cell) for column in self.columns
         )
         widths = tuple(column.width for column in self.columns)
-        numeric = tuple(_numeric(items) for items in values)
         row_styles = [style.header]
         alternate = (
             _alternate_style(style.body, style.alternate_row)
@@ -321,54 +399,21 @@ class Table(StyledSemanticView["Table.Style"], Generic[RowT]):
         for index, row_style in enumerate(row_styles):
             is_header = index == 0
             cells, cell_views, layouts = [], [], []
-            for j, column in enumerate(self.columns):
-                if is_header:
-                    label = column.title
-                    view = Text(label) if isinstance(label, str) else label
-                    patch = column.header_style
-                    plain = isinstance(label, str)
-                else:
-                    value = values[j][index - 1]
-                    view = column._content(value)
-                    patch = column.style
-                    plain = column.cell is None
-                default_alignment = (
-                    RelativePoint.right if numeric[j] else RelativePoint.left
-                )
-                base = _cell_style(
-                    style.cell,
-                    row_style,
-                    patch,
-                    default_alignment,
-                    column.style.alignment,
-                )
-                if not is_header and column.style_cell is not None:
-                    base = column.style_cell(value, base)
-                    if not isinstance(base, CellStyle):
-                        raise TypeError(
-                            "TableColumn.style_cell must return a CellStyle"
-                        )
-                padding = padding_insets(
-                    base.padding if base.padding is not None else pt(0), None
-                )
-                layouts.append(
-                    CellLayout(
-                        padding,
-                        base.alignment or default_alignment,
-                        plain,
-                        keep_together=plain and not is_header and numeric[j],
-                    )
-                )
+            for key, factory in zip(column_keys, factories):
+                cell = factory(index, row_style)
+                layouts.append(cell.layout)
                 cells.append(
                     TableCellGeometry(
-                        padding,
-                        base.alignment or default_alignment,
-                        _color(base.background, context),
+                        cell.layout.padding,
+                        cell.layout.alignment,
+                        _color(cell.style.background, context),
                     )
                 )
-                cell = _Cell(view, base).key(column_keys[j])
+                content = _Cell(cell.content, cell.style).key(key)
                 cell_views.append(
-                    cell.defaults(font=base.font, foreground=base.foreground)
+                    content.defaults(
+                        font=cell.style.font, foreground=cell.style.foreground
+                    )
                 )
             measured_row = TableRowGeometry(
                 tuple(cells), _color(row_style.background, context)
@@ -387,7 +432,7 @@ class Table(StyledSemanticView["Table.Style"], Generic[RowT]):
         native_error = None
         if self.pptx == "native":
             for column in self.columns:
-                if column.cell is not None or isinstance(column.title, View):
+                if column._uses_custom_views:
                     native_error = f"column {column.key if column.key is not None else column.title!r} uses a custom view"
                     break
         return _TableGrid(
