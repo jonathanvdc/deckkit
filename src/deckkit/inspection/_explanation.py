@@ -1,0 +1,105 @@
+"""Human-readable summaries of placement and measurement evidence."""
+
+from __future__ import annotations
+
+from enum import Enum
+from typing import TYPE_CHECKING
+
+from ..identity import KeySegment, RootSegment, ViewIdentity
+from ..units import Length
+from .trace import FitCandidate, SizingInput
+
+if TYPE_CHECKING:
+    from .snapshot import LayoutNode
+
+
+def _name(identity: ViewIdentity) -> str:
+    segment = identity.segments[-1]
+    if isinstance(segment, RootSegment):
+        return segment.name
+    if isinstance(segment, KeySegment):
+        return f"{segment.view_type.__name__} {segment.key!r}"
+    return f"{segment.view_type.__name__} [{segment.slot}]"
+
+
+def _value(key: object) -> str:
+    return repr(key.value if isinstance(key, Enum) else key)
+
+
+def _size(value: Length | None) -> str:
+    return f"{value.points:g} pt" if value is not None else "unconstrained"
+
+
+def _input(item: SizingInput) -> str:
+    if item.has_variant:
+        return f"variant {_value(item.variant)}"
+    return _name(item.measurement.identity)
+
+
+def _trial(candidate: FitCandidate) -> str:
+    if candidate.font_size is not None:
+        return _size(candidate.font_size)
+    return f"{_name(candidate.measurement.identity)} ({candidate.phase})"
+
+
+def explain(node: LayoutNode) -> str:
+    box = node.geometry.bounds
+    required = node.geometry.fitting_bounds
+    lines = [_name(node.identity)]
+    if node.proposal:
+        lines.append(
+            f"Available {_size(node.proposal.width)} × {_size(node.proposal.height)}"
+        )
+    lines.append(
+        f"Allocated {_size(box.width)} × {_size(box.height)}, required {_size(required.width)} × {_size(required.height)}"
+    )
+    decisions = node.decisions
+    if decisions.has_variant:
+        lines.append(f"Selected variant {_value(decisions.variant)}")
+    fit = node.fit
+    if fit:
+        axes = "both axes" if fit.axes == "both" else fit.axes
+        policy = f"{fit.strategy} on {axes}"
+        if fit.minimum is not None:
+            policy += f" from {_size(fit.minimum)} to {_size(fit.maximum)}"
+        lines.append(f"Selected {_trial(fit.selected)} using {policy}")
+        trials = []
+        for c in fit.candidates:
+            status = "fits" if c.fits else "rejected"
+            if c.selected:
+                status = "selected" if c.fits else "selected with overflow"
+            trials.append(f"{_trial(c)} {status}")
+        lines.append("Tried " + ", ".join(trials))
+    else:
+        if decisions.font_size is not None:
+            lines.append(f"Font size {_size(decisions.font_size)}")
+        for alternative in decisions.alternatives:
+            lines.append(f"Selected {_name(alternative)}")
+    if node.measurement is None:
+        lines.append("Use inspect(trace=True) for measurement history.")
+    elif node.measurement.sizing:
+        for axis in ("width", "height"):
+            sources = [
+                _input(s) for s in node.measurement.sizing if getattr(s.controls, axis)
+            ]
+            if sources:
+                lines.append(f"{axis.capitalize()} set by " + ", ".join(sources))
+
+    limit = fit.limiting_candidate if fit else None
+    prefix = f"At {_trial(limit)}, " if limit and limit.font_size is not None else ""
+    for constraint in node.limiting_constraints:
+        source = (
+            _input(constraint.sizing) if constraint.sizing else _name(constraint.source)
+        )
+        offset = (
+            f" at offset {_size(constraint.offset)}" if constraint.offset.points else ""
+        )
+        owner = (
+            f" in {_name(constraint.owner)}"
+            if constraint.owner != constraint.source
+            else ""
+        )
+        lines.append(
+            f"{prefix}{source} needs {_size(constraint.required)} of {constraint.axis}{offset}, {_size(constraint.available)} available{owner}."
+        )
+    return "\n".join(lines)

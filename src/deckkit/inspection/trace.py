@@ -173,26 +173,27 @@ class FitExplanation:
         return tuple(c for c in self.candidates if not c.selected and not c.fits)
 
     @property
-    def limiting_constraints(self) -> tuple[FitConstraint, ...]:
+    def limiting_candidate(self) -> FitCandidate | None:
         """Use the next larger tested size, or the previous alternative."""
         selected = self.selected
         if not selected.fits:
-            return selected.constraints
+            return selected
         rejected = self.rejected
         if not rejected:
-            return ()
+            return None
         if selected.font_size is not None:
             larger = [
                 c
                 for c in rejected
                 if c.font_size is not None and c.font_size > selected.font_size
             ]
-            return (
-                min(larger, key=lambda c: c.font_size or pt(0)).constraints
-                if larger
-                else ()
-            )
-        return rejected[-1].constraints
+            return min(larger, key=lambda c: c.font_size or pt(0), default=None)
+        return rejected[-1]
+
+    @property
+    def limiting_constraints(self) -> tuple[FitConstraint, ...]:
+        candidate = self.limiting_candidate
+        return candidate.constraints if candidate else ()
 
     @property
     def limiting_axes(self) -> Overflow:

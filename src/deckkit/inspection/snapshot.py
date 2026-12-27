@@ -24,8 +24,9 @@ from ..layout import (
     ResolvedGeometry,
 )
 from ..units import Length
+from ._explanation import explain
 from .queries import LayoutQuery
-from .trace import FitExplanation, MeasurementAttempt, MeasurementTrace
+from .trace import FitConstraint, FitExplanation, MeasurementAttempt, MeasurementTrace
 
 if TYPE_CHECKING:
     from ..layout import _Child
@@ -66,6 +67,16 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
     @property
     def fit(self) -> FitExplanation | None:
         return self.measurement.fit if self.measurement else None
+
+    @property
+    def limiting_constraints(self) -> tuple[FitConstraint, ...]:
+        if self.fit:
+            return self.fit.limiting_constraints
+        return self.measurement.constraints if self.measurement else ()
+
+    def explain(self) -> str:
+        """Describe local geometry and any recorded sizing and fitting decisions."""
+        return explain(self)
 
     def transform_in(self, space: Space) -> Transform:
         if space == "slide":

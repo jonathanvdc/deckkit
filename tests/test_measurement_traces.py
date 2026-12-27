@@ -121,6 +121,9 @@ def test_ideal_and_placement_probes_use_the_original_constraint(compiler):
     assert not first.fits and second.fits and not second.selected
     assert fit.selected is actual and actual.measurement.key == "b"
     assert fit.limiting_constraints == first.constraints
+    summary = scene.layout.find(key="choice").explain()
+    assert "Frame 'a' (ideal) rejected" in summary
+    assert "needs 150 pt of width, 90 pt available" in summary
     assert not scene.diagnostics
 
 
@@ -260,3 +263,24 @@ def test_group_limit_identifies_each_tied_stack_member():
     assert [
         scene.layout.lookup(c.source).key for c in node.fit.limiting_constraints
     ] == ["left", "right"]
+
+
+def test_explanations_show_the_real_limit_without_recompiling():
+    from deckkit.views import Code, Variants
+
+    slot = Variants({"short": Code("a"), "long": Code("0123456789")}, selection="short")
+    deck = Deck(
+        [Slide(slot.fit_font(sizes=[pt(10), pt(18)]).key("fit").frame(width=pt(90)))]
+    )
+    plain = deck.inspect().slide(1).state().layout.find(key="fit")
+    assert "Font size 10 pt" in plain.explain() and "trace=True" in plain.explain()
+    assert plain.limiting_constraints == ()
+    node = deck.inspect(trace=True).slide(1).state().layout.find(key="fit")
+    assert node.fit.limiting_candidate.font_size == pt(18)
+    assert node.limiting_constraints == node.fit.limiting_constraints
+    assert "Selected 10 pt using binary" in node.explain()
+    assert (
+        "At 18 pt, variant 'long' needs 108 pt of width, 90 pt available"
+        in node.explain()
+    )
+    assert "Selected variant 'short'" in node.find(view_type=Variants).explain()
