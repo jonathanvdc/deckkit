@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 
+from .._keys import K as _Key
 from .._routing import Route
 from ..annotations import (
     Anchor,
@@ -21,7 +22,7 @@ from ..layout.policies.annotations import ResolvedAnchor, ResolvedPathAnchor
 from ..views import CompositeView, View
 from ..views.view import _as_view
 from ._integration import graph_view
-from ._keys import _Key, _keyed
+from ._keys import _keyed
 from ._routing import Automatic
 from .layout import GraphLayout
 from .port import Port, as_port

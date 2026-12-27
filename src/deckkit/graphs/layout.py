@@ -7,9 +7,10 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Protocol, TypeVar, Union
 
+from .._keys import K as _Key
 from ..geometry import Bounds, Point
 from ..layout import LayoutResult, LocalAnchor, ProposedSize
-from ._keys import _Key, _keyed
+from ._keys import _keyed
 from .port import Port
 
 

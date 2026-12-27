@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Literal, TypeVar
 
+from .._keys import K as _Key
 from ..geometry import Bounds, Point
 from ..identity import ViewIdentity
 from ..layout import (
@@ -29,7 +30,7 @@ from ..layout.policies import StackLayout
 from ..units import Length, pt, require_length
 from ..views import LayoutView, View
 from ..views.view import _as_view
-from ._keys import _Key, _keyed
+from ._keys import _keyed
 
 _Child = TypeVar("_Child")
 _Enclosure = Literal["reserved", "visible"]

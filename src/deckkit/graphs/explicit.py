@@ -6,8 +6,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
+from .._keys import K as _Key
 from ..geometry import Point, RelativePoint
-from ._keys import _Key, _keyed
+from ._keys import _keyed
 from .layout import GraphLayoutContext, GraphLayoutResult
 
 
