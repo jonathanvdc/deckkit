@@ -881,6 +881,8 @@ def test_failed_probe_keeps_local_comparison_and_rotates_its_contribution(
     assert "Wide plot" in explanation
     if angle == 90:
         assert "limits height" in explanation
+        assert "enclosing offer" not in explanation
+        assert "Measurement failed" in explanation
     if angle == 45:
         assert "limits width and height" in explanation
     assert failure.available == pt(100 if angle == 90 else 120)
@@ -1046,3 +1048,38 @@ def test_trace_stats_count_actual_descendants_across_reused_plans(compiler):
     with pytest.raises(ValueError, match="belong"):
         trace.descendant_stats(foreign)
     assert MeasurementTrace(()).stats == MeasurementStats(0, 0)
+
+
+def test_tied_variant_names_keep_distinct_fit_contributors():
+    from deckkit.views import Code, FontSizeGroup, HStack, Variants
+
+    def column(key):
+        return (
+            Variants(
+                {"short": Code("a"), "long": Code("0123456789")}, selection="short"
+            )
+            .fit_font()
+            .key(key)
+            .frame(width=pt(95))
+        )
+
+    view = FontSizeGroup(
+        HStack(column("left"), column("right")), sizes=[pt(15), pt(16)]
+    ).key("group")
+    layout = Deck([Slide(view)]).inspect(trace=True).slide(1).state().layout
+    explanation = layout.explain("group")
+    assert explanation.count("local width limit of 95 pt") == 2
+    for key in ("left", "right"):
+        assert f"Variant source is FontParticipant '{key}'" in explanation
+
+
+def test_enclosing_frame_owns_padded_fit_limit():
+    from deckkit.views import Code, FontSizeGroup
+
+    child = Code("0123456789").fit_font().key("item").padding(pt(2)).frame(width=pt(99))
+    view = FontSizeGroup(child, sizes=[pt(15), pt(16)]).key("group")
+    layout = Deck([Slide(view)]).inspect(trace=True).slide(1).state().layout
+    assert layout.find(key="item").proposal.length("width") == pt(95)
+    explanation = layout.explain("group")
+    assert "Frame [0] in 'group' has a local width limit of 99 pt" in explanation
+    assert "'item' has a local width limit of 99 pt" not in explanation

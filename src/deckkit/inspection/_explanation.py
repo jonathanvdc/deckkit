@@ -30,6 +30,16 @@ def _name(identity: ViewIdentity) -> str:
     return f"{segment.view_type.__name__} [{segment.slot}]"
 
 
+def _scoped_name(identity: ViewIdentity) -> str:
+    """Name an anonymous contributor within its nearest authored key."""
+    name = _name(identity)
+    if not isinstance(identity.segments[-1], KeySegment):
+        for segment in reversed(identity.segments[:-1]):
+            if isinstance(segment, KeySegment):
+                return f"{name} in {segment.key!r}"
+    return name
+
+
 def _value(key: object) -> str:
     return repr(key.value if isinstance(key, Enum) else key)
 
@@ -215,6 +225,23 @@ class ConstraintDescription:
             parts.append(self.source)
         return " · ".join(parts)
 
+    def explain(self, node: LayoutNode) -> str:
+        """Pair the local comparison with its enclosing offer when comparable."""
+        c = self.failure
+        text = self.text
+        if c.variants:
+            text += f" Variant source is {_scoped_name(c.source)}."
+        if (
+            node.proposal is None
+            or c.available_source is None
+            or c.contribution != AxisSet.of(c.axis)
+        ):
+            return text
+        outer = node.proposal.length(c.axis)
+        if outer is None or matches(outer, c.available):
+            return text
+        return f"{text} {_scoped_name(c.owner)} has a local {c.axis} limit of {_size(c.available)}. The enclosing offer is {_size(outer)}."
+
     @property
     def text(self) -> str:
         c = self.failure
@@ -236,6 +263,8 @@ class ConstraintDescription:
             else ""
         )
         message = f"{prefix}{source} needs {_size(c.required)} of {c.axis}{detail}, {_size(c.available)} available{owner}{excess}."
+        if c.kind == "exception":
+            message += " Measurement failed before the fit test."
         if c.reason:
             message += f" {c.reason.rstrip('.')}."
         if c.contribution and c.contribution != AxisSet.of(c.axis):
@@ -259,22 +288,6 @@ def descriptions(
 
 def _count(n: int, unit: str) -> str:
     return f"{n} {unit}" if n == 1 else f"{n} {unit}s"
-
-
-def _local_limits(node: LayoutNode) -> Iterator[str]:
-    """Compare a candidate's limiting local frames with the outer proposal."""
-    if node.proposal is None or node.fit is None:
-        return
-    for limit in node.fit.limiting_constraints:
-        outer = node.proposal.length(limit.axis)
-        if (
-            outer is None
-            or limit.available_source is None
-            or matches(outer, limit.available)
-        ):
-            continue
-        source = ConstraintDescription(limit).source
-        yield f"{source} has a local {limit.axis} limit of {_size(limit.available)}. The enclosing offer is {_size(outer)}."
 
 
 def explain(node: LayoutNode, layout: LayoutSnapshot | None = None) -> str:
@@ -344,8 +357,7 @@ def explain(node: LayoutNode, layout: LayoutSnapshot | None = None) -> str:
                 f"{dimension.axis.capitalize()} set by {describe_size(dimension)}"
             )
 
-    lines.extend(d.text for d in descriptions(node))
-    lines.extend(dict.fromkeys(_local_limits(node)))
+    lines.extend(d.explain(node) for d in descriptions(node))
     if layout is not None and trace is not None and node.measurement is not None:
         ancestor = layout.parent(node)
         while ancestor is not None:
