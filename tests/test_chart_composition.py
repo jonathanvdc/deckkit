@@ -853,3 +853,82 @@ def test_reserved_corner_cannot_be_reassigned_by_rounding(count):
         height=95,
     )
     assert all(t.bounds.y >= pt(-1e-6) for t in of_type(nodes, DrawableText))
+
+
+def _custom_layout_nodes(compiler, layout, **options):
+    class Custom(PreparedChartContent):
+        def domain_contributions(self):
+            return ()
+
+        def plan(self, context):
+            return MarkPlan(lambda final: layout)
+
+    return draw(compiler, Custom(), **options)
+
+
+@pytest.mark.parametrize("policy", ["all", "automatic"])
+@pytest.mark.parametrize("state", ["visible", "hidden", "cropped", "absent"])
+def test_custom_inside_label_follows_its_own_path(compiler, policy, state):
+    from deckkit.canvas import CanvasItem, MoveTo, LineTo, Path
+
+    box = Bounds(pt(40), pt(30), pt(160), pt(110))
+    points = [
+        Point(pt(x), pt(y)) for x, y in [(10, 10), (250, 10), (250, 170), (10, 170)]
+    ]
+    mark = Path(
+        (MoveTo(points[0]), *(LineTo(p) for p in points[1:])), fill=RED, stroke=None
+    )
+    clip = {"cropped": box, "absent": Bounds(pt(300), pt(0), pt(50), pt(200))}.get(
+        state
+    )
+    item = CanvasItem(mark, clip=clip, visible=state != "hidden")
+    text = CanvasText(
+        "In", box.center, horizontal_alignment="center", vertical_alignment="center"
+    )
+    layout = MarkLayout([item], [LabelRequest(text, mark, "inside")])
+    nodes = _custom_layout_nodes(compiler, layout, label_policy=policy)
+    assert bool(of_type(nodes, DrawableText)) == (state in ("visible", "cropped"))
+
+
+@pytest.mark.parametrize("extra", ["none", "coincident", "missing", "ambiguous"])
+def test_inside_label_only_ignores_the_selected_mark_instance(compiler, extra):
+    from deckkit.canvas import Rect
+
+    box = Bounds(pt(40), pt(30), pt(160), pt(110))
+    mark = Rect(box)
+    text = CanvasText("A", box.center)
+    marks = {
+        "none": [mark],
+        "coincident": [mark, Rect(box)],
+        "missing": [Rect(box)],
+        "ambiguous": [mark, mark],
+    }
+    layout = MarkLayout(marks[extra], [LabelRequest(text, mark, "inside")])
+    if extra in ("missing", "ambiguous"):
+        with pytest.raises(ValueError, match="LabelRequest"):
+            _custom_layout_nodes(compiler, layout)
+    else:
+        assert bool(of_type(_custom_layout_nodes(compiler, layout), DrawableText)) == (
+            extra == "none"
+        )
+
+
+def test_filled_shape_obstacle_includes_its_border(compiler):
+    from deckkit.canvas import MoveTo, LineTo, Path, Stroke
+
+    points = [Point(pt(x), pt(y)) for x, y in [(0, 0), (100, 0), (100, 100), (0, 100)]]
+    text = CanvasText("X", Point(pt(106), pt(50)))
+
+    def place(width):
+        mark = Path(
+            (MoveTo(points[0]), *(LineTo(p) for p in points[1:])),
+            fill=BLUE,
+            stroke=Stroke(width=pt(width)),
+        )
+        layout = MarkLayout(
+            [mark], [LabelRequest(text, Bounds(pt(90), pt(50), pt(10), pt(10)))]
+        )
+        return of_type(_custom_layout_nodes(compiler, layout), DrawableText)
+
+    assert place(1)
+    assert not place(40)

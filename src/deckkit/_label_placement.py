@@ -68,10 +68,12 @@ class Obstacles:
             if not box.contains(self.leader.point, inset=POINT_TOLERANCE)
         ) + sum(bool(intersection(line, route)) for route in self.routes)
 
-    def clear(self, region: OrientedBounds, *, ignore: Bounds | None = None) -> bool:
+    def clear(
+        self, region: OrientedBounds, *, ignore: OrientedBounds | None = None
+    ) -> bool:
         """Short-circuit the score for layouts that reject any conflict."""
         return not (
-            any(region.overlap_area(b) for b in self.boxes if b.box is not ignore)
+            any(region.overlap_area(b) for b in self.boxes if b is not ignore)
             or any(s.crosses(region) for s in self.segments)
             or self._leader_crossings(region)
             or any(region.overlap_area(v) for v in self.vertices)

@@ -12,10 +12,8 @@ from ..canvas import (
     CanvasElement,
     CanvasItem,
     CanvasText,
-    Ellipse,
     Line,
     Path,
-    Rect,
     Stroke,
 )
 from ..canvas._contours import clip_segment
@@ -96,12 +94,22 @@ def resolve_label(
 
 @dataclass(frozen=True)
 class LabelRequest:
-    """A preferred text anchor and the bounds of its owning mark."""
+    """Preferred text on a retained mark, or at independent guide bounds."""
 
     text: CanvasText
-    mark: Bounds
+    mark: CanvasElement | Bounds
     kind: Literal["point", "outside", "inside"] = "point"
     visible: bool = True
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.text, CanvasText):
+            raise TypeError("LabelRequest.text must be CanvasText")
+        if not isinstance(self.mark, (CanvasElement, Bounds)):
+            raise TypeError("LabelRequest.mark must be a CanvasElement or Bounds")
+        if self.kind not in ("inside", "outside", "point"):
+            raise ValueError("Unknown LabelRequest kind")
+        if not isinstance(self.visible, bool):
+            raise TypeError("LabelRequest.visible must be a boolean")
 
     @property
     def keys(self) -> tuple[str, ...]:
@@ -115,11 +123,15 @@ class LabelRequest:
 @dataclass(frozen=True)
 class _Label:
     text: CanvasText
-    mark: Bounds
+    owner: OrientedBounds
     preferred: Bounds
     kind: Literal["point", "outside", "inside"]
     visible: bool
     keys: tuple[str, ...]
+
+    @property
+    def mark(self) -> Bounds:
+        return self.owner.box
 
 
 def _contains(outer: Bounds, box: Bounds) -> bool:
@@ -241,6 +253,78 @@ class LabelLayer:
         )
 
 
+@dataclass(frozen=True)
+class _Owner:
+    region: OrientedBounds | None
+    visible: bool
+
+
+@dataclass
+class _Field:
+    """Index the exact mark instances retained by the layout after clipping."""
+
+    owners: dict[int, _Owner] = field(default_factory=dict)
+    boxes: list[OrientedBounds] = field(default_factory=list)
+    segments: list[SegmentObstacle] = field(default_factory=list)
+
+    def collect(
+        self,
+        canvas: CanvasContext,
+        data: Bounds,
+        entries: Iterable[CanvasItem | CanvasElement | Bounds],
+        requested: set[int],
+        automatic: bool,
+    ) -> None:
+        for entry in entries:
+            if isinstance(entry, Bounds):
+                if automatic:
+                    self.boxes.append(OrientedBounds(entry))
+                continue
+            item = entry if isinstance(entry, CanvasItem) else CanvasItem(entry)
+            element = item.element
+            retain = id(element) in requested
+            reserve = automatic and item.obstacle
+            area = (
+                not isinstance(element, (Line, Path))
+                or isinstance(element, Path)
+                and element.fill is not None
+            )
+            if retain or (reserve and area):
+                shape = item.anchor_geometry(canvas)
+                box = (
+                    shape
+                    if isinstance(shape, Bounds)
+                    else shape.bounds
+                    if shape
+                    else None
+                )
+                region = OrientedBounds(box) if box else None
+                if retain:
+                    if id(element) in self.owners:
+                        raise ValueError("LabelRequest refers to a repeated element")
+                    self.owners[id(element)] = _Owner(region, item.visible)
+                if reserve and area and region is not None:
+                    self.boxes.append(region)
+            if reserve:
+                clip = item.clip or data
+                if not clip.width.points or not clip.height.points:
+                    continue
+                for start, end, radius in _segments(element):
+                    clipped = clip_segment(start, end, clip)
+                    if clipped:
+                        self.segments.append(SegmentObstacle(*clipped, radius))
+
+    def owner(self, mark: CanvasElement | Bounds) -> _Owner:
+        if isinstance(mark, Bounds):
+            return _Owner(OrientedBounds(mark), True)
+        try:
+            return self.owners[id(mark)]
+        except KeyError:
+            raise ValueError(
+                "LabelRequest refers to an element missing from the mark layout"
+            ) from None
+
+
 def place_labels(
     canvas: CanvasContext,
     plot: Bounds,
@@ -251,65 +335,56 @@ def place_labels(
     automatic: bool,
 ) -> LabelLayer:
     layer = LabelLayer()
-    if not automatic:
-        for request in requests:
-            layer.items.append(CanvasItem(request.text, plot, visible=request.visible))
-            layer.omitted.extend(request.keys[1:])
+    pending = tuple(requests)
+    if not pending:
         return layer
-    labels = [
-        _Label(
-            r.text,
-            r.mark,
-            r.text.measured_anchor_bounds(canvas),
-            r.kind,
-            r.visible,
-            r.keys,
-        )
-        for r in requests
-    ]
-    if not labels:
-        return layer
-    occupied: list[OrientedBounds] = []
-    segments: list[SegmentObstacle] = []
-    # Inside labels refer to their owner by its original Bounds object.
-    # Keep its clipped counterpart so we ignore exactly that obstacle.
-    clipped_owners: dict[int, Bounds | None] = {}
-    for entry in obstacles:
-        if isinstance(entry, Bounds):
-            occupied.append(OrientedBounds(entry))
+    layout = _Field()
+    layout.collect(
+        canvas,
+        data,
+        obstacles,
+        {id(r.mark) for r in pending if isinstance(r.mark, CanvasElement)},
+        automatic,
+    )
+    labels = []
+    for request in pending:
+        owner = layout.owner(request.mark)
+        if owner.region is None:
+            layer.omitted.extend(request.keys)
             continue
-        item = entry if isinstance(entry, CanvasItem) else CanvasItem(entry)
-        element = item.element
-        if isinstance(element, (Rect, Ellipse, CanvasText)) or (
-            isinstance(element, Path) and element.fill is not None
-        ):
-            shape = item.anchor_geometry(canvas)
-            if isinstance(element, (Rect, Ellipse)) and shape is not element.bounds:
-                clipped_owners[id(element.bounds)] = (
-                    shape if isinstance(shape, Bounds) else None
+        visible = owner.visible and request.visible
+        if automatic:
+            labels.append(
+                _Label(
+                    request.text,
+                    owner.region,
+                    request.text.measured_anchor_bounds(canvas),
+                    request.kind,
+                    visible,
+                    request.keys,
                 )
-            if item.obstacle and isinstance(shape, Bounds):
-                occupied.append(OrientedBounds(shape))
-        elif item.obstacle:
-            clip = item.clip or data
-            if not clip.width.points or not clip.height.points:
-                continue
-            for start, end, radius in _segments(element):
-                clipped = clip_segment(start, end, clip)
-                if clipped:
-                    segments.append(SegmentObstacle(*clipped, radius))
+            )
+        else:
+            layer.items.append(CanvasItem(request.text, plot, visible=visible))
+            layer.omitted.extend(request.keys[1:])
+    if labels:
+        _place_automatically(labels, plot, layout, layer)
+    return layer
 
+
+def _place_automatically(
+    labels: list[_Label], plot: Bounds, layout: _Field, layer: LabelLayer
+) -> None:
+    occupied, segments = layout.boxes, layout.segments
     reserved_labels: list[Bounds] = []
     tops = _stack(labels, plot)
     for i, label in enumerate(labels):
         preferred = label.preferred
         inside = label.kind == "inside"
-        owner = clipped_owners.get(id(label.mark), label.mark) if inside else None
+        owner = label.owner if inside else None
         collisions = Obstacles(tuple(occupied), tuple(segments))
         for box in _candidates(label, tops.get(i, preferred.y), plot):
-            if not _contains(plot, box) or (
-                inside and (owner is None or not _contains(owner, box))
-            ):
+            if not _contains(plot, box) or (inside and not _contains(label.mark, box)):
                 continue
             region = OrientedBounds(box.expanded(_GAP))
             if not collisions.clear(region, ignore=owner):
@@ -342,4 +417,3 @@ def place_labels(
             break
         else:
             layer.omitted.extend(label.keys)
-    return layer

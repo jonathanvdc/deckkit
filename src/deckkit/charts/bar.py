@@ -263,7 +263,8 @@ class _Bars(PreparedChartContent, Generic[Datum]):
             )
             fill = bar.fill
             assert fill is not None
-            result.add(Rect(bounds, fill=fill, key=key), visible=visible)
+            symbol = Rect(bounds, fill=fill, key=key)
+            result.add(symbol, visible=visible)
             if bar.label is not None:
                 spec, label = bar.label
                 inside = spec.position == "inside"
@@ -291,9 +292,7 @@ class _Bars(PreparedChartContent, Generic[Datum]):
                     key=label_key(key) if key else None,
                 )
                 result.labels.append(
-                    LabelRequest(
-                        text, bounds, "inside" if inside else "outside", visible
-                    )
+                    LabelRequest(text, symbol, "inside" if inside else "outside")
                 )
         if self.mark.key is not None:
             result.declare(
