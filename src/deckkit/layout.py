@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from .fitting import FitDecision
     from .inspection import LayoutSnapshot, MeasurementRequest
     from .inspection._recording import TraceRecorder
+    from .inspection.trace import _MeasurementRef
 
 from .drawables import (
     Bounds,
@@ -503,7 +504,7 @@ class Measurement:
 
     proposal: ProposedSize | None
     plan: LayoutPlan
-    _trace_id: int | None = field(default=None, compare=False, repr=False)
+    _reference: _MeasurementRef | None = field(default=None, compare=False, repr=False)
 
     @property
     def width(self) -> Length:
@@ -1237,12 +1238,30 @@ class _Child:
         context = self.context
         if environment is not None and environment != context.environment:
             context = replace(context, environment=environment)
-        if context._trace is not None:
-            return context._trace.measure(self, proposal, context, observe)
-        return self._measure(proposal, context, None)
+        recorder = context._trace
+        if recorder is None:
+            return self._measure(proposal, context, None)
+        reference = recorder.begin()
+        result = None
+        failure = None
+        try:
+            result = self._measure(proposal, context, reference)
+            return result
+        except LayoutOverflow as exc:
+            failure = exc
+            raise
+        finally:
+            request = recorder.complete(
+                reference, self, proposal, context, result, failure
+            )
+            if observe is not None and (result is not None or failure is not None):
+                observe(request)
 
     def _measure(
-        self, proposal: ProposedSize, context: LayoutContext, trace_id: int | None
+        self,
+        proposal: ProposedSize,
+        context: LayoutContext,
+        reference: _MeasurementRef | None,
     ) -> Measurement:
         key = (proposal, context.environment.restricted(self.capabilities.dependencies))
         if key not in self._cache:
@@ -1275,7 +1294,7 @@ class _Child:
                             f"Layout at {self.identity} placed child {identity} more than once"
                         )
                     placed.add(identity)
-                self._cache[key] = Measurement(proposal, plan, trace_id)
+                self._cache[key] = Measurement(proposal, plan, reference)
             except LayoutOverflow as error:
                 if error.identity is not None:
                     raise

@@ -197,9 +197,7 @@ def capture(
             layout_type=type(item.node.layout),
             role=item.role,
             proposal=measured.proposal,
-            measurement=trace.requests[measured._trace_id]
-            if trace and measured._trace_id is not None
-            else None,
+            measurement=trace._resolve(measured._reference) if trace else None,
             local_transform=placement.transform,
             decisions=measured.plan.decisions,
             fonts=tuple(fonts.get(item.view_identity, ())),

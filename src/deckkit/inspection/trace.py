@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cached_property
 from typing import TYPE_CHECKING, TypedDict
 
@@ -30,6 +30,15 @@ from .queries import Query
 if TYPE_CHECKING:
     from ..views import View
     from .snapshot import LayoutNode
+
+
+@dataclass(frozen=True)
+class _MeasurementRef:
+    """A producing request in exactly one layout pass."""
+
+    scope: object
+    index: int
+    parent: int | None
 
 
 @dataclass(frozen=True)
@@ -123,6 +132,14 @@ class _Filters(TypedDict, total=False):
 @dataclass(frozen=True)
 class MeasurementTrace(Query[MeasurementRequest]):
     requests: tuple[MeasurementRequest, ...]
+    _scope: object = field(default_factory=object, repr=False, compare=False)
+
+    def _resolve(self, ref: _MeasurementRef | None) -> MeasurementRequest | None:
+        if ref is None:
+            return None
+        if ref.scope is not self._scope:
+            raise ValueError("Measurement belongs to a different trace")
+        return self.requests[ref.index]
 
     def walk(self) -> Iterator[MeasurementRequest]:
         return iter(self.requests)

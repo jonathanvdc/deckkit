@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-
 from ..identity import RootSegment
 from ..layout import (
     AxisSet,
@@ -21,6 +19,7 @@ from .trace import (
     MeasurementRequest,
     MeasurementResult,
     MeasurementTrace,
+    _MeasurementRef,
 )
 
 
@@ -28,57 +27,51 @@ class TraceRecorder:
     def __init__(self) -> None:
         self._records: list[MeasurementRequest | None] = []
         self._stack: list[int] = []
+        self._scope = object()
 
     def request_for(self, measurement: Measurement) -> MeasurementRequest | None:
-        return (
-            self._record(measurement._trace_id)
-            if measurement._trace_id is not None
-            else None
-        )
+        ref = measurement._reference
+        if ref is None:
+            return None
+        if ref.scope is not self._scope:
+            raise ValueError("Measurement belongs to a different trace")
+        return self._record(ref.index)
 
     def _record(self, index: int) -> MeasurementRequest:
         attempt = self._records[index]
         assert attempt is not None
         return attempt
 
-    def measure(
-        self,
-        child: _Child,
-        proposal: ProposedSize,
-        context: LayoutContext,
-        observe: Callable[[MeasurementRequest], None] | None,
-    ) -> Measurement:
+    def begin(self) -> _MeasurementRef:
         index = len(self._records)
         parent = self._stack[-1] if self._stack else None
         self._records.append(None)
         self._stack.append(index)
-        result = None
-        failure = None
-        try:
-            result = child._measure(proposal, context, index)
-            return result
-        except LayoutOverflow as exc:
-            failure = MeasurementFailure(exc.identity, exc.available, exc.required)
-            raise
-        finally:
-            self._stack.pop()
-            self._complete(index, parent, child, proposal, context, result, failure)
-            if observe is not None and (result or failure):
-                observe(self._record(index))
+        return _MeasurementRef(self._scope, index, parent)
 
-    def _complete(
+    def complete(
         self,
-        index: int,
-        parent: int | None,
+        reference: _MeasurementRef,
         child: _Child,
         proposal: ProposedSize,
         context: LayoutContext,
         result: Measurement | None,
-        failure: MeasurementFailure | None,
-    ) -> None:
+        error: LayoutOverflow | None,
+    ) -> MeasurementRequest:
+        index = self._stack.pop()
+        assert reference.index == index and reference.scope is self._scope
+        failure = (
+            MeasurementFailure(error.identity, error.available, error.required)
+            if error
+            else None
+        )
         segment = child.view_identity.segments[-1]
         assert not isinstance(segment, RootSegment)
-        source = result._trace_id if result is not None else None
+        source = (
+            self.request_for(result)
+            if result and result._reference is not reference
+            else None
+        )
         environment = tuple(
             EnvironmentOverride(
                 key.name,
@@ -94,13 +87,13 @@ class TraceRecorder:
             )
         )
         computed = (
-            self._record(source).result
-            if source is not None and source != index
+            source.result
+            if source is not None
             else self._result(index, child, result, failure)
         )
         self._records[index] = MeasurementRequest(
             index,
-            parent,
+            reference.parent,
             child.view_identity,
             child.node.metadata.key,
             segment.view_type,
@@ -110,6 +103,8 @@ class TraceRecorder:
             environment,
             computed,
         )
+
+        return self._record(index)
 
     def _result(
         self,
@@ -159,5 +154,5 @@ class TraceRecorder:
     def finish(self) -> MeasurementTrace:
         assert not self._stack
         return MeasurementTrace(
-            tuple(self._record(i) for i in range(len(self._records)))
+            tuple(self._record(i) for i in range(len(self._records))), self._scope
         )

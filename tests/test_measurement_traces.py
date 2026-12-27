@@ -635,3 +635,37 @@ def test_containment_descriptions_and_overlays_share_the_actual_excess(
     )
     assert f"{edge} edge +4 pt" in doc and 'data-layer="constraint-edge"' in doc
     assert "width 10 / 100" not in doc
+
+
+def test_custom_policy_can_record_explicit_choices_with_intervening_measurements(
+    compiler,
+):
+    from deckkit.inspection import FitDecision, FitSearch
+
+    class Policy:
+        def measure(self, proposal, children, context):
+            child, extra = children
+            search = FitSearch[str](proposal, "width") if context.tracing else None
+            child.measure(proposal)
+            extra.measure(ProposedSize())
+            chosen = child.measure(
+                proposal,
+                observe=search.observe("normal", "proposed") if search else None,
+            )
+            fit = FitDecision(search.axes, search.candidates, 0) if search else None
+            return LayoutPlan.wrapping(Placement(child, chosen), fit=fit)
+
+    class Custom(LayoutView):
+        def resolve_layout(self, lookup):
+            return Policy()
+
+    scene = compiler.compile_view(
+        Custom(Text("content"), Text("unused")), trace=True
+    ).inspect()
+    decision = scene.layout.root.fit
+    assert decision.selected.value == "normal"
+    assert decision.selected.outcome.request is scene.trace.find(cache_hit=True)
+    assert (
+        scene.trace.requests_for(scene.layout.root.children[0])[-1]
+        is decision.selected.outcome.request
+    )
