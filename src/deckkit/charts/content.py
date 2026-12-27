@@ -9,6 +9,7 @@ from ..canvas import CanvasElement, CanvasItem, Line, Path
 from ..drawables import Bounds
 from ..drawables.chart import PlotData
 from ..geometry import PathGeometry
+from ..layout import LocalAnchor
 from ..units import Length, pt, require_length
 from .context import ChartContext
 from .labels import LabelRequest
@@ -139,7 +140,7 @@ class MarkLayout:
     labels: list[LabelRequest]
     obstacles: list[Bounds | CanvasElement | CanvasItem]
     background: list[CanvasElement]
-    anchors: dict[str, Bounds | PathGeometry | None]
+    anchors: dict[str, LocalAnchor]
 
     def __init__(
         self,
@@ -148,24 +149,32 @@ class MarkLayout:
         obstacles: Iterable[Bounds | CanvasElement | CanvasItem] = (),
         *,
         background: Iterable[CanvasElement] = (),
-        anchors: Mapping[str, Bounds | PathGeometry | None] | None = None,
+        anchors: Mapping[str, Bounds | PathGeometry | LocalAnchor | None] | None = None,
     ) -> None:
         self.elements = list(elements)
         self.labels = list(labels)
         self.obstacles = list(obstacles)
         self.background = list(background)
-        self.anchors = dict(anchors or {})
+        self.anchors = {}
+        for name, shape in (anchors or {}).items():
+            self.anchor(name, shape)
 
     @classmethod
     def unavailable(cls, key: str | None) -> MarkLayout:
         """Retain a named attachment when a mark is completely clipped."""
         return cls(anchors={key: None} if key is not None else {})
 
-    def anchor(self, name: str, shape: Bounds | PathGeometry | None) -> None:
+    def anchor(
+        self, name: str, shape: Bounds | PathGeometry | LocalAnchor | None
+    ) -> None:
         """Export a guide, or declare an attachment unavailable after clipping."""
         if name in self.anchors:
             raise ValueError(f"Duplicate chart anchor {name!r}")
-        self.anchors[name] = shape
+        self.anchors[name] = (
+            shape
+            if isinstance(shape, LocalAnchor)
+            else LocalAnchor(shape, obstacle=False)
+        )
 
     def extend(self, other: MarkLayout) -> None:
         """Merge one child's paint layers, label requests and geometry."""
@@ -186,6 +195,7 @@ class MarkLayout:
             entry.element.key if isinstance(entry, CanvasItem) else entry.key
             for entry in self.elements
         }
+        active.update(self.anchors)
         active.update(entry.key for entry in self.background)
         for request in self.labels:
             active.update(request.keys)

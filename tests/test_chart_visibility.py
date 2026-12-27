@@ -352,3 +352,26 @@ def test_markerless_label_requires_a_nonempty_visible_stroke(
     captions = [n.text for n in drawing.walk() if isinstance(n, DrawableText)]
     assert ("cpu" in captions) == bool(radius)
     assert ("Follows" in captions) == bool(radius)
+
+
+def test_mark_can_declare_a_hidden_guide_without_drawing_a_symbol(compiler):
+    from deckkit.charts import MarkLayout, MarkPlan, PreparedChartContent
+    from deckkit.layout import LocalAnchor
+
+    class Guides(PreparedChartContent):
+        def domain_contributions(self):
+            return ()
+
+        def plan(self, context):
+            layout = MarkLayout(
+                anchors={
+                    "spot": LocalAnchor(
+                        context.data_bounds, visible=False, obstacle=False
+                    )
+                }
+            )
+            layout.declare(["spot", "absent"])
+            return MarkPlan(lambda ctx: layout)
+
+    labels = _texts(compiler, Guides(), Anchor.descendant("chart", "spot"))
+    assert labels.keys() == {"Override"}

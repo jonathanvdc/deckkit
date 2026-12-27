@@ -14,7 +14,6 @@ from ..canvas import (
 )
 from ..context import Context
 from ..drawables import Bounds
-from ..layout import LocalAnchor
 from ..theme import AccentColor, Color, ColorStyle, MutedColor, PrimaryColor
 from ..units import Length, pt, require_length
 from ..views.canvas import Canvas
@@ -204,10 +203,7 @@ class Chart(CompositeView):
             guides.anchor(name, None)
         for name, resolve in self._anchors:
             guides.anchor(name, resolve(chart_context))
-        anchors = {
-            name: LocalAnchor(value, obstacle=False)
-            for name, value in guides.anchors.items()
-        }
+        anchors = guides.anchors
         if self.pptx == "native":
             data_model = chart_data(
                 plan,
