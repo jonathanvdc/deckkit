@@ -398,3 +398,37 @@ def test_composite_labels_reserve_the_space_between_children(compiler, visible, 
     )
     with pytest.raises(ValueError, match="No clear placement"):
         compiler.compile_view(view)
+
+
+@pytest.mark.parametrize("reserve_hidden", [False, True])
+def test_route_ties_keep_declaration_order_when_an_unrelated_anchor_disappears(
+    compiler, reserve_hidden
+):
+    from deckkit.graphs import NodeGroup
+
+    order = []
+
+    class Record:
+        avoid_labels = True
+
+        def __init__(self, name):
+            self.name = name
+
+        def route(self, context):
+            order.append(self.name)
+            return context.via()
+
+    content = HStack(box().key("a"), box().key("b"), spacing=pt(120))
+    group = NodeGroup(
+        {"gone": box().hidden(), "keep": box()}, reserve_hidden=reserve_hidden
+    )
+    diagram = Annotated(
+        content,
+        Connector(PathAnchor("D"), "b", route=Record("A"), key="A"),
+        *(Connector("a", "b", route=Record(k), key=k) for k in "CDB"),
+        Label(PathAnchor("A"), box(6)),
+        Label(PathAnchor("C"), group),
+        Label(PathAnchor("B"), box(6)),
+    )
+    compiler.compile_view(diagram)
+    assert order and order == list("CDAB") * (len(order) // 4)

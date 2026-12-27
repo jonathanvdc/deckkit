@@ -243,6 +243,9 @@ class _Schedule:
             and self.pending[self.ready[0][1]][0].after_labels
         ):
             tasks = [task for batch in self.pending.values() for task in batch]
+            # A blocked batch may have left and re-entered pending. Its
+            # original declaration slot still breaks ties on every rebuild.
+            tasks.sort(key=lambda task: task.index)
             batches = _batches(_available_tasks(tasks, anchors, placements))
             self._queue(batches, _label_demand(batches))
             self._unavailable = len(anchors.unavailable)
