@@ -1203,10 +1203,10 @@ def test_data_label_units_apply_to_default_and_custom_text_and_preserve_omission
     from deckkit.charts import DataLabel
 
     label = DataLabel(prefix="≈", suffix="×")
-    assert label.format(1, "10") == "≈10×"
+    assert label.resolve_text(1, lambda: "10") == "≈10×"
     custom = DataLabel(text=lambda n: str(n) if n else None, suffix=" ms")
-    assert custom.format(7, "value") == "7 ms"
-    assert custom.format(0, "value") is None
+    assert custom.resolve_text(7, lambda: "value") == "7 ms"
+    assert custom.resolve_text(0, lambda: "value") is None
     with pytest.raises(TypeError, match="strings"):
         DataLabel(suffix=2)
 
@@ -1266,3 +1266,47 @@ def test_custom_line_label_does_not_format_an_opaque_group(compiler):
         isinstance(d, DrawableText) and d.text == "Series!"
         for d in compiler.compile_view(view).drawable.walk()
     )
+
+
+def test_hidden_custom_bar_label_skips_unused_number_formatting(compiler):
+    class Number(float):
+        def __str__(self):
+            raise AssertionError("Unused default")
+
+    chart = Chart(
+        BarMark(
+            [1],
+            x=value("n", str),
+            y=value("value", Number),
+            label=DataLabel(text=lambda _: None, suffix=" ms"),
+        ),
+        x_axis=None,
+        y_axis=None,
+    )
+    assert not any(
+        isinstance(n, DrawableText)
+        for n in compiler.compile_view(chart).drawable.walk()
+    )
+
+
+def test_literal_line_titles_keep_their_string_value_with_affixes(compiler):
+    from enum import Enum
+
+    class Heading(str, Enum):
+        GAIN = "Gain"
+
+    chart = Chart(
+        LineMark(
+            [1, 2],
+            x=value("n", float),
+            y=value(Heading.GAIN, float),
+            label=DataLabel(suffix="×"),
+        ),
+        x_axis=None,
+        y_axis=None,
+    )
+    assert [
+        n.text
+        for n in compiler.compile_view(chart).drawable.walk()
+        if isinstance(n, DrawableText)
+    ] == ["Gain×"]

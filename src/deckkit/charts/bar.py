@@ -194,7 +194,7 @@ class _Bars(PreparedChartContent, Generic[Datum]):
                 spec = self.mark.clipped_label
         if spec is None:
             return None
-        text = spec.format(datum, str(raw).removesuffix(".0"))
+        text = spec.resolve_text(datum, lambda: str(raw).removesuffix(".0"))
         return (spec, text) if text is not None else None
 
     def _layout(

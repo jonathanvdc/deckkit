@@ -52,8 +52,9 @@ class DataLabel(Generic[Datum_contra]):
         if self.position not in (None, "inside", "outside", "end"):
             raise ValueError("Invalid label position")
 
-    def format(self, row: Datum_contra, default: object) -> str | None:
-        text = self.text(row) if self.text is not None else str(default)
+    def resolve_text(self, row: Datum_contra, default: Callable[[], str]) -> str | None:
+        """Evaluate only the selected formatter, adding units to visible text."""
+        text = self.text(row) if self.text is not None else default()
         if text is None:
             return None
         if not isinstance(text, str):

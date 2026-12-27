@@ -170,6 +170,9 @@ class _Lines(PreparedChartContent, Generic[Datum]):
         )
         return with_color(position, self.data, self.mark.color, "line")
 
+    def _series_name(self, category: Hashable | None) -> str:
+        return str(category) if self.grouped else self.mark.series or self.mark.y.label
+
     def _stroke(self, context: ChartContext, line: _Series[Datum]) -> Stroke:
         if self.mark.color is not None:
             return replace(line.stroke, style=context.color(line.points[0].color))
@@ -196,11 +199,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
                 points.append((float(item.x), float(item.y)))
             if len(points) < 2:
                 return "requires at least two points per line"
-            name = (
-                str(line.category)
-                if self.grouped
-                else self.mark.series or self.mark.y.label
-            )
+            name = self._series_name(line.category)
             lines.append(
                 LineSeries(
                     name,
@@ -277,8 +276,9 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             return None
 
         index, y = endpoint
-        default = category if self.grouped else self.mark.series or self.mark.y.label
-        text = self.mark.label.format(rows[index].row, default)
+        text = self.mark.label.resolve_text(
+            rows[index].row, lambda: self._series_name(category)
+        )
         if text is None:
             return None
         return _LineLabel(index, y, text, visible)
