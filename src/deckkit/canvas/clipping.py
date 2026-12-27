@@ -45,6 +45,16 @@ def clip_drawable(node: Drawable, clip: Bounds) -> Drawable:
     )
     if encloses(clip, bounds_to_test):
         return node
+    if isinstance(node, DrawableGroup):
+        clipped = (clip_drawable(child, clip) for child in node.children)
+        parts = tuple(
+            p for p in clipped if not isinstance(p, DrawableGroup) or p.children
+        )
+        if not parts:
+            return _empty(node)
+        return replace(
+            node, children=parts, bounds=Bounds.union(p.bounds for p in parts)
+        )
     if isinstance(node, DrawableRectangle):
         if node.stroke is not None or node.corner_radius.points:
             geometry = clip_contours(

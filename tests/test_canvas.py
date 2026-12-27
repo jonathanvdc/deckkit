@@ -1344,3 +1344,22 @@ def test_clipped_control_polygon_keeps_a_closed_stroke_join(compiler):
     result = compiler.compile_view(Canvas(lambda *_: scene))
     (outline,) = [n for n in result.drawable.walk() if isinstance(n, DrawablePath)]
     assert isinstance(outline.commands[-1], PathClose)
+
+
+def test_reclip_a_shape_with_separate_fill_and_outline(compiler):
+    from deckkit.canvas.clipping import clip_drawable
+    from deckkit.drawables import DrawableGroup
+
+    box = Rect(Bounds(pt(0), pt(0), pt(100), pt(100)), stroke=Stroke())
+    scene = CanvasScene(box, clip=Bounds(pt(50), pt(0), pt(50), pt(100)))
+    result = compiler.compile_view(Canvas(lambda *_: scene))
+    (pair,) = [
+        n
+        for n in result.drawable.walk()
+        if isinstance(n, DrawableGroup) and len(n.children) == 2
+    ]
+    assert not clip_drawable(pair, Bounds(pt(0), pt(0), pt(30), pt(100))).children
+    middle = Bounds(pt(60), pt(30), pt(10), pt(10))
+    again = clip_drawable(pair, middle)
+    assert again.bounds == middle
+    assert len(again.children) == 1 and again.children[0].fill

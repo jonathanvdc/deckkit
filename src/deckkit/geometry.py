@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from bisect import bisect_right
+from collections.abc import Iterable
 from copy import copy
 from dataclasses import dataclass, field
 from functools import cached_property
@@ -69,6 +70,17 @@ class Bounds:
         right = max(point.x for point in points)
         bottom = max(point.y for point in points)
         return cls(left, top, right - left, bottom - top)
+
+    @classmethod
+    def union(cls, boxes: Iterable[Bounds]) -> Bounds:
+        """Smallest box containing all boxes. Empty input yields zero at the origin."""
+        return cls.enclosing(
+            tuple(
+                point
+                for b in boxes
+                for point in (Point(b.x, b.y), Point(b.x + b.width, b.y + b.height))
+            )
+        )
 
     def intersection(self, second: Bounds) -> Bounds | None:
         left = max(self.x, second.x)

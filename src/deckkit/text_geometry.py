@@ -13,16 +13,6 @@ from .selection import ResolvedSelection
 from .units import Length, pt
 
 
-def enclosing(boxes: tuple[Bounds, ...]) -> Bounds:
-    return Bounds.enclosing(
-        tuple(
-            p
-            for b in boxes
-            for p in (Point(b.x, b.y), Point(b.x + b.width, b.y + b.height))
-        )
-    )
-
-
 @dataclass(frozen=True)
 class TextGeometry:
     measured: MeasuredRichText
@@ -119,4 +109,4 @@ class TextGeometry:
         boxes = self.fragments(selection)
         if not boxes:
             raise ValueError("Selection contains no rendered characters")
-        return enclosing(boxes)
+        return Bounds.union(boxes)
