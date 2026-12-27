@@ -463,3 +463,40 @@ def test_measured_offsets_merge_terms_reverse_comparisons_and_keep_strongest_req
     assert problem.targets("y", required=False) == frozenset()
     with pytest.raises(ValueError, match="axis"):
         problem.minimum_offsets("z")
+
+
+@pytest.mark.parametrize("scale", [1, 1e8])
+def test_required_rows_keep_common_units_after_cancellation_or_mixed_weights(scale):
+    bounds = {key: box(19.4) for key in "abc"}
+    width = Relation(
+        "x",
+        (Term("a", scale, at=0.8), Term("a", -scale, at=0.3)),
+        value=pt(9.7 * scale),
+    )
+    center = Relation("x", (Term("a", scale), Term("b", scale), Term("c", -2 * scale)))
+    pins = [Pin("a", x=pt(19)), Pin("b", x=pt(22.2)), Pin("c", x=pt(20.6))]
+    assert not solve_positions(bounds, [*pins, width, center]).unmet
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("center", [5, 1000])
+def test_normalization_cannot_erase_a_required_difference_during_elimination(
+    reverse, center
+):
+    from deckkit.constraints import PositionProblem
+
+    rules = [
+        Relation("x", (Term("a", 100), Term("b", -100.0000005))),
+        Relation("x", (Term("a", 100), Term("b", -100))),
+    ]
+    if reverse:
+        rules.reverse()
+    origin = Bounds(pt(center - 5), pt(0), pt(10), pt(10))
+    problem = PositionProblem({"a": origin, "b": origin}, rules)
+    pin = Pin("a", x=pt(center))
+    assert problem.try_solve([pin]) is None
+    with pytest.raises(PositionConflict) as error:
+        problem.solve([pin, Pin("a", y=pt(15))])
+    assert error.value.constraints == (*rules, pin)
+    result = problem.solve()
+    assert all(point.x == pt(0) for point in result.centers.values())

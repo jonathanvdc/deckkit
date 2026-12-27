@@ -14,6 +14,10 @@ from ..geometry import Bounds, Point
 from ..units import POINT_TOLERANCE, Length, pt, require_length
 from ._model import Axis, PositionConstraint, Relation, _check_weight
 
+# Align the post-solve check with Kiwi's feasibility threshold. The
+# reporting tolerance for preferences would hide some required failures.
+_FEASIBILITY_TOLERANCE = 1e-8
+
 
 @dataclass(frozen=True)
 class PreferenceViolation:
@@ -70,24 +74,6 @@ class _Clause:
         return abs(value)
 
 
-def _conflict(
-    clauses: list[_Clause], rules: tuple[PositionConstraint, ...]
-) -> PositionConflict:
-    # Only do the extra solves on the error path. Minimize by declaration
-    # so a distribution spanning many boxes is reported as a single rule.
-    required = [c for c in clauses if c.relation.strength == "required"]
-    indices = dict.fromkeys(c.index for c in required)
-    for candidate in tuple(indices):
-        solver = kiwi.Solver()
-        try:
-            for clause in required:
-                if clause.index in indices and clause.index != candidate:
-                    solver.addConstraint(clause.compiled)
-        except kiwi.UnsatisfiableConstraint:
-            del indices[candidate]
-    return PositionConflict(tuple(rules[i] for i in indices))
-
-
 @dataclass(frozen=True)
 class _Box:
     x: kiwi.Variable
@@ -122,25 +108,29 @@ class _Equation:
                 weights.append((key, weight))
         return cls(rule, tuple(weights), fsum(constants))
 
-    def compile(self, boxes: Mapping[str, _Box]) -> kiwi.Constraint:
+    @property
+    def scale(self) -> float:
+        if self.source.strength != "required":
+            return 1.0
+        # Normalize common scales without reducing a smaller coefficient.
+        # Cancelled rows still have units set by their original terms.
+        weights = [abs(w) for _, w in self.weights] or [
+            abs(t.coefficient) for t in self.source.terms
+        ]
+        if min(weights) > 1:
+            return min(weights)
+        return min(1.0, max(weights))
+
+    def compile(self, boxes: Mapping[str, _Box], *, downscale: bool) -> kiwi.Constraint:
         rule = self.source
         terms = [
             kiwi.Term(boxes[k].x if rule.axis == "x" else boxes[k].y, weight)
             for k, weight in self.weights
         ]
         expression = kiwi.Expression(terms, self.constant)
-        if rule.strength == "required":
-            # Kiwi's feasibility tolerance is absolute. Scale small rows up,
-            # and normalize equal weights without erasing small mixed terms.
-            # Soft weights are part of the author's objective and stay intact.
-            magnitudes = {abs(w) for _, w in self.weights}
-            scale = (
-                max(magnitudes)
-                if magnitudes
-                else max(abs(t.coefficient) for t in rule.terms)
-            )
-            if scale < 1 or (len(magnitudes) == 1 and scale > 1):
-                expression = expression / scale
+        scale = self.scale
+        if scale < 1 or (downscale and scale > 1):
+            expression = expression / scale
         return kiwi.Constraint(expression, rule.op, rule.strength)
 
 
@@ -244,30 +234,77 @@ class PositionProblem:
     def _solve(
         self, additional: Iterable[PositionConstraint], *, explain: bool
     ) -> PositionSolution | None:
-        sizes = self._sizes
-        solver = kiwi.Solver()
-        boxes = {
-            k: _Box(kiwi.Variable(k + ".x"), kiwi.Variable(k + ".y")) for k in sizes
-        }
-        pairs = (
-            *self._rules,
-            *_expanded(additional, sizes),
-        )
+        pairs = (*self._rules, *_expanded(additional, self._sizes))
         rules = tuple(rule for rule, _ in pairs)
-        # Validate the whole trial before treating a conflict as recoverable.
+        trial = _Trial(
+            self._sizes,
+            tuple((i, row) for i, (_, rows) in enumerate(pairs) for row in rows),
+        )
+        result = trial.solve(rules)
+        if result is None and explain:
+            raise trial.conflict(rules)
+        return result
+
+
+@dataclass(frozen=True)
+class _Trial:
+    sizes: Mapping[str, Bounds]
+    rows: tuple[tuple[int, _Equation], ...]
+
+    def solve(self, rules: tuple[PositionConstraint, ...]) -> PositionSolution | None:
+        result = self._attempt(rules, downscale=False)
+        # Kiwi uses absolute tolerances. Keep small differences between
+        # large rows intact during elimination. If large residuals suggest
+        # a conflict, retry with the common scale factored out.
+        if result is None and any(row.scale > 1 for _, row in self.rows):
+            return self._attempt(rules, downscale=True)
+        return result
+
+    def _attempt(
+        self, rules: tuple[PositionConstraint, ...], *, downscale: bool
+    ) -> PositionSolution | None:
+        boxes = {
+            k: _Box(kiwi.Variable(k + ".x"), kiwi.Variable(k + ".y"))
+            for k in self.sizes
+        }
         clauses = [
-            _Clause(i, rel.source, rel.compile(boxes))
-            for i, (_, relations) in enumerate(pairs)
-            for rel in relations
+            _Clause(i, row.source, row.compile(boxes, downscale=downscale))
+            for i, row in self.rows
         ]
+        solver = kiwi.Solver()
         try:
-            for item in clauses:
-                solver.addConstraint(item.compiled)
+            for clause in clauses:
+                solver.addConstraint(clause.compiled)
         except kiwi.UnsatisfiableConstraint:
-            if not explain:
-                return None
-            raise _conflict(clauses, rules) from None
-        return _finish(solver, boxes, sizes, clauses, rules)
+            return None
+        solution = _finish(solver, boxes, self.sizes, clauses, rules)
+        # Validate the actual result, including weak input tie-breakers.
+        for clause in clauses:
+            if clause.relation.strength != "required":
+                continue
+            error = clause.error()
+            if error:
+                magnitude = max(
+                    (
+                        abs(t.coefficient())
+                        for t in clause.compiled.expression().terms()
+                    ),
+                    default=1.0,
+                )
+                if error / magnitude > _FEASIBILITY_TOLERANCE:
+                    return None
+        return solution
+
+    def conflict(self, rules: tuple[PositionConstraint, ...]) -> PositionConflict:
+        """Minimize by declaration, using the same feasibility test as placement."""
+        rows = tuple((i, r) for i, r in self.rows if r.source.strength == "required")
+        indices = dict.fromkeys(i for i, _ in rows)
+        for candidate in tuple(indices):
+            reduced = tuple((i, r) for i, r in rows if i != candidate)
+            if _Trial(self.sizes, reduced).solve(rules) is None:
+                rows = reduced
+                del indices[candidate]
+        return PositionConflict(tuple(rules[i] for i in indices))
 
 
 def _finish(
