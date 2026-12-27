@@ -94,8 +94,11 @@ visible edge referencing a removed member raises a diagnostic naming it.
 Every entry in `context.nodes` is a `NodeGeometry`. Its `reserved` bounds
 control placement, `visible` describes visible content and `enclosure`
 controls attachments. Its immutable `members` mapping contains
-`MemberGeometry` values with local bounds, visibility and obstacle status.
-Custom layouts can export these using `LayoutPlan.box(..., exports=LayoutExports(node=geometry))`.
+`LocalAnchor` values with local bounds, visibility and obstacle status.
+Custom layouts export these through `LayoutExports(anchors=...)`. For a
+separate attachment rectangle and visible area, also supply
+`attachment=AttachmentBounds(enclosure, visible)`. The allocation always
+comes from the layout result.
 
 ## Connect to ports
 

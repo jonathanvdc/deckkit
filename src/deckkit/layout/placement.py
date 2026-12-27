@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Literal, TypeVar
 from ..geometry import Bounds, Cutout, PathGeometry, Point, Transform
 from ..identity import ViewIdentity
 from ..units import Length, pt, require_length
-from .anchors import AnchorGeometry, ExportedAnchor, LocalAnchor
+from .anchors import AnchorGeometry, AttachmentBounds, ExportedAnchor, LocalAnchor
 from .dimensions import LayoutRect
 from .geometry import LayoutGeometry
 from .measurement import LayoutChild, LayoutOccurrence, Measurement
@@ -177,28 +177,6 @@ class Placement:
         require_length(self.y)
 
 
-@dataclass(frozen=True)
-class MemberGeometry:
-    """One named attachment rectangle in the node's local coordinates."""
-
-    bounds: Bounds | None
-    visible: bool = True
-    obstacle: bool = True
-
-
-@dataclass(frozen=True)
-class NodeGeometry:
-    """Space for placement, visible content and the boundary for attachments."""
-
-    reserved: Bounds
-    visible: Bounds | None
-    enclosure: Bounds
-    members: Mapping[str, MemberGeometry] = field(default_factory=dict)
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "members", MappingProxyType(dict(self.members)))
-
-
 class _Unset(Enum):
     VARIANT = auto()
 
@@ -231,17 +209,12 @@ class LayoutExports:
     path: PathGeometry | None = None
     cutouts: Mapping[str | None, tuple[Cutout, ...]] = field(default_factory=dict)
 
-    node: NodeGeometry | None = None
+    attachment: AttachmentBounds | None = None
     anchor_available: bool = True
     targets: ConnectorTargets | None = None
 
     def __post_init__(self) -> None:
         anchors = dict(self.anchors)
-        if self.node is not None:
-            for name, member in self.node.members.items():
-                anchors.setdefault(
-                    name, LocalAnchor(member.bounds, member.visible, member.obstacle)
-                )
         if any(not name for name in anchors):
             raise ValueError("Layout anchor names must not be empty")
         if any(not isinstance(a, LocalAnchor) for a in anchors.values()):
@@ -268,11 +241,15 @@ class LayoutExports:
         guides.update(self.vertical_guides)
         return replace(self, vertical_guides=guides) if inherited else self
 
-    def forwarding(self, primary: Placement, bounds: Bounds) -> LayoutExports:
+    def forwarding(self, primary: Placement) -> LayoutExports:
         """Export a wrapped child's named geometry in this result's coordinates."""
         child = primary.exports
-        geometry = child.node
-        if geometry is None and not child.anchors:
+        attachment = self.attachment
+        if attachment is None and child.attachment is not None:
+            attachment = child.attachment.forwarded(
+                primary.transform, hidden=primary.is_hidden
+            )
+        if attachment is self.attachment and not child.anchors:
             return self
         transform = primary.transform
         anchors = {
@@ -286,29 +263,7 @@ class LayoutExports:
             for name, a in child.anchors.items()
             if name not in self.anchors
         }
-        if geometry is not None:
-            geometry = NodeGeometry(
-                bounds,
-                transform.bounds(geometry.visible)
-                if geometry.visible is not None and not primary.is_hidden
-                else None,
-                transform.bounds(geometry.enclosure),
-                {
-                    k: replace(
-                        m,
-                        bounds=transform.bounds(m.bounds)
-                        if child.anchor_available
-                        else None,
-                        visible=child.anchor_available
-                        and m.visible
-                        and not primary.is_hidden,
-                    )
-                    if m.bounds is not None
-                    else m
-                    for k, m in geometry.members.items()
-                },
-            )
-        return replace(self, anchors={**anchors, **self.anchors}, node=geometry)
+        return replace(self, anchors={**anchors, **self.anchors}, attachment=attachment)
 
 
 @dataclass(frozen=True)
@@ -372,9 +327,8 @@ class ResolvedGeometry:
     def visible_bounds(self) -> Bounds | None:
         if self.hidden:
             return None
-        node = self.exports.node
-        box = node.visible if node else self.geometry.bounds
-        return self.transform.bounds(box) if box is not None else None
+        area = self.exports.attachment
+        return area.visible_in(self.transform) if area is not None else self.bounds
 
     @property
     def path(self) -> PathGeometry | None:
@@ -384,14 +338,13 @@ class ResolvedGeometry:
         if not self.anchors_available:
             return None
         if name is None:
-            node = self.exports.node
-            box = node.enclosure if node else self.geometry.bounds
+            area = self.exports.attachment
             return AnchorGeometry(
-                self.transform.bounds(box),
+                area.enclosure_in(self.transform) if area is not None else self.bounds,
                 self.path,
                 self.obstacle,
                 self.transform,
-                self.visible and (node is None or node.visible is not None),
+                self.visible and (area is None or area.visible is not None),
             )
         local = self.exports.anchors.get(name)
         return local.resolve(self.transform, hidden=self.hidden) if local else None

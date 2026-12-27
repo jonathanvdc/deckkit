@@ -119,10 +119,12 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
         if kind == "visible":
             if self.hidden:
                 return None
-            box = (
-                self.exports.node.visible if self.exports.node else self.geometry.bounds
+            area = self.exports.attachment
+            return (
+                area.visible_in(transform)
+                if area is not None
+                else transform.bounds(self.geometry.bounds)
             )
-            return transform.bounds(box) if box is not None else None
         raise ValueError(f"Unknown bounds kind {kind!r}")
 
     def position(

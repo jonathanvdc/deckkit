@@ -1,6 +1,6 @@
 """Public contracts for layout policies, measurements and geometry."""
 
-from .anchors import AnchorGeometry, ExportedAnchor, LocalAnchor
+from .anchors import AnchorGeometry, AttachmentBounds, ExportedAnchor, LocalAnchor
 from .axes import (
     DIMENSIONS,
     Axes,
@@ -51,8 +51,6 @@ from .placement import (
     ConnectorTargets,
     LayoutDecisions,
     LayoutExports,
-    MemberGeometry,
-    NodeGeometry,
     Placement,
     PlacementDecoration,
     ResolvedGeometry,
@@ -73,6 +71,7 @@ __all__ = [
     "LAST_BASELINE",
     "AnchorGeometry",
     "Arrangement",
+    "AttachmentBounds",
     "Axes",
     "AxisSet",
     "ChildRole",
@@ -113,8 +112,6 @@ __all__ = [
     "Measurement",
     "MeasurementEnvironment",
     "MeasurementKey",
-    "MemberGeometry",
-    "NodeGeometry",
     "Placement",
     "PlacementDecoration",
     "ProposalBinding",

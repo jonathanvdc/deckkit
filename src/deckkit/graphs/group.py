@@ -10,6 +10,7 @@ from typing import Literal
 from ..geometry import Bounds, Point
 from ..identity import ViewIdentity
 from ..layout import (
+    AttachmentBounds,
     Layout,
     LayoutChild,
     LayoutChildInfo,
@@ -18,8 +19,7 @@ from ..layout import (
     LayoutExports,
     LayoutOccurrence,
     LayoutPlan,
-    MemberGeometry,
-    NodeGeometry,
+    LocalAnchor,
     ProposedSize,
     SharedWidth,
     dependencies_of,
@@ -111,24 +111,24 @@ class _GroupLayout:
         )
         reserved = plan.geometry.bounds
         fit = self.enclosure == "visible"
-        geometry = NodeGeometry(
-            reserved,
-            visible,
-            visible if fit and visible else reserved,
-            {
-                name: MemberGeometry(
-                    bounds.get(name),
-                    name in bounds and name not in hidden,
-                    name in bounds and (not fit or name not in hidden),
-                )
-                for name in self.names
-            },
+        box = visible if fit and visible else reserved
+        anchors = {
+            name: LocalAnchor(
+                bounds.get(name),
+                visible=name not in hidden,
+                obstacle=not fit or name not in hidden,
+            )
+            for name in self.names
+        }
+        plan = replace(
+            plan,
+            exports=LayoutExports(
+                anchors=anchors, attachment=AttachmentBounds(box, visible)
+            ),
         )
-        plan = replace(plan, exports=LayoutExports(node=geometry))
         if len(children) == len(members) or (fit and visible is None):
             return plan
         background = children[-1]
-        box = geometry.enclosure
         frame = background.measure(ProposedSize(box.width, box.height))
         border = frame.place(box.x, box.y, propagates_guides=False)
         return replace(plan, placements=(border, *placements))

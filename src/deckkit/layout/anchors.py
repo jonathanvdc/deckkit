@@ -94,3 +94,29 @@ class LocalAnchor:
             self.visible and not hidden,
             self.origin,
         )
+
+
+@dataclass(frozen=True)
+class AttachmentBounds:
+    """A view’s attachment rectangle and visible area, independent of allocation."""
+
+    enclosure: Bounds
+    visible: Bounds | None
+    transform: Transform = _IDENTITY
+
+    def forwarded(self, through: Transform, *, hidden: bool) -> AttachmentBounds:
+        return replace(
+            self,
+            visible=None if hidden else self.visible,
+            transform=self.transform.then(through),
+        )
+
+    def enclosure_in(self, parent: Transform = _IDENTITY) -> Bounds:
+        return self.transform.then(parent).bounds(self.enclosure)
+
+    def visible_in(self, parent: Transform = _IDENTITY) -> Bounds | None:
+        return (
+            self.transform.then(parent).bounds(self.visible)
+            if self.visible is not None
+            else None
+        )

@@ -7,10 +7,41 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Protocol
 
-from ..geometry import Point
-from ..layout import NodeGeometry, ProposedSize
+from ..geometry import Bounds, Point
+from ..layout import LayoutResult, LocalAnchor, ProposedSize
 from ._keys import _keyed
 from .port import Port
+
+
+@dataclass(frozen=True)
+class NodeGeometry:
+    """The attachment geometry of an ordinary layout result in graph coordinates."""
+
+    reserved: Bounds
+    visible: Bounds | None
+    enclosure: Bounds
+    members: Mapping[str, LocalAnchor] = field(default_factory=dict)
+    available: bool = True
+
+    def __post_init__(self) -> None:
+        members = (
+            dict(self.members)
+            if self.available
+            else {name: LocalAnchor(None) for name in self.members}
+        )
+        object.__setattr__(self, "members", MappingProxyType(members))
+
+    @classmethod
+    def from_result(cls, result: LayoutResult) -> NodeGeometry:
+        exports = result.exports
+        area = exports.attachment
+        return cls(
+            result.bounds,
+            area.visible_in() if area else result.bounds,
+            area.enclosure_in() if area else result.bounds,
+            exports.anchors,
+            exports.anchor_available,
+        )
 
 
 @dataclass(frozen=True)

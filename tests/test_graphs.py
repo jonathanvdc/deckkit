@@ -2071,3 +2071,20 @@ def test_group_combines_member_policy_and_background_inputs(compiler):
     with pytest.raises(ValueError, match="no participants"):
         compiler.compile_view(group(Rectangle()))
     compiler.compile_view(group(Text("background").fit_font()))
+
+
+@pytest.mark.parametrize("member", [None, "tag"])
+def test_port_and_visible_member_use_the_complete_transform(compiler, member):
+    group = NodeGroup({"tag": box(40, 20)}).rotation(45).rotation(-45)
+    graph = Graph(
+        {"g": group, "t": box()},
+        [Edge(Port("g", member, side="right"), "t", route="straight")],
+        layout=ExplicitLayout({"g": point(100, 100), "t": point(210, 100)}),
+    )
+    scene = compiler.compile_view(graph, inspect=True)
+    node = scene.layout.find(key="g")
+    assert node.visible_bounds.width == pt(40)
+    assert node.anchor(member).bounds.width == pt(40)
+    start = nodes(scene, DrawableConnector)[0].points[0]
+    assert start.x.points == pytest.approx(120)
+    assert start.y.points == pytest.approx(100)

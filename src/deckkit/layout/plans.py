@@ -22,8 +22,6 @@ from .measurement import ChildRole, Measurement
 from .placement import (
     LayoutDecisions,
     LayoutExports,
-    MemberGeometry,
-    NodeGeometry,
     Placement,
     VerticalAlignment,
     VerticalAlignmentName,
@@ -277,9 +275,7 @@ class LayoutPlan:
             evidence.extend(nested)
         exports = self.exports
         if self.forward_from is not None:
-            exports = exports.forwarding(placement_for(self.forward_from), bounds)
-        if exports.node is not None and exports.node.reserved != bounds:
-            raise ValueError("Reserved geometry must match the layout size")
+            exports = exports.forwarding(placement_for(self.forward_from))
         return LayoutResult(
             measured_at=proposal,
             summary=FitSummary(owner, self.geometry, tuple(evidence)),
@@ -340,25 +336,6 @@ class LayoutResult:
     @property
     def bounds(self) -> Bounds:
         return self.geometry.bounds
-
-    @property
-    def anchor_bounds(self) -> Bounds:
-        """Local attachment rectangle for annotations targeting this view."""
-        return self.exports.node.enclosure if self.exports.node else self.bounds
-
-    @property
-    def node_geometry(self) -> NodeGeometry:
-        if self.exports.node is not None:
-            return self.exports.node
-        members = {
-            name: MemberGeometry(
-                a.bounds if self.exports.anchor_available else None,
-                visible=self.exports.anchor_available and a.visible,
-                obstacle=False,
-            )
-            for name, a in self.exports.anchors.items()
-        }
-        return NodeGeometry(self.bounds, self.bounds, self.anchor_bounds, members)
 
     def vertical_guide(
         self, alignment: VerticalAlignmentName | VerticalAlignment

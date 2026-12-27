@@ -177,15 +177,16 @@ class LayoutOverlay:
                     "#b5179e",
                 )
         if self.anchors and node.anchors_available:
-            if exports.node is not None and exports.node.visible is not None:
-                yield OverlayMark("visible", exports.node.visible, "#059669")
+            area = exports.attachment
+            if area is not None and (visible := area.visible_in()) is not None:
+                yield OverlayMark("visible", visible, "#059669")
             attachment = node.anchor()
             if (
                 node.key is not None
                 and attachment
                 and (attachment.visible or self.hidden)
             ):
-                box = exports.node.enclosure if exports.node else node.geometry.bounds
+                box = area.enclosure_in() if area else node.geometry.bounds
                 yield OverlayMark("attachment", box, "#047857")
             for name, resolved in node.anchors.items():
                 local = exports.anchors[name].geometry

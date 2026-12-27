@@ -31,7 +31,13 @@ from ..views import LayoutView, View
 from ._connections import route_connections
 from ._ports import distribute_ports
 from ._routing import Automatic
-from .layout import GraphLayout, GraphLayoutContext, GraphLayoutResult, LayoutEdge
+from .layout import (
+    GraphLayout,
+    GraphLayoutContext,
+    GraphLayoutResult,
+    LayoutEdge,
+    NodeGeometry,
+)
 from .port import as_port
 
 if TYPE_CHECKING:
@@ -66,7 +72,10 @@ class _NodeLayout:
             key: child.measure(ProposedSize())
             for key, child in zip(self.keys, children)
         }
-        nodes = {key: measured.result.node_geometry for key, measured in plans.items()}
+        nodes = {
+            key: NodeGeometry.from_result(measured.result)
+            for key, measured in plans.items()
+        }
         unavailable = set()
         for edge in self.edges:
             for port in (edge.source_port, edge.target_port):

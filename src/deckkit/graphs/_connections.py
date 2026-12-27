@@ -10,7 +10,7 @@ from ..geometry import Bounds, Point
 from ..layout import Placement
 from ..layout.policies.annotations import ResolvedConnector
 from ._routing import Automatic, GraphRouter
-from .layout import LayoutEdge
+from .layout import LayoutEdge, NodeGeometry
 from .port import Port
 
 
@@ -47,7 +47,7 @@ def route_connections(
     boxes = {}
     members = {}
     for key, p in placements.items():
-        geometry = p.result.node_geometry
+        geometry = NodeGeometry.from_result(p.result)
         boxes[key] = p.transform.bounds(geometry.enclosure)
         members[key] = {
             name: p.transform.bounds(m.bounds)
