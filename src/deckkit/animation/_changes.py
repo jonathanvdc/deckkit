@@ -18,14 +18,13 @@ def _visual_properties(drawable: Drawable) -> tuple[tuple[str, Any], ...]:
         "bounds",
         "content_bounds",
         "metadata",
-        "targets",
         "children",
         "_children",
     }
     properties = {
         item.name: getattr(drawable, item.name)
         for item in fields(drawable)
-        if item.name not in ignored
+        if item.compare and item.name not in ignored
     }
 
     def local(point: Point) -> tuple[float, float]:

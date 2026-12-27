@@ -70,7 +70,10 @@ def test_gap_center_and_ambiguous_backgrounds_preserve_free_ends(tmp_path):
     assert gap.end_x < target.left < center.end_x
 
 
-def test_wire_can_appear_on_a_later_build_and_replacements_stay_free(tmp_path):
+@pytest.mark.parametrize("backdrop", [True, False])
+def test_wire_can_appear_on_a_later_build_and_replacements_stay_free(
+    tmp_path, backdrop
+):
     from deckkit.animation import SlideTimeline
     from deckkit.themes import Color
 
@@ -82,7 +85,14 @@ def test_wire_can_appear_on_a_later_build_and_replacements_stay_free(tmp_path):
             step = context.state["step"]
             fill = Color("#000000" if step < 2 else "#114466")
             view = HStack(
-                _box(Rectangle(fill=fill), "a"), _box(Rectangle(), "b"), spacing=pt(40)
+                _box(
+                    ZStack(Rectangle(), Rectangle(fill=fill))
+                    if backdrop
+                    else Rectangle(fill=fill),
+                    "a",
+                ),
+                _box(Rectangle(), "b"),
+                spacing=pt(40),
             )
             return Annotated(view, Connector("a", "b", visible=step > 0))
 
@@ -133,3 +143,37 @@ def test_named_geometry_never_binds_to_a_sibling_at_the_same_site(tmp_path):
         Anchor.descendant("plot", "b", RelativePoint.left),
     )
     assert not _refs(_export(tmp_path, Annotated(canvas, wire))[-1])
+
+
+def test_superseded_straight_wire_does_not_bind_a_group(tmp_path):
+    from deckkit.animation import Animation, SlideTimeline, TimelineStep, WithPrevious
+    from deckkit.annotations import InlinePath, Label, PathAnchor
+    from deckkit.views import State
+
+    class Cutout(Slide):
+        def timeline(self):
+            return SlideTimeline(
+                State(step=0),
+                (
+                    TimelineStep(
+                        State(step=1), animation=Animation.discrete(delay=0.5)
+                    ),
+                    TimelineStep(State(step=2), WithPrevious(0.1)),
+                ),
+            )
+
+        def body(self, context):
+            return Annotated(
+                HStack(_box(Rectangle(), "a"), _box(Rectangle(), "b"), spacing=pt(120)),
+                Connector("a", "b", key="wire"),
+                Label(
+                    PathAnchor("wire"),
+                    Text("Gap"),
+                    placement=InlinePath(),
+                    visible=context.state["step"] != 1,
+                ),
+            )
+
+    shapes = _export(tmp_path, Cutout())
+    (group,) = [s for s in shapes if hasattr(s, "shapes")]
+    assert not _refs(group)

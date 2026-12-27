@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from ..compiler import CompiledSlide
@@ -17,9 +18,10 @@ from ..drawables import (
     DrawableRichText,
     DrawableText,
 )
+from ..geometry import Bounds, Point, RelativePoint
 from ..identity import ViewIdentity
-from ._pptx_drawing import walk_shapes
-from ._pptx_order import ExportItem
+from ._pptx_drawing import emu, walk_shapes
+from ._pptx_order import ExportItem, GroupAddress
 from ._pptx_timing import ShapeTargets
 
 
@@ -62,9 +64,9 @@ def _stable_ids(
 
 def _members(
     root: Drawable, owners: set[ViewIdentity]
-) -> dict[ViewIdentity, list[str]]:
+) -> dict[ViewIdentity, list[tuple[str, Bounds]]]:
     """Index actual descendants, including children with separately scoped keys."""
-    result: dict[ViewIdentity, list[str]] = defaultdict(list)
+    result: dict[ViewIdentity, list[tuple[str, Bounds]]] = defaultdict(list)
 
     def visit(node: Drawable, path: tuple[ViewIdentity, ...]) -> None:
         owner = node.metadata.owner
@@ -84,10 +86,64 @@ def _members(
             ),
         ):
             for parent in path:
-                result[parent].append(node.identity)
+                result[parent].append((node.identity, node.content_bounds))
 
     visit(root, ())
     return result
+
+
+@dataclass(frozen=True)
+class _Request:
+    edge: int
+    start: bool
+    owner: ViewIdentity
+    point: Point
+    parent: GroupAddress
+
+    def resolve(
+        self,
+        members: list[tuple[str, Bounds]],
+        state: dict[str, ExportItem],
+        ids: dict[str, int],
+        native: dict[int, Any],
+    ) -> tuple[int, int] | None:
+        # First require one candidate in the scene, *then* check whether it
+        # survived as a single native shape. A replacement can hide a sibling.
+        def same_position(point: Point) -> bool:
+            return emu(point.x - self.point.x) == emu(point.y - self.point.y) == 0
+
+        matches = [
+            key
+            for key, box in members
+            if any(
+                same_position(box.point_at(side))
+                for side in (
+                    RelativePoint.top,
+                    RelativePoint.left,
+                    RelativePoint.bottom,
+                    RelativePoint.right,
+                )
+            )
+        ]
+        if len(matches) != 1:
+            return None
+        key = matches[0]
+        if key not in ids or state[key].parent != self.parent:
+            return None
+        connector = native[self.edge]
+        x, y = (
+            (connector.begin_x, connector.begin_y)
+            if self.start
+            else (connector.end_x, connector.end_y)
+        )
+        # The three independently rounded transforms can differ by two
+        # English Metric Units, less than 0.0002 pt.
+        sites = [
+            index
+            for index, sx, sy in _sites(native[ids[key]])
+            if abs(x - sx) <= 2 and abs(y - sy) <= 2
+        ]
+        return (ids[key], sites[0]) if len(sites) == 1 else None
 
 
 def bind_connections(
@@ -97,6 +153,8 @@ def bind_connections(
     targets: ShapeTargets,
 ) -> None:
     """Resolve forward references after stacking, groups and builds are final."""
+    from pptx.shapes.connector import Connector
+
     if not any(
         isinstance(item.node, DrawableConnector)
         for state in states
@@ -109,14 +167,18 @@ def bind_connections(
     for snapshot, state in zip(slide.states, states):
         requests = []
         for key, item in state.items():
+            if key not in ids or not isinstance(native[ids[key]], Connector):
+                continue
+            edge = ids[key]
             line = item.node
             if (
                 not isinstance(line, DrawableConnector)
-                or key not in ids
                 or line.targets is None
                 or line.geometry.interrupted
-                or len(line.points) != 2
+                or len(line.geometry.route.points) != 2
             ):
+                proposals[edge, True].add(None)
+                proposals[edge, False].add(None)
                 continue
             for start, target, boundary in (
                 (True, line.targets.start, line.targets.start_boundary),
@@ -125,29 +187,24 @@ def bind_connections(
                 # Named geometry can be just one element of a canvas. Its
                 # owner is not an interchangeable attachment.
                 if not boundary or not isinstance(target, ViewIdentity):
-                    proposals[ids[key], start].add(None)
+                    proposals[edge, start].add(None)
                 else:
-                    requests.append((ids[key], start, target, item.parent))
+                    requests.append(
+                        _Request(
+                            edge,
+                            start,
+                            target,
+                            line.start if start else line.end,
+                            item.parent,
+                        )
+                    )
         if not requests:
             continue
-        members = _members(snapshot.drawable, {r[2] for r in requests})
-        for edge, start, owner, parent in requests:
-            connector = native[edge]
-            x, y = (
-                (connector.begin_x, connector.begin_y)
-                if start
-                else (connector.end_x, connector.end_y)
+        members = _members(snapshot.drawable, {r.owner for r in requests})
+        for request in requests:
+            proposals[request.edge, request.start].add(
+                request.resolve(members.get(request.owner, []), state, ids, native)
             )
-            # The three independently rounded transforms can differ by two
-            # English Metric Units, less than 0.0002 pt. Never snap a gap.
-            matches = {
-                (ids[key], site)
-                for key in members.get(owner, ())
-                if key in ids and state[key].parent == parent
-                for site, sx, sy in _sites(native[ids[key]])
-                if abs(x - sx) <= 2 and abs(y - sy) <= 2
-            }
-            proposals[edge, start].add(matches.pop() if len(matches) == 1 else None)
     for (edge, start), choices in proposals.items():
         if len(choices) != 1 or (site_id := choices.pop()) is None:
             continue
