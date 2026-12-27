@@ -76,7 +76,9 @@ class LayeredLayout(_Layers):
             rows,
             orders,
         )
-        projection = self._project(graph.layers, boxes, cross, occupied)
+        projection = self._project(
+            graph.layers, boxes, cross, context.topology, occupied
+        )
         points = projection.points
         centers: Mapping[str, Point]
         unmet: tuple[PreferenceViolation, ...] = ()

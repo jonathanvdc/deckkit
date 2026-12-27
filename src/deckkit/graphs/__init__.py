@@ -18,6 +18,7 @@ from .layout import (
     GraphLayout,
     GraphLayoutContext,
     GraphLayoutResult,
+    LabelSpace,
     LayoutEdge,
     NodeGeometry,
 )
@@ -41,6 +42,7 @@ __all__ = [
     "GraphLayoutResult",
     "GraphPosition",
     "KeepPositions",
+    "LabelSpace",
     "LayerConstraint",
     "LayerGap",
     "LayerOrder",

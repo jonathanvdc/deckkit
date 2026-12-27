@@ -133,6 +133,9 @@ class TreeLayout(_Layers):
                 cross[key] += cross[parents[key]] if key in parents else start
         return GraphLayoutResult(
             self._project(
-                layers, {k: n.reserved for k, n in context.nodes.items()}, cross
+                layers,
+                {k: n.reserved for k, n in context.nodes.items()},
+                cross,
+                context.topology,
             ).points
         )

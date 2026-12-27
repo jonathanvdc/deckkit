@@ -10,6 +10,7 @@ from typing import Generic, Literal, TypeVar
 from ..geometry import Bounds, Point
 from ..units import Length, pt, require_length
 from ._ordering import Vertex
+from .layout import LayoutEdge
 
 _Key = TypeVar("_Key", bound=Vertex)
 Direction = Literal["down", "up", "right", "left"]
@@ -81,6 +82,7 @@ class _Layers:
         layers: Sequence[Sequence[_Key]],
         boxes: Mapping[_Key, Bounds],
         cross: Mapping[_Key, Length],
+        edges: Sequence[LayoutEdge],
         ranks: Sequence[int] | None = None,
     ) -> Projection[_Key]:
         """Place the measured layers along the main axis, preserving sibling order."""
@@ -88,29 +90,49 @@ class _Layers:
         depths = [max(axes.depth(boxes[k]) for k in row) for row in layers]
         if ranks is None:
             ranks = range(len(layers))
-        total = sum(depths, pt(0)) + self.layer_spacing * ranks[-1]
-        cursor = pt(0)
-        result: dict[_Key, Point] = {}
+        # Index a bound by the layer it reaches. Long edges can use all the
+        # intervening depth. An earlier layer need never move to make room.
+        spans: list[dict[int, tuple[Length, str]]] = [{} for _ in layers]
+        for end in range(1, len(layers)):
+            amount = self.layer_spacing * (ranks[end] - ranks[end - 1])
+            spans[end][end - 1] = (amount, "minimum layer spacing")
+        indices: dict[str, int] = {
+            key: i
+            for i, row in enumerate(layers)
+            for key in row
+            if isinstance(key, str)
+        }
+        for edge in edges:
+            space = edge.label_space
+            if not edge.constrain or space is None:
+                continue
+            start, end = indices[edge.source], indices[edge.target]
+            extent = space.height if axes.vertical else space.width
+            existing = spans[end].get(start)
+            if existing is None or extent > existing[0]:
+                spans[end][start] = (extent, f"label space on edge {edge.key!r}")
+
+        names = [next(k for k in row if isinstance(k, str)) for row in layers]
+        centers: list[Length] = [depths[0] / 2]
         distances = []
-        previous = None
-        for layer, depth, rank in zip(layers, depths, ranks):
-            along = cursor + self.layer_spacing * rank + depth / 2
-            if axes.reverse:
-                along = total - along
-            for key in layer:
-                result[key] = axes.point(cross[key], along)
-            representative = next(k for k in layer if isinstance(k, str))
-            if previous is not None:
-                a, b = (
-                    (representative, previous)
-                    if axes.reverse
-                    else (previous, representative)
-                )
-                distance = axes.along(result[b]) - axes.along(result[a])
-                distances.append(LayerDistance(a, b, distance, "minimum layer spacing"))
-            previous = representative
-            cursor += depth
-        return Projection(result, tuple(distances))
+        for end in range(1, len(layers)):
+            position = pt(0)
+            for start, (extent, label) in spans[end].items():
+                distance = (depths[start] + depths[end]) / 2 + extent
+                position = max(position, centers[start] + distance)
+                a, b = names[start], names[end]
+                if axes.reverse:
+                    a, b = b, a
+                distances.append(LayerDistance(a, b, distance, label))
+            centers.append(position)
+
+        total = centers[-1] + depths[-1] / 2
+        points = {
+            key: axes.point(cross[key], total - center if axes.reverse else center)
+            for row, center in zip(layers, centers)
+            for key in row
+        }
+        return Projection(points, tuple(distances))
 
 
 @dataclass(frozen=True)

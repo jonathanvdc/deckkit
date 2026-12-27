@@ -11,6 +11,7 @@ from .._keys import K as _Key
 from ..constraints import PreferenceViolation
 from ..geometry import Bounds, Point
 from ..layout import LayoutResult, LocalAnchor, ProposedSize
+from ..units import Length, pt, require_length
 from ._keys import _keyed
 from .port import Port
 
@@ -47,6 +48,20 @@ class NodeGeometry:
 
 
 @dataclass(frozen=True)
+class LabelSpace:
+    """Minimum clear span for an edge's labels, including endpoint clearances."""
+
+    width: Length
+    height: Length
+
+    def __post_init__(self) -> None:
+        for dimension in (self.width, self.height):
+            require_length(dimension)
+            if dimension < pt(0):
+                raise ValueError("Label space must be nonnegative")
+
+
+@dataclass(frozen=True)
 class LayoutEdge:
     """An edge occurrence, independent of its paint and visibility."""
 
@@ -57,6 +72,13 @@ class LayoutEdge:
     constrain: bool = True
     source_port: Port | None = None
     target_port: Port | None = None
+    label_space: LabelSpace | None = None
+
+    def __post_init__(self) -> None:
+        if self.label_space is not None and not isinstance(
+            self.label_space, LabelSpace
+        ):
+            raise TypeError("Expected a LabelSpace for the measured edge")
 
     @property
     def distributed(self) -> bool:
