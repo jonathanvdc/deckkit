@@ -392,6 +392,13 @@ A pair can have several change kinds. Changes cover placements, final layout
 decisions and the geometry of exported anchors. A text edit that leaves all
 these properties and font sizes intact can produce an empty `changed` tuple.
 
+Use `Compiler.changes` for reconciliation of authored views. A connector
+can keep its authored properties while its route changes as endpoints move.
+Use `slide.compare` to detect that movement, and inspect the compiled slide's
+animation builds to see the effects scheduled for playback. For text,
+`ChangeKind.FONT_SIZE` compares runs shared by both states. A
+`stable_font_size` check also flags changes to the set of runs.
+
 ```python
 from deckkit.geometry import RelativePoint
 
@@ -495,7 +502,8 @@ assert not builds.check(
 
 A rule accepts a selector or the same filters as `layout.find()`. Without
 a selector it checks the root. `for_each` binds one or more unbound rules to
-each selected identity independently. An empty or ambiguous single baseline
+each selected identity independently and skips slides with no matches.
+An empty or ambiguous single baseline
 raises `LookupError`, as does an unavailable initial built-in measurement.
 
 - `from_step` and `through_step` delimit an inclusive build range. Use step

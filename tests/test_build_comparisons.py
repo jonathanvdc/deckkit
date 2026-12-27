@@ -687,3 +687,24 @@ def test_custom_geometry_can_be_absent_with_a_tolerance():
         )
         == 1
     )
+
+
+def test_plural_stability_checks_skip_unrelated_slides():
+    from deckkit.inspection import LayoutSelector, for_each, stable_font_size
+
+    class Label(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            return Text("Size").font(size=pt(20 + context.state["step"]))
+
+    class Plain(Slide):
+        def body(self, context):
+            return Rectangle()
+
+    report = Deck([Plain(), Label()]).inspect()
+    (finding,) = report.check(
+        for_each(LayoutSelector(view_type=Text), stable_font_size())
+    )
+    assert finding.location.slide == 2

@@ -256,7 +256,7 @@ class StabilityCheck(Check, Generic[_T_co]):
                     yield state, node
             if self.when == "always":
                 break
-        if not seen:
+        if not seen and not self.many:
             raise LookupError(f"Expected a baseline match for {selector!r}, found 0")
 
 
