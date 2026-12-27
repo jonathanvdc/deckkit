@@ -624,3 +624,23 @@ def test_custom_destination_validates_the_adjusted_role_atomically():
         compiler.compile_view(text.font(BodyTextStyle, for_role=heading, size=pt(18)))
     with pytest.raises(TypeError, match="requires Typography"):
         compiler.compile_view(Text("Title").font(AccentColor, for_role=ForegroundColor))
+
+
+def test_using_a_complete_typography_value_does_not_reconstruct_it():
+    from deckkit.themes import CodeTextStyle
+    from deckkit.views import Code
+
+    class NoteStyle(Typography):
+        def __init__(self):
+            super().__init__(Font("Source Sans 3"), pt(14))
+
+    for view in (
+        Text("x").font(NoteStyle()),
+        Code("x").with_token(CodeTextStyle, NoteStyle()),
+    ):
+        (sample,) = (
+            Compiler(ClarityTheme())
+            .compile_view(view, inspect=True)
+            .layout.font_samples()
+        )
+        assert sample.size == pt(14)

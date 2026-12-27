@@ -118,6 +118,16 @@ class _FontChanges(TokenAssignment[Typography]):
             weight=self.weight,
             italic=self.italic,
         )
+        if font is base.font and all(
+            value is None
+            for value in (
+                self.size,
+                self.line_spacing,
+                self.line_height,
+                self.fallback_fonts,
+            )
+        ):
+            return base
         return replace(
             base,
             font=font,

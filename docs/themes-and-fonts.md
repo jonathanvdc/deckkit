@@ -141,7 +141,8 @@ override the face. Chained calls apply in order, so
 Use `.font(face=CodeFont, weight="bold")` for a bold code face.
 
 These modifiers affect the inherited `TextStyle` by default. To adjust
-a specific role throughout a subtree, pass `for_role`. This lets a listing
+a specific role throughout a subtree, pass `for_role`. The changes apply
+until a descendant replaces that role. This lets a listing
 keep its theme font while changing its size. It also leaves ordinary
 text alone.
 
