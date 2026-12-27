@@ -605,3 +605,40 @@ def test_no_op_refinement_preserves_all_guide_tracks(direction):
         actual = replace(layout, constraints=[rule]).layout(context)
         assert actual.centers == baseline.centers
         assert actual.waypoints == baseline.waypoints
+
+
+@pytest.mark.parametrize("direction,pitch", [("down", 60), ("left", 40)])
+def test_overfull_interval_is_rejected_independently_of_occupant_order(
+    monkeypatch, direction, pitch
+):
+    from deckkit.constraints import PositionProblem
+    from deckkit.graphs import LayerOrder
+
+    calls = 0
+    original = PositionProblem.try_solve
+
+    def count(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        assert calls <= 3
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(PositionProblem, "try_solve", count)
+    axis = "x" if direction == "down" else "y"
+    inside = "abcdef"
+
+    def layers(distance):
+        return LayeredLayout(
+            direction,
+            constraints=[
+                Pin("X", **{axis: pt(0)}),
+                Pin("Y", **{axis: pt(distance)}),
+                *(LayerOrder("X", k, "Y") for k in inside),
+            ],
+        )
+
+    context = _context("X" + inside + "Y")
+    with pytest.raises(PositionConflict, match="layer capacity.*'a'.*'f'"):
+        layers(pitch * 7 - 1).layout(context)
+    calls = 0
+    assert not layers(pitch * 7).layout(context).unmet

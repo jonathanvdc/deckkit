@@ -9,18 +9,7 @@ from math import fsum
 
 from ..units import Length, pt
 from ._constraints import components
-from ._ordering import Vertex, topological_order
-
-
-def _reachable(start: Vertex, links: Mapping[Vertex, list[Vertex]]) -> set[Vertex]:
-    reached: set[Vertex] = set()
-    pending = [start]
-    while pending:
-        for v in links.get(pending.pop(), ()):
-            if v not in reached:
-                reached.add(v)
-                pending.append(v)
-    return reached
+from ._ordering import RowPrecedence, Vertex, topological_order
 
 
 class ColumnConflict(ValueError):
@@ -168,19 +157,14 @@ class Columns:
         self, row: Sequence[Vertex], orders: Sequence[tuple[str, str]]
     ) -> None:
         """Reject an overfull pinned interval without permuting its occupants."""
-        pins: dict[Vertex, list[Vertex]] = {}
+        pins: dict[Vertex, list[str]] = {}
         for key in row:
-            pins.setdefault(self.group[key], []).append(key)
-        successors: dict[Vertex, list[Vertex]] = {}
-        parents: dict[Vertex, list[Vertex]] = {}
-        for a, b in orders:
-            successors.setdefault(a, []).append(b)
-            parents.setdefault(b, []).append(a)
+            if isinstance(key, str):
+                pins.setdefault(self.group[key], []).append(key)
+        precedence = RowPrecedence(orders)
         for peers in pins.values():
             for left, right in combinations(peers, 2):
-                # All nodes reachable from left and leading to right are
-                # mandatory occupants regardless of their relative order.
-                interior = _reachable(left, successors) & _reachable(right, parents)
+                interior = precedence.between(left, right)
                 shortfall = self.separation(left, right).points + fsum(
                     (self.before[v] + self.beyond[v] + self.gap).points
                     for v in interior

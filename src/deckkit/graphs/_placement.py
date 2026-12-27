@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import replace
 from itertools import combinations
+from math import fsum
 
 from ..constraints import (
     Axis,
@@ -17,10 +18,10 @@ from ..constraints import (
     Term,
 )
 from ..geometry import Bounds, Point
-from ..units import POINT_TOLERANCE, Length
+from ..units import POINT_TOLERANCE, Length, pt
 from ._constraints import Constraints
 from ._layers import LayerGeometry
-from ._ordering import LayerGraph, Vertex
+from ._ordering import LayerGraph, RowPrecedence, Vertex
 
 
 def _separate(a: str, b: str, gap: Length, vertical: bool, label: str) -> Relation:
@@ -32,15 +33,22 @@ def _separate(a: str, b: str, gap: Length, vertical: bool, label: str) -> Relati
 def _invariants(
     layers: Sequence[Sequence[Vertex]],
     points: Mapping[Vertex, Point],
-    vertical: bool,
-    reverse: bool,
+    geometry: LayerGeometry,
     orders: Sequence[Sequence[tuple[str, str]]],
-    gap: Length,
 ) -> Iterator[PositionConstraint]:
-    along: Axis = "y" if vertical else "x"
+    axes, gap = geometry.axes, geometry.gap
+    along: Axis = "y" if axes.vertical else "x"
     for order in orders:
         for a, b in order:
-            yield _separate(a, b, gap, vertical, "layer order")
+            yield _separate(a, b, gap, axes.vertical, "layer order")
+        # The total width of the mandatory occupants does not depend on
+        # their order. Reject impossible intervals before trying permutations.
+        for left, right, interior in RowPrecedence(order).branching_intervals():
+            space = pt(fsum(geometry.breadth[k].points for k in interior)) + gap * (
+                len(interior) + 1
+            )
+            label = "layer capacity for " + ", ".join(map(repr, sorted(interior)))
+            yield _separate(left, right, space, axes.vertical, label)
 
     previous = None
     for layer in layers:
@@ -52,10 +60,8 @@ def _invariants(
             )
         if previous is not None:
             a, b = previous, first
-            distance = (
-                points[b].y - points[a].y if vertical else points[b].x - points[a].x
-            )
-            if reverse:
+            distance = axes.along(points[b]) - axes.along(points[a])
+            if axes.reverse:
                 a, b = b, a
                 distance = -distance
             yield Relation(
@@ -257,8 +263,6 @@ def refine(
         if isinstance(key, str)
     }
     axes = geometry.axes
-    rules = _invariants(
-        graph.layers, points, axes.vertical, axes.reverse, orders, geometry.gap
-    )
+    rules = _invariants(graph.layers, points, geometry, orders)
     problem = PositionProblem(bounds, [*rules, *constraints.positions])
     return _reorder(graph, problem, geometry.boxes, axes.vertical, geometry.gap)

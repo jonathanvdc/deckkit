@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from bisect import bisect_left, bisect_right, insort
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from heapq import heapify, heappop, heappush
 from typing import TypeVar, Union
@@ -247,3 +247,42 @@ def _refine_row(
             if target not in choices or candidate < choices[target]:
                 choices[target] = candidate
     return [row[i] for i in choices[(1 << n) - 1][1]]
+
+
+class RowPrecedence:
+    """Mandatory occupants of intervals, independent of a chosen total order."""
+
+    def __init__(self, pairs: Sequence[tuple[str, str]]):
+        self.successors: dict[str, set[str]] = {}
+        self.parents: dict[str, set[str]] = {}
+        for a, b in pairs:
+            self.successors.setdefault(a, set()).add(b)
+            self.parents.setdefault(b, set()).add(a)
+
+    @staticmethod
+    def _reachable(start: str, links: Mapping[str, set[str]]) -> set[str]:
+        reached: set[str] = set()
+        pending = [start]
+        while pending:
+            for key in links.get(pending.pop(), ()):
+                if key not in reached:
+                    reached.add(key)
+                    pending.append(key)
+        return reached
+
+    def between(self, left: str, right: str) -> set[str]:
+        return self._reachable(left, self.successors) & self._reachable(
+            right, self.parents
+        )
+
+    def branching_intervals(self) -> Iterator[tuple[str, str, set[str]]]:
+        """Chains already imply the sum of the required separations."""
+        for left, children in self.successors.items():
+            if len(children) < 2:
+                continue
+            after = self._reachable(left, self.successors)
+            for right, parents in self.parents.items():
+                if right in after and len(parents) > 1:
+                    interior = after & self._reachable(right, self.parents)
+                    if len(interior) > 1:
+                        yield left, right, interior
