@@ -158,7 +158,8 @@ class _Cell(CompositeView):
 
 
 @dataclass(frozen=True, init=False)
-class _RowGrid(LayoutView):
+class _Row(LayoutView):
+    _scope_children = True
     policy: TableRowLayout
 
     def __init__(self, policy: TableRowLayout, cells: tuple[View, ...]) -> None:
@@ -167,14 +168,6 @@ class _RowGrid(LayoutView):
 
     def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> Layout:
         return self.policy
-
-
-@dataclass(frozen=True)
-class _Row(CompositeView):
-    grid: _RowGrid
-
-    def body(self, context: Context) -> View:
-        return self.grid
 
 
 @dataclass(frozen=True, init=False)
@@ -363,9 +356,7 @@ class Table(StyledSemanticView["Table.Style"], Generic[RowT]):
             geometry.append(measured_row)
             key = "header" if is_header else f"row:{row_keys[index - 1]}"
             views.append(
-                _Row(
-                    _RowGrid(TableRowLayout(measured_row, widths), tuple(cell_views))
-                ).key(key)
+                _Row(TableRowLayout(measured_row, widths), tuple(cell_views)).key(key)
             )
 
         horizontal = [row_styles[0].rule_above]

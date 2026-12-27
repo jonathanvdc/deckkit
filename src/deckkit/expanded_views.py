@@ -27,7 +27,7 @@ from .drawables import (
 )
 from .drawables.drawable import TextSource
 from .drawables.rich_text import measured_text_drawable
-from .drawables.table import DrawableTable, TableGeometry
+from .drawables.table import DrawableTable, DrawableTableRow, TableGeometry
 from .effects import ResolvedShadow, resolve_shadow
 from .geometry import ConnectorGeometry, PathGeometry, Point
 from .identity import KeyScope, ViewIdentity
@@ -350,9 +350,7 @@ class ExpandedTable(ExpandedContainer):
                     )
                 )
             x = row.bounds.x
-            # Each row group contains its row layout, which holds the keyed cells.
-            (grid,) = row.children
-            for cell, style, width in zip(grid.children, geometry.cells, widths):
+            for cell, style, width in zip(row.children, geometry.cells, widths):
                 if style.background is not None:
                     area = Bounds(x, row.bounds.y, width, row.bounds.height)
                     fills.append(
@@ -361,7 +359,15 @@ class ExpandedTable(ExpandedContainer):
                         )
                     )
                 x += width
-            rows.append(replace(row, children=(*fills, grid)))
+            rows.append(
+                DrawableTableRow(
+                    row.identity,
+                    row.bounds,
+                    row.metadata,
+                    (*fills, *row.children),
+                    len(fills),
+                )
+            )
 
         right = bounds.x + bounds.width
         bottom = bounds.y + bounds.height
@@ -384,9 +390,8 @@ class ExpandedTable(ExpandedContainer):
 
         x = bounds.x
         vertical = []
-        (header_grid,) = children[0].children
         for cell, width, stroke in zip(
-            header_grid.children, widths, self.layout.vertical_rules
+            rows[0].cells, widths, self.layout.vertical_rules
         ):
             x += width
             vertical.append(

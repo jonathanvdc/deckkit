@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from ..geometry import RelativePoint
 from ..units import Length
+from .drawable import Drawable
 from .group import DrawableGroup
 from .line import DrawableLine
 
@@ -34,6 +35,17 @@ class TableGeometry:
     rows: tuple[TableRowGeometry, ...]
     horizontal_rules: tuple[DrawableLine | None, ...]
     vertical_rules: tuple[DrawableLine | None, ...]
+
+
+@dataclass(frozen=True)
+class DrawableTableRow(DrawableGroup):
+    """Background layers precede the keyed cell groups in paint order."""
+
+    background_count: int = 0
+
+    @property
+    def cells(self) -> tuple[Drawable, ...]:
+        return self.children[self.background_count :]
 
 
 @dataclass(frozen=True)

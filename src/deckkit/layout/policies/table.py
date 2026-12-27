@@ -26,7 +26,7 @@ from .grid import (
 
 
 @dataclass(frozen=True)
-class _RowWidths:
+class RowMetrics:
     natural: tuple[Length, ...]
     minimums: tuple[Length, ...]
 
@@ -77,7 +77,7 @@ class TableRowLayout:
             return LayoutPlan.box(
                 sum(natural, pt(0)),
                 pt(0),
-                payload=_RowWidths(tuple(natural), tuple(minimums)),
+                payload=RowMetrics(tuple(natural), tuple(minimums)),
             )
 
         x = pt(0)
@@ -117,9 +117,9 @@ class TableLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
-        # Each row's composite provides a key scope around its grid.
         ideal_rows = [
-            child.measure(ProposedSize()).plan.placements[0].plan for child in children
+            child.measure(ProposedSize()).plan.require_payload(RowMetrics)
+            for child in children
         ]
         widths = self._column_widths(ideal_rows, proposal)
         row_proposal = _RowProposal(
@@ -141,9 +141,8 @@ class TableLayout:
         )
 
     def _column_widths(
-        self, rows: list[LayoutPlan], proposal: ProposedSize
+        self, measured: Sequence[RowMetrics], proposal: ProposedSize
     ) -> list[Length]:
-        measured = [row.require_payload(_RowWidths) for row in rows]
         natural = [row.natural for row in measured]
         required = [row.minimums for row in measured]
         preferred = [max(row[i] for row in natural) for i in range(len(self.columns))]

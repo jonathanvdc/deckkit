@@ -13,7 +13,7 @@ from ..drawables import (
     DrawableRichText,
     DrawableText,
 )
-from ..drawables.table import DrawableTable
+from ..drawables.table import DrawableTable, DrawableTableRow
 from ._pptx_drawing import apply_font, apply_stroke, rgb_color
 
 if TYPE_CHECKING:
@@ -211,10 +211,8 @@ def add_native_table(shapes: Any, node: NativeTable, name: str | None) -> Any:
     for i, row_geometry in enumerate(geometry.rows):
         row = node.table.children[i]
         table.rows[i].height = Pt(row.bounds.height.points)
-        row_grid = row.children[-1]
-        for j, (spec, cell_view) in enumerate(
-            zip(row_geometry.cells, row_grid.children)
-        ):
+        assert isinstance(row, DrawableTableRow)
+        for j, (spec, cell_view) in enumerate(zip(row_geometry.cells, row.cells)):
             cell = table.cell(i, j)
             if spec.alignment.x not in horizontal or spec.alignment.y not in vertical:
                 raise _incompatible(
