@@ -300,3 +300,58 @@ def test_authored_mark_keys_cannot_collide_with_generated_bands(compiler):
     assert before.lines[0].marks[-1] == after.lines[0].marks[-1]
     assert len(set(after.lines[0].marks)) == 4
     compiler.compile_view(after)
+
+
+def test_version_formatting_measures_all_wrapped_peers_once(compiler):
+    versions = CodeEvolution.from_text(
+        ("short", "f(a, second)"), ("long", "f(first, second)")
+    )
+    applied = []
+
+    def layout(name, listing):
+        applied.append(name)
+        return listing.soft_breaks("second", align_after="(")
+
+    formatted = versions.formatted(layout)
+
+    def measure(name):
+        listing = formatted.at(name, axes="both", focus=1).frame(width=pt(130))
+        inspected = compiler.compile_view(listing, inspect=True)
+        return inspected.layout.find(view_type=Code).bounds
+
+    left, right = measure("short"), measure("long")
+    assert left.width == right.width <= pt(130)
+    assert left.height == right.height
+    assert applied == ["short", "long"]
+    assert versions.changes("long") == formatted.changes("long")
+
+
+def test_evolution_reserves_space_for_version_specific_range_typography(compiler):
+    from deckkit.fonts import Font
+    from deckkit.themes import SpanStyle, Typography
+
+    versions = CodeEvolution.from_text(("before", "x"), ("after", "y"))
+    style = SpanStyle(font=Typography(Font("Source Code Pro"), pt(64)))
+    formatted = versions.formatted(
+        lambda name, listing: listing.style("y", style) if name == "after" else listing
+    )
+
+    def size(versions, name):
+        return (
+            compiler.compile_view(versions.at(name, axes="both"))
+            .drawable.children[0]
+            .bounds.width
+        )
+
+    assert (
+        size(formatted, "before") == size(formatted, "after") > size(versions, "before")
+    )
+    with pytest.raises(TypeError, match="before"):
+        versions.formatted(lambda name, listing: None)
+    for transform in (
+        lambda c: Code("new"),
+        lambda c: c.font(size=pt(10)),
+        lambda c: c.type_in(),
+    ):
+        with pytest.raises(ValueError, match="before"):
+            versions.formatted(lambda name, listing, f=transform: f(listing))

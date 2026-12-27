@@ -263,7 +263,26 @@ Line bands, including focus and edit marks, span the reserved width even
 when the current version is shorter. Use `axes="height"` or `"width"` for just one dimension, or pass another
 `RelativePoint` as `alignment`. The result is still a `Code` view, so
 selections, typing and `CodeBlock` work as usual. Shared typography applies
-to all versions. If each version needs different size-changing modifiers,
+to all versions.
+
+Use `formatted` to set soft breaks or range styles for the entire evolution.
+It runs once per named version. Size reservations then measure each formatted
+listing, even when the version now on screen needs no breaks.
+
+```python
+from deckkit.units import pt
+from deckkit.views import CodeEvolution
+
+calls = CodeEvolution.from_text(
+    ("short", "f(a, second)"), ("long", "f(first, second)")
+).formatted(lambda name, listing: listing.soft_breaks("second", align_after="("))
+preview = calls.at("short", axes="both").frame(width=pt(130))
+```
+
+Return the supplied listing with its source intact. Apply common view
+modifiers like `.font()` and `.frame()` after `.at()`. Formatting applied
+after `.at()` changes only the selected source. If each version needs
+different size-changing view modifiers,
 measure the styled views together with
 [Variants](authoring.md#select-a-variant).
 

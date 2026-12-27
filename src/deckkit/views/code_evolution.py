@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from copy import copy
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 
@@ -22,6 +23,7 @@ class _Version:
     index: int
     comparison: CodeComparison
     keys: tuple[str, ...]
+    listing: Code
 
     @property
     def document(self) -> CodeDocument:
@@ -115,7 +117,9 @@ class CodeEvolution:
                 document = replace(document, language=language)
             comparison = CodeComparison(previous, document)
             keys = _line_keys(comparison, keys, index, reserved)
-            prepared[name] = _Version(index, comparison, keys)
+            prepared[name] = _Version(
+                index, comparison, keys, Code(document, animate_lines=True)
+            )
             previous = document
         object.__setattr__(self, "language", language)
         object.__setattr__(self, "_versions", MappingProxyType(prepared))
@@ -139,6 +143,34 @@ class CodeEvolution:
                 for name, source in versions
             )
         )
+
+    def formatted(self, format_listing: Callable[[str, Code], Code]) -> CodeEvolution:
+        """Apply source-preserving formatting once to every named version.
+
+        Use soft_breaks and range styles here so size reservations measure
+        the formatted peers too. Apply view modifiers to the result of at().
+        """
+        versions = {}
+        for name, version in self._versions.items():
+            listing = format_listing(name, version.listing)
+            if not isinstance(listing, Code):
+                raise TypeError(f"Format for {name!r} must return a Code listing")
+            if listing.document is not version.document or not listing.animate_lines:
+                raise ValueError(
+                    f"Format for {name!r} must preserve the source listing"
+                )
+            if (
+                listing._modifiers
+                or listing._typing is not None
+                or listing._reservation is not None
+            ):
+                raise ValueError(
+                    f"Apply view modifiers and typing after at(), outside the format for {name!r}"
+                )
+            versions[name] = replace(version, listing=listing)
+        result = copy(self)
+        object.__setattr__(result, "_versions", MappingProxyType(versions))
+        return result
 
     def changes(self, version: str, *, since: str | None = None) -> CodeComparison:
         """Compare a version to its predecessor, or to a named baseline.
@@ -205,21 +237,13 @@ class CodeEvolution:
                 )
             )
         listing = (
-            Code(
-                lines[0] if lines else CodeLine(),
-                *lines[1:],
-                language=self.language,
-                animate_lines=True,
-            )
+            selected.listing._with_line_identities(lines)
             .animation(Animation.smooth(fallback=FallbackPolicy.CROSSFADE))
             .transition(Transition.fade())
         )
         if axes is not None:
             references = tuple(
-                Code(
-                    other.document,
-                    animate_lines=True,
-                )
+                other.listing
                 for other in self._versions.values()
                 if other is not selected
             )

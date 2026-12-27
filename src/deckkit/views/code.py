@@ -191,6 +191,15 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
         object.__setattr__(result, "_breaks", Breaks((*self._breaks.points, *points)))
         return result
 
+    def _with_line_identities(self, lines: Sequence[CodeLine]) -> Self:
+        """Install evolution keys and marks without disturbing source offsets."""
+        document = CodeDocument(tuple(lines) or (CodeLine(),), self.language)
+        if document.text != self.text:
+            raise ValueError("Line identities cannot change the code source")
+        result = self._copy()
+        object.__setattr__(result, "document", document)
+        return result
+
     def _reserving(self, spec: SizeReservationSpec) -> Self:
         # Apply the reservation inside the Code scope so text modifiers,
         # typing slots and keyed line identities stay on the original listing.
