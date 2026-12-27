@@ -896,3 +896,35 @@ def test_resolved_stretch_can_change_a_flexible_childs_minimum(compiler, trace):
     nodes = compiler.compile_view(view, trace=trace).drawable.walk()
     box = next(n for n in nodes if n.identity.endswith("key:square")).bounds
     assert box.width == box.height == pt(80)
+
+
+@pytest.mark.parametrize("trace", [False, True])
+@pytest.mark.parametrize(
+    "flex_panel,flex_sibling", [(True, False), (True, True), (False, False)]
+)
+def test_rejected_ideal_stretch_uses_measured_siblings(
+    compiler, trace, flex_panel, flex_sibling
+):
+    from deckkit.layout.policies import StretchCrossAxis
+    from deckkit.views import HStack, Rectangle
+
+    def responsive(context, size):
+        if flex_panel:
+            size.require(width=pt(80) if size.height < pt(40) else pt(30))
+        else:
+            size.require(height=pt(40))
+        return (Rect(Bounds(pt(0), pt(0), size.width, size.height), key="panel"),)
+
+    panel = Canvas(responsive)
+    if not flex_panel:
+        panel = panel.frame(width=pt(60), min_height=pt(40))
+    panel = panel.layout_preference(StretchCrossAxis, True)
+    sibling = Rectangle().frame(width=pt(10), height=pt(80))
+    view = HStack(
+        panel.flex() if flex_panel else panel,
+        sibling.flex() if flex_sibling else sibling,
+        spacing=pt(0),
+    ).frame(width=pt(70))
+    nodes = compiler.compile_view(view, trace=trace).drawable.walk()
+    box = next(n for n in nodes if n.identity.endswith("key:panel")).bounds
+    assert (box.width, box.height) == (pt(60), pt(80))

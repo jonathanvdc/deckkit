@@ -217,37 +217,67 @@ class _StackMeasurement:
             return result.allocation.dimension(self.main), result
 
         plans: dict[int, Measurement] = {}
-        for i, measured in distribute(free, self.weights, respond).items():
-            if isinstance(measured, LayoutRejection):
-                return measured
-            plans[i] = measured
-        return plans
+        failed: dict[int, LayoutRejection] = {}
+        for i, result in distribute(free, self.weights, respond).items():
+            if isinstance(result, LayoutRejection):
+                failed[i] = result
+            else:
+                plans[i] = result
+        if not failed:
+            return plans
+        # The main-axis requirement may depend on height (or vice versa).
+        # Give rejected stretchers one split at their peers' actual size.
+        if stretch is None and not self.stretching.isdisjoint(failed):
+            peers = {**self.plans, **plans}
+            if peers:
+                other, _ = self.alignment(peers)
+                return self.split(free, other, retry=retry)
+        return next(iter(failed.values()))
 
-    def alignment(self) -> tuple[LayoutDimension, dict[int, Length]]:
-        sizes = [p.allocation.dimension(self.cross) for p in self.plans.values()]
+    def alignment(
+        self, plans: dict[int, Measurement]
+    ) -> tuple[LayoutDimension, dict[int, Length]]:
+        sizes = [p.allocation.dimension(self.cross) for p in plans.values()]
         offsets: dict[int, Length] = {}
         guide = self.policy.vertical_alignment
         if guide is not None:
             guides = {
                 i: p.result.vertical_guide(guide)
-                for i, p in self.plans.items()
+                for i, p in plans.items()
                 if i not in self.stretching
             }
             row_guide = max(guides.values(), default=pt(0))
             offsets = {i: row_guide - value for i, value in guides.items()}
             sizes.extend(
-                self.plans[i].allocation.height.adding(offset, "guide offset")
+                plans[i].allocation.height.adding(offset, "guide offset")
                 for i, offset in offsets.items()
                 if offset != pt(0)
             )
         return LayoutDimension.maximum(self.cross, sizes), offsets
 
-    def plan(self) -> LayoutPlan:
+    def measure_fixed(self) -> None:
+        pending: dict[int, LayoutRejection] = {}
         for i in range(len(self.children)):
-            if i not in self.weights:
-                self.plans[i] = self.measure(i, None)
+            if i in self.weights:
+                continue
+            initial = self.probe(i, None)
+            if isinstance(initial, LayoutRejection):
+                if i not in self.stretching:
+                    raise initial.exception()
+                pending[i] = initial
+            else:
+                self.plans[i] = initial
+        if pending:
+            if not self.plans:
+                raise next(iter(pending.values())).exception()
+            other, _ = self.alignment(self.plans)
+            for i in pending:
+                self.plans[i] = self.measure(i, None, other)
+
+    def plan(self) -> LayoutPlan:
+        self.measure_fixed()
         self.allocate()
-        other, offsets = self.alignment()
+        other, offsets = self.alignment(self.plans)
         # Resolve fixed stretchers first. A flexible child's minimum may
         # depend on the cross size, so negotiate its share in allocate().
         changed = not self.stretching.isdisjoint(self.weights)
@@ -267,7 +297,7 @@ class _StackMeasurement:
             # A transform can couple the axes. Hold the agreed stretch
             # proposal fixed for the new split to avoid circular negotiation.
             self.allocate(stretch=other)
-            other, offsets = self.alignment()
+            other, offsets = self.alignment(self.plans)
         return self.arrange(other, offsets)
 
     def arrange(self, other: LayoutDimension, offsets: dict[int, Length]) -> LayoutPlan:

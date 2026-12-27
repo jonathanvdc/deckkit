@@ -184,7 +184,11 @@ stack can try the size it requested and redistribute the rest. It accepts
 that trial only if the entire split fits. A stretching child can likewise
 request a cross size before alignment. Nested failures describe local
 constraints, so a stack never assumes they give the enclosing child's
-minimum. Use a frame to declare that minimum explicitly.
+minimum. Give a flexible child a frame with `min_width` in a row or
+`min_height` in a column to declare its minimum share. For a stretching
+child with no natural cross size, supply `ideal_height` in a row or
+`ideal_width` in a column. If it rejects the unspecified size the stack
+can also try the size established by measured siblings.
 
 ### From policy to drawing
 
