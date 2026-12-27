@@ -65,12 +65,12 @@ class CanvasItem:
 @dataclass(frozen=True)
 class CanvasScene:
     items: tuple[CanvasItem, ...]
-    _anchors: Mapping[str, Bounds | PathGeometry]
+    _anchors: Mapping[str, Bounds | PathGeometry | None]
 
     def __init__(
         self,
         *elements: CanvasElement | CanvasItem,
-        anchors: Mapping[str, Bounds | PathGeometry] | None = None,
+        anchors: Mapping[str, Bounds | PathGeometry | None] | None = None,
         clip: Bounds | None = None,
     ) -> None:
         if clip is not None:
@@ -87,8 +87,15 @@ class CanvasScene:
         if len(keys) != len(set(keys)):
             raise ValueError("Canvas element keys must be unique within a scene")
         exported = dict(anchors or {})
-        if any(not name for name in exported):
-            raise ValueError("Canvas anchor names must not be empty")
+        for name, value in exported.items():
+            if not isinstance(name, str):
+                raise TypeError("Canvas anchor names must be strings")
+            if not name:
+                raise ValueError("Canvas anchor names must not be empty")
+            if value is not None and not isinstance(value, (Bounds, PathGeometry)):
+                raise TypeError(
+                    f"Canvas anchor {name!r} must be Bounds, PathGeometry or None"
+                )
         duplicates = set(keys) & set(exported)
         if duplicates:
             raise ValueError(

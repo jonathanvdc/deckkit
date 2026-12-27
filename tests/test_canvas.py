@@ -952,3 +952,17 @@ def test_scene_can_preserve_semantics_beside_its_painted_layers(compiler):
     (icon,) = [n for n in result.drawable.walk() if isinstance(n, Icon)]
     assert icon.symbol == "plus" and len(icon.children) == 2
     assert svg.render(result.drawable).count("<rect") >= 2
+
+
+def test_canvas_can_declare_unavailable_attachments(compiler):
+    from deckkit.annotations import Anchor, Annotated, Label
+    from deckkit.drawables import DrawableText
+
+    scene = CanvasScene(anchors={"location": None})
+    assert "location" in scene.anchors
+    canvas = Canvas(lambda context, size: scene).key("drawing")
+    label = Label(Anchor.descendant("drawing", "location"), "Missing")
+    result = compiler.compile_view(Annotated(canvas, label))
+    assert not any(isinstance(n, DrawableText) for n in result.drawable.walk())
+    with pytest.raises(TypeError, match="location"):
+        CanvasScene(anchors={"location": 42})
