@@ -39,11 +39,41 @@ class Vertex:
     y: float
     visible: bool
 
-    def in_domain(self, context: ChartContext) -> bool:
-        return context.contains("x", self.x) and context.contains("y", self.y)
 
-    def project(self, context: ChartContext) -> Point:
-        return Point(context.center("x", self.x), context.position("y", self.y))
+class Projection:
+    """Project one series into a single provisional or final plot.
+
+    Keys are indices local to this series. Width, paint and attachment
+    queries share the same decision about every clipped edge.
+    """
+
+    def __init__(self, context: ChartContext):
+        self.context = context
+        self._points: dict[int, Point] = {}
+        self._connections: dict[tuple[int, int], bool] = {}
+
+    def contains(self, vertex: Vertex) -> bool:
+        return self.context.contains("x", vertex.x) and self.context.contains(
+            "y", vertex.y
+        )
+
+    def point(self, vertex: Vertex) -> Point:
+        if vertex.index not in self._points:
+            self._points[vertex.index] = Point(
+                self.context.center("x", vertex.x), self.context.position("y", vertex.y)
+            )
+        return self._points[vertex.index]
+
+    def connects(self, a: Vertex, b: Vertex) -> bool:
+        if a.index > b.index:
+            a, b = b, a
+        key = a.index, b.index
+        if key not in self._connections:
+            self._connections[key] = (
+                clip_segment(self.point(a), self.point(b), self.context.data_bounds)
+                is not None
+            )
+        return self._connections[key]
 
 
 @dataclass(frozen=True)
@@ -87,7 +117,7 @@ class Span:
             paint, show = stroke, active
         yield Run(self.vertices[start:], paint, show)
 
-    def width(self, context: ChartContext) -> Length:
+    def width(self, projection: Projection) -> Length:
         """Reserve all potentially drawn strokes, including future reveals."""
         width = pt(0)
         for i, segment in enumerate(self.connections):
@@ -97,9 +127,7 @@ class Span:
             if candidate <= width:
                 continue
             a, b = self.vertices[i : i + 2]
-            if clip_segment(
-                a.project(context), b.project(context), context.data_bounds
-            ):
+            if projection.connects(a, b):
                 width = candidate
         return width
 
@@ -115,12 +143,11 @@ class Site:
     incoming: tuple[Vertex, Stroke] | None
     outgoing: tuple[Vertex, Stroke] | None
 
-    def paint(self, context: ChartContext, *, marker: bool) -> Stroke | None:
-        point = self.vertex.project(context)
+    def paint(self, projection: Projection, *, marker: bool) -> Stroke | None:
         for edge in (self.outgoing, self.incoming):
             if edge is not None:
                 neighbour, stroke = edge
-                if clip_segment(point, neighbour.project(context), context.data_bounds):
+                if projection.connects(self.vertex, neighbour):
                     return stroke
         return self.fallback if marker else None
 
@@ -165,15 +192,15 @@ def sites(runs: tuple[Run, ...]) -> Iterable[Site]:
 
 
 def last_endpoint(
-    context: ChartContext, locations: tuple[Site, ...], *, marker: bool
+    projection: Projection, locations: tuple[Site, ...], *, marker: bool
 ) -> Site | None:
     return next(
         (
             site
             for site in reversed(locations)
             if site.visible
-            and site.vertex.in_domain(context)
-            and site.paint(context, marker=marker) is not None
+            and projection.contains(site.vertex)
+            and site.paint(projection, marker=marker) is not None
         ),
         None,
     )

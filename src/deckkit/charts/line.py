@@ -10,8 +10,17 @@ from ..drawables import Bounds
 from ..drawables.chart import LinePlot, LineSeries
 from ..geometry import PathGeometry, Point
 from ..layout import LocalAnchor
-from ..units import Length, matches, pt, require_length
-from ._line_geometry import LineSegment, Run, Site, Span, Vertex, last_endpoint, sites
+from ..units import Length, pt, require_length
+from ._line_geometry import (
+    LineSegment,
+    Projection,
+    Run,
+    Site,
+    Span,
+    Vertex,
+    last_endpoint,
+    sites,
+)
 from ._marks import (
     _DEFAULT_LINE_STROKE,
     Datum,
@@ -58,18 +67,18 @@ class _RunPath(Path):
 def _draw_run(
     run: Run,
     result: MarkLayout,
-    context: ChartContext,
+    projection: Projection,
     key: str | None,
     radius: Length,
     end: _LineLabel | None,
 ) -> None:
     first = run.vertices[0]
     if len(run.vertices) > 1:
-        points = tuple(v.project(context) for v in run.vertices)
-        if all(
-            matches(p.x, points[0].x) and matches(p.y, points[0].y) for p in points[1:]
+        if not any(
+            projection.connects(a, b) for a, b in zip(run.vertices, run.vertices[1:])
         ):
             return
+        points = tuple(projection.point(v) for v in run.vertices)
         result.add(
             _RunPath(
                 (MoveTo(points[0]), *(LineTo(p) for p in points[1:])),
@@ -80,11 +89,11 @@ def _draw_run(
         )
     elif (
         radius.points
-        and first.in_domain(context)
+        and projection.contains(first)
         and (end is None or first != end.endpoint.vertex)
     ):
         result.add(
-            _marker(first.project(context), radius, run.stroke, key),
+            _marker(projection.point(first), radius, run.stroke, key),
             visible=run.visible,
         )
 
@@ -116,7 +125,7 @@ class _LinePlan:
     def export_vertices(
         self,
         result: MarkLayout,
-        context: ChartContext,
+        projection: Projection,
         keys: SeriesKeys,
         ids: Sequence[str | int],
         marker: Ellipse | None,
@@ -126,18 +135,18 @@ class _LinePlan:
         # Isolated dots already export their own vertex keys as painted marks.
         anchors: dict[int, LocalAnchor] = {}
         for site in self.locations:
-            if not site.vertex.in_domain(context):
+            if not projection.contains(site.vertex):
                 continue
             if (
                 marker is not None
                 and self.end is not None
                 and self.end.endpoint.vertex == site.vertex
             ):
-                shape = CanvasItem(marker, context.plot_bounds).anchor_geometry(
-                    context.canvas
-                )
-            elif site.paint(context, marker=False) is not None:
-                point = site.vertex.project(context)
+                shape = CanvasItem(
+                    marker, projection.context.plot_bounds
+                ).anchor_geometry(projection.context.canvas)
+            elif site.paint(projection, marker=False) is not None:
+                point = projection.point(site.vertex)
                 shape = Bounds(point.x, point.y, pt(0), pt(0))
             else:
                 continue
@@ -155,13 +164,13 @@ class _LinePlan:
         }
         for site in self.eventual:
             if (
-                not site.vertex.in_domain(context)
-                or site.paint(context, marker=False) is None
+                not projection.contains(site.vertex)
+                or site.paint(projection, marker=False) is None
             ):
                 continue
             for index in range(site.first, site.vertex.index + 1):
                 if index not in anchors and index not in dots:
-                    point = site.vertex.project(context)
+                    point = projection.point(site.vertex)
                     anchors[index] = LocalAnchor(
                         Bounds(point.x, point.y, pt(0), pt(0)),
                         visible=False,
@@ -409,7 +418,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
 
     def _end_label(
         self,
-        context: ChartContext,
+        projection: Projection,
         line: _Series[Datum],
         locations: tuple[Site, ...],
         eventual: tuple[Site, ...],
@@ -421,7 +430,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
         # that case measure the eventual label against the same observations.
         for visible, candidates in ((True, locations), (False, eventual)):
             end = last_endpoint(
-                context, candidates, marker=bool(self.mark.point_radius.points)
+                projection, candidates, marker=bool(self.mark.point_radius.points)
             )
             if end is not None:
                 text = spec.resolve_text(
@@ -432,6 +441,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
         return None
 
     def _plan(self, context: ChartContext, line: _Series[Datum]) -> _LinePlan:
+        projection = Projection(context)
         spans = tuple(self._spans(context, line))
         runs = tuple(run for span in spans for run in span.runs())
         locations = (
@@ -451,8 +461,8 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             runs,
             locations,
             eventual,
-            self._end_label(context, line, locations, eventual),
-            max((span.width(context) for span in spans), default=pt(0)),
+            self._end_label(projection, line, locations, eventual),
+            max((span.width(projection) for span in spans), default=pt(0)),
         )
 
     def plan(self, context: ChartContext) -> MarkPlan:
@@ -480,6 +490,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
         result = MarkLayout()
         declared: list[str] = []
         for line, plan in zip(self.series, plans):
+            projection = Projection(context)
             category, rows, end = line.category, line.points, plan.end
             keys = (
                 series_keys(
@@ -501,13 +512,13 @@ class _Lines(PreparedChartContent, Generic[Datum]):
                     name = (
                         keys.run(first) if len(run.vertices) > 1 else keys.vertex(first)
                     )
-                _draw_run(run, result, context, name, self.mark.point_radius, end)
+                _draw_run(run, result, projection, name, self.mark.point_radius, end)
             key = keys.end() if keys and self.mark.label is not None else None
             declared.extend(datum_parts(key, label=True, leader=True))
-            marker = self._draw_end(context, result, rows, end, key)
+            marker = self._draw_end(projection, result, rows, end, key)
             if keys:
                 plan.export_vertices(
-                    result, context, keys, ids, marker, self.mark.point_radius
+                    result, projection, keys, ids, marker, self.mark.point_radius
                 )
         if declared:
             result.declare(declared)
@@ -515,7 +526,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
 
     def _draw_end(
         self,
-        context: ChartContext,
+        projection: Projection,
         result: MarkLayout,
         rows: tuple[_Sample[Datum], ...],
         end: _LineLabel | None,
@@ -524,9 +535,9 @@ class _Lines(PreparedChartContent, Generic[Datum]):
         if end is None:
             return None
         endpoint = end.endpoint
-        point = endpoint.vertex.project(context)
+        point = projection.point(endpoint.vertex)
         radius = self.mark.point_radius
-        stroke = endpoint.paint(context, marker=bool(radius.points))
+        stroke = endpoint.paint(projection, marker=bool(radius.points))
         if stroke is None:
             return None
         owner: Bounds | Ellipse

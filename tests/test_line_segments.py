@@ -392,3 +392,33 @@ def test_markerless_observation_retains_a_future_connection(compiler, count):
     before, after = render(False), render(True)
     assert before.keys() == {"Reserve"}
     assert before["Reserve"].center == after["At point"].center
+
+
+@pytest.mark.parametrize("direction,painted", [(-1, True), (1, False)])
+def test_subpixel_legs_use_one_rule_for_vertices_paths_and_labels(
+    compiler, direction, painted
+):
+    from deckkit.annotations import Anchor
+    from deckkit.charts import LinearScaleSpec
+
+    delta = 1.8e-9
+    x = (0.5, 0.5 + direction * delta, 0.5 + (1 if direction < 0 else 2) * delta)
+    names = SeriesKeys("test")
+    mark = LineMark(
+        x,
+        x=value("x", float),
+        y=value("y", lambda r: 0.5),
+        label=True,
+        series=names.name,
+        point_radius=pt(0),
+    )
+    captions = [
+        Label(Anchor.descendant("plot", names.vertex(i)), str(i)) for i in range(3)
+    ]
+    captions.append(Label(PathAnchor.descendant("plot", names.run()), "path"))
+    scale = LinearScaleSpec(domain=(0, 1))
+    paths, labels, _ = draw(compiler, mark, *captions, x_scale=scale, y_scale=scale)
+    assert bool(paths) == painted
+    assert {n.text for n in labels} == (
+        {"test", "path", "1", "2"} if painted else set()
+    )
