@@ -141,7 +141,9 @@ class GraphRouter:
             return False
         if self.topology != "link":
             outer = a if self.topology == "from_enclosure" else b
-            if not any(not outer.region.contains(p) for p in points[1:-1]):
+            if path.length <= context.gap * 2 or not any(
+                not outer.region.contains(p) for p in points[1:-1]
+            ):
                 return False
         return not retraces(points)
 
@@ -202,7 +204,13 @@ class GraphRouter:
         """Exit via a clear side and return along an exterior track."""
         radius = context.gap + pt(12 * (1 + self.index))
         box = Bounds.union((context.start.extent, context.end.extent))
-        for margin, track in tracks(box, self.obstacles, radius, self.clearance):
+        for margin, track in tracks(
+            box,
+            self.obstacles,
+            radius,
+            self.clearance,
+            fraction=(self.index + 1) / (self.count + 1),
+        ):
             obstacles = [b.expanded(margin) for b in self.obstacles]
             paths = feedback_paths(
                 context,

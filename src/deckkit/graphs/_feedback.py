@@ -76,12 +76,31 @@ def _perimeter(a: Point, b: Point, track: Bounds) -> tuple[list[Point], list[Poi
 
 
 def tracks(
-    box: Bounds, obstacles: Sequence[Bounds], radius: Length, clearance: Length
+    box: Bounds,
+    obstacles: Sequence[Bounds],
+    radius: Length,
+    clearance: Length,
+    *,
+    fraction: float,
 ) -> Iterator[tuple[Length, Bounds]]:
     """Prefer local tracks, then try beyond the far sides of blockers."""
     margins = tuple(dict.fromkeys((clearance, pt(0))))
     for margin in margins:
         yield margin, box.expanded(radius + margin)
+    # A loop may be boxed in on several sides. Try a smaller track
+    # inside each closing gap, reserving separate lanes for parallel loops.
+    limits = {
+        max(
+            b.x - box.x - box.width,
+            b.y - box.y - box.height,
+            box.x - b.x - b.width,
+            box.y - b.y - b.height,
+        )
+        for b in obstacles
+    }
+    for limit in sorted(limits, reverse=True):
+        if pt(0) < limit <= radius:
+            yield pt(0), box.expanded(limit * fraction)
     for margin in margins:
         distances = {
             max(

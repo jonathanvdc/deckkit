@@ -110,3 +110,27 @@ def test_unusable_self_loop_guides_fall_back_to_an_exterior_route(compiler, x):
     (path,) = paths(compiler, graph)
     assert len(path) >= 4
     assert path[0] != path[-1]
+
+
+@pytest.mark.parametrize("gap", [1, 7, 12])
+@pytest.mark.parametrize("count", [1, 2, 4])
+def test_feedback_fits_inside_tight_neighbors(compiler, gap, count):
+    centers = {
+        "a": point(100, 100),
+        "b": point(120 + gap, 100),
+        "c": point(100, 80 - gap),
+        "d": point(80 - gap, 100),
+    }
+    graph = Graph(
+        {key: box() for key in centers},
+        [Edge("a", "a") for _ in range(count)],
+        layout=ExplicitLayout(centers),
+    )
+    loops = paths(compiler, graph)
+    assert len(set(loops)) == count
+    for path in loops:
+        assert len(path) >= 4
+        assert all(
+            pt(90 - gap) < p.x < pt(110 + gap) and pt(90 - gap) < p.y < pt(110 + gap)
+            for p in path
+        )
