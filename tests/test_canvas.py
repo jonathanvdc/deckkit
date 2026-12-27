@@ -1200,3 +1200,27 @@ def test_rect_clip_only_keeps_the_actual_outline(compiler, radius):
     assert fill.fill and not fill.stroke and fill.bounds == clip
     corner = CanvasScene(box, clip=Bounds(pt(0), pt(0), pt(1), pt(1)))
     assert (corner.anchors["box"] is None) == bool(radius)
+
+
+@pytest.mark.parametrize("kind", ["line", "path", "turn"])
+def test_point_only_tangency_does_not_export_a_phantom_run(compiler, kind):
+    from deckkit.geometry import PathGeometry
+
+    a, b, c = _point(-10, 10), _point(10, -10), _point(10, 20)
+    commands = (MoveTo(a), LineTo(b))
+    mark = (
+        Line(a, b, key="mark")
+        if kind == "line"
+        else Path(commands + ((LineTo(c),) if kind == "turn" else ()), key="mark")
+    )
+    scene = CanvasScene(mark, clip=Bounds(pt(0), pt(0), pt(100), pt(100)))
+    assert scene.anchors["mark"] == (
+        PathGeometry((_point(10, 0), c)) if kind == "turn" else None
+    )
+    view = Canvas(lambda *_: scene).key("plot")
+    result = compiler.compile_view(
+        Annotated(view, Label(Anchor.descendant("plot", "mark"), "Here"))
+    )
+    assert any(isinstance(n, DrawableText) for n in result.drawable.walk()) == (
+        kind == "turn"
+    )

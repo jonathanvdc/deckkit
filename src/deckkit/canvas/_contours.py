@@ -28,7 +28,10 @@ def clip_segment(start: Point, end: Point, clip: Bounds) -> tuple[Point, Point] 
     if interval is None:
         return None
     lo, hi = interval
-    return start.interpolate(end, lo), start.interpolate(end, hi)
+    a, b = start.interpolate(end, lo), start.interpolate(end, hi)
+    if max(abs((a.x - b.x).points), abs((a.y - b.y).points)) <= POINT_TOLERANCE.points:
+        return None
+    return a, b
 
 
 def clipped_runs(
@@ -159,11 +162,7 @@ def clip_contours(
             if polygon:
                 fills.append(polygon)
         if stroked:
-            strokes.extend(
-                run
-                for run in clipped_runs(points, clip)
-                if any(v != run[0] for v in run)
-            )
+            strokes.extend(clipped_runs(points, clip))
     return ClippedContours(tuple(fills), tuple(strokes))
 
 
