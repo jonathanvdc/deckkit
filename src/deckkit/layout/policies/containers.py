@@ -57,6 +57,7 @@ def _flex_shares(
 
 @dataclass(frozen=True)
 class StackLayout:
+    guide_exports = ()
     axis: StackAxis = "horizontal"
     spacing: Length = pt(16)
     cross_alignment: float = 0.0
@@ -71,7 +72,7 @@ class StackLayout:
             and guide is not None
             and (
                 guide != resolve_vertical_alignment("top")
-                or any(guide in c.traits.guide_overrides for c in children)
+                or any(c.traits.may_override(guide) for c in children)
             )
         ):
             return LayoutDependencies.combining(children)
@@ -188,6 +189,7 @@ class StackLayout:
 
 @dataclass(frozen=True)
 class OverlayLayout:
+    guide_exports = ()
     dependencies = staticmethod(LayoutDependencies.combining)
 
     alignment: RelativePoint = RelativePoint.center
@@ -218,6 +220,7 @@ class OverlayLayout:
 
 @dataclass(frozen=True)
 class PassthroughLayout:
+    guide_exports = ()
     forwarded_values: tuple[LayoutValueKey[Any], ...] = ()
     dependencies = staticmethod(LayoutDependencies.preserving)
 

@@ -379,3 +379,55 @@ def test_unmarked_components_share_work_across_font_probes(compiler):
         assert all(
             not v.relevant for v in first.environment if v.name == "shared-font-size"
         )
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_undeclared_policy_guides_require_conservative_search(compiler, trace):
+    from deckkit.layout import (
+        LayoutDependencies,
+        LayoutExports,
+        LayoutPlan,
+        resolve_vertical_alignment,
+    )
+    from deckkit.views import LayoutView
+
+    top = resolve_vertical_alignment("top")
+
+    class Guide(LayoutView):
+        dependencies = staticmethod(LayoutDependencies.preserving)
+        offset = pt(0)
+
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            child = children[0].measure(proposal)
+            return LayoutPlan.box(
+                child.width,
+                child.height,
+                (child.place(),),
+                exports=LayoutExports(vertical_guides={top: self.offset}),
+            )
+
+    class Middle(Guide):
+        offset = pt(20)
+
+    line = Guide(
+        Text("x", flow="verbatim").font(size=pt(20), line_height=pt(20))
+    ).frame(height=pt(40), alignment=RelativePoint.bottom)
+    square = Middle(Rectangle().frame(width=pt(40), height=pt(40)))
+    view = (
+        HStack(line, square)
+        .fit_font(sizes=[pt(10), pt(20), pt(30)])
+        .key("fit")
+        .frame(height=pt(42))
+    )
+    scene = compiler.compile_view(view, inspect=True, trace=trace)
+    assert scene.layout.find(key="fit").decisions.font_size == pt(20)
+    assert not scene.layout.root.overflow
+
+    class Broken(Guide):
+        guide_exports = ()
+
+    with pytest.raises(ValueError, match="undeclared guide"):
+        compiler.compile_view(Broken(Rectangle()))

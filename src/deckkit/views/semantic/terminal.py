@@ -424,6 +424,7 @@ class _TerminalContent(LayoutView):
 
 @dataclass(frozen=True)
 class _TerminalContentLayout:
+    guide_exports = ()
     dependencies = staticmethod(LayoutDependencies.combining)
 
     has_header: bool

@@ -38,6 +38,7 @@ from .containers import FlexHeight, FlexWeight, FlexWidth, StretchCrossAxis
 
 @dataclass(frozen=True)
 class TextLayout:
+    guide_exports = (FIRST_BASELINE, LAST_BASELINE, CAP_CENTER)
     styled_lines: tuple[StyledTextLine, ...]
     flow: TextFlow = "wrapped"
     font_sample: str = ""
@@ -121,6 +122,7 @@ class TextLayout:
 
 @dataclass(frozen=True)
 class ShapeLayout:
+    guide_exports = ()
     dependencies = staticmethod(LayoutDependencies.preserving)
 
     def measure(
@@ -134,6 +136,7 @@ class ShapeLayout:
 
 @dataclass(frozen=True)
 class DrawingLayout:
+    guide_exports = ()
     dependencies = staticmethod(LayoutDependencies.preserving)
 
     environment: Environment
@@ -166,6 +169,7 @@ class DividerPayload:
 
 @dataclass(frozen=True)
 class DividerLayout:
+    guide_exports = ()
     dependencies = staticmethod(LayoutDependencies.preserving)
 
     environment: Environment
@@ -205,6 +209,7 @@ class DividerLayout:
 
 @dataclass(frozen=True)
 class SpacerLayout:
+    guide_exports = ()
     dependencies = staticmethod(LayoutDependencies.preserving)
 
     length: Length | None
@@ -245,6 +250,7 @@ class CanvasPayload:
 
 @dataclass(frozen=True)
 class CanvasLayout:
+    guide_exports = ()
     dependencies = staticmethod(LayoutDependencies.preserving)
 
     renderer: CanvasRenderer
@@ -278,6 +284,7 @@ class CanvasLayout:
 
 @dataclass(frozen=True)
 class ImageLayout:
+    guide_exports = ()
     dependencies = staticmethod(LayoutDependencies.preserving)
 
     width: Length

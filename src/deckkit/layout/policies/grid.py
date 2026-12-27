@@ -37,6 +37,7 @@ class _GridSlot:
 
 @dataclass(frozen=True)
 class GridLayout:
+    guide_exports = ()
     dependencies = staticmethod(LayoutDependencies.combining)
 
     columns: tuple[ColumnSpec, ...]

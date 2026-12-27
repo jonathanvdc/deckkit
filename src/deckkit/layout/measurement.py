@@ -204,8 +204,12 @@ class LayoutTraits:
 
     hidden: bool = False
     # Explicit guides can reach ancestors through inherited placement offsets.
-    guide_overrides: frozenset[VerticalAlignment] = frozenset()
+    guide_overrides: frozenset[VerticalAlignment] | None = None
     preferences: LayoutValues = field(default_factory=LayoutValues)
+
+    def may_override(self, guide: VerticalAlignment) -> bool:
+        """An undeclared policy can introduce any guide during measurement."""
+        return self.guide_overrides is None or guide in self.guide_overrides
 
 
 @dataclass(frozen=True, eq=False)

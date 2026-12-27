@@ -57,6 +57,7 @@ _ROUTING = LayoutValueKey("graph.routing", _NodeRouting)
 
 @dataclass(frozen=True)
 class _NodeLayout:
+    guide_exports = ()
     dependencies = staticmethod(LayoutDependencies.combining)
 
     keys: tuple[str, ...]

@@ -278,6 +278,7 @@ def _endpoint(
 
 @dataclass(frozen=True)
 class AnnotatedLayout:
+    guide_exports = ()
     dependencies = staticmethod(LayoutDependencies.combining)
 
     annotations: tuple[ResolvedAnnotation, ...]
@@ -429,6 +430,7 @@ class AnnotatedLayout:
 
 @dataclass(frozen=True)
 class ConnectorLayout:
+    guide_exports = ()
     dependencies = staticmethod(LayoutDependencies.combining)
 
     def measure(

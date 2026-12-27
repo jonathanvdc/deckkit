@@ -61,6 +61,7 @@ def _content_preferences(children: Sequence[LayoutOccurrence]) -> LayoutValues:
 
 @dataclass(frozen=True)
 class LayeredLayout:
+    guide_exports = ()
     preferences = staticmethod(_content_preferences)
     dependencies = staticmethod(LayoutDependencies.combining)
 
@@ -97,6 +98,7 @@ class LayeredLayout:
 
 @dataclass(frozen=True)
 class PlacementLayout:
+    guide_exports = ()
     dependencies = staticmethod(LayoutDependencies.combining)
 
     x: Length
@@ -147,6 +149,7 @@ class PlacementLayout:
 
 @dataclass(frozen=True, init=False)
 class PaddingLayout:
+    guide_exports = ()
     dependencies = staticmethod(LayoutDependencies.preserving)
 
     insets: EdgeInsets
@@ -222,6 +225,7 @@ class _FrameAxis:
 
 @dataclass(frozen=True)
 class FrameLayout:
+    guide_exports = ()
     dependencies = staticmethod(LayoutDependencies.preserving)
 
     spec: FrameSpec
@@ -268,6 +272,7 @@ class FrameLayout:
 
 @dataclass(frozen=True)
 class ViewThatFitsLayout:
+    guide_exports = ()
     dependencies = staticmethod(LayoutDependencies.combining)
 
     axes: Axes
@@ -286,6 +291,7 @@ class ViewThatFitsLayout:
 
 @dataclass(frozen=True)
 class FontParticipantLayout:
+    guide_exports = ()
     preferences = staticmethod(_content_preferences)
 
     def dependencies(self, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
@@ -321,6 +327,7 @@ class FontParticipantLayout:
 
 @dataclass(frozen=True)
 class FitFontLayout:
+    guide_exports = ()
     preferences = staticmethod(_content_preferences)
     sizes: FontSizeRange | FontSizeSet
     axes: Axes
@@ -373,6 +380,7 @@ def _measure_variant(
 class VariantLayout:
     """Record the selected key while using the ordinary reservation policies."""
 
+    guide_exports = ()
     dependencies = staticmethod(LayoutDependencies.preserving)
     key: Hashable
     reservation: ReservedSizeLayout | None
@@ -406,6 +414,7 @@ class VariantLayout:
 
 @dataclass(frozen=True)
 class ReservedSizeLayout:
+    guide_exports = ()
     dependencies = staticmethod(LayoutDependencies.preserving)
 
     axes: Axes
@@ -484,6 +493,7 @@ class ReservedSizeLayout:
 
 @dataclass(frozen=True)
 class RotationLayout:
+    guide_exports = ()
     dependencies = staticmethod(LayoutDependencies.combining)
 
     degrees: float
@@ -521,6 +531,7 @@ class RotationLayout:
 class SharedWidthLayout:
     """Center one child within the widest ideal width in its group."""
 
+    guide_exports = ()
     group: SharedWidthGroup
 
     dependencies = staticmethod(LayoutDependencies.combining)

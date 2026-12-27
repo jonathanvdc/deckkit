@@ -179,10 +179,15 @@ class LayoutPass:
         segment = node.view_identity.segments[-1]
         assert not isinstance(segment, RootSegment)
         children = tuple(self._build(c) for c in node.layout_children)
-        guides = {m[1][0] for m in node.modifiers if m[0] == "alignment_guide"}
+        # The absence of a declaration is not a promise of no guide exports.
+        declared = getattr(node.layout, "guide_exports", None)
+        guides = set(declared) if declared is not None else None
         keyed = []
         for child in children:
-            guides.update(child.traits.guide_overrides)
+            if child.traits.guide_overrides is None:
+                guides = None
+            elif guides is not None:
+                guides.update(child.traits.guide_overrides)
             # Keys are scoped, so a keyed descendant need not have its
             # structural parent's identity as a prefix.
             if child.occurrence.scope == meta.key_scope:
@@ -193,6 +198,8 @@ class LayoutPass:
         for modifier in node.modifiers:
             if modifier[0] == "layout_preference":
                 preferences = preferences.merging(modifier[1])
+            elif modifier[0] == "alignment_guide" and guides is not None:
+                guides.add(modifier[1][0])
         occurrence = LayoutOccurrence(
             node.view_identity,
             meta.key,
@@ -202,7 +209,7 @@ class LayoutPass:
             meta.role,
             LayoutTraits(
                 meta.hidden,
-                frozenset(guides),
+                frozenset(guides) if guides is not None else None,
                 preferences,
             ),
             tuple(keyed),
@@ -328,6 +335,10 @@ class LayoutPass:
                 raise ValueError(
                     f"Layout at {child.identity} placed an unrelated child"
                 )
+        if plan.exports.vertical_guides and any(
+            not child.traits.may_override(g) for g in plan.exports.vertical_guides
+        ):
+            raise ValueError(f"Layout at {child.identity} exported an undeclared guide")
         result = plan.resolve(child.view_identity, proposal=proposal)
         for modifier in node.modifiers:
             if modifier[0] == "alignment_guide":

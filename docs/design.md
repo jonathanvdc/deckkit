@@ -252,6 +252,14 @@ alternatives can violate it. The conservative search tests remaining sizes
 in descending order. An independent sizing scope can exclude inputs it fully
 overrides from its dependencies.
 
+Policies can declare the vertical guides they introduce in a
+`guide_exports` tuple. Set `guide_exports = ()` on a layout that only
+inherits guides from its children. The pass includes child guides and
+`.alignment_guide()` modifiers automatically. Without a declaration, a
+parent aligning several children conservatively assumes the policy might
+override any guide. An inherited offset can make an intermediate font size
+fit even if both larger and smaller sizes overflow.
+
 A policy can add an input with `dependencies.reading(key)`. Set
 `required=True` to identify a participant that expects an enclosing scope
 to supply that input. The scope checks `key in child.dependencies.required`
