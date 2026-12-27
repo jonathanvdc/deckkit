@@ -104,6 +104,13 @@ def selector_for(
     return selector
 
 
+def optional_selector_for(
+    selector: LayoutSelector | None, filters: _NodeFilters
+) -> LayoutSelector | None:
+    """Preserve an omitted scope when an explicit empty selector matches every node."""
+    return selector_for(selector, filters) if selector is not None or filters else None
+
+
 class PlacementQuery(Query[_T]):
     """Search by a placement, whether returning the placement or its comparison."""
 

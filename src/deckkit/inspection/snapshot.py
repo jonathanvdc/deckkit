@@ -82,6 +82,17 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
     children: tuple[LayoutNode, ...]
 
     @cached_property
+    def _font_index(self) -> dict[DrawableIdentity, list[FontSample]]:
+        index: dict[DrawableIdentity, list[FontSample]] = {}
+        for sample in self.fonts:
+            index.setdefault(sample.identity, []).append(sample)
+        return index
+
+    def owns_font_sample(self, sample: FontSample) -> bool:
+        """Check exact scene membership even for repeated components."""
+        return any(run is sample for run in self._font_index.get(sample.identity, ()))
+
+    @cached_property
     def fit(self) -> FitDecision[object] | None:
         fit = self.measurement.result.fit if self.measurement else None
         return fit.bound(self.proposal.binding) if fit and self.proposal else fit

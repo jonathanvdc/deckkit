@@ -26,7 +26,7 @@ from .comparison import (
     validate_tolerance,
 )
 from .diagnostics import Diagnostic, Severity
-from .queries import LayoutSelector, selector_for
+from .queries import LayoutSelector, optional_selector_for
 from .snapshot import BoundsKind, FontSizeSample, LayoutNode, Space
 
 if TYPE_CHECKING:
@@ -278,9 +278,7 @@ def _rule(
         validate_tolerance(tolerance)
     if when not in ("always", "present", "visible"):
         raise ValueError(f"Invalid stability presence policy {when!r}")
-    resolved = (
-        selector_for(selector, filters) if selector is not None or filters else None
-    )
+    resolved = optional_selector_for(selector, filters)
     return StabilityCheck(
         code,
         name,

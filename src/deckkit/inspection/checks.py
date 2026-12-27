@@ -17,7 +17,7 @@ from ..spatial import Interference
 from ..units import Length, exceeds, require_length
 from ._filters import _LayoutFilters
 from .diagnostics import Diagnostic, Severity
-from .queries import LayoutSelector, selector_for
+from .queries import LayoutSelector, optional_selector_for
 
 if TYPE_CHECKING:
     from .report import SceneInspection, SlideInspection
@@ -214,9 +214,7 @@ def minimum_font_size(
     require_length(minimum)
     if minimum.points <= 0:
         raise ValueError("Minimum font size must be positive")
-    selected = (
-        selector_for(selector, filters) if selector is not None or filters else None
-    )
+    selected = optional_selector_for(selector, filters)
 
     def check(scene: SceneInspection) -> Iterator[Diagnostic]:
         for sample in scene.layout.font_samples(selected):
@@ -248,9 +246,7 @@ def require_font(
         raise ValueError("Font family must be a nonempty string")
     if fixed_pitch is not None and not isinstance(fixed_pitch, bool):
         raise TypeError("fixed_pitch must be a bool")
-    selected = (
-        selector_for(selector, filters) if selector is not None or filters else None
-    )
+    selected = optional_selector_for(selector, filters)
 
     def check(scene: SceneInspection) -> Iterator[Diagnostic]:
         for sample in scene.layout.font_samples(selected):

@@ -50,7 +50,7 @@ class SceneInspection:
         elif isinstance(target, FontSample):
             owner = target.identity.owner
             node = self.layout.get(owner) if owner else None
-            if node is None or not any(sample is target for sample in node.fonts):
+            if node is None or not node.owns_font_sample(target):
                 raise ValueError("Font sample must belong to the selected scene")
             component = target.identity.component
         else:
