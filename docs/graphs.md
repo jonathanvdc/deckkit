@@ -269,7 +269,7 @@ Choose `"down"`, `"up"`, `"right"` or `"left"`. A parent sits midway
 between its first and last child on the cross axis. At every shared depth,
 neighboring subtrees leave at least `node_spacing` between node boxes.
 The largest node in each layer determines its depth. `layer_spacing` is
-the gap between those layers.
+the minimum gap between those layers.
 
 Keep nodes and edges in the graph across builds. Use `.hidden()` on
 nodes to reserve their space and hide incident edges. A tree must
@@ -303,7 +303,9 @@ nodes. Give proposal-dependent views a frame. A horizontal layout uses
 the caption width, a vertical layout its height. For tangent rotation it
 uses the diagonal to allow for any angle. Each end also gets the inline
 padding, edge `gap` and `label_clearance`. Zero requests measurement
-with no extra clearance. The default `None` skips measurement.
+with no extra clearance. For `InlinePath`, use a positive clearance to keep
+the line and arrowhead visible when the caption fills the gap. The
+default `None` skips measurement.
 
 Parallel edges and multiple captions share the largest request. Hidden
 captions reserve space across builds. Edges with unavailable nodes or
@@ -358,8 +360,9 @@ for it. When all skipped layers have a common opening, the connector
 uses one straight run through it. The resulting polyline is one connector, so `PathAnchor` follows
 the complete route. Pass `route="straight"` to force a straight segment,
 or supply any [connector route](connectors.md) to take control. These
-gaps account for node boxes in the skipped layers. They do not reserve
-space for labels or guarantee that every edge is free of intersections.
+routing channels leave room beside node boxes in the skipped layers.
+`label_clearance` controls the separate distance along the direction of the
+graph. Neither prevents every possible intersection.
 
 Disconnected components, isolated nodes and parallel edges are allowed.
 Hidden nodes and edges still participate in placement. To draw a feedback arrow

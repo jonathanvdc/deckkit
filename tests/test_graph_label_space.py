@@ -238,3 +238,36 @@ def test_suppressed_edges_drop_reservations_even_through_other_routes(compiler, 
     assert not layout.find(key="caption").anchors_available
     first = layout.find(key="a").bounds
     assert layout.find(key="b").bounds.x - first.x - first.width == pt(36)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_each_caption_has_its_own_reservation_dependencies(compiler, reverse):
+    from deckkit.graphs import NodeGroup, Port
+    from deckkit.layout.policies.annotations import ResolvedLabel
+
+    class Conditional(Label):
+        def resolve(self, lookup):
+            missing = Port("a", "gone").resolve(lookup).target
+
+            class Plan(ResolvedLabel):
+                @property
+                def visibility_dependencies(self):
+                    return (*super().visibility_dependencies, missing)
+
+            return Plan(self.anchor.resolve(lookup), self.alignment, None, False)
+
+    group = NodeGroup({"gone": box().hidden(), "keep": box()}, reserve_hidden=False)
+    labels = [
+        Label(PathAnchor("step"), box(100)),
+        Conditional(PathAnchor("step"), box(200), key="removed"),
+    ]
+    view = Graph(
+        {"a": group, "b": box()},
+        [Edge("a", "b", key="step", label_clearance=pt(10))],
+        layout=TreeLayout(direction="right"),
+        annotations=labels[::-1] if reverse else labels,
+    )
+    layout = compiler.compile_view(view, inspect=True).layout
+    assert not layout.find(key="removed").anchors_available
+    first = layout.find(key="a").bounds
+    assert layout.find(key="b").bounds.x - first.x - first.width == pt(120)

@@ -46,11 +46,16 @@ class EdgeSpaces:
                 return member is not None and member.shape is not None
             return True
 
-        spaces = {
-            key: space
-            for key, space, targets in self.entries
-            if all(map(available, targets))
-        }
+        spaces: dict[str, LabelSpace] = {}
+        for key, label, targets in self.entries:
+            if not all(map(available, targets)):
+                continue
+            previous = spaces.get(key)
+            if previous:
+                label = LabelSpace(
+                    max(previous.width, label.width), max(previous.height, label.height)
+                )
+            spaces[key] = label
         return tuple(
             replace(edge, label_space=spaces[edge.key]) if edge.key in spaces else edge
             for edge in edges
@@ -114,21 +119,13 @@ def measure_spaces(
         for child, plan in zip(children, plans)
         for key in child.occurrence.anchor_owners
     }
-    inputs: dict[str, frozenset[AnchorTarget]] = {}
-    spaces: dict[str, LabelSpace] = {}
+    entries = []
     for request in requests:
         label = request.measure(children[request.child])
-        if label is None:
-            continue
-        if request.edge not in inputs:
-            inputs[request.edge] = _node_inputs(plans[request.child], producers)
-        previous = spaces.get(request.edge)
-        if previous:
-            label = LabelSpace(
-                max(previous.width, label.width), max(previous.height, label.height)
-            )
-        spaces[request.edge] = label
-    return EdgeSpaces(tuple((key, value, inputs[key]) for key, value in spaces.items()))
+        if label is not None:
+            targets = _node_inputs(plans[request.child], producers)
+            entries.append((request.edge, label, targets))
+    return EdgeSpaces(tuple(entries))
 
 
 def _node_inputs(
