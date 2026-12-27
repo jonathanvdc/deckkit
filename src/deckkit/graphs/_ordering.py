@@ -18,7 +18,17 @@ _Key = TypeVar("_Key", bound=Vertex)
 
 
 def ordered(row: list[_Key], pairs: Sequence[tuple[_Key, _Key]]) -> list[_Key]:
-    """Topological sort using the proposed order to break ties."""
+    result = topological_order(row, pairs)
+    if result is None:
+        path = " → ".join(repr(k) for k in cycle(pairs))
+        raise ValueError(f"Conflicting order constraints: {path}")
+    return result
+
+
+def topological_order(
+    row: list[_Key], pairs: Sequence[tuple[_Key, _Key]]
+) -> list[_Key] | None:
+    """Return a stable topological order, or None for a cyclic relation."""
     if not pairs:
         return row
     position = {key: i for i, key in enumerate(row)}
@@ -37,10 +47,7 @@ def ordered(row: list[_Key], pairs: Sequence[tuple[_Key, _Key]]) -> list[_Key]:
             incoming[other] -= 1
             if not incoming[other]:
                 heappush(ready, position[other])
-    if len(result) != len(row):
-        path = " → ".join(repr(k) for k in cycle(pairs))
-        raise ValueError(f"Conflicting order constraints: {path}")
-    return result
+    return result if len(result) == len(row) else None
 
 
 @dataclass(frozen=True)

@@ -8,7 +8,7 @@ from itertools import combinations
 from math import fsum
 
 from ..units import Length, pt
-from ._ordering import Vertex, ordered
+from ._ordering import Vertex, topological_order
 
 
 def _reachable(start: Vertex, links: Mapping[Vertex, list[Vertex]]) -> set[Vertex]:
@@ -198,9 +198,8 @@ class Columns:
             k: max(self.before[v] for v in nodes) for k, nodes in members.items()
         }
         extent = {k: max(self.beyond[v] for v in nodes) for k, nodes in members.items()}
-        try:
-            sequence = ordered(list(members), pairs)
-        except ValueError:
+        sequence = topological_order(list(members), pairs)
+        if sequence is None:
             # Interleaving creates cycles in the collapsed order. Their signed
             # distances, rather than their existence, determine feasibility.
             _relax(earliest, after)
