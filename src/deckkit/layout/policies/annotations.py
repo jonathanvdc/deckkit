@@ -159,6 +159,12 @@ class ResolvedLabel(ResolvedAnnotation):
     placement: Beside | PathPlacement | None
     rotate: bool
     inherit_visibility: bool = True
+    priority: int = 0
+    contributes_to_fit: bool = False
+
+    @property
+    def automatic(self) -> bool:
+        return isinstance(self.placement, Beside) or automatic(self.placement)
 
     @property
     def dependencies(self) -> tuple[AnchorTarget, ...]:
@@ -325,17 +331,22 @@ class AnnotatedLayout:
         pending = list(enumerate(zip(annotations, annotation_children)))
 
         # Give automatic labels all available fixed geometry before choosing a side.
-        def is_auto(item: ResolvedAnnotation) -> bool:
-            return isinstance(item, ResolvedLabel) and (
-                isinstance(item.placement, Beside) or automatic(item.placement)
-            )
+        def order(item: ResolvedAnnotation) -> tuple[int, int]:
+            if isinstance(item, ResolvedLabel) and item.automatic:
+                return (1, -item.priority)
+            return (0, 0)
 
-        pending.sort(key=lambda item: is_auto(item[1][0]))
+        pending.sort(key=lambda item: order(item[1][0]))
         annotation_placements: dict[int, Placement] = {}
         while pending:
             deferred: list[tuple[int, tuple[ResolvedAnnotation, LayoutChild]]] = []
             for position, (index, (annotation, child)) in enumerate(pending):
-                if is_auto(annotation) and deferred and len(deferred) < position:
+                if (
+                    isinstance(annotation, ResolvedLabel)
+                    and annotation.automatic
+                    and deferred
+                    and len(deferred) < position
+                ):
                     # Retry forward references unlocked by this pass first.
                     deferred.extend(pending[position:])
                     break
@@ -400,8 +411,11 @@ class AnnotatedLayout:
         foreground: list[Placement] = []
         for index in range(len(annotations)):
             layer = background if index in self.background_indices else foreground
+            include = (
+                isinstance(annotation, ResolvedLabel) and annotation.contributes_to_fit
+            )
             layer.append(
-                replace(annotation_placements[index], contributes_to_fit=False)
+                replace(annotation_placements[index], contributes_to_fit=include)
             )
         placements = [*background, content, *foreground]
         # Clip paint only after all dependents have sampled the complete route.

@@ -337,6 +337,8 @@ class Label(Annotation):
     alignment: RelativePoint = RelativePoint.center
     placement: Beside | PathPlacement | None = None
     rotation: Literal["tangent"] | None = None
+    priority: int = 0
+    contributes_to_fit: bool = False
     layer: AnnotationLayer = "foreground"
     key: str | int | None = None
     visible: bool | None = None
@@ -352,8 +354,16 @@ class Label(Annotation):
         visible: bool | None = None,
         placement: Beside | PathPlacement | None = None,
         rotation: Literal["tangent"] | None = None,
+        priority: int = 0,
+        contributes_to_fit: bool = False,
     ) -> None:
         _validate_annotation(layer, key, visible)
+        if type(priority) is not int:
+            raise TypeError("Label priority must be an integer")
+        if not isinstance(contributes_to_fit, bool):
+            raise TypeError("contributes_to_fit must be a boolean")
+        object.__setattr__(self, "priority", priority)
+        object.__setattr__(self, "contributes_to_fit", contributes_to_fit)
         object.__setattr__(self, "key", key)
         object.__setattr__(self, "visible", visible)
         if rotation is not None and (
@@ -391,6 +401,8 @@ class Label(Annotation):
             self.placement,
             self.rotation == "tangent",
             inherit_visibility=self.visible is None,
+            priority=self.priority,
+            contributes_to_fit=self.contributes_to_fit,
         )
 
 

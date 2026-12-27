@@ -52,3 +52,41 @@ def test_beside_respects_restricted_sides_and_strict_fallback(compiler):
         Beside("unknown")
     with pytest.raises(ValueError, match="gap"):
         Beside(gap=pt(-1))
+
+
+def test_priority_reserves_space_without_reordering_layers(compiler):
+    def label(key, priority):
+        return Label(
+            Anchor("source"), rect(), placement=Beside(), key=key, priority=priority
+        )
+
+    diagram = Annotated(rect().key("source"), label("minor", 0), label("major", 10))
+    layout = compiler.compile_view(diagram, inspect=True).layout
+    assert [n.key for n in layout.root.children] == ["source", "minor", "major"]
+    assert (
+        layout.find(key="major").bounds.x
+        > layout.find(key="source").bounds.x
+        > layout.find(key="minor").bounds.x
+    )
+
+
+def test_label_can_participate_in_fitting(compiler):
+    from deckkit.views import ViewThatFits
+
+    def result(include):
+        view = Annotated(
+            rect().key("source"),
+            Label(
+                Anchor("source"),
+                rect(),
+                placement=Beside(),
+                key="note",
+                contributes_to_fit=include,
+            ),
+        )
+        return compiler.compile_view(
+            ViewThatFits(view, rect().key("compact")).frame(width=pt(60)), inspect=True
+        ).layout
+
+    assert result(False).find(key="note")
+    assert result(True).find(key="compact")
