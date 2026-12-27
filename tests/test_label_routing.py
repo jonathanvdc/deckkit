@@ -131,3 +131,14 @@ def test_unrelated_labels_leave_connectors_with_explicit_offset_anchors_unchange
     layout = compiler.compile_view(Annotated(content, link, tag), inspect=True).layout
     path = layout.find(key="link").path
     assert len(path.points) == 2 and path.length == pt(26)
+
+
+@pytest.mark.parametrize("hidden", [False, True])
+def test_nested_labels_still_reserve_their_transformed_box(compiler, hidden):
+    row = HStack(box().key("a"), box().key("b"), spacing=pt(160))
+    tag = Label(Anchor("a", offset_x=pt(90)), box(24), visible=not hidden, key="tag")
+    content = Annotated(row, tag).padding(pt(32))
+    link = Connector("a", "b", key="link", route=Automatic(avoid_labels=True))
+    scene = compiler.compile_view(Annotated(content, link), inspect=True).inspect()
+    assert not scene.check(no_overlap("link", "tag", include_hidden=True))
+    assert len(scene.layout.find(key="link").path.points) > 2

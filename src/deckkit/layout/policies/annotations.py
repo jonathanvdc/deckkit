@@ -46,6 +46,8 @@ from .. import (
     LayoutOccurrence,
     LayoutPlan,
     LayoutResult,
+    LayoutValueKey,
+    LayoutValues,
     LocalAnchor,
     Measurement,
     PathCutouts,
@@ -304,6 +306,14 @@ def _obstacles(
     )
 
 
+@dataclass(frozen=True)
+class _Labels:
+    children: frozenset[ViewIdentity]
+
+
+_LABELS = LayoutValueKey("annotations.labels", _Labels)
+
+
 class _Anchors:
     """Distinguish missing geometry from hidden, measured attachments."""
 
@@ -348,10 +358,26 @@ class _Anchors:
         item: Placement,
         *,
         annotation: bool = False,
+        label: bool = False,
     ) -> None:
         content = item.resolve(annotation=annotation)
+        labels = {item.child.view_identity} if label else set()
         for resolved in content.walk():
             self._register(resolved, None if annotation else content.bounds)
+            # Nested scopes publish their label identities, so their final
+            # transforms, reserved visibility and placement are respected.
+            nested = resolved.placement.result.values.get(_LABELS)
+            if nested:
+                labels.update(nested.children)
+            if resolved.anchors_available and resolved.occurrence.identity in labels:
+                self.labels.append(
+                    (
+                        resolved.occurrence,
+                        OrientedBounds.from_local(
+                            resolved.placement.result.bounds, resolved.transform
+                        ),
+                    )
+                )
 
     def _register(self, resolved: ResolvedPlacement, background: Bounds | None) -> None:
         identity = resolved.occurrence.identity
@@ -480,16 +506,9 @@ class _Task:
     def publish(self, placement: Placement, anchors: _Anchors) -> Placement:
         if self.inherits_hidden(anchors):
             placement = replace(placement, hidden=True)
-        anchors.collect(placement, annotation=True)
-        if isinstance(self.annotation, ResolvedLabel):
-            anchors.labels.append(
-                (
-                    self.child.occurrence,
-                    OrientedBounds.from_local(
-                        placement.result.bounds, placement.transform
-                    ),
-                )
-            )
+        anchors.collect(
+            placement, annotation=True, label=isinstance(self.annotation, ResolvedLabel)
+        )
         return placement
 
 
@@ -687,7 +706,18 @@ class AnnotatedLayout:
             )
             placements = [p.decorating_subtree(decorations) for p in placements]
         arrangement = Arrangement.normalized(placements)
-        return LayoutPlan(arrangement.geometry, arrangement.placements)
+        labels = _Labels(
+            frozenset(
+                child.view_identity
+                for annotation, child in zip(declared, annotation_children)
+                if isinstance(annotation, ResolvedLabel)
+            )
+        )
+        return LayoutPlan(
+            arrangement.geometry,
+            arrangement.placements,
+            values=LayoutValues().with_value(_LABELS, labels),
+        )
 
 
 @dataclass(frozen=True)
