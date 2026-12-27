@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Hashable, Sequence
 from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
-from typing import Any
+from typing import Any, TypeVar
 
 from ..drawables import Drawable, DrawableGroup
 from ..effects import ResolvedShadow
@@ -72,50 +72,46 @@ def export_items(
     return items
 
 
-def version_groups(states: Sequence[dict[str, ExportItem]]) -> None:
+_Key = TypeVar("_Key", bound=Hashable)
+
+
+def _retained(old: Sequence[_Key], new: Sequence[_Key]) -> set[_Key]:
+    matches = SequenceMatcher(None, old, new, autojunk=False)
+    return {key for _, j, n in matches.get_matching_blocks() for key in new[j : j + n]}
+
+
+def _version_groups(
+    states: Sequence[dict[str, ExportItem]], conflicts: set[GroupAddress]
+) -> list[dict[str, ExportItem]]:
     """Give displaced native groups a fresh stacking position.
 
     A group address is also its children's physical container. Changing
     that address lets ordinary regrouping replace the child shapes, even
     through nested groups. Keep compatible sibling orders shared.
     """
-    if len(states) < 2:
-        return
-    groups = []
-    for state in states:
-        active = {item.parent[-1].identity for item in state.values() if item.parent}
-        groups.append({key: state[key] for key in state if key in active})
-    conflicts = {
-        parent for parent, order in _drawing_orders(states).items() if order is None
-    }
-    if not conflicts:
-        return
-
+    result = []
     previous: dict[GroupAddress, list[str]] = {}
     versions: dict[str, int] = {}
-    for step, (state, active_groups) in enumerate(zip(states, groups)):
+    for step, state in enumerate(states):
         siblings: dict[GroupAddress, list[str]] = {}
-        for key, item in active_groups.items():
-            if item.parent in conflicts:
-                siblings.setdefault(item.parent, []).append(key)
+        # The first child establishes each native group's paint position.
+        active = dict.fromkeys(item.parent for item in state.values() if item.parent)
+        for address in active:
+            if address[:-1] in conflicts:
+                siblings.setdefault(address[:-1], []).append(address[-1].identity)
         for parent, keys in siblings.items():
-            old = previous.get(parent, [])
-            matches = SequenceMatcher(None, old, keys, autojunk=False)
-            kept = {
-                key
-                for _, j, n in matches.get_matching_blocks()
-                for key in keys[j : j + n]
-            }
-            for key in keys:
-                if key not in kept:
-                    versions[key] = step
+            for key in set(keys) - _retained(previous.get(parent, []), keys):
+                versions[key] = step
         previous = siblings
         # Export items are in preorder, so the parent's physical address is known.
+        current: dict[str, ExportItem] = {}
         for key, item in state.items():
             parent = (
-                state[item.parent[-1].identity].group_address if item.parent else ()
+                current[item.parent[-1].identity].group_address if item.parent else ()
             )
-            state[key] = replace(item, parent=parent, version=versions.get(key, 0))
+            current[key] = replace(item, parent=parent, version=versions.get(key, 0))
+        result.append(current)
+    return result
 
 
 def reordered_shapes(
@@ -159,13 +155,8 @@ def reordered_shapes(
             return result
 
         new = slots(keys)
-        matches = SequenceMatcher(None, slots(old[parent]), new, autojunk=False)
-        kept = {
-            key
-            for _, j, n in matches.get_matching_blocks()
-            for key, _ in new[j : j + n]
-        }
-        displaced.update(key for key, _ in new if key not in kept)
+        kept = _retained(slots(old[parent]), new)
+        displaced.update(key for key, slot in new if (key, slot) not in kept)
     return displaced
 
 
@@ -234,12 +225,19 @@ class DrawingOrder:
 
     def __init__(self, states: Sequence[dict[str, ExportItem]]) -> None:
         self._orders = _drawing_orders(states) if len(states) > 1 else {}
+        conflicts = {parent for parent, order in self._orders.items() if order is None}
+        if conflicts:
+            states = _version_groups(states, conflicts)
+            self._orders = _drawing_orders(states)
+        self.states = states
         self._elements: dict[GroupAddress, dict[str, list[Any]]] = {}
         self._trees: dict[GroupAddress, Any] = {}
 
-    def begin_build(self, state: dict[str, ExportItem], replaced: set[str]) -> None:
+    def begin_build(self, step: int, replaced: set[str]) -> None:
+        state = self.states[step]
+        groups = {key for key, item in state.items() if item.version == step}
         # Obsolete versions must not anchor other insertions in this build.
-        for identity in replaced:
+        for identity in replaced | groups:
             item = state.get(identity)
             if item is not None and self._orders.get(item.parent) is None:
                 self._elements.get(item.parent, {}).pop(identity, None)
