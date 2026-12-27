@@ -8,8 +8,9 @@ from io import BytesIO
 from PIL import Image
 
 from .._diagnostics import SlideLocation
+from .._visual_changes import effect_kind
 from ..animation import EffectInstance, EffectKind, VisualState
-from ..compiler import CompiledSlide, _visual_properties
+from ..compiler import CompiledSlide
 from ..drawables import (
     Bounds,
     Drawable,
@@ -194,23 +195,8 @@ def prepare(
                 right = replace(right, drawable=clean_right)
             if left is effect.before and right is effect.after:
                 effects.append(effect)
-            elif left is not None and right is not None:
-                if type(left.drawable) is not type(
-                    right.drawable
-                ) or _visual_properties(left.drawable) != _visual_properties(
-                    right.drawable
-                ):
-                    effects.append(
-                        replace(
-                            effect, kind=EffectKind.CHANGE, before=left, after=right
-                        )
-                    )
-                elif left.bounds != right.bounds:
-                    effects.append(
-                        replace(effect, kind=EffectKind.MOVE, before=left, after=right)
-                    )
-            else:
-                effects.append(replace(effect, before=left, after=right))
+            elif (kind := effect_kind(left, right)) is not None:
+                effects.append(replace(effect, kind=kind, before=left, after=right))
         before, after = snapshots[i], snapshots[i + 1]
         for identity in sorted(before.keys() | after.keys()):
             old, new = before.get(identity), after.get(identity)
