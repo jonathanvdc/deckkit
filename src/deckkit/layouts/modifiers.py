@@ -105,7 +105,10 @@ class PlacementLayout:
             if overflow:
                 violations = (
                     LayoutViolation(
-                        overflow, Bounds(pt(0), pt(0), width, height), placed
+                        overflow,
+                        Bounds(pt(0), pt(0), width, height),
+                        placed,
+                        subject=child.view_identity,
                     ),
                 )
             fit = Bounds(
@@ -465,7 +468,12 @@ def _aligned(
     placement = Placement(child, measured, offset.x, offset.y)
     if overflow:
         violations += (
-            LayoutViolation(overflow, geometry.bounds, placement.fitting_bounds),
+            LayoutViolation(
+                overflow,
+                geometry.bounds,
+                placement.fitting_bounds,
+                subject=child.view_identity,
+            ),
         )
     return LayoutPlan.wrapping(placement, geometry=geometry, violations=violations)
 

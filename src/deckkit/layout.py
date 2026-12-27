@@ -85,6 +85,8 @@ class LayoutViolation:
     transform: Transform = field(default_factory=Transform)
     # A sizing reference can contribute on a subset of the owner's axes.
     contribution: Overflow | None = None
+    # The child whose measured extent violated this constraint, when known.
+    subject: ViewIdentity | None = None
 
     def __post_init__(self) -> None:
         if not self.axes:

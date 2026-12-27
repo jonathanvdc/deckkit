@@ -39,7 +39,12 @@ from .stability import (
     stable_path,
     stable_position,
 )
-from .trace import MeasurementAttempt, MeasurementFailure, MeasurementTrace
+from .trace import (
+    FitConstraint,
+    MeasurementAttempt,
+    MeasurementFailure,
+    MeasurementTrace,
+)
 
 __all__ = [
     "AnchorComparison",
@@ -56,6 +61,7 @@ __all__ = [
     "DiagnosticLocation",
     "Diagnostics",
     "DrawingQuery",
+    "FitConstraint",
     "FontSample",
     "FontSizeDetails",
     "LayoutNode",

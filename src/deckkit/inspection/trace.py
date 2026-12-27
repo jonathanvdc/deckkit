@@ -4,17 +4,42 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, Literal, TypedDict
 
 from typing_extensions import Unpack
 
 from ..identity import ViewIdentity
-from ..layout import ChildRole, Layout, LayoutGeometry, Overflow, ProposedSize
-from ..units import Length
+from ..layout import (
+    Axes,
+    ChildRole,
+    Layout,
+    LayoutGeometry,
+    Overflow,
+    ProposedSize,
+    validate_axes,
+)
+from ..units import Length, pt
 from .queries import Query
 
 if TYPE_CHECKING:
     from ..views import View
+
+
+Dimension = Literal["width", "height"]
+
+
+@dataclass(frozen=True)
+class FitConstraint:
+    """A failed test, with lengths in the constraint owner's coordinate system."""
+
+    owner: ViewIdentity
+    source: ViewIdentity
+    axis: Dimension
+    available: Length
+    required: Length
+    contribution: Overflow
+    kind: Literal["proposal", "violation", "exception"]
+    offset: Length = pt(0)
 
 
 @dataclass(frozen=True)
@@ -42,6 +67,57 @@ class MeasurementAttempt:
     overflow: Overflow
     cached_from: int | None = None
     failure: MeasurementFailure | None = None
+    violations: tuple[FitConstraint, ...] = ()
+    width_sources: tuple[ViewIdentity, ...] = ()
+    height_sources: tuple[ViewIdentity, ...] = ()
+
+    @property
+    def constraints(self) -> tuple[FitConstraint, ...]:
+        return self.constraints_for(self.proposal)
+
+    def constraints_for(
+        self, proposal: ProposedSize, axes: Axes = "both"
+    ) -> tuple[FitConstraint, ...]:
+        """Apply a fit test to recorded geometry, including ideal-size probes."""
+        validate_axes(axes)
+        result = [c for c in self.violations if c.contribution.on(axes)]
+        if self.geometry is not None:
+            fit = self.geometry.fitting_bounds
+            axis: Dimension
+            for axis, available, required, sources, contribution in (
+                (
+                    "width",
+                    proposal.width,
+                    fit.width,
+                    self.width_sources,
+                    Overflow(width=True),
+                ),
+                (
+                    "height",
+                    proposal.height,
+                    fit.height,
+                    self.height_sources,
+                    Overflow(height=True),
+                ),
+            ):
+                if (
+                    available is not None
+                    and required > available
+                    and contribution.on(axes)
+                ):
+                    result.extend(
+                        FitConstraint(
+                            self.identity,
+                            source,
+                            axis,
+                            available,
+                            required,
+                            contribution,
+                            "proposal",
+                        )
+                        for source in sources or (self.identity,)
+                    )
+        return tuple(result)
 
     @property
     def cache_hit(self) -> bool:

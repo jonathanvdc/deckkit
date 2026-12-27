@@ -67,3 +67,34 @@ def test_rejected_attempts_are_queryable_outside_placed_tree():
     assert first.trace.find(key="small").index > wide.index
     with pytest.raises(ValueError, match="belong"):
         second.trace.children(wide)
+
+
+def test_proposal_and_inner_constraints_have_distinct_owners(compiler):
+    view = (
+        Rectangle()
+        .frame(width=pt(130), height=pt(20))
+        .key("child")
+        .frame(width=pt(100))
+        .key("frame")
+        .rotation(90)
+    )
+    scene = compiler.compile_view(view, trace=True).inspect()
+    frame = scene.layout.find(key="frame")
+    child = scene.layout.find(key="child")
+    (outer,) = child.measurement.constraints
+    assert outer.kind == "proposal" and outer.axis == "width"
+    (cause,) = frame.measurement.constraints
+    assert cause.kind == "violation"
+    assert cause.owner == frame.identity and cause.source == child.identity
+    assert (cause.required, cause.available) == (pt(130), pt(100))
+    root = scene.layout.root.measurement
+    assert not root.constraints_for(root.proposal, "width")
+    (rotated,) = root.constraints_for(root.proposal, "height")
+    assert rotated.axis == "width" and rotated.contribution.height
+
+
+def test_decorations_do_not_contribute_constraints(compiler):
+    oversized = Rectangle().frame(width=pt(70)).frame(width=pt(20)).key("decoration")
+    layout = compiler.compile_view(Text("A").background(oversized), trace=True).layout
+    assert layout.find(key="decoration").measurement.violations
+    assert not layout.root.measurement.violations
