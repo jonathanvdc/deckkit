@@ -1,11 +1,15 @@
-from deckkit._line_breaks import BreakPoint, plan_rows
+from deckkit._line_breaks import BreakPoint, RowMetrics, plan_rows
 from deckkit.units import matches, pt
+
+
+def monospace(a, b):
+    return RowMetrics(pt(b - a), lambda at: pt(at - a))
 
 
 def wrap(width, *breaks):
     return [
         (r.start, r.end, r.indent.points)
-        for r in plan_rows(0, 12, breaks, pt(width), lambda a, b, at: pt(at - a), pt(1))
+        for r in plan_rows(0, 12, breaks, pt(width), monospace, pt(1))
     ]
 
 
@@ -231,7 +235,9 @@ def test_lengths_can_shrink_when_contextual_glyphs_join():
         3,
         [BreakPoint(1, 0), BreakPoint(2, 0)],
         pt(18),
-        lambda a, b, at: pt(0) if a == at else measure(a, b, at),
+        lambda a, b: RowMetrics(
+            measure(a, b, b), lambda at: pt(0) if a == at else measure(a, b, at)
+        ),
         pt(1),
     )
     assert [r.end for r in rows] == [1, 3]
@@ -240,6 +246,6 @@ def test_lengths_can_shrink_when_contextual_glyphs_join():
 def test_dense_interleaved_groups_do_not_require_exhaustive_search():
     count = 20
     points = [BreakPoint(i + 1, 0, group=i % count) for i in range(count * 2)]
-    rows = plan_rows(0, 41, points, pt(21), lambda a, b, c: pt(c - a), pt(1))
+    rows = plan_rows(0, 41, points, pt(21), monospace, pt(1))
     assert len(rows) == 3
     assert rows[1].end - rows[0].end == count

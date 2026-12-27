@@ -29,12 +29,20 @@ class Row:
     indent: Length
 
 
+@dataclass(frozen=True)
+class RowMetrics:
+    """A candidate fragment's width and source carets in that shaping context."""
+
+    width: Length
+    caret: Callable[[int], Length]
+
+
 def plan_rows(
     start: int,
     end: int,
     breaks: Sequence[BreakPoint],
     limit: Length,
-    measure: Callable[[int, int, int], Length],
+    measure: Callable[[int, int], RowMetrics],
     space: Length,
 ) -> tuple[Row, ...]:
     """Minimize overflow, then row count, then favor longer initial rows.
@@ -43,7 +51,7 @@ def plan_rows(
     the same indent, pending groups and alignment positions. Keep the
     better one and discard the other without enumerating full partitions.
     """
-    if not breaks or not exceeds(measure(start, end, end), limit):
+    if not breaks or not exceeds(measure(start, end).width, limit):
         return (Row(start, end, pt(0)),)
     first: dict[int, int] = {}
     last: dict[int, int] = {}
@@ -75,16 +83,17 @@ def plan_rows(
             point = breaks[j] if j < len(breaks) else None
             right = point.offset if point else end
             following = None
+            if point is not None and (
+                point.group is not None
+                and point.group not in state.active
+                and first[point.group] != j
+            ):
+                continue
+            metrics = measure(left, right)
             if point is not None:
-                if (
-                    point.group is not None
-                    and point.group not in state.active
-                    and first[point.group] != j
-                ):
-                    continue
-                following = state.advance(j, point, left, measure, space, uses, last)
+                following = state.advance(j, point, left, metrics, space, uses, last)
             row = Row(left, right, state.indent)
-            extent = state.indent + measure(left, right, right)
+            extent = state.indent + metrics.width
             excess = (extent - limit).points if exceeds(extent, limit) else 0
             heappush(queue, plan.append(row, following, excess))
             # A longer fragment can be narrower due to contextual shaping.
@@ -106,7 +115,7 @@ class _State:
         index: int,
         point: BreakPoint,
         left: int,
-        measure: Callable[[int, int, int], Length],
+        metrics: RowMetrics,
         space: Length,
         uses: dict[int, int],
         last: dict[int, int],
@@ -114,7 +123,7 @@ class _State:
         def caret(at: int) -> Length:
             if at <= left and self.index:
                 return dict(self.references)[at]
-            return self.indent + measure(left, point.offset, at)
+            return self.indent + metrics.caret(at)
 
         group = point.group
         active = self.active

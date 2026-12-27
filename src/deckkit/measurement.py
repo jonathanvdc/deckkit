@@ -16,7 +16,7 @@ import uharfbuzz as hb
 from PIL import ImageFont
 from regex import compile as compile_regex
 
-from ._line_breaks import BreakPoint, plan_rows
+from ._line_breaks import BreakPoint, RowMetrics, plan_rows
 from .fonts import Font, FontResolver, ResolvedFont
 from .units import Length, exceeds, pt, require_length
 
@@ -732,16 +732,20 @@ def _reflow(
         )
         return shape(fragment, a, columns[a - start])
 
-    def measure(a: int, b: int, at: int) -> Length:
-        # Keep kerning and ligatures across the alignment caret. Measuring
-        # an isolated prefix would trim its shaping context.
-        x = pt(0)
-        for piece in pieces(a, b):
-            count = bisect_right(piece.offsets, at)
-            x += piece.prefix_width(count, measurer)
-            if count < len(piece.text):
-                break
-        return x
+    def measure(a: int, b: int) -> RowMetrics:
+        fragment = pieces(a, b)
+
+        def caret(at: int) -> Length:
+            # Keep kerning and ligatures across the alignment caret.
+            x = pt(0)
+            for piece in fragment:
+                count = bisect_right(piece.offsets, at)
+                x += piece.prefix_width(count, measurer)
+                if count < len(piece.text):
+                    break
+            return x
+
+        return RowMetrics(sum((p.width for p in fragment), pt(0)), caret)
 
     for row in plan_rows(start, end, breaks, width, measure, space):
         yield pieces(row.start, row.end), row.indent
