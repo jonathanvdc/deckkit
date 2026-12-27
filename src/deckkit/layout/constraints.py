@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Hashable
+from collections.abc import Callable, Hashable
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import TYPE_CHECKING, Literal, Protocol
@@ -19,7 +19,6 @@ from .provenance import Binding, SizeContribution
 if TYPE_CHECKING:
     from .geometry import LayoutGeometry
     from .placement import Placement
-    from .plans import LayoutPlan
 
 
 @dataclass(frozen=True)
@@ -226,7 +225,12 @@ def assess_fit(
 class LayoutConstraint(Protocol):
     """A local requirement evaluated once when a plan is built."""
 
-    def evaluate(self, plan: LayoutPlan) -> LayoutViolation | None: ...
+    def evaluate(
+        self,
+        available: LayoutRect,
+        placement_for: Callable[[ViewIdentity], Placement],
+        /,
+    ) -> LayoutViolation | None: ...
 
 
 @dataclass(frozen=True, init=False)
@@ -247,10 +251,14 @@ class FitsWithin:
     def _excess(self, a: LayoutRect, b: LayoutRect) -> AxisSet:
         return b.exceeds(a)
 
-    def evaluate(self, plan: LayoutPlan) -> LayoutViolation | None:
-        available = plan.geometry.allocation
+    def evaluate(
+        self,
+        available: LayoutRect,
+        placement_for: Callable[[ViewIdentity], Placement],
+        /,
+    ) -> LayoutViolation | None:
         p = self.content
-        required = p if isinstance(p, LayoutRect) else plan.placement_for(p).projected
+        required = p if isinstance(p, LayoutRect) else placement_for(p).projected
         excess = self._excess(available, required).on(self.axes)
         if not excess:
             return None

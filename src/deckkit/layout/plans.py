@@ -176,7 +176,7 @@ class LayoutPlan:
             LayoutRect.box(allocation),
             p.projected,
         )
-        return cls(geometry, (p,)).forwarding(p)
+        return cls(geometry, (p,), forward_from=child.view_identity)
 
     @classmethod
     def framing(
@@ -223,7 +223,8 @@ class LayoutPlan:
             constraints=tuple(constraints),
             decisions=decisions or LayoutDecisions(),
             fit=fit,
-        ).forwarding(primary)
+            forward_from=primary.child.view_identity,
+        )
 
     def placement_for(self, identity: ViewIdentity) -> Placement:
         for p in self.placements:
@@ -233,7 +234,10 @@ class LayoutPlan:
 
     def __post_init__(self) -> None:
         violations = tuple(
-            v for rule in self.constraints if (v := rule.evaluate(self)) is not None
+            v
+            for rule in self.constraints
+            if (v := rule.evaluate(self.geometry.allocation, self.placement_for))
+            is not None
         )
         object.__setattr__(self, "violations", self.declared_violations + violations)
         combined = AxisSet()

@@ -649,3 +649,31 @@ def test_interpolated_dimension_retains_offer_and_limits():
     )
     with pytest.raises(ValueError, match="increasing"):
         w(10).interpolated(w(30), at=w(75), start=w(50), end=w(50))
+
+
+def test_wrapper_evaluates_constraints_once_with_current_allocation_and_placement(
+    compiler,
+):
+    from deckkit.layout import LayoutPlan, Placement
+    from deckkit.views import LayoutView, Rectangle
+
+    calls = []
+
+    class Custom(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            child = children[0]
+
+            class Check:
+                def evaluate(self, available, placement_for):
+                    placed = placement_for(child.view_identity)
+                    calls.append((available.width.value, placed.plan.width))
+
+            return LayoutPlan.wrapping(
+                Placement(child, child.measure(proposal)), constraints=(Check(),)
+            )
+
+    compiler.compile_view(Custom(Rectangle().frame(width=pt(50))))
+    assert calls == [(pt(50), pt(50))]

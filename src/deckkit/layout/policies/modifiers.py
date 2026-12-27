@@ -81,7 +81,7 @@ class LayeredLayout:
         placements = (
             (foreground, secondary) if self.in_front else (secondary, foreground)
         )
-        return LayoutPlan(main.geometry, placements).forwarding(foreground)
+        return LayoutPlan(main.geometry, placements, forward_from=primary.view_identity)
 
 
 @dataclass(frozen=True)
@@ -115,9 +115,10 @@ class PlacementLayout:
             forwards_shadow=True,
         )
         axes = AxisSet(proposal.width is not None, proposal.height is not None)
-        wrapper = LayoutPlan(
+        return LayoutPlan(
             geometry,
             (placement,),
+            forward_from=child.view_identity,
             constraints=(Contains(placement, axes),)
             if self.anchor is not None and axes
             else (),
@@ -127,7 +128,6 @@ class PlacementLayout:
                 else {}
             ),
         )
-        return wrapper.forwarding(wrapper.placements[0])
 
 
 @dataclass(frozen=True, init=False)
