@@ -354,3 +354,15 @@ def test_diagnostic_selection_and_failure_context_use_the_actual_address(compile
     for invalid in (True, 1.0):
         with pytest.raises(TypeError, match="Slide number"):
             Diagnostics(()).filter(slide=invalid)
+
+
+def test_notes_preserve_implicit_openers_for_future_deck_extensions():
+    from dataclasses import replace
+
+    from deckkit.views.slides import SectionSlide
+
+    deck = Deck([SectionSlide("Start").key("intro"), Slide("Body")])
+    assert deck == deck.with_notes({})
+    annotated = deck.with_notes({2: "notes"})
+    extended = replace(annotated, entries=(*annotated.entries, Slide("End")))
+    assert extended.outline.section("intro").slide_count == 3

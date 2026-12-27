@@ -187,13 +187,9 @@ class Deck(Sequence[Slide]):
 
     def __getitem__(self, index: int | slice) -> Slide | Deck:
         if isinstance(index, slice):
-            return self._rebuild(self.slides[index], self.outline.locations[index])
+            selected = _entries(self.slides[index], self.outline.locations[index])
+            return replace(self, entries=tuple(selected))
         return self.slides[index]
-
-    def _rebuild(
-        self, slides: tuple[Slide, ...], locations: tuple[SlideLocation, ...]
-    ) -> Deck:
-        return replace(self, entries=tuple(_entries(slides, locations)))
 
     def with_notes(
         self,
@@ -208,7 +204,15 @@ class Deck(Sequence[Slide]):
                 raise ValueError(f"Multiple notes for slide {number}")
             updated.add(number)
             slides[number - 1] = slides[number - 1].with_notes(text)
-        return self._rebuild(tuple(slides), self.outline.locations)
+        # Leave implicit openers implicit so future additions inherit them.
+        remaining = iter(slides)
+        entries = tuple(
+            replace(entry, slides=tuple(islice(remaining, len(entry.slides))))
+            if isinstance(entry, Section)
+            else next(remaining)
+            for entry in self.entries
+        )
+        return replace(self, entries=entries)
 
     def compile(
         self,
