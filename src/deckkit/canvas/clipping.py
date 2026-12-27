@@ -29,6 +29,7 @@ from ._contours import (
     ellipse_contour,
     encloses,
     flatten_path,
+    rectangle_contour,
 )
 
 
@@ -45,6 +46,14 @@ def clip_drawable(node: Drawable, clip: Bounds) -> Drawable:
     if encloses(clip, bounds_to_test):
         return node
     if isinstance(node, DrawableRectangle):
+        if node.stroke is not None or node.corner_radius.points:
+            geometry = clip_contours(
+                (rectangle_contour(node.content_bounds, node.corner_radius),),
+                clip,
+                filled=True,
+                stroked=node.stroke is not None,
+            )
+            return _paint_contours(node, geometry)
         bounds = node.content_bounds.intersection(clip)
         if bounds is None:
             return _empty(node)
@@ -83,11 +92,12 @@ def _empty(node: Drawable) -> DrawableGroup:
 
 
 def _paint_contours(
-    node: DrawableEllipse | DrawablePath, contours: ClippedContours
+    node: DrawableEllipse | DrawablePath | DrawableRectangle, contours: ClippedContours
 ) -> Drawable:
     bounds = contours.bounds
     if bounds is None:
         return _empty(node)
+    color = node.color if isinstance(node, DrawableRectangle) else node.fill
     split = bool(contours.fills and contours.strokes)
 
     def path(runs: tuple[tuple[Point, ...], ...], *, fill: bool) -> DrawablePath:
@@ -103,7 +113,7 @@ def _paint_contours(
             Bounds.enclosing(tuple(p for run in runs for p in run)),
             DrawableMetadata(owner=node.metadata.owner) if split else node.metadata,
             tuple(commands),
-            node.fill if fill else None,
+            color if fill else None,
             None if fill else node.stroke,
             pt(0) if fill else node.stroke_width,
             () if fill else node.dash,

@@ -26,7 +26,7 @@ from ..paint import validate_opacity
 from ..theme import ColorStyle, ForegroundColor, TextStyle, Typography
 from ..tokens import DesignToken
 from ..units import Length, pt, require_length
-from ._contours import clip_contours, clipped_runs, ellipse_contour
+from ._contours import clip_contours, clipped_runs, ellipse_contour, rectangle_contour
 from ._geometry import (
     point_bounds,
     translate_bounds,
@@ -208,6 +208,16 @@ class Rect(CanvasElement):
     @property
     def anchor_bounds(self) -> Bounds:
         return self.bounds
+
+    def clip_anchor(self, shape: Bounds | PathGeometry, clip: Bounds) -> Bounds | None:
+        if self.stroke is None and not self.corner_radius.points:
+            return self.bounds.intersection(clip)
+        return clip_contours(
+            (rectangle_contour(self.bounds, self.corner_radius),),
+            clip,
+            filled=True,
+            stroked=self.stroke is not None,
+        ).bounds
 
     def make_drawable(self, identity, origin, context, metadata):  # type: ignore[no-untyped-def]
         bounds = translate_bounds(self.bounds, origin)

@@ -1182,3 +1182,21 @@ def test_crop_never_outlines_the_cut_or_closes_an_open_stroke(
         if isinstance(b, PathLine):
             assert a.point.y == b.point.y or a.point.x == b.point.x == pt(100)
     assert all(not isinstance(c, PathClose) for c in stroke.commands)
+
+
+@pytest.mark.parametrize("radius", [0, 20])
+def test_rect_clip_only_keeps_the_actual_outline(compiler, radius):
+    box = Rect(
+        Bounds(pt(0), pt(0), pt(100), pt(100)),
+        corner_radius=pt(radius),
+        stroke=Stroke(width=pt(6)),
+        key="box",
+    )
+    clip = Bounds(pt(40), pt(40), pt(10), pt(10))
+    scene = CanvasScene(box, clip=clip)
+    assert scene.anchors["box"] == clip
+    result = compiler.compile_view(Canvas(lambda *_: scene))
+    (fill,) = [n for n in result.drawable.walk() if isinstance(n, DrawablePath)]
+    assert fill.fill and not fill.stroke and fill.bounds == clip
+    corner = CanvasScene(box, clip=Bounds(pt(0), pt(0), pt(1), pt(1)))
+    assert (corner.anchors["box"] is None) == bool(radius)

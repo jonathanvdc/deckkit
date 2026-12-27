@@ -108,18 +108,31 @@ def flatten_path(
 
 def ellipse_contour(bounds: Bounds) -> tuple[Point, ...]:
     """Approximate an ellipse as a closed contour when it needs clipping."""
-    center = Point(
-        bounds.x + bounds.width / 2,
-        bounds.y + bounds.height / 2,
-    )
-    points = tuple(
-        Point(
-            center.x + bounds.width / 2 * cos(i * 2 * pi / 48),
-            center.y + bounds.height / 2 * sin(i * 2 * pi / 48),
-        )
-        for i in range(48)
-    )
-    return (*points, points[0])
+    return _rounded_outline(bounds, bounds.width / 2, bounds.height / 2)
+
+
+def rectangle_contour(bounds: Bounds, radius: Length) -> tuple[Point, ...]:
+    r = min(radius, bounds.width / 2, bounds.height / 2)
+    return _rounded_outline(bounds, r, r)
+
+
+def _rounded_outline(bounds: Bounds, rx: Length, ry: Length) -> tuple[Point, ...]:
+    left, right = bounds.x + rx, bounds.x + bounds.width - rx
+    top, bottom = bounds.y + ry, bounds.y + bounds.height - ry
+    centers = ((right, bottom), (left, bottom), (left, top), (right, top))
+    points: list[Point] = []
+    intervals = 12 if rx.points and ry.points else 1
+    for corner, (x, y) in enumerate(centers):
+        for index in range(intervals + 1):
+            angle = (corner + index / intervals) * pi / 2
+            point = Point(
+                x + rx * round(cos(angle), 15), y + ry * round(sin(angle), 15)
+            )
+            if not points or points[-1] != point:
+                points.append(point)
+    if points[-1] != points[0]:
+        points.append(points[0])
+    return tuple(points)
 
 
 @dataclass(frozen=True)
