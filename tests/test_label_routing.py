@@ -287,12 +287,13 @@ def test_inset_port_can_turn_in_the_gap_just_outside_its_boundary(compiler, gap)
     assert scene.layout.find(key="link").path.points[1].x > pt(20)
 
 
-def test_unavailable_paths_do_not_give_a_route_false_priority(compiler):
+@pytest.mark.parametrize("nested", [False, True])
+def test_unavailable_paths_do_not_give_a_route_false_priority(compiler, nested):
     from deckkit.graphs import NodeGroup, Port
 
     group = NodeGroup({"gone": box().hidden(), "keep": box()}, reserve_hidden=False)
     graph = Graph(
-        {**{k: box() for k in "abcd"}, "g": group},
+        {**{k: box() for k in "abcd"}, **({} if nested else {"g": group})},
         [
             Edge(a, b, key=k, route=Automatic(avoid_labels=True))
             for a, b, k in (("a", "b", "one"), ("c", "d", "two"))
@@ -301,7 +302,8 @@ def test_unavailable_paths_do_not_give_a_route_false_priority(compiler):
             {
                 k: Point(pt(x), pt(y))
                 for k, (x, y) in zip(
-                    "abcdg", [(0, 100), (200, 100), (100, 0), (100, 200), (300, 300)]
+                    "abcd" if nested else "abcdg",
+                    [(0, 100), (200, 100), (100, 0), (100, 200), (300, 300)],
                 )
             }
         ),
@@ -309,6 +311,7 @@ def test_unavailable_paths_do_not_give_a_route_false_priority(compiler):
             Label(PathAnchor("two"), box(30), key="tag"),
             Connector(PathAnchor("one"), Port("g", "gone"), key="gone"),
             Label(PathAnchor("gone"), box(15), key="missing"),
+            *([Label(Anchor("a", offset_x=pt(300)), group, key="g")] if nested else []),
         ],
     )
     scene = compiler.compile_view(graph, inspect=True).inspect()

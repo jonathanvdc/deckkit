@@ -235,3 +235,16 @@ def test_suppressing_a_route_can_suppress_other_group_members(compiler, reverse,
         layout = compiler.compile_view(view, inspect=True).layout
         for key in ("also", "uses", "removed"):
             assert not layout.find(key=key).anchors_available
+
+
+def test_conflicting_policies_are_invalid_even_when_a_member_is_unavailable(compiler):
+    group = NodeGroup(
+        {"gone": Rectangle().hidden(), "keep": Text("a")}, reserve_hidden=False
+    ).key("g")
+    view = Annotated(
+        HStack(row(), group),
+        Connector(Port("g", "gone"), "a", route=Rungs("pair")),
+        Connector("a", "b", route=Rungs("pair", 20)),
+    )
+    with pytest.raises(ValueError, match="Conflicting"):
+        compiler.compile_view(view)

@@ -597,34 +597,28 @@ def _label_demand(batches: Sequence[Sequence[_Task]]) -> list[int]:
     demand = [0] * len(batches)
     if sum(batch[0].after_labels for batch in batches) < 2:
         return demand
-    producer = {
-        key: i
-        for i, batch in enumerate(batches)
-        for task in batch
-        for key in task.owners
-    }
-    depends = [
-        {
-            producer[_owner(target)]
-            for task in batch
-            for target in task.annotation.dependencies
-            if _owner(target) in producer
-        }
-        for batch in batches
-    ]
+    subscribers: dict[ViewIdentity, list[int]] = {}
+    for i, batch in enumerate(batches):
+        for task in batch:
+            for target in task.annotation.dependencies:
+                subscribers.setdefault(_owner(target), []).append(i)
     # Preferences never create hard dependencies. If two routes need each
     # other's labels we still make progress, breaking ties by declaration.
     for index, batch in enumerate(batches):
-        if not isinstance(batch[0].annotation, ResolvedLabel):
+        if not batch[0].after_labels:
             continue
         seen = set()
-        stack = list(depends[index])
+        stack = [index]
         while stack:
             item = stack.pop()
-            if item not in seen:
-                seen.add(item)
-                demand[item] += 1
-                stack.extend(depends[item])
+            if item in seen:
+                continue
+            seen.add(item)
+            if isinstance(batches[item][0].annotation, ResolvedLabel):
+                demand[index] += 1
+            for task in batches[item]:
+                for owner in task.owners:
+                    stack.extend(subscribers.get(owner, ()))
     return demand
 
 
@@ -632,8 +626,12 @@ class _Schedule:
     """Wake deferred work only when one of its attachment owners finishes."""
 
     def __init__(self, tasks: Sequence[_Task]):
+        # Validate the complete declarations even when some inputs are absent.
         batches = _batches(tasks)
-        demand = _label_demand(batches)
+        self._unavailable = -1
+        self._queue(batches, [0] * len(batches))
+
+    def _queue(self, batches: list[list[_Task]], demand: list[int]) -> None:
         self.pending = dict(enumerate(batches))
         self.priorities = [batch[0].priority(n) for batch, n in zip(batches, demand)]
         self.ready = [(p, i) for i, p in enumerate(self.priorities)]
@@ -649,6 +647,17 @@ class _Schedule:
                     self.queued.add(i)
 
     def take(self, anchors: _Anchors, placements: dict[int, Placement]) -> list[_Task]:
+        # Fixed and automatic labels may themselves reveal missing anchors.
+        # Set route priorities only once all ready labels have settled.
+        if (
+            self._unavailable != len(anchors.unavailable)
+            and self.pending[self.ready[0][1]][0].after_labels
+        ):
+            tasks = [task for batch in self.pending.values() for task in batch]
+            batches = _batches(_available_tasks(tasks, anchors, placements))
+            self._queue(batches, _label_demand(batches))
+            self._unavailable = len(anchors.unavailable)
+            return []
         _, index = heappop(self.ready)
         self.queued.remove(index)
         batch = self.pending.pop(index)
@@ -695,7 +704,7 @@ def _place_annotations(
     """Resolve forward references and let automatic labels see all ready obstacles."""
     tasks = [_Task(i, a, c) for i, (a, c) in enumerate(zip(annotations, children))]
     placements: dict[int, Placement] = {}
-    schedule = _Schedule(_available_tasks(tasks, anchors, placements))
+    schedule = _Schedule(tasks)
     while schedule.ready:
         batch = schedule.take(anchors, placements)
         if batch:
