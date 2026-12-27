@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Literal, TypeVar
 
 from ..geometry import Bounds, OrientedBounds, PathGeometry, Point, Transform
 from ..identity import ViewIdentity
+from ..spatial import Interference
 from ..units import Length, pt, require_length
 from .anchors import AnchorGeometry, AttachmentBounds, ExportedAnchor, LocalAnchor
 from .dimensions import LayoutRect
@@ -81,6 +82,7 @@ class Placement:
     forwards_shadow: bool = False
     hidden: bool = False
     _decorations: tuple[PlacementLayer, ...] = field(default=(), repr=False)
+    interference: Interference | None = None
 
     @property
     def child(self) -> LayoutChild:

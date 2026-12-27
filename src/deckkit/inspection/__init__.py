@@ -25,10 +25,12 @@ from .checks import (
     DiagnosticCode,
     FontSizeDetails,
     OverflowDetails,
+    PlacementConflict,
     SceneCheck,
     SlideCheck,
     check_boundaries,
     check_layout,
+    check_placements,
     minimum_font_size,
 )
 from .comparison import AnchorComparison, BuildComparison, PlacementComparison
@@ -108,6 +110,7 @@ __all__ = [
     "OverlayGroup",
     "OverlayMark",
     "PlacementComparison",
+    "PlacementConflict",
     "SceneCheck",
     "SceneInspection",
     "Severity",
@@ -122,6 +125,7 @@ __all__ = [
     "StabilityFailure",
     "check_boundaries",
     "check_layout",
+    "check_placements",
     "distinct_font_sizes",
     "for_each",
     "minimum_clearance",

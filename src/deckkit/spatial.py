@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass
 from math import hypot
-from typing import Union
+from typing import NamedTuple, Union
 
 from .geometry import Bounds, OrientedBounds, PathGeometry, Point
 from .units import POINT_TOLERANCE, Length, pt
@@ -126,3 +126,15 @@ def proximity(first: Shape, second: Shape) -> Proximity:
                 yield Proximity(_nearest(d, a, b), d)
 
     return min(pairs(), key=lambda pair: pair.distance)
+
+
+class Interference(NamedTuple):
+    """Smaller is better, with actual intersections dominating proximity."""
+
+    area: float
+    crossings: int
+    vertex_area: float
+
+    @property
+    def clear(self) -> bool:
+        return not any(self)

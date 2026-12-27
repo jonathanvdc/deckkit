@@ -90,3 +90,24 @@ def test_label_can_participate_in_fitting(compiler):
 
     assert result(False).find(key="note")
     assert result(True).find(key="compact")
+
+
+def test_automatic_fallback_can_be_inspected(compiler):
+    from deckkit import Deck
+    from deckkit.inspection import LayoutOverlay, check_placements
+    from deckkit.views import Slide
+
+    diagram = Annotated(
+        rect().key("source"),
+        *(
+            Label(Anchor("source"), rect(), placement=Beside(alternatives=()), key=k)
+            for k in ("one", "two")
+        ),
+    )
+    scene = Deck([Slide(diagram)]).inspect().slide(1).state()
+    (finding,) = scene.check(check_placements)
+    assert finding.location.key == "two"
+    assert finding.details.interference.area == 800
+    assert 'data-diagnostic="placement-conflict"' in scene.render_svg(
+        overlay=LayoutOverlay(checks=(check_placements,))
+    )

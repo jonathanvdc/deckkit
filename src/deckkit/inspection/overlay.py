@@ -12,7 +12,7 @@ from ..layout import FIRST_BASELINE, LAST_BASELINE
 from ..units import pt
 from ._explanation import descriptions
 from .changes import ChangeKind
-from .checks import BoundaryDetails, OverflowDetails, SceneRule
+from .checks import BoundaryDetails, OverflowDetails, PlacementConflict, SceneRule
 from .diagnostics import Diagnostic
 from .queries import LayoutRoot
 from .snapshot import LayoutNode
@@ -211,6 +211,13 @@ class LayoutOverlay:
 def _warning(identity: ViewIdentity, finding: Diagnostic) -> OverlayGroup | None:
     red = "#dc2626"
     details = finding.details
+    if isinstance(details, PlacementConflict):
+        return OverlayGroup(
+            identity,
+            _IDENTITY,
+            (OverlayMark("excess", details.bounds, red),),
+            diagnostic=finding,
+        )
     if isinstance(details, SpatialConflict):
         gap = details.proximity
         points = gap.intersection

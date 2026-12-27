@@ -4,22 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Literal, NamedTuple
+from typing import Literal
 
 from .geometry import Bounds, OrientedBounds, PathGeometry, Point
+from .spatial import Interference
 from .units import Length, pt, require_length
-
-
-class Interference(NamedTuple):
-    """Smaller is better, with actual intersections dominating proximity."""
-
-    area: float
-    crossings: int
-    vertex_area: float
-
-    @property
-    def clear(self) -> bool:
-        return not any(self)
 
 
 @dataclass(frozen=True)

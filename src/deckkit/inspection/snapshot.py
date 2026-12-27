@@ -27,6 +27,7 @@ from ..layout import (
 )
 from ..layout.evidence import MeasurementRequest
 from ..layout.provenance import SizeDerivation
+from ..spatial import Interference
 from ..units import Length
 from ._explanation import explain
 from .queries import LayoutQuery, LayoutRoot, root_selector
@@ -65,6 +66,7 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
     overflow: AxisSet
     local_overflow: AxisSet
     contributes_to_fit: bool
+    interference: Interference | None
     children: tuple[LayoutNode, ...]
 
     @cached_property
@@ -243,6 +245,7 @@ def capture(
             exports=resolved.exports,
             hidden=resolved.hidden,
             contributes_to_fit=placement.contributes_to_fit,
+            interference=placement.interference,
             children=tuple(visit(p) for p in resolved.children),
         )
 

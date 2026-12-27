@@ -209,7 +209,9 @@ class ResolvedLabel(ResolvedAnnotation):
         width, height = rotated_size(plan.width, plan.height, angle)
         x = target.x - width * self.alignment.x + (width - plan.width) / 2
         y = target.y - height * self.alignment.y + (height - plan.height) / 2
-        return plan.place(x, y, rotation=angle)
+        return replace(
+            plan.place(x, y, rotation=angle), interference=selected.interference
+        )
 
 
 def _obstacles(

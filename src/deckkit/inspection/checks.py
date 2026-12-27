@@ -11,6 +11,7 @@ from ..drawables import DrawableText
 from ..drawables.geometry import drawing_elements
 from ..geometry import Bounds, Transform
 from ..layout import AxisSet, LayoutViolation
+from ..spatial import Interference
 from ..units import Length, exceeds, require_length
 from .diagnostics import Diagnostic, Severity
 
@@ -54,6 +55,7 @@ class DiagnosticCode:
     OUT_OF_BOUNDS = "out-of-bounds"
     SMALL_FONT = "small-font"
     OVERLAP = "overlap"
+    PLACEMENT_CONFLICT = "placement-conflict"
     CLEARANCE = "clearance"
     CROSSING = "crossing"
     UNSTABLE_VALUE = "unstable-value"
@@ -119,6 +121,30 @@ def check_layout(scene: SceneInspection) -> Iterator[Diagnostic]:
                 details,
                 group_key=details,
             )
+
+
+@dataclass(frozen=True)
+class PlacementConflict:
+    bounds: Bounds
+    interference: Interference
+
+
+@SceneCheck
+def check_placements(scene: SceneInspection) -> Iterator[Diagnostic]:
+    """Report automatic placement fallbacks, including hidden reservations."""
+    for node in scene.layout.walk():
+        cost = node.interference
+        if cost is None or node.hidden:
+            continue
+        details = PlacementConflict(node.bounds, cost)
+        yield Diagnostic(
+            DiagnosticCode.PLACEMENT_CONFLICT,
+            Severity.WARNING,
+            scene.at(node),
+            f"No clear label position. Overlap {cost.area:g} pt², route crossings {cost.crossings}, vertex buffer overlap {cost.vertex_area:g} pt²",
+            details,
+            group_key=details,
+        )
 
 
 @SceneCheck
