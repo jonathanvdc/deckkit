@@ -314,3 +314,41 @@ def test_unavailable_paths_do_not_give_a_route_false_priority(compiler):
     scene = compiler.compile_view(graph, inspect=True).inspect()
     assert not scene.layout.find(key="missing").anchors_available
     assert not scene.check(no_overlap("one", "tag"))
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+def test_hidden_segment_inside_a_boundary_is_not_blocked_by_partial_label(
+    compiler, reverse
+):
+    graph = Graph(
+        {"a": box(), "b": box()},
+        [
+            Edge(
+                *(("b", "a") if reverse else ("a", "b")),
+                key="link",
+                route=Automatic(avoid_labels=True),
+            )
+        ],
+        layout=ExplicitLayout(
+            {"a": Point(pt(50), pt(50)), "b": Point(pt(160), pt(50))}
+        ),
+        annotations=[Label(Anchor("a", offset_x=pt(-6)), box(16), key="tag")],
+    )
+    scene = compiler.compile_view(graph, inspect=True).inspect()
+    assert not scene.check(no_overlap("link", "tag"))
+    assert scene.layout.find(key="link").path.length == pt(90)
+
+
+def test_deliberate_interior_anchor_still_respects_an_internal_label(compiler):
+    view = Annotated(
+        HStack(box(60).key("a"), box().key("b"), spacing=pt(120)),
+        Connector(
+            Anchor("a", RelativePoint.center),
+            "b",
+            key="link",
+            route=Automatic(avoid_labels=True),
+        ),
+        Label(Anchor("a", offset_x=pt(18)), box(10), key="tag"),
+    )
+    scene = compiler.compile_view(view, inspect=True).inspect()
+    assert not scene.check(no_overlap("link", "tag"))

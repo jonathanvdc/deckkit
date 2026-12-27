@@ -18,7 +18,11 @@ _NUDGE = POINT_TOLERANCE * 10
 
 @dataclass(frozen=True)
 class Automatic:
-    """Follow layout guides and detour around other graph nodes."""
+    """Follow layout guides and detour around graph nodes or reserved labels.
+
+    Set avoid_labels to route around independent annotations in either
+    Graph or Annotated, including hidden labels that still reserve space.
+    """
 
     clearance: Length = pt(6)
     avoid_labels: bool = False
@@ -110,6 +114,12 @@ def _detour(a: Point, b: Point, obstacles: list[Bounds]) -> list[Point] | None:
     return None
 
 
+def _on_axis_segment(u: Point, v: Point, w: Point) -> bool:
+    return (u.x == v.x == w.x and min(u.y, w.y) <= v.y <= max(u.y, w.y)) or (
+        u.y == v.y == w.y and min(u.x, w.x) <= v.x <= max(u.x, w.x)
+    )
+
+
 def _square_detour(path: list[Point], obstacles: list[Bounds]) -> list[Point]:
     """Try the outer tracks of an existing detour between two side anchors."""
     start, *inner, end = path
@@ -134,9 +144,7 @@ def _square_detour(path: list[Point], obstacles: list[Bounds]) -> list[Point]:
                 continue
             if len(simplified) > 1:
                 u, v = simplified[-2:]
-                if (u.x == v.x == p.x and min(u.y, p.y) <= v.y <= max(u.y, p.y)) or (
-                    u.y == v.y == p.y and min(u.x, p.x) <= v.x <= max(u.x, p.x)
-                ):
+                if _on_axis_segment(u, v, p):
                     simplified.pop()
             simplified.append(p)
         if len(simplified) - 2 >= len(best):
@@ -234,14 +242,22 @@ class GraphRouter:
         # Captions fully inside an endpoint are already protected by its
         # boundary. A feedback edge still traverses its own enclosure.
         protected = tuple(
-            port.region
+            port
             for side, port in (("start", context.start), ("end", context.end))
             if side != self.enclosure_end
         )
         return tuple(
             region.bounds
             for region in context.label_obstacles
-            if not any(box.encloses(region) for box in protected)
+            if not any(
+                port.region.encloses(region)
+                and (
+                    port.position is None
+                    or not port.region.contains(port.point, inset=POINT_TOLERANCE)
+                    or region.contains(port.point)
+                )
+                for port in protected
+            )
         )
 
     def route(
@@ -411,10 +427,12 @@ class GraphRouter:
         # A side that already faces the other endpoint needs no extra bend.
         if (
             not guides
-            and not any(box.clip_interval(start.point, end.point) for box in obstacles)
+            and (not obstacles or not _blocked(context.via().points, obstacles))
             and all(
                 p == port.point
                 or port.bounds.clip_interval(start.point, end.point) is None
+                # An inset side anchor can still point straight outward.
+                or _on_axis_segment(start.point, p, end.point)
                 for p, port in ((a, start), (b, end))
             )
         ):
