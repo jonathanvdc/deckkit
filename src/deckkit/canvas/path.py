@@ -249,7 +249,8 @@ class Path(CanvasElement):
         """Approximate the stroke centerline using the same contours as clipping."""
         commands = self._local_commands()
         for contour in flatten_path(commands):
-            yield from zip(contour, contour[1:])
+            points = contour.outline
+            yield from zip(points, points[1:])
 
     def path_fragment(self, run: PathGeometry) -> Path:
         if self.fill is not None:

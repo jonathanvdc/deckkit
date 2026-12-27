@@ -23,13 +23,19 @@ def encloses(clip: Bounds, bounds: Bounds) -> bool:
     return clip.contains(bounds) or clip.expanded(POINT_TOLERANCE).contains(bounds)
 
 
+def _same_point(a: Point, b: Point) -> bool:
+    return (
+        max(abs((a.x - b.x).points), abs((a.y - b.y).points)) <= POINT_TOLERANCE.points
+    )
+
+
 def clip_segment(start: Point, end: Point, clip: Bounds) -> tuple[Point, Point] | None:
     interval = clip.clip_interval(start, end, include_touch=True)
     if interval is None:
         return None
     lo, hi = interval
     a, b = start.interpolate(end, lo), start.interpolate(end, hi)
-    if max(abs((a.x - b.x).points), abs((a.y - b.y).points)) <= POINT_TOLERANCE.points:
+    if _same_point(a, b):
         return None
     return a, b
 
@@ -40,8 +46,10 @@ def clipped_runs(
     """Yield connected visible runs without bridging a trip outside the frame."""
     run: list[Point] = []
     for start, end in zip(points, points[1:]):
+        if _same_point(start, end):
+            continue
         segment = clip_segment(start, end, clip)
-        if run and (segment is None or run[-1] != segment[0]):
+        if run and (segment is None or not _same_point(run[-1], segment[0])):
             yield tuple(run)
             run = []
         if segment is not None:
@@ -52,17 +60,34 @@ def clipped_runs(
         yield tuple(run)
 
 
+@dataclass(frozen=True)
+class Contour:
+    points: tuple[Point, ...]
+    closed: bool = False
+
+    @property
+    def outline(self) -> tuple[Point, ...]:
+        return (*self.points, self.points[0]) if self.closed else self.points
+
+    def strokes(self, clip: Bounds) -> Iterable[tuple[Point, ...]]:
+        runs = list(clipped_runs(self.outline, clip))
+        # A closed shape has no cap or dash restart at its first vertex.
+        if self.closed and len(runs) > 1 and _same_point(runs[0][0], runs[-1][-1]):
+            runs[0] = runs.pop() + runs[0][1:]
+        return runs
+
+
 def flatten_path(
     commands: Iterable[DrawablePathCommand],
-) -> Iterable[tuple[Point, ...]]:
+) -> Iterable[Contour]:
     """Iterate the separate contours of a path as polylines."""
     result: list[Point] = []
     current = None
     start = None
     for command in commands:
         if isinstance(command, PathMove):
-            if result:
-                yield tuple(result)
+            if len(result) > 1:
+                yield Contour(tuple(result))
             current = start = command.point
             result = [current]
         elif isinstance(command, PathLine) and current is not None:
@@ -103,23 +128,25 @@ def flatten_path(
                 )
             current = command.end
         elif isinstance(command, PathClose) and start is not None:
-            result.append(start)
+            if len(result) > 1:
+                yield Contour(tuple(result), closed=True)
+            result = [start]
             current = start
-    if result:
-        yield tuple(result)
+    if len(result) > 1:
+        yield Contour(tuple(result))
 
 
-def ellipse_contour(bounds: Bounds) -> tuple[Point, ...]:
+def ellipse_contour(bounds: Bounds) -> Contour:
     """Approximate an ellipse as a closed contour when it needs clipping."""
     return _rounded_outline(bounds, bounds.width / 2, bounds.height / 2)
 
 
-def rectangle_contour(bounds: Bounds, radius: Length) -> tuple[Point, ...]:
+def rectangle_contour(bounds: Bounds, radius: Length) -> Contour:
     r = min(radius, bounds.width / 2, bounds.height / 2)
     return _rounded_outline(bounds, r, r)
 
 
-def _rounded_outline(bounds: Bounds, rx: Length, ry: Length) -> tuple[Point, ...]:
+def _rounded_outline(bounds: Bounds, rx: Length, ry: Length) -> Contour:
     left, right = bounds.x + rx, bounds.x + bounds.width - rx
     top, bottom = bounds.y + ry, bounds.y + bounds.height - ry
     centers = ((right, bottom), (left, bottom), (left, top), (right, top))
@@ -133,9 +160,9 @@ def _rounded_outline(bounds: Bounds, rx: Length, ry: Length) -> tuple[Point, ...
             )
             if not points or points[-1] != point:
                 points.append(point)
-    if points[-1] != points[0]:
-        points.append(points[0])
-    return tuple(points)
+    if len(points) > 1 and _same_point(points[-1], points[0]):
+        points.pop()
+    return Contour(tuple(points), closed=True)
 
 
 @dataclass(frozen=True)
@@ -152,17 +179,17 @@ class ClippedContours:
 
 
 def clip_contours(
-    contours: Iterable[tuple[Point, ...]], clip: Bounds, *, filled: bool, stroked: bool
+    contours: Iterable[Contour], clip: Bounds, *, filled: bool, stroked: bool
 ) -> ClippedContours:
     fills = []
     strokes: list[tuple[Point, ...]] = []
-    for points in contours:
+    for contour in contours:
         if filled:
-            polygon = _clip_polygon(points, clip)
+            polygon = _clip_polygon(contour.points, clip)
             if polygon:
                 fills.append(polygon)
         if stroked:
-            strokes.extend(clipped_runs(points, clip))
+            strokes.extend(contour.strokes(clip))
     return ClippedContours(tuple(fills), tuple(strokes))
 
 

@@ -1236,3 +1236,40 @@ def test_split_contours_inherit_opacity_and_navigation(compiler):
     markup = svg.render(drawing)
     assert 'fill-opacity="0.33"' in markup
     assert 'stroke-opacity="0.33"' in markup
+
+
+def test_crop_preserves_corner_join_across_closed_outline_start(compiler):
+    box = Rect(Bounds(pt(0), pt(0), pt(100), pt(100)), stroke=Stroke(width=pt(10)))
+    scene = CanvasScene(box, clip=Bounds(pt(50), pt(0), pt(50), pt(100)))
+    result = compiler.compile_view(Canvas(lambda *_: scene))
+    (outline,) = [
+        n for n in result.drawable.walk() if isinstance(n, DrawablePath) and n.stroke
+    ]
+    assert outline.commands == (
+        PathMove(_point(50, 0)),
+        PathLine(_point(100, 0)),
+        PathLine(_point(100, 100)),
+        PathLine(_point(50, 100)),
+    )
+
+
+@pytest.mark.parametrize("delta", [0, 1e-7])
+def test_negligible_leg_does_not_split_the_visible_path(compiler, delta):
+    from deckkit.geometry import PathGeometry
+
+    path = Path(
+        (
+            MoveTo(_point(-10, 20)),
+            LineTo(_point(50, 20)),
+            LineTo(_point(50 + delta, 20)),
+            LineTo(_point(50, 50)),
+        ),
+        key="path",
+    )
+    scene = CanvasScene(path, clip=Bounds(pt(0), pt(0), pt(100), pt(100)))
+    assert scene.anchors["path"] == PathGeometry(
+        (_point(0, 20), _point(50, 20), _point(50, 50))
+    )
+    result = compiler.compile_view(Canvas(lambda *_: scene))
+    (outline,) = [n for n in result.drawable.walk() if isinstance(n, DrawablePath)]
+    assert [type(c) for c in outline.commands] == [PathMove, PathLine, PathLine]
