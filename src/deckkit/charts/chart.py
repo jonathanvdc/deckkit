@@ -12,7 +12,7 @@ from ..units import Length, pt, require_length
 from ..views.canvas import Canvas
 from ..views.composite_view import CompositeView
 from ..views.view import View
-from .axes import DEFAULT_AXIS, Axis, MeasuredAxis, lower_axes
+from .axes import DEFAULT_AXIS, Axis, AxisLayout, MeasuredAxis
 from .content import ChartContent, DomainContribution, chart_content
 from .context import ChartContext, ResolvedPositionScale
 from .labels import place_labels
@@ -122,24 +122,13 @@ class Chart(CompositeView):
             "y", contributions, self.y_scale, provisional_plot
         )
         horizontal = MeasuredAxis.measure(
-            canvas, size, provisional_x, self.x_axis, "x", legend.x_limits
+            canvas, provisional_x, self.x_axis, "x", legend.x_limits
         )
         vertical = MeasuredAxis.measure(
-            canvas, size, provisional_y, self.y_axis, "y", legend.y_limits
+            canvas, provisional_y, self.y_axis, "y", legend.y_limits
         )
-        bottom = horizontal.thickness if horizontal else pt(0)
-        left = vertical.thickness if vertical else pt(0)
-        plot_bounds = Bounds(
-            provisional_plot.x + left,
-            provisional_plot.y,
-            max(pt(0), provisional_plot.width - left),
-            max(pt(0), provisional_plot.height - bottom),
-        )
-        size.require(
-            width=size.width - provisional_plot.width + left + pt(1),
-            height=size.height - provisional_plot.height + bottom + pt(1),
-            reason="Chart insets, axes and legend leave no room for the plot",
-        )
+        axes = AxisLayout.fit(size, provisional_plot, horizontal, vertical)
+        plot_bounds = axes.plot
         provisional = ChartContext(
             canvas,
             plot_bounds,
@@ -184,14 +173,8 @@ class Chart(CompositeView):
             automatic=self.label_policy == "automatic",
         )
         clipped = (*marks, *(CanvasItem(e, plot_bounds) for e in labels))
-        axes = lower_axes(
-            plot_bounds,
-            chart_context.x_scale,
-            chart_context.y_scale,
-            horizontal,
-            vertical,
-        )
-        return CanvasScene(*axes, *clipped, *legend.elements)
+        axis_elements = axes.elements(chart_context.x_scale, chart_context.y_scale)
+        return CanvasScene(*axis_elements, *clipped, *legend.elements)
 
 
 def _plot_bounds(size: CanvasSize, insets: ChartInsets) -> Bounds:

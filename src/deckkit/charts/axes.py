@@ -14,7 +14,7 @@ from ..theme import (
     ChartGridColor,
     ChartTickTextStyle,
 )
-from ..units import Length, pt
+from ..units import Length, exceeds, pt
 from .context import ResolvedPositionScale
 from .scales import BandScale
 from .ticks import check_tick_count
@@ -55,7 +55,6 @@ class MeasuredAxis:
     def measure(
         cls,
         canvas: CanvasContext,
-        size: CanvasSize,
         scale: ResolvedPositionScale,
         axis: Axis | None,
         channel: Literal["x", "y"],
@@ -69,24 +68,31 @@ class MeasuredAxis:
             else Bounds(pt(0), pt(0), pt(0), pt(0))
         )
         ticks = _measure_ticks(canvas, scale, axis)
-        required = title.width
-        if axis.ticks is not None or axis.label_policy == "all":
+        return cls(axis, channel, limits, ticks, title)
+
+    @property
+    def minimum_length(self) -> Length:
+        required = self.title.width
+        if self.spec.ticks is not None or self.spec.label_policy == "all":
             required = max(
                 (
                     required,
-                    *(b.width if channel == "x" else b.height for _, _, b in ticks),
+                    *(
+                        b.width if self.channel == "x" else b.height
+                        for _, _, b in self.ticks
+                    ),
                 )
             )
-        occupied = (size.width if channel == "x" else size.height) - (
-            limits[1] - limits[0]
-        )
-        minimum = occupied + required
+        return required
+
+    def require_space(self, size: CanvasSize) -> None:
+        extent = size.width if self.channel == "x" else size.height
+        minimum = extent - (self.limits[1] - self.limits[0]) + self.minimum_length
         size.require(
-            width=minimum if channel == "x" else pt(0),
-            height=minimum if channel == "y" else pt(0),
-            reason=f"Chart {channel}-axis text cannot fit the frame",
+            width=minimum if self.channel == "x" else pt(0),
+            height=minimum if self.channel == "y" else pt(0),
+            reason=f"Chart {self.channel}-axis text cannot fit the frame",
         )
-        return cls(axis, channel, limits, ticks, title)
 
     def title_center(self, preferred: Length) -> Length:
         half = self.title.width / 2
@@ -101,7 +107,54 @@ class MeasuredAxis:
         return pt(8) + tick + (self.title.height + pt(4) if self.spec.title else pt(0))
 
 
-def lower_axes(
+@dataclass(frozen=True)
+class AxisLayout:
+    plot: Bounds
+    horizontal: MeasuredAxis | None
+    vertical: MeasuredAxis | None
+
+    @classmethod
+    def fit(
+        cls,
+        size: CanvasSize,
+        area: Bounds,
+        horizontal: MeasuredAxis | None,
+        vertical: MeasuredAxis | None,
+    ) -> AxisLayout:
+        bottom = horizontal.thickness if horizontal else pt(0)
+        left = vertical.thickness if vertical else pt(0)
+        size.require(
+            width=size.width - area.width + left + pt(1),
+            height=size.height - area.height + bottom + pt(1),
+            reason="Chart insets, axes and legend leave no room for the plot",
+        )
+        plot = Bounds(area.x + left, area.y, area.width - left, area.height - bottom)
+        if horizontal and vertical:
+            # Give the corner to the x labels if the y title and mandatory
+            # ticks can fit above it. Otherwise keep the x text to the right.
+            top, limit = vertical.limits
+            corner = plot.y + plot.height + pt(4)
+            if vertical.minimum_length > corner - top:
+                start, end = horizontal.limits
+                horizontal = replace(
+                    horizontal, limits=(max(start, plot.x - pt(4)), end)
+                )
+            elif horizontal.title_center(
+                plot.center.x
+            ) - horizontal.title.width / 2 < plot.x - pt(4):
+                vertical = replace(vertical, limits=(top, min(limit, corner)))
+        for axis in (horizontal, vertical):
+            if axis is not None:
+                axis.require_space(size)
+        return cls(plot, horizontal, vertical)
+
+    def elements(
+        self, x_scale: ResolvedPositionScale, y_scale: ResolvedPositionScale
+    ) -> tuple[CanvasElement, ...]:
+        return _lower_axes(self.plot, x_scale, y_scale, self.horizontal, self.vertical)
+
+
+def _lower_axes(
     plot: Bounds,
     x_scale: ResolvedPositionScale,
     y_scale: ResolvedPositionScale,
@@ -123,7 +176,7 @@ def lower_axes(
         )
         ticks = _tick_items(horizontal, x_scale)
         if vertical is not None and any(
-            t.center - t.bounds.width / 2 < plot.x - pt(4) for t in ticks
+            exceeds(plot.x - pt(4), t.center - t.bounds.width / 2) for t in ticks
         ):
             # A wide x tick occupies the lower-left corner. Keep the bottom
             # y tick above it, without shifting either grid line.

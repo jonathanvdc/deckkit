@@ -816,3 +816,40 @@ def test_axis_titles_participate_in_fitting(compiler, channel):
     view = ViewThatFits(chart, "fallback").frame(width=pt(180), height=pt(160))
     nodes = list(compiler.compile_view(view).drawable.walk())
     assert [t.text for t in of_type(nodes, DrawableText)] == ["fallback"]
+
+
+@pytest.mark.parametrize("height", [182, 238, 300])
+def test_long_vertical_title_and_rotated_x_ticks_share_a_corner(compiler, height):
+    from itertools import combinations
+
+    points = PointMark(range(8), x=value("x", lambda n: -30000 + n), y=value("y", int))
+    nodes = draw(
+        compiler,
+        points,
+        width=550,
+        height=height,
+        x_axis=Axis(title="Time", label_rotation=-45),
+        y_axis=Axis(title="Compilation cost"),
+    )
+    labels = of_type(nodes, DrawableText)
+    assert any(t.text == "Compilation cost" for t in labels)
+    for a, b in combinations(labels, 2):
+        assert a.bounds.intersection(b.bounds) is None
+
+
+@pytest.mark.parametrize("count", [10, 11, 12])
+def test_reserved_corner_cannot_be_reassigned_by_rounding(count):
+    from deckkit import Compiler
+    from deckkit.themes import ClarityTheme
+
+    compiler = Compiler(ClarityTheme())
+    mark = PointMark([0, 1], x=value("X", float), y=value("Y", float))
+    nodes = draw(
+        compiler,
+        mark,
+        x_axis=Axis(ticks=(0,), formatter=lambda x: "X" * count),
+        y_axis=Axis(ticks=(1,), formatter=lambda y: "W" * 6, label_rotation=90),
+        width=180,
+        height=95,
+    )
+    assert all(t.bounds.y >= pt(-1e-6) for t in of_type(nodes, DrawableText))
