@@ -390,6 +390,13 @@ class _Task:
             return (1, -self.annotation.priority)
         return (0, 0)
 
+    def inherits_hidden(self, anchors: _Anchors) -> bool:
+        return self.annotation.inherit_visibility and any(
+            anchors.is_unavailable(target)
+            or (target in anchors.bounds and not anchors.bounds[target].visible)
+            for target in self.annotation.visibility_dependencies
+        )
+
     def suppress_if_unavailable(self, anchors: _Anchors) -> Placement | None:
         annotation, child = self.annotation, self.child
         if not anchors.unavailable or not any(
@@ -397,11 +404,7 @@ class _Task:
         ):
             return None
         # A missing waypoint alone cannot hide a visible connector.
-        suppressed = annotation.inherit_visibility and any(
-            anchors.is_unavailable(target)
-            for target in annotation.visibility_dependencies
-        )
-        if not (child.traits.hidden or suppressed):
+        if not (child.traits.hidden or self.inherits_hidden(anchors)):
             # An unresolved endpoint may suppress the whole connector even
             # when a waypoint has already disappeared.
             if annotation.inherit_visibility and any(
@@ -427,10 +430,7 @@ class _Task:
         )
 
     def publish(self, placement: Placement, anchors: _Anchors) -> Placement:
-        if self.annotation.inherit_visibility and any(
-            not anchors.bounds[target].visible
-            for target in self.annotation.visibility_dependencies
-        ):
+        if self.inherits_hidden(anchors):
             placement = replace(placement, hidden=True)
         anchors.collect(placement, annotation=True)
         return placement

@@ -138,3 +138,27 @@ def test_unordered_routes_cannot_silently_reassign_connector_geometry(compiler):
     )
     with pytest.raises(TypeError, match="arrows.*ordered sequence"):
         compiler.compile_view(view)
+
+
+@pytest.mark.parametrize("forward", [False, True])
+@pytest.mark.parametrize("visible", [True, None, False])
+def test_unavailable_waypoint_follows_hidden_endpoint_unless_forced(
+    compiler, forward, visible
+):
+    from deckkit.annotations import Polyline
+
+    group = NodeGroup(
+        {"gone": Rectangle().hidden(), "keep": Text("a")}, reserve_hidden=False
+    ).key("g")
+    content = HStack(group, Text("Hidden").key("a").hidden(), Text("B").key("b"))
+    route = Polyline(Port("g", "gone"))
+    link = Connector(
+        "caption" if forward else "a", "b", key="link", visible=visible, route=route
+    )
+    view = Annotated(content, link, Label(Anchor("a"), "foo", key="caption"))
+    if visible:
+        with pytest.raises(ValueError, match="unavailable attachment"):
+            compiler.compile_view(view)
+    else:
+        layout = compiler.compile_view(view, inspect=True).layout
+        assert not layout.find(key="link").anchors_available
