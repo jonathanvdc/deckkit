@@ -128,12 +128,18 @@ receives opaque children that can be measured, along with services for
 font resolution and text measurement. A `ProposedSize` can leave either
 dimension as `None` to ask for the child's ideal size.
 
+For custom drawing, override `LayoutView.resolve_presentation()`. Its
+result implements `make_drawable(placement, bounds, metadata, children)`.
+The default draws a container. For example, tables use the same sizing
+policy for editable PowerPoint tables and collections of shapes. Their
+presentation chooses how to draw the measured cells.
+
 Return `LayoutPlan.box(width, height, placements)` for a rectangular
 allocation or pass a `LayoutGeometry` to `LayoutPlan(geometry, placements)`.
 Each call to `measured = child.measure(proposal)` returns a fresh
 `Measurement`. Equivalent calls share `measured.plan` while retaining
-their own proposal and request identity. Pass the measurement to
-`measured.place(x, y)`. A policy may measure a child repeatedly
+their own proposal and request identity. Call `measured.place(x, y)` to
+place the child that produced the measurement. A policy may measure a child repeatedly
 but may place each supplied child at most once. Repeated occurrences need
 distinct child identities. Use finite, nonnegative dimensions. Negative
 offsets and paint outside the allocation are allowed. A proposal is advisory, and clipping is explicit.
@@ -148,7 +154,7 @@ The plan keeps layout decisions separate from rendering data.
   to `LayoutPlan.box`. The direct constructor accepts `declared_exports`
   and `declared_violations`. Read the combined results via `plan.exports`
   and `plan.violations`.
-- `selection` records the active alternatives from the final placements.
+- `decisions.alternatives` records the active alternatives from the final placements.
 - `payload` can hold an immutable, policy-specific value such as text metrics.
   Retrieve it with `plan.require_payload(MyPayload)` during placement.
 
@@ -204,11 +210,32 @@ to center one child in the widest ideal width of all participants.
 A custom policy can return
 `LayoutDependencies(shared_widths=((group, children[0]),))` from
 `dependencies(self, children)`. Each participant must be a direct child.
-A reader without a participant can declare `width_groups=frozenset({group})`. During measurement, call
-`context.shared_width(group)` to obtain a `LayoutDimension`. The engine
-caches each maximum for the current pass and measurement environment.
+A reader without a participant can declare `width_groups=frozenset({group})`.
+During measurement, call `context.shared_width(group)` to obtain a
+`LayoutDimension`.
+
+The engine registers participants across the tree, then propagates
+their inputs to readers and ancestors. Keep `dependencies` pure. The
+engine can call it again after resolving a sibling's inputs, and group
+membership must stay the same. Each pass caches the maximum by the
+inputs read by the participants. Changing a shared width can improve
+or worsen fit, so the engine drops monotonicity for those inputs.
+
 A participant must be able to measure its ideal width independently of
 the result. The engine reports circular dependencies.
+
+### Lay out columns
+
+Grids and tables share `resolve_tracks` from `deckkit.layout.policies`.
+Collect a `TrackRequirement(start, end, minimum, ideal)` for each cell.
+Use zero-based column indices with an exclusive end and pass widths as
+`LayoutDimension` values to preserve their measurement history.
+
+`resolve_tracks(columns, requirements, proposal, spacing=gap)` computes
+the minimum and preferred widths, then distributes the available space.
+The resulting `TrackAllocation` gives the offset of a column through
+`origin(index)` and the width of a cell through `span(start, end)`.
+Spans include their interior gaps. Use `extent` for the overall width.
 
 ### Compose traceable measurements
 
@@ -334,6 +361,11 @@ a label or other decoration extends beyond the primary content. Its local
 origin lets a parent align the primary content within a constrained frame.
 `placement.fitting_bounds` applies translation and rotation.
 `LayoutGeometry.union(placements)` combines contributing rectangles.
+Use `LayoutPlan.container(allocation, placements)` when only those
+rectangles need to fit. Use `LayoutPlan.enclosing(allocation, placements)`
+when the full allocation and any protrusions must fit. Fit and containment
+checks tolerate differences of up to 0.000001 pt from arithmetic rounding.
+Measurement cache keys keep the exact proposals.
 
 A proposal alone is advisory. To constrain a placement, pass
 `constraints=(FitsWithin(placement, "width"),)` to `LayoutPlan`,
@@ -347,8 +379,10 @@ a frame and `LayoutPlan.rotating` for a rotated child.
 
 Child overflow propagates unless a placement declares
 `contributes_to_fit=False`. Sizing references can pass along violation
-evidence via `plan.reference_violations`. Raise `LayoutOverflow` if no plan
-can be measured. See [layout inspection](inspection.md) for examples of
+evidence via `plan.reference_violations`. If measurement cannot produce a plan, raise
+`LayoutOverflow(available, required)` with two dimensions on the same
+axis or two `LayoutSize` values. The failed probe retains the originating
+view and the two sides of each failed comparison. See [layout inspection](inspection.md) for examples of
 checking the resulting placements and drawing geometry.
 
 `LayoutPlan.wrapping(placement)` forwards the child's fitting requirements,

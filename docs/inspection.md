@@ -155,8 +155,9 @@ their applied font size through `node.decisions.font_size`.
 For a flexible child it can show the parent width minus siblings and gaps.
 `node.sizing` explains the resulting fitting width and height. Both are
 optional. DeckKit collects these calculations as policies compose
-[layout operations](design.md#compose-traceable-measurements). Each `SizeExpression` describes the operation, measured
-extent and inputs. A maximum exposes every tie through `controlling`.
+[layout operations](design.md#compose-traceable-measurements).
+Each `SizeExpression` describes the operation, measured extent and inputs.
+`SizeDerivation` pairs the expressions for width and height. A maximum exposes every tie through `controlling`.
 Sums keep padding and spacing separate from the measured children.
 The calculation graph shares repeated inputs. Input resolution and
 constraint attribution are lazy. `assessment.failures` gives the local
