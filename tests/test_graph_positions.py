@@ -289,3 +289,23 @@ def test_preferred_ports_can_reorder_siblings_unless_order_is_explicit():
     assert not result.unmet
     assert result.centers["b"].x < result.centers["a"].x
     assert LayeredLayout(ordering="declared", constraints=rules).layout(context).unmet
+
+
+def test_tied_soft_preferences_do_not_search_all_sibling_permutations(monkeypatch):
+    from deckkit.constraints import PositionProblem
+
+    calls = 0
+    original = PositionProblem.try_solve
+
+    def count(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        assert calls <= 3
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(PositionProblem, "try_solve", count)
+    keys = "abcdefgh"
+    result = LayeredLayout(
+        constraints=[Pin(k, x=pt(0), strength="weak") for k in keys]
+    ).layout(_context(keys))
+    assert result.unmet and len(result.centers) == len(keys)

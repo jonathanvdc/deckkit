@@ -86,12 +86,26 @@ def _reorder(
     if best is not None and best.penalty <= POINT_TOLERANCE.points:
         return graph, best
 
-    def overlap(solution: PositionSolution) -> tuple[str, str] | None:
+    def cross(point: Point) -> Length:
+        return point.x if vertical else point.y
+
+    def order(solution: PositionSolution) -> LayerGraph:
+        # A new order is free to move guides outside a pinned interval.
+        layers: list[list[Vertex]] = []
         for row in graph.layers:
-            keys = sorted(
+            nodes = sorted(
                 (k for k in row if isinstance(k, str)),
                 key=lambda k: cross(solution.centers[k]),
             )
+            middle = len(row) // 2
+            before = [k for k in row[:middle] if isinstance(k, int)]
+            beyond = [k for k in row[middle:] if isinstance(k, int)]
+            layers.append([*before, *nodes, *beyond])
+        return replace(graph, layers=layers)
+
+    def overlap(candidate: LayerGraph, solution: PositionSolution) -> tuple[str, str]:
+        for row in candidate.layers:
+            keys = [k for k in row if isinstance(k, str)]
             for a, b in zip(keys, keys[1:]):
                 width = (
                     boxes[a].width + boxes[b].width
@@ -105,52 +119,33 @@ def _reorder(
                     < width + gap
                 ):
                     return a, b
-        return None
-
-    def cross(point: Point) -> Length:
-        return point.x if vertical else point.y
+        raise AssertionError("Infeasible packing without overlapping nodes")
 
     after = RightOf if vertical else Below
     trials: list[tuple[PositionConstraint, ...]] = [()]
     while trials:
         rules = trials.pop()
         trial = problem.try_solve(rules)
-        if (
-            trial is None
-            or best is not None
-            and trial.penalty + POINT_TOLERANCE.points >= best.penalty
+        if trial is None:
+            continue
+        if best is not None and trial.penalty + POINT_TOLERANCE.points >= best.penalty:
+            return graph, best
+        candidate = order(trial)
+        packed = problem.try_solve(_packing(candidate, vertical, gap))
+        if packed is not None and (
+            best is None or packed.penalty + POINT_TOLERANCE.points < best.penalty
         ):
-            continue
-        pair = overlap(trial)
-        if pair is not None:
-            a, b = pair
-            trials.append((*rules, after(a, b, gap, minimum=True)))
-            trials.append((*rules, after(b, a, gap, minimum=True)))
-            continue
-        # The first feasible improvement wins. Keep channels outside the
-        # repacked rows when no space was reserved between the new neighbors.
-        layers: list[list[Vertex]] = []
-        for row in graph.layers:
-            nodes = sorted(
-                (k for k in row if isinstance(k, str)),
-                key=lambda k: cross(trial.centers[k]),
-            )
-            before = [
-                k for i, k in enumerate(row) if isinstance(k, int) and i < len(row) // 2
-            ]
-            beyond = [
-                k
-                for i, k in enumerate(row)
-                if isinstance(k, int) and i >= len(row) // 2
-            ]
-            layers.append([*before, *nodes, *beyond])
-        return replace(graph, layers=layers), trial
+            return candidate, packed
+        # Never search permutations to improve a preference. Only branch
+        # when we still need to find a feasible arrangement.
+        if best is not None:
+            return graph, best
+        a, b = overlap(candidate, trial)
+        trials.append((*rules, after(a, b, gap, minimum=True)))
+        trials.append((*rules, after(b, a, gap, minimum=True)))
 
-    if best is None:
-        # Report the conflicting declarations with the structural spacing
-        # that exposed them. Costly conflict minimization happens only once.
-        best = problem.solve(packing)
-    return graph, best
+    # Explain the structural spacing conflict only after exhausting alternatives.
+    return graph, problem.solve(packing)
 
 
 def _move_guides(
