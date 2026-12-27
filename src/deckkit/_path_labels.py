@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from math import atan2, degrees
 from typing import Literal, Union
 
+from ._label_placement import Candidate, LabelPosition, Obstacles, choose_position
 from .geometry import (
     Bounds,
     OrientedBounds,
@@ -106,7 +107,7 @@ def _beside(
     ), offset
 
 
-def label_center(
+def path_position(
     policy: PathPlacement | None,
     rotate: bool,
     requested: PathSample,
@@ -114,15 +115,14 @@ def label_center(
     segment: SegmentSelector | None,
     width: Length,
     height: Length,
-    obstacles: Iterable[OrientedBounds],
-    routes: Iterable[PathGeometry],
-) -> tuple[Point, float]:
+    obstacles: Obstacles,
+) -> LabelPosition:
     angle = tangent_angle(requested) if rotate else 0.0
     if policy is None or isinstance(policy, InlinePath):
-        return requested.point, angle
+        return LabelPosition(requested.point, angle)
     if policy.side != "auto":
         center, _ = _beside(requested, width, height, policy.side, policy.gap, angle)
-        return center, angle
+        return LabelPosition(center, angle)
     samples = [requested]
     preferred: PathSide = policy.preferred_side or "above"
     if policy.allow_sliding:
@@ -134,50 +134,21 @@ def label_center(
             for i in indices
             for t in (0.5, 0.25, 0.75, 0.125, 0.875)
         )
-    boxes = tuple(dict.fromkeys(obstacles))
-    routes = tuple(routes)
-    # Allow a little breathing room at bends and arrowheads.
-    vertices = tuple(
-        OrientedBounds(Bounds(p.x - pt(4), p.y - pt(4), pt(8), pt(8)))
-        for route in routes
-        for p in route.points
+    return choose_position(
+        _candidates(
+            samples,
+            rotate,
+            width,
+            height,
+            policy.gap,
+            preferred,
+            requested,
+            policy.preferred_side is not None,
+        ),
+        obstacles,
+        strict=policy.fallback == "error",
+        description="automatic path label",
     )
-    lines = [(a, b) for route in routes for a, b in zip(route.points, route.points[1:])]
-
-    def score(candidate: _Candidate) -> tuple[float, ...]:
-        box = candidate.region
-        overlap = sum(box.overlap_area(b) for b in boxes)
-        crossings = sum(box.interval(a, b) is not None for a, b in lines)
-        proximity = sum(box.overlap_area(v) for v in vertices)
-        travel = (
-            abs((candidate.distance - requested.distance).points)
-            + candidate.extra_gap.points
-        )
-        return (
-            overlap,
-            crossings,
-            proximity,
-            travel,
-            float(policy.preferred_side is not None and candidate.side != preferred),
-            candidate.offset.points,
-        )
-
-    # Keep tie breaks stable across builds and surface unresolvable overlaps on demand.
-    best = min(
-        _candidates(samples, rotate, width, height, policy.gap, preferred), key=score
-    )
-    if policy.fallback == "error" and any(score(best)[:3]):
-        raise ValueError("No clear placement for automatic path label")
-    return best.region.box.center, best.region.angle
-
-
-@dataclass(frozen=True)
-class _Candidate:
-    region: OrientedBounds
-    distance: Length
-    side: PathSide
-    extra_gap: Length
-    offset: Length
 
 
 def _candidates(
@@ -187,7 +158,9 @@ def _candidates(
     height: Length,
     clearance: Length,
     preferred: PathSide,
-) -> Iterable[_Candidate]:
+    requested: PathSample,
+    prefer_side: bool,
+) -> Iterable[Candidate]:
     for sample in samples:
         angle = tangent_angle(sample) if rotate else 0.0
         sides: tuple[PathSide, ...] = (
@@ -213,10 +186,11 @@ def _candidates(
             if abs(separation.points) + 1e-8 < (extent + clearance).points:
                 continue
             box = Bounds(center.x - width / 2, center.y - height / 2, width, height)
-            yield _Candidate(
+            travel = (
+                abs((sample.distance - requested.distance).points)
+                + (gap - clearance).points
+            )
+            yield Candidate(
                 OrientedBounds(box, angle),
-                sample.distance,
-                side,
-                gap - clearance,
-                offset,
+                (travel, float(prefer_side and side != preferred), offset.points),
             )

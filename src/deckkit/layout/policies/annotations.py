@@ -5,11 +5,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Union
 
+from ..._label_placement import LabelPosition, Obstacles
 from ..._path_labels import (
     InlinePath,
     PathPlacement,
     automatic,
-    label_center,
+    path_position,
 )
 from ..._routing import ConnectorRoute, Endpoint, RoutingContext
 from ...drawables import Bounds
@@ -174,7 +175,7 @@ class ResolvedLabel(ResolvedAnnotation):
             geometry = bounds[self.anchor.target]
             sample = self.anchor.sample(geometry)
             assert geometry.path is not None
-            target, angle = label_center(
+            selected = path_position(
                 self.placement,
                 self.rotate,
                 sample,
@@ -182,29 +183,33 @@ class ResolvedLabel(ResolvedAnnotation):
                 self.anchor.segment,
                 plan.width,
                 plan.height,
-                (
-                    g.region
-                    for g in bounds.values()
-                    if g.origin is None
-                    and g.obstacle
-                    and g.path is None
-                    and g.bounds != container
-                ),
-                # A wrapper re-exports its child's route. Score only the
-                # original so adding a wrapper cannot change its weight.
-                (
-                    g.path
-                    for g in bounds.values()
-                    if g.origin is None and g.path is not None
-                ),
+                _obstacles(bounds, container),
             )
         else:
-            target = _endpoint(self.anchor, bounds).point
-            angle = 0
+            selected = LabelPosition(_endpoint(self.anchor, bounds).point)
+        target, angle = selected.center, selected.angle
         width, height = rotated_size(plan.width, plan.height, angle)
         x = target.x - width * self.alignment.x + (width - plan.width) / 2
         y = target.y - height * self.alignment.y + (height - plan.height) / 2
         return plan.place(x, y, rotation=angle)
+
+
+def _obstacles(
+    bounds: Mapping[AnchorTarget, AnchorGeometry], container: Bounds
+) -> Obstacles:
+    return Obstacles.collect(
+        (
+            g.region
+            for g in bounds.values()
+            if g.origin is None
+            and g.obstacle
+            and g.path is None
+            and g.bounds != container
+        ),
+        # A wrapper re-exports its child's route. Score only the
+        # original so adding a wrapper cannot change its weight.
+        (g.path for g in bounds.values() if g.origin is None and g.path is not None),
+    )
 
 
 class _Anchors:
