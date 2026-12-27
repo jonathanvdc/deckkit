@@ -17,6 +17,7 @@ from ._marks import (
     _point_label,
     _point_label_overflow,
     _series_key,
+    check_positions,
     observe,
     with_color,
 )
@@ -70,6 +71,7 @@ class PointMark(ChartContent, Generic[Datum]):
         label: LabelSpec[Datum] | None = None,
         visible: Callable[[Datum], bool] | None = None,
     ) -> None:
+        check_positions(x, y, color)
         object.__setattr__(self, "data", tuple(data))
         if visible is not None and not callable(visible):
             raise TypeError("PointMark visible must be callable")
@@ -83,8 +85,6 @@ class PointMark(ChartContent, Generic[Datum]):
         object.__setattr__(self, "x_kind", x_kind)
         object.__setattr__(self, "y_kind", y_kind)
         object.__setattr__(self, "label", resolve_label(label))
-        if not callable(x) or not callable(y):
-            raise TypeError("PointMark x and y values must be callable")
         object.__setattr__(self, "series", series or y.label)
         if key is not None and not callable(key):
             raise TypeError("PointMark key must be callable")

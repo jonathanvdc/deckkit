@@ -12,6 +12,7 @@ from ..drawables import Bounds
 from ..geometry import Point
 from ..theme import AccentColor, ColorStyle, PrimaryColor
 from ..units import Length, pt, require_length
+from ._marks import check_channels
 from .content import (
     ChartContent,
     ChartOverflow,
@@ -65,8 +66,7 @@ class IntervalMark(ChartContent, Generic[Datum]):
     ) -> None:
         if orientation not in ("horizontal", "vertical"):
             raise ValueError("IntervalMark orientation must be horizontal or vertical")
-        if not all(callable(channel) for channel in (category, estimate, lower, upper)):
-            raise TypeError("IntervalMark channels must be callable")
+        check_channels(category=category, estimate=estimate, lower=lower, upper=upper)
         if not isinstance(stroke, Stroke):
             raise TypeError("IntervalMark.stroke must be a Stroke")
         if key is not None and not callable(key):

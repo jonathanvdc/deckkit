@@ -138,14 +138,25 @@ def group_domain(
     return declared
 
 
-def check_groups(
-    group: Value[Datum, Hashable] | None,
+def check_channels(**channels: object) -> None:
+    for name, channel in channels.items():
+        if not isinstance(channel, Value):
+            raise TypeError(
+                f"The {name} channel must be a Value. Use value('Label', accessor)"
+            )
+
+
+def check_positions(
+    x: Value[Datum, object],
+    y: Value[Datum, object],
     color: Value[Datum, Hashable] | None,
-    domain: Sequence[Hashable] | None,
+    group: Value[Datum, Hashable] | None = None,
+    domain: Sequence[Hashable] | None = None,
 ) -> None:
-    if group is not None and not isinstance(group, Value):
-        raise TypeError("The group channel must be a Value")
-    if color is not None and not isinstance(color, Value):
-        raise TypeError("The color channel must be a Value")
+    check_channels(x=x, y=y)
+    if group is not None:
+        check_channels(group=group)
+    if color is not None:
+        check_channels(color=color)
     if group is None and color is None and domain is not None:
         raise ValueError("A group domain requires a group or color channel")

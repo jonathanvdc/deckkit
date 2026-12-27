@@ -17,7 +17,7 @@ from ._marks import (
     StyleValue,
     _label_bounds,
     _series_key,
-    check_groups,
+    check_positions,
     group_domain,
     observe,
     with_color,
@@ -84,8 +84,7 @@ class BarMark(ChartContent, Generic[Datum]):
         missing_label: str | None = None,
         clipped_label: LabelSpec[Datum] | None = None,
     ) -> None:
-        if not callable(x) or not callable(y):
-            raise TypeError("BarMark x and y values must be callable")
+        check_positions(x, y, color, group, group_domain)
         if orientation not in ("vertical", "horizontal"):
             raise ValueError("BarMark orientation must be vertical or horizontal")
         if position not in ("overlay", "grouped"):
@@ -102,7 +101,6 @@ class BarMark(ChartContent, Generic[Datum]):
             "group_domain",
             tuple(group_domain) if group_domain is not None else None,
         )
-        check_groups(group, color, self.group_domain)
         object.__setattr__(self, "x", x)
         object.__setattr__(self, "y", y)
         object.__setattr__(self, "color", color)

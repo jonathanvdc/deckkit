@@ -11,6 +11,7 @@ from deckkit.charts import (
     CompositeChartContent,
     DataLabel,
     DomainContribution,
+    IntervalMark,
     Legend,
     LegendEntry,
     LinearScaleSpec,
@@ -1151,3 +1152,19 @@ def test_reversed_range_keeps_the_exact_chart_endpoint(spec):
     limits = pt(193.838), pt(26.162)
     scale = spec(domain=(1, 2)).resolve((), limits)
     assert (scale(1), scale(2)) == limits
+
+
+@pytest.mark.parametrize(
+    "mark,channels",
+    [
+        (LineMark, ("x", "y", "group", "color")),
+        (BarMark, ("x", "y", "group", "color")),
+        (PointMark, ("x", "y", "color")),
+        (IntervalMark, ("category", "estimate", "lower", "upper")),
+    ],
+)
+def test_channels_require_labeled_accessors_at_construction(mark, channels):
+    valid = {key: value(key, float) for key in channels}
+    for key in channels:
+        with pytest.raises(TypeError, match=rf"{key} channel.*value\("):
+            mark([1], **{**valid, key: float})

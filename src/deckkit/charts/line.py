@@ -18,7 +18,7 @@ from ._marks import (
     _point_label,
     _point_label_overflow,
     _series_key,
-    check_groups,
+    check_positions,
     group_domain,
     observe,
     with_color,
@@ -89,9 +89,7 @@ class LineMark(ChartContent, Generic[Datum]):
         x_kind: DomainKind | None = None,
         label: LabelSpec[Datum] | None = None,
     ) -> None:
-        if not callable(x) or not callable(y):
-            raise TypeError("LineMark x and y values must be callable")
-        check_groups(group, color, group_domain)
+        check_positions(x, y, color, group, group_domain)
         if visible is not None and not callable(visible):
             raise TypeError("LineMark visible must be callable")
         if not isinstance(stroke, Stroke) and not callable(stroke):
