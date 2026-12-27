@@ -463,3 +463,34 @@ Suppressed connectors with unavailable endpoints drop out. Routing waits
 for every dependency, so one path in a group cannot depend on another
 path in the same group. Each connector keeps its own gap, paint, identity,
 labels, and layer.
+
+## Compare positions with a bracket
+
+Use `Bracket` as a connector route and switch off the arrowhead. The two
+short tips have equal depth even when the endpoints are staggered. Attach
+an ordinary label to segment 1, the span between the bends.
+
+```python
+from deckkit.annotations import Bracket, InlinePath, Label, PathAnchor
+
+compared = Annotated(
+    steps,
+    Connector(
+        "build",
+        "test",
+        key="range",
+        end_marker="none",
+        route=Bracket("top", depth=pt(10)),
+        gap=pt(6),
+    ),
+    Label(PathAnchor("range", segment=1), "CI", placement=InlinePath()),
+)
+```
+
+For `"top"` and `"bottom"`, the bracket spans the endpoint x coordinates
+and clears both measured boxes. For `"left"` and `"right"`, it spans
+the y coordinates. Explicit `Anchor` and `PathAnchor` endpoints use their
+resolved points, including offsets. The projected positions must differ.
+The connector gap moves both tips outward together, preserving the depth.
+Use `BesidePath` for a label outside the span. A bracket and its label
+inherit endpoint visibility just like other connectors.
