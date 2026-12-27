@@ -24,7 +24,7 @@ from .layout import (
 )
 
 if TYPE_CHECKING:
-    from .inspection.trace import MeasurementRequest
+    from .layout.evidence import MeasurementRequest
 
 
 MeasurementPhase = Literal["ideal", "proposed", "fallback", "font"]

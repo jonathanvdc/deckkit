@@ -11,16 +11,12 @@ from ..units import Length
 
 if TYPE_CHECKING:
     from ..fitting import FitDecision
-    from ..inspection.trace import MeasurementRequest
-    from ..layout import (
-        ConstraintFailure,
-        Dimension,
-        FitAssessment,
-        LayoutGeometry,
-        LayoutViolation,
-        ProposedSize,
-    )
+    from .axes import Dimension
+    from .constraints import ConstraintFailure, FitAssessment, LayoutViolation
     from .dimensions import LayoutDimension
+    from .evidence import MeasurementRequest
+    from .geometry import LayoutGeometry
+    from .proposals import ProposedSize
 
 
 class Binding:

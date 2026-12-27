@@ -11,6 +11,13 @@ from ..fitting import (
     MeasurementProbe,
 )
 from ..layout import ConstraintFailure, FitAssessment
+from ..layout.evidence import (
+    EnvironmentOverride,
+    MeasurementFailure,
+    MeasurementRequest,
+    MeasurementResult,
+    OpaqueValue,
+)
 from ..layout.provenance import SizeContribution, SizeDerivation
 from .changes import ChangeKind
 from .checks import (
@@ -51,14 +58,7 @@ from .stability import (
     stable_path,
     stable_position,
 )
-from .trace import (
-    EnvironmentOverride,
-    MeasurementFailure,
-    MeasurementRequest,
-    MeasurementResult,
-    MeasurementTrace,
-    OpaqueValue,
-)
+from .trace import MeasurementTrace
 
 __all__ = [
     "AlternativeFitDecision",

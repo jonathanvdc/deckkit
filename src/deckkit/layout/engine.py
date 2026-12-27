@@ -29,8 +29,8 @@ from .proposals import ProposedSize
 
 if TYPE_CHECKING:
     from ..expanded_views import ExpandedView
-    from ..inspection import LayoutSnapshot, MeasurementRequest
-    from ..inspection.trace import MeasurementResult
+    from ..inspection import LayoutSnapshot
+    from .evidence import MeasurementRequest, MeasurementResult
 
 
 @dataclass(frozen=True)
@@ -326,7 +326,7 @@ class LayoutEngine:
         context = self.context
         recorder = None
         if trace:
-            from ..inspection._recording import TraceRecorder
+            from ._recording import TraceRecorder
 
             recorder = TraceRecorder()
             context = replace(context, _trace=recorder)
@@ -342,8 +342,12 @@ class LayoutEngine:
         snapshot = None
         if inspect or trace:
             from ..inspection.snapshot import capture
+            from ..inspection.trace import MeasurementTrace
 
             snapshot = capture(
-                child, measurement, canvas, recorder.finish() if recorder else None
+                child,
+                measurement,
+                canvas,
+                MeasurementTrace(recorder.finish()) if recorder else None,
             )
         return LayoutResult(selected, canvas, snapshot)

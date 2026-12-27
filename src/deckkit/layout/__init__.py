@@ -16,7 +16,6 @@ from .constraints import (
     FitsWithin,
     LayoutConstraint,
     LayoutViolation,
-    assess_fit,
 )
 from .dimensions import LayoutDimension, LayoutRect, LayoutSize
 from .engine import LayoutEngine, LayoutResult
@@ -50,7 +49,7 @@ from .placement import (
     VerticalAlignmentName,
     resolve_vertical_alignment,
 )
-from .plans import LayoutPlan, checked
+from .plans import LayoutPlan
 from .proposals import ProposedSize
 
 __all__ = [
@@ -98,8 +97,6 @@ __all__ = [
     "StackAxis",
     "VerticalAlignment",
     "VerticalAlignmentName",
-    "assess_fit",
-    "checked",
     "resolve_vertical_alignment",
     "validate_axes",
 ]

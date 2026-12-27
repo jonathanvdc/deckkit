@@ -25,11 +25,12 @@ from ..layout import (
     ProposedSize,
     ResolvedGeometry,
 )
+from ..layout.evidence import MeasurementRequest
 from ..layout.provenance import SizeDerivation
 from ..units import Length
 from ._explanation import explain
 from .queries import LayoutQuery
-from .trace import MeasurementRequest, MeasurementTrace
+from .trace import MeasurementTrace
 
 if TYPE_CHECKING:
     from ..layout.engine import _Child

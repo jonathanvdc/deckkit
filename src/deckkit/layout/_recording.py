@@ -7,25 +7,23 @@ from typing import cast
 
 from ..fitting import FitDecision
 from ..identity import RootSegment, ViewIdentity
-from ..layout import (
-    AxisSet,
-    ConstraintFailure,
-    LayoutContext,
-    LayoutOverflow,
-    LayoutPlan,
-    ProposedSize,
-)
-from ..layout.engine import _Child
 from ..units import Length
-from .trace import (
+from .axes import AxisSet
+from .constraints import ConstraintFailure
+from .engine import _Child
+from .evidence import (
     EnvironmentOverride,
     MeasurementFailure,
     MeasurementRequest,
     MeasurementResult,
-    MeasurementTrace,
     OpaqueValue,
     SnapshotValue,
     _MeasurementRef,
+)
+from .measurement import LayoutContext, LayoutOverflow
+from .plans import LayoutPlan
+from .proposals import (
+    ProposedSize,
 )
 
 
@@ -159,8 +157,6 @@ class TraceRecorder:
             decisions=result.decisions if result else None,
         )
 
-    def finish(self) -> MeasurementTrace:
+    def finish(self) -> tuple[MeasurementRequest, ...]:
         assert not self._stack
-        return MeasurementTrace(
-            tuple(self._record(i) for i in range(len(self._records)))
-        )
+        return tuple(self._record(i) for i in range(len(self._records)))

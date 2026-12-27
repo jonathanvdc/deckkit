@@ -28,8 +28,8 @@ from .proposals import ProposedSize
 from .provenance import SizeContribution
 
 if TYPE_CHECKING:
-    from ..inspection import MeasurementRequest
-    from ..inspection._recording import TraceRecorder
+    from ._recording import TraceRecorder
+    from .evidence import MeasurementRequest
     from .plans import LayoutPlan
 
 
