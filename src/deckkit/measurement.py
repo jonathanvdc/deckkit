@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from functools import cached_property, lru_cache
@@ -311,6 +311,27 @@ class _ShapedRow:
     indent: Length = pt(0)
     separator: _TextPiece | None = None
 
+    def metrics(self) -> tuple[Length, Length]:
+        """Height and baseline of a visual row."""
+        pieces = self.pieces
+        # A fallback face shares the same baseline and leading as an
+        # explicitly requested run of that face. Respect exact line heights.
+        ascent = max(item.metrics.ascent for item in pieces)
+        height = max(
+            item.metrics.line_height
+            if item.source.line_height is not None
+            else item.metrics.line_height + (ascent - item.metrics.ascent)
+            for item in pieces
+        )
+        descents = [item.metrics.descent for item in pieces]
+        descent = (
+            max(value for value in descents if value is not None)
+            if None not in descents
+            else None
+        )
+        baseline = baseline_offset(ascent, descent, height)
+        return height, baseline
+
 
 @dataclass(frozen=True)
 class _Shaper:
@@ -406,6 +427,114 @@ class _Shaper:
         yield from _reflow(self, line, start, breaks, space, original)
 
 
+def _metric_key(
+    span: StyledTextSpan,
+) -> tuple[Font, Length, float, Length | None, tuple[Font, ...]]:
+    return (
+        span.font,
+        span.size,
+        span.line_spacing,
+        span.line_height,
+        span.fallback_fonts,
+    )
+
+
+def _merge_metrics(line: StyledTextLine) -> StyledTextLine:
+    if len(line.spans) == 1:
+        return line
+    merged = []
+    for _, group in groupby(line.spans, _metric_key):
+        spans = list(group)
+        merged.append(replace(spans[0], text="".join(s.text for s in spans)))
+    return StyledTextLine(tuple(merged), line.background)
+
+
+def _paint_key(
+    span: StyledTextSpan,
+) -> tuple[str, str | None, tuple[str, Length] | None, tuple[str, Length] | None]:
+    return span.color, span.background, span.underline, span.strikethrough
+
+
+class _LinePaint:
+    """Index paint once per authored line without splitting shaped clusters."""
+
+    def __init__(
+        self, line: StyledTextLine, offset: int, measurer: TextMeasurer
+    ) -> None:
+        self.measurer = measurer
+        self.background = line.background
+        self.ends: list[int] = []
+        self.styles: list[StyledTextSpan] = []
+        for span in line.spans:
+            if not span.text:
+                continue
+            offset += len(span.text)
+            if self.styles and _paint_key(span) == _paint_key(self.styles[-1]):
+                self.ends[-1] = offset
+            else:
+                self.ends.append(offset)
+                self.styles.append(span)
+        self.end = offset
+
+    def _runs(self, item: _TextPiece, x: Length) -> Iterator[MeasuredTextRun]:
+        style = item.source
+        stop = len(item.text)
+        if item.offsets:
+            index = bisect_left(self.ends, item.offsets[0])
+            style = self.styles[index]
+            stop = bisect_right(item.offsets, self.ends[index])
+        # Preserve the source piece when slicing or when the measurer
+        # needs full shaping context to reconstruct missing carets.
+        run = MeasuredTextRun(
+            item.text,
+            x,
+            item.width,
+            item.metrics,
+            item.font,
+            item.requested_font,
+            item.source.size,
+            style.color,
+            style.background,
+            bool(item.source.fallback_fonts),
+            style.underline if item.text else None,
+            style.strikethrough if item.text else None,
+            source_offsets=item.offsets,
+            _piece=item if stop < len(item.text) or not item.metrics.carets else None,
+        )
+        yield run.sliced(0, stop, self.measurer)
+        while stop < len(item.text):
+            start = stop
+            index = bisect_left(self.ends, item.offsets[start])
+            style = self.styles[index]
+            stop = bisect_right(item.offsets, self.ends[index], lo=start)
+            yield replace(
+                run.sliced(start, stop, self.measurer),
+                color=style.color,
+                background=style.background,
+                underline=style.underline,
+                strikethrough=style.strikethrough,
+            )
+
+    def position(self, row: _ShapedRow, logical_start: int | None) -> MeasuredTextLine:
+        x = row.indent
+        runs: list[MeasuredTextRun] = []
+        for item in row.pieces:
+            runs.extend(self._runs(item, x))
+            x += item.width
+        trimmed = row.separator
+        wrap_space = None if trimmed is None else next(self._runs(trimmed, pt(0)))
+        height, baseline = row.metrics()
+        return MeasuredTextLine(
+            tuple(runs),
+            x,
+            height,
+            baseline,
+            self.background,
+            logical_start=logical_start,
+            wrap_space=wrap_space,
+        )
+
+
 def layout_styled_text(
     measurer: TextMeasurer,
     resolver: FontResolver,
@@ -419,148 +548,16 @@ def layout_styled_text(
     """Shape and wrap styled logical lines into positioned visual runs."""
 
     shaper = _Shaper(measurer, resolver, width, font_sample)
-    # Paint boundaries must not change kerning, fallback or wrapping.
-    paints: list[StyledTextSpan] = []
-
-    def metric_key(
-        span: StyledTextSpan,
-    ) -> tuple[Font, Length, float, Length | None, tuple[Font, ...]]:
-        return (
-            span.font,
-            span.size,
-            span.line_spacing,
-            span.line_height,
-            span.fallback_fonts,
-        )
-
-    def merge_metrics(line: StyledTextLine) -> StyledTextLine:
-        if len(line.spans) == 1:
-            return line
-        merged = []
-        for _, group in groupby(line.spans, metric_key):
-            spans = list(group)
-            merged.append(replace(spans[0], text="".join(s.text for s in spans)))
-        return StyledTextLine(tuple(merged), line.background)
-
-    def paint_at(
-        end: int,
-    ) -> tuple[str, str | None, tuple[str, Length] | None, tuple[str, Length] | None]:
-        # The original span text and semantic boundaries have no bearing
-        # on paint. The shaped piece already fixes the typography.
-        span = paints[end - 1]
-        return span.color, span.background, span.underline, span.strikethrough
-
-    def paint_runs(item: _TextPiece, x: Length) -> Iterator[MeasuredTextRun]:
-        left = pt(0)
-        start = 0
-        for (color, background, underline, strike), group in groupby(
-            item.offsets, paint_at
-        ):
-            end = start + sum(1 for _ in group)
-            right = item.prefix_width(end, measurer)
-            value = item.text[start:end]
-            metrics = item.metrics
-            if start or end != len(item.text):
-                metrics = metrics.fragment(value, start, end, left, right - left)
-            yield MeasuredTextRun(
-                value,
-                x + left,
-                right - left,
-                metrics,
-                item.font,
-                item.requested_font,
-                item.source.size,
-                color,
-                background,
-                bool(item.source.fallback_fonts),
-                underline,
-                strike,
-                _piece=item
-                if metrics is not item.metrics or not metrics.carets
-                else None,
-                _start=start,
-                source_offsets=item.offsets[start:end],
-            )
-            left = right
-            start = end
-        if not item.offsets:
-            yield MeasuredTextRun(
-                "",
-                x,
-                item.width,
-                item.metrics,
-                item.font,
-                item.requested_font,
-                item.source.size,
-                item.source.color,
-                item.source.background,
-                bool(item.source.fallback_fonts),
-            )
-
     visual_lines: list[MeasuredTextLine] = []
-
-    def add_visual_line(
-        pieces: list[_TextPiece],
-        background: str | None,
-        line_start: int,
-        indent: Length = pt(0),
-        *,
-        wrap_space: MeasuredTextRun | None = None,
-    ) -> None:
-        # A fallback face shares the same baseline and leading as an
-        # explicitly requested run of that face. Respect exact line heights.
-        ascent = max(item.metrics.ascent for item in pieces)
-        height = max(
-            item.metrics.line_height
-            if item.source.line_height is not None
-            else item.metrics.line_height + (ascent - item.metrics.ascent)
-            for item in pieces
-        )
-        descents = [item.metrics.descent for item in pieces]
-        descent = (
-            max(value for value in descents if value is not None)
-            if None not in descents
-            else None
-        )
-        baseline = baseline_offset(ascent, descent, height)
-        x = indent
-        runs: list[MeasuredTextRun] = []
-        for item in pieces:
-            runs.extend(paint_runs(item, x))
-            x += item.width
-        visual_lines.append(
-            MeasuredTextLine(
-                tuple(runs),
-                x,
-                height,
-                baseline,
-                background,
-                logical_start=line_start if len(visual_lines) == first_row else None,
-                wrap_space=wrap_space,
-            )
-        )
-
     offset = 0
     for line in lines:
         authored = _align_graphemes(line)
-        for span in authored.spans:
-            paints.extend([span] * len(span.text))
-        paints.append(authored.spans[-1])  # logical newline
-        logical = merge_metrics(authored)
-        first_row = len(visual_lines)
-        line_start = offset
-        offset += sum(len(span.text) for span in logical.spans) + 1  # Logical newline.
-        local = breaks.within(line_start, offset - 1) if breaks else ()
-        for row in shaper.rows(logical, line_start, flow, local):
-            trimmed = row.separator
-            wrap_space = None if trimmed is None else next(paint_runs(trimmed, pt(0)))
-            add_visual_line(
-                row.pieces,
-                logical.background,
-                line_start,
-                row.indent,
-                wrap_space=wrap_space,
-            )
+        paint = _LinePaint(authored, offset, measurer)
+        local = breaks.within(offset, paint.end) if breaks else ()
+        rows = shaper.rows(_merge_metrics(authored), offset, flow, local)
+        for index, row in enumerate(rows):
+            visual_lines.append(paint.position(row, offset if index == 0 else None))
+        offset = paint.end + 1  # Logical newline
     return MeasuredRichText(
         tuple(visual_lines),
         max((line.width for line in visual_lines), default=pt(0)),
