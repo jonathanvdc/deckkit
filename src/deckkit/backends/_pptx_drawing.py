@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Iterator
 from math import atan2, degrees, hypot
 from typing import Any
 
@@ -9,6 +10,13 @@ from ..effects import ResolvedShadow
 from ..fonts import ResolvedFont
 from ..paint import ResolvedLinearGradient
 from ..units import Length
+
+
+def walk_shapes(shapes: Iterable[Any]) -> Iterator[Any]:
+    for shape in shapes:
+        yield shape
+        if hasattr(shape, "shapes"):
+            yield from walk_shapes(shape.shapes)
 
 
 def xml_element(name: str, **attributes: object) -> Any:

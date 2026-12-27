@@ -199,3 +199,39 @@ def test_local_slot_can_replace_text_and_change_the_action_at_once(tmp_path):
         ("0", a),
         ("1", b),
     ]
+
+
+def test_native_shadow_group_links_every_leaf(tmp_path):
+    from pptx import Presentation
+
+    from deckkit.effects import Shadow
+    from deckkit.themes import Color
+    from deckkit.units import pt
+    from deckkit.views import TextLine
+
+    highlight = (
+        Text(TextLine("More", background_style=Color("#FFEBAA")))
+        .shadow(Shadow.drop(radius=pt(4)))
+        .link_to("a")
+    )
+    path = tmp_path / "group.pptx"
+    Deck([Slide(highlight), Slide("A").key("a")]).write_pptx(path)
+    intro, a = Presentation(path).slides
+    assert [s.click_action.target_slide for s in intro.shapes[0].shapes] == [a, a]
+
+
+@pytest.mark.parametrize("mode", ["shapes", "native"])
+def test_table_links_cover_cell_fills_and_rules(tmp_path, mode):
+    from pptx import Presentation
+
+    from deckkit.views.semantic import Table, TableColumn
+
+    table = Table(
+        ["A"], columns=[TableColumn("Group", lambda v: v)], pptx=mode
+    ).link_to("a")
+    path = tmp_path / "table.pptx"
+    deck = Deck([Slide(table), Slide("A").key("a")])
+    deck.write_pptx(path)
+    intro, a = Presentation(path).slides
+    assert len(intro.shapes) > 0
+    assert all(s.click_action.target_slide == a for s in intro.shapes)

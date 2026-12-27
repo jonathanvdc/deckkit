@@ -298,16 +298,31 @@ def test_visible_slot_replaces_its_content_in_a_moving_view(compiler, tmp_path):
         def body(self, context):
             return (
                 MovingLabel()
+                .link_to("b" if context.state["moved"] else "a")
                 .offset(y=pt(108 if context.state["moved"] else 0))
                 .animation(Animation.smooth(0.6))
             )
 
     compiled = compiler.compile_slide(MovingSlide())
     output = tmp_path / "moving-label.pptx"
-    pptx.render(CompiledDeck((compiled,)), output)
-    slide = Presentation(output).slides[0]
+    pptx.render(
+        CompiledDeck(
+            (
+                compiled,
+                compiler.compile_slide(Slide("a").key("a")),
+                compiler.compile_slide(Slide("b").key("b")),
+            )
+        ),
+        output,
+    )
+    slide, a, b = Presentation(output).slides
     (outer,) = slide.shapes
     (group,) = outer.shapes
+    assert {s.text: s.click_action.target_slide for s in group.shapes} == {
+        "Ready": a,
+        "Working": b,
+        "Done": b,
+    }
     assert {shape.text for shape in group.shapes} == {"Ready", "Working", "Done"}
     assert len({(shape.left, shape.top) for shape in group.shapes}) == 1
     for container, path, duration in (

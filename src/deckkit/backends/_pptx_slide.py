@@ -12,7 +12,7 @@ from ..drawables import Bounds, Drawable, DrawableGroup
 from ..effects import ResolvedShadow
 from ..structure import SlideLink
 from ..units import pt
-from ._pptx_drawing import apply_shadow, emu
+from ._pptx_drawing import apply_shadow, emu, walk_shapes
 from ._pptx_order import (
     DrawingOrder,
     ExportItem,
@@ -194,7 +194,9 @@ class _SlideWriter:
                 link = item.node.metadata.link
             if link is not None:
                 target = self.resolve(link)
-                for shape in shapes:
+                for shape in walk_shapes(shapes):
+                    if hasattr(shape, "shapes"):
+                        continue
                     action = shape.click_action
                     action.target_slide = target
                     if link.tooltip:

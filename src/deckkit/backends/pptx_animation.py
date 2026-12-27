@@ -21,7 +21,7 @@ from ..animation._timing import (
     schedule,
 )
 from ..compiler import CompiledSlide
-from ..drawables import Bounds, Drawable
+from ..drawables import Bounds, Drawable, DrawableGroup
 from ..structure import SlideLocation
 
 
@@ -113,6 +113,7 @@ def _lower_effect(
     ) or (
         effect.kind is EffectKind.MOVE
         and effect.before is not None
+        and not isinstance(effect.before.drawable, DrawableGroup)
         and effect.after is not None
         and (
             not same_size(effect.before.bounds, effect.after.bounds)

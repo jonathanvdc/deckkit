@@ -9,7 +9,7 @@ from typing import Any
 
 from ..drawables import Bounds
 from ..structure import SlideLocation
-from ._pptx_drawing import xml_element
+from ._pptx_drawing import walk_shapes, xml_element
 from .pptx_animation import (
     PptxBehavior,
     PptxBehaviorKind,
@@ -82,13 +82,6 @@ def _motion_path(behavior: PptxBehavior, target: ShapeTarget, slide: Bounds) -> 
     end_x = (behavior.after.x - origin.x) / slide.width
     end_y = (behavior.after.y - origin.y) / slide.height
     return f"M {start_x:g} {start_y:g} L {end_x:g} {end_y:g} E"
-
-
-def _walk_shapes(shapes: Any) -> Iterator[Any]:
-    for shape in shapes:
-        yield shape
-        if hasattr(shape, "shapes"):
-            yield from _walk_shapes(shape.shapes)
 
 
 def _common_behavior(
@@ -348,7 +341,7 @@ def append_timing(
     power_point_builds = xml_element("p:bldLst")
     # Paragraph builds target shapes with text. Other shapes animate through
     # their timing targets without an entry in the paragraph build list.
-    for shape in _walk_shapes(slide.shapes):
+    for shape in walk_shapes(slide.shapes):
         if shape.has_text_frame and shape.text:
             for group_id in range(effect_counts.get(shape.shape_id, 0)):
                 power_point_builds.append(
