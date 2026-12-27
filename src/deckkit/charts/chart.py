@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Hashable
+from collections.abc import Hashable, Mapping
 from dataclasses import dataclass, replace
+from types import MappingProxyType
 from typing import Literal, Union, cast
 
 from ..canvas import (
@@ -21,6 +22,7 @@ from ..views.canvas import Canvas
 from ..views.composite_view import CompositeView
 from ..views.view import View
 from ._retained import ChartScene, chart_data
+from .anchors import PlotAnchor
 from .axes import DEFAULT_AXIS, Axis, AxisLayout, MeasuredAxis
 from .content import ChartContent, DomainContribution, chart_content
 from .context import ChartContext, ResolvedPositionScale
@@ -61,6 +63,7 @@ class Chart(CompositeView):
     """
 
     content: ChartContent
+    anchors: Mapping[str, PlotAnchor]
     x_scale: PositionScaleSpec | None
     y_scale: PositionScaleSpec | None
     color_scale: ColorScaleSpec | None
@@ -74,6 +77,7 @@ class Chart(CompositeView):
     def __init__(
         self,
         *content: ChartContent,
+        anchors: Mapping[str, PlotAnchor] | None = None,
         x_scale: PositionScaleSpec | None = None,
         y_scale: PositionScaleSpec | None = None,
         color_scale: ColorScaleSpec | None = None,
@@ -94,6 +98,13 @@ class Chart(CompositeView):
         resolved_insets = ChartInsets() if plot_insets is None else plot_insets
         if not isinstance(resolved_insets, ChartInsets):
             raise TypeError("Chart.plot_insets must be ChartInsets")
+        named = dict(anchors or {})
+        for name, anchor in named.items():
+            if not isinstance(name, str) or not name:
+                raise ValueError("Chart anchor names must be nonempty strings")
+            if not callable(anchor):
+                raise TypeError(f"Chart anchor {name!r} must be callable")
+        object.__setattr__(self, "anchors", MappingProxyType(named))
         marks = chart_content(content)
         object.__setattr__(self, "content", marks)
         object.__setattr__(self, "x_scale", x_scale)
@@ -189,12 +200,15 @@ class Chart(CompositeView):
             *clipped,
             *legend.elements,
         )
+        anchors = {
+            name: resolve(chart_context) for name, resolve in self.anchors.items()
+        }
         if self.pptx == "native":
             data_model = chart_data(
                 plan, chart_context, self.x_axis, self.y_axis, key, drawing, labels
             )
-            return ChartScene(data_model, *elements)
-        return CanvasScene(*elements)
+            return ChartScene(data_model, *elements, anchors=anchors)
+        return CanvasScene(*elements, anchors=anchors)
 
 
 def _plot_bounds(size: CanvasSize, insets: ChartInsets) -> Bounds:

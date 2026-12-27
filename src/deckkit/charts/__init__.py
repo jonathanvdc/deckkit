@@ -1,5 +1,6 @@
 """Declarative chart content and layout-independent chart specifications."""
 
+from .anchors import PlotAnchor, PlotFraction, PlotPoint
 from .axes import Axis
 from .bar import BarMark
 from .chart import Chart, ChartInsets, ColorScaleSpec, PositionScaleSpec
@@ -61,6 +62,9 @@ __all__ = [
     "MarkPlan",
     "OrdinalScale",
     "OrdinalScaleSpec",
+    "PlotAnchor",
+    "PlotFraction",
+    "PlotPoint",
     "PointMark",
     "PositionScaleSpec",
     "PreparedChartContent",

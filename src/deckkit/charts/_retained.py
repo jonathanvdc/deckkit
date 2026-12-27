@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Hashable
+from collections.abc import Hashable, Mapping
 from dataclasses import dataclass, replace
 from math import isclose, isfinite
 
 from ..canvas import CanvasElement, CanvasItem, CanvasScene, CanvasText
 from ..drawables import DrawableGroup
 from ..drawables.chart import BarPlot, ChartAxis, ChartData, ChartText, DrawableChart
+from ..geometry import Bounds, PathGeometry
 from ..theme import (
     ChartAxisColor,
     ChartAxisTitleTextStyle,
@@ -155,9 +156,12 @@ class ChartScene(CanvasScene):
     chart: ChartData | str
 
     def __init__(
-        self, chart: ChartData | str, *elements: CanvasElement | CanvasItem
+        self,
+        chart: ChartData | str,
+        *elements: CanvasElement | CanvasItem,
+        anchors: Mapping[str, Bounds | PathGeometry | None],
     ) -> None:
-        super().__init__(*elements)
+        super().__init__(*elements, anchors=anchors)
         object.__setattr__(self, "chart", chart)
 
     def make_group(self, group: DrawableGroup, *, fragmented: bool) -> DrawableChart:
