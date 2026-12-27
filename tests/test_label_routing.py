@@ -214,3 +214,39 @@ def test_inset_explicit_anchor_can_leave_its_own_node_before_detouring(
     scene = compiler.compile_view(view, inspect=True).inspect()
     assert not scene.check(no_overlap("link", "tag"))
     assert scene.layout.find(key="link").path.points[0].x == pt(20 + offset)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("indirect", [False, True])
+def test_routes_unlock_independent_labels_regardless_of_declaration_order(
+    compiler, reverse, indirect
+):
+    links = [
+        Edge(a, b, key=name, route=Automatic(avoid_labels=True))
+        for a, b, name in (("a", "b", "one"), ("c", "d", "two"))
+    ]
+    labels = [
+        Label(
+            PathAnchor("two"),
+            box(2 if indirect else 30),
+            key="middle" if indirect else "tag",
+        )
+    ]
+    if indirect:
+        labels.insert(0, Label(Anchor("middle"), box(30), key="tag"))
+    graph = Graph(
+        {k: box() for k in "abcd"},
+        links[::-1] if reverse else links,
+        layout=ExplicitLayout(
+            {
+                k: Point(pt(x), pt(y))
+                for k, (x, y) in zip(
+                    "abcd", [(0, 100), (200, 100), (100, 0), (100, 200)]
+                )
+            }
+        ),
+        annotations=labels,
+    )
+    scene = compiler.compile_view(graph, inspect=True).inspect()
+    assert not scene.check(no_overlap("one", "tag"))
+    assert len(scene.layout.find(key="two").path.points) == 2

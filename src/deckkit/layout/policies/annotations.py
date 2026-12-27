@@ -4,6 +4,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import cached_property
+from heapq import heapify, heappop, heappush
 from typing import Union
 
 from ..._label_placement import Beside, LabelPosition, Obstacles
@@ -326,10 +327,7 @@ class _Anchors:
         self, connector: ResolvedConnector
     ) -> tuple[OrientedBounds, ...]:
         """An endpoint on a label, including a descendant, can reach that label."""
-        owners = {
-            t.owner if isinstance(t, ExportedAnchor) else t
-            for t in connector.dependencies
-        }
+        owners = {_owner(t) for t in connector.dependencies}
         return tuple(
             box
             for occurrence, box in self.labels
@@ -343,7 +341,7 @@ class _Anchors:
         )
 
     def is_pending(self, target: AnchorTarget) -> bool:
-        if target in self.bounds:
+        if target in self.bounds or self.is_unavailable(target):
             return False
         if isinstance(target, ExportedAnchor) and target.owner in self.bounds:
             raise ValueError(f"Unknown attachment {target.name!r} on {target.owner}")
@@ -439,12 +437,6 @@ class _Task:
         return None
 
     @property
-    def automatic_label(self) -> ResolvedLabel | None:
-        if isinstance(self.annotation, ResolvedLabel) and self.annotation.automatic:
-            return self.annotation
-        return None
-
-    @property
     def after_labels(self) -> bool:
         return (
             isinstance(self.annotation, ResolvedConnector)
@@ -452,11 +444,16 @@ class _Task:
         )
 
     @property
-    def order(self) -> tuple[int, int]:
+    def owners(self) -> tuple[ViewIdentity, ...]:
+        occurrence = self.child.occurrence
+        return (occurrence.identity, *occurrence.keyed_descendants)
+
+    def priority(self, needed_by: int) -> tuple[int, int]:
         if self.after_labels:
-            return (2, 0)
-        label = self.automatic_label
-        return (1, -label.priority) if label is not None else (0, 0)
+            return (2, -needed_by)
+        if isinstance(self.annotation, ResolvedLabel) and self.annotation.automatic:
+            return (1, -self.annotation.priority)
+        return (0, 0)
 
     def describe_dependency(self, target: AnchorTarget) -> str:
         policy = self.group_route
@@ -512,7 +509,7 @@ class _Task:
         return placement
 
 
-def _schedule(tasks: Sequence[_Task]) -> list[list[_Task]]:
+def _batches(tasks: Sequence[_Task]) -> list[list[_Task]]:
     groups: dict[str, list[_Task]] = {}
     pending: list[list[_Task]] = []
     for task in tasks:
@@ -527,7 +524,6 @@ def _schedule(tasks: Sequence[_Task]) -> list[list[_Task]]:
         if batch and policy != batch[0].group_route:
             raise ValueError(f"Conflicting policies for route group {policy.group!r}")
         batch.append(task)
-    pending.sort(key=lambda batch: batch[0].order)
     return pending
 
 
@@ -552,54 +548,96 @@ def _place_ready(
     )
 
 
-def _place_annotations(
-    annotations: Sequence[ResolvedAnnotation],
-    children: Sequence[LayoutChild],
-    anchors: _Anchors,
-    container: Bounds,
-) -> dict[int, Placement]:
-    """Resolve forward references and let automatic labels see all ready obstacles."""
-    pending = _schedule(
-        [_Task(i, a, c) for i, (a, c) in enumerate(zip(annotations, children))]
-    )
-    placements: dict[int, Placement] = {}
-    while pending:
-        previous = len(placements)
-        deferred: list[list[_Task]] = []
-        for position, batch in enumerate(pending):
-            if (
-                (batch[0].automatic_label is not None or batch[0].after_labels)
-                and deferred
-                and len(placements) > previous
-            ):
-                # Retry forward references unlocked by this pass first.
-                deferred.extend(pending[position:])
-                break
-            active = []
-            for task in batch:
-                empty = task.suppress_if_unavailable(anchors)
-                if empty is not None:
-                    placements[task.index] = empty
-                else:
-                    active.append(task)
-            if not active:
-                continue
-            if any(
-                anchors.is_pending(target)
-                for task in active
-                for target in task.annotation.dependencies
-            ):
-                deferred.append(active)
-                continue
-            for task, placement in zip(
-                active, _place_ready(active, anchors, container)
-            ):
-                placements[task.index] = task.publish(placement, anchors)
-        if len(placements) == previous:
+def _owner(target: AnchorTarget) -> ViewIdentity:
+    return target.owner if isinstance(target, ExportedAnchor) else target
+
+
+def _label_demand(batches: Sequence[Sequence[_Task]]) -> list[int]:
+    """Prefer routes that unlock labels over routes that can avoid those labels."""
+    demand = [0] * len(batches)
+    if sum(batch[0].after_labels for batch in batches) < 2:
+        return demand
+    producer = {
+        key: i
+        for i, batch in enumerate(batches)
+        for task in batch
+        for key in task.owners
+    }
+    depends = [
+        {
+            producer[_owner(target)]
+            for task in batch
+            for target in task.annotation.dependencies
+            if _owner(target) in producer
+        }
+        for batch in batches
+    ]
+    # Preferences never create hard dependencies. If two routes need each
+    # other's labels we still make progress, breaking ties by declaration.
+    for index, batch in enumerate(batches):
+        if not isinstance(batch[0].annotation, ResolvedLabel):
+            continue
+        seen = set()
+        stack = list(depends[index])
+        while stack:
+            item = stack.pop()
+            if item not in seen:
+                seen.add(item)
+                demand[item] += 1
+                stack.extend(depends[item])
+    return demand
+
+
+class _Schedule:
+    """Wake deferred work only when one of its attachment owners finishes."""
+
+    def __init__(self, tasks: Sequence[_Task]):
+        batches = _batches(tasks)
+        demand = _label_demand(batches)
+        self.pending = dict(enumerate(batches))
+        self.priorities = [batch[0].priority(n) for batch, n in zip(batches, demand)]
+        self.ready = [(p, i) for i, p in enumerate(self.priorities)]
+        heapify(self.ready)
+        self.queued = set(self.pending)
+        self.waiting: dict[ViewIdentity, set[int]] = {}
+
+    def completed(self, task: _Task) -> None:
+        for owner in task.owners:
+            for i in self.waiting.pop(owner, ()):
+                if i in self.pending and i not in self.queued:
+                    heappush(self.ready, (self.priorities[i], i))
+                    self.queued.add(i)
+
+    def take(self, anchors: _Anchors, placements: dict[int, Placement]) -> list[_Task]:
+        _, index = heappop(self.ready)
+        self.queued.remove(index)
+        active = []
+        for task in self.pending.pop(index):
+            empty = task.suppress_if_unavailable(anchors)
+            if empty is not None:
+                placements[task.index] = empty
+                self.completed(task)
+            else:
+                active.append(task)
+        waiting = {
+            _owner(target)
+            for task in active
+            for target in task.annotation.dependencies
+            if anchors.is_pending(target)
+        }
+        if not waiting:
+            return active
+        self.pending[index] = active
+        for owner in waiting:
+            self.waiting.setdefault(owner, set()).add(index)
+        return []
+
+    def check_complete(self, anchors: _Anchors) -> None:
+        if self.pending:
             unresolved = sorted(
                 {
                     task.describe_dependency(anchor)
-                    for batch in deferred
+                    for batch in self.pending.values()
                     for task in batch
                     for anchor in task.annotation.dependencies
                     if anchor not in anchors.bounds
@@ -609,7 +647,26 @@ def _place_annotations(
                 "Annotation dependencies could not be resolved; "
                 "there may be a cycle involving: " + ", ".join(unresolved)
             )
-        pending = deferred
+
+
+def _place_annotations(
+    annotations: Sequence[ResolvedAnnotation],
+    children: Sequence[LayoutChild],
+    anchors: _Anchors,
+    container: Bounds,
+) -> dict[int, Placement]:
+    """Resolve forward references and let automatic labels see all ready obstacles."""
+    schedule = _Schedule(
+        [_Task(i, a, c) for i, (a, c) in enumerate(zip(annotations, children))]
+    )
+    placements: dict[int, Placement] = {}
+    while schedule.ready:
+        batch = schedule.take(anchors, placements)
+        if batch:
+            for task, placement in zip(batch, _place_ready(batch, anchors, container)):
+                placements[task.index] = task.publish(placement, anchors)
+                schedule.completed(task)
+    schedule.check_complete(anchors)
     return placements
 
 

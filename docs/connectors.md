@@ -408,8 +408,13 @@ dependencies before calling the router with `context.waypoints` in order.
 
 A custom route can set `avoid_labels = True` to implement `LabelAwareRoute`.
 DeckKit schedules it after independent labels and supplies their measured
-rectangles in `context.label_obstacles`, including any rotations. Labels
-attached to this route are placed later. The route chooses how to use the
+rectangles in `context.label_obstacles`, including any rotations. Nested
+labels and hidden labels with reserved bounds count. Unavailable labels
+and labels targeted by this connector are excluded. Labels attached to
+this route are placed later. When several routes need one another’s
+labels, DeckKit starts with the one that unlocks the most labels, breaking
+ties in declaration order. Check the result with `no_overlap` if those
+preferences compete. The route chooses how to use the
 rectangles. For a built-in implementation, set
 `route=Automatic(avoid_labels=True)` from `deckkit.graphs` on a connector
 or graph edge.
