@@ -348,3 +348,39 @@ def test_opt_out_keeps_unlabeled_line_geometry(compiler, label):
 def test_line_rejects_invalid_label():
     with pytest.raises(TypeError, match="label"):
         LineMark([1], x=value("X", float), y=value("Y", float), label=123)
+
+
+@pytest.mark.parametrize("first", [True, False])
+def test_automatic_leaders_do_not_cross_labels_or_shift_them_on_reveal(compiler, first):
+    data = [(0.5, 1, "A"), (0.5, 0.99, "B"), (0.5, 0.98, "D")]
+    data.insert(0 if first else len(data), (0.445, 0.82, "C"))
+
+    def render(reveal):
+        points = PointMark(
+            data,
+            x=value("x", lambda row: row[0]),
+            y=value("y", lambda row: row[1]),
+            label=lambda row: row[2],
+            visible=lambda row: reveal or row[2] not in "BD",
+        )
+        scale = LinearScaleSpec(domain=(0, 1))
+        chart = Chart(
+            points,
+            x_axis=None,
+            y_axis=None,
+            x_scale=scale,
+            y_scale=scale,
+            label_policy="automatic",
+        )
+        nodes = _nodes(compiler, chart, 380, 220)
+        labels = {n.text: n.bounds for n in nodes if isinstance(n, DrawableText)}
+        for line in (n for n in nodes if isinstance(n, DrawableLine)):
+            assert all(
+                box.clip_interval(line.start, line.end) is None
+                for box in labels.values()
+            )
+        return labels
+
+    partial, full = render(False), render(True)
+    assert partial["C"] == full["C"]
+    assert partial.items() <= full.items()

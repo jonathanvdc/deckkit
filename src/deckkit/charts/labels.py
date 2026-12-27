@@ -205,6 +205,22 @@ def _crosses(box: Bounds, start: Point, end: Point, radius: Length) -> bool:
     return clip_segment(start, end, expanded) is not None
 
 
+def _leader(label: _Label, box: Bounds) -> Line | None:
+    if (
+        label.kind != "point"
+        or box.x != label.preferred.x
+        or abs((box.y - label.preferred.y).points) <= 1
+    ):
+        return None
+    text = label.text
+    return Line(
+        Point(label.mark.x + label.mark.width, text.position.y),
+        Point(box.x - _GAP, box.y + box.height / 2),
+        Stroke(text.color, pt(1)),
+        key=f"leader:{text.key}" if text.key else None,
+    )
+
+
 def place_labels(
     canvas: CanvasContext,
     plot: Bounds,
@@ -238,6 +254,7 @@ def place_labels(
                 if clipped:
                     segments.append((*clipped, radius))
 
+    reserved_labels: list[Bounds] = []
     tops = _stack(labels, plot)
     for i, label in enumerate(labels):
         preferred = label.preferred
@@ -253,22 +270,20 @@ def place_labels(
                 continue
             if any(_crosses(box, *segment) for segment in segments):
                 continue
-            occupied.append(box)
-            if label.visible:
-                text = label.text
-                if (
-                    label.kind == "point"
-                    and box.x == preferred.x
-                    and abs((box.y - preferred.y).points) > 1
+            leader = _leader(label, box)
+            if leader is not None:
+                if any(
+                    _crosses(other, leader.start, leader.end, leader.stroke.width / 2)
+                    for other in reserved_labels
                 ):
-                    leader = Line(
-                        Point(label.mark.x + label.mark.width, text.position.y),
-                        Point(box.x - _GAP, box.y + box.height / 2),
-                        Stroke(text.color, pt(1)),
-                        key=f"leader:{text.key}" if text.key else None,
-                    )
-                    segments.extend(_segments(leader))
+                    continue
+                segments.extend(_segments(leader))
+            occupied.append(box)
+            reserved_labels.append(box)
+            if label.visible:
+                if leader is not None:
                     yield leader
+                text = label.text
                 yield replace(
                     text,
                     position=Point(
