@@ -96,34 +96,40 @@ def _styled_lines(
     """Overlay ranges on resolved span styles without changing the authored lines."""
     if not styles:
         return lines
+    # Sweep once in source order. Declaration order governs precedence
+    # even when a later style starts earlier in the source.
+    events = sorted(
+        (point, i, enter)
+        for i, item in enumerate(styles)
+        for point, enter in ((item.selection.start, True), (item.selection.end, False))
+    )
+    cursor = 0
+    active: set[int] = set()
     result = []
     offset = 0
     for line in lines:
         spans = []
         for span in line.spans:
             end = offset + len(span.text)
-            overlaps = [
-                style
-                for style in styles
-                if style.selection.start < end and style.selection.end > offset
-            ]
-            if not overlaps or not span.text:
+            if not span.text:
                 spans.append(span)
-            else:
-                cuts = {offset, end}
-                for style in overlaps:
-                    cuts.add(max(offset, style.selection.start))
-                    cuts.add(min(end, style.selection.end))
-                left = offset
-                for right in sorted(cuts)[1:]:
-                    combined = span.style
-                    for style in overlaps:
-                        if style.selection.start <= left < style.selection.end:
-                            combined = combined.overlay(style.style)
-                    spans.append(
-                        TextSpan(span.text[left - offset : right - offset], combined)
-                    )
-                    left = right
+            left = offset
+            while left < end:
+                while cursor < len(events) and events[cursor][0] <= left:
+                    _, index, enter = events[cursor]
+                    if enter:
+                        active.add(index)
+                    else:
+                        active.remove(index)
+                    cursor += 1
+                right = min(end, events[cursor][0]) if cursor < len(events) else end
+                combined = span.style
+                for index in sorted(active):
+                    combined = combined.overlay(styles[index].style)
+                spans.append(
+                    TextSpan(span.text[left - offset : right - offset], combined)
+                )
+                left = right
             offset = end
         result.append(TextLine(*spans, background_style=line.background_style))
         offset += 1

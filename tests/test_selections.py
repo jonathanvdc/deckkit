@@ -227,3 +227,19 @@ def test_selection_offsets_follow_normalized_newlines(compiler, factory):
     assert text.source.resolve(TextSelection.lines(3)).lines == (3, 3)
     bounds, _ = measured_anchor(compiler, text.anchor("focus", TextSelection.lines(1)))
     assert bounds.width.points > 0
+
+
+def test_overlapping_styles_preserve_declaration_order_across_lines():
+    from deckkit.themes import Color
+    from deckkit.views.text import _styled_lines
+
+    first = SpanStyle(background=Color("#FF0000"), italic=True)
+    second = SpanStyle(background=Color("#0000FF"))
+    text = Text("ab\ncd").style(TextRange(1, 5), first).style(TextRange(0, 4), second)
+    left, right = _styled_lines(text.lines, text._range_styles)
+    assert [span.style for span in (*left.spans, *right.spans)] == [
+        second,
+        first.overlay(second),
+        first.overlay(second),
+        first,
+    ]
