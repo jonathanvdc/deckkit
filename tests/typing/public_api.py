@@ -961,3 +961,9 @@ def position_layout_example() -> View:
     box = Bounds(pt(0), pt(0), pt(10), pt(10))
     assert_type(solve_positions({0: box, 1: box}, rules), PositionSolution)
     return ConstraintLayout({0: "source", 1: Text("target")}, rules, guides=["point"])
+
+
+assert_type(Code("draw(scene, frame)").soft_breaks("frame", align_after="("), Code)
+assert_type(
+    Code("x + y").soft_breaks(TextSelection.literal("+"), indent=2, grouped=True), Code
+)

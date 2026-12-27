@@ -1,5 +1,5 @@
 from deckkit._line_breaks import BreakPoint, plan_rows
-from deckkit.units import pt
+from deckkit.units import matches, pt
 
 
 def wrap(width, *breaks):
@@ -139,3 +139,60 @@ def test_breaks_validate_positions_and_anchors():
         source.soft_breaks("world").soft_breaks("world")
     with pytest.raises(ValueError, match="grapheme"):
         Code("f(he\u0301llo)").soft_breaks(TextRange(4, 6))
+
+
+def test_repeated_selections_group_independently_per_logical_line(compiler):
+    from deckkit.views import Code, TextSelection
+
+    source = "call(left, right, tail)\nf(left, right, tail)"
+    listing = (
+        Code(source, animate_lines=True)
+        .soft_breaks(
+            TextSelection.literal("right", occurrence="all"),
+            TextSelection.literal("tail", occurrence="all"),
+            align_after=TextSelection.literal("(", occurrence="all"),
+            grouped=True,
+        )
+        .anchor("one", TextSelection.lines(1))
+        .anchor("two", TextSelection.lines(2))
+    )
+    layout = compiler.compile_view(
+        listing.key("code").frame(width=pt(135)), inspect=True
+    ).layout
+    anchors = layout.find(key="code").anchors
+    assert anchors["one"].bounds.height == anchors["two"].bounds.height
+    assert (
+        anchors["two"].bounds.y
+        == anchors["one"].bounds.y + anchors["one"].bounds.height
+    )
+    assert listing.text == source
+
+
+def test_animated_reflow_with_indent_preserves_token_selection_and_line_band(compiler):
+    from deckkit.views import Code, CodeLine, CodeSelection, CodeSpan, TextSelection
+
+    source = Code(
+        CodeLine("start"),
+        CodeLine(
+            "    f(",
+            CodeSpan("one", token="arg"),
+            ", ",
+            CodeSpan("another", token="arg"),
+            ")",
+            key="call",
+        ),
+        animate_lines=True,
+    )
+    listing = (
+        source.soft_breaks("another", align_after="(")
+        .anchor("old", "one")
+        .anchor("new", CodeSelection.within("call", "another"))
+        .highlight(TextSelection.lines(2), key="band")
+    )
+    layout = compiler.compile_view(
+        listing.key("source").frame(width=pt(150)), inspect=True
+    ).layout
+    bounds = {k: a.bounds for k, a in layout.find(key="source").anchors.items()}
+    assert bounds["new"].x == bounds["old"].x
+    assert bounds["new"].y == bounds["old"].y + bounds["old"].height
+    assert matches(bounds["band"].height, bounds["old"].height * 2)

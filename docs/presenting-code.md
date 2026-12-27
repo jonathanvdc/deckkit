@@ -89,6 +89,43 @@ source = CodeBlock(
 )
 ```
 
+### Wrap code at chosen boundaries
+
+Mark the starts of arguments or expressions that may move to the next
+row. The listing stays on one line when it fits.
+
+```python
+from deckkit.views import Code, TextSelection
+
+call = (
+    Code("render(scene, bounds, transform, opacity)")
+    .soft_breaks("transform", "opacity", align_after="(")
+    .anchor("transform", "transform")
+    .highlight(TextSelection.lines(1))
+)
+```
+
+Each argument to `soft_breaks` is a selection. A break can occur before
+the first character of each match. Use `indent=2` for two spaces beyond
+the original indentation. The default is four spaces. Alternatively,
+`align_after` measures the caret after an earlier delimiter on the same
+line. For repeated delimiters use
+`TextSelection.literal("(", occurrence="all")` to follow the closest
+preceding match.
+
+Normally the formatter uses a subset of the breaks. With `grouped=True`,
+all the selected breaks on one logical line move together. Call
+`soft_breaks` again for an independent group. The planner minimizes
+overflow first, then the number of rows. An unbreakable expression can
+still exceed the available width. Combine the listing with `fit_font`
+if the type size may also change.
+
+Soft breaks retain source characters, including authored spaces, and
+leave logical line numbers unchanged. A line mark covers all continuation
+rows. Range anchors, highlights and typing animations use the original
+source offsets. PowerPoint receives individually editable rows with
+measured paragraph indents.
+
 ### Share source across views
 
 Prepare a `CodeDocument` once to reuse its source, syntax spans and line
