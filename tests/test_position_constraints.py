@@ -398,3 +398,25 @@ def test_small_required_coefficients_still_matter_when_terms_cancel():
     )
     with pytest.raises(PositionConflict):
         solve_positions({"a": box}, [rule])
+
+
+def test_roundoff_on_a_strong_equation_does_not_reject_measured_tie_breakers():
+    from deckkit.constraints import AlignY, Relation, Term
+
+    bounds = {
+        k: Bounds(pt(x - w / 2), pt(0), pt(w), pt(20))
+        for k, x, w in (("a", 50, 60.4), ("b", 20, 40), ("c", 80, 40))
+    }
+    result = solve_positions(
+        bounds,
+        [
+            Relation(
+                "x", (Term("b"), Term("a", -1)), value=pt(-30.2), strength="strong"
+            ),
+            RightOf("c", "b", pt(20), minimum=True),
+            AlignY("b", "c"),
+        ],
+    )
+    assert all(p.y == pt(10) for p in result.centers.values())
+    assert result.centers["b"].x.points == pytest.approx(19.8)
+    assert result.penalty == 0

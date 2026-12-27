@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from math import fsum
+from math import fsum, ulp
 from types import MappingProxyType
 
 import kiwisolver as kiwi
@@ -57,7 +57,12 @@ class _Clause:
     def error(self) -> float:
         """Unsigned distance outside the permitted half-space or equality."""
         expr = self.compiled.expression()
-        value = fsum([expr.constant(), *(t.value() for t in expr.terms())])
+        terms = [expr.constant(), *(t.value() for t in expr.terms())]
+        value = fsum(terms)
+        # Measure cancellation noise at this equation's scale *before*
+        # strength weighting. Tiny but well-resolved errors still count.
+        if abs(value) <= 4 * max(map(ulp, terms)):
+            return 0.0
         if self.relation.op == ">=":
             return max(0.0, -value)
         if self.relation.op == "<=":
