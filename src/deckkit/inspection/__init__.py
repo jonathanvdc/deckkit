@@ -13,7 +13,6 @@ from ..fitting import (
 from ..layout import ConstraintFailure, FitAssessment
 from ..layout.evidence import (
     EnvironmentOverride,
-    MeasurementFailure,
     MeasurementRequest,
     MeasurementResult,
     OpaqueValue,
@@ -90,7 +89,6 @@ __all__ = [
     "LayoutOverlay",
     "LayoutSelector",
     "LayoutSnapshot",
-    "MeasurementFailure",
     "MeasurementPhase",
     "MeasurementProbe",
     "MeasurementRequest",

@@ -8,13 +8,11 @@ from typing import cast
 from ..fitting import FitDecision
 from ..identity import RootSegment, ViewIdentity
 from ..units import Length
-from .axes import DIMENSIONS, AxisSet
+from .axes import AxisSet
 from .constraints import ConstraintFailure
-from .dimensions import LayoutDimension
 from .engine import _Child
 from .evidence import (
     EnvironmentOverride,
-    MeasurementFailure,
     MeasurementRequest,
     MeasurementResult,
     OpaqueValue,
@@ -74,11 +72,6 @@ class TraceRecorder:
     ) -> MeasurementRequest:
         index, offer, original = self._stack.pop()
         assert reference.index == index and reference.scope is self._scope
-        failure = (
-            MeasurementFailure(error.identity, error.available, error.required)
-            if error
-            else None
-        )
         segment = child.view_identity.segments[-1]
         assert not isinstance(segment, RootSegment)
         environment = tuple(
@@ -93,9 +86,7 @@ class TraceRecorder:
             )
         )
         computed = (
-            cached
-            if cached is not None
-            else self._result(index, child, result, failure)
+            cached if cached is not None else self._result(index, child, result, error)
         )
         self._records[index] = MeasurementRequest(
             index,
@@ -118,39 +109,17 @@ class TraceRecorder:
         index: int,
         child: _Child,
         result: LayoutPlan | None,
-        failure: MeasurementFailure | None,
+        failure: LayoutOverflow | None,
     ) -> MeasurementResult:
         violations: tuple[ConstraintFailure, ...] = ()
         if result and result.overflow:
             violations = result.failures(child.view_identity)
         elif failure:
-            origin = child.view_identity
-            if failure.identity != child.identity:
-                origin = next(
-                    (
-                        r.identity
-                        for r in reversed(self._records[index + 1 :])
-                        if r and str(r.identity) == failure.identity
-                    ),
-                    origin,
-                )
-            violations = tuple(
-                ConstraintFailure(
-                    origin,
-                    origin,
-                    LayoutDimension(DIMENSIONS[i], failure.available[i]),
-                    LayoutDimension(DIMENSIONS[i], required),
-                    AxisSet(i == 0, i == 1),
-                    "exception",
-                )
-                for i, required in enumerate(failure.required)
-                if required is not None
-            )
+            violations = failure.failures(child.view_identity)
         return MeasurementResult(
             index,
             result.geometry if result else None,
             result.overflow if result else AxisSet(),
-            failure=failure,
             violations=violations,
             fit=_detach(result.fit) if result else None,
             decisions=result.decisions if result else None,

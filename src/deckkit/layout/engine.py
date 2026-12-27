@@ -108,7 +108,12 @@ class _Child:
         cached = self._cache.get(key)
         if recorder is None:
             if cached is None:
-                cached = _Computation(self._compute(proposal, context))
+                try:
+                    cached = _Computation(self._compute(proposal, context))
+                except LayoutOverflow as error:
+                    if error.owner is not None:
+                        raise
+                    raise error.propagated(self.view_identity, None) from error
                 self._cache[key] = cached
             return Measurement(self, proposal, cached.plan)
         reference = recorder.begin(proposal)
@@ -118,7 +123,7 @@ class _Child:
             plan = cached.plan if cached else self._compute(proposal._local(), context)
         except LayoutOverflow as exc:
             failure = exc
-            raise
+            raise exc.propagated(self.view_identity, proposal.binding) from exc
         finally:
             request = recorder.complete(
                 reference,
@@ -135,42 +140,33 @@ class _Child:
         return Measurement._recorded(self, plan, request)
 
     def _compute(self, proposal: ProposedSize, context: LayoutContext) -> LayoutPlan:
-        try:
-            children = tuple(child._bound(context) for child in self.children)
-            plan = self.node.layout.measure(proposal, children, context)
-            plan = checked(plan, self.identity)
-            for modifier in self.node.modifiers:
-                if modifier[0] == "alignment_guide":
-                    guide, compute = modifier[1]
-                    plan = replace(
-                        plan,
-                        declared_exports=replace(
-                            plan.declared_exports,
-                            vertical_guides={
-                                **plan.declared_exports.vertical_guides,
-                                guide: compute(plan),
-                            },
-                        ),
-                    )
-            placed: set[ViewIdentity] = set()
-            for placement in plan.placements:
-                if not any(placement.child is child for child in children):
-                    raise ValueError(
-                        f"Layout at {self.identity} placed an unrelated child"
-                    )
-                identity = placement.child.view_identity
-                if identity in placed:
-                    raise ValueError(
-                        f"Layout at {self.identity} placed child {identity} more than once"
-                    )
-                placed.add(identity)
-            return plan
-        except LayoutOverflow as error:
-            if error.identity is not None:
-                raise
-            raise LayoutOverflow(
-                self.identity, error.available, error.required
-            ) from error
+        children = tuple(child._bound(context) for child in self.children)
+        plan = self.node.layout.measure(proposal, children, context)
+        plan = checked(plan, self.identity)
+        for modifier in self.node.modifiers:
+            if modifier[0] == "alignment_guide":
+                guide, compute = modifier[1]
+                plan = replace(
+                    plan,
+                    declared_exports=replace(
+                        plan.declared_exports,
+                        vertical_guides={
+                            **plan.declared_exports.vertical_guides,
+                            guide: compute(plan),
+                        },
+                    ),
+                )
+        placed: set[ViewIdentity] = set()
+        for placement in plan.placements:
+            if not any(placement.child is child for child in children):
+                raise ValueError(f"Layout at {self.identity} placed an unrelated child")
+            identity = placement.child.view_identity
+            if identity in placed:
+                raise ValueError(
+                    f"Layout at {self.identity} placed child {identity} more than once"
+                )
+            placed.add(identity)
+        return plan
 
     def place(
         self,

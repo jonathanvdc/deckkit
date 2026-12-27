@@ -260,6 +260,9 @@ class LayoutSize:
     def dimension(self, axis: Dimension) -> LayoutDimension:
         return self.width if axis == "width" else self.height
 
+    def bound(self, binding: Binding) -> LayoutSize:
+        return LayoutSize(self.width.bound(binding), self.height.bound(binding))
+
     def variant(self, key: Hashable) -> LayoutSize:
         def mark(d: LayoutDimension) -> LayoutDimension:
             if not d.source:

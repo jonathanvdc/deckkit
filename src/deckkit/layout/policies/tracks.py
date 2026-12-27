@@ -217,7 +217,7 @@ def resolve_column_widths(
                 maximum = proposal.fixed("width", column.maximum, "column maximum")
                 ideal = LayoutDimension.minimum("width", (ideal, maximum))
         if exceeds(minimum.value, ideal.value):
-            raise LayoutOverflow(None, (ideal.value, pt(0)), (minimum.value, None))
+            raise LayoutOverflow(ideal, minimum)
         minimums.append(ideal if isinstance(column, Length) else minimum)
         ideals.append(ideal)
         maximums.append(maximum)
@@ -232,11 +232,7 @@ def resolve_column_widths(
         if all(limit is not None for limit in limits):
             maximum = _total([limit for limit in limits if limit is not None])
             if exceeds(span.minimum.value, maximum.value):
-                raise LayoutOverflow(
-                    None,
-                    (maximum.value, proposal.length("height") or pt(0)),
-                    (span.minimum.value, None),
-                )
+                raise LayoutOverflow(maximum, span.minimum)
             ideal = LayoutDimension.minimum("width", (ideal, maximum))
         required_spans.append((span.start, span.end, span.minimum))
         preferred_spans.append((span.start, span.end, ideal))
@@ -262,11 +258,7 @@ def resolve_column_widths(
     minimums = _fit_columns(minimums, maximums, required_spans, shares, minimum=True)
     floor = _total([proposal.fixed("width", gaps, "spacing"), *minimums])
     if exceeds(floor.value, available.value):
-        raise LayoutOverflow(
-            None,
-            (available.value, proposal.length("height") or pt(0)),
-            (floor.value, None),
-        )
+        raise LayoutOverflow(available, floor)
     if preferred.value > available.value:
         slack = preferred.value - floor.value
         # An exact fit can land just over the proposal after rounding.
@@ -348,9 +340,9 @@ def measure_grid_row(
             outer_height = outer_height.adding(area.vertical_padding, "padding")
         if exceeds(plan.size.width.value, inner_width.value):
             raise LayoutOverflow(
-                child.identity,
-                (area.width.value, outer_height.value),
-                (plan.size.width.value + area.horizontal_padding, None),
+                area.width,
+                plan.size.width.adding(area.horizontal_padding, "padding"),
+                owner=child.view_identity,
             )
         plans.append(plan)
         heights.append(outer_height)

@@ -30,15 +30,6 @@ class _MeasurementRef:
 
 
 @dataclass(frozen=True)
-class MeasurementFailure:
-    """An overflow raised during a probe and caught by a layout policy."""
-
-    identity: str | None
-    available: tuple[Length, Length]
-    required: tuple[Length | None, Length | None]
-
-
-@dataclass(frozen=True)
 class OpaqueValue:
     """Type information retained in place of an arbitrary live object."""
 
@@ -65,7 +56,6 @@ class MeasurementResult:
     origin: int
     geometry: LayoutGeometry | None
     overflow: AxisSet
-    failure: MeasurementFailure | None = None
     violations: tuple[ConstraintFailure, ...] = ()
     fit: FitDecision[object] | None = None
     decisions: LayoutDecisions | None = None

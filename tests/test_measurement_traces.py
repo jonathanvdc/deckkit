@@ -153,7 +153,9 @@ def test_caught_overflow_is_evidence_not_a_final_diagnostic(compiler):
 
     class Fail:
         def measure(self, proposal, children, context):
-            raise LayoutOverflow(None, (pt(40), pt(20)), (pt(65), None))
+            raise LayoutOverflow(
+                proposal.fixed("width", pt(40)), proposal.fixed("width", pt(65))
+            )
 
     class Rigid(LayoutView):
         def resolve_layout(self, lookup):
@@ -163,7 +165,7 @@ def test_caught_overflow_is_evidence_not_a_final_diagnostic(compiler):
     scene = compiler.compile_view(view, trace=True).inspect()
     fit = scene.layout.root.fit
     (rejected,) = fit.rejected
-    assert rejected.outcome.request.result.failure.required == (pt(65), None)
+    assert rejected.outcome.request.result.violations[0].required == pt(65)
     (failure,) = fit.limiting_constraints
     assert failure.source == scene.trace.find(key="rigid").identity
     assert failure.kind == "exception"
@@ -688,3 +690,24 @@ def test_unreserved_variant_keeps_the_selected_key_in_nested_sizing():
         Deck([Slide(view)]).inspect(trace=True).slide(1).state().layout.find(key="fit")
     )
     assert node.fit.limiting_constraints[0].variants == (None,)
+
+
+def test_failed_grid_probe_retains_nested_offer_and_track_sources(compiler):
+    from deckkit.views import Grid, GridRow
+
+    def box(w, key):
+        return Rectangle().frame(width=pt(w), height=pt(10)).key(key)
+
+    grid = Grid(GridRow(box(60, "left"), box(40, "right")), horizontal_spacing=pt(5))
+    view = (
+        ViewThatFits(grid.padding(pt(2)), Text("fallback"), axes="width")
+        .key("choice")
+        .frame(width=pt(104))
+    )
+    node = compiler.compile_view(view, trace=True).layout.find(key="choice")
+    (cause,) = node.fit.limiting_constraints
+    assert cause.kind == "exception" and cause.available == pt(100)
+    assert cause.available_source.inputs[0].inputs[0].label == "frame"
+    assert cause.required == pt(105)
+    summary = node.explain()
+    assert "left" in summary and "right" in summary and "5 pt spacing" in summary

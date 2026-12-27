@@ -15,6 +15,7 @@ from ...layout import (
     Layout,
     LayoutChild,
     LayoutContext,
+    LayoutDimension,
     LayoutOverflow,
     LayoutPlan,
     Measurement,
@@ -561,7 +562,7 @@ class _DiffLayout:
             if any(row.divider is not None for row in self.rows)
             else style.column_gap
         )
-        required = pt(0)
+        row_widths = []
         for row in self.rows:
             for candidate in row.cells:
                 if candidate is None:
@@ -569,21 +570,25 @@ class _DiffLayout:
                 gutter_extent = sum(
                     (gutter_advances[g.column] for g in candidate.gutters), pt(0)
                 )
-                cell_width = (
-                    inset * 2 + gutter_extent + text_plans[candidate.content].width
+                content_width = text_plans[candidate.content].allocation.width
+                cell_size = content_width.adding(inset * 2, "padding").adding(
+                    gutter_extent, "gutters"
                 )
-                row_width = cell_width if len(row.cells) == 1 else cell_width * 2 + gap
-                required = max(required, row_width)
+                row_widths.append(
+                    cell_size
+                    if len(row.cells) == 1
+                    else (cell_size * 2).adding(gap, "gap")
+                )
+        required = LayoutDimension.maximum("width", row_widths)
         if isinstance(self.width, Length):
-            width = self.width
+            allocated = proposal.fixed("width", self.width, "diff width")
         elif self.width is unbounded and proposal.width is not None:
-            width = proposal.width.value
+            allocated = proposal.width
         else:
-            width = required
-        if exceeds(required, width):
-            raise LayoutOverflow(
-                None, (width, proposal.length("height") or pt(0)), (required, None)
-            )
+            allocated = required
+        width = allocated.value
+        if exceeds(required.value, width):
+            raise LayoutOverflow(allocated, required)
 
         placements = []
         y = style.padding
@@ -654,4 +659,4 @@ class _DiffLayout:
                     )
                 )
             y += height
-        return LayoutPlan.box(width, y + style.padding, tuple(placements))
+        return LayoutPlan.box(allocated, y + style.padding, tuple(placements))

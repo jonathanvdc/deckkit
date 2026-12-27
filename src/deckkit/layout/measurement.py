@@ -20,12 +20,13 @@ from ..fonts import FontResolver
 from ..identity import ViewIdentity
 from ..measurement import TextMeasurer
 from ..units import Length, pt
-from .axes import Axes
-from .constraints import FitAssessment, assess_fit
+from .axes import Axes, AxisSet
+from .comparison import exceeds
+from .constraints import ConstraintFailure, FitAssessment, assess_fit
 from .dimensions import LayoutDimension, LayoutSize
 from .geometry import LayoutGeometry
 from .proposals import ProposedSize
-from .provenance import SizeContribution
+from .provenance import Binding, SizeContribution
 
 if TYPE_CHECKING:
     from ._recording import TraceRecorder
@@ -116,27 +117,70 @@ class LayoutContext:
 
 
 class LayoutOverflow(ValueError):
+    """A failed probe, retaining the comparisons that made layout impossible."""
+
     def __init__(
         self,
-        identity: str | None,
-        available: tuple[Length, Length],
-        required: tuple[Length | None, Length | None],
-    ) -> None:
-        self.identity, self.available, self.required = identity, available, required
+        available: LayoutDimension | LayoutSize,
+        required: LayoutDimension | LayoutSize,
+        *,
+        owner: ViewIdentity | None = None,
+    ):
+        self.limit, self.demand = available, required
+        pairs: tuple[tuple[LayoutDimension, LayoutDimension], ...]
+        self.owner = owner
+        self.identity = str(owner) if owner else None
+        if isinstance(available, LayoutSize) and isinstance(required, LayoutSize):
+            pairs = (
+                (available.width, required.width),
+                (available.height, required.height),
+            )
+        elif (
+            isinstance(available, LayoutDimension)
+            and isinstance(required, LayoutDimension)
+            and available.axis == required.axis
+        ):
+            pairs = ((available, required),)
+        else:
+            raise ValueError("Overflow requires matching dimensions")
+        self.comparisons = tuple((a, b) for a, b in pairs if exceeds(b.value, a.value))
+        if not self.comparisons:
+            raise ValueError("Overflow requires a dimension exceeding its limit")
+        limits = {a.axis: a.value for a, b in pairs}
+        demands = {b.axis: b.value for a, b in self.comparisons}
+        self.available = limits.get("width"), limits.get("height")
+        self.required = demands.get("width"), demands.get("height")
         component = (
-            identity.rsplit("/", 1)[-1].rsplit(".", 1)[-1] if identity else "View"
+            self.identity.rsplit("/", 1)[-1].rsplit(".", 1)[-1]
+            if self.identity
+            else "View"
         )
-        dimensions = [
-            f"{component} needs {needed.points:,.6g} pt of {axis}, "
-            f"but only {room.points:,.6g} pt is available."
-            for axis, room, needed in zip(("width", "height"), available, required)
-            if needed is not None
-        ]
-        details = " ".join(dimensions) or f"{component} exceeds the available space."
-        path = f"\nView path: {identity}" if identity else ""
+        details = " ".join(
+            f"{component} needs {b.value.points:,.6g} pt of {a.axis}, "
+            f"but only {a.value.points:,.6g} pt is available."
+            for a, b in self.comparisons
+        )
+        path = f"\nView path: {self.identity}" if self.identity else ""
         super().__init__(
             f"{details} Shorten content, increase its frame, or allocate flexible space."
             f"{path}"
+        )
+
+    def failures(self, owner: ViewIdentity) -> tuple[ConstraintFailure, ...]:
+        origin = self.owner or owner
+        return tuple(
+            ConstraintFailure(origin, origin, a, b, AxisSet.of(a.axis), "exception")
+            for a, b in self.comparisons
+        )
+
+    def propagated(
+        self, owner: ViewIdentity, binding: Binding | None
+    ) -> LayoutOverflow:
+        """Translate a local comparison into the calling policy's coordinates."""
+        return LayoutOverflow(
+            self.limit.bound(binding) if binding else self.limit,
+            self.demand.bound(binding) if binding else self.demand,
+            owner=self.owner or owner,
         )
 
 

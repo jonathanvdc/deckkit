@@ -587,7 +587,7 @@ def test_search_can_probe_overflowing_fallback_first(compiler, trace):
             width = proposal.width.value
             calls.append(width)
             if width < pt(15):
-                raise LayoutOverflow(None, (width, pt(20)), (pt(15), None))
+                raise LayoutOverflow(proposal.width, proposal.fixed("width", pt(15)))
             return LayoutPlan.box(pt(15), pt(20))
 
     class Custom(LayoutView):
