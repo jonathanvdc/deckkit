@@ -99,7 +99,7 @@ class ResolvedAnnotation(ABC):
     def place(
         self,
         child: LayoutChild,
-        anchors: _Anchors,
+        bounds: Mapping[AnchorTarget, AnchorGeometry],
         container: Bounds,
     ) -> Placement:
         raise NotImplementedError
@@ -157,14 +157,18 @@ class ResolvedConnector(ResolvedAnnotation):
     def place(
         self,
         child: LayoutChild,
-        anchors: _Anchors,
+        bounds: Mapping[AnchorTarget, AnchorGeometry],
         container: Bounds,
     ) -> Placement:
-        context = self.routing_context(anchors, container)
+        context = self.routing_context(bounds, container)
         return self.place_path(child, self.route.route(context))
 
-    def routing_context(self, anchors: _Anchors, container: Bounds) -> RoutingContext:
-        bounds = anchors.bounds
+    def routing_context(
+        self,
+        bounds: Mapping[AnchorTarget, AnchorGeometry],
+        container: Bounds,
+        obstacles: tuple[OrientedBounds, ...] = (),
+    ) -> RoutingContext:
         return RoutingContext(
             _endpoint(self.start, bounds),
             _endpoint(self.end, bounds),
@@ -174,7 +178,7 @@ class ResolvedConnector(ResolvedAnnotation):
                 p if isinstance(p, Point) else _endpoint(p, bounds).point
                 for p in self.waypoints
             ),
-            anchors.label_obstacles(self) if self.avoid_labels else (),
+            obstacles,
         )
 
     def place_path(self, child: LayoutChild, route: PathGeometry) -> Placement:
@@ -231,10 +235,9 @@ class ResolvedLabel(ResolvedAnnotation):
     def place(
         self,
         child: LayoutChild,
-        anchors: _Anchors,
+        bounds: Mapping[AnchorTarget, AnchorGeometry],
         container: Bounds,
     ) -> Placement:
-        bounds = anchors.bounds
         plan = child.measure(
             ProposedSize()
             if isinstance(self.placement, Beside)
@@ -533,15 +536,25 @@ def _place_ready(
     container: Bounds,
 ) -> tuple[Placement, ...]:
     policy = batch[0].group_route
-    if policy is None:
+    if policy is None and not batch[0].after_labels:
         (task,) = batch
-        return (task.annotation.place(task.child, anchors, container),)
+        return (task.annotation.place(task.child, anchors.bounds, container),)
     connectors = []
     for task in batch:
         assert isinstance(task.annotation, ResolvedConnector)
         connectors.append(task.annotation)
-    paths = group_paths(
-        policy, tuple(c.routing_context(anchors, container) for c in connectors)
+    requests = tuple(
+        c.routing_context(
+            anchors.bounds,
+            container,
+            anchors.label_obstacles(c) if c.avoid_labels else (),
+        )
+        for c in connectors
+    )
+    paths = (
+        group_paths(policy, requests)
+        if policy is not None
+        else (connectors[0].route.route(requests[0]),)
     )
     return tuple(
         c.place_path(t.child, path) for c, t, path in zip(connectors, batch, paths)

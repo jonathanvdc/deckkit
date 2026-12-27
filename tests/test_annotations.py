@@ -318,3 +318,32 @@ def test_missing_named_anchor_is_not_a_dependency_cycle(compiler):
     )
     with pytest.raises(ValueError, match="Unknown attachment 'missing'.*owner"):
         compiler.compile_view(view)
+
+
+def test_custom_annotation_receives_target_geometry_mapping(compiler):
+    from deckkit.annotations import Annotation
+    from deckkit.layout import ProposedSize
+    from deckkit.layout.policies.annotations import ResolvedAnnotation
+
+    class Custom(Annotation):
+        @property
+        def view(self):
+            return Text("Label").key("placed")
+
+        def resolve(self, lookup):
+            target = lookup("content")
+
+            class Plan(ResolvedAnnotation):
+                dependencies = (target,)
+
+                def place(self, child, bounds, container):
+                    box = bounds[target].bounds
+                    return child.measure(ProposedSize()).place(box.x + box.width, box.y)
+
+            return Plan()
+
+    scene = compiler.compile_view(
+        Annotated(Text("Input").key("content"), Custom()), inspect=True
+    )
+    content = scene.layout.find(key="content").bounds
+    assert scene.layout.find(key="placed").bounds.x == content.x + content.width
