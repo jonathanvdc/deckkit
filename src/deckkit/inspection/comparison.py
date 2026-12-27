@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from functools import cached_property
+from itertools import chain
 from os import PathLike
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -360,19 +361,27 @@ class BuildComparison(Query[PlacementComparison]):
             if old.get(root.identity) is not root:
                 new.require_member(root)
             root = root.identity
+        # Resolve against the current selection. A chain of within() calls
+        # can disambiguate keys repeated in sibling component scopes.
+        if isinstance(root, ViewIdentity):
+            identity = root
+
+            def matches(node: LayoutNode) -> bool:
+                return node.identity == identity
+        else:
+            selector = (
+                root if isinstance(root, LayoutSelector) else LayoutSelector(key=root)
+            )
+            matches = selector.matches
+
         included: set[ViewIdentity] = set()
-        for layout in (old, new):
-            if isinstance(root, ViewIdentity):
-                node = layout.get(root)
-            else:
-                selector = (
-                    root
-                    if isinstance(root, LayoutSelector)
-                    else LayoutSelector(key=root)
-                )
-                nodes = layout.find_all(selector)
-                node = layout._one(nodes, selector) if nodes else None
-            if node is not None:
+        for side in (
+            chain((p.before for p in self.matched), self.removed),
+            chain((p.after for p in self.matched), self.inserted),
+        ):
+            nodes = tuple(n for n in side if matches(n))
+            if nodes:
+                node = LayoutNode._one(nodes, root)
                 included.update(n.identity for n in node.walk())
         if not included:
             raise LookupError(f"No placement for {root!r}")

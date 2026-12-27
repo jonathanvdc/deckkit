@@ -602,3 +602,29 @@ def test_rich_text_compares_corresponding_runs_with_equal_size_sets():
     pair = slide.compare(0, 1).find(key="mixed")
     assert len(pair.before.fonts) == 2 and pair.font_size_changed
     assert "11 pt to 21 pt" in slide.check(stable_font_size(key="mixed")).summary()
+
+
+def test_comparison_scopes_compose_before_resolving_ambiguous_keys():
+    from deckkit.inspection import LayoutSelector
+    from deckkit.views import Variants
+
+    def scene(delta):
+        def panel(name):
+            child = Text(name).offset(x=pt(delta)).key("shared")
+            return Variants({1: child}, selection=1).key(name)
+
+        return VStack(panel("left"), panel("right"))
+
+    diff = builds(scene(0), scene(20)).compare(0, 1)
+    with pytest.raises(LookupError, match="found 2"):
+        diff.within("shared")
+    left = diff.within("left")
+    nested = left.within("shared")
+    right = diff.within("right").find(key="shared")
+    expected = left.find(key="shared")
+    assert nested.find(key="shared") is expected
+    assert left.find(key="shared", within=LayoutSelector(key="shared")) is expected
+    assert left.render_svg(root="shared") == nested.render_svg()
+    for outside in ("right", right.identity, right.before, right.after):
+        with pytest.raises(LookupError):
+            left.within(outside)

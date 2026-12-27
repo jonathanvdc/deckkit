@@ -408,7 +408,10 @@ applied to the destination. A selector predicate receives a node.
 The comparison's `where` predicate receives the pair. Use `diff.within(root)`
 to include descendants on either side of a reparenting or replacement.
 Pass a node from either scene, an identity, a unique key or a selector.
-You can also pass `within=root` to a comparison query.
+You can also pass `within=root` to a comparison query. Each call resolves
+its root inside the current selection. For example,
+`diff.within("left").within("title")` selects the left title even if a
+second panel has its own title key.
 
 | ChangeKind | What to inspect |
 | --- | --- |
