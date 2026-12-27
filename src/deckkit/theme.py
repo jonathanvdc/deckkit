@@ -202,6 +202,11 @@ def _resolve_face(
     )
 
 
+def _validate_text_role(role: str | None) -> None:
+    if role is not None and (not isinstance(role, str) or not role.strip()):
+        raise ValueError("A text role must be a nonempty string")
+
+
 @dataclass(frozen=True)
 class SpanStyle:
     """Partial inline typography and paint, composed from left to right."""
@@ -214,8 +219,10 @@ class SpanStyle:
     underline: Underline | None = None
     strikethrough: Strikethrough | None = None
     face: Font | DesignToken[Font] | None = None
+    text_role: str | None = None
 
     def __post_init__(self) -> None:
+        _validate_text_role(self.text_role)
         if self.face is not None and not isinstance(self.face, (Font, DesignToken)):
             raise TypeError("Span face must be a Font or a design token")
         for color in (self.foreground, self.background):
@@ -236,6 +243,7 @@ class SpanStyle:
             underline=other.underline or self.underline,
             strikethrough=other.strikethrough or self.strikethrough,
             face=other.face or self.face,
+            text_role=other.text_role or self.text_role,
         )
 
     def typography(self, base: Typography, values: Environment) -> Typography:

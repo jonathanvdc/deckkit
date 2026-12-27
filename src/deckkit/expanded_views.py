@@ -346,6 +346,7 @@ class ExpandedText(ExpandedPrimitive):
     boundaries: tuple[tuple[str, int], ...] = ()
     preserve_rows: bool = False
     indent_end: int = 0
+    text_roles: tuple[str | None, ...] = ()
 
     @property
     def text(self) -> str:
@@ -361,6 +362,7 @@ class ExpandedText(ExpandedPrimitive):
         children: tuple[Drawable, ...],
     ) -> Drawable:
         geometry = placement.presentation_data(TextGeometry)
+        measured = geometry.measured
         text = self.text
         if self.indent_end:
             offset, geometry = geometry.position_indent(self.indent_end)
@@ -377,6 +379,8 @@ class ExpandedText(ExpandedPrimitive):
                 text_source=TextSource(
                     SourceIndex(self.text, self.boundaries),
                     geometry,
+                    self.text_roles,
+                    measured,
                 ),
             ),
             bounds,

@@ -5,6 +5,7 @@ from functools import cached_property
 
 from typing_extensions import Self
 
+from .._characters import span_ranges
 from .._line_breaks import NO_BREAKS, Breaks
 from ..animation import (
     BuildChange,
@@ -20,7 +21,14 @@ from ..layout.policies import TextLayout
 from ..measurement import StyledTextLine, StyledTextSpan, TextFlow
 from ..paint import LinearGradient
 from ..selection import ResolvedSelection, SourceIndex, normalize_newlines
-from ..theme import Color, ColorStyle, ForegroundColor, SpanStyle, TextStyle
+from ..theme import (
+    Color,
+    ColorStyle,
+    ForegroundColor,
+    SpanStyle,
+    TextStyle,
+    _validate_text_role,
+)
 from ._ranges import _RangeStyle, _TextRanges
 from .build_animation import BuildAnimatedView, BuildSlot
 from .composite_view import CompositeView
@@ -141,6 +149,7 @@ class Text(_TextRanges, PrimitiveView):
     lines: tuple[TextLine, ...]
     flow: TextFlow = "wrapped"
     fill: LinearGradient | None = None
+    text_role: str | None = None
     _preserve_rows: bool = False
     _indent_end: int = 0
     _breaks: Breaks = NO_BREAKS
@@ -151,7 +160,10 @@ class Text(_TextRanges, PrimitiveView):
         *lines: TextLine,
         flow: TextFlow = "wrapped",
         fill: LinearGradient | None = None,
+        text_role: str | None = None,
     ) -> None:
+        _validate_text_role(text_role)
+        object.__setattr__(self, "text_role", text_role)
         if flow not in ("wrapped", "verbatim"):
             raise ValueError("Text flow must be 'wrapped' or 'verbatim'")
         if isinstance(content, str):
@@ -241,7 +253,26 @@ class Text(_TextRanges, PrimitiveView):
         object.__setattr__(result, "_preserve_rows", True)
         return result
 
-    def _resolved_lines(self, context: Context) -> tuple[StyledTextLine, ...]:
+    def _roles(self, lines: tuple[TextLine, ...]) -> tuple[str | None, ...]:
+        """Source roles follow grapheme ownership, independently of shaping."""
+        if self.text_role is None and not any(
+            s.style.text_role for line in lines for s in line.spans
+        ):
+            return ()
+        roles: list[str | None] = []
+        for i, line in enumerate(lines):
+            if i:
+                roles.append(None)
+            ranges = span_ranges(
+                "".join(s.text for s in line.spans), (len(s.text) for s in line.spans)
+            )
+            for span, (start, end) in zip(line.spans, ranges):
+                roles.extend([span.style.text_role or self.text_role] * (end - start))
+        return tuple(roles)
+
+    def _resolved_lines(
+        self, context: Context, lines: tuple[TextLine, ...]
+    ) -> tuple[StyledTextLine, ...]:
         environment = context.environment
 
         def color(style: ColorStyle) -> str:
@@ -250,7 +281,7 @@ class Text(_TextRanges, PrimitiveView):
         base_typography = environment[TextStyle]
         base_foreground = environment[ForegroundColor]
         result = []
-        for line in _styled_lines(self.lines, self._range_styles):
+        for line in lines:
             spans = []
             for span in line.spans:
                 typography = span.style.typography(base_typography, environment)
@@ -292,7 +323,8 @@ class Text(_TextRanges, PrimitiveView):
         return tuple(result)
 
     def expand(self, context: Context, metadata: ExpandedMetadata) -> ExpandedText:
-        resolved_lines = self._resolved_lines(context)
+        lines = _styled_lines(self.lines, self._range_styles)
+        resolved_lines = self._resolved_lines(context, lines)
         return ExpandedText(
             metadata,
             TextLayout(
@@ -308,6 +340,7 @@ class Text(_TextRanges, PrimitiveView):
             boundaries=self.source.boundaries,
             preserve_rows=self._preserve_rows or bool(self._range_anchors),
             indent_end=self._indent_end,
+            text_roles=self._roles(lines),
         )
 
 

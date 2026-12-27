@@ -482,3 +482,33 @@ def test_covering_lines_selects_dynamic_whole_line_bands():
         TextSelection.covering_lines(TextSelection.literal("a", occurrence="all"))
     ).lines == (1, 5)
     assert code.source.resolve(TextSelection.covering_lines("hello\n")).lines == (3, 3)
+
+
+def test_text_roles_track_whole_graphemes_without_changing_shaping(compiler):
+    marked = SpanStyle(text_role="id")
+    text = Text(
+        TextLine(""), TextLine(TextSpan("a", marked), "\u0301b"), text_role="caption"
+    )
+    node = compiler.compile_view(text).drawable
+    source = next(d.metadata.text_source for d in node.walk() if d.metadata.text_source)
+    assert source.roles == (None, "id", "id", "caption")
+    assert node.bounds == compiler.compile_view(Text("\na\u0301b")).drawable.bounds
+    with pytest.raises(ValueError, match="role"):
+        Text("a", text_role="")
+    with pytest.raises(ValueError, match="role"):
+        SpanStyle(text_role=4)
+
+
+@pytest.mark.parametrize("animated", [True, False])
+def test_code_assigns_listing_roles_to_measured_source_before_indent_shift(
+    compiler, animated
+):
+    listing = (
+        Code("   val", animate_lines=animated)
+        .style("val", SpanStyle(text_role="binding"))
+        .highlight("val")
+    )
+    node = compiler.compile_view(listing).drawable
+    source = next(d.metadata.text_source for d in node.walk() if d.metadata.text_source)
+    assert source.roles == ("code",) * 3 + ("binding",) * 3
+    assert source.measured.lines[0].runs[0].text == "   "

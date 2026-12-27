@@ -279,7 +279,7 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
                 start = self.source.starts[i]
                 end = start + len(self.lines[i].text)
                 texts.append(
-                    Text(line, flow="verbatim")
+                    Text(line, flow="verbatim", text_role="code")
                     .font(CodeTextStyle)
                     ._row_slice(
                         i + 1, start, len(self.lines[i].indent), self._range_anchors
@@ -289,7 +289,9 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
                     .key(name)
                 )
         else:
-            text = Text(lines[0], *lines[1:], flow="verbatim").font(CodeTextStyle)
+            text = Text(lines[0], *lines[1:], flow="verbatim", text_role="code").font(
+                CodeTextStyle
+            )
             text = text._with_breaks(self._breaks)
             for name, selected in self._range_anchors:
                 text = text._with_anchor(f"range:{name}", selected)
