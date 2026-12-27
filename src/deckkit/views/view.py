@@ -205,6 +205,10 @@ class View:
         )
 
     @property
+    def _layout_hidden(self) -> bool:
+        return any(m[0] == "hidden" and m[1] for m in self._modifiers)
+
+    @property
     def _layout_flex(self) -> float:
         return next((m[1] for m in reversed(self._modifiers) if m[0] == "flex"), 0.0)
 

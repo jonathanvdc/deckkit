@@ -47,7 +47,7 @@ class _GroupLayout:
     names: tuple[str, ...]
     layout: Layout
     padding: Length
-    reserve_hidden: bool
+    participating: tuple[str, ...]
     enclosure: _Enclosure
 
     def measure(
@@ -58,12 +58,10 @@ class _GroupLayout:
     ) -> LayoutPlan:
         pad = self.padding
 
-        all_members = children[: len(self.names)]
-        members = tuple(
-            c for c in all_members if self.reserve_hidden or not c.traits.hidden
-        )
+        members = children[: len(self.participating)]
         names = {
-            child.view_identity: name for name, child in zip(self.names, all_members)
+            child.view_identity: name
+            for name, child in zip(self.participating, members)
         }
         content = (
             self.layout.measure(
@@ -104,7 +102,7 @@ class _GroupLayout:
             },
         )
         plan = replace(plan, exports=LayoutExports(node=geometry))
-        if len(children) == len(all_members) or (fit and visible is None):
+        if len(children) == len(members) or (fit and visible is None):
             return plan
         background = children[-1]
         box = geometry.enclosure
@@ -146,12 +144,21 @@ class NodeGroup(LayoutView):
             raise TypeError("NodeGroup reserve_hidden must be a bool")
         if enclosure not in ("reserved", "visible"):
             raise ValueError("NodeGroup enclosure must be 'reserved' or 'visible'")
-        super().__init__(*(v.key(k) for k, v in views.items()), background)
+        # Omit unreserved subtrees before expansion so they cannot contribute
+        # to shared sizing elsewhere. Keep their names and structural slots.
+        participating = {
+            k: v.key(k)
+            for k, v in views.items()
+            if reserve_hidden or not v._layout_hidden
+        }
+        super().__init__(*(participating.get(k) for k in views), background)
         object.__setattr__(self, "members", MappingProxyType(views))
         object.__setattr__(
             self,
             "policy",
-            _GroupLayout(tuple(views), layout, padding, reserve_hidden, enclosure),
+            _GroupLayout(
+                tuple(views), layout, padding, tuple(participating), enclosure
+            ),
         )
 
     def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> Layout:

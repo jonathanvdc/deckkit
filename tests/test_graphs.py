@@ -2008,3 +2008,26 @@ def test_unavailable_path_in_nested_annotation_scope(compiler):
     assert not nodes(render(None), DrawableText)
     with pytest.raises(ValueError, match="unavailable attachment"):
         render(True)
+
+
+@pytest.mark.parametrize("reserve, width", [(False, 30), (True, 170)])
+def test_unreserved_member_subtree_does_not_affect_shared_widths(
+    compiler, reserve, width
+):
+    from deckkit.layout import SharedWidthGroup
+    from deckkit.layout.policies import SharedWidthLayout
+    from deckkit.views import LayoutView, VStack
+
+    group = SharedWidthGroup()
+
+    class Marker(LayoutView):
+        def resolve_layout(self, lookup):
+            return SharedWidthLayout(group)
+
+    row = NodeGroup(
+        {"old": Marker(box(170)).hidden(), "new": box(15)}, reserve_hidden=reserve
+    )
+    scene = compiler.compile_view(
+        VStack(row, Marker(box(30)).key("other")), inspect=True
+    )
+    assert scene.layout.find(key="other").bounds.width == pt(width)
