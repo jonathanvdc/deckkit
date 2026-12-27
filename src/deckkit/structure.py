@@ -10,6 +10,7 @@ from itertools import groupby
 from typing import TYPE_CHECKING, Optional
 
 from ._selection import require_slide_number, slide_at
+from ._xml import require_xml_text
 from .tokens import DesignToken
 
 if TYPE_CHECKING:
@@ -251,14 +252,8 @@ class SlideLink:
         if self.tooltip is not None and not isinstance(self.tooltip, str):
             raise TypeError("Link tooltip must be a string")
 
-        if self.tooltip and any(
-            ord(c) < 32
-            and c not in "\t\n\r"
-            or 0xD800 <= ord(c) <= 0xDFFF
-            or c in "\ufffe\uffff"
-            for c in self.tooltip
-        ):
-            raise ValueError("Link tooltip contains an invalid XML character")
+        if self.tooltip:
+            require_xml_text(self.tooltip, "Link tooltip")
         if not isinstance(self.optional, bool):
             raise TypeError("optional must be a boolean")
 

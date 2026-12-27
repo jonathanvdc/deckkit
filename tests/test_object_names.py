@@ -82,3 +82,10 @@ def test_names_on_layout_wrappers_reach_leaf_shapes(tmp_path):
     path = tmp_path / "wrapper.pptx"
     Deck([Slide(Text("Content").frame(width=pt(200)).named("Title"))]).write_pptx(path)
     assert Presentation(path).slides[0].shapes[0].name == "Title"
+
+
+def test_object_labels_reject_characters_forbidden_in_svg_and_drawingml():
+    with pytest.raises(ValueError, match="XML"):
+        Text("x").named("Bad\x00Name")
+    with pytest.raises(ValueError, match="XML"):
+        VStack(Text("x")).grouped("Bad\udc80")

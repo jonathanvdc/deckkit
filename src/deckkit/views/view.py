@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, Literal, TypeVar, Union, overload
 
 from typing_extensions import Self
 
+from .._xml import require_xml_text
 from ..animation import Animation, Transition
 from ..effects import Shadow, ShadowStyle
 from ..theme import (
@@ -372,6 +373,7 @@ class View:
         """Label this object for editing without changing its identity."""
         if not isinstance(name, str) or not name.strip():
             raise ValueError("An object name must be a nonempty string")
+        require_xml_text(name, "An object name")
         return self._with(("name", name))
 
     def grouped(self, name: str | None = None) -> Self:
