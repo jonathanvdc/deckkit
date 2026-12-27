@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from math import cos, pi, sin
-from typing import Literal
 
 from ..drawables import (
     Bounds,
@@ -32,39 +32,18 @@ def clip_drawable(node: Drawable, clip: Bounds) -> Drawable:
         bounds = node.content_bounds.intersection(clip)
         if bounds is None:
             return _empty(node)
-        return DrawableRectangle(
-            node.identity,
-            bounds,
-            node.metadata,
-            bounds,
-            node.color,
-            min(node.corner_radius, bounds.width / 2, bounds.height / 2),
-            node.stroke,
-            node.stroke_width,
-            node.dash,
-            node.fill_opacity,
-            node.stroke_opacity,
-            node.line_cap,
-            node.line_join,
+        return replace(
+            node,
+            bounds=bounds,
+            content_bounds=bounds,
+            corner_radius=min(node.corner_radius, bounds.width / 2, bounds.height / 2),
         )
     if isinstance(node, DrawableLine):
         segment = clip_segment(node.start, node.end, clip)
         if segment is None:
             return _empty(node)
         start, end = segment
-        return DrawableLine(
-            node.identity,
-            _point_bounds((start, end)),
-            node.metadata,
-            start,
-            end,
-            node.color,
-            node.width,
-            node.dash,
-            node.opacity,
-            node.line_cap,
-            node.line_join,
-        )
+        return replace(node, bounds=Bounds.enclosing(segment), start=start, end=end)
     if isinstance(node, DrawableEllipse):
         if clip.contains(node.content_bounds):
             return node
@@ -81,33 +60,15 @@ def clip_drawable(node: Drawable, clip: Bounds) -> Drawable:
             )
             for i in range(48)
         )
-        return _polygon_drawable(
-            node,
-            _clip_polygon(points, clip),
-            node.fill,
-            node.stroke,
-            node.stroke_width,
-            node.dash,
-            node.fill_opacity,
-            node.stroke_opacity,
-            node.line_cap,
-            node.line_join,
-        )
+        return _polygon_drawable(node, _clip_polygon(points, clip))
     if isinstance(node, DrawablePath):
+        # The path bounds enclose even its control points. Keep Bézier
+        # commands and explicit closes intact when there is nothing to clip.
+        if clip.contains(node.bounds):
+            return node
         points, closed = _flatten(node)
         if closed and node.fill is not None:
-            return _polygon_drawable(
-                node,
-                _clip_polygon(points, clip),
-                node.fill,
-                node.stroke,
-                node.stroke_width,
-                node.dash,
-                node.fill_opacity,
-                node.stroke_opacity,
-                node.line_cap,
-                node.line_join,
-            )
+            return _polygon_drawable(node, _clip_polygon(points, clip))
         commands: list[DrawablePathCommand] = []
         previous_end = None
         for start, end in zip(points, points[1:]):
@@ -122,27 +83,10 @@ def clip_drawable(node: Drawable, clip: Bounds) -> Drawable:
             previous_end = clipped_end
         if not commands:
             return _empty(node)
-        bounds = _point_bounds(
-            tuple(
-                command.point
-                for command in commands
-                if isinstance(command, (PathMove, PathLine))
-            )
+        bounds = Bounds.enclosing(
+            tuple(p for command in commands for p in command.points)
         )
-        return DrawablePath(
-            node.identity,
-            bounds,
-            node.metadata,
-            tuple(commands),
-            None,
-            node.stroke,
-            node.stroke_width,
-            node.dash,
-            1.0,
-            node.stroke_opacity,
-            node.line_cap,
-            node.line_join,
-        )
+        return replace(node, bounds=bounds, commands=tuple(commands), fill=None)
     if isinstance(node, (DrawableText, DrawableRichText)):
         return node if node.bounds.intersection(clip) is not None else _empty(node)
     return node
@@ -256,16 +200,7 @@ def _horizontal(start: Point, end: Point, y: Length) -> Point:
 
 
 def _polygon_drawable(
-    node: Drawable,
-    points: tuple[Point, ...],
-    fill: str | None,
-    stroke: str | None,
-    stroke_width: Length,
-    dash: tuple[Length, ...],
-    fill_opacity: float,
-    stroke_opacity: float,
-    line_cap: Literal["butt", "round", "square"],
-    line_join: Literal["miter", "round", "bevel"],
+    node: DrawableEllipse | DrawablePath, points: tuple[Point, ...]
 ) -> Drawable:
     if len(points) < 3:
         return _empty(node)
@@ -276,23 +211,15 @@ def _polygon_drawable(
     )
     return DrawablePath(
         node.identity,
-        _point_bounds(points),
+        Bounds.enclosing(points),
         node.metadata,
         commands,
-        fill,
-        stroke,
-        stroke_width,
-        dash,
-        fill_opacity,
-        stroke_opacity,
-        line_cap,
-        line_join,
+        node.fill,
+        node.stroke,
+        node.stroke_width,
+        node.dash,
+        node.fill_opacity,
+        node.stroke_opacity,
+        node.line_cap,
+        node.line_join,
     )
-
-
-def _point_bounds(points: tuple[Point, ...]) -> Bounds:
-    left = min(point.x for point in points)
-    top = min(point.y for point in points)
-    right = max(point.x for point in points)
-    bottom = max(point.y for point in points)
-    return Bounds(left, top, right - left, bottom - top)

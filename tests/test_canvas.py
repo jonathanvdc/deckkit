@@ -672,3 +672,25 @@ def test_canvas_keys_cannot_impersonate_generated_text_runs():
     assert len(identities) == len(set(identities)) == 4
     with pytest.raises(TypeError, match="keys must be strings"):
         CanvasText("A", _point(0, 0), key=123)
+
+
+def test_clipping_preserves_curves_and_closures_inside_the_clip(compiler):
+    path = Path(
+        (
+            MoveTo(_point(5, 5)),
+            QuadraticTo(_point(20, 40), _point(40, 20)),
+            ClosePath(),
+        ),
+        fill=AccentColor,
+    )
+    compiled = compiler.compile_view(
+        Canvas(
+            lambda ctx, size: CanvasScene(
+                path, clip=Bounds(pt(0), pt(0), pt(45), pt(45))
+            )
+        ).frame(width=pt(50), height=pt(50))
+    )
+    (curve,) = [
+        node for node in compiled.drawable.walk() if isinstance(node, DrawablePath)
+    ]
+    assert [type(c) for c in curve.commands] == [PathMove, PathQuadratic, PathClose]
