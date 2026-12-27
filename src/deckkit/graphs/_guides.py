@@ -51,7 +51,7 @@ def _tracks(
             old = cross(points[b]) - cross(points[a]) - required
             for k in range(i + 1, j):
                 offset = breadth[a] / 2 + gap * (k - i)
-                if old > pt(0):
+                if exceeds(old, pt(0)):
                     slack = cross(points[row[k]]) - cross(points[a]) - offset
                     fraction = min(1.0, max(0.0, slack.points / old.points))
                 else:

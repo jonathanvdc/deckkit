@@ -668,12 +668,8 @@ def test_new_siblings_can_break_ties_differently_in_independent_rows(direction):
 def test_sub_point_solver_residuals_do_not_break_a_shared_track():
     from dataclasses import replace
 
-    box = Bounds(pt(0), pt(0), pt(40.1), pt(20))
-    pairs = ("AB", "AC", "AD", "AE", "BC", "CD", "CE")
-    context = GraphLayoutContext(
-        {k: NodeGeometry(box, box, box) for k in "ABCDE"},
-        tuple(LayoutEdge(pair, *pair) for pair in pairs),
-        ProposedSize(),
+    context = _fractional_context(
+        "ABCDE", 40.1, ("AB", "AC", "AD", "AE", "BC", "CD", "CE")
     )
     policy = LayeredLayout()
     before = policy.layout(context)
@@ -682,3 +678,33 @@ def test_sub_point_solver_residuals_do_not_break_a_shared_track():
     )
     assert len(before.waypoints["AD"]) == 2
     assert after.waypoints == before.waypoints
+
+
+def _fractional_context(keys, width, pairs=()):
+    box = Bounds(pt(0), pt(0), pt(width), pt(20))
+    return GraphLayoutContext(
+        {k: NodeGeometry(box, box, box) for k in keys},
+        tuple(LayoutEdge(p, *p) for p in pairs),
+        ProposedSize(),
+    )
+
+
+def test_soft_position_ties_ignore_fractional_center_roundoff():
+    from deckkit.graphs import KeepPositions, LayerOrder
+
+    prior = LayeredLayout().layout(_fractional_context("df", 40.1))
+    policy = LayeredLayout(constraints=[KeepPositions(prior), LayerOrder("e", "f")])
+    result = policy.layout(_fractional_context("def", 40.1))
+    assert not result.unmet
+    assert result.centers["e"].x < result.centers["d"].x
+
+
+@pytest.mark.parametrize("width", [40, 40.1, 40.2])
+def test_expanding_a_tight_guide_does_not_magnify_roundoff(width):
+    from deckkit.units import matches
+
+    context = _fractional_context("ABabz", width, ("Aa", "Az", "Bb", "az"))
+    layout = LayeredLayout(constraints=[RightOf("b", "a", pt(140))])
+    result = layout.layout(context)
+    mid = (result.centers["a"].x + result.centers["b"].x) / 2
+    assert all(matches(p.x, mid) for p in result.waypoints["Az"])

@@ -18,7 +18,7 @@ from ..constraints import (
     Term,
 )
 from ..geometry import Point
-from ..units import POINT_TOLERANCE, Length, pt
+from ..units import POINT_TOLERANCE, Length, matches, pt
 from ._constraints import Constraints
 from ._layers import LayerGeometry
 from ._ordering import LayerGraph, RowPrecedence, Vertex
@@ -103,12 +103,27 @@ class _RowPacking:
         row: list[Vertex],
         fixed_keys: frozenset[str],
         *,
-        prefer_first: bool = True,
+        prefer_first: bool | None = True,
     ) -> list[Vertex]:
         fixed = sorted(
             (k for k in row if isinstance(k, str) and k in fixed_keys),
-            key=lambda k: (self.positions[k], (k in self.preferred) != prefer_first),
+            key=self.positions.__getitem__,
         )
+        if prefer_first is not None:
+            # Near-coincident centers may differ by a few solver ulps.
+            # Anchor each tie to its first value, avoiding tolerance chains.
+            i = 0
+            while i < len(fixed):
+                j = i + 1
+                while j < len(fixed) and matches(
+                    self.positions[fixed[i]], self.positions[fixed[j]]
+                ):
+                    j += 1
+                if j > i + 1:
+                    fixed[i:j] = sorted(
+                        fixed[i:j], key=lambda k: (k in self.preferred) != prefer_first
+                    )
+                i = j
         if not fixed:
             return row
         slots: list[list[Vertex]] = [[] for _ in range(len(fixed) + 1)]
@@ -143,7 +158,7 @@ class _RowPacking:
         return replace(
             graph,
             layers=[
-                self.arrange(row, fixed, prefer_first=prefer_first)
+                self.arrange(row, fixed, prefer_first=None if hard else prefer_first)
                 for row in graph.layers
             ],
         )
