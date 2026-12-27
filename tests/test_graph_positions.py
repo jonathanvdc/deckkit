@@ -505,3 +505,13 @@ def test_explicit_reference_order_survives_a_new_declaration_order():
         _context("ba")
     )
     assert moved.unmet[0].relation.label == "previous center of 'a'"
+
+
+def test_recovery_tries_the_previous_order_before_relaxing_flexible_nodes():
+    from deckkit.graphs import KeepPositions
+
+    prior = LayeredLayout().layout(_context("cba"))
+    layout = LayeredLayout(
+        constraints=[KeepPositions(prior), Pin("a", x=pt(140)), Pin("b", x=pt(80))]
+    )
+    assert layout.layout(_context("abc")).centers == prior.centers

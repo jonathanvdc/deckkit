@@ -95,9 +95,11 @@ def _reorder(
     # Preference-only keys are free during a hard feasibility search.
     # Requiring a relative order for them can cause factorial work before
     # the search even considers an unrelated pair of conflicting pins.
-    constrained = problem.targets("x" if vertical else "y", required_only=best is None)
+    axis: Axis = "x" if vertical else "y"
+    required = problem.targets(axis, required_only=True)
+    preferred = problem.targets(axis)
 
-    def order(solution: PositionSolution) -> LayerGraph:
+    def order(solution: PositionSolution, constrained: frozenset[str]) -> LayerGraph:
         def breadth(k: Vertex) -> Length:
             return boxes[k].width if vertical else boxes[k].height
 
@@ -145,7 +147,7 @@ def _reorder(
         separated: frozenset[frozenset[str]],
     ) -> tuple[str, str] | None:
         for row in candidate.layers:
-            keys = [k for k in row if isinstance(k, str) and k in constrained]
+            keys = [k for k in row if isinstance(k, str) and k in required]
             for a, b in zip(keys, keys[1:]):
                 width = (
                     boxes[a].width + boxes[b].width
@@ -173,8 +175,11 @@ def _reorder(
             continue
         if best is not None and trial.penalty + POINT_TOLERANCE.points >= best.penalty:
             return graph, best
-        candidate = order(trial)
+        candidate = order(trial, required if rules else preferred)
         packed = problem.try_solve(_packing(candidate, vertical, gap))
+        if packed is None and best is None and not rules and required != preferred:
+            candidate = order(trial, required)
+            packed = problem.try_solve(_packing(candidate, vertical, gap))
         if packed is not None and (
             best is None or packed.penalty + POINT_TOLERANCE.points < best.penalty
         ):
