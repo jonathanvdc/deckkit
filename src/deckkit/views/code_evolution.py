@@ -96,9 +96,11 @@ class CodeEvolution:
             if line.key is not None
         }
         prepared: dict[str, _Version] = {}
-        previous = CodeDocument.from_text("")
+        previous = CodeDocument((CodeLine(),), language)
         keys: tuple[str, ...] = ()
         for index, (name, document) in enumerate(documents.items()):
+            if document.language is None and language is not None:
+                document = replace(document, language=language)
             comparison = CodeComparison(previous, document)
             keys = _line_keys(comparison, keys, index, reserved)
             prepared[name] = _Version(index, comparison, keys)
@@ -129,7 +131,8 @@ class CodeEvolution:
     def changes(self, version: str, *, since: str | None = None) -> CodeComparison:
         """Compare a version to its predecessor, or to a named baseline.
 
-        The first version follows an empty document.
+        The first version follows an empty document. A named baseline
+        compares the endpoints directly, independent of intervening edits.
         """
         target = self._versions[version]
         if since is None:
@@ -200,9 +203,7 @@ class CodeEvolution:
         if axes is not None:
             references = tuple(
                 Code(
-                    other.document
-                    if other.document.language == self.language
-                    else replace(other.document, language=self.language),
+                    other.document,
                     animate_lines=True,
                 )
                 for other in self._versions.values()

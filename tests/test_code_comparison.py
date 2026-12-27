@@ -135,3 +135,17 @@ def test_decorated_space_is_part_of_the_body_for_every_edit_unit():
         assert fragments(after, ranges) == [" ", " \u0301"]
         for span in ranges:
             assert after.source.resolve(span).ranges == (span,)
+
+
+def test_evolution_retains_keyed_blank_lines_and_infers_one_language():
+    from deckkit.views import CodeEvolution
+
+    versions = CodeEvolution(
+        ("initial", (CodeLine("", key="placeholder"),)),
+        ("next", CodeDocument((CodeLine("x", key="placeholder"),), "custom")),
+    )
+    first = versions.changes("initial")
+    assert first.before.language == first.after.language == "custom"
+    assert first.changes[0].after.line.key == "placeholder"
+    assert versions.changes("next").changes[0].kinds == {"edited"}
+    assert versions.at("initial", focus=1).lines[0].key == "placeholder"

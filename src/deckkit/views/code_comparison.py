@@ -40,6 +40,12 @@ class LineChange:
         return self.before if side == "before" else self.after
 
 
+def _rows(document: CodeDocument) -> tuple[CodeLine, ...]:
+    if document.lines == (CodeLine(),):
+        return ()
+    return document.lines
+
+
 def _moved(matches: dict[int, int]) -> set[int]:
     """Keep a longest order-preserving subsequence stationary."""
     tails: list[int] = []
@@ -87,8 +93,8 @@ class CodeComparison:
     @cached_property
     def alignment(self) -> tuple[LineChange, ...]:
         """All resulting rows in order, followed by removals in source order."""
-        old = self.before.lines if self.before.text else ()
-        new = self.after.lines if self.after.text else ()
+        old = _rows(self.before)
+        new = _rows(self.after)
         matches = match_lines(old, new)
         moved = _moved(matches)
         rows = []
