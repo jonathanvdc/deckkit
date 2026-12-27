@@ -125,7 +125,14 @@ def test_unrepresentable_bar_features_suggest_shape_export(tmp_path, bars, reaso
 
 
 def test_boolean_magnitudes_are_serialized_as_numbers(tmp_path):
-    chart = _export(tmp_path, _bars([("x", True), ("y", False)]))
+    bars = _bars([("x", True), ("y", False)], label=True)
+    chart = _export(tmp_path, bars)
+    from deckkit.drawables import DrawableText
+
+    slide = Deck([Slide(Chart(bars, x_axis=None, y_axis=None))]).compile().slide(1)
+    assert [
+        d.text for d in slide.initial.drawable.walk() if isinstance(d, DrawableText)
+    ] == ["1", "0"]
     assert chart.series[0].values == (1, 0)
 
 
