@@ -670,3 +670,29 @@ def test_corner_ticks_do_not_collide_across_axes(compiler):
     )
     for a, b in combinations(labels, 2):
         assert a.bounds.intersection(b.bounds) is None
+
+
+@pytest.mark.parametrize("kind", [PointMark, LineMark])
+def test_mark_plans_reuse_selected_label_and_radius(compiler, kind):
+    radii = []
+    labels = []
+
+    def text(n):
+        labels.append(n)
+        return str(n)
+
+    def radius(n):
+        radii.append(n)
+        return pt(3)
+
+    mark = kind(
+        [0, 1, 2],
+        x=value("x", float),
+        y=value("y", float),
+        label=text,
+        **({"radius": radius} if kind is PointMark else {}),
+    )
+    for n in range(1, 3):
+        draw(compiler, mark, x_scale=LinearScaleSpec(domain=(0, 1)))
+        assert labels == ([0, 1] if kind is PointMark else [1]) * n
+        assert radii == ([0, 1] if kind is PointMark else []) * n

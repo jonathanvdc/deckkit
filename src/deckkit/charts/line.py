@@ -249,26 +249,27 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             default=pt(0),
         )
         inset = max(width / 2, self.mark.point_radius)
-        ends = (
+        ends = tuple(
             self._end_label(context, line.category, line.points) for line in self.series
         )
         labels = ((self.mark.point_radius, end.text) for end in ends if end is not None)
         return MarkPlan(
-            self.layout,
+            lambda final: self._layout(final, ends),
             ChartOverflow(inset, inset, inset, inset),
             _point_label_overflow(context, labels),
         )
 
-    def layout(self, context: ChartContext) -> MarkLayout:
+    def _layout(
+        self, context: ChartContext, ends: tuple[_LineLabel | None, ...]
+    ) -> MarkLayout:
         result = MarkLayout()
-        for line in self.series:
+        for line, end in zip(self.series, ends):
             category, rows, stroke = line.category, line.points, line.stroke
             prefix = _series_key(
                 self.mark.series or self.mark.y.label, category, self.grouped
             )
             if self.mark.color is not None:
                 stroke = replace(stroke, style=context.color(rows[0].color))
-            end = self._end_label(context, category, rows)
             hidden = not any(p.visible for p in rows)
             for element in self._series_elements(
                 context, rows, stroke, prefix, end, include_hidden=hidden

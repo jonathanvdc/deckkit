@@ -100,6 +100,13 @@ class PointMark(ChartContent, Generic[Datum]):
 
 
 @dataclass(frozen=True)
+class _Symbol(Generic[Datum]):
+    point: Observation[Datum, PositionValue]
+    radius: Length
+    text: str | None
+
+
+@dataclass(frozen=True)
 class _Points(PreparedChartContent, Generic[Datum]):
     mark: PointMark[Datum]
     data: tuple[Observation[Datum, PositionValue], ...]
@@ -142,20 +149,25 @@ class _Points(PreparedChartContent, Generic[Datum]):
         return label.text(point.row) if label.text else str(point.y)
 
     def plan(self, context: ChartContext) -> MarkPlan:
-        items = [(self._radius(p.row), self._text(p)) for p in self._in_domain(context)]
-        radius = max((r for r, _ in items), default=pt(0))
+        symbols = tuple(
+            _Symbol(p, self._radius(p.row), self._text(p))
+            for p in self._in_domain(context)
+        )
+        radius = max((s.radius for s in symbols), default=pt(0))
         return MarkPlan(
-            self.layout,
+            lambda final: self._layout(final, symbols),
             ChartOverflow(radius, radius, radius, radius),
-            _point_label_overflow(context, items),
+            _point_label_overflow(context, ((s.radius, s.text) for s in symbols)),
         )
 
-    def layout(self, context: ChartContext) -> MarkLayout:
+    def _layout(
+        self, context: ChartContext, symbols: tuple[_Symbol[Datum], ...]
+    ) -> MarkLayout:
         result = MarkLayout()
         mark = self.mark
-        for point in self._in_domain(context):
+        for symbol in symbols:
+            point, radius, text = symbol.point, symbol.radius, symbol.text
             datum, visible = point.row, point.visible
-            radius = self._radius(datum)
             category = point.color
             fill = (
                 context.color(category)
@@ -174,7 +186,6 @@ class _Points(PreparedChartContent, Generic[Datum]):
                 center_x - radius, center_y - radius, radius * 2, radius * 2
             )
             result.add(Ellipse(bounds, fill=fill, key=key), visible=visible)
-            text = self._text(point)
             if mark.label is not None and text is not None:
                 result.labels.append(
                     _point_label(
