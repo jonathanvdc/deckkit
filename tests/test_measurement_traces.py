@@ -588,13 +588,13 @@ def test_compound_group_padding_is_not_charged_to_its_members(compiler):
 
 
 def test_shared_marker_columns_reference_the_same_maximum(compiler):
-    from deckkit.layout.engine import _SharedWidthLayout
+    from deckkit.layout.policies import SharedWidthLayout
     from deckkit.views.semantic import ItemList
 
     scene = compiler.compile_view(
         ItemList("one", "two", "three", ordered=True), trace=True
     ).inspect()
-    markers = scene.layout.find_all(layout_type=_SharedWidthLayout)
+    markers = scene.layout.find_all(layout_type=SharedWidthLayout)
     widths = [n.measurement.result.sizing.width for n in markers]
     assert len(widths) == 3 and all(w is widths[0] for w in widths)
     assert widths[0].operation == "maximum" and len(widths[0].inputs) == 3

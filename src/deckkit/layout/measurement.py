@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from .plans import LayoutPlan
 
 
-class _SharedWidthGroup:
+class SharedWidthGroup:
     """An identity shared by the layout nodes that use one width."""
 
     __slots__ = ()
@@ -97,11 +97,17 @@ class LayoutContext:
     _trace: TraceRecorder | None = field(default=None, repr=False, compare=False)
     _shared_width: (
         Callable[
-            [_SharedWidthGroup, MeasurementEnvironment],
+            [SharedWidthGroup, MeasurementEnvironment],
             LayoutDimension,
         ]
         | None
     ) = field(default=None, repr=False, compare=False)
+
+    def shared_width(self, group: SharedWidthGroup) -> LayoutDimension:
+        """Maximum ideal width of the group's participants in this environment."""
+        if self._shared_width is None:
+            raise ValueError("Shared widths require an active layout pass")
+        return self._shared_width(group, self.environment)
 
     @property
     def tracing(self) -> bool:

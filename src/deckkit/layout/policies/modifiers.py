@@ -35,6 +35,7 @@ from .. import (
     LayoutViolation,
     Placement,
     ProposedSize,
+    SharedWidthGroup,
 )
 from ..specifications import (
     EdgeInsets,
@@ -427,3 +428,31 @@ class RotationLayout:
     ) -> LayoutPlan:
         (child,) = children
         return LayoutPlan.rotating(child, child.measure(proposal), self.degrees)
+
+
+@dataclass(frozen=True)
+class SharedWidthLayout:
+    """Center one child within the widest ideal width in its group."""
+
+    group: SharedWidthGroup
+
+    def shared_widths(
+        self, children: Sequence[LayoutChild]
+    ) -> tuple[tuple[SharedWidthGroup, LayoutChild], ...]:
+        (child,) = children
+        return ((self.group, child),)
+
+    def measure(
+        self,
+        proposal: ProposedSize,
+        children: Sequence[LayoutChild],
+        context: LayoutContext,
+    ) -> LayoutPlan:
+        (child,) = children
+        plan = child.measure(ProposedSize())
+        width = context.shared_width(self.group)
+        return LayoutPlan.box(
+            width,
+            plan.allocation.height,
+            (Placement(child, plan, (width.value - plan.width) / 2),),
+        )

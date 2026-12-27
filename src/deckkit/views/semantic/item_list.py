@@ -11,9 +11,8 @@ from typing_extensions import Self
 from ...context import Context
 from ...geometry import RelativePoint
 from ...identity import ViewIdentity
-from ...layout import Layout
-from ...layout.engine import _SharedWidthLayout
-from ...layout.measurement import _SharedWidthGroup
+from ...layout import Layout, SharedWidthGroup
+from ...layout.policies import SharedWidthLayout
 from ...layout.specifications import unbounded
 from ...theme import ForegroundColor, SpacingUnit
 from ...tokens import DesignToken, TokenResolver
@@ -36,7 +35,7 @@ def _default_marker(ordinal: int | None) -> View:
 @dataclass(frozen=True)
 class _ItemPosition:
     ordinal: int | None
-    column: _SharedWidthGroup
+    column: SharedWidthGroup
 
 
 _POSITION: DesignToken[_ItemPosition | None] = DesignToken(
@@ -46,14 +45,14 @@ _POSITION: DesignToken[_ItemPosition | None] = DesignToken(
 
 @dataclass(frozen=True, init=False)
 class _MarkerColumn(LayoutView):
-    column: _SharedWidthGroup
+    column: SharedWidthGroup
 
-    def __init__(self, marker: View, column: _SharedWidthGroup) -> None:
+    def __init__(self, marker: View, column: SharedWidthGroup) -> None:
         object.__setattr__(self, "column", column)
         super().__init__(marker)
 
     def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> Layout:
-        return _SharedWidthLayout(self.column)
+        return SharedWidthLayout(self.column)
 
 
 @dataclass(frozen=True, init=False)
@@ -156,7 +155,7 @@ class ItemList(StyledSemanticView["ItemList.Style"]):
 
     def body(self, context: Context) -> View:
         style = context.environment[self.style_token]
-        column = _SharedWidthGroup()
+        column = SharedWidthGroup()
         return VStack(
             *(
                 item.with_token(

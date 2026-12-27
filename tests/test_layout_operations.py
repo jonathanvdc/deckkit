@@ -504,7 +504,8 @@ def test_fresh_proposal_has_local_origins_even_inside_a_wrapper(compiler):
 
 def test_rebuilding_plan_recomputes_constraints_and_exports(compiler):
     from dataclasses import replace
-    from deckkit.layout import Contains, FIRST_BASELINE, LayoutPlan, Placement
+
+    from deckkit.layout import FIRST_BASELINE, Contains, LayoutPlan, Placement
     from deckkit.views import LayoutView, Text
 
     class Custom(LayoutView):
@@ -537,6 +538,7 @@ def test_measurement_replacement_drops_stale_evidence_but_decoration_keeps_it(
     compiler, trace
 ):
     from dataclasses import replace
+
     from deckkit.layout import LayoutPlan, Placement
     from deckkit.views import LayoutView, Rectangle
 
@@ -607,3 +609,29 @@ def test_search_can_probe_overflowing_fallback_first(compiler, trace):
     widths = [10, 12]
     with pytest.raises(LayoutOverflow, match="only 10 pt"):
         compiler.compile_view(Custom(Content()), trace=trace)
+
+
+def test_custom_layout_can_declare_shared_widths(compiler):
+    from deckkit.layout import LayoutPlan, SharedWidthGroup
+    from deckkit.views import LayoutView, Rectangle, VStack
+
+    group = SharedWidthGroup()
+
+    class Member(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def shared_widths(self, children):
+            return [(group, children[0])]
+
+        def measure(self, proposal, children, context):
+            return LayoutPlan.box(context.shared_width(group), pt(10))
+
+    def box(w):
+        return Rectangle().frame(width=pt(w), height=pt(5))
+
+    view = VStack(Member(box(30)), Member(box(60)))
+    layout = compiler.compile_view(view, trace=True).layout
+    assert [n.bounds.width for n in layout.find_all(view_type=Member)] == [pt(60)] * 2
+    with pytest.raises(ValueError, match="Circular shared width"):
+        compiler.compile_view(Member(Member(box(20))))

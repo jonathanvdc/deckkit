@@ -30,6 +30,7 @@ from .measurement import (
     Measurement,
     MeasurementEnvironment,
     MeasurementKey,
+    SharedWidthGroup,
 )
 from .placement import (
     CAP_CENTER,
@@ -94,6 +95,7 @@ __all__ = [
     "Placement",
     "ProposedSize",
     "ResolvedGeometry",
+    "SharedWidthGroup",
     "StackAxis",
     "VerticalAlignment",
     "VerticalAlignmentName",

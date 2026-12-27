@@ -10,7 +10,7 @@ from ...fitting import (
 )
 from .annotations import AnnotatedLayout, ConnectorLayout
 from .containers import OverlayLayout, PassthroughLayout, StackLayout
-from .modifiers import FrameLayout, PaddingLayout
+from .modifiers import FrameLayout, PaddingLayout, SharedWidthLayout
 from .primitives import CanvasLayout, ImageLayout, ShapeLayout, TextLayout
 
 __all__ = [
@@ -27,6 +27,7 @@ __all__ = [
     "PassthroughLayout",
     "SearchStrategy",
     "ShapeLayout",
+    "SharedWidthLayout",
     "StackLayout",
     "TextLayout",
     "select_first_fitting",

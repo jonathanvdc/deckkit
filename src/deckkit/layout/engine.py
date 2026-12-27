@@ -21,9 +21,8 @@ from .measurement import (
     LayoutOverflow,
     Measurement,
     MeasurementEnvironment,
-    _SharedWidthGroup,
+    SharedWidthGroup,
 )
-from .placement import Placement
 from .plans import LayoutPlan, checked
 from .proposals import ProposedSize
 
@@ -31,29 +30,6 @@ if TYPE_CHECKING:
     from ..expanded_views import ExpandedView
     from ..inspection import LayoutSnapshot
     from .evidence import MeasurementRequest, MeasurementResult
-
-
-@dataclass(frozen=True)
-class _SharedWidthLayout:
-    """Center one child within the widest ideal width in its group."""
-
-    group: _SharedWidthGroup
-
-    def measure(
-        self,
-        proposal: ProposedSize,
-        children: Sequence[LayoutChild],
-        context: LayoutContext,
-    ) -> LayoutPlan:
-        (child,) = children
-        plan = child.measure(ProposedSize())
-        assert context._shared_width is not None
-        width = context._shared_width(self.group, context.environment)
-        return LayoutPlan.box(
-            width,
-            plan.allocation.height,
-            (Placement(child, plan, (width.value - plan.width) / 2),),
-        )
 
 
 @dataclass(frozen=True)
@@ -67,12 +43,19 @@ class _DeclaresCapabilities(Protocol):
     def capabilities(self, children: Sequence[LayoutChild]) -> LayoutCapabilities: ...
 
 
+@runtime_checkable
+class _DeclaresSharedWidths(Protocol):
+    def shared_widths(
+        self, children: Sequence[LayoutChild]
+    ) -> Sequence[tuple[SharedWidthGroup, LayoutChild]]: ...
+
+
 class _Child:
     def __init__(
         self,
         node: ExpandedView,
         context: LayoutContext,
-        shared_widths: dict[_SharedWidthGroup, list[_Child]],
+        shared_widths: dict[SharedWidthGroup, list[LayoutChild]],
     ) -> None:
         self.node = node
         self.context = context
@@ -92,9 +75,11 @@ class _Child:
             if isinstance(policy, _DeclaresCapabilities)
             else LayoutCapabilities()
         )
-        if isinstance(node.layout, _SharedWidthLayout):
-            (child,) = self.children
-            shared_widths.setdefault(node.layout.group, []).append(child)
+        if isinstance(policy, _DeclaresSharedWidths):
+            for group, member in policy.shared_widths(self.children):
+                if not any(member is c for c in self.children):
+                    raise ValueError("Shared widths require direct children")
+                shared_widths.setdefault(group, []).append(member)
         self._cache: dict[
             tuple[ProposedSize, MeasurementEnvironment], _Computation
         ] = {}
@@ -263,17 +248,27 @@ def _measure_tree(
     node: ExpandedView, proposal: ProposedSize, context: LayoutContext
 ) -> tuple[_Child, Measurement]:
     """Keep measurement caches and shared widths local to a layout pass."""
-    shared_widths: dict[_SharedWidthGroup, list[_Child]] = {}
+    shared_widths: dict[SharedWidthGroup, list[LayoutChild]] = {}
+
+    active: set[SharedWidthGroup] = set()
 
     @cache
     def shared_width(
-        group: _SharedWidthGroup, environment: MeasurementEnvironment
+        group: SharedWidthGroup, environment: MeasurementEnvironment
     ) -> LayoutDimension:
-        plans = [
-            child.measure(ProposedSize(), environment=environment)
-            for child in shared_widths[group]
-        ]
-        return LayoutDimension.maximum("width", [p.allocation.width for p in plans])
+        if group in active:
+            raise ValueError("Circular shared width dependency")
+        if group not in shared_widths:
+            raise ValueError("No participants registered for shared width")
+        active.add(group)
+        try:
+            widths = [
+                child.measure(ProposedSize(), environment=environment).allocation.width
+                for child in shared_widths[group]
+            ]
+            return LayoutDimension.maximum("width", widths)
+        finally:
+            active.remove(group)
 
     context = replace(context, _shared_width=shared_width)
     child = _Child(node, context, shared_widths)
