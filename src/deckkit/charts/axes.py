@@ -171,105 +171,80 @@ def _lower_axes(
     vertical: MeasuredAxis | None,
 ) -> AxisDrawing:
     result: list[CanvasElement] = []
-    axis_stroke = Stroke(ChartAxisColor, AXIS_WIDTH)
-    x_values: tuple[Hashable, ...] = ()
-    y_values: tuple[Hashable, ...] = ()
-    grid_stroke = Stroke(ChartGridColor, GRID_WIDTH)
-    if horizontal is not None:
-        x_axis = horizontal.spec
-        baseline = plot.y + plot.height
+    x_ticks = _tick_items(horizontal, x_scale) if horizontal else ()
+    if horizontal:
+        result.extend(_draw_axis(plot, horizontal, x_ticks))
+    if vertical and any(
+        exceeds(plot.x - pt(4), t.center - t.bounds.width / 2) for t in x_ticks
+    ):
+        # Give a wide x tick the lower-left corner without shifting any data.
+        top, bottom = vertical.limits
+        vertical = replace(
+            vertical, limits=(top, min(bottom, plot.y + plot.height + pt(4)))
+        )
+    y_ticks = _tick_items(vertical, y_scale) if vertical else ()
+    if vertical:
+        result.extend(_draw_axis(plot, vertical, y_ticks))
+    return AxisDrawing(
+        tuple(result), tuple(t.value for t in x_ticks), tuple(t.value for t in y_ticks)
+    )
+
+
+def _draw_axis(
+    plot: Bounds, axis: MeasuredAxis, ticks: tuple[_Tick, ...]
+) -> list[CanvasElement]:
+    """Draw in axis coordinates. Positive distances point out of the plot."""
+    spec = axis.spec
+    horizontal = axis.channel == "x"
+    start, end, depth = (
+        (plot.x, plot.x + plot.width, plot.height)
+        if horizontal
+        else (plot.y, plot.y + plot.height, plot.width)
+    )
+
+    def point(along: Length, outside: Length = pt(0)) -> Point:
+        return (
+            Point(along, plot.y + plot.height + outside)
+            if horizontal
+            else Point(plot.x - outside, along)
+        )
+
+    stroke = Stroke(ChartAxisColor, AXIS_WIDTH)
+    grid = Stroke(ChartGridColor, GRID_WIDTH)
+    result: list[CanvasElement] = [Line(point(start), point(end), stroke)]
+    label_depth = pt(0)
+    for tick in ticks:
+        pos = tick.position
+        if spec.grid and start < pos < end:
+            result.append(Line(point(pos, -depth), point(pos), grid))
+        result.append(Line(point(pos), point(pos, pt(4)), stroke))
+        size = tick.bounds.height if horizontal else tick.bounds.width
+        label_depth = max(label_depth, size)
         result.append(
-            Line(
-                Point(plot.x, baseline),
-                Point(plot.x + plot.width, baseline),
-                axis_stroke,
+            CanvasText(
+                tick.label,
+                point(tick.center, pt(6) + size / 2),
+                typography=ChartTickTextStyle,
+                color=ChartAxisColor,
+                horizontal_alignment="center",
+                vertical_alignment="center",
+                rotation=spec.label_rotation,
             )
         )
-        ticks = _tick_items(horizontal, x_scale)
-        x_values = tuple(t.value for t in ticks)
-        if vertical is not None and any(
-            exceeds(plot.x - pt(4), t.center - t.bounds.width / 2) for t in ticks
-        ):
-            # A wide x tick occupies the lower-left corner. Keep the bottom
-            # y tick above it, without shifting either grid line.
-            top, bottom = vertical.limits
-            vertical = replace(vertical, limits=(top, min(bottom, baseline + pt(4))))
-        for x, center, label, bounds, _ in ticks:
-            if x_axis.grid and plot.x < x < plot.x + plot.width:
-                result.append(Line(Point(x, plot.y), Point(x, baseline), grid_stroke))
-            result.append(
-                Line(Point(x, baseline), Point(x, baseline + pt(4)), axis_stroke)
-            )
-            result.append(
-                CanvasText(
-                    label,
-                    Point(center, baseline + pt(6) + bounds.height / 2),
-                    typography=ChartTickTextStyle,
-                    color=ChartAxisColor,
-                    horizontal_alignment="center",
-                    vertical_alignment="center",
-                    rotation=x_axis.label_rotation,
-                )
-            )
-        if x_axis.title:
-            tick_height = max((t.bounds.height for t in ticks), default=pt(0))
-            result.append(
-                CanvasText(
-                    x_axis.title,
-                    Point(
-                        horizontal.title_center(plot.x + plot.width / 2),
-                        baseline + pt(8) + tick_height + pt(4),
-                    ),
-                    typography=ChartAxisTitleTextStyle,
-                    color=ChartAxisColor,
-                    horizontal_alignment="center",
-                )
-            )
-    if vertical is not None:
-        y_axis = vertical.spec
+    if spec.title:
+        center = axis.title_center((start + end) / 2)
         result.append(
-            Line(
-                Point(plot.x, plot.y),
-                Point(plot.x, plot.y + plot.height),
-                axis_stroke,
+            CanvasText(
+                spec.title,
+                point(center, pt(12) + label_depth + axis.title.height / 2),
+                typography=ChartAxisTitleTextStyle,
+                color=ChartAxisColor,
+                horizontal_alignment="center",
+                vertical_alignment="center",
+                rotation=0 if horizontal else -90,
             )
         )
-        ticks = _tick_items(vertical, y_scale)
-        y_values = tuple(t.value for t in ticks)
-        for y, center, label, bounds, _ in ticks:
-            if y_axis.grid and plot.y < y < plot.y + plot.height:
-                result.append(
-                    Line(Point(plot.x, y), Point(plot.x + plot.width, y), grid_stroke)
-                )
-            result.append(Line(Point(plot.x - pt(4), y), Point(plot.x, y), axis_stroke))
-            result.append(
-                CanvasText(
-                    label,
-                    Point(plot.x - pt(6) - bounds.width / 2, center),
-                    typography=ChartTickTextStyle,
-                    color=ChartAxisColor,
-                    horizontal_alignment="center",
-                    vertical_alignment="center",
-                    rotation=y_axis.label_rotation,
-                )
-            )
-        if y_axis.title:
-            label_width = max((t.bounds.width for t in ticks), default=pt(0))
-            result.append(
-                CanvasText(
-                    y_axis.title,
-                    Point(
-                        plot.x - label_width - pt(12) - vertical.title.height / 2,
-                        vertical.title_center(plot.y + plot.height / 2),
-                    ),
-                    typography=ChartAxisTitleTextStyle,
-                    color=ChartAxisColor,
-                    horizontal_alignment="center",
-                    vertical_alignment="center",
-                    rotation=-90,
-                )
-            )
-    return AxisDrawing(tuple(result), x_values, y_values)
+    return result
 
 
 def _ticks(scale: ResolvedPositionScale, axis: Axis) -> tuple[float | Hashable, ...]:
