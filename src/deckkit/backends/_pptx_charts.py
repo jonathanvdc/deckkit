@@ -15,7 +15,6 @@ from ..drawables.chart import (
     DrawableChart,
     LinePlot,
 )
-from ..units import pt
 from ._pptx_drawing import apply_fill, apply_font, apply_stroke, xml_element
 from ._pptx_native import incompatible
 
@@ -82,10 +81,16 @@ def _axis(target: Any, spec: ChartAxis, data: ChartData) -> None:
         )
     if not spec.visible:
         return
-    apply_stroke(target.format.line, data.axis_color, pt(1))
+    apply_stroke(target.format.line, data.axis_color, data.axis_width)
     target.major_tick_mark = XL_TICK_MARK.NONE
     assert data.ticks is not None
     _style(target.tick_labels.font, data.ticks)
+    if spec.all_categories:
+        # CT_CatAx places the label interval ahead of tick marks and extLst.
+        skip = xml_element("c:tickLblSkip", val=1)
+        target._element.insert_element_before(
+            skip, "c:tickMarkSkip", "c:noMultiLvlLbl", "c:extLst"
+        )
     if spec.rotation:
         (body,) = target._element.xpath("./c:txPr/a:bodyPr")
         body.set("rot", str(round(spec.rotation * 60000)))
@@ -179,7 +184,6 @@ def add_native_chart(shapes: Any, node: DrawableChart, name: str | None) -> Any:
     from pptx.util import Pt
 
     data = node.data
-    assert data is not None
     kind, sheet = _workbook(node, data.plot)
     box = node.bounds
     shape = shapes.add_chart(
@@ -231,7 +235,6 @@ def add_native_chart(shapes: Any, node: DrawableChart, name: str | None) -> Any:
 
 def _position_plot(chart: Any, node: DrawableChart) -> None:
     """Pin the inner plot rectangle to the canvas's measured scale ranges."""
-    assert node.data is not None
     plot, frame = node.data.data_bounds, node.bounds
     area = chart._chartSpace.chart.plotArea
     for previous in area.xpath("./c:layout"):

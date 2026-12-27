@@ -42,6 +42,7 @@ class Axis:
 
 DEFAULT_AXIS = Axis()
 GRID_WIDTH = pt(0.5)
+AXIS_WIDTH = pt(1)
 
 
 @dataclass(frozen=True)
@@ -109,6 +110,13 @@ class MeasuredAxis:
 
 
 @dataclass(frozen=True)
+class AxisDrawing:
+    elements: tuple[CanvasElement, ...]
+    x_ticks: tuple[Hashable, ...]
+    y_ticks: tuple[Hashable, ...]
+
+
+@dataclass(frozen=True)
 class AxisLayout:
     plot: Bounds
     horizontal: MeasuredAxis | None
@@ -149,9 +157,9 @@ class AxisLayout:
                 axis.require_space(size)
         return cls(plot, horizontal, vertical)
 
-    def elements(
+    def draw(
         self, x_scale: ResolvedPositionScale, y_scale: ResolvedPositionScale
-    ) -> tuple[CanvasElement, ...]:
+    ) -> AxisDrawing:
         return _lower_axes(self.plot, x_scale, y_scale, self.horizontal, self.vertical)
 
 
@@ -161,9 +169,11 @@ def _lower_axes(
     y_scale: ResolvedPositionScale,
     horizontal: MeasuredAxis | None,
     vertical: MeasuredAxis | None,
-) -> tuple[CanvasElement, ...]:
+) -> AxisDrawing:
     result: list[CanvasElement] = []
-    axis_stroke = Stroke(ChartAxisColor, pt(1))
+    axis_stroke = Stroke(ChartAxisColor, AXIS_WIDTH)
+    x_values: tuple[Hashable, ...] = ()
+    y_values: tuple[Hashable, ...] = ()
     grid_stroke = Stroke(ChartGridColor, GRID_WIDTH)
     if horizontal is not None:
         x_axis = horizontal.spec
@@ -176,6 +186,7 @@ def _lower_axes(
             )
         )
         ticks = _tick_items(horizontal, x_scale)
+        x_values = tuple(t.value for t in ticks)
         if vertical is not None and any(
             exceeds(plot.x - pt(4), t.center - t.bounds.width / 2) for t in ticks
         ):
@@ -183,7 +194,7 @@ def _lower_axes(
             # y tick above it, without shifting either grid line.
             top, bottom = vertical.limits
             vertical = replace(vertical, limits=(top, min(bottom, baseline + pt(4))))
-        for x, center, label, bounds in ticks:
+        for x, center, label, bounds, _ in ticks:
             if x_axis.grid and plot.x < x < plot.x + plot.width:
                 result.append(Line(Point(x, plot.y), Point(x, baseline), grid_stroke))
             result.append(
@@ -201,7 +212,7 @@ def _lower_axes(
                 )
             )
         if x_axis.title:
-            tick_height = max((b.height for _, _, _, b in ticks), default=pt(0))
+            tick_height = max((t.bounds.height for t in ticks), default=pt(0))
             result.append(
                 CanvasText(
                     x_axis.title,
@@ -224,7 +235,8 @@ def _lower_axes(
             )
         )
         ticks = _tick_items(vertical, y_scale)
-        for y, center, label, bounds in ticks:
+        y_values = tuple(t.value for t in ticks)
+        for y, center, label, bounds, _ in ticks:
             if y_axis.grid and plot.y < y < plot.y + plot.height:
                 result.append(
                     Line(Point(plot.x, y), Point(plot.x + plot.width, y), grid_stroke)
@@ -242,7 +254,7 @@ def _lower_axes(
                 )
             )
         if y_axis.title:
-            label_width = max((b.width for _, _, _, b in ticks), default=pt(0))
+            label_width = max((t.bounds.width for t in ticks), default=pt(0))
             result.append(
                 CanvasText(
                     y_axis.title,
@@ -257,7 +269,7 @@ def _lower_axes(
                     rotation=-90,
                 )
             )
-    return tuple(result)
+    return AxisDrawing(tuple(result), x_values, y_values)
 
 
 def _ticks(scale: ResolvedPositionScale, axis: Axis) -> tuple[float | Hashable, ...]:
@@ -314,6 +326,7 @@ class _Tick(NamedTuple):
     center: Length
     label: str
     bounds: Bounds
+    value: Hashable
 
 
 def _tick_items(
@@ -338,7 +351,7 @@ def _tick_items(
             if extent <= high - low
             else position
         )
-        items.append(_Tick(position, center, label, bounds))
+        items.append(_Tick(position, center, label, bounds, value))
         ordered = center if horizontal else -center
         spans.append((ordered - half, ordered + half))
     if not automatic or len(items) < 2:

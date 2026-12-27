@@ -286,3 +286,16 @@ def test_swapping_layers_cannot_fork_a_native_workbook(tmp_path, two_charts):
         assert [s.has_chart for s in slide.shapes] == [False, True, False]
         with ZipFile(path) as package:
             assert len([n for n in package.namelist() if n.endswith(".xlsx")]) == 1
+
+
+def test_native_major_unit_follows_collision_thinning_in_the_measured_plot(tmp_path):
+    chart = Chart(
+        LineMark([0, 1], x=value("x", float), y=value("y", float)),
+        x_axis=Axis(tick_count=30),
+        y_axis=None,
+        pptx="native",
+    ).frame(width=pt(180), height=pt(120))
+    path = tmp_path / "ticks.pptx"
+    Deck([Slide(chart)]).write_pptx(path)
+    x = Presentation(path).slides[0].shapes[0].chart.category_axis
+    assert x.major_unit == pytest.approx(0.2)

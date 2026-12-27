@@ -67,6 +67,7 @@ class ChartAxis:
     grid: bool
     interval: float | None
     rotation: float = 0
+    all_categories: bool = False
 
 
 @dataclass(frozen=True)
@@ -88,11 +89,21 @@ class ChartData:
     label_text: ChartText | None
     axis_color: str
     grid_color: str
+    axis_width: Length
     grid_width: Length
     data_bounds: Bounds
 
 
 @dataclass(frozen=True)
 class DrawableChart(DrawableGroup):
-    data: ChartData | None = None
-    native_error: str | None = None
+    model: ChartData | str = "has no data"
+
+    @property
+    def native_error(self) -> str | None:
+        return self.model if isinstance(self.model, str) else None
+
+    @property
+    def data(self) -> ChartData:
+        if isinstance(self.model, str):
+            raise TypeError(self.model)
+        return self.model

@@ -81,11 +81,12 @@ def test_category_names_and_suffixes_stay_literal_in_the_workbook(tmp_path):
             fill=lambda r: Color("#123456" if r[1] == 32 else "#FF0000"),
             label=DataLabel(position="inside", suffix="%"),
         ),
-        x_axis=Axis(label_rotation=-45, grid=False),
+        x_axis=Axis(label_rotation=-45, grid=False, label_policy="all"),
     )
     labels = chart.plots[0].data_labels
     assert labels.number_format == 'General"%"' and not labels.number_format_is_linked
     assert labels.position == XL_DATA_LABEL_POSITION.INSIDE_END
+    assert chart.category_axis._element.xpath("./c:tickLblSkip/@val") == ["1"]
     assert chart.category_axis._element.xpath("./c:txPr/a:bodyPr/@rot") == [
         str(-45 * 60000)
     ]

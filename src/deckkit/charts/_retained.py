@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Hashable
 from dataclasses import dataclass
-from math import isfinite
+from math import isclose, isfinite
 
 from ..canvas import CanvasElement, CanvasItem, CanvasScene
 from ..drawables import DrawableGroup
@@ -18,24 +19,47 @@ from ..theme import (
     PrimaryColor,
     Typography,
 )
-from .axes import GRID_WIDTH, Axis
+from .axes import AXIS_WIDTH, GRID_WIDTH, Axis, AxisDrawing
 from .content import MarkPlan
 from .context import ChartContext, ResolvedPositionScale
 from .legends import Legend
 from .scales import BandScale, LogScale
 
 
-def _axis(scale: ResolvedPositionScale, spec: Axis | None) -> ChartAxis:
+def _interval(values: tuple[Hashable, ...]) -> float | None:
+    # The final label-selection pass can thin ticks unevenly. A single
+    # major unit cannot describe that grid, so let Office choose one.
+    ticks = [v for v in values if isinstance(v, (int, float))]
+    if len(ticks) < 2:
+        return None
+    step = ticks[1] - ticks[0]
+    if (
+        step > 0
+        and isfinite(step)
+        and all(isclose(b - a, step) for a, b in zip(ticks, ticks[1:]))
+    ):
+        return step
+    return None
+
+
+def _axis(
+    scale: ResolvedPositionScale, spec: Axis | None, ticks: tuple[Hashable, ...]
+) -> ChartAxis:
     if isinstance(scale, BandScale):
         if spec is None:
             return ChartAxis(None, False, None, False, None)
-        return ChartAxis(None, True, spec.title, spec.grid, None, spec.label_rotation)
+        return ChartAxis(
+            None,
+            True,
+            spec.title,
+            spec.grid,
+            None,
+            spec.label_rotation,
+            all_categories=spec.label_policy == "all",
+        )
     if spec is None:
         return ChartAxis(scale.domain, False, None, False, None)
-    ticks = scale.ticks(spec.tick_count)
-    step = ticks[1] - ticks[0] if len(ticks) > 1 else 0
-    interval = step if isfinite(step) and step > 0 else None
-    return ChartAxis(scale.domain, True, spec.title, spec.grid, interval)
+    return ChartAxis(scale.domain, True, spec.title, spec.grid, _interval(ticks))
 
 
 def chart_data(
@@ -44,6 +68,7 @@ def chart_data(
     x: Axis | None,
     y: Axis | None,
     legend: Legend | None,
+    drawing: AxisDrawing,
 ) -> ChartData | str:
     for name, spec, scale in (("x", x, context.x_scale), ("y", y, context.y_scale)):
         if isinstance(scale, LogScale):
@@ -85,22 +110,25 @@ def chart_data(
         return ChartText(canvas.font_resolver.resolve(style.font), style.size, color)
 
     return ChartData(
-        plot,
-        _axis(context.x_scale, x),
-        _axis(context.y_scale, y),
-        position,
-        text(env[ChartTickTextStyle], ink) if x or y else None,
-        text(env[ChartAxisTitleTextStyle], ink)
+        plot=plot,
+        x=_axis(context.x_scale, x, drawing.x_ticks),
+        y=_axis(context.y_scale, y, drawing.y_ticks),
+        legend=position,
+        ticks=text(env[ChartTickTextStyle], ink) if x or y else None,
+        titles=text(env[ChartAxisTitleTextStyle], ink)
         if (x and x.title) or (y and y.title)
         else None,
-        text(env[ChartLegendTextStyle], canvas.color().hex) if legend else None,
-        text(env[ChartDataLabelTextStyle], canvas.color(PrimaryColor).hex)
+        legend_text=text(env[ChartLegendTextStyle], canvas.color().hex)
+        if legend
+        else None,
+        label_text=text(env[ChartDataLabelTextStyle], canvas.color(PrimaryColor).hex)
         if isinstance(plot, BarPlot) and plot.labels
         else None,
-        ink,
-        canvas.color(ChartGridColor).hex,
-        GRID_WIDTH,
-        context.data_bounds,
+        axis_color=ink,
+        grid_color=canvas.color(ChartGridColor).hex,
+        axis_width=AXIS_WIDTH,
+        grid_width=GRID_WIDTH,
+        data_bounds=context.data_bounds,
     )
 
 
@@ -121,6 +149,5 @@ class ChartScene(CanvasScene):
             group.bounds,
             group.metadata,
             group.children,
-            chart if isinstance(chart, ChartData) else None,
-            chart if isinstance(chart, str) else None,
+            chart,
         )

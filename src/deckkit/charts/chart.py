@@ -181,14 +181,16 @@ class Chart(CompositeView):
             automatic=self.label_policy == "automatic",
         )
         clipped = (*marks, *(CanvasItem(e, plot_bounds) for e in labels))
-        axis_elements = axes.elements(chart_context.x_scale, chart_context.y_scale)
+        drawing = axes.draw(chart_context.x_scale, chart_context.y_scale)
         elements: tuple[CanvasElement | CanvasItem, ...] = (
-            *axis_elements,
+            *drawing.elements,
             *clipped,
             *legend.elements,
         )
         if self.pptx == "native":
-            data_model = chart_data(plan, chart_context, self.x_axis, self.y_axis, key)
+            data_model = chart_data(
+                plan, chart_context, self.x_axis, self.y_axis, key, drawing
+            )
             return ChartScene(data_model, *elements)
         return CanvasScene(*elements)
 
