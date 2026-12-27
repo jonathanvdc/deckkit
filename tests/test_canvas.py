@@ -552,3 +552,42 @@ def test_named_canvas_paths_support_samples_branches_and_inline_labels(compiler)
     assert right.start == _point(60, 25)
     edge = next(n for n in nodes if isinstance(n, DrawableConnector))
     assert edge.points == (_point(65, 75), _point(65, 45))
+
+
+@pytest.mark.parametrize("degrees", [0, 37, 90])
+def test_inline_cutouts_follow_the_painted_path_through_wrappers(compiler, degrees):
+    from deckkit.annotations import InlinePath, PathAnchor
+    from deckkit.views import Rectangle
+
+    def runs(key_wrapper):
+        canvas = Canvas(
+            lambda context, size: CanvasScene(
+                Line(_point(10, 20), _point(90, 20), key="axis")
+            )
+        )
+        if not key_wrapper:
+            canvas = canvas.key("plot")
+        group = (
+            canvas.frame(width=pt(100), height=pt(100))
+            .padding(pt(5))
+            .rotation(degrees)
+            .padding(pt(9))
+        )
+        label = Label(
+            PathAnchor.descendant("plot", "axis"),
+            Rectangle().frame(width=pt(10), height=pt(8)),
+            placement=InlinePath(padding=pt(0)),
+        )
+        scene = compiler.compile_view(
+            Annotated(group.key("plot") if key_wrapper else group, label)
+        )
+        return [
+            (line.start.x.points, line.end.x.points)
+            for line in scene.drawable.walk()
+            if isinstance(line, DrawableLine)
+        ]
+
+    direct, forwarded = runs(False), runs(True)
+    assert len(direct) == len(forwarded) == 2
+    for actual, expected in zip(forwarded, direct):
+        assert actual == pytest.approx(expected)

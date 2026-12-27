@@ -200,7 +200,9 @@ can list hidden names in `LayoutExports.hidden_anchors`. Wrappers forward
 those names with the geometry. Use `anchors={"name": None}` for a
 known attachment that has no geometry in this state. Use `anchor_available=False` for a placeholder
 whose subtree has no attachment geometry, such as an unroutable edge
-after a member is removed.
+after a member is removed. Forwarded named paths retain their original
+painting identity, so an inline label can target a wrapper and still cut
+the path in the drawing’s own coordinate system.
 
 ### Measurement inputs and caching
 

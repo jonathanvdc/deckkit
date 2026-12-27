@@ -370,8 +370,10 @@ class AnnotatedLayout:
             if item.is_hidden:
                 continue
             assert isinstance(label.anchor, ResolvedPathAnchor)
-            key = label.anchor.target
-            # Map the oriented label into the original route's local frame.
+            target = label.anchor.target
+            # The keyed wrapper is the sampling target. Apply the cutout in
+            # the original painting occurrence's local frame.
+            key = bounds[target].path_origin or target
             local = item.transform.then(bounds[key].transform.inverse())
             center = local.point(item.result.bounds.center)
             pad = label.placement.padding

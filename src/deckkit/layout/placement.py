@@ -247,6 +247,9 @@ class LayoutExports:
     hidden_anchors: frozenset[str] = frozenset()
     anchor_available: bool = True
     targets: ConnectorTargets | None = None
+    # Forwarding transforms the sample geometry, but ownership of the paint
+    # stays with the original named path.
+    path_origins: Mapping[str, ExportedAnchor] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if any(not name for name in self.anchors):
@@ -269,6 +272,14 @@ class LayoutExports:
             raise ValueError("Hidden anchors must refer to exported geometry")
         object.__setattr__(self, "hidden_anchors", frozenset(hidden))
         object.__setattr__(self, "anchors", MappingProxyType(anchors))
+        if any(
+            not isinstance(anchors.get(name), PathGeometry)
+            for name in self.path_origins
+        ):
+            raise ValueError("Path origins require a named path")
+        object.__setattr__(
+            self, "path_origins", MappingProxyType(dict(self.path_origins))
+        )
         object.__setattr__(self, "cutouts", MappingProxyType(dict(self.cutouts)))
         for value in self.vertical_guides.values():
             require_length(value)
@@ -330,9 +341,16 @@ class LayoutExports:
                 },
             )
         hidden = frozenset(anchors) if primary.is_hidden else child.hidden_anchors
+        origins = dict(self.path_origins)
+        for name, path in anchors.items():
+            if isinstance(path, PathGeometry) and name not in self.anchors:
+                origins[name] = child.path_origins.get(name) or ExportedAnchor(
+                    primary.child.view_identity, name
+                )
         return replace(
             self,
             anchors={**anchors, **self.anchors},
+            path_origins=origins,
             node=geometry,
             hidden_anchors=self.hidden_anchors | hidden.difference(self.anchors),
         )
@@ -364,6 +382,9 @@ class PlacementDecoration:
             exports,
             anchors={**exports.anchors, **self.anchors},
             hidden_anchors=exports.hidden_anchors.difference(self.anchors),
+            path_origins={
+                k: v for k, v in exports.path_origins.items() if k not in self.anchors
+            },
             path=self.path if self.path is not None else exports.path,
             targets=self.targets if self.targets is not None else exports.targets,
             cutouts=holes,
@@ -380,6 +401,7 @@ class AnchorGeometry:
     obstacle: bool
     transform: Transform
     visible: bool
+    path_origin: ExportedAnchor | None = None
 
 
 @dataclass(frozen=True)
@@ -445,6 +467,7 @@ class ResolvedGeometry:
             True,
             self.transform,
             self.visible and name not in self.exports.hidden_anchors,
+            self.exports.path_origins.get(name),
         )
 
     @property
