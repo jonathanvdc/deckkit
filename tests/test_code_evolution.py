@@ -277,3 +277,26 @@ def test_focus_band_spans_reserved_listing_even_when_right_aligned(compiler, axe
     assert band.width == root.bounds.width > text.width
     assert band.y == text.y
     assert band.height == text.height
+
+
+def test_authored_mark_keys_cannot_collide_with_generated_bands(compiler):
+    versions = CodeEvolution(
+        ("a", [CodeLine("x", key="k")]),
+        (
+            "b",
+            [
+                CodeLine(
+                    "y",
+                    key="k",
+                    marks=(
+                        CodeMark("edited", "evolution:1:k"),
+                        CodeMark("focus", "evolution:focus"),
+                    ),
+                )
+            ],
+        ),
+    )
+    before, after = (versions.at(v, focus=1) for v in ("a", "b"))
+    assert before.lines[0].marks[-1] == after.lines[0].marks[-1]
+    assert len(set(after.lines[0].marks)) == 4
+    compiler.compile_view(after)

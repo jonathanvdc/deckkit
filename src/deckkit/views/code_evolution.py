@@ -60,6 +60,7 @@ class CodeEvolution:
 
     language: str | None
     _versions: Mapping[str, _Version]
+    _mark_prefix: str
 
     def __init__(
         self,
@@ -95,6 +96,17 @@ class CodeEvolution:
             for line in doc.lines
             if line.key is not None
         }
+        # Reserve one stable namespace for every generated focus and edit band.
+        prefixes = {
+            mark.key.partition(":")[0]
+            for doc in documents.values()
+            for line in doc.lines
+            for mark in line.marks
+        }
+        prefix = "evolution"
+        while prefix in prefixes:
+            prefix = "_" + prefix
+        object.__setattr__(self, "_mark_prefix", prefix)
         prepared: dict[str, _Version] = {}
         previous = CodeDocument((CodeLine(),), language)
         keys: tuple[str, ...] = ()
@@ -178,10 +190,12 @@ class CodeEvolution:
                 for role in ("added", "edited"):
                     if role in pair.kinds:
                         marks.append(
-                            CodeMark(role, f"evolution:{selected.index}:{key}")
+                            CodeMark(
+                                role, f"{self._mark_prefix}:{selected.index}:{key}"
+                            )
                         )
             if focus_rows and focus_rows[0] <= number <= focus_rows[1]:
-                marks.append(CodeMark("focus", "evolution:focus"))
+                marks.append(CodeMark("focus", f"{self._mark_prefix}:focus"))
             lines.append(
                 CodeLine(
                     *source.spans,
@@ -213,5 +227,7 @@ class CodeEvolution:
                 SizeReservationSpec(references, axes, alignment)
             )
         if selection is not None and focus_rows is None:
-            return listing.decorate(selection, Outline(), key="evolution:focus")
+            return listing.decorate(
+                selection, Outline(), key=f"{self._mark_prefix}:focus"
+            )
         return listing
