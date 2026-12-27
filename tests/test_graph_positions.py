@@ -30,7 +30,9 @@ def _context(keys):
 
 
 def test_relative_graph_uses_measured_dimensions_and_accepts_cycles(compiler):
-    rules = [
+    from deckkit.constraints import PositionConstraint
+
+    rules: list[PositionConstraint] = [
         AlignY("a", "b"),
         RightOf("b", "a", pt(25)),
         AlignX("a", "c"),
@@ -151,3 +153,34 @@ def test_required_pins_and_directional_gaps_inform_sibling_order():
         _context("ab")
     )
     assert result.centers["a"].y - result.centers["b"].y == pt(50)
+
+
+def test_relative_layout_spaces_reserved_boxes_even_for_unavailable_nodes():
+    small = Bounds(pt(0), pt(0), pt(20), pt(20))
+    large = Bounds(pt(0), pt(0), pt(120), pt(20))
+    context = GraphLayoutContext(
+        {
+            "wide": NodeGeometry(large, small, small),
+            "hidden": NodeGeometry(small, None, small, available=False),
+        },
+        (),
+        ProposedSize(),
+    )
+    result = RelativeLayout([RightOf("hidden", "wide", gap=pt(11))]).layout(context)
+    assert result.centers["hidden"].x - result.centers["wide"].x == pt(81)
+
+
+def test_custom_layout_cannot_report_required_or_negative_preference_errors():
+    from deckkit.constraints import PreferenceViolation
+    from deckkit.graphs import GraphLayoutResult
+
+    pin = Pin("a", x=pt(5))
+    weak = Pin("a", x=pt(5), strength="weak")
+    with pytest.raises(ValueError, match="required"):
+        PreferenceViolation(pin, next(pin.relations()), pt(3))
+    with pytest.raises(ValueError, match="positive"):
+        PreferenceViolation(weak, next(weak.relations()), pt(-2))
+    violations = [PreferenceViolation(weak, next(weak.relations()), pt(2))]
+    result = GraphLayoutResult({}, unmet=violations)
+    violations.clear()
+    assert result.unmet[0].error == pt(2)

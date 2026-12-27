@@ -459,7 +459,7 @@ review = Graph(
         Below("check", "edit", gap=pt(40)),
         AlignX("edit", "check", strength="strong"),
     ]),
-)
+).key("review")
 ```
 
 Use the [same position constraints](positions.md) as `ConstraintLayout`.
@@ -467,7 +467,8 @@ Rules refer to the measured, reserved node boxes. Edges have no say in
 these positions. Supply enough constraints to separate the nodes. An
 unconstrained coordinate keeps its initial measured position. Required
 conflicts raise `PositionConflict`. Inspect relaxed preferences with
-`GraphLayoutResult.unmet` or the `check_positions` scene check.
+`GraphLayoutResult.unmet` or the `check_positions` scene check. Key the
+graph directly so that these diagnostics identify it by name.
 
 ## Place nodes explicitly
 

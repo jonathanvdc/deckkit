@@ -11,7 +11,7 @@ import kiwisolver as kiwi
 
 from .._keys import K, keyed
 from ..geometry import Bounds, Point
-from ..units import POINT_TOLERANCE, Length, pt
+from ..units import POINT_TOLERANCE, Length, pt, require_length
 from ._model import Axis, PositionConstraint, Relation, _check_weight
 
 
@@ -20,6 +20,13 @@ class PreferenceViolation:
     constraint: PositionConstraint
     relation: Relation
     error: Length
+
+    def __post_init__(self) -> None:
+        require_length(self.error)
+        if self.relation.strength == "required":
+            raise ValueError("A required relation cannot be relaxed")
+        if self.error <= pt(0):
+            raise ValueError("A preference violation requires a positive error")
 
 
 @dataclass(frozen=True)
