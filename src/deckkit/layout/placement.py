@@ -7,10 +7,9 @@ from dataclasses import dataclass, field, replace
 from enum import Enum, auto
 from functools import cached_property
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, TypeVar
 
-from ..drawables import Bounds
-from ..geometry import Cutout, PathGeometry, Point, Transform
+from ..geometry import Bounds, Cutout, PathGeometry, Point, Transform
 from ..identity import ViewIdentity
 from ..units import Length, pt, require_length
 from .dimensions import LayoutRect
@@ -23,6 +22,8 @@ if TYPE_CHECKING:
     from .evidence import MeasurementRequest
     from .plans import LayoutResult
 
+
+_Data = TypeVar("_Data")
 
 VerticalAlignmentName = Literal[
     "top", "center", "bottom", "first_baseline", "last_baseline", "cap_center"
@@ -89,6 +90,13 @@ class Placement:
     @property
     def result(self) -> LayoutResult:
         return self.measurement.result
+
+    def presentation_data(self, kind: type[_Data]) -> _Data:
+        if not isinstance(self.result.presentation_data, kind):
+            raise TypeError(
+                f"Presentation requires a {kind.__name__} value, got {type(self.result.presentation_data).__name__}"
+            )
+        return self.result.presentation_data
 
     def resolve(
         self, parent: ResolvedPlacement | None = None, *, annotation: bool = False

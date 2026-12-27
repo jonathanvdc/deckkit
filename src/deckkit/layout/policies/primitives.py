@@ -107,7 +107,7 @@ class TextLayout:
         return LayoutPlan.box(
             measured_text.width,
             measured_text.height,
-            payload=geometry,
+            presentation_data=geometry,
             exports=LayoutExports(anchors=anchors, vertical_guides=guides),
         )
 
@@ -145,7 +145,7 @@ class DrawingLayout:
         return LayoutPlan.box(
             width,
             height,
-            payload=CanvasContext(
+            presentation_data=CanvasContext(
                 self.environment, context.measurer, context.font_resolver
             ),
         )
@@ -184,7 +184,7 @@ class DividerLayout:
         return LayoutPlan.box(
             width,
             height,
-            payload=DividerPayload(
+            presentation_data=DividerPayload(
                 CanvasContext(
                     self.environment, context.measurer, context.font_resolver
                 ),
@@ -246,7 +246,7 @@ class CanvasLayout:
             width,
             height,
             exports=LayoutExports(anchors=scene.measured_anchors(canvas_context)),
-            payload=CanvasPayload(canvas_context, scene),
+            presentation_data=CanvasPayload(canvas_context, scene),
         )
 
 

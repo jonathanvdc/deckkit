@@ -4,10 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING
 
-from ..drawables import Bounds
-from ..geometry import PathGeometry, RelativePoint
+from ..geometry import Bounds, PathGeometry, RelativePoint
 from ..identity import ViewIdentity
 from ..units import Length, pt, require_length
 from .axes import AxisSet
@@ -37,7 +36,6 @@ if TYPE_CHECKING:
     from ..fitting import FitDecision
 
 
-_Payload = TypeVar("_Payload")
 _NO_VALUES = LayoutValues()
 
 
@@ -47,7 +45,7 @@ class LayoutPlan:
 
     geometry: LayoutGeometry
     placements: tuple[Placement, ...] = ()
-    payload: object = None
+    presentation_data: object = None
     exports: LayoutExports = field(default_factory=LayoutExports)
     violations: tuple[LayoutViolation, ...] = ()
     decisions: LayoutDecisions = field(default_factory=LayoutDecisions)
@@ -67,7 +65,7 @@ class LayoutPlan:
         fitting_bounds: Bounds | LayoutRect | None = None,
         violations: tuple[LayoutViolation, ...] = (),
         constraints: Sequence[LayoutConstraint] = (),
-        payload: object = None,
+        presentation_data: object = None,
         values: LayoutValues = _NO_VALUES,
         exports: LayoutExports | None = None,
     ) -> LayoutPlan:
@@ -75,7 +73,7 @@ class LayoutPlan:
         return cls(
             geometry,
             placements,
-            payload,
+            presentation_data,
             exports or LayoutExports(),
             violations,
             constraints=tuple(constraints),
@@ -88,14 +86,14 @@ class LayoutPlan:
         allocation: LayoutSize,
         placements: Sequence[Placement],
         *,
-        payload: object = None,
+        presentation_data: object = None,
         values: LayoutValues = _NO_VALUES,
     ) -> LayoutPlan:
         """Fit the contributing children, independent of unused allocation."""
         return cls(
             LayoutGeometry.container(allocation, placements),
             tuple(placements),
-            payload,
+            presentation_data,
             values=values,
         )
 
@@ -105,14 +103,14 @@ class LayoutPlan:
         allocation: LayoutSize,
         placements: Sequence[Placement],
         *,
-        payload: object = None,
+        presentation_data: object = None,
         values: LayoutValues = _NO_VALUES,
     ) -> LayoutPlan:
         """Fit the allocation plus any protruding child requirements."""
         return cls(
             LayoutGeometry.enclosing(allocation, placements),
             tuple(placements),
-            payload,
+            presentation_data,
             values=values,
         )
 
@@ -248,7 +246,7 @@ class LayoutPlan:
             decisions=decisions,
             violations=violations,
             local_overflow=local,
-            payload=self.payload,
+            presentation_data=self.presentation_data,
             values=self.values,
             fit=self.fit,
             _has_selections=bool(selected)
@@ -266,7 +264,7 @@ class LayoutResult:
     decisions: LayoutDecisions
     violations: tuple[LayoutViolation, ...]
     local_overflow: AxisSet
-    payload: object
+    presentation_data: object
     values: LayoutValues
     fit: FitDecision[object] | None = field(compare=False, repr=False)
     _has_selections: bool = field(repr=False)
@@ -282,13 +280,6 @@ class LayoutResult:
     @property
     def height(self) -> Length:
         return self.geometry.bounds.height
-
-    def require_payload(self, kind: type[_Payload]) -> _Payload:
-        if not isinstance(self.payload, kind):
-            raise TypeError(
-                f"Layout requires a {kind.__name__} payload, got {type(self.payload).__name__}"
-            )
-        return self.payload
 
     @property
     def geometry(self) -> LayoutGeometry:

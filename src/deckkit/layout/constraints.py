@@ -7,8 +7,7 @@ from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import TYPE_CHECKING, Literal, Protocol
 
-from ..drawables import Bounds
-from ..geometry import Transform
+from ..geometry import Bounds, Transform
 from ..identity import ViewIdentity
 from ..units import Length, pt
 from .axes import DIMENSIONS, Axes, AxisSet, Dimension

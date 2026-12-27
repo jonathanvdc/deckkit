@@ -183,7 +183,7 @@ class ExpandedCanvas(ExpandedPrimitive):
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        payload = placement.result.require_payload(CanvasPayload)
+        payload = placement.presentation_data(CanvasPayload)
         context, scene = payload.context, payload.scene
         origin = Point(bounds.x, bounds.y)
 
@@ -356,7 +356,7 @@ class ExpandedText(ExpandedPrimitive):
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        geometry = placement.result.require_payload(TextGeometry)
+        geometry = placement.presentation_data(TextGeometry)
         return measured_text_drawable(
             self.identity,
             bounds,
@@ -440,7 +440,7 @@ class ExpandedDrawing(ExpandedPrimitive):
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        context = placement.result.require_payload(CanvasContext)
+        context = placement.presentation_data(CanvasContext)
         element = self.element
         local = self.intrinsic_bounds
         if isinstance(element, CanvasEllipse):
@@ -473,7 +473,7 @@ class ExpandedDivider(ExpandedPrimitive):
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        payload = placement.result.require_payload(DividerPayload)
+        payload = placement.presentation_data(DividerPayload)
         context = payload.context
         half = self.stroke.width / 2
         zero = Length(0)

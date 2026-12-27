@@ -6,8 +6,7 @@ from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from ..drawables import Bounds
-from ..geometry import Point, RelativePoint
+from ..geometry import Bounds, Point, RelativePoint
 from ..units import Length, pt
 from .comparison import matches
 from .dimensions import LayoutDimension, LayoutRect, LayoutSize
