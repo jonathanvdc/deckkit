@@ -10,7 +10,7 @@ from .units import Length, pt
 
 if TYPE_CHECKING:
     from .inspection.trace import MeasurementRequest
-    from .layout import ConstraintFailure, Dimension
+    from .layout import ConstraintFailure, Dimension, ProposedSize
 
 
 @dataclass(frozen=True)
@@ -75,6 +75,15 @@ class SizeContribution:
             return ()
         return self.inputs
 
+    def bound(self, proposal: ProposedSize) -> SizeContribution:
+        """Substitute the request's actual offer for each symbolic input."""
+        if self.operation == "proposal":
+            return proposal.source(self.axis) or self
+        inputs = tuple(item.bound(proposal) for item in self.inputs)
+        if all(a is b for a, b in zip(inputs, self.inputs)):
+            return self
+        return replace(self, inputs=inputs)
+
     def paths(self) -> Iterator[tuple[SizeContribution, ...]]:
         """Follow forwarding and tied maxima. A combined sum has no single cause."""
         inputs = self.controlling
@@ -103,6 +112,9 @@ class SizeDerivation:
             self.width.adding(horizontal, "padding"),
             self.height.adding(vertical, "padding"),
         )
+
+    def bound(self, proposal: ProposedSize) -> SizeDerivation:
+        return SizeDerivation(self.width.bound(proposal), self.height.bound(proposal))
 
     def attribute(self, cause: ConstraintFailure) -> Iterator[ConstraintFailure]:
         for path in self.dimension(cause.axis).paths():

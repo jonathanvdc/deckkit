@@ -90,6 +90,10 @@ class MeasurementRequest:
     result: MeasurementResult
 
     @property
+    def sizing(self) -> SizeDerivation | None:
+        return self.result.sizing.bound(self.proposal) if self.result.sizing else None
+
+    @property
     def cached_from(self) -> int | None:
         return self.result.origin if self.result.origin != self.index else None
 
@@ -111,7 +115,7 @@ class MeasurementRequest:
             axes,
             self.identity,
             self.result.violations,
-            self.result.sizing,
+            self.sizing,
         )
 
     @property

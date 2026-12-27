@@ -29,3 +29,30 @@ def test_dimension_aggregations_keep_all_ties_and_validate_axes():
     assert len(LayoutDimension.maximum("width", widths).source.controlling) == 2
     with pytest.raises(ValueError, match="axes"):
         LayoutDimension.maximum("height", widths)
+
+
+def test_proposals_are_numeric_cache_keys_with_independent_origins(compiler):
+    from deckkit.layout import LayoutPlan, Placement
+    from deckkit.views import LayoutView, Text
+
+    class Policy:
+        def measure(self, proposal, children, context):
+            (child,) = children
+            first = proposal.replacing(width=pt(150), label="outer").inset(
+                pt(50), pt(0)
+            )
+            second = proposal.replacing(width=pt(100), label="inner")
+            assert first == second and hash(first) == hash(second)
+            child.measure(first)
+            return LayoutPlan.wrapping(Placement(child, child.measure(second)))
+
+    class Custom(LayoutView):
+        def resolve_layout(self, lookup):
+            return Policy()
+
+    scene = compiler.compile_view(Custom(Text("a").key("child")), trace=True).inspect()
+    a, b = scene.trace.find_all(key="child")
+    assert a.result is b.result
+    assert a.proposal.source("width").inputs[0].inputs[0].label == "outer"
+    assert b.proposal.source("width").label == "inner"
+    assert a.proposal.source("height").label == "canvas"

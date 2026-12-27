@@ -25,7 +25,7 @@ from .fonts import FontResolver
 from .geometry import Cutout, PathGeometry, Point, RelativePoint, Transform
 from .identity import ViewIdentity
 from .measurement import TextMeasurer
-from .sizing import SizeContribution, SizeDerivation
+from .sizing import LayoutDimension, SizeContribution, SizeDerivation
 from .units import Length, pt, require_length
 
 if TYPE_CHECKING:
@@ -273,21 +273,143 @@ def resolve_vertical_alignment(
     return _VERTICAL_ALIGNMENTS[alignment]
 
 
+class _Keep(Enum):
+    VALUE = auto()
+
+
 @dataclass(frozen=True)
 class ProposedSize:
-    """A parent's suggested size; ``None`` requests the child's ideal size."""
+    """Numeric offers are cache keys. Their origins belong to each request."""
 
     width: Length | None = None
     height: Length | None = None
     stack_axis: StackAxis | None = None
+    _sources: tuple[SizeContribution | None, SizeContribution | None] | None = field(
+        default=None, compare=False, repr=False
+    )
+
+    def source(self, axis: Dimension) -> SizeContribution | None:
+        if self._sources is None:
+            return None
+        return self._sources[0 if axis == "width" else 1]
+
+    def dimension(self, axis: Dimension) -> LayoutDimension | None:
+        value = self.width if axis == "width" else self.height
+        return (
+            LayoutDimension(axis, value, self.source(axis))
+            if value is not None
+            else None
+        )
+
+    def _local(self) -> ProposedSize:
+        """Parameters inside a cached computation refer to this policy's inputs."""
+
+        def parameter(axis: Dimension, value: Length | None) -> SizeContribution | None:
+            return (
+                SizeContribution(axis, value, "proposal") if value is not None else None
+            )
+
+        return replace(
+            self,
+            _sources=(parameter("width", self.width), parameter("height", self.height)),
+        )
+
+    def _bound(self, parent: ProposedSize | None) -> ProposedSize:
+        def resolve(axis: Dimension, value: Length | None) -> SizeContribution | None:
+            if value is None:
+                return None
+            source = self.source(axis)
+            if source is not None and parent is not None:
+                return source.bound(parent)
+            return source or SizeContribution(
+                axis, value, "fixed", label="canvas" if parent is None else "proposal"
+            )
+
+        return replace(
+            self,
+            _sources=(resolve("width", self.width), resolve("height", self.height)),
+        )
+
+    def replacing(
+        self,
+        *,
+        width: Length | LayoutDimension | None | _Keep = _Keep.VALUE,
+        height: Length | LayoutDimension | None | _Keep = _Keep.VALUE,
+        stack_axis: StackAxis | None | _Keep = _Keep.VALUE,
+        label: str = "fixed",
+    ) -> ProposedSize:
+        def part(
+            axis: Dimension, value: Length | LayoutDimension | None | _Keep
+        ) -> tuple[Length | None, SizeContribution | None]:
+            if isinstance(value, _Keep):
+                return getattr(self, axis), self.source(axis)
+            if isinstance(value, LayoutDimension):
+                if value.axis != axis:
+                    raise ValueError("Proposed dimension has the wrong axis")
+                return value.value, value.source
+            if value is None or self._sources is None:
+                return value, None
+            return value, SizeContribution(axis, value, "fixed", label=label)
+
+        w, ws = part("width", width)
+        h, hs = part("height", height)
+        sources = (ws, hs) if self._sources is not None or ws or hs else None
+        return ProposedSize(
+            w,
+            h,
+            self.stack_axis if isinstance(stack_axis, _Keep) else stack_axis,
+            sources,
+        )
 
     def ideal(self, axes: Axes) -> ProposedSize:
         """Request ideal size only along the specified axes."""
-        validate_axes(axes)
-        return ProposedSize(
-            None if AxisSet.of(axes).width else self.width,
-            None if AxisSet.of(axes).height else self.height,
-            self.stack_axis,
+        mask = AxisSet.of(axes)
+        return self.replacing(
+            width=None if mask.width else _Keep.VALUE,
+            height=None if mask.height else _Keep.VALUE,
+        )
+
+    def remaining(
+        self,
+        *,
+        width: Length | LayoutDimension = pt(0),
+        height: Length | LayoutDimension = pt(0),
+        label: str = "used",
+    ) -> ProposedSize:
+        def remainder(
+            axis: Dimension, amount: Length | LayoutDimension
+        ) -> LayoutDimension | None:
+            available = self.dimension(axis)
+            if available is None or amount == pt(0):
+                return available
+            return available.subtracting(amount, label).clamped(minimum=pt(0))
+
+        return self.replacing(
+            width=remainder("width", width), height=remainder("height", height)
+        )
+
+    def inset(self, horizontal: Length, vertical: Length) -> ProposedSize:
+        return self.remaining(width=horizontal, height=vertical, label="padding")
+
+    def constrained(
+        self,
+        *,
+        min_width: Length | None = None,
+        max_width: Length | None = None,
+        min_height: Length | None = None,
+        max_height: Length | None = None,
+    ) -> ProposedSize:
+        def limit(
+            axis: Dimension, low: Length | None, high: Length | None
+        ) -> LayoutDimension | None:
+            value = self.dimension(axis)
+            if value is None or (low is None and high is None):
+                return value
+            return value.clamped(low, high)
+
+        return self.replacing(
+            width=limit("width", min_width, max_width),
+            height=limit("height", min_height, max_height),
         )
 
     def __post_init__(self) -> None:
@@ -1241,7 +1363,7 @@ class _Child:
         recorder = context._trace
         if recorder is None:
             return self._measure(proposal, context, None)
-        reference = recorder.begin()
+        reference = recorder.begin(proposal)
         result = None
         failure = None
         try:
@@ -1267,7 +1389,9 @@ class _Child:
         if key not in self._cache:
             try:
                 children = tuple(child._bound(context) for child in self.children)
-                plan = self.node.layout.measure(proposal, children, context)
+                plan = self.node.layout.measure(
+                    proposal._local() if reference else proposal, children, context
+                )
                 plan = checked(plan, self.identity)
                 for modifier in self.node.modifiers:
                     if modifier[0] == "alignment_guide":
