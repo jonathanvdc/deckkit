@@ -78,17 +78,7 @@ class PositionLayout:
         boxes.update({name: Bounds(pt(0), pt(0), pt(0), pt(0)) for name in self.guides})
         result = solve_positions(boxes, self.constraints)
         centers = result.centers
-        arranged = Arrangement.normalized(
-            tuple(
-                m.place(
-                    centers[k].x - m.width / 2,
-                    centers[k].y - m.height / 2,
-                    propagates_guides=False,
-                )
-                for k, m in measurements.items()
-            ),
-            include_origin=True,
-        )
+        arranged = Arrangement.centered(measurements, centers)
         anchors = {
             name: LocalAnchor(
                 Bounds(

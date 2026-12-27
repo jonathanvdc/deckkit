@@ -178,3 +178,20 @@ def test_conflicts_consider_the_entire_failing_declaration():
     with pytest.raises(PositionConflict) as error:
         solve_positions({k: box() for k in "abc"}, [first, second, dist])
     assert error.value.constraints == (second, dist)
+
+
+def test_origin_contributes_to_fit_before_a_container_recenters_content(compiler):
+    from deckkit.views import ConstraintLayout, Rectangle, ViewThatFits
+
+    pinned = ConstraintLayout(
+        {"a": Rectangle().frame(width=pt(10), height=pt(10))}, [Pin("a", x=pt(100))]
+    )
+
+    def selected(width):
+        view = ViewThatFits(
+            pinned, Rectangle().frame(width=pt(10)).key("fallback"), axes="width"
+        ).frame(width=pt(width))
+        return compiler.compile_view(view, inspect=True).layout
+
+    assert selected(105).find(key="a")
+    assert selected(104).find(key="fallback")

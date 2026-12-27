@@ -103,17 +103,7 @@ class _NodeLayout:
                 f"Graph waypoints refer to unknown edges {sorted(unknown)}"
             )
 
-        arranged = Arrangement.normalized(
-            tuple(
-                m.place(
-                    centers[k].x - m.width / 2,
-                    centers[k].y - m.height / 2,
-                    propagates_guides=False,
-                )
-                for k, m in plans.items()
-            ),
-            include_origin=True,
-        )
+        arranged = Arrangement.centered(plans, centers)
         offset = arranged.offset
         guides = {
             edge.key: tuple(
@@ -123,8 +113,8 @@ class _NodeLayout:
             for edge in self.edges
             if edge.automatic and edge.key in result.waypoints
         }
-        return LayoutPlan.enclosing(
-            arranged.geometry.allocation.size,
+        return LayoutPlan(
+            arranged.geometry,
             arranged.placements,
             values=LayoutValues().with_value(
                 _ROUTING,

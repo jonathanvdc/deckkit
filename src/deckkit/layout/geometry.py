@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable, Sequence
+from collections.abc import Callable, Hashable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
@@ -13,6 +13,7 @@ from .proposals import ProposedSize
 from .provenance import ProposalBinding, SizeDerivation
 
 if TYPE_CHECKING:
+    from .measurement import Measurement
     from .placement import Placement
 
 
@@ -174,6 +175,29 @@ class Arrangement:
     geometry: LayoutGeometry
     placements: tuple[Placement, ...]
     offset: Point
+
+    @classmethod
+    def centered(
+        cls, measurements: Mapping[str, Measurement], centers: Mapping[str, Point]
+    ) -> Arrangement:
+        """Place measured items about centers, reserving the local origin."""
+        arrangement = cls.normalized(
+            tuple(
+                measurement.place(
+                    centers[key].x - measurement.width / 2,
+                    centers[key].y - measurement.height / 2,
+                    propagates_guides=False,
+                )
+                for key, measurement in measurements.items()
+            ),
+            include_origin=True,
+        )
+        return replace(
+            arrangement,
+            geometry=LayoutGeometry.enclosing(
+                arrangement.geometry.allocation.size, arrangement.placements
+            ),
+        )
 
     @classmethod
     def normalized(
