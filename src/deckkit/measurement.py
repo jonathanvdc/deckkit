@@ -21,6 +21,7 @@ from ._font_metrics import (
     TextFlow,
     TextMeasurer,
     baseline_offset,
+    covers_line,
     measure_run,
     missing_clusters,
     reusable_advances,
@@ -248,7 +249,7 @@ def _font_runs(
         # A live field can only carry one typeface, even if its value changes.
         for request in (source.font, *source.fallback_fonts):
             face = resolver.resolve(request)
-            if not missing_clusters(font_sample, face)[1]:
+            if covers_line(font_sample, face):
                 yield text, request, face
                 return
         yield text, source.font, primary
@@ -274,7 +275,7 @@ def _font_runs(
                 next_missing = next(missing_starts, len(text))
             for request in source.fallback_fonts:
                 face = resolver.resolve(request)
-                if not missing_clusters(text[start:end], face)[1]:
+                if covers_line(text[start:end], face):
                     selected = (request, face)
                     break
         if start == 0:

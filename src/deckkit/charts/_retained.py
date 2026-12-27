@@ -6,7 +6,7 @@ from collections.abc import Hashable, Mapping
 from dataclasses import dataclass, replace
 from math import isclose, isfinite
 
-from .._font_metrics import missing_clusters
+from .._font_metrics import covers_line
 from ..canvas import CanvasElement, CanvasItem, CanvasScene, CanvasText
 from ..drawables import DrawableGroup, DrawableText
 from ..drawables.chart import BarPlot, ChartAxis, ChartData, ChartText, DrawableChart
@@ -144,7 +144,7 @@ def chart_data(
         and ticks.explicit_typeface
     ):
         for label in plot.categories:
-            if missing_clusters(label, ticks.font)[1]:
+            if not covers_line(label, ticks.font):
                 return f"cannot preserve font fallback for category {label!r}"
 
     return ChartData(

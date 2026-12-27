@@ -279,3 +279,27 @@ def test_native_category_font_coverage_includes_thinned_ticks(
     else:
         deck.write_pptx(path)
         assert Presentation(path).slides[0].shapes[0].has_chart
+
+
+def test_native_tick_coverage_uses_expanded_tabs_but_preserves_workbook_text(tmp_path):
+    from deckkit.fonts import Font
+    from deckkit.themes import ChartTickTextStyle, Typography
+    from deckkit.units import pt
+
+    labels = ["ab\tcd", "ef"]
+    view = Chart(
+        BarMark(labels, x=value("X", str), y=value("Y", len)),
+        pptx="native",
+        x_axis=Axis(),
+        y_axis=None,
+        legend=None,
+    ).with_token(
+        ChartTickTextStyle,
+        Typography(
+            Font("Source Code Pro"), pt(15), fallback_fonts=(Font("Source Sans 3"),)
+        ),
+    )
+    path = tmp_path / "tabs.pptx"
+    Deck([Slide(view)]).write_pptx(path)
+    chart = Presentation(path).slides[0].shapes[0].chart
+    assert [c.label for c in chart.plots[0].categories] == labels

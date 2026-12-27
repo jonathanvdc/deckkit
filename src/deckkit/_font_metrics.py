@@ -130,6 +130,12 @@ def _clusters(
     )
 
 
+def covers_line(text: str, face: ResolvedFont) -> bool:
+    """Whether a verbatim line can be displayed in a single resolved face."""
+    value = expand_tabs(text)[0] if "\t" in text else text
+    return not _clusters(value, face.path, face.index).missing
+
+
 def missing_clusters(
     text: str, face: ResolvedFont
 ) -> tuple[frozenset[int], frozenset[int]]:
