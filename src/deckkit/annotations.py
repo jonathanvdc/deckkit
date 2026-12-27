@@ -6,6 +6,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Callable, Literal, Protocol, runtime_checkable
 
+from ._label_placement import Beside
 from ._path_labels import BesidePath, InlinePath, PathPlacement
 from ._routing import (
     ConnectorRoute,
@@ -50,6 +51,7 @@ __all__ = [
     "Annotated",
     "Annotation",
     "AnnotationLayer",
+    "Beside",
     "BesidePath",
     "Connector",
     "ConnectorRoute",
@@ -333,7 +335,7 @@ class Label(Annotation):
     anchor: AnchorReference | PathAnchor
     content: View
     alignment: RelativePoint = RelativePoint.center
-    placement: PathPlacement | None = None
+    placement: Beside | PathPlacement | None = None
     rotation: Literal["tangent"] | None = None
     layer: AnnotationLayer = "foreground"
     key: str | int | None = None
@@ -348,7 +350,7 @@ class Label(Annotation):
         layer: AnnotationLayer = "foreground",
         key: str | int | None = None,
         visible: bool | None = None,
-        placement: PathPlacement | None = None,
+        placement: Beside | PathPlacement | None = None,
         rotation: Literal["tangent"] | None = None,
     ) -> None:
         _validate_annotation(layer, key, visible)
@@ -362,12 +364,16 @@ class Label(Annotation):
             )
         object.__setattr__(self, "rotation", rotation)
         if placement is not None:
-            if not isinstance(placement, (BesidePath, InlinePath)):
-                raise TypeError("Expected a path label placement")
-            if not isinstance(anchor, PathAnchor):
-                raise TypeError("Path placement requires a PathAnchor")
+            if isinstance(placement, Beside):
+                if isinstance(anchor, PathAnchor):
+                    raise TypeError("Use BesidePath for a PathAnchor")
+            elif isinstance(placement, (BesidePath, InlinePath)):
+                if not isinstance(anchor, PathAnchor):
+                    raise TypeError("Path placement requires a PathAnchor")
+            else:
+                raise TypeError("Expected a label placement")
             if alignment != RelativePoint.center:
-                raise ValueError("Path placement determines alignment")
+                raise ValueError("Label placement determines alignment")
         object.__setattr__(self, "placement", placement)
         object.__setattr__(self, "layer", layer)
         object.__setattr__(self, "anchor", anchor)

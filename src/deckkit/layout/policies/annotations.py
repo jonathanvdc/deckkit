@@ -5,7 +5,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Union
 
-from ..._label_placement import LabelPosition, Obstacles
+from ..._label_placement import Beside, LabelPosition, Obstacles
 from ..._path_labels import (
     InlinePath,
     PathPlacement,
@@ -156,7 +156,7 @@ class ResolvedConnector(ResolvedAnnotation):
 class ResolvedLabel(ResolvedAnnotation):
     anchor: ResolvedAnchor | ResolvedPathAnchor
     alignment: RelativePoint
-    placement: PathPlacement | None
+    placement: Beside | PathPlacement | None
     rotate: bool
     inherit_visibility: bool = True
 
@@ -171,7 +171,19 @@ class ResolvedLabel(ResolvedAnnotation):
         container: Bounds,
     ) -> Placement:
         plan = child.measure(ProposedSize(container.width, container.height))
-        if isinstance(self.anchor, ResolvedPathAnchor):
+        if isinstance(self.placement, Beside):
+            assert isinstance(self.anchor, ResolvedAnchor)
+            target_box = bounds[self.anchor.target].bounds.translated(
+                self.anchor.offset_x, self.anchor.offset_y
+            )
+            selected = self.placement.place(
+                target_box,
+                _endpoint(self.anchor, bounds).point,
+                plan.width,
+                plan.height,
+                _obstacles(bounds, container),
+            )
+        elif isinstance(self.anchor, ResolvedPathAnchor):
             geometry = bounds[self.anchor.target]
             sample = self.anchor.sample(geometry)
             assert geometry.path is not None
@@ -314,7 +326,9 @@ class AnnotatedLayout:
 
         # Give automatic labels all available fixed geometry before choosing a side.
         def is_auto(item: ResolvedAnnotation) -> bool:
-            return isinstance(item, ResolvedLabel) and automatic(item.placement)
+            return isinstance(item, ResolvedLabel) and (
+                isinstance(item.placement, Beside) or automatic(item.placement)
+            )
 
         pending.sort(key=lambda item: is_auto(item[1][0]))
         annotation_placements: dict[int, Placement] = {}

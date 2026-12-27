@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from .geometry import Bounds, OrientedBounds, PathGeometry, Point
-from .units import pt
+from .units import Length, pt, require_length
 
 
 class Interference(NamedTuple):
@@ -80,3 +80,106 @@ def choose_position(
     return LabelPosition(
         best.region.box.center, best.region.angle, None if cost.clear else cost
     )
+
+
+Side = Literal["above", "below", "left", "right"]
+_SIDES: tuple[Side, ...] = ("right", "left", "above", "below")
+
+
+@dataclass(frozen=True)
+class Beside:
+    """Place a label outside an attachment, optionally sliding along a side."""
+
+    preferred: Side = "right"
+    alternatives: tuple[Side, ...] | None = None
+    gap: Length = pt(4)
+    allow_sliding: bool = False
+    fallback: Literal["best", "error"] = "best"
+
+    def __post_init__(self) -> None:
+        require_length(self.gap)
+        if self.gap < pt(0):
+            raise ValueError("Label gap must be nonnegative")
+        if self.alternatives is not None:
+            object.__setattr__(self, "alternatives", tuple(self.alternatives))
+        if not all(s in _SIDES for s in self.sides):
+            raise ValueError("Expected a label side of right, left, above or below")
+        if not isinstance(self.allow_sliding, bool):
+            raise TypeError("allow_sliding must be a boolean")
+        if self.fallback not in ("best", "error"):
+            raise ValueError("Unknown automatic label fallback")
+
+    @property
+    def sides(self) -> tuple[Side, ...]:
+        rest = _SIDES if self.alternatives is None else self.alternatives
+        return tuple(dict.fromkeys((self.preferred, *rest)))
+
+    def _candidates(
+        self,
+        box: Bounds,
+        at: Point,
+        width: Length,
+        height: Length,
+        obstacles: Obstacles,
+    ) -> Iterable[Candidate]:
+        for rank, side in enumerate(self.sides):
+            horizontal = side in ("left", "right")
+            if horizontal:
+                x = (
+                    box.x - self.gap - width
+                    if side == "left"
+                    else box.x + box.width + self.gap
+                )
+                base = Bounds(x, at.y - height / 2, width, height)
+                a, b = box.y, box.y + box.height
+                mid, radius = at.y, height / 2
+            else:
+                y = (
+                    box.y - self.gap - height
+                    if side == "above"
+                    else box.y + box.height + self.gap
+                )
+                base = Bounds(at.x - width / 2, y, width, height)
+                a, b = box.x, box.x + box.width
+                mid, radius = at.x, width / 2
+
+            yield Candidate(OrientedBounds(base), (rank, 0))
+            if not self.allow_sliding or a == b:
+                continue
+            # Rectangle contacts are the ends of the forbidden intervals.
+            # Also sample the side for clearances between slanted routes.
+            centers = [a + (b - a) * t for t in (0.5, 0.25, 0.75, 0, 1)]
+            for obstacle in obstacles.boxes:
+                region = obstacle.bounds
+                near, size = (
+                    (region.y, region.height)
+                    if horizontal
+                    else (region.x, region.width)
+                )
+                centers.extend(
+                    (near - radius - self.gap, near + size + radius + self.gap)
+                )
+            for center in dict.fromkeys(centers):
+                if a <= center <= b and mid != center:
+                    shift = center - mid
+                    moved = (
+                        base.translated(pt(0), shift)
+                        if horizontal
+                        else base.translated(shift, pt(0))
+                    )
+                    yield Candidate(OrientedBounds(moved), (rank, abs(shift.points)))
+
+    def place(
+        self,
+        box: Bounds,
+        at: Point,
+        width: Length,
+        height: Length,
+        obstacles: Obstacles,
+    ) -> LabelPosition:
+        return choose_position(
+            self._candidates(box, at, width, height, obstacles),
+            obstacles,
+            strict=self.fallback == "error",
+            description="automatic label",
+        )
