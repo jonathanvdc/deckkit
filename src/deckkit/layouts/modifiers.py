@@ -205,34 +205,42 @@ def _clamp(
     return value
 
 
-def _child_dimension(
-    proposed: Length | None,
-    exact: Length | None,
-    minimum: Length | None,
-    ideal: Length | None,
-    maximum: FrameMaximum | None,
-) -> Length | None:
-    if exact is not None:
-        return exact
-    value = ideal if proposed is None and ideal is not None else proposed
-    return None if value is None else _clamp(value, minimum, maximum)
+@dataclass(frozen=True)
+class _FrameAxis:
+    proposed: Length | None
+    exact: Length | None
+    minimum: Length | None
+    ideal: Length | None
+    maximum: FrameMaximum | None
 
+    def child_proposal(self) -> Length | None:
+        if self.exact is not None:
+            return self.exact
+        value = self.ideal if self.proposed is None else self.proposed
+        return None if value is None else _clamp(value, self.minimum, self.maximum)
 
-def _frame_dimension(
-    proposed: Length | None,
-    child: Length,
-    exact: Length | None,
-    minimum: Length | None,
-    ideal: Length | None,
-    maximum: FrameMaximum | None,
-) -> Length:
-    if exact is not None:
-        return exact
-    if maximum is unbounded and proposed is not None:
-        return max(proposed, minimum or pt(0))
-    if proposed is None and ideal is not None:
-        return _clamp(ideal, minimum, maximum)
-    return _clamp(child, minimum, maximum)
+    def fixed_extent(self) -> Length | None:
+        if self.exact is not None:
+            return self.exact
+        if self.maximum is unbounded and self.proposed is not None:
+            return max(self.proposed, self.minimum or pt(0))
+        if self.proposed is None and self.ideal is not None:
+            return _clamp(self.ideal, self.minimum, self.maximum)
+        return None
+
+    def extent(self, child: Length) -> Length:
+        fixed = self.fixed_extent()
+        return fixed if fixed is not None else _clamp(child, self.minimum, self.maximum)
+
+    def derive(self, child: SizeContribution) -> SizeContribution:
+        fixed = self.fixed_extent()
+        if fixed is not None:
+            return SizeContribution(child.axis, fixed, "fixed", label="frame")
+        if self.minimum is None and self.maximum is None:
+            return child
+        return SizeContribution(
+            child.axis, self.extent(child.extent), "clamp", (child,), "frame"
+        )
 
 
 @dataclass(frozen=True)
@@ -249,60 +257,29 @@ class FrameLayout:
     ) -> LayoutPlan:
         (child,) = children
         s = self.spec
-        child_proposal = ProposedSize(
-            _child_dimension(
-                proposal.width, s.width, s.min_width, s.ideal_width, s.max_width
-            ),
-            _child_dimension(
-                proposal.height, s.height, s.min_height, s.ideal_height, s.max_height
-            ),
-            proposal.stack_axis,
+        horizontal = _FrameAxis(
+            proposal.width, s.width, s.min_width, s.ideal_width, s.max_width
         )
-        measured = child.measure(child_proposal)
+        vertical = _FrameAxis(
+            proposal.height, s.height, s.min_height, s.ideal_height, s.max_height
+        )
+        measured = child.measure(
+            ProposedSize(
+                horizontal.child_proposal(),
+                vertical.child_proposal(),
+                proposal.stack_axis,
+            )
+        )
 
         def dimensions(box: Bounds) -> tuple[Length, Length]:
-            return (
-                _frame_dimension(
-                    proposal.width,
-                    box.width,
-                    s.width,
-                    s.min_width,
-                    s.ideal_width,
-                    s.max_width,
-                ),
-                _frame_dimension(
-                    proposal.height,
-                    box.height,
-                    s.height,
-                    s.min_height,
-                    s.ideal_height,
-                    s.max_height,
-                ),
-            )
+            return horizontal.extent(box.width), vertical.extent(box.height)
 
         required = dimensions(measured.geometry.fitting_bounds)
         sizing = None
         if context.tracing:
             source = context.sizing_of(measured)
-
-            def dimension(axis: Dimension, extent: Length) -> SizeContribution:
-                offered = getattr(proposal, axis)
-                maximum = getattr(s, "max_" + axis)
-                if (
-                    getattr(s, axis) is not None
-                    or (maximum is unbounded and offered is not None)
-                    or (offered is None and getattr(s, "ideal_" + axis) is not None)
-                ):
-                    return SizeContribution(axis, extent, "fixed", label="frame")
-                child_size = source.dimension(axis)
-                if maximum is not None or getattr(s, "min_" + axis) is not None:
-                    return SizeContribution(
-                        axis, extent, "clamp", (child_size,), "frame"
-                    )
-                return child_size
-
             sizing = SizeDerivation(
-                dimension("width", required[0]), dimension("height", required[1])
+                horizontal.derive(source.width), vertical.derive(source.height)
             )
         return _aligned(
             child,
