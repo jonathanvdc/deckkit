@@ -948,3 +948,28 @@ def test_collision_only_obstacles_cannot_own_labels(compiler, policy):
         compiler, MarkLayout([symbol], [request], [symbol]), label_policy=policy
     )
     assert of_type(nodes, DrawableText)
+
+
+def test_stacked_leader_starts_on_the_clipped_owner(compiler):
+    from deckkit.canvas import Rect, CanvasItem
+
+    a = Rect(Bounds(pt(30), pt(30), pt(80), pt(120)))
+    b = Rect(Bounds(pt(30), pt(90), pt(80), pt(10)))
+    clip = Bounds(pt(30), pt(30), pt(80), pt(25))
+    layout = MarkLayout(
+        [CanvasItem(a, clip=clip), b],
+        [
+            LabelRequest(
+                CanvasText(
+                    text,
+                    Point(pt(120), obj.bounds.center.y),
+                    vertical_alignment="center",
+                ),
+                obj,
+            )
+            for obj, text in [(a, "First"), (b, "Second")]
+        ],
+    )
+    nodes = _custom_layout_nodes(compiler, layout)
+    leaders = of_type(nodes, DrawableLine)
+    assert any(n.start == Point(pt(110), pt(55)) for n in leaders)

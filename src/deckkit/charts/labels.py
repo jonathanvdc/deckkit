@@ -232,7 +232,10 @@ def _leader(label: _Label, box: Bounds) -> Line | None:
         return None
     text = label.text
     return Line(
-        Point(label.mark.x + label.mark.width, text.position.y),
+        Point(
+            label.mark.x + label.mark.width,
+            max(label.mark.y, min(label.mark.y + label.mark.height, text.position.y)),
+        ),
         Point(box.x - _GAP, box.y + box.height / 2),
         Stroke(text.color, pt(1)),
         key=leader_key(text.key) if text.key else None,
