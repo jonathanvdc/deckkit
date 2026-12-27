@@ -248,3 +248,33 @@ def test_conflicting_policies_are_invalid_even_when_a_member_is_unavailable(comp
     )
     with pytest.raises(ValueError, match="Conflicting"):
         compiler.compile_view(view)
+
+
+@pytest.mark.parametrize("forward", [False, True])
+@pytest.mark.parametrize("late_owner", [False, True])
+def test_validate_named_attachments_even_when_a_waypoint_suppresses_the_route(
+    compiler, forward, late_owner
+):
+    from deckkit.annotations import Polyline
+
+    group = NodeGroup(
+        {"gone": Rectangle().hidden(), "keep": Text("a")}, reserve_hidden=False
+    ).key("g")
+    caption = Label(Anchor("a"), "title", key="caption", visible=False)
+    owner = Label(Anchor("b"), "owner", key="later")
+    link = Connector(
+        "caption",
+        Anchor.descendant("later" if late_owner else "a", "missing"),
+        route=Polyline(Port("g", "gone")),
+    )
+    items = (link, caption, owner) if forward else (caption, owner, link)
+    with pytest.raises(ValueError, match="Unknown attachment 'missing'"):
+        compiler.compile_view(Annotated(HStack(row(), group), *items))
+
+
+def test_outside_annotation_target_is_distinct_from_a_cycle(compiler):
+    view = HStack(
+        Text("elsewhere").key("external"), Annotated(row(), Connector("external", "a"))
+    )
+    with pytest.raises(ValueError, match="outside this Annotated.*external"):
+        compiler.compile_view(view)

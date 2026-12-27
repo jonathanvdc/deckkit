@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
+from enum import Enum, auto
 from itertools import chain
 from types import MappingProxyType
 from typing import Union
@@ -103,6 +104,13 @@ class LabelFrames:
 LABELS = LayoutValueKey("annotations.labels", LabelFrames)
 
 
+class AttachmentState(Enum):
+    PENDING = auto()
+    UNAVAILABLE = auto()
+    HIDDEN = auto()
+    VISIBLE = auto()
+
+
 class AnchorScope:
     """Distinguish missing geometry from hidden, measured attachments."""
 
@@ -117,17 +125,17 @@ class AnchorScope:
             container, MappingProxyType(self.bounds), self.hosts, self.labels
         )
 
-    def is_unavailable(self, target: AnchorTarget) -> bool:
-        return target in self.unavailable or (
-            isinstance(target, ExportedAnchor) and target.owner in self.unavailable
-        )
-
-    def is_pending(self, target: AnchorTarget) -> bool:
-        if target in self.bounds or self.is_unavailable(target):
-            return False
+    def state(self, target: AnchorTarget) -> AttachmentState:
+        geometry = self.bounds.get(target)
+        if geometry is not None:
+            return (
+                AttachmentState.VISIBLE if geometry.visible else AttachmentState.HIDDEN
+            )
+        if target in self.unavailable or owner_of(target) in self.unavailable:
+            return AttachmentState.UNAVAILABLE
         if isinstance(target, ExportedAnchor) and target.owner in self.bounds:
             raise ValueError(f"Unknown attachment {target.name!r} on {target.owner}")
-        return True
+        return AttachmentState.PENDING
 
     def suppress(self, occurrence: LayoutOccurrence) -> None:
         self.unavailable.add(occurrence.identity)

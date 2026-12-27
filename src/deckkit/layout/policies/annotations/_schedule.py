@@ -21,7 +21,7 @@ from ... import (
     Placement,
 )
 from ._plans import ResolvedAnnotation, ResolvedConnector, ResolvedLabel
-from ._scope import AnchorScope, AnchorTarget, owner_of
+from ._scope import AnchorScope, AnchorTarget, AttachmentState, owner_of
 
 
 @dataclass(frozen=True)
@@ -67,15 +67,16 @@ class _Task:
 
     def inherits_hidden(self, anchors: AnchorScope) -> bool:
         return self.annotation.inherit_visibility and any(
-            anchors.is_unavailable(target)
-            or (target in anchors.bounds and not anchors.bounds[target].visible)
+            anchors.state(target)
+            in (AttachmentState.HIDDEN, AttachmentState.UNAVAILABLE)
             for target in self.annotation.visibility_dependencies
         )
 
     def suppress_if_unavailable(self, anchors: AnchorScope) -> Placement | None:
         annotation, child = self.annotation, self.child
         if not anchors.unavailable or not any(
-            anchors.is_unavailable(target) for target in annotation.dependencies
+            anchors.state(target) is AttachmentState.UNAVAILABLE
+            for target in annotation.dependencies
         ):
             return None
         # A missing waypoint alone cannot hide a visible connector.
@@ -83,7 +84,8 @@ class _Task:
             # An unresolved endpoint may suppress the whole connector even
             # when a waypoint has already disappeared.
             if annotation.inherit_visibility and any(
-                anchors.is_pending(t) for t in annotation.visibility_dependencies
+                anchors.state(t) is AttachmentState.PENDING
+                for t in annotation.visibility_dependencies
             ):
                 return None
             raise ValueError(
@@ -165,7 +167,10 @@ def _available_tasks(
     for task in tasks:
         for target in task.annotation.dependencies:
             subscribers.setdefault(owner_of(target), []).append(task)
-        if any(anchors.is_unavailable(t) for t in task.annotation.dependencies):
+        if any(
+            anchors.state(t) is AttachmentState.UNAVAILABLE
+            for t in task.annotation.dependencies
+        ):
             pending.append(task)
     while pending:
         task = pending.pop()
@@ -207,6 +212,32 @@ def _label_demand(batches: Sequence[Sequence[_Task]]) -> list[int]:
                 for owner in task.owners:
                     stack.extend(subscribers.get(owner, ()))
     return demand
+
+
+class _Dependencies:
+    """Subscribe once per input, even if a different input may suppress the task."""
+
+    def __init__(self, tasks: Sequence[_Task], anchors: AnchorScope):
+        self.subscribers: dict[ViewIdentity, list[tuple[_Task, AnchorTarget]]] = {}
+        producers = {owner for task in tasks for owner in task.owners}
+        for task in tasks:
+            for target in task.annotation.dependencies:
+                if anchors.state(target) is not AttachmentState.PENDING:
+                    continue
+                owner = owner_of(target)
+                if owner not in producers:
+                    raise ValueError(
+                        f"Anchor target is outside this Annotated: {target}"
+                    )
+                self.subscribers.setdefault(owner, []).append((task, target))
+
+    def validate(self, task: _Task, anchors: AnchorScope) -> None:
+        for owner in task.owners:
+            for _, target in self.subscribers.get(owner, ()):
+                if anchors.state(target) is AttachmentState.PENDING:
+                    raise ValueError(
+                        f"Annotation did not publish its attachment: {target}"
+                    )
 
 
 class _Schedule:
@@ -261,7 +292,7 @@ class _Schedule:
             owner_of(target)
             for task in active
             for target in task.annotation.dependencies
-            if anchors.is_pending(target)
+            if anchors.state(target) is AttachmentState.PENDING
         }
         if not waiting:
             return active
@@ -297,11 +328,13 @@ def place_annotations(
     tasks = [_Task(i, a, c) for i, (a, c) in enumerate(zip(annotations, children))]
     placements: dict[int, Placement] = {}
     schedule = _Schedule(tasks)
+    dependencies = _Dependencies(tasks, anchors)
     while schedule.ready:
         batch = schedule.take(anchors, placements)
         if batch:
             for task, placement in zip(batch, _place_ready(batch, anchors, container)):
                 placements[task.index] = task.publish(placement, anchors)
+                dependencies.validate(task, anchors)
                 schedule.completed(task)
     schedule.check_complete(anchors)
     return placements
