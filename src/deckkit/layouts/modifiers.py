@@ -109,6 +109,7 @@ class PlacementLayout:
                         Bounds(pt(0), pt(0), width, height),
                         placed,
                         subject=child.view_identity,
+                        kind="containment",
                     ),
                 )
             fit = Bounds(

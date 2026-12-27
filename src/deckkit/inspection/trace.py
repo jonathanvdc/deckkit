@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Literal, TypedDict
 
 from typing_extensions import Unpack
@@ -13,35 +13,19 @@ from ..layout import (
     Axes,
     AxisSet,
     ChildRole,
+    ConstraintFailure,
+    FitAssessment,
     Layout,
     LayoutDecisions,
     LayoutGeometry,
     ProposedSize,
-    validate_axes,
+    assess_fit,
 )
 from ..units import Length, pt
 from .queries import Query
 
 if TYPE_CHECKING:
     from ..views import View
-
-
-Dimension = Literal["width", "height"]
-
-
-@dataclass(frozen=True)
-class FitConstraint:
-    """A failed test, with lengths in the constraint owner's coordinate system."""
-
-    owner: ViewIdentity
-    source: ViewIdentity
-    axis: Dimension
-    available: Length
-    required: Length
-    contribution: AxisSet
-    kind: Literal["proposal", "violation", "exception"]
-    offset: Length = pt(0)
-    sizing: SizingInput | None = None
 
 
 @dataclass(frozen=True)
@@ -79,60 +63,43 @@ class MeasurementAttempt:
     overflow: AxisSet
     cached_from: int | None = None
     failure: MeasurementFailure | None = None
-    violations: tuple[FitConstraint, ...] = ()
+    violations: tuple[ConstraintFailure, ...] = ()
     sizing: tuple[SizingInput, ...] = ()
     fit: FitExplanation | None = None
     decisions: LayoutDecisions | None = None
 
     @property
-    def constraints(self) -> tuple[FitConstraint, ...]:
+    def constraints(self) -> tuple[ConstraintFailure, ...]:
         return self.constraints_for(self.proposal)
 
     def constraints_for(
         self, proposal: ProposedSize, axes: Axes = "both"
-    ) -> tuple[FitConstraint, ...]:
+    ) -> tuple[ConstraintFailure, ...]:
         """Apply a fit test to recorded geometry, including ideal-size probes."""
-        validate_axes(axes)
-        # A raised LayoutOverflow aborts the entire probe, even for a
-        # dimension outside the policy's ordinary geometry test.
-        result = [c for c in self.violations if self.failure or c.contribution.on(axes)]
-        if self.geometry is not None:
-            fit = self.geometry.fitting_bounds
-            axis: Dimension
-            for axis, available, required, contribution in (
-                (
-                    "width",
-                    proposal.width,
-                    fit.width,
-                    AxisSet(width=True),
-                ),
-                (
-                    "height",
-                    proposal.height,
-                    fit.height,
-                    AxisSet(height=True),
-                ),
-            ):
-                if (
-                    available is not None
-                    and required > available
-                    and contribution.on(axes)
-                ):
-                    result.extend(
-                        FitConstraint(
-                            self.identity,
-                            item.measurement.identity if item else self.identity,
-                            axis,
-                            available,
-                            required,
-                            contribution,
-                            "proposal",
-                            sizing=item,
-                        )
-                        for item in tuple(s for s in self.sizing if s.controls.on(axis))
-                        or (None,)
-                    )
-        return tuple(result)
+        return self.assess(proposal, axes).constraints
+
+    def assess(self, proposal: ProposedSize, axes: Axes = "both") -> FitAssessment:
+        assessment = assess_fit(
+            self.geometry, self.overflow, proposal, axes, self.identity, self.violations
+        )
+        if not self.sizing:
+            return assessment
+        failures: list[ConstraintFailure] = []
+        for c in assessment.constraints:
+            items = [
+                s
+                for s in self.sizing
+                if c.kind == "extent"
+                and c.available_bounds is None
+                and s.controls.on(c.axis)
+            ]
+            if items:
+                failures.extend(
+                    replace(c, source=s.measurement.identity, sizing=s) for s in items
+                )
+            else:
+                failures.append(c)
+        return replace(assessment, constraints=tuple(failures))
 
     @property
     def cache_hit(self) -> bool:
@@ -149,7 +116,7 @@ class FitCandidate:
 
     phase: ProbePhase
     measurement: MeasurementAttempt
-    constraints: tuple[FitConstraint, ...]
+    constraints: tuple[ConstraintFailure, ...]
     selected: bool
     font_size: Length | None = None
 
@@ -193,7 +160,7 @@ class FitExplanation:
         return rejected[-1]
 
     @property
-    def limiting_constraints(self) -> tuple[FitConstraint, ...]:
+    def limiting_constraints(self) -> tuple[ConstraintFailure, ...]:
         candidate = self.limiting_candidate
         return candidate.constraints if candidate else ()
 

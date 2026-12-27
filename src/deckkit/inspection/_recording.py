@@ -9,6 +9,7 @@ from ..identity import RootSegment, ViewIdentity
 from ..layout import (
     Axes,
     AxisSet,
+    ConstraintFailure,
     LayoutContext,
     LayoutOverflow,
     LayoutPlan,
@@ -18,9 +19,7 @@ from ..layout import (
 )
 from ..units import Length
 from .trace import (
-    Dimension,
     FitCandidate,
-    FitConstraint,
     FitExplanation,
     MeasurementAttempt,
     MeasurementFailure,
@@ -151,8 +150,8 @@ class TraceRecorder:
 
     def _violations(
         self, owner: ViewIdentity, plan: LayoutPlan, frame: _Frame | None = None
-    ) -> tuple[FitConstraint, ...]:
-        findings: list[FitConstraint] = []
+    ) -> tuple[ConstraintFailure, ...]:
+        findings: list[ConstraintFailure] = []
         if frame and frame.reservation:
             # Project each original cause separately. Aggregated reference
             # violations can lose the mapping between rotated and reserved axes.
@@ -175,7 +174,6 @@ class TraceRecorder:
                         )
             return tuple(findings)
         for v in plan.violations:
-            source = v.subject or v.source or owner
             inputs = next(
                 (
                     self._record(p.measurement._trace_id).sizing
@@ -185,39 +183,15 @@ class TraceRecorder:
                 ),
                 (),
             )
-            a, b = v.available, v.required
-            axis: Dimension
-            for axis, available, required, offset in (
-                ("width", a.width, b.width, b.x - a.x),
-                ("height", a.height, b.height, b.y - a.y),
-            ):
-                if not v.axes.on(axis):
-                    continue
-                contribution = v.axes.on(axis).rotated(v.transform.angle)
-                if v.contribution is not None:
-                    if v.axes.width and v.axes.height:
-                        contribution = AxisSet(
-                            contribution.width and v.contribution.width,
-                            contribution.height and v.contribution.height,
-                        )
-                    else:
-                        contribution = v.contribution
-                if contribution:
+            for cause in v.failures(owner):
+                matches = [s for s in inputs if s.controls.on(cause.axis)]
+                if matches:
                     findings.extend(
-                        FitConstraint(
-                            v.source or owner,
-                            item.measurement.identity if item else source,
-                            axis,
-                            available,
-                            required,
-                            contribution,
-                            "violation",
-                            offset,
-                            item,
-                        )
-                        for item in tuple(s for s in inputs if s.controls.on(axis))
-                        or (None,)
+                        replace(cause, source=s.measurement.identity, sizing=s)
+                        for s in matches
                     )
+                else:
+                    findings.append(cause)
         for p in plan.placements:
             if not p.contributes_to_fit or not p.plan.overflow:
                 continue
@@ -268,7 +242,7 @@ class TraceRecorder:
         segment = child.view_identity.segments[-1]
         assert not isinstance(segment, RootSegment)
         source = result._trace_id if result is not None else None
-        violations: tuple[FitConstraint, ...] = ()
+        violations: tuple[ConstraintFailure, ...] = ()
         fit = None
         if source is not None and source != index:
             original = self._record(source)
@@ -292,7 +266,7 @@ class TraceRecorder:
                     origin,
                 )
             violations = tuple(
-                FitConstraint(
+                ConstraintFailure(
                     origin,
                     origin,
                     "width" if i == 0 else "height",

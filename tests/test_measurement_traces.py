@@ -82,9 +82,9 @@ def test_proposal_and_inner_constraints_have_distinct_owners(compiler):
     frame = scene.layout.find(key="frame")
     child = scene.layout.find(key="child")
     (outer,) = child.measurement.constraints
-    assert outer.kind == "proposal" and outer.axis == "width"
+    assert outer.kind == "extent" and outer.axis == "width"
     (cause,) = frame.measurement.constraints
-    assert cause.kind == "violation"
+    assert cause.kind == "extent"
     assert cause.owner == frame.identity and cause.source == child.identity
     assert (cause.required, cause.available) == (pt(130), pt(100))
     root = scene.layout.root.measurement
@@ -329,7 +329,7 @@ def test_inner_frame_in_inactive_variant_preserves_its_key_and_reserved_axes():
     fit = scene.layout.find(key="fit").fit
     assert fit.selected.font_size == pt(10) and fit.selected.fits
     (constraint,) = fit.limiting_constraints
-    assert constraint.axis == "width" and constraint.kind == "violation"
+    assert constraint.axis == "width" and constraint.kind == "extent"
     assert constraint.sizing.variant == "long"
     assert scene.layout.get(constraint.owner) is None
     assert "variant 'long'" in scene.render_svg(overlay=LayoutOverlay(constraints=True))
@@ -373,3 +373,21 @@ def test_axis_sets_and_off_axis_measurement_failure():
         .layout.find(key="choice")
     )
     assert node.fit.limiting_axes == width
+
+
+def test_assessment_preserves_containment_geometry(compiler):
+    view = (
+        Rectangle()
+        .frame(width=pt(10), height=pt(10))
+        .position(x=pt(99), y=pt(10))
+        .key("placed")
+        .frame(width=pt(100))
+    )
+    node = compiler.compile_view(view, trace=True).layout.find(key="placed")
+    assessment = node.measurement.assess(node.proposal)
+    assert not assessment.fits and assessment.limiting_axes.width
+    (failure,) = assessment.constraints
+    assert failure.kind == "containment"
+    assert failure.offset == pt(94) and failure.required_bounds.width == pt(10)
+    plan = LayoutPlan.box(pt(120), pt(10))
+    assert not plan.assess(node.proposal).fits and not plan.fits(node.proposal)

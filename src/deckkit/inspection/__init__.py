@@ -1,5 +1,6 @@
 """Inspect final layout decisions independently of the rendering backend."""
 
+from ..layout import ConstraintFailure, FitAssessment
 from .changes import ChangeKind
 from .checks import (
     BoundaryDetails,
@@ -41,7 +42,6 @@ from .stability import (
 )
 from .trace import (
     FitCandidate,
-    FitConstraint,
     FitExplanation,
     MeasurementAttempt,
     MeasurementFailure,
@@ -56,6 +56,7 @@ __all__ = [
     "ChangeKind",
     "Check",
     "ComparisonOverlay",
+    "ConstraintFailure",
     "DeckInspection",
     "Diagnostic",
     "DiagnosticCode",
@@ -64,8 +65,8 @@ __all__ = [
     "DiagnosticLocation",
     "Diagnostics",
     "DrawingQuery",
+    "FitAssessment",
     "FitCandidate",
-    "FitConstraint",
     "FitExplanation",
     "FontSample",
     "FontSizeDetails",

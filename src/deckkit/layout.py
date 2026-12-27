@@ -31,6 +31,7 @@ if TYPE_CHECKING:
     from .expanded_views import ExpandedView
     from .inspection import LayoutSnapshot
     from .inspection._recording import TraceRecorder
+    from .inspection.trace import SizingInput
 
 from .drawables import (
     Bounds,
@@ -100,6 +101,31 @@ class LayoutViolation:
     contribution: AxisSet | None = None
     # The child whose measured extent violated this constraint, when known.
     subject: ViewIdentity | None = None
+    kind: Literal["extent", "containment"] = "extent"
+    _projected: tuple[AxisSet, AxisSet] | None = None
+
+    def contribution_for(self, axis: Dimension) -> AxisSet:
+        if self._projected is not None:
+            return self._projected[0 if axis == "width" else 1]
+        return self.axes.on(axis).rotated(self.transform.angle) & self.overflow
+
+    def failures(self, owner: ViewIdentity) -> tuple[ConstraintFailure, ...]:
+        cause = self.source or owner
+        return tuple(
+            ConstraintFailure(
+                cause,
+                self.subject or cause,
+                axis,
+                getattr(self.available, axis),
+                getattr(self.required, axis),
+                mask,
+                self.kind,
+                self.available,
+                self.required,
+            )
+            for axis in DIMENSIONS
+            if (mask := self.contribution_for(axis))
+        )
 
     def __post_init__(self) -> None:
         if not self.axes:
@@ -112,6 +138,80 @@ class LayoutViolation:
             if self.contribution is not None
             else self.axes.rotated(self.transform.angle)
         )
+
+
+Dimension = Literal["width", "height"]
+DIMENSIONS: tuple[Dimension, ...] = ("width", "height")
+
+
+@dataclass(frozen=True)
+class ConstraintFailure:
+    """One cause in local coordinates and the dimensions affected at the test."""
+
+    owner: ViewIdentity
+    source: ViewIdentity
+    axis: Dimension
+    available: Length
+    required: Length
+    contribution: AxisSet
+    kind: Literal["extent", "containment", "exception"]
+    available_bounds: Bounds | None = None
+    required_bounds: Bounds | None = None
+    sizing: SizingInput | None = None
+
+    @property
+    def offset(self) -> Length:
+        a, b = self.available_bounds, self.required_bounds
+        if a is None or b is None:
+            return pt(0)
+        return b.x - a.x if self.axis == "width" else b.y - a.y
+
+
+@dataclass(frozen=True)
+class FitAssessment:
+    fits: bool
+    limiting_axes: AxisSet
+    constraints: tuple[ConstraintFailure, ...]
+
+
+def assess_fit(
+    geometry: LayoutGeometry | None,
+    overflow: AxisSet,
+    proposal: ProposedSize,
+    axes: Axes,
+    owner: ViewIdentity,
+    violations: tuple[ConstraintFailure, ...],
+) -> FitAssessment:
+    """Evaluate the same geometry for live plans and detached requests."""
+    mask = AxisSet.of(axes)
+    if geometry is None:
+        affected = AxisSet()
+        for cause in violations:
+            affected |= cause.contribution
+        return FitAssessment(False, affected, violations)
+    affected = geometry.limits(proposal, overflow, mask)
+    causes = [
+        replace(c, contribution=c.contribution & mask)
+        for c in violations
+        if c.contribution & mask
+    ]
+    required = geometry.fitting_bounds
+    exceeded = geometry.exceeds(proposal) & mask
+    for axis in DIMENSIONS:
+        if exceeded.on(axis):
+            causes.append(
+                ConstraintFailure(
+                    owner,
+                    owner,
+                    axis,
+                    getattr(proposal, axis),
+                    getattr(required, axis),
+                    AxisSet.of(axis),
+                    "extent",
+                    required_bounds=required,
+                )
+            )
+    return FitAssessment(not affected, affected, tuple(causes))
 
 
 FitMeasurement = Literal["ideal", "proposed"]
@@ -369,6 +469,9 @@ class Measurement:
     def fits(self, proposal: ProposedSize, axes: Axes = "both") -> bool:
         return self.plan.fits(proposal, axes)
 
+    def assess(self, proposal: ProposedSize, axes: Axes = "both") -> FitAssessment:
+        return self.plan.assess(proposal, axes)
+
 
 @dataclass(frozen=True)
 class Placement:
@@ -567,6 +670,9 @@ class LayoutGeometry:
             width,
             height,
         )
+
+    def limits(self, proposal: ProposedSize, overflow: AxisSet, axes: Axes) -> AxisSet:
+        return (overflow | self.exceeds(proposal)).on(axes)
 
     def exceeds(self, proposal: ProposedSize) -> AxisSet:
         """Compare just this fitting rectangle to the proposal."""
@@ -850,6 +956,14 @@ class LayoutPlan:
                         source=v.source or source,
                         transform=v.transform.then(transform),
                         contribution=contribution,
+                        _projected=(
+                            v.contribution_for("width")
+                            .rotated(transform.angle)
+                            .on(axes),
+                            v.contribution_for("height")
+                            .rotated(transform.angle)
+                            .on(axes),
+                        ),
                     )
                 )
         return tuple(results)
@@ -862,8 +976,19 @@ class LayoutPlan:
         return self.payload
 
     def fits(self, proposal: ProposedSize, axes: Axes = "both") -> bool:
-        validate_axes(axes)
-        return not (self.overflow | self.geometry.exceeds(proposal)).on(axes)
+        return not self.geometry.limits(proposal, self.overflow, axes)
+
+    def assess(self, proposal: ProposedSize, axes: Axes = "both") -> FitAssessment:
+        owner = ViewIdentity.root("measurement")
+        violations = self.reference_violations(owner, Transform(), "both")
+        return assess_fit(
+            self.geometry,
+            self.overflow,
+            proposal,
+            axes,
+            owner,
+            tuple(c for v in violations for c in v.failures(owner)),
+        )
 
     @classmethod
     def wrapping(

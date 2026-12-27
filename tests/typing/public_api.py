@@ -72,9 +72,9 @@ from deckkit.inspection import (
     BuildComparison,
     ChangeKind,
     ComparisonOverlay,
+    ConstraintFailure,
     DeckInspection,
     Diagnostics,
-    FitConstraint,
     FitExplanation,
     LayoutNode,
     LayoutOverlay,
@@ -620,7 +620,7 @@ def check_api(compiler: Compiler) -> None:
     node = traced.layout.find(key="listing")
     assert_type(node.measurement, Optional[MeasurementAttempt])
     assert_type(node.fit, Optional[FitExplanation])
-    assert_type(node.limiting_constraints, tuple[FitConstraint, ...])
+    assert_type(node.limiting_constraints, tuple[ConstraintFailure, ...])
     assert_type(node.explain(), str)
     assert_type(traced.render_svg(overlay=LayoutOverlay(constraints=True)), str)
     assert_type(compiler.compile_view(text, inspect=True).inspect(), SceneInspection)

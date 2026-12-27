@@ -15,6 +15,7 @@ from ..identity import DrawableIdentity, KeyScope, RootSegment, ViewIdentity
 from ..layout import (
     AxisSet,
     ChildRole,
+    ConstraintFailure,
     Layout,
     LayoutDecisions,
     LayoutViolation,
@@ -26,7 +27,7 @@ from ..layout import (
 from ..units import Length
 from ._explanation import explain
 from .queries import LayoutQuery
-from .trace import FitConstraint, FitExplanation, MeasurementAttempt, MeasurementTrace
+from .trace import FitExplanation, MeasurementAttempt, MeasurementTrace
 
 if TYPE_CHECKING:
     from ..layout import _Child
@@ -69,7 +70,7 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
         return self.measurement.fit if self.measurement else None
 
     @property
-    def limiting_constraints(self) -> tuple[FitConstraint, ...]:
+    def limiting_constraints(self) -> tuple[ConstraintFailure, ...]:
         if self.fit:
             return self.fit.limiting_constraints
         return self.measurement.constraints if self.measurement else ()
