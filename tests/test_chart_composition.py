@@ -805,3 +805,14 @@ def test_grid_can_reflow_a_tall_legend_at_the_actual_column_width(compiler):
     assert any(
         isinstance(n, DrawableText) and n.text == "European country 9" for n in nodes
     )
+
+
+@pytest.mark.parametrize("channel", ["x", "y"])
+def test_axis_titles_participate_in_fitting(compiler, channel):
+    from deckkit.views import ViewThatFits
+
+    axis = Axis(title="This mandatory axis label is too long to fit")
+    chart = Chart(RuleMark(x=1), **{channel + "_axis": axis})
+    view = ViewThatFits(chart, "fallback").frame(width=pt(180), height=pt(160))
+    nodes = list(compiler.compile_view(view).drawable.walk())
+    assert [t.text for t in of_type(nodes, DrawableText)] == ["fallback"]

@@ -113,8 +113,10 @@ to compare several charts on the same range, or `BandScaleSpec(domain=...)`
 to enforce a category order. Pass `None` as `x_axis`, `y_axis`, or `legend` to
 hide that decoration. An unconstrained chart prefers 320 × 180 pt. A proposed dimension takes
 precedence. Use `.frame(ideal_width=..., ideal_height=...)` to provide a
-different ideal size. The frame includes axes and the legend, so leave enough
-room for their labels. For a chart that changes across build states, give
+different ideal size. The frame includes axes and the legend. Keep at
+least 1 pt of plot space per axis after insets, axes and legends. If the
+frame cannot accommodate these or a mandatory title, `ViewThatFits` can
+choose a smaller alternative. For a chart that changes across build states, give
 the marks stable per-row keys, and give separate mark sets distinct series
 names when they share a chart. DeckKit exports marks as drawing elements
 and labels, so in PowerPoint you can edit the individual shapes and text.
@@ -638,6 +640,11 @@ any size-dependent proportions in the renderer.
 Use `Canvas(renderer, ideal_size=CanvasSize(width, height))` to give a
 canvas a size for unconstrained measurements. The default is zero on
 each unconstrained dimension.
+
+A renderer can call `size.require(width=pt(120), height=pt(60), reason="Panel too small")`
+to reject an insufficient offer. DeckKit records the failed dimensions in
+a measurement trace and lets fitting try another candidate. Use an ordinary
+exception for invalid inputs that changing the available size cannot fix.
 
 Use `CanvasScene(..., clip=bounds)` to clip the scene. Pass
 `CanvasItem(element, clip=bounds)` from `deckkit.canvas` for a local clip

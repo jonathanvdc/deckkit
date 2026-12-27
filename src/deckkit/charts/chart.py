@@ -122,10 +122,10 @@ class Chart(CompositeView):
             "y", contributions, self.y_scale, provisional_plot
         )
         horizontal = MeasuredAxis.measure(
-            canvas, provisional_x, self.x_axis, "x", legend.x_limits
+            canvas, size, provisional_x, self.x_axis, "x", legend.x_limits
         )
         vertical = MeasuredAxis.measure(
-            canvas, provisional_y, self.y_axis, "y", legend.y_limits
+            canvas, size, provisional_y, self.y_axis, "y", legend.y_limits
         )
         bottom = horizontal.thickness if horizontal else pt(0)
         left = vertical.thickness if vertical else pt(0)

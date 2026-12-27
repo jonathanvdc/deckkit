@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from math import isfinite
 from typing import Literal, NamedTuple
 
-from ..canvas import CanvasContext, CanvasElement, CanvasText, Line, Stroke
+from ..canvas import CanvasContext, CanvasElement, CanvasSize, CanvasText, Line, Stroke
 from ..drawables import Bounds
 from ..geometry import Point
 from ..theme import (
@@ -49,12 +49,13 @@ class MeasuredAxis:
     channel: Literal["x", "y"]
     limits: tuple[Length, Length]
     ticks: tuple[tuple[Hashable, str, Bounds], ...]
-    title_height: Length
+    title: Bounds
 
     @classmethod
     def measure(
         cls,
         canvas: CanvasContext,
+        size: CanvasSize,
         scale: ResolvedPositionScale,
         axis: Axis | None,
         channel: Literal["x", "y"],
@@ -62,8 +63,34 @@ class MeasuredAxis:
     ) -> MeasuredAxis | None:
         if axis is None:
             return None
-        height = _measure_title(canvas, axis.title).height if axis.title else pt(0)
-        return cls(axis, channel, limits, _measure_ticks(canvas, scale, axis), height)
+        title = (
+            _measure_title(canvas, axis.title)
+            if axis.title
+            else Bounds(pt(0), pt(0), pt(0), pt(0))
+        )
+        ticks = _measure_ticks(canvas, scale, axis)
+        required = title.width
+        if axis.ticks is not None or axis.label_policy == "all":
+            required = max(
+                (
+                    required,
+                    *(b.width if channel == "x" else b.height for _, _, b in ticks),
+                )
+            )
+        occupied = (size.width if channel == "x" else size.height) - (
+            limits[1] - limits[0]
+        )
+        minimum = occupied + required
+        size.require(
+            width=minimum if channel == "x" else pt(0),
+            height=minimum if channel == "y" else pt(0),
+            reason=f"Chart {channel}-axis text cannot fit the frame",
+        )
+        return cls(axis, channel, limits, ticks, title)
+
+    def title_center(self, preferred: Length) -> Length:
+        half = self.title.width / 2
+        return max(self.limits[0] + half, min(preferred, self.limits[1] - half))
 
     @property
     def thickness(self) -> Length:
@@ -71,7 +98,7 @@ class MeasuredAxis:
             (b.height if self.channel == "x" else b.width for _, _, b in self.ticks),
             default=pt(0),
         )
-        return pt(8) + tick + (self.title_height + pt(4) if self.spec.title else pt(0))
+        return pt(8) + tick + (self.title.height + pt(4) if self.spec.title else pt(0))
 
 
 def lower_axes(
@@ -125,7 +152,7 @@ def lower_axes(
                 CanvasText(
                     x_axis.title,
                     Point(
-                        plot.x + plot.width / 2,
+                        horizontal.title_center(plot.x + plot.width / 2),
                         baseline + pt(8) + tick_height + pt(4),
                     ),
                     typography=ChartAxisTitleTextStyle,
@@ -166,8 +193,8 @@ def lower_axes(
                 CanvasText(
                     y_axis.title,
                     Point(
-                        plot.x - label_width - pt(12) - vertical.title_height / 2,
-                        plot.y + plot.height / 2,
+                        plot.x - label_width - pt(12) - vertical.title.height / 2,
+                        vertical.title_center(plot.y + plot.height / 2),
                     ),
                     typography=ChartAxisTitleTextStyle,
                     color=ChartAxisColor,
