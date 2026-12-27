@@ -241,7 +241,7 @@ First-fit tries alternatives in order and places the last as a fallback.
 An ideal probe tests the child's natural size before remeasuring a
 promising candidate with the actual proposal. Largest-fit takes a sequence
 in ascending preference order. It tries the highest rank first and uses
-the lowest as fallback. Set `monotone=True` for binary search only when
+the lowest as fallback. Pass `strategy=BinarySearch()` from `deckkit.layouts` only when
 every smaller rank must fit once a rank fits. Supply `environment=` to
 vary measurement inputs for each value. Both searches test against the
 original proposal, including when a probe receives a different offer.

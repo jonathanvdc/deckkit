@@ -202,7 +202,7 @@ def test_custom_selection_automatically_groups_ideal_and_actual_probes(compiler)
 @pytest.mark.parametrize("monotone", [False, True])
 def test_largest_fit_supports_non_font_proposals(compiler, monotone):
     from deckkit.inspection import LargestFitDecision
-    from deckkit.layouts import select_largest_fitting
+    from deckkit.layouts import BinarySearch, DescendingSearch, select_largest_fitting
     from deckkit.views import LayoutView, Rectangle
 
     class Policy:
@@ -213,7 +213,7 @@ def test_largest_fit_supports_non_font_proposals(compiler, monotone):
                 proposal,
                 axes="width",
                 propose=lambda w: proposal.replacing(width=pt(w)),
-                monotone=monotone,
+                strategy=BinarySearch() if monotone else DescendingSearch(),
             ).wrapping()
 
     class Scale(LayoutView):
@@ -407,3 +407,26 @@ def test_container_does_not_assume_its_children_span_the_allocation(compiler):
     ).layout.root.geometry
     assert geometry.fitting_bounds.x == pt(95)
     assert geometry.fitting_bounds.width == pt(20)
+
+
+def test_candidate_container_does_not_determine_the_domain(compiler):
+    from deckkit.inspection import LargestFitDecision
+    from deckkit.layouts import select_largest_fitting
+    from deckkit.views import FontSizeSet, LayoutView, Rectangle
+
+    class Policy:
+        def measure(self, proposal, children, context):
+            return select_largest_fitting(
+                FontSizeSet([pt(10), pt(20)]),
+                children[0],
+                proposal,
+                propose=lambda width: proposal.replacing(width=width),
+            ).wrapping()
+
+    class Custom(LayoutView):
+        def resolve_layout(self, lookup):
+            return Policy()
+
+    fit = compiler.compile_view(Custom(Rectangle()), trace=True).layout.root.fit
+    assert type(fit) is LargestFitDecision
+    assert fit.selected.outcome.phase == "proposed"

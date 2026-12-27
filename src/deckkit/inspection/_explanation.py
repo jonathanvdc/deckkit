@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING
 
-from ..fitting import FitCandidate, FontFitDecision, LargestFitDecision
+from .._font_fitting import FontFitDecision
+from ..fitting import FitCandidate, LargestFitDecision
 from ..identity import KeySegment, RootSegment, ViewIdentity
 from ..layout import DIMENSIONS, AxisSet, ConstraintFailure
 from ..sizing import SizeContribution

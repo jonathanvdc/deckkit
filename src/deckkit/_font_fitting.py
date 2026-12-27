@@ -8,9 +8,8 @@ from decimal import Decimal
 from math import ceil
 from typing import overload
 
-from .layout import (
-    MeasurementKey,
-)
+from .fitting import LargestFitDecision
+from .layout import MeasurementKey
 from .units import Length, pt, require_length
 
 
@@ -105,3 +104,25 @@ def font_sizes(
     if minimum is None or maximum is None:
         raise ValueError("Font fitting requires both minimum and maximum")
     return FontSizeRange(minimum, maximum, pt(0.1) if step is None else step)
+
+
+@dataclass(frozen=True)
+class FontFitDecision(LargestFitDecision[Length]):
+    sizes: FontSizeRange | FontSizeSet
+
+    @property
+    def selected_size(self) -> Length:
+        return self.selected.value
+
+    @classmethod
+    def from_search(
+        cls, search: LargestFitDecision[Length], sizes: FontSizeRange | FontSizeSet
+    ) -> FontFitDecision:
+        return cls(
+            search.axes,
+            search.candidates,
+            search.selected_index,
+            search.strategy,
+            search.ranks,
+            sizes,
+        )

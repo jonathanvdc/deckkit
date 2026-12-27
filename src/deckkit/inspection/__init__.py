@@ -1,11 +1,11 @@
 """Inspect final layout decisions independently of the rendering backend."""
 
+from .._font_fitting import FontFitDecision
 from ..fitting import (
     AlternativeFitDecision,
     FitCandidate,
     FitDecision,
     FitSearch,
-    FontFitDecision,
     LargestFitDecision,
     MeasurementPhase,
     MeasurementProbe,

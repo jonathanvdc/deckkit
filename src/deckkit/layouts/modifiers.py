@@ -4,12 +4,18 @@ from collections.abc import Hashable, Sequence
 from dataclasses import dataclass, replace
 
 from .._font_fitting import (
+    FontFitDecision,
     FontSize,
     FontSizeRange,
     FontSizeSet,
     SharedFontSize,
 )
-from ..fitting import select_first_fitting, select_largest_fitting
+from ..fitting import (
+    BinarySearch,
+    DescendingSearch,
+    select_first_fitting,
+    select_largest_fitting,
+)
 from ..geometry import RelativePoint, Transform
 from ..layout import (
     Axes,
@@ -320,7 +326,11 @@ class FitFontLayout:
             proposal,
             axes=self.axes,
             environment=lambda size: base.with_value(SharedFontSize, size),
-            monotone=child.capabilities.is_monotone(SharedFontSize),
+            strategy=BinarySearch()
+            if child.capabilities.is_monotone(SharedFontSize)
+            else DescendingSearch(),
+            phase="font",
+            describe=lambda search: FontFitDecision.from_search(search, self.sizes),
         )
         return selection.wrapping(decisions=LayoutDecisions(font_size=selection.value))
 
