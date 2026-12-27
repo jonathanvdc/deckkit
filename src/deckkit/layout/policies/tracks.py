@@ -28,6 +28,7 @@ from .. import (
     ProposedSize,
 )
 from ..provenance import ProposalBinding
+from ._distribution import Share, distribute
 
 
 @dataclass(frozen=True)
@@ -445,29 +446,20 @@ def _allocate(
             for lo, hi in zip(minimums, widths)
         ]
 
-    # Redistribute shares when a growing column reaches its maximum.
     extra = available - preferred
-    growing = {
-        index: column
-        for index, column in enumerate(columns)
-        if isinstance(column, ColumnWidth) and column.weight > 0
-    }
-    while growing and extra.value > POINT_TOLERANCE:
-        weight = sum(column.weight for column in growing.values())
-        for index, column in tuple(growing.items()):
-            share = extra * (column.weight / weight)
-            limit = limits.maximums[index]
-            if limit is not None and widths[index].value + share.value >= limit.value:
-                extra -= limit - widths[index]
-                widths[index] = limit
-                del growing[index]
-                break
-        else:
-            for index, column in growing.items():
-                widths[index] += (extra * (column.weight / weight)).labeled(
-                    "extra width"
-                )
-            break
+    if extra.value > POINT_TOLERANCE:
+        growing = {}
+        for index, column in enumerate(columns):
+            if isinstance(column, ColumnWidth) and column.weight > 0:
+                limit = limits.maximums[index]
+                capacity = None if limit is None else limit - widths[index]
+                growing[index] = Share(column.weight, maximum=capacity)
+        for index, growth in distribute(extra, growing).items():
+            cap = limits.maximums[index]
+            if cap is not None and growth == growing[index].maximum:
+                widths[index] = cap
+            else:
+                widths[index] += growth.labeled("extra width")
     return widths
 
 

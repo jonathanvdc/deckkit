@@ -624,3 +624,9 @@ def test_repeated_child_placement_is_ambiguous(compiler, inspect):
 
     with pytest.raises(ValueError, match="placed child .*more than once"):
         compiler.compile_view(CustomLayoutView(Twice(), Text("copy")), inspect=inspect)
+
+
+def test_stack_shares_are_invariant_to_large_finite_weights(compiler):
+    stack = HStack(Rectangle().flex(1e308), Rectangle().flex(1e308), spacing=pt(0))
+    layout = compiler.compile_view(stack).drawable.children[0]
+    assert [child.bounds.width for child in layout.children] == [pt(480), pt(480)]

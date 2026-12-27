@@ -517,3 +517,19 @@ def test_public_track_solver_validates_direct_inputs():
         TrackRequirement(False, 1, width, width)
     with pytest.raises(ValueError, match="nonnegative"):
         TrackRequirement(0, 1, width - width * 2, width)
+
+
+def test_extreme_weights_remain_proportional_after_a_column_is_capped():
+    from deckkit.layout import ProposedSize
+    from deckkit.layout.policies import resolve_tracks
+
+    tracks = resolve_tracks(
+        [
+            ColumnWidth(weight=1e308, maximum=pt(20)),
+            ColumnWidth(weight=1e308, maximum=pt(30)),
+            ColumnWidth(weight=1e-308),
+        ],
+        [],
+        ProposedSize(width=pt(100)),
+    )
+    assert [d.value for d in tracks.dimensions] == [pt(20), pt(30), pt(50)]

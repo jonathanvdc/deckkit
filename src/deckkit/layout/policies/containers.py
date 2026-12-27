@@ -22,6 +22,7 @@ from .. import (
     VerticalAlignment,
     resolve_vertical_alignment,
 )
+from ._distribution import Share, distribute
 
 
 def _flex_shares(
@@ -31,33 +32,12 @@ def _flex_shares(
     axis: StackAxis,
 ) -> dict[int, LayoutDimension]:
     dimension = 0 if axis == "horizontal" else 1
-    floors = {
-        i: (children[i].traits.flex_minimum or (pt(0), pt(0)))[dimension]
-        for i in indices
-    }
-    # Reserve the most demanding floors first, then share the remaining space
-    # by weight once every unassigned child can receive at least its minimum.
-    ordered = sorted(
-        indices, key=lambda i: floors[i].points / children[i].traits.flex, reverse=True
-    )
-    weights = []
-    weight = 0.0
-    for i in reversed(ordered):
-        weight += children[i].traits.flex
-        weights.append(weight)
-    shares: dict[int, LayoutDimension] = {}
-    for index, (child_index, weight) in enumerate(zip(ordered, reversed(weights))):
-        child_weight = children[child_index].traits.flex
-        floor = floors[child_index]
-        if floor <= remaining.value * (child_weight / weight):
-            shares.update(
-                (i, remaining * (children[i].traits.flex / weight))
-                for i in ordered[index:]
-            )
-            break
-        shares[child_index] = remaining.constant(floor, "flex minimum")
-        remaining = remaining.subtracting(floor, "flex minimum").clamped(minimum=pt(0))
-    return shares
+    shares = {}
+    for i in indices:
+        traits = children[i].traits
+        floor = (traits.flex_minimum or (pt(0), pt(0)))[dimension]
+        shares[i] = Share(traits.flex, remaining.constant(floor, "flex minimum"))
+    return distribute(remaining, shares)
 
 
 @dataclass(frozen=True)
