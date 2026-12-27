@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING, Union
 from ..geometry import Bounds, PathGeometry, Point, Transform
 from ..identity import ViewIdentity
 from ..layout import FIRST_BASELINE, LAST_BASELINE
-from ..units import Length, pt
-from ._explanation import describe_variants
+from ..units import pt
+from ._explanation import descriptions
 from .changes import ChangeKind
 from .checks import BoundaryDetails, OverflowDetails
 from .diagnostics import Diagnostic
@@ -111,31 +111,37 @@ class LayoutOverlay:
         self, included: dict[ViewIdentity, LayoutNode]
     ) -> Iterator[OverlayGroup]:
         """Label final placements with limits measured during the search."""
-        labels: dict[ViewIdentity, list[str]] = {}
-        for node in included.values():
-            candidate = node.fit.limiting_candidate if node.fit else None
-            if candidate is None:
-                continue
-            size = candidate.value
-            trial = (
-                f"{size.points:g} pt"
-                if isinstance(size, Length)
-                else candidate.outcome.phase
-            )
-            for c in candidate.constraints:
-                # Rejected alternatives and references have no final placement.
-                target = included.get(c.owner, node)
-                caption = f"{trial} · {c.axis} {c.required.points:g} / {c.available.points:g} pt"
-                if c.variants:
-                    caption += f" · {describe_variants(c.variants)}"
-                labels.setdefault(target.identity, []).append(caption)
-
+        labels: dict[ViewIdentity, dict[str, None]] = {}
+        edges: dict[ViewIdentity, list[OverlayMark]] = {}
         color = "#9333ea"
+        for node in included.values():
+            for description in descriptions(node):
+                c = description.failure
+                if description.trial is None and c.owner != node.identity:
+                    continue
+                target = included.get(c.owner, node)
+                labels.setdefault(target.identity, {})[description.caption] = None
+                # Only actual placements have a reliable slide transform.
+                box = c.required_bounds
+                if description.trial is not None or box is None:
+                    continue
+                for edge, _, _ in description.edges:
+                    if edge in ("left", "right"):
+                        x = box.x if edge == "left" else box.x + box.width
+                        points = (Point(x, box.y), Point(x, box.y + box.height))
+                    else:
+                        y = box.y if edge == "top" else box.y + box.height
+                        points = (Point(box.x, y), Point(box.x + box.width, y))
+                    edges.setdefault(target.identity, []).append(
+                        OverlayMark("constraint-edge", PathGeometry(points), color)
+                    )
+
         for identity, captions in labels.items():
             target = included[identity]
             box = target.geometry.bounds
             marks = [OverlayMark("constraint", box, color)]
-            for i, caption in enumerate(dict.fromkeys(captions)):
+            marks.extend(edges.get(identity, ()))
+            for i, caption in enumerate(captions):
                 y = box.y + pt(12 * i)
                 if target.bounds.y >= pt(12 * len(captions)):
                     y -= pt(12 * len(captions))

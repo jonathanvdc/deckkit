@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING
 
 from ..fitting import FitCandidate, FontFitDecision
 from ..identity import KeySegment, RootSegment, ViewIdentity
-from ..layout import AxisSet
+from ..layout import AxisSet, ConstraintFailure
 from ..sizing import SizeContribution
-from ..units import Length
+from ..units import Length, pt
 
 if TYPE_CHECKING:
     from .snapshot import LayoutNode
@@ -40,9 +42,16 @@ def describe_size(item: SizeContribution) -> str:
     if item.variants:
         return describe_variants(item.variants)
     if item.operation == "forward" and item.request is not None:
+        if (
+            item.inputs
+            and not item.request.key
+            and item.inputs[0].operation in ("maximum", "sum")
+        ):
+            return describe_size(item.inputs[0])
         return _name(item.request.identity)
     if item.operation == "maximum":
-        return ", ".join(describe_size(c) for c in item.controlling)
+        names = ", ".join(describe_size(c) for c in item.controlling)
+        return f"{_size(item.extent)} from {names}"
     if item.operation == "sum":
         return " + ".join(describe_size(c) for c in item.inputs)
     return f"{_size(item.extent)} {item.label or item.operation}"
@@ -52,6 +61,83 @@ def _trial(candidate: FitCandidate[object]) -> str:
     if isinstance(candidate.value, Length):
         return _size(candidate.value)
     return f"{_name(candidate.outcome.request.identity)} ({candidate.outcome.phase})"
+
+
+@dataclass(frozen=True)
+class ConstraintDescription:
+    """Present a current failure or a limit observed at a different choice."""
+
+    failure: ConstraintFailure
+    trial: FitCandidate[object] | None = None
+
+    @property
+    def edges(self) -> tuple[tuple[str, Length, Length], ...]:
+        c = self.failure
+        if c.kind != "containment":
+            return ()
+        start, end = ("left", "right") if c.axis == "width" else ("top", "bottom")
+        far = c.offset + c.required
+        return tuple(
+            (edge, coordinate, excess)
+            for edge, coordinate, excess in (
+                (start, c.offset, -1 * c.offset),
+                (end, far, far - c.available),
+            )
+            if excess > pt(0)
+        )
+
+    @property
+    def source(self) -> str:
+        c = self.failure
+        if c.variants:
+            return describe_variants(c.variants)
+        return _name(c.source)
+
+    @property
+    def caption(self) -> str:
+        c = self.failure
+        parts = []
+        if self.trial:
+            parts.append(
+                _size(self.trial.value)
+                if isinstance(self.trial.value, Length)
+                else self.trial.outcome.phase
+            )
+        if self.edges:
+            parts.extend(
+                f"{edge} edge +{_size(excess)}" for edge, _, excess in self.edges
+            )
+        else:
+            parts.append(f"{c.axis} {c.required.points:g} / {c.available.points:g} pt")
+        if c.variants:
+            parts.append(self.source)
+        return " · ".join(parts)
+
+    @property
+    def text(self) -> str:
+        c = self.failure
+        prefix = f"At {_trial(self.trial)}, " if self.trial else "Current placement — "
+        if self.edges:
+            edges = ", ".join(
+                f"{edge} edge at {_size(position)} exceeds the frame by {_size(excess)}"
+                for edge, position, excess in self.edges
+            )
+            return f"{prefix}{self.source} {edges}."
+        owner = f" in {_name(c.owner)}" if c.owner != c.source else ""
+        if any(step.operation == "sum" for step in c.path):
+            return f"{prefix}{_name(c.owner)} needs {_size(c.required)} of {c.axis} including {describe_size(c.path[0])}, {_size(c.available)} available."
+        return f"{prefix}{self.source} needs {_size(c.required)} of {c.axis}, {_size(c.available)} available{owner}."
+
+
+def descriptions(node: LayoutNode) -> Iterator[ConstraintDescription]:
+    for cause in node.constraints:
+        yield ConstraintDescription(cause)
+    fit = node.fit
+    if fit:
+        limit = fit.limiting_candidate
+        if limit and limit is not fit.selected:
+            for cause in limit.constraints:
+                yield ConstraintDescription(cause, limit)
 
 
 def explain(node: LayoutNode) -> str:
@@ -95,7 +181,11 @@ def explain(node: LayoutNode) -> str:
         for alternative in decisions.alternatives:
             lines.append(f"Selected {_name(alternative)}")
     if node.measurement is None:
-        lines.append("Use inspect(trace=True) for measurement history.")
+        lines.append(
+            "No measurement was requested."
+            if node.proposal is None
+            else "Use inspect(trace=True) for measurement history."
+        )
     elif node.measurement.result.sizing:
         sizing = node.measurement.result.sizing
         for dimension in (sizing.width, sizing.height):
@@ -103,27 +193,5 @@ def explain(node: LayoutNode) -> str:
                 f"{dimension.axis.capitalize()} set by {describe_size(dimension)}"
             )
 
-    limit = fit.limiting_candidate if fit else None
-    trial_prefix = (
-        f"At {_trial(limit)}, " if limit and isinstance(limit.value, Length) else ""
-    )
-    limits = fit.limiting_constraints if fit and limit is not fit.selected else ()
-    for constraint in (*node.constraints, *limits):
-        prefix = trial_prefix if any(constraint is c for c in limits) else ""
-        source = (
-            describe_variants(constraint.variants)
-            if constraint.variants
-            else _name(constraint.source)
-        )
-        offset = (
-            f" at offset {_size(constraint.offset)}" if constraint.offset.points else ""
-        )
-        owner = (
-            f" in {_name(constraint.owner)}"
-            if constraint.owner != constraint.source
-            else ""
-        )
-        lines.append(
-            f"{prefix}{source} needs {_size(constraint.required)} of {constraint.axis}{offset}, {_size(constraint.available)} available{owner}."
-        )
+    lines.extend(d.text for d in descriptions(node))
     return "\n".join(lines)

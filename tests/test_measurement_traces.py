@@ -609,3 +609,29 @@ def test_selected_geometry_and_selection_limit_have_independent_constraints(comp
     assert current.axis == "height" and current.required == pt(110)
     assert limit.axis == "width" and limit.required == pt(130)
     assert "110 pt of height" in node.explain() and "130 pt of width" in node.explain()
+
+
+@pytest.mark.parametrize(("x", "edge"), [(99, "right"), (1, "left")])
+def test_containment_descriptions_and_overlays_share_the_actual_excess(
+    compiler, x, edge
+):
+    from deckkit.inspection import LayoutOverlay
+
+    view = (
+        Rectangle()
+        .frame(width=pt(10), height=pt(10))
+        .position(x=pt(x), y=pt(12))
+        .key("placed")
+        .frame(width=pt(100))
+    )
+    scene = compiler.compile_view(view, trace=True).inspect()
+    node = scene.layout.find(key="placed")
+    assert (
+        f"{edge} edge" in node.explain()
+        and "exceeds the frame by 4 pt" in node.explain()
+    )
+    doc = scene.render_svg(
+        root=node, overlay=LayoutOverlay(bounds=False, constraints=True)
+    )
+    assert f"{edge} edge +4 pt" in doc and 'data-layer="constraint-edge"' in doc
+    assert "width 10 / 100" not in doc
