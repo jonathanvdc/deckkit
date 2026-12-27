@@ -37,7 +37,20 @@ a complete `Stroke` for a custom width, dash, opacity, line cap and join.
 Set either `start_marker` or `end_marker`
 to `"arrow"` or `"none"`. SVG uses one polyline for a bent connector and
 PowerPoint uses one editable open freeform. Regenerate the deck to update
-attachments after moving a node.
+its bends after moving a node.
+
+PowerPoint keeps a straight line connected when you move a matching
+native shape. Each endpoint must coincide with a unique side midpoint
+of a shape in the referenced view and share its PowerPoint parent.
+For example, `Connector("build", "test")` between adjacent, center-aligned
+rectangles binds both ends. If the rectangle is a background, drag the
+background to move the connected end. Selection Pane names help identify
+which shape to edit.
+
+DeckKit preserves the measured route. It leaves unmatched ends free,
+including deliberate gaps, connections across groups and attachments to
+moving or replaced shapes. A build can reveal a wire between static
+objects without losing either connection.
 
 ## Attach to the boundary
 

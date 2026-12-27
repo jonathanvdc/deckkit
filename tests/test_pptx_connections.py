@@ -68,3 +68,33 @@ def test_gap_center_and_ambiguous_backgrounds_preserve_free_ends(tmp_path):
     assert _refs(wire) == [(target.shape_id, 1)]
     assert not _refs(center) and not _refs(gap)
     assert gap.end_x < target.left < center.end_x
+
+
+def test_wire_can_appear_on_a_later_build_and_replacements_stay_free(tmp_path):
+    from deckkit.animation import SlideTimeline
+    from deckkit.themes import Color
+
+    class Reveal(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(3)
+
+        def body(self, context):
+            step = context.state["step"]
+            fill = Color("#000000" if step < 2 else "#114466")
+            view = HStack(
+                _box(Rectangle(fill=fill), "a"), _box(Rectangle(), "b"), spacing=pt(40)
+            )
+            return Annotated(view, Connector("a", "b", visible=step > 0))
+
+    shapes = _export(tmp_path, Reveal())
+    (wire,) = [s for s in shapes if hasattr(s, "begin_x")]
+    (target,) = [s for s in shapes if s.left == wire.end_x]
+    assert _refs(wire) == [(target.shape_id, 1)]
+
+
+def test_connector_cannot_bind_to_children_in_a_different_group(tmp_path):
+    view = HStack(
+        _box(Rectangle(), "a").grouped(), _box(Rectangle(), "b"), spacing=pt(40)
+    )
+    _, target, wire = _export(tmp_path, Annotated(view, Connector("a", "b")))
+    assert _refs(wire) == [(target.shape_id, 1)]
