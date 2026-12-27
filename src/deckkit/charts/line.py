@@ -356,20 +356,17 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             y = context.position("y", end.ordinate)
             r = self.mark.point_radius
             bounds = Bounds(x - r, y - r, r * 2, r * 2)
+            owner: Bounds | Ellipse = bounds
             if r > pt(0):
-                result.add(
-                    Ellipse(
-                        bounds, fill=stroke.style, fill_opacity=stroke.opacity, key=key
-                    ),
-                    visible=end.visible,
+                owner = Ellipse(
+                    bounds, fill=stroke.style, fill_opacity=stroke.opacity, key=key
                 )
+                result.add(owner, visible=end.visible)
             assert self.mark.label is not None
             paint = self.mark.label.paint(
                 rows[end.index].row, stroke.style, stroke.style
             )
-            result.labels.append(
-                _point_label(bounds, end.text, paint, key, end.visible)
-            )
+            result.labels.append(_point_label(owner, end.text, paint, key, end.visible))
         if declared:
             result.declare(declared)
         return result

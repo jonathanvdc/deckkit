@@ -397,7 +397,12 @@ In `layout`, use `context.contains("x", x)` to check a coordinate.
 `context.plot_bounds` includes the margins for labels and marker radii.
 Lines and paths are clipped to the data bounds. Use `MarkLayout` to return
 Canvas elements and `LabelRequest(text, mark)` values, where `text` is a
-`CanvasText` at the preferred anchor and `mark` is the symbol’s bounds.
+`CanvasText` at the preferred anchor. Pass the same `CanvasElement`
+instance you put in `elements` as `mark`. When wrapping it in a
+`CanvasItem`, pass the inner element. Its label follows the mark’s
+visibility and clip. Automatic `kind="inside"` placement checks the
+visible bounds and ignores only the owning area during collision checks.
+Use `Bounds` for a standalone guide without a painted owner.
 Add hidden marks with `layout.add(element, visible=False)` to reserve
 space during automatic label placement.
 

@@ -188,12 +188,11 @@ class _Points(PreparedChartContent, Generic[Datum]):
             bounds = Bounds(
                 center_x - radius, center_y - radius, radius * 2, radius * 2
             )
-            result.add(Ellipse(bounds, fill=fill, key=key), visible=visible)
+            marker = Ellipse(bounds, fill=fill, key=key)
+            result.add(marker, visible=visible)
             if mark.label is not None and text is not None:
                 result.labels.append(
-                    _point_label(
-                        bounds, text, mark.label.paint(datum, fill, fill), key, visible
-                    )
+                    _point_label(marker, text, mark.label.paint(datum, fill, fill), key)
                 )
         if mark.key is not None:
             result.declare(

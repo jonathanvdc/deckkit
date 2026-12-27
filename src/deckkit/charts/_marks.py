@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Generic, Literal, TypeVar, Union
 
 from .._keys import key_name
-from ..canvas import CanvasContext, CanvasText, Stroke
+from ..canvas import CanvasContext, CanvasText, Ellipse, Stroke
 from ..drawables import Bounds
 from ..geometry import Point
 from ..theme import AccentColor, ChartDataLabelTextStyle, ColorStyle
@@ -58,12 +58,13 @@ def _point_label_overflow(
 
 
 def _point_label(
-    bounds: Bounds,
+    owner: Bounds | Ellipse,
     label: str,
     color: ColorStyle,
     key: str | None,
     visible: bool = True,
 ) -> LabelRequest:
+    bounds = owner.bounds if isinstance(owner, Ellipse) else owner
     text = CanvasText(
         label,
         Point(bounds.x + bounds.width + _POINT_LABEL_GAP, bounds.y + bounds.height / 2),
@@ -72,7 +73,7 @@ def _point_label(
         vertical_alignment="center",
         key=label_key(key) if key else None,
     )
-    return LabelRequest(text, bounds, "point", visible)
+    return LabelRequest(text, owner, "point", visible)
 
 
 Ordinate = TypeVar("Ordinate")
