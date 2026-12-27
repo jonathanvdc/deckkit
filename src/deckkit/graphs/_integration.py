@@ -22,6 +22,7 @@ from ..layout import (
     LayoutValues,
     ProposedSize,
 )
+from ..layout.policies import PositionDecisions
 from ..layout.policies.annotations import (
     AnchorTarget,
     AnnotatedLayout,
@@ -116,6 +117,7 @@ class _NodeLayout:
         return LayoutPlan(
             arranged.geometry,
             arranged.placements,
+            decisions=PositionDecisions.from_violations(result.unmet),
             values=LayoutValues().with_value(
                 _ROUTING,
                 _NodeRouting(

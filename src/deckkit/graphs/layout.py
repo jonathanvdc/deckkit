@@ -8,6 +8,7 @@ from types import MappingProxyType
 from typing import Protocol, TypeVar, Union
 
 from .._keys import K as _Key
+from ..constraints import PreferenceViolation
 from ..geometry import Bounds, Point
 from ..layout import LayoutResult, LocalAnchor, ProposedSize
 from ._keys import _keyed
@@ -121,11 +122,14 @@ class GraphLayoutResult:
 
     centers: Mapping[str, Point]
     waypoints: Mapping[str, tuple[Point, ...]]
+    unmet: tuple[PreferenceViolation, ...]
 
     def __init__(
         self,
         centers: Mapping[_Key, Point],
         waypoints: Mapping[_EdgeKey, Iterable[Point]] | None = None,
+        *,
+        unmet: Iterable[PreferenceViolation] = (),
     ) -> None:
         positions = _keyed(centers)
         guides = (
@@ -139,6 +143,7 @@ class GraphLayoutResult:
             raise TypeError("Graph waypoints must be Points")
         object.__setattr__(self, "centers", MappingProxyType(positions))
         object.__setattr__(self, "waypoints", MappingProxyType(guides))
+        object.__setattr__(self, "unmet", tuple(unmet))
 
 
 class GraphLayout(Protocol):

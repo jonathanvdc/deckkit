@@ -15,6 +15,7 @@ from .layout import (
     NodeGeometry,
 )
 from .port import Attachment, Boundary, Distributed, Port, Side
+from .relative import RelativeLayout
 from .tree import TreeLayout
 
 __all__ = [
@@ -37,6 +38,7 @@ __all__ = [
     "NodeGeometry",
     "NodeGroup",
     "Port",
+    "RelativeLayout",
     "SameLayer",
     "Side",
     "TreeLayout",
