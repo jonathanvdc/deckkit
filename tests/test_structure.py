@@ -256,3 +256,25 @@ def test_step_enums_and_keys_are_shared_by_inspection_and_export(tmp_path):
     assert report.write_svg(
         tmp_path / "demo.svg", slide="example", step=Walk.END
     ).exists()
+
+
+def test_standalone_compilation_always_binds_both_location_tokens():
+    from deckkit import Compiler
+    from deckkit.structure import CurrentOutline, CurrentSlide
+    from deckkit.themes import ClarityTheme
+
+    class Empty(Slide):
+        def __len__(self):
+            return 0
+
+        def content(self, context):
+            assert context.environment[CurrentSlide].key == "empty"
+            assert context.environment[CurrentOutline] is None
+            return "empty"
+
+    other = Deck([Slide("other")])
+    compiler = Compiler(ClarityTheme(overrides={CurrentOutline: other.outline}))
+    slide = Empty().key("empty")
+    assert (
+        compiler.compile_view(slide).location == compiler.compile_slide(slide).location
+    )

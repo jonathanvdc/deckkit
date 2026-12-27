@@ -246,16 +246,16 @@ class Compiler:
         slide = view if isinstance(view, Slide) else None
         location = (
             SlideLocation.for_slide(slide, slide_number)
-            if slide
+            if slide is not None
             else SlideLocation(slide_number)
         )
-        with location.context(0) if slide else nullcontext():
+        with location.context(0) if slide is not None else nullcontext():
             evaluation.begin_slide(slide)
             build = evaluation.expand(
                 view,
                 Context(
                     state if state is not None else State(),
-                    self.environment.with_token(CurrentSlide, location),
+                    self._slide_environment(location),
                 ),
             )
             step = state.get("step", 0) if state is not None else 0
@@ -267,6 +267,13 @@ class Compiler:
                 inspect=inspect,
                 trace=trace,
             )
+
+    def _slide_environment(
+        self, location: SlideLocation, outline: DeckOutline | None = None
+    ) -> Environment:
+        return self.environment.with_tokens(
+            {CurrentSlide: location, CurrentOutline: outline}
+        )
 
     @staticmethod
     def _variable_evaluation(
@@ -334,9 +341,7 @@ class Compiler:
             evaluation.begin_slide(
                 slide, location.section, structured=bool(outline and outline.sections)
             )
-        environment = self.environment.with_token(CurrentSlide, location).with_token(
-            CurrentOutline, outline
-        )
+        environment = self._slide_environment(location, outline)
         builds = []
         names = TypeNames()
         for index, local in enumerate(
