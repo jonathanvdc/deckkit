@@ -13,6 +13,7 @@ from ..geometry import Point
 from ..theme import AccentColor, ColorStyle, PrimaryColor
 from ..units import Length, pt, require_length
 from .content import (
+    ChartContent,
     ChartOverflow,
     DomainContribution,
     MarkLayout,
@@ -28,7 +29,7 @@ _DEFAULT_STROKE = Stroke(AccentColor, pt(1.5))
 
 
 @dataclass(frozen=True)
-class IntervalMark(PreparedChartContent, Generic[Datum]):
+class IntervalMark(ChartContent, Generic[Datum]):
     """Show a point estimate and interval for each category."""
 
     data: tuple[Datum, ...]
@@ -106,25 +107,56 @@ class IntervalMark(PreparedChartContent, Generic[Datum]):
             raise ValueError("IntervalMark lower bounds must not exceed upper bounds")
         return estimate, lower, upper
 
+    def prepare(self) -> PreparedChartContent:
+        return _Intervals(
+            self,
+            tuple(
+                _Interval(
+                    row,
+                    self.category(row),
+                    self._interval(row),
+                    self.visible is None or self.visible(row),
+                )
+                for row in self.data
+            ),
+        )
+
+
+@dataclass(frozen=True)
+class _Interval(Generic[Datum]):
+    row: Datum
+    category: Hashable
+    values: tuple[float, float, float] | None
+    visible: bool
+
+
+@dataclass(frozen=True)
+class _Intervals(PreparedChartContent, Generic[Datum]):
+    mark: IntervalMark[Datum]
+    data: tuple[_Interval[Datum], ...]
+
     def domain_contributions(self) -> tuple[DomainContribution, ...]:
         magnitude, category = self._axes()
         return (
             DomainContribution.quantitative(
                 magnitude,
-                (number for item in self.data for number in self._interval(item) or ()),
+                (number for item in self.data for number in item.values or ()),
             ),
             DomainContribution.categorical(
-                category, (self.category(item) for item in self.data)
+                category, (item.category for item in self.data)
             ),
         )
 
     def _axes(self) -> tuple[_Axis, _Axis]:
-        return ("x", "y") if self.orientation == "horizontal" else ("y", "x")
+        return ("x", "y") if self.mark.orientation == "horizontal" else ("y", "x")
 
     def measure(self, context: ChartContext) -> MarkMeasurement:
-        along = max(self.point_radius, self.stroke.width / 2)
-        across = max(self.point_radius, self.cap_length / 2 + self.stroke.width / 2)
-        if self.orientation == "horizontal":
+        along = max(self.mark.point_radius, self.mark.stroke.width / 2)
+        across = max(
+            self.mark.point_radius,
+            self.mark.cap_length / 2 + self.mark.stroke.width / 2,
+        )
+        if self.mark.orientation == "horizontal":
             return MarkMeasurement(
                 ChartOverflow(top=across, bottom=across, left=along, right=along)
             )
@@ -135,22 +167,23 @@ class IntervalMark(PreparedChartContent, Generic[Datum]):
     def layout(self, context: ChartContext) -> MarkLayout:
         _, category = self._axes()
         result = MarkLayout()
-        for datum in self.data:
-            if not context.contains(category, self.category(datum)):
+        for item in self.data:
+            if item.values is None or not context.contains(category, item.category):
                 continue
-            values = self._interval(datum)
-            if values is None:
-                continue
-            visible = self.visible is None or self.visible(datum)
-            for element in self._elements(context, datum, values):
-                result.add(element, visible=visible)
+            center = context.center(category, item.category)
+            for element in self._elements(context, item.row, center, item.values):
+                result.add(element, visible=item.visible)
         return result
 
     def _elements(
-        self, context: ChartContext, datum: Datum, offsets: tuple[float, float, float]
+        self,
+        context: ChartContext,
+        datum: Datum,
+        center: Length,
+        offsets: tuple[float, float, float],
     ) -> Iterable[CanvasElement]:
-        horizontal = self.orientation == "horizontal"
-        magnitude, category = self._axes()
+        horizontal = self.mark.orientation == "horizontal"
+        magnitude, _ = self._axes()
 
         def point(along: Length, across: Length) -> Point:
             return Point(along, across) if horizontal else Point(across, along)
@@ -158,16 +191,19 @@ class IntervalMark(PreparedChartContent, Generic[Datum]):
         estimate, lower, upper = (
             context.position(magnitude, value) for value in offsets
         )
-        center = context.center(category, self.category(datum))
-        prefix = f"series:{self.series}/datum:{self.key(datum)}" if self.key else None
+        prefix = (
+            f"series:{self.mark.series}/datum:{self.mark.key(datum)}"
+            if self.mark.key
+            else None
+        )
         if lower != upper:
             yield Line(
                 point(lower, center),
                 point(upper, center),
-                self.stroke,
+                self.mark.stroke,
                 key=f"{prefix}/interval" if prefix is not None else None,
             )
-        if self.cap_length > pt(0):
+        if self.mark.cap_length > pt(0):
             caps = (
                 ((lower, "lower"), (upper, "upper"))
                 if lower != upper
@@ -175,16 +211,16 @@ class IntervalMark(PreparedChartContent, Generic[Datum]):
             )
             for edge, name in caps:
                 yield Line(
-                    point(edge, center - self.cap_length / 2),
-                    point(edge, center + self.cap_length / 2),
-                    self.stroke,
+                    point(edge, center - self.mark.cap_length / 2),
+                    point(edge, center + self.mark.cap_length / 2),
+                    self.mark.stroke,
                     key=f"{prefix}/{name}" if prefix is not None else None,
                 )
-        if self.point_radius > pt(0) and context.contains(magnitude, offsets[0]):
-            radius = self.point_radius
+        if self.mark.point_radius > pt(0) and context.contains(magnitude, offsets[0]):
+            radius = self.mark.point_radius
             dot = point(estimate, center)
             yield Ellipse(
                 Bounds(dot.x - radius, dot.y - radius, radius * 2, radius * 2),
-                fill=self.point_fill,
+                fill=self.mark.point_fill,
                 key=f"{prefix}/estimate" if prefix is not None else None,
             )

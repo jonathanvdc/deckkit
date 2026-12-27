@@ -77,7 +77,7 @@ def test_interval_mark_supports_vertical_charts_and_a_collapsed_interval(compile
         key=lambda row: row[0],
         orientation="vertical",
     )
-    category, magnitude = mark.domain_contributions()[1], mark.domain_contributions()[0]
+    magnitude, category = mark.prepare().domain_contributions()
     assert category.channel == "x" and category.values == ("A", "B")
     assert magnitude.channel == "y" and magnitude.values == (3, 2, 6, 5, 5, 5)
     chart = Chart(

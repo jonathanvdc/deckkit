@@ -291,7 +291,7 @@ def test_interval_gaps_and_visibility_keep_bands_and_domains(compiler):
             upper=value("High", lambda r: r[3]),
             visible=lambda r: reveal or r[0] == "A",
         )
-        magnitude, category = mark.domain_contributions()
+        magnitude, category = mark.prepare().domain_contributions()
         assert magnitude.values == (3, 2, 4, 8, 6, 10)
         assert category.values == ("A", "B", "C")
         return of_type(draw(compiler, mark), DrawableEllipse)
@@ -493,3 +493,21 @@ def test_mutable_series_use_current_categories_for_paths_and_labels(compiler):
             assert f"group:{key!r}" in path.identity
         for row in rows:
             row[0] = "A" if row[0] == "B" else "B"
+
+
+def test_interval_preparation_captures_bounds_and_visibility(compiler):
+    row = ["cpu", 1, 2, 3, True]
+    mark = IntervalMark(
+        [row],
+        category=value("resource", lambda r: r[0]),
+        lower=value("lower", lambda r: r[1]),
+        estimate=value("median", lambda r: r[2]),
+        upper=value("upper", lambda r: r[3]),
+        visible=lambda r: r[4],
+    )
+    snapshot = mark.prepare()
+    row[:] = ["memory", 4, 5, 6, False]
+    x, y = snapshot.domain_contributions()
+    assert x.values == (2, 1, 3) and y.values == ("cpu",)
+    assert of_type(draw(compiler, snapshot), DrawableEllipse)
+    assert not of_type(draw(compiler, mark), DrawableEllipse)
