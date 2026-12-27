@@ -850,6 +850,8 @@ def check_api(compiler: Compiler) -> None:
     slide_report = report.slide(1)
     comparison = slide_report.compare(0, 0)
     assert_type(comparison, BuildComparison)
+    assert_type(comparison.summary(), str)
+    assert_type(comparison.change_counts, dict[ChangeKind, int])
     assert_type(comparison.lookup(owner.identity), PlacementComparison)
     selector = LayoutSelector(key="item")
     assert_type(comparison.render_svg(root=selector), str)

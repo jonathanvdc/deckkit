@@ -327,9 +327,22 @@ def describe_comparison(diff: BuildComparison) -> str:
         loc = scene.location
         return slide_address(loc.number, loc.key, None if same else loc.label)
 
-    destination = "" if same else f"{slide(after)}, "
+    source, destination = slide(before), slide(after)
+    if not same and source == destination:
+
+        def section(scene: SceneInspection) -> str:
+            info = scene.location.section
+            if not info:
+                return ""
+            return f" in section {info.number} ({info.title!r})" + (
+                f" [{info.key!r}]" if info.key else ""
+            )
+
+        source += section(before)
+        destination += section(after)
+    target = "" if same else f"{destination}, "
     lines = [
-        f"{slide(before)}, step {before.step} → {destination}step {after.step}",
+        f"{source}, step {before.step} → {target}step {after.step}",
         f"{len(diff.inserted)} inserted, {len(diff.removed)} removed.",
     ]
     if diff.matched:

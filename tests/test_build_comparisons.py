@@ -886,3 +886,19 @@ def test_comparison_addresses_include_keys_and_distinguish_different_slides():
         "Slide 1 ['header'], step 0 → step 0"
         in BuildComparison.between(start, start).summary()
     )
+
+
+def test_comparison_distinguishes_identical_addresses_in_different_sections():
+    from deckkit import Section
+    from deckkit.inspection import BuildComparison
+
+    def scene(name):
+        return (
+            Deck([Section(name, [Slide(Text("value")).key("title")])])
+            .inspect()
+            .slide(1)
+            .state()
+        )
+
+    summary = BuildComparison.between(scene("A"), scene("B")).summary()
+    assert summary.index("section 1 ('A')") < summary.index("section 1 ('B')")
