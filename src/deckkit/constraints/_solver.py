@@ -54,6 +54,15 @@ class _Clause:
     relation: Relation
     compiled: kiwi.Constraint
 
+    def error(self) -> float:
+        """Unsigned distance outside the permitted half-space or equality."""
+        value = self.compiled.expression().value()
+        if self.relation.op == ">=":
+            return max(0.0, -value)
+        if self.relation.op == "<=":
+            return max(0.0, value)
+        return abs(value)
+
 
 def _conflict(
     clauses: list[_Clause], rules: tuple[PositionConstraint, ...]
@@ -186,9 +195,9 @@ def _finish(
     # which would discard valid ties and amplify floating-point error.
     def penalty() -> float:
         return fsum(
-            c.compiled.strength() * abs(c.compiled.expression().value())
+            c.compiled.strength() * c.error()
             for c in clauses
-            if c.relation.strength != "required" and c.compiled.violated()
+            if c.relation.strength != "required"
         )
 
     solver.updateVariables()
@@ -219,8 +228,8 @@ def _finish(
     centers = {k: Point(pt(b.x.value()), pt(b.y.value())) for k, b in boxes.items()}
     unmet = []
     for clause in clauses:
-        if clause.relation.strength != "required" and clause.compiled.violated():
-            error = pt(abs(clause.compiled.expression().value()))
+        if clause.relation.strength != "required":
+            error = pt(clause.error())
             if error > POINT_TOLERANCE:
                 unmet.append(
                     PreferenceViolation(rules[clause.index], clause.relation, error)

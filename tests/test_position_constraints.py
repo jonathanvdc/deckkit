@@ -313,3 +313,16 @@ def test_rejected_placement_trial_cannot_mask_an_unknown_target():
     problem = PositionProblem({0: box()}, [Pin(0, x=pt(5))])
     with pytest.raises(ValueError, match="missing"):
         problem.try_solve([Pin(0, x=pt(6)), Pin("missing", x=pt(0))])
+
+
+@pytest.mark.parametrize("op,sign", [("==", 1), (">=", -1), ("<=", 1)])
+def test_trial_penalty_counts_small_scaled_violations_on_the_correct_side(op, sign):
+    from deckkit.constraints import PositionProblem, Relation, Term
+
+    problem = PositionProblem(
+        {"a": box()}, [Relation("x", (Term("a", 9e-7),), op, strength="strong")]
+    )
+    result = problem.solve([Pin("a", x=pt(0.01 * sign))])
+    assert result.penalty == pytest.approx(0.009)
+    if op != "==":
+        assert problem.solve([Pin("a", x=pt(-0.01 * sign))]).penalty == 0
