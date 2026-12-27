@@ -398,14 +398,16 @@ In `layout`, use `context.contains("x", x)` to check a coordinate.
 Lines and paths are clipped to the data bounds. Use `MarkLayout` to return
 Canvas elements and `LabelRequest(text, mark)` values, where `text` is a
 `CanvasText` at the preferred anchor. Pass the same `CanvasElement`
-instance you put in `elements` as `mark`. When wrapping it in a
+instance you put in `elements` as `mark`, exactly once in the chart. When wrapping it in a
 `CanvasItem`, pass the inner element. Its label follows the mark’s
 visibility and clip. Automatic `kind="inside"` placement checks the
 visible bounds and ignores only the owning area during collision checks.
 For custom symbols, inside placement checks the bounding rectangle, so
 allow for empty corners on irregular shapes. Replace `mark.bounds` with
 `mark` in existing requests to get the ownership behavior. Use `Bounds`
-for a standalone guide without a painted owner.
+for a standalone guide without a painted owner. It does not exempt an
+identical painted rectangle. Stroke clearance uses the centerline and half
+the stroke width. It can underestimate the tips of sharp miter joins.
 Add hidden marks with `layout.add(element, visible=False)` to reserve
 space during automatic label placement.
 
