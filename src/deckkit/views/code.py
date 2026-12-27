@@ -310,10 +310,13 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
         for i, (line, name) in enumerate(zip(lines, names)):
             start = self.source.starts[i]
             end = start + len(self.lines[i].text)
-            breaks = self._breaks.project(start, end)
-            # A reflowed line needs the full width to budget its continuation
-            # rows. Its indentation is already part of the measured source.
-            prefix, main = ((), line) if breaks else _split_indent(line)
+            prefix, main = _split_indent(line)
+            # Keep an explicit alignment target inside leading whitespace
+            # with its row. Other indents can move as a separate placement.
+            if prefix and self._breaks:
+                body_start = start + sum(len(span.text) for span in prefix)
+                if any(b.align < body_start for b in self._breaks.within(start, end)):
+                    prefix, main = (), line
             column = 0
             if prefix:
                 indent = Text(TextLine(*prefix), flow="verbatim").font(CodeTextStyle)
@@ -326,7 +329,7 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
                 .font(CodeTextStyle)
                 ._row_slice(i + 1, start, column, self._range_anchors)
                 .preserve_row_positions()
-                ._with_breaks(breaks)
+                ._with_breaks(self._breaks.project(start, end))
                 .key(name)
             )
         return texts, indents
@@ -426,11 +429,16 @@ class _CodeLayout:
 
         width = height = pt(0)
         for index, child in enumerate(children[:text_count]):
-            text = child.measure(proposal)
+            indent = indents[index].measure(proposal) if index in indents else None
+            offer = (
+                proposal.remaining(width=indent.allocation.width, label="indentation")
+                if indent
+                else proposal
+            )
+            text = child.measure(offer)
             x = pt(0)
             y = height
-            if index in indents:
-                indent = indents[index].measure(proposal)
+            if indent is not None:
                 baseline = text.result.vertical_guide(FIRST_BASELINE)
                 leading = indent.result.vertical_guide(FIRST_BASELINE)
                 placed = indent.place(pt(0), height + max(pt(0), baseline - leading))

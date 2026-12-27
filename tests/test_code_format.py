@@ -1,3 +1,5 @@
+import pytest
+
 from deckkit._line_breaks import BreakPoint, Breaks, RowMetrics, plan_rows
 from deckkit.units import matches, pt
 
@@ -70,8 +72,6 @@ def test_export_preserves_indentation_without_synthetic_source_spaces(
 ):
     from xml.etree import ElementTree as ET
 
-    import pytest
-
     from deckkit import CompiledDeck
     from deckkit.backends import pptx, svg
     from deckkit.views import Text
@@ -128,7 +128,6 @@ def test_code_breaks_resolve_against_original_selection_offsets(compiler):
 
 
 def test_breaks_validate_positions_and_anchors():
-    import pytest
 
     from deckkit.views import Code, TextRange
 
@@ -269,3 +268,38 @@ def test_font_fitting_can_choose_a_bigger_font_on_two_rows(compiler):
 
     assert fit(60) == pt(20)
     assert fit(33) < fit(60)
+
+
+@pytest.mark.parametrize("width", [500, 130])
+def test_reindenting_a_reflowed_line_stays_a_native_motion(compiler, tmp_path, width):
+    from deckkit import CompiledDeck
+    from deckkit.animation import Animation, EffectKind, SlideTimeline, TimelineStep
+    from deckkit.backends import pptx
+    from deckkit.views import Code, CodeLine, Slide, State
+
+    class Demo(Slide):
+        def timeline(self):
+            return SlideTimeline(
+                State(indented=False), (TimelineStep(State(indented=True)),)
+            )
+
+        def body(self, context):
+            indent = "    " if context.state["indented"] else ""
+            return (
+                Code(CodeLine(indent + "f(hello, world)", key="v"), animate_lines=True)
+                .soft_breaks("world", align_after="(")
+                .animation(Animation.smooth())
+                .frame(width=pt(width))
+            )
+
+    slide = compiler.compile_slide(Demo())
+    effects = slide.animation.builds[0].effects
+    assert effects and all(e.kind is EffectKind.MOVE for e in effects)
+    dest = tmp_path / "indent.pptx"
+    pptx.render(CompiledDeck((slide,)), dest)
+    assert (
+        pytest.importorskip("pptx")
+        .Presentation(dest)
+        .slides[0]
+        .element.xpath(".//p:animMotion")
+    )
