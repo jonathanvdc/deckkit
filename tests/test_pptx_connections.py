@@ -1,3 +1,5 @@
+from shutil import which
+
 import pytest
 from pptx import Presentation
 
@@ -179,6 +181,7 @@ def test_superseded_straight_wire_does_not_bind_a_group(tmp_path):
     assert not _refs(group)
 
 
+@pytest.mark.skipif(which("rsvg-convert") is None, reason="librsvg is optional")
 @pytest.mark.parametrize("offset", [0, 4])
 def test_shadow_images_cannot_receive_or_veto_an_attachment(tmp_path, offset):
     from deckkit.effects import Shadow, ShadowFallback
