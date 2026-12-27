@@ -372,9 +372,11 @@ class Diff(StyledSemanticView["Diff.Style"]):
                 if isinstance(content, CodeLine)
                 else content
             )
-            source = Text(text, flow="verbatim").foreground_style(
-                line_style.foreground or style.foreground
-            )
+            source = Text(
+                text,
+                flow="verbatim",
+                text_role="code" if isinstance(content, CodeLine) else None,
+            ).foreground_style(line_style.foreground or style.foreground)
             gutters: list[_Gutter] = []
             if style.show_line_numbers:
                 for column, (number, name) in enumerate(

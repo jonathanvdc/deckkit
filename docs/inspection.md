@@ -350,7 +350,9 @@ no visible text yields no samples. Check that the result is nonempty
 when the content itself must be present.
 
 For content that can appear inside ordinary prose, use a `text_role`.
-`Code` assigns `"code"` to the listing itself. A `Text` can set a default
+`Code` assigns `"code"` to the listing itself. Syntax-highlighted `Diff`
+source and `TerminalCommand` text also carry this role. Gutters, prompts
+and terminal output are excluded. A `Text` can set a default
 for its content and a `SpanStyle` can override it for just one selection.
 
 ```python

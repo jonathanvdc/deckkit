@@ -310,9 +310,9 @@ class Terminal(StyledSemanticView["Terminal.Style"], BuildAnimatedView[frozenset
             TextLine(
                 TextSpan(prompt, style=SpanStyle(foreground=style.prompt_color)),
                 TextBoundary("command"),
-                first,
+                TextSpan(first, SpanStyle(text_role="code")),
             ),
-            *(TextLine(line) for line in rest),
+            *(TextLine(TextSpan(line, SpanStyle(text_role="code"))) for line in rest),
             flow="verbatim",
         ).foreground_style(style.command_color)
 

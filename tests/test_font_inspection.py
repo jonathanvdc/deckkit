@@ -163,3 +163,15 @@ def test_semantic_boundaries_do_not_create_visual_changes(compiler):
     a, b = compiled.states
     assert not a.layout.font_samples(text_role="word")
     assert [s.text for s in b.layout.font_samples(text_role="word")] == ["ffi"]
+
+
+def test_code_roles_cover_highlighted_diff_sources_and_commands_not_gutters_or_prompts():
+    from deckkit.views.semantic import Diff, Terminal, TerminalCommand
+
+    diff = Diff.from_text("a()", "b()", language="python")
+    session = Terminal(TerminalCommand("cd src\nls"), "result")
+    scene = Deck([Slide(VStack(diff, session))]).inspect().slide(1).state()
+    assert (
+        "".join(s.text for s in scene.layout.font_samples(text_role="code"))
+        == "a()b()cd srcls"
+    )
