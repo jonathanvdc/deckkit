@@ -65,6 +65,8 @@ class DiagnosticCode:
     PLACEMENT_CONFLICT = "placement-conflict"
     CLEARANCE = "clearance"
     CROSSING = "crossing"
+    INVALID_ATTACHMENT = "invalid-attachment"
+    EDGE_CLEARANCE = "edge-clearance"
     UNSTABLE_VALUE = "unstable-value"
     UNSTABLE_FITTED_FONT_SIZE = "unstable-fitted-font-size"
     UNSTABLE_POSITION = "unstable-position"

@@ -14,6 +14,7 @@ from ._explanation import descriptions
 from .changes import ChangeKind
 from .checks import BoundaryDetails, OverflowDetails, PlacementConflict, SceneRule
 from .diagnostics import Diagnostic
+from .graph_checks import AttachmentFailure
 from .queries import LayoutRoot
 from .snapshot import LayoutNode
 from .spatial import SpatialConflict
@@ -216,6 +217,17 @@ class LayoutOverlay:
 def _warning(identity: ViewIdentity, finding: Diagnostic) -> OverlayGroup | None:
     red = "#dc2626"
     details = finding.details
+    if isinstance(details, AttachmentFailure) and details.actual:
+        marks = [OverlayMark("indicator", details.actual, red)]
+        if details.assigned and details.assigned != details.actual:
+            marks.append(
+                OverlayMark(
+                    "conflict-path",
+                    PathGeometry((details.actual, details.assigned)),
+                    red,
+                )
+            )
+        return OverlayGroup(identity, _IDENTITY, tuple(marks), diagnostic=finding)
     if isinstance(details, PlacementConflict):
         return OverlayGroup(
             identity,

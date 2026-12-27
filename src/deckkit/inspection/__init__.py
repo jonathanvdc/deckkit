@@ -44,6 +44,7 @@ from .diagnostics import (
     Diagnostics,
     Severity,
 )
+from .graph_checks import AttachmentFailure, minimum_edge_clearance, valid_attachments
 from .graphs import GraphEdge, GraphEndpoint, GraphInspection
 from .overlay import ComparisonOverlay, LayoutOverlay, OverlayGroup, OverlayMark
 from .queries import DrawingQuery, LayoutRoot, LayoutSelector
@@ -81,6 +82,7 @@ from .trace import MeasurementStats, MeasurementTrace
 __all__ = [
     "AlternativeFitDecision",
     "AnchorComparison",
+    "AttachmentFailure",
     "BoundaryDetails",
     "BuildComparison",
     "ChangeKind",
@@ -144,6 +146,8 @@ __all__ = [
     "distinct_font_sizes",
     "for_each",
     "minimum_clearance",
+    "minimum_edge_clearance",
+    "valid_attachments",
     "minimum_font_size",
     "no_crossings",
     "no_overlap",

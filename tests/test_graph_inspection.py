@@ -2,16 +2,25 @@ import pytest
 
 from deckkit import Deck
 from deckkit.annotations import Connector, Label
+from deckkit.geometry import PathGeometry, Point
+from deckkit.inspection import (
+    DiagnosticCode,
+    LayoutOverlay,
+    minimum_edge_clearance,
+    valid_attachments,
+)
 from deckkit.graphs import (
     Distributed,
     Edge,
+    ExplicitLayout,
     Graph,
     LayeredLayout,
     NodeGroup,
     Port,
 )
+from deckkit.layout.policies import StackLayout
 from deckkit.units import pt
-from deckkit.views import HStack, Slide, Text
+from deckkit.views import HStack, Rectangle, Slide, Text
 
 
 def inspect(view):
@@ -33,6 +42,7 @@ def test_graph_bindings_follow_real_edges_in_declaration_order():
         layout=LayeredLayout(),
     ).key("sample")
     scene = inspect(graph.rotation(22))
+    assert not scene.check(valid_attachments(), minimum_edge_clearance())
     result = scene.layout.graph("sample")
     assert result.root.key == "sample"
     assert tuple(result.nodes) == ("op", "0")
@@ -89,3 +99,76 @@ def test_reserved_and_unavailable_endpoints(reserve):
     assert (edge.source.anchor is not None) == reserve
     assert edge.target.anchor is not None
     assert (edge.path is not None) == reserve
+
+
+def obstacle_graph(y, *, hidden=False):
+    box = Rectangle().frame(width=pt(20), height=pt(20))
+    return Graph(
+        {"first": box, "second": box, "obstacle": box.hidden(when=hidden)},
+        [Edge("first", "second", route="straight", key="line")],
+        layout=ExplicitLayout(
+            {
+                "first": Point(pt(0), pt(0)),
+                "second": Point(pt(100), pt(0)),
+                "obstacle": Point(pt(50), pt(y)),
+            }
+        ),
+    )
+
+
+def test_clearance_uses_visible_nodes_and_scopes():
+    scene = inspect(
+        HStack(
+            obstacle_graph(0).key("hit"),
+            obstacle_graph(13).key("near"),
+            obstacle_graph(0, hidden=True).key("hidden"),
+        )
+    )
+    assert not scene.check(valid_attachments())
+    (issue,) = scene.check(minimum_edge_clearance())
+    assert issue.location.key == "line"
+    assert issue.details.other == scene.layout.graph("hit").node("obstacle").identity
+    assert issue.details.proximity.overlaps
+    (issue,) = scene.check(minimum_edge_clearance(pt(4), graph="near"))
+    assert issue.details.proximity.distance == pt(3)
+    assert not scene.check(minimum_edge_clearance(pt(3), graph="near"))
+    assert not scene.check(minimum_edge_clearance(pt(4), graph="hidden"))
+    with pytest.raises(ValueError, match="nonnegative"):
+        minimum_edge_clearance(pt(-1))
+
+
+def test_member_departure_can_cross_enclosure_but_not_other_members():
+    group = NodeGroup(
+        {"top": "A", "below": "B"}, padding=pt(6), layout=StackLayout(axis="vertical")
+    )
+    graph = Graph(
+        {"op": group, "x": "X"},
+        [Edge(Port("op", "top", side="bottom"), "x", route="straight", key="link")],
+        layout=LayeredLayout(),
+    )
+    scene = inspect(graph)
+    issues = scene.check(minimum_edge_clearance())
+    assert len(issues) == 1
+    assert "member 'below'" in issues[0].message
+    assert not scene.check(valid_attachments())
+
+
+def test_misrouted_edge_reports_wrong_boundary_and_fixed_slot():
+    class Miss:
+        def route(self, context):
+            return PathGeometry(
+                (context.start.bounds.center, context.end.bounds.center)
+            )
+
+    graph = Graph(
+        {"a": "A", "b": "B"},
+        [Edge("a", Port("b", side="top"), route=Miss(), key="bad")],
+        layout=LayeredLayout(),
+    )
+    scene = inspect(graph)
+    issues = scene.check(valid_attachments())
+    assert [i.details.port.node for i in issues] == ["a", "b"]
+    assert all(i.code == DiagnosticCode.INVALID_ATTACHMENT for i in issues)
+    assert issues[0].details.assigned is None
+    assert issues[1].details.assigned != issues[1].details.actual
+    assert scene.render_svg(overlay=LayoutOverlay(checks=(valid_attachments(),)))
