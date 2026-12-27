@@ -626,3 +626,29 @@ def test_position_problems_validate_the_extension_contract_at_expansion(addition
         with pytest.raises(TypeError, match=message):
             problem = PositionProblem({"a": box()}, [] if additional else [rule])
             problem.solve([rule] if additional else [])
+
+
+def test_relation_uses_plain_spellings_for_string_backed_constants():
+    from enum import Enum
+
+    class Style(str, Enum):
+        MODE = "medium"
+
+    class Unhashable(str):
+        __hash__ = None
+
+    relation = Relation(
+        Unhashable("x"),
+        (Term("a"),),
+        Unhashable("=="),
+        strength=Style.MODE,
+        label=Unhashable("label"),
+    )
+    assert all(
+        type(s) is str
+        for s in (relation.axis, relation.op, relation.strength, relation.label)
+    )
+    assert relation.strength == "medium"
+    assert hash(relation) == hash(
+        Relation("x", (Term("a"),), strength="medium", label="label")
+    )

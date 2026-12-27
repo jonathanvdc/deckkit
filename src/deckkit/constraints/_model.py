@@ -62,6 +62,16 @@ class Relation:
             raise ValueError("Unknown axis or comparison")
         if self.strength not in ("required", "strong", "medium", "weak"):
             raise ValueError(f"Unknown constraint strength {self.strength!r}")
+        # Keep value semantics for comparison, solver lookups and diagnostics
+        # even when the author supplies a string-backed enum or subclass.
+        for name, value in (
+            ("axis", self.axis),
+            ("op", self.op),
+            ("strength", self.strength),
+            ("label", self.label),
+        ):
+            if value is not None and type(value) is not str:
+                object.__setattr__(self, name, str.__str__(value))
 
     def relations(self) -> tuple[Relation, ...]:
         return (self,)

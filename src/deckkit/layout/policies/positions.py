@@ -56,7 +56,7 @@ class PositionDecisions(LayoutDecisions):
                 r.op,
                 pt(r.value.points),
                 r.strength,
-                str(r.label) if r.label is not None else None,
+                r.label,
             )
             return PositionError(relation, pt(issue.error.points))
 
