@@ -216,6 +216,7 @@ def _carets(
 ) -> tuple[float, ...]:
     # Divide each shaped cluster over its source units in logical order.
     total = 0
+    reversed_advance = False
     carets = [0.0]
     for i, (start, advance) in enumerate(clusters.advances):
         end = clusters.advances[i + 1][0] if i + 1 < len(clusters.advances) else length
@@ -224,6 +225,12 @@ def _carets(
                 (total + advance * count / (end - start)) * size.points / upem
             )
         total += advance
+        reversed_advance |= advance < 0
+    if reversed_advance:
+        # Strong negative kerning (e.g. a narrow space) can move a pen
+        # backwards. Keep logical selection intervals within the run.
+        extent = max(0.0, carets[-1])
+        return tuple(min(extent, right) for right in accumulate(carets, max))
     return tuple(carets)
 
 
@@ -308,7 +315,7 @@ def reusable_advances(
     if clusters.missing or not clusters.unsafe.isdisjoint(positions[1:-1]):
         return None
     # A cut inside a ligature is not a cluster boundary.
-    if len(clusters.advances) != len(text):
+    if len(clusters.advances) != len(text) or any(v < 0 for _, v in clusters.advances):
         return None
     units = tuple(accumulate((v for _, v in clusters.advances), initial=0))
     upem = _shaping_font(face.path, face.index).face.upem

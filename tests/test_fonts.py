@@ -775,3 +775,26 @@ def test_canvas_coverage_warns_only_for_painted_legend_lines():
     with pytest.warns(UserWarning, match="missing glyphs.*❄") as warnings:
         Compiler(ClarityTheme()).compile_view(chart)
     assert len(warnings) == 1
+
+
+def test_negative_kern_does_not_produce_negative_selection_extents(make_font):
+    from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
+    from fontTools.ttLib import TTFont
+
+    from deckkit.drawables import DrawableRectangle
+
+    request = Font("Overlapping separator")
+    path = make_font(request.family)
+    with TTFont(path) as font:
+        addOpenTypeFeaturesFromString(font, "feature kern { pos space A -325; } kern;")
+        font.save(path)
+    resolver = FileFontResolver({request: str(path)})
+    face = resolver.resolve(request)
+    result = PillowMeasurer.measure("A A", face, pt(20), pt(30), flow="verbatim")
+    assert result.carets == (0, 12, 12, 23.5)
+    compiler = Compiler(ClarityTheme(font=request), font_resolver=resolver)
+    drawing = compiler.compile_view(
+        Text("A A").font(size=pt(20)).highlight(" ")
+    ).drawable
+    boxes = [r.bounds for r in drawing.walk() if isinstance(r, DrawableRectangle)]
+    assert boxes and all(box.width >= pt(0) for box in boxes)
