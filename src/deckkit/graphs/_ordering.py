@@ -15,6 +15,7 @@ from .layout import LayoutEdge
 # zero-size waypoints used only when an edge skips one or more layers.
 Vertex = Union[str, int]
 _MAX_EXACT_WIDTH = 9
+_MAX_REFINEMENT_PASSES = 6
 _Key = TypeVar("_Key", bound=Vertex)
 
 
@@ -167,15 +168,24 @@ class LayerGraph:
         """Consider both neighbors when a one-sided barycenter sweep stalls."""
         layers = list(self.layers)
         pos = {v: i for row in layers for i, v in enumerate(row)}
-        for sweep in (range(len(layers)), reversed(range(len(layers)))):
-            for i in sweep:
+        # Only the rows neighboring a changed order can acquire new
+        # crossing costs. Bound repeated sweeps for long chains of ranks.
+        pending = set(range(len(layers)))
+        for sweep in range(_MAX_REFINEMENT_PASSES):
+            if not pending:
+                break
+            for i in sorted(pending, reverse=bool(sweep % 2)):
+                pending.discard(i)
                 row = layers[i]
                 if len(row) < 2:
                     continue
                 parents = [sorted(pos[k] for k in self.incoming[v]) for v in row]
                 children = [sorted(pos[k] for k in self.outgoing[v]) for v in row]
-                layers[i] = _refine_row(row, orders[i], parents, children)
-                pos.update({v: j for j, v in enumerate(layers[i])})
+                improved = _refine_row(row, orders[i], parents, children)
+                if improved != row:
+                    layers[i] = improved
+                    pos.update({v: j for j, v in enumerate(improved)})
+                    pending.update(j for j in (i - 1, i, i + 1) if 0 <= j < len(layers))
         return replace(self, layers=layers)
 
 

@@ -66,3 +66,10 @@ def test_middle_rank_considers_both_fans_with_fixed_outer_rows():
     best = graph.orderings([[("a", "b"), ("b", "c")], [], [("h", "i"), ("i", "j")]])[0]
     assert best.crossings() == 5
     assert best.layers[1] == list("fdge")
+
+
+def test_changing_a_neighbor_can_unlock_a_guide_swap_on_a_later_sweep():
+    ranks = dict(zip("abcdef", [0, 0, 1, 2, 2, 2]))
+    pairs = ["bc", "bf", "cd", "bd", "ad", "ce", "cf"]
+    graph = LayerGraph.build(ranks, tuple(LayoutEdge(p, *p) for p in pairs))
+    assert graph.orderings([[], [], []])[0].crossings() == 0
