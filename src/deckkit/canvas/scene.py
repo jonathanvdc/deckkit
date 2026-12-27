@@ -10,20 +10,7 @@ from typing_extensions import TypeAlias
 from ..geometry import Bounds, PathGeometry
 from ._geometry import validate_bounds
 from .context import CanvasContext, CanvasSize
-from .elements import CanvasElement, CanvasText, Line
-from .path import LineTo, MoveTo, Path
-
-
-def _geometry(element: CanvasElement) -> Bounds | PathGeometry:
-    if isinstance(element, Line):
-        return PathGeometry((element.start, element.end))
-    if isinstance(element, Path) and all(
-        isinstance(c, (MoveTo, LineTo)) for c in element.commands
-    ):
-        return PathGeometry(
-            tuple(c.point for c in element.commands if isinstance(c, (MoveTo, LineTo)))
-        )
-    return element.anchor_bounds
+from .elements import CanvasElement
 
 
 @dataclass(frozen=True)
@@ -57,7 +44,7 @@ class CanvasScene:
                 + ", ".join(sorted(duplicates))
             )
         exported.update(
-            (element.key, _geometry(element))
+            (element.key, element.anchor_geometry())
             for element in elements
             if element.key is not None
         )
@@ -72,9 +59,9 @@ class CanvasScene:
             {
                 **self.anchors,
                 **{
-                    element.key: element.measured_anchor_bounds(context)
+                    element.key: element.anchor_geometry(context)
                     for element in self.elements
-                    if isinstance(element, CanvasText) and element.key is not None
+                    if element.key is not None
                 },
             }
         )

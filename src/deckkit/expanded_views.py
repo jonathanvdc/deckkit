@@ -12,7 +12,6 @@ from .canvas import CanvasContext, CanvasElement, CanvasRenderer, Stroke
 from .canvas.clipping import clip_drawable
 from .canvas.elements import Ellipse as CanvasEllipse
 from .canvas.elements import Line as CanvasLine
-from .canvas.path import LineTo, MoveTo
 from .canvas.path import Path as CanvasPath
 from .context import Context
 from .drawables import (
@@ -186,31 +185,11 @@ class ExpandedCanvas(ExpandedPrimitive):
             key = element.key
             if key is None or key not in placement.exports.cutouts:
                 return (element,)
-            route = scene.anchors[key]
+            route = placement.exports.anchors[key].shape
             if not isinstance(route, PathGeometry):
                 raise TypeError("InlinePath requires a line or open polyline")
             runs = route.excluding(placement.exports.cutouts[key])
-            if isinstance(element, CanvasLine):
-                return tuple(
-                    replace(
-                        element,
-                        start=r.points[0],
-                        end=r.points[-1],
-                    )
-                    for r in runs
-                )
-            if isinstance(element, CanvasPath) and element.fill is None:
-                return tuple(
-                    replace(
-                        element,
-                        commands=(
-                            MoveTo(r.points[0]),
-                            *(LineTo(p) for p in r.points[1:]),
-                        ),
-                    )
-                    for r in runs
-                )
-            raise ValueError("InlinePath requires an unfilled line or polyline")
+            return tuple(element.path_fragment(run) for run in runs)
 
         if placement.exports.cutouts.keys() - {e.key for e in scene.elements}:
             raise ValueError("InlinePath requires a painted Canvas element")

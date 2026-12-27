@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from math import cos, isfinite, pi, sin, tan
 
 from ..drawables import (
@@ -16,7 +16,7 @@ from ..drawables import (
     PathQuadratic,
 )
 from ..effects import ShadowStyle
-from ..geometry import Point
+from ..geometry import PathGeometry, Point
 from ..theme import ColorStyle
 from ..units import Length, pt, require_length
 from ._geometry import translate_point, validate_key, validate_opacity
@@ -213,6 +213,22 @@ class Path(CanvasElement):
         commands = _resolve_path_commands(self.commands)
         return Bounds.enclosing(
             tuple(point for command in commands for point in command.points)
+        )
+
+    def anchor_geometry(
+        self, context: CanvasContext | None = None
+    ) -> Bounds | PathGeometry:
+        if all(isinstance(c, (MoveTo, LineTo)) for c in self.commands):
+            return PathGeometry(
+                tuple(c.point for c in self.commands if isinstance(c, (MoveTo, LineTo)))
+            )
+        return self.anchor_bounds
+
+    def path_fragment(self, run: PathGeometry) -> Path:
+        if self.fill is not None:
+            raise ValueError("InlinePath requires an unfilled line or polyline")
+        return replace(
+            self, commands=(MoveTo(run.points[0]), *(LineTo(p) for p in run.points[1:]))
         )
 
     def make_drawable(

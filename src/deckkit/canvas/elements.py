@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from math import isfinite
 from typing import Literal
 
@@ -15,7 +15,7 @@ from ..drawables import (
 )
 from ..drawables.rich_text import measured_text_drawable
 from ..effects import ShadowStyle
-from ..geometry import Point, Transform
+from ..geometry import PathGeometry, Point, Transform
 from ..measurement import (
     MeasuredRichText,
     StyledTextLine,
@@ -46,6 +46,16 @@ class CanvasElement(ABC):
     def anchor_bounds(self) -> Bounds:
         """Return this element's visible bounds in Canvas-local coordinates."""
         raise NotImplementedError
+
+    def anchor_geometry(
+        self, context: CanvasContext | None = None
+    ) -> Bounds | PathGeometry:
+        """Export local geometry, using measured bounds when a context is available."""
+        return self.anchor_bounds
+
+    def path_fragment(self, run: PathGeometry) -> CanvasElement:
+        """Rebuild a painted run left after cutting out inline labels."""
+        raise ValueError("InlinePath requires an unfilled line or polyline")
 
     @abstractmethod
     def make_drawable(
@@ -121,6 +131,13 @@ class CanvasText(CanvasElement):
     @property
     def anchor_bounds(self) -> Bounds:
         return Bounds(self.position.x, self.position.y, pt(0), pt(0))
+
+    def anchor_geometry(self, context: CanvasContext | None = None) -> Bounds:
+        return (
+            self.anchor_bounds
+            if context is None
+            else self.measured_anchor_bounds(context)
+        )
 
     def measured_anchor_bounds(self, context: CanvasContext) -> Bounds:
         return _rotated_bounds(
@@ -211,6 +228,12 @@ class Line(CanvasElement):
     @property
     def anchor_bounds(self) -> Bounds:
         return point_bounds(self.start, self.end)
+
+    def anchor_geometry(self, context: CanvasContext | None = None) -> PathGeometry:
+        return PathGeometry((self.start, self.end))
+
+    def path_fragment(self, run: PathGeometry) -> Line:
+        return replace(self, start=run.points[0], end=run.points[-1])
 
     def make_drawable(
         self,
