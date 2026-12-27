@@ -71,6 +71,14 @@ class ExpandedView(ABC):
 
     metadata: ExpandedMetadata
     layout: Layout
+    _source: ExpandedView | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
+
+    @property
+    def layout_source(self) -> ExpandedView:
+        """The authored expansion, before any placement-dependent selections."""
+        return self._source if self._source is not None else self
 
     @property
     def identity(self) -> str:
@@ -105,33 +113,21 @@ class ExpandedView(ABC):
         """Include sizing references only during layout, never in reconciliation."""
         return self.children
 
-    def applying_selections(self, result: LayoutResult) -> ExpandedView:
-        """Use only decisions from the final result, including hidden subtrees."""
-        if not result._has_selections or not isinstance(self, ExpandedContainer):
-            return self
-        decisions = {
-            p.child.view_identity: p
-            for p in result.placements
-            if p.hidden or p.result._has_selections
-        }
-
-        def resolve(child: ExpandedView) -> ExpandedView:
-            placement = decisions.get(child.view_identity)
-            if placement is None:
-                return child
-            if placement.hidden:
-                child = replace(child, metadata=replace(child.metadata, hidden=True))
-            return child.applying_selections(placement.result)
-
-        children = tuple(map(resolve, self._children))
-        if isinstance(self, ExpandedLayout):
-            return replace(
-                self,
-                _children=children,
-                alternatives=tuple(map(resolve, self.alternatives)),
-                _selected=result.decisions.alternatives,
-            )
-        return replace(self, _children=children)
+    def applying_selections(
+        self, result: LayoutResult, *, hidden: bool = False
+    ) -> ExpandedView:
+        """Project one result onto the original tree, sharing unchanged subtrees."""
+        source = self.layout_source
+        selected = source
+        if result._has_selections and isinstance(source, ExpandedContainer):
+            selected = source._select_children(result)
+        if hidden and not source.metadata.hidden:
+            selected = replace(selected, metadata=replace(source.metadata, hidden=True))
+        if selected is not source:
+            # Link a new projection directly to the authored occurrence. Never
+            # chain results across passes or retain measurement handles.
+            object.__setattr__(selected, "_source", source)
+        return selected
 
     def walk(self) -> Iterator[ExpandedView]:
         yield self
@@ -261,6 +257,29 @@ class ExpandedCanvas(ExpandedPrimitive):
 @dataclass(frozen=True)
 class ExpandedContainer(ExpandedView):
     _children: tuple[ExpandedView, ...]
+
+    def _select_children(self, result: LayoutResult) -> ExpandedContainer:
+        decisions = {
+            p.child.view_identity: p
+            for p in result.placements
+            if p.hidden or p.result._has_selections
+        }
+
+        def resolve(child: ExpandedView) -> ExpandedView:
+            placement = decisions.get(child.view_identity)
+            if placement is None:
+                return child
+            return child.applying_selections(placement.result, hidden=placement.hidden)
+
+        children = tuple(map(resolve, self._children))
+        if isinstance(self, ExpandedLayout):
+            return replace(
+                self,
+                _children=children,
+                alternatives=tuple(map(resolve, self.alternatives)),
+                _selected=result.decisions.alternatives,
+            )
+        return replace(self, _children=children)
 
     @property
     def children(self) -> tuple[ExpandedView, ...]:

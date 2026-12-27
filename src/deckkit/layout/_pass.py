@@ -203,7 +203,7 @@ class LayoutPass:
         return _Child(self, entry, self.context.environment)
 
     def run(self, node: ExpandedView, proposal: ProposedSize) -> Measurement:
-        root = self._build(node)
+        root = self._build(node.layout_source)
         try:
             self.resolver.resolve(root)
             self._cache = MeasurementCache()

@@ -72,6 +72,11 @@ how much of the presentation you need:
 - `compile_deck(deck, state=...)` compiles each slide in order. A
   `CompiledDeck` can also expand every build endpoint into a static slide.
 
+You can pass a compiled view’s `expanded_tree` back to
+`LayoutEngine.layout_result` at a different size. The engine starts from
+`expanded_tree.layout_source`, the expansion before any previous placement
+hid a child or selected an alternative. Earlier results stay unchanged.
+
 The expanded tree preserves logical identity across the layout stage.
 Unkeyed identity uses the parent, child slot, and view type. A composite
 body creates a scope for its internal keys. Unkeyed overlays and backgrounds

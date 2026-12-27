@@ -125,3 +125,46 @@ def test_shared_width_participation_is_unique_per_occurrence(compiler):
     (width,) = widths
     assert width.value == pt(50)
     assert [term.extent for term in width.source.inputs] == [pt(50), pt(20)]
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_relayout_recomputes_visibility_from_authored_tree(compiler, trace):
+    from deckkit.annotations import Annotated, Label
+    from deckkit.graphs import NodeGroup, Port
+    from deckkit.views import ViewThatFits
+
+    def tag(width):
+        return Rectangle().frame(width=pt(width), height=pt(20))
+
+    choice = ViewThatFits(
+        NodeGroup({"tag": tag(180).hidden()}), NodeGroup({"tag": tag(30)})
+    ).key("g")
+    view = Annotated(choice, Label(Port("g", "tag"), tag(7), key="badge"))
+    wide = compiler.compile_view(view, inspect=True, trace=trace)
+    assert not wide.layout.find(key="badge").visible
+    tree = wide.expanded_tree
+    for width, visible in [(100, True), (960, False), (100, True)]:
+        scene = compiler.layout_engine.layout_result(
+            tree, pt(width), pt(100), inspect=True, trace=trace
+        )
+        tree = scene.expanded_tree
+        assert tree.layout_source is wide.expanded_tree.layout_source
+        assert scene.layout.find(key="badge").visible is visible
+        assert tree.children[-1].metadata.hidden is not visible
+    assert wide.expanded_tree.children[-1].metadata.hidden
+
+
+def test_relayout_clears_a_previously_selected_alternative(compiler):
+    class Optional(Policy):
+        def measure(self, proposal, children, context):
+            if proposal.width.value >= pt(500):
+                return LayoutPlan.wrapping(children[0].measure(proposal).place())
+            return LayoutPlan.box(pt(0), pt(0))
+
+    wide = compiler.compile_view(Optional(alternatives=(Rectangle(),)))
+    assert len(wide.expanded_tree.children) == 1
+    narrow = compiler.layout_engine.layout_result(wide.expanded_tree, pt(100), pt(100))
+    assert narrow.expanded_tree.children == ()
+    assert len(narrow.expanded_tree.layout_children) == 1
+    again = compiler.layout_engine.layout_result(narrow.expanded_tree, pt(960), pt(100))
+    assert again.expanded_tree.children == wide.expanded_tree.children
