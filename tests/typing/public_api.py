@@ -108,12 +108,18 @@ from deckkit.layout import (
     LayoutContext,
     LayoutDimension,
     LayoutPlan,
+    LayoutRect,
     LayoutSize,
     Measurement,
     Placement,
     ProposedSize,
 )
-from deckkit.layouts import FitSelection, select_first_fitting, select_largest_fitting
+from deckkit.layouts import (
+    BinarySearch,
+    FitSelection,
+    select_first_fitting,
+    select_largest_fitting,
+)
 from deckkit.themes import (
     AccentColor,
     BaseFont,
@@ -192,6 +198,9 @@ class CustomLayout:
         assert_type(measured, Measurement)
         assert_type(measured.plan, LayoutPlan)
         assert_type(measured.size, LayoutSize)
+        assert_type(measured.geometry.allocation, LayoutRect)
+        assert_type(measured.geometry.fitting, LayoutRect)
+        assert_type(constraints.length("height"), Optional[Length])
         assert_type(measured.allocation.width, LayoutDimension)
         assert_type(constraints.dimension("width"), Optional[LayoutDimension])
         assert_type(constraints.remaining(width=measured.size.width), ProposedSize)
@@ -199,7 +208,8 @@ class CustomLayout:
             select_first_fitting(children, constraints), FitSelection[ViewIdentity]
         )
         assert_type(
-            select_largest_fitting([1, 2], child, constraints), FitSelection[int]
+            select_largest_fitting([1, 2], child, constraints, strategy=BinarySearch()),
+            FitSelection[int],
         )
         return LayoutPlan.box(
             measured.width, measured.height, (Placement(child, measured),)

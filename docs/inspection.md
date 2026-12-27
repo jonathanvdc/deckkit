@@ -48,7 +48,8 @@ and a `where` predicate to narrow a search. Hidden placements keep their layout 
 sizing references and intermediate font-fitting probes have no placement.
 
 - `geometry` and `exports` are local. The proposal describes the size offered
-  during measurement. An unconstrained dimension is `None`.
+  during measurement. An unconstrained dimension is `None`. Use
+  `node.proposal.length("width")` for a plain length when a proposal exists.
 - `bounds`, `fitting_bounds`, `visible_bounds`, `anchors`, `guides` and `path`
   use slide coordinates. Rectangles enclose the transformed corners. Use
   `transform` to map individual points. Baselines are line segments.
@@ -141,6 +142,7 @@ their applied font size through `node.decisions.font_size`.
   `exception` and disqualifies the entire probe, even on an ignored axis.
 - `limit.path` follows contributing sizes and `limit.variants` keeps nested
   keys in outer-to-inner order. An empty tuple means no variant contributed.
+  Each failure pairs a `limit` dimension with a `demand` dimension.
   `limit.available_source` explains the local limit when known. A column
   inside a group can impose a narrower limit than the group received.
   Multiple sources can tie. A sizing reference or rejected alternative
@@ -156,6 +158,12 @@ optional. DeckKit collects these calculations as policies compose
 [layout operations](design.md#compose-traceable-measurements). Each `SizeContribution` describes the operation, measured
 extent and inputs. A maximum exposes every tie through `controlling`.
 Sums keep padding and spacing separate from the measured children.
+The calculation graph shares repeated inputs. Input resolution and
+constraint attribution are lazy. `assessment.failures` gives the local
+comparisons, while `assessment.constraints` follows their causes and
+combines repeated probes of the same contributor. Distinct ties remain
+visible. For a reserved area, inspect `node.geometry.allocation.width.source`
+and `node.geometry.fitting.width.source` separately.
 
 ```python
 from deckkit.views import VStack
@@ -205,8 +213,10 @@ child calls. Read `node.sizing`, `node.proposal` and `node.fit` for the
 origins at the final placement. Use `trace.find_all` to search by
 identity, key, view or layout type, role, cache status or predicate.
 Each `request.environment` entry records a name, type and whether the input
-affects caching. Primitive values and lengths are preserved. Opaque values
-are summarized by type. Use `request.assess(proposal, axes)` to test recorded
+affects caching. Environment inputs and candidate values preserve
+primitive scalars, lengths and view identities. Other values become an
+`OpaqueValue` carrying the type name. A live selection still provides the
+original candidate to its policy. Use `request.assess(proposal, axes)` to test recorded
 geometry against another limit without reflowing content.
 
 Tracing implies inspection and retains additional data for every request.

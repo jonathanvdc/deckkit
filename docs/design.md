@@ -124,12 +124,13 @@ dimension as `None` to ask for the child's ideal size.
 
 Return `LayoutPlan.box(width, height, placements)` for a rectangular
 allocation or pass a `LayoutGeometry` to `LayoutPlan(geometry, placements)`.
-Call `measured = child.measure(proposal)` to obtain a cached `Measurement`.
-It pairs the proposal with the resulting `measured.plan`. Pass it to
+Each call to `measured = child.measure(proposal)` returns a fresh
+`Measurement`. Equivalent calls share `measured.plan` while retaining
+their own proposal and request identity. Pass the measurement to
 `Placement(child, measured, x, y)`. A policy may measure a child repeatedly
 but may place each supplied child at most once. Repeated occurrences need
-distinct child identities. Use finite, nonnegative dimensions. Negative offsets and paint outside the allocation
-are allowed. A proposal is advisory, and clipping is explicit.
+distinct child identities. Use finite, nonnegative dimensions. Negative
+offsets and paint outside the allocation are allowed. A proposal is advisory, and clipping is explicit.
 
 The plan keeps layout decisions separate from rendering data.
 
@@ -203,15 +204,42 @@ Use `proposal.remaining(width=sidebar.allocation.width)` to subtract a
 sibling's width, `constrained` to apply limits or `replacing` to override
 individual axes. An ideal axis stays unconstrained until given a value.
 
-`proposal.dimension("width")` returns a `LayoutDimension` or `None`.
-Use `proposal.resolved("width", fallback)` when a length is needed even
-on an ideal axis. `measured.size` gives the fitting dimensions and
+`ProposedSize` accepts plain lengths and traceable dimensions. Its
+`width` and `height` are each a `LayoutDimension` or `None`. Use
+`proposal.length("width")` for a plain optional length or
+`proposal.resolved("width", fallback)` for a dimension even on an ideal
+axis. `measured.size` gives the fitting dimensions and
 `measured.allocation` gives the space allocated to the child. Their
 widths and heights support arithmetic, clamping and aggregation through
 `LayoutDimension.maximum`, `minimum` and `total` in `deckkit.layout`.
 Pass the resulting dimensions directly to `LayoutPlan.box`. Reading
 `.value` gives a plain `Length` for a coordinate or an external API.
 Calculations performed on plain lengths lose their derivation.
+
+### Keep allocation and content separate
+
+`LayoutGeometry` holds two local `LayoutRect` values. Each rectangle
+keeps its own origin, dimensions and calculation history. For example,
+a child can have a 50 pt slot and a narrower area that participates in
+fitting.
+
+```python
+from deckkit.layout import LayoutGeometry, ProposedSize
+
+offer = ProposedSize(width=pt(50), height=pt(20))
+slot = LayoutGeometry.box(offer.width, offer.height).allocation
+content = slot.inset(pt(10), pt(0))
+geometry = LayoutGeometry(slot, content)
+assert geometry.bounds.width == pt(50)
+assert geometry.fitting_bounds.width == pt(30)
+assert geometry.fitting.x.value == pt(10)
+```
+
+Use `rect.translated(dx, dy)`, `rect.aligned(size, anchor)` or
+`rect.transformed(transform)` to compose geometry. `LayoutRect.union`
+uses the outermost edges, including offsets. `placement.projected`
+expresses a child's fitting rectangle in its parent's coordinate system.
+Read `.bounds` for plain numeric coordinates.
 
 ### Select a fitting candidate
 
@@ -241,10 +269,17 @@ First-fit tries alternatives in order and places the last as a fallback.
 An ideal probe tests the child's natural size before remeasuring a
 promising candidate with the actual proposal. Largest-fit takes a sequence
 in ascending preference order. It tries the highest rank first and uses
-the lowest as fallback. Pass `strategy=BinarySearch()` from `deckkit.layouts` only when
+the lowest as fallback. The default `DescendingSearch()` handles disjoint
+intervals of fitting values. Use `BinarySearch()` from `deckkit.layouts` only when
 every smaller rank must fit once a rank fits. Supply `environment=` to
 vary measurement inputs for each value. Both searches test against the
 original proposal, including when a probe receives a different offer.
+
+A custom `SearchStrategy` provides a name and a `select(count, fits)`
+method. It calls `fits(index)` to test ranks, then returns a tested fit or
+the tested fallback at index zero. Repeated tests of a rank reuse the
+same trial. The optional `describe` callback specializes the resulting
+decision for a domain such as font sizing.
 
 A `FitSelection` exposes the chosen `child`, `measurement` and `value`.
 Its `wrapping()` method carries the decision into the plan. To place
@@ -269,7 +304,7 @@ A proposal alone is advisory. To constrain a placement, pass
 `constraints=(FitsWithin(placement, "width"),)` to `LayoutPlan`,
 `LayoutPlan.box` or `LayoutPlan.wrapping`. `FitsWithin` checks projected
 size. `Contains` also checks the edges after translation. Each rule
-receives the allocated bounds and returns a local `LayoutViolation` only
+receives the allocated `LayoutRect` and returns a local `LayoutViolation` only
 when it fails. Use `LayoutPlan.framing` for aligned content constrained by
 a frame and `LayoutPlan.rotating` for a rotated child.
 
