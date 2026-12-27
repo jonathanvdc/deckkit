@@ -434,3 +434,53 @@ def test_custom_wrapper_can_forward_shadow_without_engine_registration(compiler)
     root = compiler.compile_view(Wrapper(Rectangle()).shadow(LIFT)).drawable.children[0]
     assert root.metadata.shadow is None
     assert root.children[0].metadata.shadow is not None
+
+
+@pytest.mark.parametrize(
+    ("orders", "groups"),
+    [
+        (("AB", "BA", "AB"), "AB"),
+        (("BAC", "CAB"), "BC"),
+        (("ABC", "BC", "BCA"), "A"),
+    ],
+)
+def test_swapping_native_groups_preserves_editable_layers(
+    compiler, tmp_path, orders, groups
+):
+    class Swap(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(len(orders))
+
+        def body(self, context):
+            def layer(k):
+                label = Text(k).key(f"label{k}")
+                return ZStack(label).grouped().key(k) if k in groups else label
+
+            return ZStack(*(layer(k) for k in orders[context.state["step"]]))
+
+    output = tmp_path / "groups.pptx"
+    pptx.render(CompiledDeck((compiler.compile_slide(Swap()),)), output)
+    page = Presentation(output).slides[0]
+    labels = []
+    for shape in page.shapes:
+        if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
+            (label,) = shape.shapes
+            assert label.text in groups
+        else:
+            label = shape
+            assert label.text not in groups
+        labels.append(label)
+    # Each group keeps an editable child. Replay PowerPoint visibility sets
+    # to check paint order without assuming which sibling was reissued.
+    visible = {s.shape_id for s in labels if "#build-" not in s.name}
+    clicks = page.element.xpath('.//p:cTn[@nodeType="mainSeq"]/p:childTnLst/p:par')
+    assert len(clicks) == len(orders) - 1
+    for step, order in enumerate(orders):
+        if step:
+            for change in clicks[step - 1].findall(".//{*}set"):
+                target = int(change.find(".//{*}spTgt").get("spid"))
+                if change.find(".//{*}strVal").get("val") == "visible":
+                    visible.add(target)
+                else:
+                    visible.discard(target)
+        assert "".join(s.text for s in labels if s.shape_id in visible) == order

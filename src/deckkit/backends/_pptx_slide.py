@@ -19,6 +19,7 @@ from ._pptx_order import (
     GroupAddress,
     export_items,
     reordered_shapes,
+    version_groups,
 )
 from ._pptx_shapes import add_shapes
 from ._pptx_timing import OPENING, ShapeTarget, ShapeTargets, Version, append_timing
@@ -64,6 +65,7 @@ class _SlideWriter:
             export_items(state.drawable, self.native_groups, slots)
             for state in compiled_slide.states
         ]
+        version_groups(self.states)
         self.order = DrawingOrder(self.states)
         self.groups: dict[GroupAddress, Any] = {}
         self.targets: ShapeTargets = {}
@@ -93,7 +95,12 @@ class _SlideWriter:
         for step, lowered in enumerate(animation.builds, start=1):
             self.order.begin_build(
                 self.states[step],
-                {b.identity for b in lowered.behaviors if b.replacement is not None},
+                {b.identity for b in lowered.behaviors if b.replacement is not None}
+                | {
+                    key
+                    for key, item in self.states[step].items()
+                    if item.version == step
+                },
             )
             for index, behavior in enumerate(lowered.behaviors):
                 effect = behavior.replacement
