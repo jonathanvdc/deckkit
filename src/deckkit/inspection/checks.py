@@ -11,6 +11,7 @@ from ..drawables import DrawableText
 from ..drawables.geometry import drawing_elements
 from ..geometry import Bounds, Transform
 from ..layout import AxisSet, LayoutViolation
+from ..layout.policies import PositionDecisions
 from ..spatial import Interference
 from ..units import Length, exceeds, require_length
 from .diagnostics import Diagnostic, Severity
@@ -55,6 +56,7 @@ class DiagnosticCode:
     OUT_OF_BOUNDS = "out-of-bounds"
     SMALL_FONT = "small-font"
     OVERLAP = "overlap"
+    POSITION_PREFERENCE = "position-preference"
     PLACEMENT_CONFLICT = "placement-conflict"
     CLEARANCE = "clearance"
     CROSSING = "crossing"
@@ -127,6 +129,25 @@ def check_layout(scene: SceneInspection) -> Iterator[Diagnostic]:
 class PlacementConflict:
     bounds: Bounds
     interference: Interference
+
+
+@SceneCheck
+def check_positions(scene: SceneInspection) -> Iterator[Diagnostic]:
+    """Report preferred relationships relaxed in the final layout."""
+    for node in scene.layout.walk():
+        if node.hidden or not isinstance(node.decisions, PositionDecisions):
+            continue
+        for issue in node.decisions.unmet:
+            rel = issue.relation
+            items = ", ".join(dict.fromkeys(repr(t.key) for t in rel.terms))
+            yield Diagnostic(
+                DiagnosticCode.POSITION_PREFERENCE,
+                Severity.WARNING,
+                scene.at(node),
+                f"{rel.strength.capitalize()} {rel.axis} preference for {items} missed by {issue.error.points:g} pt",
+                issue,
+                group_key=issue,
+            )
 
 
 @SceneCheck

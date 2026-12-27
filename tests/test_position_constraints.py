@@ -151,3 +151,19 @@ def test_named_items_and_guides_cannot_shadow_each_other():
         ConstraintLayout({1: "one"}, [], guides=["1"])
     with pytest.raises(ValueError, match="Duplicate"):
         ConstraintLayout({1: "one", "1": "also one"}, [])
+
+
+def test_inspection_can_report_relaxed_position_preferences():
+    from deckkit import Deck
+    from deckkit.inspection import check_positions
+    from deckkit.views import ConstraintLayout, Slide
+
+    content = ConstraintLayout(
+        {"a": "label"}, [Pin("a", x=pt(80)), Pin("a", x=pt(65), strength="medium")]
+    ).key("diagram")
+    scene = Deck([Slide(content)]).inspect().slide(1).state()
+    assert not scene.diagnostics
+    (issue,) = scene.check(check_positions)
+    assert issue.location.key == "diagram"
+    assert issue.details.error == pt(15)
+    assert issue.details.relation.strength == "medium"

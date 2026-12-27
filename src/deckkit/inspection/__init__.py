@@ -31,6 +31,7 @@ from .checks import (
     check_boundaries,
     check_layout,
     check_placements,
+    check_positions,
     minimum_font_size,
 )
 from .comparison import AnchorComparison, BuildComparison, PlacementComparison
@@ -126,6 +127,7 @@ __all__ = [
     "check_boundaries",
     "check_layout",
     "check_placements",
+    "check_positions",
     "distinct_font_sizes",
     "for_each",
     "minimum_clearance",

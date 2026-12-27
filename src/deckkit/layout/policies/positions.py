@@ -5,19 +5,47 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from ...constraints import PositionConstraint, solve_positions
+from ...constraints import (
+    PositionConstraint,
+    PreferenceViolation,
+    Relation,
+    solve_positions,
+)
 from ...geometry import Bounds
-from ...units import pt
+from ...units import Length, pt
 from .. import (
     Arrangement,
     LayoutChild,
     LayoutContext,
+    LayoutDecisions,
     LayoutDependencies,
     LayoutExports,
     LayoutPlan,
     LocalAnchor,
     ProposedSize,
 )
+
+
+@dataclass(frozen=True)
+class PositionError:
+    """An unmet preference, detached from the authored rule and solver."""
+
+    relation: Relation
+    error: Length
+
+
+@dataclass(frozen=True)
+class PositionDecisions(LayoutDecisions):
+    unmet: tuple[PositionError, ...] = ()
+
+    @classmethod
+    def from_violations(
+        cls, issues: Sequence[PreferenceViolation]
+    ) -> PositionDecisions:
+        return cls(unmet=tuple(PositionError(i.relation, i.error) for i in issues))
+
+    def detached(self) -> PositionDecisions:
+        return self
 
 
 @dataclass(frozen=True)
@@ -77,4 +105,5 @@ class PositionLayout:
             arranged.geometry,
             arranged.placements,
             exports=LayoutExports(anchors=anchors),
+            decisions=PositionDecisions.from_violations(result.unmet),
         )
