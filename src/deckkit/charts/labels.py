@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Generic, Literal, TypeVar, Union
 
 from .._label_placement import Obstacles, SegmentObstacle
@@ -217,6 +217,20 @@ def _leader(label: _Label, box: Bounds) -> Line | None:
     )
 
 
+@dataclass
+class LabelLayer:
+    """Retain placed text and leader geometry, even before a reveal."""
+
+    items: list[CanvasItem] = field(default_factory=list)
+    omitted: list[str] = field(default_factory=list)
+
+    @property
+    def visible_count(self) -> int:
+        return sum(
+            item.visible and isinstance(item.element, CanvasText) for item in self.items
+        )
+
+
 def place_labels(
     canvas: CanvasContext,
     plot: Bounds,
@@ -225,16 +239,19 @@ def place_labels(
     obstacles: Iterable[CanvasItem | CanvasElement | Bounds],
     *,
     automatic: bool,
-) -> Iterable[CanvasElement]:
+) -> LabelLayer:
+    layer = LabelLayer()
     if not automatic:
-        yield from (r.text for r in requests if r.visible)
-        return
+        layer.items.extend(
+            CanvasItem(r.text, plot, visible=r.visible) for r in requests
+        )
+        return layer
     labels = [
         _Label(r.text, r.mark, r.text.measured_anchor_bounds(canvas), r.kind, r.visible)
         for r in requests
     ]
     if not labels:
-        return
+        return layer
     occupied: list[OrientedBounds] = []
     segments: list[SegmentObstacle] = []
     for entry in obstacles:
@@ -282,15 +299,19 @@ def place_labels(
                 segments.extend(SegmentObstacle(*s) for s in _segments(leader))
             occupied.append(OrientedBounds(box))
             reserved_labels.append(box)
-            if label.visible:
-                if leader is not None:
-                    yield leader
-                text = label.text
-                yield replace(
-                    text,
-                    position=Point(
-                        text.position.x + (box.x - preferred.x),
-                        text.position.y + (box.y - preferred.y),
-                    ),
-                )
+            if leader is not None:
+                layer.items.append(CanvasItem(leader, plot, visible=label.visible))
+            text = label.text
+            shifted = replace(
+                text,
+                position=Point(
+                    text.position.x + (box.x - preferred.x),
+                    text.position.y + (box.y - preferred.y),
+                ),
+            )
+            layer.items.append(CanvasItem(shifted, plot, visible=label.visible))
             break
+        else:
+            if label.text.key is not None:
+                layer.omitted.append(label.text.key)
+    return layer

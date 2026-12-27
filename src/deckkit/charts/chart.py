@@ -183,25 +183,27 @@ class Chart(CompositeView):
         layout = plan.layout(chart_context)
         data = chart_context.data_bounds
         marks = tuple(layout.items(chart_context))
-        labels = tuple(
-            place_labels(
-                canvas,
-                plot_bounds,
-                data,
-                layout.labels,
-                [*marks, *layout.obstacles],
-                automatic=self.label_policy == "automatic",
-            )
+        labels = place_labels(
+            canvas,
+            plot_bounds,
+            data,
+            layout.labels,
+            [*marks, *layout.obstacles],
+            automatic=self.label_policy == "automatic",
         )
-        clipped = (*marks, *(CanvasItem(e, plot_bounds) for e in labels))
         drawing = axes.draw(chart_context.x_scale, chart_context.y_scale)
         elements: tuple[CanvasElement | CanvasItem, ...] = (
             *(CanvasItem(e, data, obstacle=False) for e in layout.background),
             *drawing.elements,
-            *clipped,
+            *marks,
+            *labels.items,
             *legend.elements,
         )
         guides = dict(layout.anchors)
+        for name in labels.omitted:
+            if name in guides:
+                raise ValueError(f"Duplicate chart anchor {name!r}")
+            guides[name] = None
         for name, resolve in self._anchors:
             if name in guides:
                 raise ValueError(f"Duplicate chart anchor {name!r}")
@@ -211,7 +213,13 @@ class Chart(CompositeView):
         }
         if self.pptx == "native":
             data_model = chart_data(
-                plan, chart_context, self.x_axis, self.y_axis, key, drawing, labels
+                plan,
+                chart_context,
+                self.x_axis,
+                self.y_axis,
+                key,
+                drawing,
+                labels.visible_count,
             )
             return ChartScene(data_model, *elements, anchors=anchors)
         return CanvasScene(*elements, anchors=anchors)

@@ -87,3 +87,80 @@ def test_fully_clipped_custom_mark_does_not_obstruct_data_labels(compiler, kind)
         if isinstance(n, DrawableText)
     ]
     assert text == ["Point"]
+
+
+@pytest.mark.parametrize("policy", ["all", "automatic"])
+def test_hidden_data_labels_hold_their_positions_and_reserve_space_for_callouts(
+    compiler, policy
+):
+    from deckkit.annotations import Beside
+    from deckkit.charts import LinearScaleSpec
+
+    scale = LinearScaleSpec(domain=(0, 2))
+
+    def plot(show):
+        point = PointMark(
+            [1],
+            x=value("x", float),
+            y=value("y", float),
+            label=lambda _: "Internal",
+            key=str,
+            series="Cost",
+            visible=lambda _: show,
+        )
+        key = "series:Cost/datum:1"
+        internal = _texts(
+            compiler,
+            point,
+            Anchor.descendant("chart", f"label:{key}"),
+            x_scale=scale,
+            y_scale=scale,
+            label_policy=policy,
+        )
+        view = (
+            Chart(
+                point,
+                x_scale=scale,
+                y_scale=scale,
+                x_axis=None,
+                y_axis=None,
+                label_policy=policy,
+            )
+            .frame(width=pt(500), height=pt(300))
+            .key("chart")
+        )
+        label = Label(
+            Anchor.descendant("chart", key),
+            "External",
+            placement=Beside("right"),
+            visible=True,
+        )
+        (external,) = [
+            n.bounds
+            for n in compiler.compile_view(Annotated(view, label)).drawable.walk()
+            if isinstance(n, DrawableText) and n.text == "External"
+        ]
+        return internal, external
+
+    hidden, before = plot(False)
+    shown, after = plot(True)
+    assert before == after
+    assert hidden.keys() == {"Override"}
+    assert (
+        shown["Internal"].center == shown["Follows"].center == hidden["Override"].center
+    )
+
+
+def test_omitted_data_label_suppresses_dependent_annotation(compiler):
+    point = PointMark(
+        [1],
+        x=value("x", float),
+        y=value("y", float),
+        key=str,
+        series="Cost",
+        label=lambda _: "Long" * 100,
+    )
+    view = Chart(point, x_axis=None, y_axis=None, label_policy="automatic").key("chart")
+    caption = Label(Anchor.descendant("chart", "label:series:Cost/datum:1"), "Missing")
+    result = compiler.compile_view(Annotated(view, caption))
+    assert not any(isinstance(n, DrawableText) for n in result.drawable.walk())
