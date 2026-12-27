@@ -202,11 +202,16 @@ class Chart(CompositeView):
         clipped = (*marks, *(CanvasItem(e, plot_bounds) for e in labels))
         drawing = axes.draw(chart_context.x_scale, chart_context.y_scale)
         elements: tuple[CanvasElement | CanvasItem, ...] = (
+            *(CanvasItem(e, data) for e in layout.background),
             *drawing.elements,
             *clipped,
             *legend.elements,
         )
-        anchors = {name: resolve(chart_context) for name, resolve in self._anchors}
+        anchors = dict(layout.anchors)
+        for name, resolve in self._anchors:
+            if name in anchors:
+                raise ValueError(f"Duplicate chart anchor {name!r}")
+            anchors[name] = resolve(chart_context)
         if self.pptx == "native":
             data_model = chart_data(
                 plan, chart_context, self.x_axis, self.y_axis, key, drawing, labels

@@ -8,6 +8,7 @@ from typing import Generic, Literal, TypeVar
 from ..canvas import CanvasElement
 from ..drawables import Bounds
 from ..drawables.chart import PlotData
+from ..geometry import PathGeometry
 from ..units import Length, pt, require_length
 from .context import ChartContext
 from .labels import LabelRequest
@@ -137,6 +138,23 @@ class MarkLayout:
     elements: list[CanvasElement] = field(default_factory=list)
     labels: list[LabelRequest] = field(default_factory=list)
     obstacles: list[Bounds | CanvasElement] = field(default_factory=list)
+    background: list[CanvasElement] = field(default_factory=list)
+    anchors: dict[str, Bounds | PathGeometry | None] = field(default_factory=dict)
+
+    def anchor(self, name: str, shape: Bounds | PathGeometry | None) -> None:
+        """Export a guide, or declare an attachment unavailable after clipping."""
+        if name in self.anchors:
+            raise ValueError(f"Duplicate chart anchor {name!r}")
+        self.anchors[name] = shape
+
+    def extend(self, other: MarkLayout) -> None:
+        """Merge one child's paint layers, label requests and geometry."""
+        for name, shape in other.anchors.items():
+            self.anchor(name, shape)
+        self.background.extend(other.background)
+        self.elements.extend(other.elements)
+        self.labels.extend(other.labels)
+        self.obstacles.extend(other.obstacles)
 
     def add(self, element: CanvasElement, *, visible: bool = True) -> None:
         if visible:
@@ -202,10 +220,7 @@ class _PreparedComposite(PreparedChartContent):
         def layout(final: ChartContext) -> MarkLayout:
             result = MarkLayout()
             for plan in plans:
-                child = plan.layout(final)
-                result.elements.extend(child.elements)
-                result.labels.extend(child.labels)
-                result.obstacles.extend(child.obstacles)
+                result.extend(plan.layout(final))
             return result
 
         return MarkPlan(

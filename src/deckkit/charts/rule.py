@@ -40,13 +40,17 @@ class RuleMark(PreparedChartContent):
         plot = context.data_bounds
         if self.x is not None:
             if not context.contains("x", self.x):
-                return MarkLayout()
+                return MarkLayout(
+                    anchors={self.key: None} if self.key is not None else {}
+                )
             x = context.center("x", self.x)
             start, end = Point(x, plot.y), Point(x, plot.y + plot.height)
         else:
             assert self.y is not None
             if not context.contains("y", self.y):
-                return MarkLayout()
+                return MarkLayout(
+                    anchors={self.key: None} if self.key is not None else {}
+                )
             y = context.center("y", self.y)
             start, end = Point(plot.x, y), Point(plot.x + plot.width, y)
         return MarkLayout([Line(start, end, self.stroke, key=self.key)])

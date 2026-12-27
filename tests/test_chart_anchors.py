@@ -164,10 +164,31 @@ def test_empty_regions_are_unavailable(compiler, region):
 
 def test_invalid_guide_geometry_fails_early(compiler):
     from decimal import Decimal
+
     from deckkit.geometry import Bounds
 
-    for value in [True, Decimal("0.2")]:
+    for fraction in [True, Decimal("0.2")]:
         with pytest.raises(TypeError, match="fraction"):
-            PlotFraction(value)
+            PlotFraction(fraction)
     with pytest.raises(ValueError, match="non-negative"):
         _draw(compiler, lambda _: Bounds(pt(0), pt(0), pt(-1), pt(10)))
+
+
+def test_clipped_reference_suppresses_callouts_and_preserves_key_conflicts(compiler):
+    rule = RuleMark(x=2, include_in_domain=False, key="reference")
+
+    def chart(*marks, **options):
+        return Chart(*marks, **options, x_axis=None, y_axis=None).key("plot")
+
+    view = Annotated(
+        chart(rule), Label(Anchor.descendant("plot", "reference"), "Outside")
+    )
+    assert not any(
+        isinstance(n, DrawableText) for n in compiler.compile_view(view).drawable.walk()
+    )
+    for duplicate in (
+        chart(rule, rule),
+        chart(rule, anchors={"reference": PlotPoint(1, 1)}),
+    ):
+        with pytest.raises(ValueError, match="Duplicate chart anchor"):
+            compiler.compile_view(duplicate)

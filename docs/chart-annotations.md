@@ -69,7 +69,10 @@ annotated = Annotated(
 ```
 
 - Numbers follow the scale, including logarithmic scales. Categories select
-  the center of a whole band, even when it contains several bars.
+  the center of a whole band, even when it contains several bars. In
+  [native PowerPoint charts](builds-and-export.md#export-charts-with-editable-data)
+  Office uses half the gap width at each end. Set `padding_outer` to half of
+  `padding_inner` to align the category centers, or export as shapes.
 - `PlotFraction(0)` selects the left or bottom of the data area. `PlotFraction(1)`
   selects the right or top. Fractions measure physical distance on that scale.
 - Attachments leave domains unchanged. Labels and connector endpoints inherit
