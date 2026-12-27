@@ -18,6 +18,7 @@ def _visual_properties(drawable: Drawable) -> tuple[tuple[str, Any], ...]:
         "bounds",
         "content_bounds",
         "metadata",
+        "targets",
         "children",
         "_children",
     }

@@ -662,3 +662,13 @@ def test_gap_continues_past_short_bend_and_preserves_original_attachment(compile
         if isinstance(n, DrawableRectangle) and n.bounds.width == pt(2)
     )
     assert marker.bounds.center == point(25, 20)
+
+
+def test_painted_connector_retains_scoped_attachment_targets(compiler):
+    result = compiler.compile_view(
+        Annotated(boxes(), Connector("a", "b")), inspect=True
+    )
+    wire = connector(result)
+    layout = result.inspect().layout
+    assert wire.targets.start == layout.find(key="a").identity
+    assert wire.targets.end == layout.find(key="b").identity

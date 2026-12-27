@@ -552,4 +552,5 @@ class ExpandedConnector(ExpandedPrimitive):
             self.opacity,
             self.line_cap,
             self.line_join,
+            targets=placement.exports.targets,
         )

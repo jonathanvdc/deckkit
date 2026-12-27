@@ -1,11 +1,14 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
-from typing import Literal
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING, Literal
 
 from ..geometry import ConnectorGeometry, Point
 from ..units import Length, pt
 from .drawable import Drawable
+
+if TYPE_CHECKING:
+    from ..layout import ConnectorTargets
 
 DEFAULT_CONNECTOR_WIDTH = pt(2)
 
@@ -21,6 +24,7 @@ class DrawableConnector(Drawable):
     opacity: float = 1.0
     line_cap: Literal["butt", "round", "square"] = "butt"
     line_join: Literal["miter", "round", "bevel"] = "miter"
+    targets: ConnectorTargets | None = field(default=None, compare=False, repr=False)
 
     @property
     def points(self) -> tuple[Point, ...]:
