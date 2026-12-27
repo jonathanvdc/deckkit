@@ -630,3 +630,31 @@ def test_orthogonal_route_uses_open_corridor_between_staggered_ports(
         assert p.x == q.x or p.y == q.y
         assert a.bounds.clip_interval(p, q) is None
         assert b.bounds.clip_interval(p, q) is None
+
+
+def test_gap_continues_past_short_bend_and_preserves_original_attachment(compiler):
+    link = Connector(
+        "a",
+        "b",
+        key="edge",
+        route=Polyline(point(25, 10), point(25, 22), point(100, 22)),
+        gap=pt(5),
+    )
+    scene = compiler.compile_view(
+        Annotated(
+            boxes(),
+            link,
+            Label(
+                EdgeEndpoint("edge", "start"),
+                Rectangle().frame(width=pt(2), height=pt(2)),
+            ),
+        )
+    )
+    path = connector(scene)
+    assert path.points == (point(28, 22), point(97, 22))
+    marker = next(
+        n
+        for n in scene.drawable.walk()
+        if isinstance(n, DrawableRectangle) and n.bounds.width == pt(2)
+    )
+    assert marker.bounds.center == point(25, 20)

@@ -44,15 +44,15 @@ attachments after moving a node.
 Pass a view key to meet the edge of its measured rectangle. For example,
 `Connector("build", "test", gap=pt(3))` follows the line between the two
 centers and leaves three points of space at each end. A polyline uses
-the direction of the adjacent waypoint at each end. Keep those waypoints
-outside the boxes. The attachment uses layout bounds even for rounded
+the direction of the leg that exits each box. Bends inside the box
+are clipped away. The attachment uses layout bounds even for rounded
 or irregular shapes.
 
 Mix keys and explicit anchors freely. In `Connector(Anchor("build"), "test")`
 the line starts at the center of Build. An explicit position or offset
 also fixes the attachment point. A nonnegative `gap` shortens the line
-along the end segments after attachment. If no space remains between the
-endpoints, the straight line collapses to a point.
+by that distance from each end after attachment, continuing past short
+segments. If the gaps use up the route, it collapses to its midpoint.
 
 ## Route at right angles
 
@@ -289,8 +289,10 @@ name, with `None` identifying the primary path.
 
 A `ConnectorRoute` implements `route(context: RoutingContext) -> PathGeometry`.
 The context contains the measured `start` and `end` endpoints, `gap`, and
-`container` bounds. Call `context.via(*points)` to apply standard endpoint
-attachment and gaps, or return your own complete route in content coordinates.
+`container` bounds. Call `context.via(*points)` to apply standard boundary
+attachment, or return your own attached route in content coordinates.
+The first and last points supply the `EdgeEndpoint` anchors. DeckKit
+then applies `gap` once to the result of every router, including custom ones.
 `Straight()` and `Orthogonal()` also accept the shorthands `"straight"`
 and `"orthogonal"` on a connector.
 

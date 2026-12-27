@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from math import hypot
 from typing import Literal, Protocol, Union, runtime_checkable
 
 from .geometry import Bounds, PathGeometry, Point, RelativePoint
@@ -21,12 +20,14 @@ class RoutingContext:
     waypoints: tuple[Point, ...] = ()
 
     def via(self, *points: Point) -> PathGeometry:
-        """Apply standard boundary attachment and gaps to a custom route."""
-        return _attach(self.start, self.end, points, self.gap)
+        """Attach a route to the requested ports before the shared gap trim."""
+        return _attach(self.start, self.end, points)
 
 
 @runtime_checkable
 class ConnectorRoute(Protocol):
+    """Return an attached path. DeckKit trims the gap at both ends afterward."""
+
     def route(self, context: RoutingContext) -> PathGeometry: ...
 
 
@@ -51,7 +52,7 @@ class Orthogonal:
         start, end, bends = _orthogonal(
             context.start, context.end, self.clearance + context.gap
         )
-        return _attach(start, end, bends, context.gap)
+        return _attach(start, end, bends)
 
 
 Route = Union[Literal["straight", "orthogonal"], ConnectorRoute]
@@ -77,57 +78,33 @@ class Endpoint:
     position: RelativePoint | None
 
 
-def _inset(endpoint: Endpoint, toward: Point, gap: Length) -> float:
-    """Fraction of a segment to remove from this end."""
-    dx, dy = toward.x - endpoint.point.x, toward.y - endpoint.point.y
-    distance = hypot(dx.points, dy.points)
-    if not distance:
-        return 0
-    inset = gap.points / distance
-    if endpoint.position is None:
-        interval = endpoint.bounds.ray_interval(endpoint.point, toward)
+def _boundary_distance(
+    endpoint: Endpoint, path: PathGeometry, *, reverse: bool = False
+) -> Length:
+    """Follow interior bends to the actual exit from an automatic endpoint."""
+    if endpoint.position is not None:
+        return pt(0)
+    distance = pt(0)
+    points = path.points[::-1] if reverse else path.points
+    lengths = path.lengths[::-1] if reverse else path.lengths
+    for a, b, length in zip(points, points[1:], lengths):
+        if not length.points:
+            break
+        interval = endpoint.bounds.ray_interval(a, b)
         if interval is None:
             raise ValueError("Boundary attachment ray misses its bounds")
-        inset += interval[1]
-    return inset
+        if interval[1] <= 1:
+            return distance + length * interval[1]
+        distance += length
+    return distance
 
 
-def attachment_point(endpoint: Endpoint, path: PathGeometry, *, start: bool) -> Point:
-    """Return the selected port, recovering the boundary before gap trimming."""
-    if endpoint.position is not None:
-        return endpoint.point
-    points = path.points if start else path.points[::-1]
-    for p in points:
-        if p != endpoint.point:
-            return endpoint.point.interpolate(p, _inset(endpoint, p, pt(0)))
-    return endpoint.point
-
-
-def _attach(
-    start: Endpoint, end: Endpoint, via: tuple[Point, ...], gap: Length
-) -> PathGeometry:
-    a, b = start.point, end.point
-    # A waypoint may coincide with its endpoint after layout. Use the
-    # first actual leg for attachment so a duplicate cannot cancel the gap.
-    lo, hi = 0, len(via)
-    while lo < hi and via[lo] == a:
-        lo += 1
-    while hi > lo and via[hi - 1] == b:
-        hi -= 1
-    via = via[lo:hi]
-    first, last = (via[0], via[-1]) if via else (b, a)
-    left = _inset(start, first, gap)
-    right = _inset(end, last, gap)
-    if not via and left + right >= 1:
-        # Overlapping bounds or an oversized gap must never reverse an arrow.
-        meeting = a.interpolate(b, left / (left + right))
-        return PathGeometry((meeting, meeting))
-    points = (
-        a.interpolate(first, min(left, 1)),
-        *via,
-        b.interpolate(last, min(right, 1)),
+def _attach(start: Endpoint, end: Endpoint, via: tuple[Point, ...]) -> PathGeometry:
+    path = PathGeometry((start.point, *via, end.point))
+    return path.trimmed(
+        _boundary_distance(start, path),
+        _boundary_distance(end, path, reverse=True),
     )
-    return PathGeometry(points)
 
 
 def _port(endpoint: Endpoint, fallback: RelativePoint) -> Endpoint:

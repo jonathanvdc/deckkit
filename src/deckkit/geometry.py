@@ -256,14 +256,18 @@ class PathGeometry:
         if start + end >= self.length:
             meeting = self.sample(start / (start + end)).point
             return PathGeometry((meeting, meeting))
-        finish = self.length - end
-        return PathGeometry(
-            (
-                self.sample(start).point,
-                *(p for p, d in zip(self.points, self.distances) if start < d < finish),
-                self.sample(finish).point,
-            )
-        )
+        # Interpolate from the adjacent endpoint on both ends. Subtracting
+        # a short trim from the full path length loses precision on long paths.
+        i, j = 0, len(self.points) - 1
+        while start > self.lengths[i]:
+            start -= self.lengths[i]
+            i += 1
+        while end > self.lengths[j - 1]:
+            end -= self.lengths[j - 1]
+            j -= 1
+        first = self.points[i].interpolate(self.points[i + 1], start / self.lengths[i])
+        last = self.points[j].interpolate(self.points[j - 1], end / self.lengths[j - 1])
+        return PathGeometry((first, *self.points[i + 1 : j], last))
 
     def transformed(self, transform: Transform) -> PathGeometry:
         """Rigid motions preserve arc lengths, segment boundaries and ties."""

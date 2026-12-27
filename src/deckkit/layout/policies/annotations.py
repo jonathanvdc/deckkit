@@ -11,7 +11,7 @@ from ..._path_labels import (
     automatic,
     label_center,
 )
-from ..._routing import ConnectorRoute, Endpoint, RoutingContext, attachment_point
+from ..._routing import ConnectorRoute, Endpoint, RoutingContext
 from ...drawables import Bounds
 from ...geometry import (
     Cutout,
@@ -133,14 +133,14 @@ class ResolvedConnector(ResolvedAnnotation):
                 for p in self.waypoints
             ),
         )
-        path = self.route.route(context)
-        if not isinstance(path, PathGeometry):
+        route = self.route.route(context)
+        if not isinstance(route, PathGeometry):
             raise TypeError("Connector routes must return PathGeometry")
+        path = route.trimmed(self.gap, self.gap)
         box = path.bounds
         measurement = child.measure(ProposedSize(box.width, box.height))
         anchors = {}
-        for name, endpoint in (("start", context.start), ("end", context.end)):
-            p = attachment_point(endpoint, path, start=name == "start")
+        for name, p in (("start", route.points[0]), ("end", route.points[-1])):
             anchors[name] = LocalAnchor(Bounds(p.x - box.x, p.y - box.y, pt(0), pt(0)))
         return measurement.place(box.x, box.y).decorated(
             PlacementDecoration(
