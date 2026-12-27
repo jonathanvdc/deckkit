@@ -856,3 +856,48 @@ def test_blank_rows_can_follow_smooth_reindentation_without_text_replacement(
     slide = compiler.compile_slide(Listing())
     assert [e.kind for e in slide.animation.builds[0].effects] == [EffectKind.MOVE] * 3
     pptx.render(CompiledDeck((slide,)), tmp_path / "empty-row.pptx")
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+def test_nested_slot_motion_is_relative_to_the_final_animated_parent(
+    compiler, tmp_path, cancel
+):
+    from deckkit.views import CompositeView
+
+    def gap(width):
+        return Rectangle().frame(width=pt(width), height=pt(10))
+
+    class Child(CompositeView, BuildAnimatedView[int]):
+        def build_state(self, context):
+            return context.state["step"]
+
+        def body(self, context):
+            return BuildSlot("inner", Code("aa" if self.build_state(context) else "bb"))
+
+        def animate_build(self, change, context):
+            return LocalAnimation((LocalStep((TypeSlot("inner"),)),))
+
+    class Parent(Slide, BuildAnimatedView[int]):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def build_state(self, context):
+            return context.state["step"]
+
+        def body(self, context):
+            step = self.build_state(context)
+            inside = HStack(gap(10 if step and cancel else 20), Child(), spacing=pt(0))
+            return HStack(
+                gap(20 if step else 10), BuildSlot("outer", inside), spacing=pt(0)
+            )
+
+        def animate_build(self, change, context):
+            return LocalAnimation((LocalStep((RevealSlot("outer"),)),))
+
+    slide = compiler.compile_slide(Parent())
+    spaces = slide.animation.motion_spaces
+    assert len(spaces) == 1 + int(cancel)
+    if cancel:
+        assert spaces[1].parent == spaces[0].identity
+        assert spaces[1].origins[0] == spaces[1].origins[1]
+    pptx.render(CompiledDeck((slide,)), tmp_path / "nested.pptx")

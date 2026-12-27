@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from graphlib import CycleError, TopologicalSorter
 
 from ..context import Context
 from ..drawables import (
@@ -116,64 +117,71 @@ def _motion_members(root: Drawable, spaces: set[str]) -> dict[str, str | None]:
 
 def motion_spaces(
     states: tuple[Drawable, ...],
-    animated_owners: Sequence[set[str]],
-    animated_slots: Sequence[set[str]],
+    animated: Sequence[set[str]],
 ) -> tuple[dict[str, MotionSpace], tuple[dict[str, str | None], ...]]:
-    owners = {owner for updates in animated_owners for owner in updates}
-    if not owners:
+    # Both owners and slots can establish a local coordinate system. Select
+    # ancestors first so simultaneous translations can reinforce or cancel.
+    active: dict[str, list[int]] = {}
+    for i, updates in enumerate(animated):
+        for key in updates:
+            active.setdefault(key, []).append(i)
+    if not active:
         return {}, tuple({} for _ in states)
-    slots = {slot for updates in animated_slots for slot in updates}
     origins = [
         {
-            node.identity: Point(node.bounds.x, node.bounds.y)
-            for node in state.walk()
-            if node.identity in owners or node.identity in slots
+            d.identity: Point(d.bounds.x, d.bounds.y)
+            for d in state.walk()
+            if d.identity in active
         }
         for state in states
     ]
-    moving = {
-        owner
-        for i, updates in enumerate(animated_owners)
-        for owner in updates
-        if owner in origins[i]
-        and owner in origins[i + 1]
-        and not same_position(origins[i][owner], origins[i + 1][owner])
+    candidates = set(active)
+    ancestors = tuple(_motion_members(state, candidates) for state in states)
+    dependencies = {
+        key: sorted({p for tree in ancestors if (p := tree.get(key)) is not None})
+        for key in sorted(active)
     }
-    zero = Point(pt(0), pt(0))
-    members = tuple(_motion_members(state, moving) for state in states)
+    try:
+        order = tuple(TopologicalSorter(dependencies).static_order())
+    except CycleError as error:
+        raise ValueError(
+            "Moving views must retain their parent motion space"
+        ) from error
 
-    def position(slot: str, index: int) -> Point:
+    zero = Point(pt(0), pt(0))
+    moving: set[str] = set()
+
+    def position(key: str, index: int) -> Point:
         points = origins[index]
-        parent = members[index][slot]
+        parent = ancestors[index][key]
+        while parent is not None and parent not in moving:
+            parent = ancestors[index][parent]
         origin = points[parent] if parent is not None else zero
-        p = points[slot]
+        p = points[key]
         return Point(p.x - origin.x, p.y - origin.y)
 
-    moving_slots = {
-        slot
-        for i, updates in enumerate(animated_slots)
-        for slot in updates
-        if not same_position(position(slot, i), position(slot, i + 1))
-    }
-    if moving_slots:
-        moving.update(moving_slots)
-        members = tuple(_motion_members(state, moving) for state in states)
+    for key in order:
+        if any(
+            key in origins[i]
+            and key in origins[i + 1]
+            and not same_position(position(key, i), position(key, i + 1))
+            for i in active[key]
+        ):
+            moving.add(key)
     if not moving:
         return {}, tuple({} for _ in states)
+    members = tuple(_motion_members(state, moving) for state in states)
     spaces: dict[str, MotionSpace] = {}
-    pending: set[str] = set()
-
-    def resolve(owner: str) -> MotionSpace:
-        if owner in spaces:
-            return spaces[owner]
+    for owner in order:
+        if owner not in moving:
+            continue
         parents = {items[owner] for items in members if owner in items}
-        if len(parents) != 1 or owner in pending:
+        if len(parents) != 1:
             raise ValueError(
                 f"{owner}: moving views must retain their parent motion space"
             )
-        pending.add(owner)
         (parent,) = parents
-        parent_positions = resolve(parent).origins if parent else (zero,) * len(states)
+        parent_positions = spaces[parent].origins if parent else (zero,) * len(states)
         # Keep an unmounted group at its last local position until it returns.
         offsets = [
             Point(points[owner].x - p.x, points[owner].y - p.y)
@@ -183,17 +191,11 @@ def motion_spaces(
         ]
         offset = next(point for point in offsets if point is not None)
         positions = []
-        for point, p in zip(offsets, parent_positions):
+        for point, origin in zip(offsets, parent_positions):
             if point is not None:
                 offset = point
-            positions.append(Point(p.x + offset.x, p.y + offset.y))
-        space = MotionSpace(owner, parent, tuple(positions))
-        spaces[owner] = space
-        pending.remove(owner)
-        return space
-
-    for identity in sorted(moving):
-        resolve(identity)
+            positions.append(Point(origin.x + offset.x, origin.y + offset.y))
+        spaces[owner] = MotionSpace(owner, parent, tuple(positions))
     return spaces, members
 
 
