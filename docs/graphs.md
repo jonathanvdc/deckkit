@@ -479,7 +479,9 @@ An authored route still affects ranking but reserves no automatic channel.
 Return a `GraphLayoutResult` with a center for each node. Its optional
 `waypoints` mapping gives intermediate points by edge key, in the same
 coordinate system as the centers. Explicit connector routes take precedence.
-Both mappings are copied and read-only. A layout that wraps another layout
+You can supply integer or string keys and any iterable of points for a
+path. The result copies both mappings, normalizes keys to strings and
+stores each path as a tuple. A layout that wraps another layout
 can use `dataclasses.replace(result, centers=...)` to preserve its guides.
 
 This example aligns the nodes in a row.

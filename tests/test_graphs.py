@@ -821,15 +821,17 @@ def test_custom_layout_can_guide_individual_edges_and_translate_origin(compiler)
 
 
 def test_layout_result_copies_and_validates_geometry():
-    centers = {"a": point(0, 0)}
+    centers = {0: point(0, 0)}
     guide = [point(1, 1)]
     result = GraphLayoutResult(centers, {"edge": guide})
     guide.clear()
     centers.clear()
-    assert result.centers["a"] == point(0, 0)
+    assert result.centers["0"] == point(0, 0)
     assert result.waypoints["edge"] == (point(1, 1),)
     with pytest.raises(TypeError):
-        result.centers["a"] = point(2, 2)
+        result.centers["0"] = point(2, 2)
+    with pytest.raises(ValueError, match="Duplicate graph key"):
+        GraphLayoutResult({}, {0: [], "0": []})
     with pytest.raises(TypeError, match="Points"):
         GraphLayoutResult({"a": (0, 0)})
     with pytest.raises(TypeError, match="Points"):

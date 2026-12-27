@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import Protocol
+from typing import Protocol, TypeVar, Union
 
 from ..geometry import Bounds, Point
 from ..layout import LayoutResult, LocalAnchor, ProposedSize
-from ._keys import _keyed
+from ._keys import _Key, _keyed
 from .port import Port
 
 
@@ -111,21 +111,32 @@ class GraphLayoutContext:
         return tuple(edge for edge in self.edges if edge.constrain)
 
 
-@dataclass(frozen=True)
+_EdgeKey = TypeVar("_EdgeKey", bound=Union[str, int])
+
+
+@dataclass(frozen=True, init=False)
 class GraphLayoutResult:
     """Node centers and optional edge guides in one graph-local coordinate system."""
 
     centers: Mapping[str, Point]
-    waypoints: Mapping[str, tuple[Point, ...]] = field(default_factory=dict)
+    waypoints: Mapping[str, tuple[Point, ...]]
 
-    def __post_init__(self) -> None:
-        centers = _keyed(self.centers)
-        guides = {k: tuple(path) for k, path in _keyed(self.waypoints).items()}
-        if not all(isinstance(p, Point) for p in centers.values()):
+    def __init__(
+        self,
+        centers: Mapping[_Key, Point],
+        waypoints: Mapping[_EdgeKey, Iterable[Point]] | None = None,
+    ) -> None:
+        positions = _keyed(centers)
+        guides = (
+            {k: tuple(path) for k, path in _keyed(waypoints).items()}
+            if waypoints is not None
+            else {}
+        )
+        if not all(isinstance(p, Point) for p in positions.values()):
             raise TypeError("Graph positions must be Points")
         if not all(isinstance(p, Point) for path in guides.values() for p in path):
             raise TypeError("Graph waypoints must be Points")
-        object.__setattr__(self, "centers", MappingProxyType(centers))
+        object.__setattr__(self, "centers", MappingProxyType(positions))
         object.__setattr__(self, "waypoints", MappingProxyType(guides))
 
 

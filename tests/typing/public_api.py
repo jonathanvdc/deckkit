@@ -831,6 +831,13 @@ def check_graph(layout: GraphLayout, context: GraphLayoutContext) -> None:
     assert_type(context.topology, tuple[LayoutEdge, ...])
     assert_type(Edge("b", "a", constrain=False), Edge)
     assert_type(layout.layout(context), GraphLayoutResult)
+    point = Point(pt(1), pt(2))
+    result = GraphLayoutResult({0: point}, {"path": [point]})
+    assert_type(result.centers["0"], Point)
+    assert_type(result.waypoints["path"], tuple[Point, ...])
+    assert_type(
+        GraphLayoutResult({"node": point}, {1: iter([point])}), GraphLayoutResult
+    )
     assert_type(Edge("a", "b", route=Automatic(clearance=pt(8))), Edge)
     assert_type(LayoutEdge("edge", "start", "end").automatic, bool)
     assert_type(
