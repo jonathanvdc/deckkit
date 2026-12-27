@@ -197,7 +197,9 @@ class TokenResolver:
         """Resolve a token while skipping its currently evaluated assignment."""
         for active_token, owner in reversed(self._assigning):
             if active_token is token:
-                return self._value_without_override(token, owner)
+                value = self._value_without_override(token, owner)
+                token.validate(value)
+                return value
         raise TokenError(
             f"Design token {token.name!r} has no active assignment to inherit from"
         )

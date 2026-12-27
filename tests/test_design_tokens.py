@@ -260,3 +260,16 @@ def test_standard_color_modifiers_use_the_active_token_scope(compiler):
     )
 
     assert result.drawable.children[0].color == "#AA00CC"
+
+
+def test_inherited_values_are_validated_before_they_reach_transformations(compiler):
+    from deckkit.themes import CodeFont
+
+    token = DesignToken[int]("size", value_type=int)
+    broken = TokenResolver({token: "bad"}).with_token(
+        token, token.derive(lambda n: n + 2)
+    )
+    with pytest.raises(TypeError, match="'size' requires int"):
+        broken[token]
+    with pytest.raises(TypeError, match="requires Typography"):
+        compiler.compile_view(Text("x").font(CodeFont, weight="bold"))
