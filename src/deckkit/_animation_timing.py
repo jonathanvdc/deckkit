@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 
+from ._visual_changes import effect_kind
 from .animation import (
     AfterPrevious,
     AnimationProgram,
@@ -88,6 +89,14 @@ class ScheduledEffect:
     timing: EffectTiming
     start_ms: int
 
+    @classmethod
+    def at(cls, source: EffectInstance, step: int, origin: int) -> ScheduledEffect:
+        try:
+            timing = resolve_timing(source)
+        except ValueError as error:
+            raise ScheduleError(step, str(error)) from error
+        return cls(source, timing, origin + timing.delay_ms)
+
     @property
     def end_ms(self) -> int:
         return self.start_ms + self.timing.duration_ms
@@ -140,14 +149,73 @@ def schedule(
         end = start
         effects = []
         for effect in build.effects:
-            try:
-                timing = resolve_timing(effect)
-            except ValueError as error:
-                raise ScheduleError(step, str(error)) from error
-            event = ScheduledEffect(effect, timing, start + timing.delay_ms)
+            event = ScheduledEffect.at(effect, step, start)
             effects.append(event)
             end = max(
-                end, event.start_ms + max(minimum_duration_ms, timing.duration_ms)
+                end, event.start_ms + max(minimum_duration_ms, event.timing.duration_ms)
             )
         result.append(ScheduledBuild(trigger, start, end, tuple(effects)))
-    return tuple(result)
+    if not any(isinstance(b.trigger, WithPrevious) for b in result):
+        return tuple(result)
+    return _resolve_overlaps(result)
+
+
+def _resolve_overlaps(builds: list[ScheduledBuild]) -> tuple[ScheduledBuild, ...]:
+    """Remove pending writes superseded by a later build on the same click.
+
+    Keep authored timing boundaries for subsequent triggers. A replacement
+    starts from the artwork that actually reached the screen.
+    """
+    tracks: dict[str, list[tuple[int, int, ScheduledEffect]]] = {}
+    slots: dict[str, tuple[int, int]] = {}
+    removed: set[tuple[int, int]] = set()
+    resolved: list[ScheduledBuild] = []
+    for step, build in enumerate(builds, 1):
+        if isinstance(build.trigger, OnAdvance):
+            tracks.clear()
+            slots.clear()
+        events: list[ScheduledEffect] = []
+        for event in sorted(build.effects, key=lambda e: e.start_ms):
+            slot = event.source.local_slot
+            if slot is not None:
+                previous_step, end = slots.get(slot, (step, 0))
+                if previous_step != step and end > event.start_ms:
+                    raise ScheduleError(step, f"Overlapping animations for slot {slot}")
+                slots[slot] = (step, max(end, event.end_ms))
+        for event in build.effects:
+            track = tracks.setdefault(event.source.identity, [])
+            before = event.source.before
+            while track and track[-1][0] != step:
+                old_step, index, previous = track[-1]
+                if previous.end_ms <= event.start_ms:
+                    break
+                if (
+                    previous.start_ms < event.start_ms
+                    or event.source.local_slot
+                    or previous.source.local_slot
+                ):
+                    raise ScheduleError(
+                        step,
+                        f"Overlapping animations for {event.source.identity} in steps {old_step} and {step}",
+                    )
+                track.pop()
+                removed.add((old_step, index))
+                before = previous.source.before
+            if before is not event.source.before:
+                kind = effect_kind(before, event.source.after)
+                if kind is None:
+                    continue
+                source = replace(event.source, kind=kind, before=before)
+                event = ScheduledEffect.at(source, step, build.start_ms)
+            track.append((step, len(events), event))
+            events.append(event)
+        resolved.append(replace(build, effects=tuple(events)))
+    return tuple(
+        replace(
+            build,
+            effects=tuple(
+                e for i, e in enumerate(build.effects) if (step, i) not in removed
+            ),
+        )
+        for step, build in enumerate(resolved, 1)
+    )

@@ -1030,3 +1030,85 @@ def test_distinct_factory_classes_never_exchange_build_models(compiler):
         assert {e.kind for e in build.effects} == {EffectKind.INSERT, EffectKind.REMOVE}
         assert len({e.identity for e in build.effects}) == 2
     assert slide.states[0].drawable == slide.states[2].drawable
+
+
+@pytest.mark.parametrize("destination", ["A", "C"])
+def test_pending_replacement_cannot_overwrite_a_later_build(
+    compiler, tmp_path, destination
+):
+    from pptx import Presentation
+
+    from deckkit._playback import Playback
+    from deckkit.backends import pptx
+    from deckkit.drawables import DrawableText
+
+    class Status(Slide):
+        def timeline(self):
+            return SlideTimeline(
+                State(text="A"),
+                (
+                    TimelineStep(
+                        State(text="B"), animation=Animation.discrete(delay=0.5)
+                    ),
+                    TimelineStep(
+                        State(text=destination),
+                        WithPrevious(0.1),
+                        Animation.discrete(delay=0.05),
+                    ),
+                ),
+            )
+
+        def body(self, context):
+            return Text(context.state["text"]).key("status")
+
+    slide = compiler.compile_slide(Status())
+    playback = Playback(slide, 100)
+
+    def texts(ms):
+        return [
+            n.text
+            for n in playback.frame(ms).drawable.walk()
+            if isinstance(n, DrawableText)
+        ]
+
+    assert texts(240) == ["A"]
+    assert texts(250) == texts(600) == [destination]
+    assert not plan_slide(slide).builds[0].behaviors
+    path = tmp_path / "status.pptx"
+    pptx.render(CompiledDeck((slide,)), path)
+    page = Presentation(path).slides[0]
+    assert [s.text for s in page.shapes] == (
+        ["A"] if destination == "A" else ["A", "C"]
+    )
+    if destination != "A":
+        assert page.element.xpath(".//p:cTn[@grpId]/p:stCondLst/p:cond/@delay") == [
+            "150",
+            "150",
+        ]
+
+
+def test_active_effect_cannot_be_interrupted_by_another_build_on_same_target(compiler):
+    from deckkit._playback import Playback
+
+    class Moving(Slide):
+        def timeline(self):
+            return SlideTimeline(
+                State(x=0),
+                (
+                    TimelineStep(State(x=10), animation=Animation.smooth(0.4)),
+                    TimelineStep(State(x=20), WithPrevious(0.1)),
+                ),
+            )
+
+        def body(self, context):
+            return Text("Hello").key("label").offset(x=pt(context.state["x"]))
+
+    slide = compiler.compile_slide(Moving())
+    with pytest.raises(
+        PptxLoweringError, match="Overlapping animations.*label.*steps 1 and 2"
+    ):
+        plan_slide(slide)
+    with pytest.raises(
+        ValueError, match="Overlapping animations.*label.*steps 1 and 2"
+    ):
+        Playback(slide, 100)

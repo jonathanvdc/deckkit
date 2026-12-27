@@ -248,6 +248,12 @@ slide needs. A shared state passed to `Deck.compile()` or a deck export method
 supplies inputs to every slide, and the slide's snapshot takes precedence
 for keys it defines.
 
+Use `WithPrevious` to animate different targets in parallel. If two builds
+update the same artwork, a new update that arrives before the first starts
+supersedes that pending update. Interrupting an active animation or overlapping
+two sequences for the same slot raises an export error. Use `AfterPrevious`
+to let the preceding build finish first.
+
 ### Customize a step
 
 Pass `overrides` to `timeline()` to change the state, trigger or animation

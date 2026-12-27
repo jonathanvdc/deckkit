@@ -132,6 +132,7 @@ class Playback:
                 tuple(replace(e, start_ms=origin + e.start_ms) for e in build.effects)
             )
         self._builds = tuple(scheduled)
+        self._checkpoints = tuple(step for step, _ in self.settled_steps())
 
     def sample_times(self, interval_ms: int, quantum_ms: int) -> list[int]:
         # Keep gaps as frame holds and keep discrete effects even when they
@@ -156,7 +157,8 @@ class Playback:
         step = bisect_right(self.starts, time) - 1
         # A compiled endpoint is a complete checkpoint. Replay the current
         # build and any overlapping predecessors, even on a backward seek.
-        baseline = max(0, bisect_right(self.ends, time, hi=step) - 1)
+        previous = bisect_right(self._checkpoints, step - 1) - 1
+        baseline = self._checkpoints[previous] if previous >= 0 else 0
         scene_order = range(step, baseline - 1, -1)
         visible: dict[str, tuple[_Artwork, ...]] = {
             key: (art,) for key, art in self.scenes[baseline].leaves.items()
