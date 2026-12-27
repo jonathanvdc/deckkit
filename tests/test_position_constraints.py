@@ -167,3 +167,14 @@ def test_inspection_can_report_relaxed_position_preferences():
     assert issue.location.key == "diagram"
     assert issue.details.error == pt(15)
     assert issue.details.relation.strength == "medium"
+
+
+def test_conflicts_consider_the_entire_failing_declaration():
+    from deckkit.constraints import DistributeX
+
+    first = AlignX("a", "c")
+    second = AlignX("b", "c")
+    dist = DistributeX("a", "b", "c", gap=pt(5))
+    with pytest.raises(PositionConflict) as error:
+        solve_positions({k: box() for k in "abc"}, [first, second, dist])
+    assert error.value.constraints == (second, dist)

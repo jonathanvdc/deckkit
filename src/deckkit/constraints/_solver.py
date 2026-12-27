@@ -105,13 +105,15 @@ def solve_positions(
     }
     clauses: list[_Clause] = []
     for i, rule in enumerate(rules):
-        for relation in rule.relations():
-            compiled = _compile(relation, boxes)
-            clauses.append(_Clause(i, relation, compiled))
-            try:
-                solver.addConstraint(compiled)
-            except kiwi.UnsatisfiableConstraint:
-                raise _conflict(clauses, rules) from None
+        # Minimize conflicts by complete declaration. A later clause of
+        # this same rule may make an earlier reported rule redundant.
+        group = [_Clause(i, rel, _compile(rel, boxes)) for rel in rule.relations()]
+        clauses.extend(group)
+        try:
+            for item in group:
+                solver.addConstraint(item.compiled)
+        except kiwi.UnsatisfiableConstraint:
+            raise _conflict(clauses, rules) from None
     for key, box in boxes.items():
         preferred = sizes[key].center
         for variable, target in ((box.x, preferred.x), (box.y, preferred.y)):
