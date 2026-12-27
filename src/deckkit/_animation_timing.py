@@ -23,6 +23,7 @@ from .geometry import Bounds
 
 
 class Interpolation(Enum):
+    UNSUPPORTED = "unsupported"
     DISCRETE = "discrete"
     TRANSLATE = "translate"
     DISSOLVE = "dissolve"
@@ -80,7 +81,7 @@ def resolve_timing(effect: EffectInstance) -> EffectTiming:
             reason = "Visual content changed"
         if reason:
             if animation.fallback is FallbackPolicy.ERROR:
-                raise ValueError(f"{effect.identity}: {reason}")
+                mode = Interpolation.UNSUPPORTED
             if animation.fallback is FallbackPolicy.CROSSFADE:
                 mode = Interpolation.DISSOLVE
     if mode is Interpolation.DISCRETE:
@@ -96,10 +97,9 @@ class ScheduledEffect:
 
     @classmethod
     def at(cls, source: EffectInstance, step: int, origin: int) -> ScheduledEffect:
-        try:
-            timing = resolve_timing(source)
-        except ValueError as error:
-            raise ScheduleError(step, str(error)) from error
+        timing = resolve_timing(source)
+        if timing.interpolation is Interpolation.UNSUPPORTED:
+            raise ScheduleError(step, f"{source.identity}: {timing.fallback_reason}")
         return cls(source, timing, origin + timing.delay_ms)
 
     @property

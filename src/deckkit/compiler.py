@@ -535,10 +535,9 @@ class _SlotPlayback:
             )
         self.current = target
         self.start = timing.delay
-        self.end = timing.delay + timing.duration
-        if reveal:
-            for effect in effects:
-                self.end = max(self.end, resolve_timing(effect).end_ms / 1000)
+        self.end = timing.delay
+        for effect in effects:
+            self.end = max(self.end, resolve_timing(effect).end_ms / 1000)
         return effects
 
 

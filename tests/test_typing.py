@@ -511,3 +511,54 @@ def test_reveal_slot_schedules_an_ordinary_descendant_transition(compiler):
     assert fade.kind is PptxBehaviorKind.FADE_IN
     assert (fade.delay_ms, fade.duration_ms) == (250, 500)
     assert done.delay_ms == 850
+
+
+@pytest.mark.parametrize("reveal", [True, False])
+@pytest.mark.parametrize("strict", [True, False])
+def test_slot_timing_respects_fallback_without_blocking_static_compilation(
+    compiler, reveal, strict
+):
+    from deckkit.animation import Endpoint, FallbackPolicy, WithPrevious
+    from deckkit.backends.pptx_animation import PptxLoweringError, plan_slide
+    from deckkit.views import VStack
+
+    timing = Animation.linear(
+        0.9, fallback=FallbackPolicy.ERROR if strict else FallbackPolicy.DISCRETE
+    )
+
+    class Change(Slide, BuildAnimatedView[int]):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def build_state(self, context):
+            return context.state["step"]
+
+        def body(self, context):
+            done = context.state["step"] == 1
+            child = Text("After" if done else "Before").key("child").animation(timing)
+            return VStack(
+                BuildSlot("main", child),
+                BuildSlot("done", Text("Done").hidden(when=not done)),
+            )
+
+        def animate_build(self, change, context):
+            action = (
+                RevealSlot("main")
+                if reveal
+                else SetSlot("main", Endpoint.AFTER, timing)
+            )
+            return LocalAnimation(
+                (
+                    LocalStep((action,), WithPrevious(0.2)),
+                    LocalStep((SetSlot("done", Endpoint.AFTER),), AfterPrevious(0.1)),
+                )
+            )
+
+    slide = compiler.compile_slide(Change())
+    if strict:
+        with pytest.raises(PptxLoweringError, match="Visual content changed"):
+            plan_slide(slide)
+    else:
+        change, done = plan_slide(slide).builds[0].behaviors
+        assert change.duration_ms == 0
+        assert done.delay_ms == 300
