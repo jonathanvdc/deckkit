@@ -15,6 +15,7 @@ from ..units import pt
 from ._pptx_connections import bind_connections
 from ._pptx_drawing import apply_shadow, emu, walk_shapes
 from ._pptx_names import ShapeNameMode, ShapeNames
+from ._pptx_native import NativeGraphic, incompatible
 from ._pptx_order import (
     DrawingOrder,
     ExportItem,
@@ -386,6 +387,10 @@ def _regroup(
             new.node, DrawableGroup
         ):
             continue
+        if isinstance(new.node, NativeGraphic):
+            raise incompatible(
+                new.node.source, "changes native stacking order across slide builds"
+            )
         if old.parent != new.parent and any(
             key.identity in spaces for key in (*old.parent, *new.parent)
         ):

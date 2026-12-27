@@ -259,3 +259,30 @@ def test_workbook_rejects_more_series_than_office_can_display(tmp_path):
         Deck([Slide(Chart(mark, legend=None, pptx="native"))]).write_pptx(
             tmp_path / "many.pptx"
         )
+
+
+@pytest.mark.parametrize("two_charts", [False, True])
+def test_swapping_layers_cannot_fork_a_native_workbook(tmp_path, two_charts):
+    from deckkit.views import ZStack
+
+    class Stack(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            chart = _chart().key("data")
+            other = (_chart() if two_charts else Text("Overlay")).key("other")
+            return (
+                ZStack(chart, other) if context.state["step"] else ZStack(other, chart)
+            )
+
+    path = tmp_path / "swap.pptx"
+    if two_charts:
+        with pytest.raises(ValueError, match="stacking order"):
+            Deck([Stack()]).write_pptx(path)
+    else:
+        Deck([Stack()]).write_pptx(path)
+        slide = Presentation(path).slides[0]
+        assert [s.has_chart for s in slide.shapes] == [False, True, False]
+        with ZipFile(path) as package:
+            assert len([n for n in package.namelist() if n.endswith(".xlsx")]) == 1

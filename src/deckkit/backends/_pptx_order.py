@@ -10,6 +10,7 @@ from typing import Any, TypeVar
 from ..drawables import Drawable, DrawableGroup
 from ..effects import ResolvedShadow
 from ..geometry import Point
+from ._pptx_native import NativeGraphic
 
 
 @dataclass(frozen=True)
@@ -117,6 +118,17 @@ def _version_groups(
     return result
 
 
+def _leaf_slots(order: list[str], fixed: set[str]) -> list[tuple[str, int]]:
+    slot = 0
+    result = []
+    for key in order:
+        if key in fixed:
+            slot += 1
+        else:
+            result.append((key, slot))
+    return result
+
+
 def reordered_shapes(
     before: dict[str, ExportItem], after: dict[str, ExportItem]
 ) -> set[str]:
@@ -145,20 +157,18 @@ def reordered_shapes(
         if old[parent] == keys:
             continue
 
-        # A native group is a fixed stacking boundary. Reissue leaves that
-        # cross it, even when they outnumber the group itself.
-        def slots(order: list[str]) -> list[tuple[str, int]]:
-            slot = 0
-            result = []
-            for key in order:
-                if isinstance(after[key].node, DrawableGroup):
-                    slot += 1
-                else:
-                    result.append((key, slot))
-            return result
+        # Reissue ordinary leaves that cross an editable graphic or group.
+        # Duplicating an Office chart would fork its embedded workbook.
+        fixed = {
+            k for k in keys if isinstance(after[k].node, (DrawableGroup, NativeGraphic))
+        }
+        if [k for k in old[parent] if k in fixed] != [k for k in keys if k in fixed]:
+            displaced.update(
+                k for k in fixed if isinstance(after[k].node, NativeGraphic)
+            )
 
-        new = slots(keys)
-        kept = _retained(slots(old[parent]), new)
+        new = _leaf_slots(keys, fixed)
+        kept = _retained(_leaf_slots(old[parent], fixed), new)
         displaced.update(key for key, slot in new if (key, slot) not in kept)
     return displaced
 
