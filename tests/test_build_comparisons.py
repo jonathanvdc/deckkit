@@ -821,4 +821,4 @@ def test_custom_font_metrics_preserve_rich_evidence_and_mixed_tuple_types():
             tolerance=tolerance,
         )
         (finding,) = slide.check(mixed)
-        assert "changed from" in finding.message
+        assert "changed from Source Sans 3 to Source Code Pro" in finding.message

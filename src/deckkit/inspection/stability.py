@@ -27,7 +27,7 @@ from .comparison import (
 )
 from .diagnostics import Diagnostic, Severity
 from .queries import LayoutSelector, optional_selector_for
-from .snapshot import BoundsKind, FontSizeSample, LayoutNode, Space
+from .snapshot import BoundsKind, FontSample, FontSizeSample, LayoutNode, Space
 
 if TYPE_CHECKING:
     from .report import SceneInspection, SlideInspection
@@ -123,21 +123,31 @@ def _describe(a: object, b: object, tolerance: Length | None) -> str:
         for i, (old, new) in enumerate(zip(a.points, b.points), 1):
             if _changed(old, new, tolerance):
                 return f"vertex {i} " + _describe(old, new, tolerance)
-    if (
-        isinstance(a, tuple)
-        and isinstance(b, tuple)
-        and a
-        and b
-        and all(type(sample) is FontSizeSample for sample in a)
-        and all(type(sample) is FontSizeSample for sample in b)
-    ):
-        current = {f.identity: f.size for f in b}
-        for f in a:
-            if f.identity in current and _changed(
-                f.size, current[f.identity], tolerance
-            ):
-                return _describe(f.size, current[f.identity], tolerance)
-        return "has a different set of text runs"
+    if isinstance(a, FontSizeSample) and isinstance(b, FontSizeSample):
+        if a.identity != b.identity:
+            return "has a different set of text runs"
+        if _changed(a.size, b.size, tolerance):
+            return _describe(a.size, b.size, tolerance)
+        if isinstance(a, FontSample) and isinstance(b, FontSample):
+            if a.resolved != b.resolved:
+                before, after = a.resolved, b.resolved
+                if before.preferred_family != after.preferred_family:
+                    return f"changed from {before.preferred_family} to {after.preferred_family}"
+                if before.style != after.style:
+                    return f"changed from {before.style} to {after.style}"
+                return "uses a different resolved font"
+            if a.requested != b.requested:
+                return "requests a different font"
+            if a.text != b.text:
+                return _describe(a.text, b.text, None)
+    if isinstance(a, tuple) and isinstance(b, tuple):
+        if len(a) != len(b):
+            if all(isinstance(s, FontSizeSample) for s in (*a, *b)):
+                return "has a different set of text runs"
+            return f"changed from {len(a)} to {len(b)} items"
+        for old, new in zip(a, b):
+            if _changed(old, new, tolerance):
+                return _describe(old, new, tolerance)
     return f"changed from {reprlib.repr(a)} to {reprlib.repr(b)}"
 
 
