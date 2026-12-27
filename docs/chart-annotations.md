@@ -174,7 +174,7 @@ Use a stable, explicit `series` name to avoid depending on the axis label.
 | Attachment | Name |
 | --- | --- |
 | Observation on a bar or point mark | `cpu.datum(2018)` |
-| Its data label or leader | `cpu.datum(2018, part="label")` or `part="leader"` |
+| Data label or optional point leader | `cpu.datum(2018, part="label")` or `part="leader"` |
 | Missing-value marker on a bar | `cpu.datum(2018, part="missing")` |
 | Interval, its estimate or caps | `cpu.datum(2018, part="interval")` or `part="estimate"`, `"lower"`, `"upper"` |
 | Connected run starting in 2018 | `cpu.run(2018)` |
@@ -184,9 +184,17 @@ Use a stable, explicit `series` name to avoid depending on the axis label.
 A line with `series` and no `key` uses the first observation’s index within
 its group for each run. `cpu.run()` selects the run starting at index zero.
 A lone observation paints a dot when its radius is positive. Use `Anchor`
-for a dot and `cpu.end()` if that dot carries the direct label.
+for a dot and `cpu.end()` if that dot carries the direct label. A zero
+`point_radius` suppresses the marker. The label on a connected run still
+has its own attachment. An interval with zero `cap_length` omits both caps.
+
+Only automatic placement of point and line-end labels can add leaders
+when a label moves. Use `part="leader"` to follow one. Missing leaders,
+omitted labels and clipped observations suppress dependent callouts. Hidden
+marks and labels retain measured geometry and pass visibility on to the
+callout. The `key` callback runs once per observation, including filtered rows.
 
 For grouped marks, select a group with `SeriesKeys("CPU", group="Old")`.
 This is the `group` channel, or the `color` channel when grouping by color.
-Use stable, distinct representations for custom group values. A grouped
+Use stable, distinct `repr` values for custom groups across the chart. A grouped
 mark rejects ambiguous names during preparation.

@@ -24,6 +24,11 @@ def _key(value: str | int) -> str:
     return _escape(key_name(value, "mark"))
 
 
+def validate_series_name(name: str) -> None:
+    if not isinstance(name, str) or not name:
+        raise ValueError("A series name must be a nonempty string")
+
+
 def label_key(key: str) -> str:
     return f"label:{key}"
 
@@ -102,8 +107,7 @@ class SeriesKeys:
     _prefix: str = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
-        if not isinstance(self.name, str) or not self.name:
-            raise ValueError("A series name must be a nonempty string")
+        validate_series_name(self.name)
         prefix = f"series:{_escape(self.name)}"
         if self.group is not _Group.ABSENT:
             prefix += f"/group:{_escape(_group_token(self.group))}"

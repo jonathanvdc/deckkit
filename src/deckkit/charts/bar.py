@@ -33,7 +33,7 @@ from .content import (
     Value,
 )
 from .context import ChartContext
-from .keys import label_key, missing_key, validate_groups
+from .keys import label_key, missing_key, validate_groups, validate_series_name
 from .labels import DataLabel, LabelRequest, LabelSpec, resolve_label
 from .scales import BandScale, BandScaleSpec, LinearScale
 
@@ -123,6 +123,8 @@ class BarMark(ChartContent, Generic[Datum]):
             if isinstance(clipped_label, bool)
             else resolve_label(clipped_label, bar=True),
         )
+        if series is not None:
+            validate_series_name(series)
         object.__setattr__(
             self,
             "series",

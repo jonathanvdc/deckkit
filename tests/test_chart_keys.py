@@ -139,3 +139,22 @@ def test_interval_part_and_missing_bar_names_are_public(compiler):
                 if isinstance(n, DrawableText) and n.text.startswith("test-")
             ]
         ) == len(targets)
+
+
+def test_explicit_empty_series_names_are_rejected_consistently():
+    from deckkit.charts import BarMark, IntervalMark
+
+    for mark in [PointMark, LineMark, BarMark]:
+        with pytest.raises(ValueError, match="series name"):
+            mark([0], x=value("x", float), y=value("y", float), series="")
+    with pytest.raises(ValueError, match="series name"):
+        IntervalMark(
+            [0],
+            category=value("category", str),
+            estimate=value("x", float),
+            lower=value("lo", float),
+            upper=value("hi", float),
+            series="",
+        )
+    with pytest.raises(ValueError, match="series name"):
+        SeriesKeys("")

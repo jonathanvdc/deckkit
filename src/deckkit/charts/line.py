@@ -36,7 +36,7 @@ from .content import (
     Value,
 )
 from .context import ChartContext
-from .keys import SeriesKeys, validate_groups
+from .keys import SeriesKeys, validate_groups, validate_series_name
 from .labels import DataLabel, LabelSpec, resolve_label
 from .scales import BandScale
 
@@ -118,6 +118,8 @@ class LineMark(ChartContent, Generic[Datum]):
         object.__setattr__(self, "stroke", stroke)
         object.__setattr__(self, "point_radius", point_radius)
         object.__setattr__(self, "key", key)
+        if series is not None:
+            validate_series_name(series)
         object.__setattr__(self, "series", series)
         object.__setattr__(self, "x_kind", x_kind)
 

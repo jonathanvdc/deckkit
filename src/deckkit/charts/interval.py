@@ -23,7 +23,7 @@ from .content import (
     Value,
 )
 from .context import ChartContext
-from .keys import SeriesKeys, interval_key, interval_parts
+from .keys import SeriesKeys, interval_key, interval_parts, validate_series_name
 
 Datum = TypeVar("Datum")
 _Axis = Literal["x", "y"]
@@ -92,6 +92,8 @@ class IntervalMark(ChartContent, Generic[Datum]):
         object.__setattr__(self, "point_radius", point_radius)
         object.__setattr__(self, "cap_length", cap_length)
         object.__setattr__(self, "key", key)
+        if series is not None:
+            validate_series_name(series)
         object.__setattr__(self, "series", series or estimate.label)
 
     def _interval(self, datum: Datum) -> tuple[float, float, float] | None:

@@ -32,7 +32,7 @@ from .content import (
     Value,
 )
 from .context import ChartContext
-from .keys import validate_groups
+from .keys import validate_groups, validate_series_name
 from .labels import DataLabel, LabelSpec, resolve_label
 
 
@@ -86,6 +86,8 @@ class PointMark(ChartContent, Generic[Datum]):
         object.__setattr__(self, "x_kind", x_kind)
         object.__setattr__(self, "y_kind", y_kind)
         object.__setattr__(self, "label", resolve_label(label))
+        if series is not None:
+            validate_series_name(series)
         object.__setattr__(self, "series", series or y.label)
         if key is not None and not callable(key):
             raise TypeError("PointMark key must be callable")
