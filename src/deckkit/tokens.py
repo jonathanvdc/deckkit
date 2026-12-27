@@ -147,7 +147,7 @@ class TokenResolver:
         self._parent = parent
         self._cache: dict[DesignToken[Any], Any] = {}
         self._resolving: list[DesignToken[Any]] = []
-        self._assigning: list[tuple[DesignToken[Any], TokenResolver]] = []
+        self._assigning: list[tuple[DesignToken[Any], TokenResolver | None]] = []
 
     def get(self, token: DesignToken[T]) -> T:
         if not isinstance(token, DesignToken):
@@ -162,21 +162,9 @@ class TokenResolver:
 
         self._resolving.append(token)
         try:
-            override, owner = self._nearest_override(token)
-            if override is not None:
-                assert owner is not None
-                self._assigning.append((token, owner))
-                try:
-                    value = override.resolve(self)
-                finally:
-                    self._assigning.pop()
-            else:
-                # Defaults always run against the active scope, so a child override of
-                # a dependency recomputes every downstream token in that scope.
-                value = token.compute_default(self)
-            token.validate(cast(Any, value))
+            value = self._resolve_from(token, self)
             self._cache[token] = value
-            return cast(T, value)
+            return value
         finally:
             self._resolving.pop()
 
@@ -197,35 +185,27 @@ class TokenResolver:
         """Resolve a token while skipping its currently evaluated assignment."""
         for active_token, owner in reversed(self._assigning):
             if active_token is token:
-                value = self._value_without_override(token, owner)
-                token.validate(value)
-                return value
+                if owner is None:
+                    break
+                return self._resolve_from(token, owner._parent)
         raise TokenError(
             f"Design token {token.name!r} has no active assignment to inherit from"
         )
 
-    def _nearest_override(
-        self, token: DesignToken[Any]
-    ) -> tuple[TokenAssignment[Any] | None, TokenResolver | None]:
-        scope: TokenResolver | None = self
-        while scope is not None:
-            if token in scope._overrides:
-                return scope._overrides[token], scope
+    def _resolve_from(self, token: DesignToken[T], scope: TokenResolver | None) -> T:
+        """Find the nearest assignment but compute its dependencies in the active scope."""
+        while scope is not None and token not in scope._overrides:
             scope = scope._parent
-        return None, None
-
-    def _value_without_override(
-        self, token: DesignToken[T], skipped: TokenResolver
-    ) -> T:
-        """Find the next outer assignment and resolve it in the active scope."""
-        scope = skipped._parent
-        while scope is not None:
-            if token in scope._overrides:
-                override = scope._overrides[token]
-                self._assigning.append((token, scope))
-                try:
-                    return cast(T, override.resolve(self))
-                finally:
-                    self._assigning.pop()
-            scope = scope._parent
-        return token.compute_default(self)
+        # A default has no outer value to inherit, even when it was reached
+        # through a chain of transformations.
+        self._assigning.append((token, scope))
+        try:
+            value = (
+                token.compute_default(self)
+                if scope is None
+                else cast(T, scope._overrides[token].resolve(self))
+            )
+            token.validate(value)
+            return value
+        finally:
+            self._assigning.pop()

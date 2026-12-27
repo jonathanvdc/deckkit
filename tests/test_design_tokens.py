@@ -273,3 +273,12 @@ def test_inherited_values_are_validated_before_they_reach_transformations(compil
         broken[token]
     with pytest.raises(TypeError, match="requires Typography"):
         compiler.compile_view(Text("x").font(CodeFont, weight="bold"))
+
+
+def test_inherited_default_cannot_reenter_outer_assignment():
+    from deckkit.themes import TokenError
+
+    size = DesignToken[int]("size", lambda values: values.inherited(size))
+    resolver = TokenResolver({size: size.derive(lambda n: n + 1)})
+    with pytest.raises(TokenError, match="no active assignment"):
+        resolver[size]
