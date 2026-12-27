@@ -14,11 +14,33 @@ _T = TypeVar("_T")
 
 
 @dataclass(frozen=True, eq=False)
-class LayoutValueKey(Generic[_T]):
-    """Keys have identity semantics. Their names are for diagnostics."""
+class _TypedKey(Generic[_T]):
+    """Identity-keyed inputs and outputs share one runtime type contract."""
 
     name: str
     value_type: type[_T]
+    validate: Callable[[_T], None] | None = None
+
+    def checked(self, value: object) -> _T:
+        # Match the numeric widening allowed by static typing, while keeping
+        # boolean flags distinct from physical and proportional quantities.
+        if (
+            self.value_type is float
+            and isinstance(value, int)
+            and not isinstance(value, bool)
+        ):
+            value = float(value)
+        if not isinstance(value, self.value_type):
+            raise TypeError(f"{self.name} requires {self.value_type.__name__}")
+        if self.validate is not None:
+            self.validate(value)
+        return value
+
+
+@dataclass(frozen=True, eq=False)
+class LayoutValueKey(_TypedKey[_T]):
+    """Keys have identity semantics. Their names are for diagnostics."""
+
     bind: Callable[[_T, ProposalBinding], _T] | None = None
 
     def _bound(self, value: _T, binding: ProposalBinding) -> _T:
@@ -38,9 +60,9 @@ class LayoutValues:
     )
 
     def __post_init__(self) -> None:
-        for key, value in self._items:
-            if not isinstance(value, key.value_type):
-                raise TypeError(f"{key.name} requires {key.value_type.__name__}")
+        if self._items:
+            checked = tuple((k, k.checked(v)) for k, v in self._items)
+            object.__setattr__(self, "_items", checked)
 
     def bound(self, binding: ProposalBinding) -> LayoutValues:
         """Resolve dimension-bearing outputs in this caller's coordinates."""

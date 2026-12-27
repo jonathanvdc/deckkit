@@ -104,6 +104,7 @@ from deckkit.inspection import (
 from deckkit.layout import (
     AnchorGeometry,
     DeclaresDependencies,
+    DeclaresPreferences,
     DeclaresRelationships,
     Layout,
     LayoutChild,
@@ -126,11 +127,13 @@ from deckkit.layout import (
     ResolvedPlacement,
     SharedWidth,
     dependencies_of,
+    preferences_of,
     relationships_of,
 )
 from deckkit.layout.policies import (
     BinarySearch,
     FitSelection,
+    FlexWeight,
     select_first_fitting,
     select_largest_fitting,
 )
@@ -200,7 +203,12 @@ from deckkit.views.semantic import (
 from deckkit.views.slides import SectionSlide, SlideWithMargins, TitledSlide
 
 
-class CustomLayout(DeclaresDependencies, DeclaresRelationships):
+class CustomLayout(DeclaresDependencies, DeclaresRelationships, DeclaresPreferences):
+    def preferences(self, children: Sequence[LayoutOccurrence]) -> LayoutValues:
+        values = children[0].traits.preferences
+        assert_type(values.get(FlexWeight), Optional[float])
+        return values.with_value(FlexWeight, 2)
+
     def relationships(
         self, children: Sequence[LayoutOccurrence]
     ) -> Sequence[SharedWidth]:
@@ -676,6 +684,9 @@ def check_api(compiler: Compiler) -> None:
     )
     policy: Layout = CustomLayout()
     assert_type(dependencies_of(policy, ()), LayoutDependencies)
+    assert_type(preferences_of(policy, ()), LayoutValues)
+    assert_type(Text("x").layout_preference(FlexWeight, 2), Text)
+    Text("x").layout_preference(FlexWeight, "2")  # type: ignore[misc]
     assert_type(relationships_of(policy, ()), Sequence[SharedWidth])
     result = compiler.compile_view(CustomLayoutView(policy, text, None))
     assert_type(result, CompiledView)

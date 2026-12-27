@@ -9,7 +9,6 @@ from functools import cached_property
 from typing import (
     TYPE_CHECKING,
     Any,
-    Generic,
     Protocol,
     TypeVar,
     cast,
@@ -27,7 +26,7 @@ from .dimensions import LayoutDimension, LayoutSize
 from .geometry import LayoutGeometry
 from .proposals import ProposedSize
 from .provenance import ProposalBinding, SizeExpression
-from .values import LayoutValues
+from .values import LayoutValues, _TypedKey
 
 if TYPE_CHECKING:
     from ..views import View
@@ -46,12 +45,8 @@ _Value = TypeVar("_Value", bound=Hashable)
 
 
 @dataclass(frozen=True, eq=False)
-class MeasurementKey(Generic[_Value]):
+class MeasurementKey(_TypedKey[_Value]):
     """Identity-keyed, typed input that can vary between layout probes."""
-
-    name: str
-    value_type: type[_Value]
-    validate: Callable[[_Value], None] | None = None
 
 
 @dataclass(frozen=True)
@@ -83,11 +78,9 @@ class MeasurementEnvironment:
     def with_value(
         self, key: MeasurementKey[_Value], value: _Value
     ) -> MeasurementEnvironment:
-        if not isinstance(value, key.value_type):
-            raise TypeError(f"{key.name} requires {key.value_type.__name__}")
-        if key.validate is not None:
-            key.validate(value)
-        return MeasurementEnvironment(self.without(key)._values | {(key, value)})
+        return MeasurementEnvironment(
+            self.without(key)._values | {(key, key.checked(value))}
+        )
 
 
 @dataclass(frozen=True)

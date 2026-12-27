@@ -25,7 +25,7 @@ from ..tokens import (
     TokenResolver,
     _assignments,
 )
-from ..units import Length, pt, require_weight
+from ..units import Length, pt
 
 if TYPE_CHECKING:
     from ..fonts import Font
@@ -316,8 +316,7 @@ class View:
     def flex(self, weight: float = 1) -> Self:
         from ..layout.policies import FlexWeight
 
-        require_weight(weight, "Flex weight")
-        return self.layout_preference(FlexWeight, float(weight))
+        return self.layout_preference(FlexWeight, weight)
 
     def hidden(self, *, when: bool = True) -> Self:
         """Keep this view in layout while hiding its rendered content."""

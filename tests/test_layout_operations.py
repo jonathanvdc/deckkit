@@ -1025,3 +1025,23 @@ def test_transposing_ideal_and_partial_offers_preserves_unbounded_dimensions():
     turned = width.transposed()
     assert turned == ProposedSize(height=pt(100), stack_axis="horizontal")
     assert turned.transposed() == width
+
+
+def test_layout_keys_accept_numeric_widening_and_validate_on_write():
+    from deckkit.layout import LayoutValues, MeasurementEnvironment, MeasurementKey
+    from deckkit.layout.policies import FlexWeight
+    from deckkit.views import Rectangle
+
+    assert Rectangle().layout_preference(FlexWeight, 2) == Rectangle().flex(2)
+    custom = MeasurementKey("ratio", float)
+    for values, key in [
+        (LayoutValues(), FlexWeight),
+        (MeasurementEnvironment(), custom),
+    ]:
+        normalized = values.with_value(key, 2).get(key)
+        assert type(normalized) is float and normalized == 2
+        with pytest.raises(TypeError):
+            values.with_value(key, True)
+    for invalid in (-1, 0, float("inf"), float("nan")):
+        with pytest.raises(ValueError, match="Flex weight"):
+            Rectangle().layout_preference(FlexWeight, invalid)

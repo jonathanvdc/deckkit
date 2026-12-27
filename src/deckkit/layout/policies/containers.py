@@ -27,7 +27,9 @@ from ._distribution import Share, distribute
 
 FlexWidth = LayoutValueKey("flex width", FlexRange)
 FlexHeight = LayoutValueKey("flex height", FlexRange)
-FlexWeight = LayoutValueKey("flex weight", float)
+FlexWeight = LayoutValueKey(
+    "flex weight", float, validate=lambda w: require_weight(w, "Flex weight")
+)
 StretchCrossAxis = LayoutValueKey("stretch cross axis", bool)
 
 
@@ -42,7 +44,6 @@ def _flex_shares(
     for i in indices:
         preferences = children[i].traits.preferences
         weight = preferences.require(FlexWeight)
-        require_weight(weight, "Flex weight")
         limits = preferences.get(key)
         shares[i] = Share(
             weight,
