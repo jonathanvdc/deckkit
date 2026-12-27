@@ -493,3 +493,35 @@ def test_subtraction_roundoff_cannot_turn_reindentation_into_a_content_change(
 
     (build,) = compiler.compile_slide(Demo()).animation.builds
     assert build.effects and all(e.kind == EffectKind.MOVE for e in build.effects)
+
+
+def test_safe_code_breaks_do_not_shape_every_pair_of_hints(monkeypatch):
+    from deckkit import Compiler, _font_metrics
+    from deckkit.themes import ClarityTheme
+    from deckkit.views import Code, TextSelection
+
+    calls = []
+    shape = _font_metrics._shape
+
+    def count(text, font):
+        calls.append(text)
+        return shape(text, font)
+
+    monkeypatch.setattr(_font_metrics, "_shape", count)
+    count_words = 60
+    expression = "f(" + ", ".join(f"x{i:03d}" for i in range(count_words)) + ")"
+    code = (
+        Code(expression)
+        .soft_breaks(TextSelection.literal("x", occurrence="all"), align_after="(")
+        .frame(width=pt(350))
+    )
+    drawing = Compiler(ClarityTheme()).compile_view(code).drawable
+    source = next(
+        n.metadata.text_source for n in drawing.walk() if n.metadata.text_source
+    )
+    assert (
+        "".join(run.text for line in source.measured.lines for run in line.runs)
+        == expression
+    )
+    assert 1 < len(source.measured.lines) < count_words
+    assert len(calls) < count_words

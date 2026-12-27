@@ -23,6 +23,7 @@ from ._font_metrics import (
     baseline_offset,
     measure_run,
     missing_clusters,
+    reusable_advances,
 )
 from ._line_breaks import (
     NO_BREAKS,
@@ -697,7 +698,27 @@ def _reflow(
         )
         return shaper.row(shaper.preserved(fragment, a, columns[a - start]))
 
+    # Use the original shaped advances only for independently breakable
+    # clusters. Final rows are always shaped and painted in their own right.
+    advances = None
+    if (
+        len(original.pieces) == len(line.spans) == 1
+        and not line.spans[0].fallback_fonts
+    ):
+        run = original.pieces[0]
+        cuts = (0, *(columns[hint.offset - start] for hint in breaks), columns[-1])
+        advances = reusable_advances(
+            shaper.measurer, run.text, run.font, run.source.size, cuts
+        )
+
     def measure(a: int, b: int) -> RowMetrics:
+        if advances is not None:
+            width_at = advances
+            left = columns[a - start]
+            return RowMetrics(
+                width_at(left, columns[b - start]),
+                lambda at: width_at(left, columns[at - start]),
+            )
         fragment = shape(a, b)
 
         def caret(at: int) -> Length:

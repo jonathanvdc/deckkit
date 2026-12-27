@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
+from itertools import accumulate
 from pathlib import Path
 from typing import Literal, Protocol
 from warnings import warn
@@ -101,22 +103,28 @@ def _shape(text: str, font: hb.Font) -> hb.Buffer:
 class _Clusters:
     advances: tuple[tuple[int, int], ...]
     missing: frozenset[int]
+    unsafe: frozenset[int]
 
 
-@lru_cache(maxsize=2048)
+@lru_cache(maxsize=128)
 def _clusters(text: str, path: str, index: int) -> _Clusters:
     """Use the same glyph clusters for fallback, advances and carets."""
     font = _shaping_font(path, index)
     advances: dict[int, int] = {}
     missing: set[int] = set()
+    unsafe: set[int] = set()
     for start, end in script_ranges(text):
         buffer = _shape(text[start:end], font)
         for info, pos in zip(buffer.glyph_infos, buffer.glyph_positions):
             cluster = start + info.cluster
             advances[cluster] = advances.get(cluster, 0) + pos.x_advance
+            if info.flags & hb.GlyphFlags.UNSAFE_TO_BREAK:
+                unsafe.add(cluster)
             if info.codepoint == 0:
                 missing.add(cluster)
-    return _Clusters(tuple(sorted(advances.items())), frozenset(missing))
+    return _Clusters(
+        tuple(sorted(advances.items())), frozenset(missing), frozenset(unsafe)
+    )
 
 
 def missing_clusters(
@@ -272,3 +280,38 @@ def measure_run(
 def monotone_sizes(measurer: TextMeasurer) -> bool:
     """Whether this measurer promises monotone metrics for verbatim text."""
     return getattr(measurer, "monotone_sizes", False) is True
+
+
+def reusable_advances(
+    measurer: TextMeasurer,
+    text: str,
+    face: ResolvedFont,
+    size: Length,
+    positions: tuple[int, ...],
+) -> Callable[[int, int], Length] | None:
+    """Exact substring advances when the shaping plan survives every cut.
+
+    Restrict this shortcut to one ASCII script. A slice that loses its only
+    Latin letters could select a different script during segment inference.
+    """
+    if measurer.measure is not PillowMeasurer.measure or not text.isascii():
+        return None
+    script = any(c.isalpha() for c in text)
+    if script and any(
+        not any(c.isalpha() for c in text[a:b])
+        for a, b in zip(positions, positions[1:])
+    ):
+        return None
+    clusters = _clusters(text, face.path, face.index)
+    if clusters.missing or not clusters.unsafe.isdisjoint(positions[1:-1]):
+        return None
+    # A cut inside a ligature is not a cluster boundary.
+    if len(clusters.advances) != len(text):
+        return None
+    units = tuple(accumulate((v for _, v in clusters.advances), initial=0))
+    upem = _shaping_font(face.path, face.index).face.upem
+
+    def width(start: int, end: int) -> Length:
+        return pt((units[end] - units[start]) * size.points / upem)
+
+    return width
