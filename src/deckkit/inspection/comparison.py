@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from functools import cached_property
@@ -466,6 +467,12 @@ class BuildComparison(PlacementQuery[PlacementComparison]):
             return self._index[identity]
         except KeyError:
             raise LookupError(f"No matched placement for {identity}") from None
+
+    @property
+    def change_counts(self) -> dict[ChangeKind, int]:
+        """Count matched placements for every kind, including zero counts."""
+        counts = Counter(kind for pair in self.matched for kind in pair.kinds)
+        return {kind: counts[kind] for kind in ChangeKind}
 
     @property
     def moved(self) -> tuple[PlacementComparison, ...]:

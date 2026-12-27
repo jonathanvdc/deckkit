@@ -822,3 +822,28 @@ def test_custom_font_metrics_preserve_rich_evidence_and_mixed_tuple_types():
         )
         (finding,) = slide.check(mixed)
         assert "changed from Source Sans 3 to Source Code Pro" in finding.message
+
+
+def test_change_counts_respect_scope_direction_and_tolerance():
+    def row(width, hidden):
+        bar = Rectangle().frame(width=pt(width))
+        return HStack(
+            (bar.hidden() if hidden else bar).key("bar"),
+            Text("x").key("label"),
+        )
+
+    slide = builds(row(20, False), row(21, True))
+    for diff in (
+        slide.compare(0, 1),
+        slide.compare(1, 0),
+        slide.compare(1, 1),
+        slide.compare(0, 1, tolerance=pt(1)),
+    ):
+        for selection in (diff, diff.within("bar")):
+            counts = selection.change_counts
+            assert tuple(counts) == tuple(ChangeKind)
+            assert all(
+                total == len(selection.find_all(changed=kind))
+                for kind, total in counts.items()
+            )
+    assert slide.compare(0, 1).within("bar").change_counts[ChangeKind.VISIBILITY]
