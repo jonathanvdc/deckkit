@@ -190,5 +190,23 @@ class NodeGroup(LayoutView):
             ),
         )
 
+    def _reserving(self, hidden: frozenset[str]) -> NodeGroup:
+        """Keep participating slots in order, including newly hidden members."""
+        members = {k: v.hidden(when=k in hidden) for k, v in self.members.items()}
+        result = self._copy()
+        object.__setattr__(result, "members", MappingProxyType(members))
+        object.__setattr__(
+            result,
+            "children",
+            (
+                *(
+                    members[k].key(k) if k in self.policy.participating else None
+                    for k in members
+                ),
+                self.children[-1],
+            ),
+        )
+        return result
+
     def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> Layout:
         return self.policy

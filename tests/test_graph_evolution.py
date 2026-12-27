@@ -63,3 +63,86 @@ def test_evolution_inputs():
         GraphEvolution({1: "bad"})
     with pytest.raises(TypeError, match="collection"):
         GraphElements(nodes="abc")
+
+
+def test_reserve_members_nodes_and_parallel_edges_in_reference_order(compiler):
+    from deckkit.annotations import EdgeEndpoint
+    from deckkit.graphs import Distributed
+    from deckkit.units import pt
+    from deckkit.views import Rectangle
+
+    source = NodeGroup(
+        {"new": "N", "old": "O"}, background=Rectangle(), enclosure="visible"
+    ).font(size=pt(14))
+    port = Port("src", "old", Distributed("bottom"))
+    graph = Graph(
+        {"src": source, "dst": "D", "extra": "E"},
+        [
+            Edge(port, "dst", key="one"),
+            Edge(port, "dst", key="two"),
+            Edge(Port("src", "new"), "extra", key="three"),
+        ],
+        layout=LayeredLayout(),
+        annotations=[Label(EdgeEndpoint("two", "start"), "label", key="label")],
+    ).key("g")
+    sequence = GraphEvolution.revealing(
+        graph,
+        {
+            "opening": GraphElements(),
+            "parallel": GraphElements(edges=["two"]),
+            "expanded": GraphElements(nodes=["extra"], members=[("src", "new")]),
+        },
+    )
+
+    def layout(version):
+        return (
+            compiler.compile_view(sequence.at(version), inspect=True).inspect().layout
+        )
+
+    end = layout("expanded")
+    start = layout("opening")
+    middle = layout("parallel")
+    assert sequence.at("expanded") is graph
+    assert sequence.changes("opening").added == GraphElements(
+        nodes=["src", "dst"], members=[("src", "old")], edges=["one"]
+    )
+    assert sequence.changes("expanded").added.edges == {"three"}
+    assert start.find(key="g").bounds == end.find(key="g").bounds
+    assert start.find(key="old").bounds == end.find(key="old").bounds
+    assert start.find(key="one").path == middle.find(key="one").path
+    assert start.find(key="two").hidden
+    assert start.find(key="label").hidden
+    assert not middle.find(key="label").hidden
+    assert middle.find(key="three").hidden
+    assert not end.find(key="three").hidden
+
+
+@pytest.mark.parametrize(
+    "selection",
+    [
+        GraphElements(nodes=["missing"]),
+        GraphElements(members=[("a", "missing")]),
+        GraphElements(edges=["missing"]),
+        GraphElements(nodes=["b"]),
+    ],
+)
+def test_reveal_rejects_unknown_and_repeated_elements(selection):
+    graph = Graph({"a": "A", "b": "B"}, layout=LayeredLayout())
+    with pytest.raises(ValueError, match="repeated"):
+        GraphEvolution.revealing(graph, {1: selection, 2: GraphElements(nodes=["b"])})
+
+
+def test_edges_to_empty_groups_become_active_with_first_member(compiler):
+    graph = Graph(
+        {"a": NodeGroup({"x": "X"}), "b": "B"},
+        [Edge("a", "b", key="out"), Edge("a", "b", key="forced", visible=True)],
+        layout=LayeredLayout(),
+    )
+    evolution = GraphEvolution.revealing(
+        graph, {0: GraphElements(), 1: GraphElements(members=[("a", "x")])}
+    )
+    assert evolution.changes(0).added.edges == {"forced"}
+    assert evolution.changes(1).added.edges == {"out"}
+    opening = compiler.compile_view(evolution.at(0), inspect=True).inspect().layout
+    assert opening.find(key="out").hidden
+    assert not opening.find(key="forced").hidden

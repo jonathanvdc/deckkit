@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Hashable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Generic, TypeVar
 
@@ -47,6 +47,36 @@ class GraphElements:
             edges=self.edges - other.edges,
         )
 
+    def __or__(self, other: GraphElements) -> GraphElements:
+        return GraphElements(
+            nodes=self.nodes | other.nodes,
+            members=self.members | other.members,
+            edges=self.edges | other.edges,
+        )
+
+    def _reserve(self, graph: Graph) -> Graph:
+        """Project a reference graph without changing order, layout or modifiers."""
+        if not (self.nodes or self.members or self.edges):
+            return graph
+        nodes = dict(graph.nodes)
+        for key, node in graph.nodes.items():
+            if isinstance(node, NodeGroup):
+                hidden = frozenset(m for n, m in self.members if n == key)
+                if hidden:
+                    node = node._reserving(hidden)
+            nodes[key] = node.hidden(when=key in self.nodes)
+        result = graph._copy()
+        object.__setattr__(result, "nodes", MappingProxyType(nodes))
+        object.__setattr__(
+            result,
+            "edges",
+            tuple(
+                replace(edge, visible=False) if str(edge.key) in self.edges else edge
+                for edge in graph.edges
+            ),
+        )
+        return result
+
 
 def _endpoints(edge: Edge) -> tuple[tuple[str, str | None], ...]:
     return tuple(
@@ -66,11 +96,12 @@ def _active(graph: Graph) -> GraphElements:
         if not view._layout_hidden
     }
 
+    populated = {key for key, _ in members}
+
     def available(node: str, member: str | None) -> bool:
         return node in nodes and (
-            member is None
-            or not isinstance(graph.nodes[node], NodeGroup)
-            or (node, member) in members
+            not isinstance(graph.nodes[node], NodeGroup)
+            or (node in populated if member is None else (node, member) in members)
         )
 
     return GraphElements(
@@ -129,6 +160,30 @@ class GraphEvolution(Generic[_K]):
             last = graph
         object.__setattr__(self, "versions", MappingProxyType(dict(versions)))
         object.__setattr__(self, "_previous", MappingProxyType(previous))
+
+    @classmethod
+    def revealing(
+        cls, graph: Graph, stages: Mapping[_K, GraphElements]
+    ) -> GraphEvolution[_K]:
+        """Reveal selected elements cumulatively. Unscheduled elements start active.
+
+        All versions reserve the complete topology. Ordinary visibility inheritance
+        hides incident edges and labels until their targets are visible.
+        """
+        active = _active(graph)
+        later = GraphElements()
+        versions: dict[_K, Graph] = {}
+        for key, added in reversed(tuple(stages.items())):
+            if not isinstance(added, GraphElements):
+                raise TypeError("Each stage must select GraphElements")
+            invalid = added - (active - later)
+            if invalid != GraphElements():
+                raise ValueError(
+                    f"Unknown, inactive or repeated elements in {key!r}: {invalid!r}"
+                )
+            versions[key] = later._reserve(graph)
+            later = later | added
+        return cls({key: versions[key] for key in stages})
 
     def at(self, version: _K) -> Graph:
         return self.versions[version]
