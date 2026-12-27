@@ -130,7 +130,13 @@ class PillowMeasurer:
         require_length(width)
 
         def shape(value: str) -> MeasuredText:
-            return _measure_line(value, face, size, line_spacing)
+            metrics, missing = _measure_line(value, face, size, line_spacing)
+            if missing:
+                warn(
+                    f"Measured font {(metrics.family, metrics.style)} is missing glyphs in {value!r}",
+                    stacklevel=2,
+                )
+            return metrics
 
         paragraphs = text.split("\n")
         if flow == "verbatim":
@@ -165,14 +171,11 @@ class PillowMeasurer:
         )
 
 
-def _carets(
-    value: str, font: hb.Font, size: Length, name: tuple[str | None, str | None]
-) -> tuple[float, ...]:
+def _carets(value: str, font: hb.Font, size: Length) -> tuple[tuple[float, ...], bool]:
     if not value:
-        return (0.0,)
+        return (0.0,), False
     buffer = _shape(value, font)
-    if any(info.codepoint == 0 for info in buffer.glyph_infos):
-        warn(f"Measured font {name} is missing glyphs in {value!r}", stacklevel=3)
+    missing = any(info.codepoint == 0 for info in buffer.glyph_infos)
     # Keep advances from a single shaping pass. Divide a multi-character
     # cluster across its source units in logical order.
     advances: dict[int, int] = {}
@@ -187,21 +190,20 @@ def _carets(
                 (total + advances[a] * i / (b - a)) * size.points / font.face.upem
             )
         total += advances[a]
-    return tuple(carets)
+    return tuple(carets), missing
 
 
 @lru_cache(maxsize=2048)
 def _measure_line(
     text: str, face: ResolvedFont, size: Length, line_spacing: float
-) -> MeasuredText:
+) -> tuple[MeasuredText, bool]:
     """Intrinsic glyph advances are independent of the layout proposal."""
     font = PillowMeasurer._font(face.path, face.index, size.points)
     shaping_font = _shaping_font(face.path, face.index)
-    name = font.getname()
-    carets = _carets(text, shaping_font, size, name)
+    carets, missing = _carets(text, shaping_font, size)
     ascent, descent = (v / 4 for v in font.getmetrics())
     line_height = (ascent + descent) * line_spacing
-    family, style = name
+    family, style = font.getname()
     cap_height = shaping_font.get_metric_position(hb.OTMetricsTag.CAP_HEIGHT)
     if cap_height is None or cap_height <= 0:
         glyph = shaping_font.get_nominal_glyph(ord("H"))
@@ -220,4 +222,4 @@ def _measure_line(
         else None,
         descent=pt(descent),
         carets=carets,
-    )
+    ), missing

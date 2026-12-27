@@ -682,3 +682,16 @@ def test_discarded_spaces_do_not_require_unused_faces(compiler):
     assert result.drawable.children[0].metrics.lines == ("peak 40\u00a0MB",)
     with pytest.raises(FontNotFoundError, match="Missing"):
         compiler.compile_view(line("\u00a0"))
+
+
+def test_cached_shaping_respects_current_warning_filters(make_font):
+    import warnings
+
+    request = Font("Incomplete")
+    face = FileFontResolver({request: str(make_font(request.family))}).resolve(request)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        PillowMeasurer.measure("→", face, pt(20), pt(80), flow="verbatim")
+        warnings.simplefilter("error")
+        with pytest.raises(UserWarning, match="Incomplete.*missing glyphs.*→"):
+            PillowMeasurer.measure("→", face, pt(20), pt(110))
