@@ -25,7 +25,13 @@ from .fonts import FontResolver
 from .geometry import Cutout, PathGeometry, Point, RelativePoint, Transform
 from .identity import ViewIdentity
 from .measurement import TextMeasurer
-from .sizing import LayoutDimension, LayoutSize, SizeContribution, SizeDerivation
+from .sizing import (
+    Binding,
+    LayoutDimension,
+    LayoutSize,
+    SizeContribution,
+    SizeDerivation,
+)
 from .units import Length, pt, require_length
 
 if TYPE_CHECKING:
@@ -115,8 +121,8 @@ class LayoutViolation:
     def bound(self, offer: ProposedSize) -> LayoutViolation:
         return replace(
             self,
-            sizing=self.sizing.bound(offer) if self.sizing else None,
-            available_sizing=self.available_sizing.bound(offer)
+            sizing=offer.binding.sizing(self.sizing) if self.sizing else None,
+            available_sizing=offer.binding.sizing(self.available_sizing)
             if self.available_sizing
             else None,
         )
@@ -192,8 +198,8 @@ class ConstraintFailure:
     def bound(self, offer: ProposedSize) -> ConstraintFailure:
         return replace(
             self,
-            path=tuple(step.bound(offer) for step in self.path),
-            available_source=self.available_source.bound(offer)
+            path=tuple(offer.binding.resolve(step) for step in self.path),
+            available_source=offer.binding.resolve(self.available_source)
             if self.available_source
             else None,
         )
@@ -375,6 +381,10 @@ class ProposedSize:
         """Fill an offered axis, using a fixed length for an unconstrained axis."""
         return self.dimension(axis) or self.fixed(axis, fallback, "fallback")
 
+    @cached_property
+    def binding(self) -> Binding:
+        return Binding(self)
+
     def _local(self) -> ProposedSize:
         def parameter(d: LayoutDimension | None) -> LayoutDimension | None:
             if d is None:
@@ -395,7 +405,7 @@ class ProposedSize:
             if d is None:
                 return None
             if d.source and parent:
-                return replace(d, source=d.source.bound(parent))
+                return replace(d, source=parent.binding.resolve(d.source))
             if d.source:
                 return d
             return LayoutDimension.fixed(
@@ -677,7 +687,7 @@ class Measurement:
         raw = self.plan.geometry
         if self._request is None or self.proposal is None:
             return raw
-        inner = raw.sizing.bound(self.proposal) if raw.sizing else None
+        inner = self.proposal.binding.sizing(raw.sizing) if raw.sizing else None
 
         def source(axis: Dimension) -> SizeContribution:
             return SizeContribution(
@@ -1509,7 +1519,8 @@ class LayoutPlan:
             geometry = primary.plan.geometry
             if geometry.sizing and primary.measurement.proposal:
                 geometry = replace(
-                    geometry, sizing=geometry.sizing.bound(primary.measurement.proposal)
+                    geometry,
+                    sizing=primary.measurement.proposal.binding.sizing(geometry.sizing),
                 )
         return cls(
             geometry,

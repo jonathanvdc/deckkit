@@ -288,3 +288,26 @@ def test_replacing_a_proposed_length_cannot_retain_unrelated_evidence(compiler):
     assert n.sizing.height.label == "canvas"
     with pytest.raises(ValueError, match="must agree"):
         replace(n.proposal.width, value=pt(456))
+
+
+def test_overlay_attribution_shares_probes_without_expanding_all_paths(compiler):
+    from deckkit.views import Rectangle, ZStack
+
+    view = Rectangle().key("leaf")
+    for _ in range(10):
+        view = ZStack(view)
+    scene = compiler.compile_view(view, trace=True).inspect()
+    assert len(scene.trace.requests) == 21
+    width = scene.layout.root.sizing.width
+    assert len(tuple(width.paths())) == 1
+    assert "Width set by 960 pt Rectangle 'leaf'" in scene.layout.root.explain()
+    oversized = (
+        ZStack(Rectangle().frame(width=pt(200)).key("big"))
+        .key("stack")
+        .frame(width=pt(90))
+    )
+    node = compiler.compile_view(oversized, trace=True).layout.find(key="stack")
+    assert len(node.constraints) == 1
+    assert "needs 200 pt" in node.explain()
+    assert node.explain().count("needs 200 pt") == 1
+    assert node.constraints[0].source == node.find(key="big").identity

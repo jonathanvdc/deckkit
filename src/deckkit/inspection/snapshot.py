@@ -197,7 +197,9 @@ def capture(
         if trace and offer is not None:
             offer = offer._bound(parent_offer)
             if geometry.sizing:
-                geometry = replace(geometry, sizing=geometry.sizing.bound(offer))
+                geometry = replace(
+                    geometry, sizing=offer.binding.sizing(geometry.sizing)
+                )
             violations = tuple(v.bound(offer) for v in violations)
         resolved = placement.resolve(parent)
         meta = item.node.metadata

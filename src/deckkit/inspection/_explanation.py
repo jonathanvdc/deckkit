@@ -80,10 +80,24 @@ def describe_size(item: SizeContribution) -> str:
             operator = "×" if op == "multiply" else "÷"
             formula = f"{term(inputs[0], True)} {operator} {part.factor:g}"
         elif op in ("maximum", "minimum") and inputs:
-            winners = part.controlling
-            if len(winners) == 1:
-                return term(winners[0], nested)
-            return f"{op}({join(winners, ', ')})"
+            # A second pass over the same children can tie the first maximum.
+            winners: dict[object, SizeContribution] = {}
+            expanded = set()
+            pending = list(part.controlling)
+            while pending:
+                winner = pending.pop()
+                if winner in expanded:
+                    continue
+                expanded.add(winner)
+                if winner.operation == op and not winner.variants:
+                    pending.extend(winner.controlling)
+                else:
+                    identity = winner.request.identity if winner.request else winner
+                    winners.setdefault((identity, winner.variants), winner)
+            unique = tuple(reversed(winners.values()))
+            if len(unique) == 1:
+                return term(unique[0], nested)
+            return f"{op}({join(unique, ', ')})"
         elif op in ("sum", "difference") and inputs:
             operator = " + " if op == "sum" else " − "
             formula = join(inputs, operator, True)
