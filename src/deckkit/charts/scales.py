@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Hashable, Iterable
 from dataclasses import dataclass
+from functools import cached_property
 from math import ceil, floor, isfinite, log, log1p, nextafter, ulp
 from sys import float_info
 from typing import Generic, TypeVar
@@ -212,7 +213,7 @@ class BandScaleSpec(Generic[Key_co]):
     def __post_init__(self) -> None:
         if not 0 <= self.padding_inner < 1:
             raise ValueError("Band scale inner padding must be between zero and one")
-        if self.padding_outer < 0:
+        if not isfinite(self.padding_outer) or self.padding_outer < 0:
             raise ValueError("Band scale outer padding must be non-negative")
 
     def infer_domain(self, values: Iterable[Category]) -> tuple[Key_co | Category, ...]:
@@ -230,8 +231,22 @@ class BandScaleSpec(Generic[Key_co]):
 
 
 @dataclass(frozen=True)
-class BandScale(Generic[Key_co]):
+class _CategoricalScale(Generic[Key_co]):
     domain: tuple[Key_co, ...]
+
+    @cached_property
+    def _indices(self) -> dict[Hashable, int]:
+        indices: dict[Hashable, int] = {}
+        for i, key in enumerate(self.domain):
+            indices.setdefault(key, i)
+        return indices
+
+    def __contains__(self, value: Hashable) -> bool:
+        return value in self._indices
+
+
+@dataclass(frozen=True)
+class BandScale(_CategoricalScale[Key_co]):
     output: tuple[Length, Length]
     padding_inner: float
     padding_outer: float
@@ -253,10 +268,7 @@ class BandScale(Generic[Key_co]):
         return self.step * (1 - self.padding_inner)
 
     def __call__(self, value: Hashable) -> Length:
-        try:
-            index = self.domain.index(value)
-        except ValueError as error:
-            raise KeyError(value) from error
+        index = self._indices[value]
         offset = self.padding_outer + index
         if self._signed_step < pt(0):
             offset += 1 - self.padding_inner
@@ -282,13 +294,9 @@ class OrdinalScaleSpec(Generic[Key_co, Output_co]):
 
 
 @dataclass(frozen=True)
-class OrdinalScale(Generic[Key_co, Output_co]):
-    domain: tuple[Key_co, ...]
+class OrdinalScale(_CategoricalScale[Key_co], Generic[Key_co, Output_co]):
     output: tuple[Output_co, ...]
 
     def __call__(self, value: Hashable) -> Output_co:
-        try:
-            index = self.domain.index(value)
-        except ValueError as error:
-            raise KeyError(value) from error
+        index = self._indices[value]
         return self.output[index % len(self.output)]

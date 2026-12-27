@@ -178,7 +178,7 @@ def lower_axes(
 def _ticks(scale: ResolvedPositionScale, axis: Axis) -> tuple[float | Hashable, ...]:
     if axis.ticks is not None:
         if isinstance(scale, BandScale):
-            return tuple(v for v in axis.ticks if v in scale.domain)
+            return tuple(v for v in axis.ticks if v in scale)
         if any(not isinstance(v, (int, float)) or not isfinite(v) for v in axis.ticks):
             raise ValueError("Quantitative axis ticks must be finite numbers")
         return tuple(

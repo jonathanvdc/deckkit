@@ -31,7 +31,7 @@ class ChartContext:
     def contains(self, channel: Literal["x", "y"], value: Hashable) -> bool:
         scale = self.x_scale if channel == "x" else self.y_scale
         if isinstance(scale, BandScale):
-            return value in scale.domain
+            return value in scale
         return (
             isinstance(value, (int, float))
             and scale.domain[0] <= value <= scale.domain[1]

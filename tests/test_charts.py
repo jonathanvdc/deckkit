@@ -1108,3 +1108,29 @@ def test_subnormal_log_domain_expands_even_when_base_rounds_to_the_same_value():
     )
     assert scale.domain[0] < scale.domain[1]
     assert len(scale.ticks()) == 2
+
+
+def test_categorical_scales_index_their_domain_once():
+    comparisons = 0
+
+    class Key(int):
+        __hash__ = int.__hash__
+
+        def __eq__(self, other):
+            nonlocal comparisons
+            comparisons += 1
+            return super().__eq__(other)
+
+    keys = tuple(map(Key, range(100)))
+    band = BandScaleSpec().resolve(keys, (pt(0), pt(100)))
+    palette = OrdinalScaleSpec(keys).resolve(keys)
+    for i in range(len(keys)):
+        assert i in band and band.center(i) == pt(i + 0.5)
+        assert i in palette and palette(i) == i
+    assert comparisons < 10 * len(keys)
+
+
+@pytest.mark.parametrize("padding", [float("nan"), float("inf")])
+def test_band_scale_requires_finite_outer_padding(padding):
+    with pytest.raises(ValueError, match="outer padding"):
+        BandScaleSpec(padding_outer=padding)
