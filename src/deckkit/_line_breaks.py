@@ -97,6 +97,18 @@ def plan_rows(
             first.setdefault(hint.group, i)
             last[hint.group] = i
 
+    # Every completion after a break has a final fragment. Its width
+    # without indentation is a lower bound, even for nonmonotone shaping.
+    # A long indivisible suffix otherwise forces exploration of every
+    # zero-overflow prefix when groups interleave.
+    floor = float("inf")
+    for hint in reversed(breaks):
+        suffix = measure(hint.offset, end).width
+        if not exceeds(suffix, limit):
+            floor = 0
+            break
+        floor = min(floor, (suffix - limit).points ** 2)
+
     # Track a caret only as far as its last use.
     uses = {p.align: i for i, p in enumerate(breaks)}
     # A pending group still requires at least one further break. This
@@ -132,7 +144,7 @@ def plan_rows(
             row = Row(left, right, state.indent)
             extent = state.indent + metrics.width
             excess = (extent - limit).points if exceeds(extent, limit) else 0
-            heappush(queue, plan.append(row, following, excess))
+            heappush(queue, plan.append(row, following, excess, floor))
             # A longer fragment can be narrower due to contextual shaping.
             # Only a mandatory break can rule out every longer candidate.
             if point is not None and point.group in state.active:
@@ -180,18 +192,23 @@ class _State:
 class _Plan:
     """Ordered by a lower bound on the cost of completing a row prefix."""
 
-    overflow: float
+    estimate: float
     min_rows: int
     order: tuple[int, ...]
     state: _State | None = field(compare=False)
     rows: tuple[Row, ...] = field(compare=False)
+    overflow: float = field(default=0, compare=False)
 
-    def append(self, row: Row, state: _State | None, excess: float) -> _Plan:
+    def append(
+        self, row: Row, state: _State | None, excess: float, floor: float
+    ) -> _Plan:
         remaining = 0 if state is None else 1 + len(state.active)
+        overflow = self.overflow + excess**2
         return _Plan(
-            self.overflow + excess**2,
+            overflow + (floor if state else 0),
             len(self.rows) + 1 + remaining,
             (*self.order, -row.end),
             state,
             (*self.rows, row),
+            overflow,
         )

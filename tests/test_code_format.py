@@ -330,9 +330,9 @@ def test_no_break_preserves_original_empty_span_metrics(compiler):
 
 
 def test_indentation_uses_the_same_typeface_in_animated_and_static_listings(compiler):
-    from deckkit.views import Code, CodeLine, CodeSpan
-    from deckkit.themes import SpanStyle, Typography
     from deckkit.fonts import Font
+    from deckkit.themes import SpanStyle, Typography
+    from deckkit.views import Code, CodeLine, CodeSpan
 
     def shift(animated):
         line = CodeLine(
@@ -356,3 +356,18 @@ def test_indentation_uses_the_same_typeface_in_animated_and_static_listings(comp
         return anchors["arg"].bounds.x - anchors["start"].bounds.x
 
     assert matches(shift(True), shift(False))
+
+
+def test_unavoidable_suffix_overflow_does_not_force_all_group_subsets():
+    count = 16
+    points = [BreakPoint(i + 1, 0, group=i % count) for i in range(count * 2)]
+    calls = 0
+
+    def measure(a, b):
+        nonlocal calls
+        calls += 1
+        assert calls < 5000
+        return monospace(a, b)
+
+    rows = plan_rows(0, 4 * count, points, pt(count + 1), measure, pt(1))
+    assert len(rows) == 3 and rows[-1].start == count * 2
