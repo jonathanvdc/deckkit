@@ -28,6 +28,7 @@ from .code import (
     CodeMarks,
     CodeMarkView,
 )
+from .code_comparison import CodeChangeKind, CodeComparison, LineChange, LineReference
 from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark, CodeSpan
 from .code_evolution import CodeEvolution
 from .constraint_layout import ConstraintLayout
@@ -59,6 +60,8 @@ __all__ = [
     "BuildAnimatedView",
     "BuildSlot",
     "Canvas",
+    "CodeChangeKind",
+    "CodeComparison",
     "CodeSelection",
     "ColumnWidth",
     "ConstraintLayout",
@@ -81,6 +84,8 @@ __all__ = [
     "LayoutView",
     "Line",
     "LineBand",
+    "LineChange",
+    "LineReference",
     "Modifier",
     "Outline",
     "Path",
