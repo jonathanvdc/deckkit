@@ -475,3 +475,39 @@ def test_nested_reveal_waits_for_all_parallel_slots(compiler):
     assert timings["FAST"] == pytest.approx(0.1)
     assert timings["ABCDE"] == pytest.approx(0.5)
     assert timings["DONE"] == pytest.approx(0.6)
+
+
+def test_reveal_slot_schedules_an_ordinary_descendant_transition(compiler):
+    from deckkit.animation import Endpoint, Transition, WithPrevious
+    from deckkit.backends.pptx_animation import PptxBehaviorKind, plan_slide
+    from deckkit.views import VStack
+
+    class Reveal(Slide, BuildAnimatedView[int]):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def build_state(self, context):
+            return context.state["step"]
+
+        def body(self, context):
+            fade = replace(
+                Transition.fade(), animation=Animation.smooth(0.5, delay=0.05)
+            )
+            return VStack(
+                BuildSlot("child", Text("Label").transition(fade)),
+                BuildSlot("done", "DONE"),
+            ).hidden(when=context.state["step"] == 0)
+
+        def animate_build(self, change, context):
+            return LocalAnimation(
+                (
+                    LocalStep((RevealSlot("child"),), WithPrevious(0.2)),
+                    LocalStep((SetSlot("done", Endpoint.AFTER),), AfterPrevious(0.1)),
+                )
+            )
+
+    slide = compiler.compile_slide(Reveal())
+    fade, done = plan_slide(slide).builds[0].behaviors
+    assert fade.kind is PptxBehaviorKind.FADE_IN
+    assert (fade.delay_ms, fade.duration_ms) == (250, 500)
+    assert done.delay_ms == 850

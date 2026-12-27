@@ -3,9 +3,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from contextlib import nullcontext
 from dataclasses import dataclass, field, fields, replace
-from functools import partial
+from functools import cached_property, partial
 from typing import TYPE_CHECKING, Any
 
+from ._animation_timing import resolve_timing
 from ._bundled_fonts import DefaultFontResolver
 from ._diagnostics import SlideLocation
 from .animation import (
@@ -157,6 +158,22 @@ class _AnimatedDrawable:
     drawable: Drawable
     animation: Animation
     transition: Transition | None
+
+    def timing(
+        self, kind: EffectKind, offset: float = 0
+    ) -> tuple[Animation, Transition | None]:
+        animation = self.animation
+        transition = (
+            self.transition if kind in (EffectKind.INSERT, EffectKind.REMOVE) else None
+        )
+        if offset:
+            animation = replace(animation, delay=offset + animation.delay)
+            if transition:
+                timing = transition.animation
+                transition = replace(
+                    transition, animation=replace(timing, delay=offset + timing.delay)
+                )
+        return animation, transition
 
 
 def _preserve_text_placement(states: list[CompiledView]) -> tuple[CompiledView, ...]:
@@ -311,8 +328,7 @@ def _compile_build(
             continue
         item = b or a
         assert item is not None
-        animation = item.animation
-        transition = item.transition if left is None or right is None else None
+        animation, transition = item.timing(kind)
         effects.append(
             EffectInstance(
                 identity,
@@ -332,12 +348,14 @@ class _BuildSlotEndpoint:
     node: Drawable
     context: Context
 
+    @cached_property
+    def items(self) -> dict[str, _AnimatedDrawable]:
+        return _animation_index(self.node, Animation.discrete())
+
     def artwork(self, motion: _MotionBuild, step: int) -> dict[str, VisualState]:
         return {
             identity: _visual_state(item.drawable, motion.space_for(identity), step)
-            for identity, item in _animation_index(
-                self.node, Animation.discrete()
-            ).items()
+            for identity, item in self.items.items()
         }
 
 
@@ -542,7 +560,7 @@ class _SlotPlayback:
     text_reveal: TextReveal | None = None
 
     def effects(
-        self, target: dict[str, VisualState], timing: Animation
+        self, target: dict[str, VisualState], timing: Animation, *, reveal: bool
     ) -> list[EffectInstance]:
         effects = []
         for identity in dict.fromkeys((*self.current, *target)):
@@ -551,7 +569,12 @@ class _SlotPlayback:
             kind = _effect_kind(before, after)
             if kind is None:
                 continue
-            if (before is None or after is None) and not timing.is_discrete:
+            animation = timing
+            if reveal and identity in self.endpoint.items:
+                animation, transition = self.endpoint.items[identity].timing(
+                    kind, timing.delay
+                )
+            elif (before is None or after is None) and not timing.is_discrete:
                 transition = Transition(
                     TransitionEffect.FADE, TransitionEffect.FADE, timing
                 )
@@ -566,7 +589,7 @@ class _SlotPlayback:
                     kind,
                     before,
                     after,
-                    timing,
+                    animation,
                     transition,
                     self.endpoint.node.identity,
                     space.identity if space else None,
@@ -575,6 +598,9 @@ class _SlotPlayback:
         self.current = target
         self.start = timing.delay
         self.end = timing.delay + timing.duration
+        if reveal:
+            for effect in effects:
+                self.end = max(self.end, resolve_timing(effect).end_ms / 1000)
         return effects
 
 
@@ -795,7 +821,11 @@ def _local_effects(
                         resolve,
                         f"{motion.index}:{version}:{index}",
                     )
-                    effects.extend(slot.effects(target, animation))
+                    effects.extend(
+                        slot.effects(
+                            target, animation, reveal=isinstance(operation, _RevealAt)
+                        )
+                    )
                     slot.end = max(slot.end, delegated_end)
                     end = max(end, slot.end)
 
