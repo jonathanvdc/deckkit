@@ -229,3 +229,23 @@ def test_path_caption_suppresses_when_a_gap_leaves_only_a_dot(compiler):
     )
     assert len(markers) == 1
     assert [n.text for n in labels] == ["Dot"]
+
+
+@pytest.mark.parametrize("visible", [True, False])
+def test_a_stroke_outside_the_domain_reserves_no_inset(compiler, visible):
+    from deckkit.charts import LinearScaleSpec
+
+    def first(width):
+        mark = line(
+            lambda a, b: (
+                LineSegment(Stroke(RED, pt(width)), visible=visible)
+                if a >= 1
+                else LineSegment()
+            ),
+            point_radius=pt(0),
+        )
+        paths, _, _ = draw(compiler, mark, x_scale=LinearScaleSpec(domain=(0, 1)))
+        assert len(paths) == 1
+        return paths[0].bounds
+
+    assert first(148) == first(3)

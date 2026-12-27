@@ -222,12 +222,21 @@ class _Span:
             paint, show = stroke, active
         yield _Run(self.vertices[start:], paint, show)
 
-    @property
-    def width(self) -> Length:
-        return max(
-            ((s.stroke or self.base).width for s in self.connections if s is not None),
-            default=pt(0),
-        )
+    def width(self, context: ChartContext) -> Length:
+        """Reserve all potentially drawn strokes, including future reveals."""
+        width = pt(0)
+        for i, segment in enumerate(self.connections):
+            if segment is None:
+                continue
+            candidate = (segment.stroke or self.base).width
+            if candidate <= width:
+                continue
+            a, b = self.vertices[i : i + 2]
+            if clip_segment(
+                a.project(context), b.project(context), context.data_bounds
+            ):
+                width = candidate
+        return width
 
 
 @dataclass(frozen=True)
@@ -507,7 +516,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
         return _LinePlan(
             runs,
             self._end_label(context, line, spans, runs),
-            max((span.width for span in spans), default=pt(0)),
+            max((span.width(context) for span in spans), default=pt(0)),
         )
 
     def plan(self, context: ChartContext) -> MarkPlan:
