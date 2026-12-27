@@ -66,6 +66,7 @@ class SizeContribution:
         "clamp",
         "transform",
         "minimum",
+        "interpolate",
         "multiply",
         "divide",
         "difference",

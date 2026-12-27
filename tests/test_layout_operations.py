@@ -635,3 +635,17 @@ def test_custom_layout_can_declare_shared_widths(compiler):
     assert [n.bounds.width for n in layout.find_all(view_type=Member)] == [pt(60)] * 2
     with pytest.raises(ValueError, match="Circular shared width"):
         compiler.compile_view(Member(Member(box(20))))
+
+
+def test_interpolated_dimension_retains_offer_and_limits():
+    def w(size):
+        return LayoutDimension.fixed("width", pt(size), trace=True)
+
+    result = w(10).interpolated(w(30), at=w(75), start=w(50), end=w(150))
+    assert result.value == pt(15)
+    assert result.source.factor == 0.25
+    assert [i.extent for i in result.source.inputs] == list(
+        map(pt, (10, 30, 75, 50, 150))
+    )
+    with pytest.raises(ValueError, match="increasing"):
+        w(10).interpolated(w(30), at=w(75), start=w(50), end=w(50))

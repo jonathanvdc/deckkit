@@ -109,6 +109,9 @@ def describe_size(item: SizeContribution) -> str:
             if part.controlling:
                 return term(inputs[0], nested)
             return f"{size} {part.label or 'limit'} (clamped from {term(inputs[0])})"
+        if op == "interpolate" and part.factor is not None:
+            lower, upper, at, _, _ = inputs
+            return f"{size} ({part.factor:.1%} from {term(lower)} to {term(upper)} at {term(at)})"
         if op in ("multiply", "divide") and inputs and part.factor is not None:
             if part.factor == 1:
                 return term(inputs[0], nested)

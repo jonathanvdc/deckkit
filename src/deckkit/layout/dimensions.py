@@ -148,6 +148,35 @@ class LayoutDimension:
     def __truediv__(self, factor: float) -> LayoutDimension:
         return self._scaled(self.value / factor, factor, "divide")
 
+    def interpolated(
+        self,
+        upper: LayoutDimension,
+        *,
+        at: LayoutDimension,
+        start: LayoutDimension,
+        end: LayoutDimension,
+    ) -> LayoutDimension:
+        """Interpolate between two sizes over a bounded range of proposals."""
+        items = (self, upper, at, start, end)
+        if any(d.axis != self.axis for d in items):
+            raise ValueError("Cannot interpolate different axes")
+        if end.value <= start.value:
+            raise ValueError("Interpolation requires an increasing range")
+        fraction = min(
+            1.0, max(0.0, (at.value - start.value) / (end.value - start.value))
+        )
+        value = self.value + (upper.value - self.value) * fraction
+        source = None
+        if any(d.source for d in items):
+            source = SizeContribution(
+                self.axis,
+                value,
+                "interpolate",
+                tuple(d.evidence() for d in items),
+                factor=fraction,
+            )
+        return LayoutDimension(self.axis, value, source)
+
     def clamped(
         self,
         minimum: Length | None = None,
