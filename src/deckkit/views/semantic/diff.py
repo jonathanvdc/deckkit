@@ -8,7 +8,7 @@ from difflib import SequenceMatcher
 from itertools import groupby, zip_longest
 from typing import Literal
 
-from ...context import Context
+from ...context import Context, Environment
 from ...identity import ViewIdentity
 from ...layout import (
     FIRST_BASELINE,
@@ -34,7 +34,7 @@ from ...theme import (
     SurfaceColor,
     Typography,
 )
-from ...tokens import DesignToken, TokenResolver
+from ...tokens import DesignToken, TokenAssignment, TokenResolver
 from ...units import Length, exceeds, pt, require_length
 from ..code import _listing_typography, _resolve_code_line
 from ..code_document import CodeDocument, CodeHighlighter, CodeLine, _scope
@@ -46,6 +46,16 @@ from .semantic_view import StyledSemanticView
 
 DiffRole = Literal["context", "added", "removed"]
 DiffLayout = Literal["unified", "split"]
+
+
+@dataclass(frozen=True)
+class _EnclosingCodeRole(TokenAssignment[Typography]):
+    """Read the outer role lazily. Resolved text records any actual changes."""
+
+    outer: Environment = field(compare=False, repr=False)
+
+    def resolve(self, values: TokenResolver) -> Typography:
+        return self.outer[CodeTextStyle]
 
 
 def _single_line(value: str, name: str) -> None:
@@ -449,13 +459,12 @@ class Diff(StyledSemanticView["Diff.Style"]):
         policy = _DiffLayout(tuple(rows), style, self.width)
         # Only an explicit inline code role needs the enclosing typography.
         # A complete Diff.Style can stand alone on a minimal theme.
-        outer = context.environment
         return (
             _DiffListing(policy, children)
             .with_tokens(
                 _listing_typography(
                     style.typography,
-                    code_role=CodeTextStyle.transform(lambda _: outer[CodeTextStyle]),
+                    code_role=_EnclosingCodeRole(context.environment),
                 )
             )
             .background(Rectangle(fill=style.background))

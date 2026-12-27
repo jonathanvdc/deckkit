@@ -759,3 +759,13 @@ def test_complete_diff_style_does_not_require_an_unused_code_role():
         text_role="code"
     )
     assert {s.size for s in runs} == {pt(30)}
+
+
+def test_unchanged_diff_uses_stable_typography_assignments():
+    from deckkit.views.semantic import Diff
+
+    view = Diff.from_text("foo", "bar")
+    compiler = Compiler(ClarityTheme())
+    assert not compiler.changes(
+        compiler.compile_view(view), compiler.compile_view(view)
+    )
