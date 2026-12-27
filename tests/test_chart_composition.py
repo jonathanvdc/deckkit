@@ -696,3 +696,23 @@ def test_mark_plans_reuse_selected_label_and_radius(compiler, kind):
         draw(compiler, mark, x_scale=LinearScaleSpec(domain=(0, 1)))
         assert labels == ([0, 1] if kind is PointMark else [1]) * n
         assert radii == ([0, 1] if kind is PointMark else []) * n
+
+
+def test_bar_label_selection_runs_once_and_only_for_eligible_rows(compiler):
+    normal = []
+    clipped = []
+    mark = BarMark(
+        [None, -1, 1, 5, 10],
+        x=value("x", str),
+        y=value("y", lambda row: row),
+        label=lambda row: normal.append(row) or str(row),
+        clipped_label=lambda row: clipped.append(row) or str(row),
+    )
+    for n in range(1, 3):
+        draw(
+            compiler,
+            mark,
+            y_scale=LinearScaleSpec(domain=(0.5, 2)),
+            x_scale=BandScaleSpec(domain=("None", "-1", "1", "5")),
+        )
+        assert normal == [1] * n and clipped == [5] * n

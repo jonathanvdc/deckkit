@@ -137,6 +137,14 @@ class BarMark(ChartContent, Generic[Datum]):
 
 
 @dataclass(frozen=True)
+class _Bar(Generic[Datum]):
+    item: Observation[Datum, PositionValue | None]
+    category: PositionValue
+    amount: float | None
+    label: tuple[DataLabel[Datum], str] | None
+
+
+@dataclass(frozen=True)
 class _Bars(PreparedChartContent, Generic[Datum]):
     mark: BarMark[Datum]
     data: tuple[Observation[Datum, PositionValue | None], ...]
@@ -191,7 +199,9 @@ class _Bars(PreparedChartContent, Generic[Datum]):
         text = spec.text(datum) if spec.text else str(raw).removesuffix(".0")
         return (spec, text) if text is not None else None
 
-    def layout(self, context: ChartContext) -> MarkLayout:
+    def _layout(
+        self, context: ChartContext, bars: tuple[_Bar[Datum], ...]
+    ) -> MarkLayout:
         result = MarkLayout()
         vertical = self.mark.orientation == "vertical"
         band: Literal["x", "y"] = "x" if vertical else "y"
@@ -207,22 +217,10 @@ class _Bars(PreparedChartContent, Generic[Datum]):
             groups = BandScaleSpec[Hashable]().resolve(self.groups, (pt(0), width))
             width = groups.bandwidth
 
-        for item in self.data:
-            datum, group = item.row, item.group
-            category, raw = self._values(item)
-            if not context.contains(band, category):
-                continue
-            visible = item.visible
-            if raw is None:
-                if (
-                    self.mark.missing_label is None
-                    or not lower <= self.mark.baseline <= upper
-                ):
-                    continue
-            elif self._outside(raw, scale.domain):
-                continue
-
-            start = context.position(band, category)
+        for bar in bars:
+            item, raw = bar.item, bar.amount
+            datum, group, visible = item.row, item.group, item.visible
+            start = context.position(band, bar.category)
             if groups is not None:
                 start += groups(group)
             center = start + width / 2
@@ -255,9 +253,8 @@ class _Bars(PreparedChartContent, Generic[Datum]):
                 else self.mark.fill
             )
             result.add(Rect(bounds, fill=fill, key=key), visible=visible)
-            selected = self._label(datum, raw, scale.domain)
-            if selected is not None:
-                spec, label = selected
+            if bar.label is not None:
+                spec, label = bar.label
                 inside = spec.position == "inside"
                 # Screen y increases downwards. Anchor the label at the free end,
                 # including when the bar extends below or left of its baseline.
@@ -321,20 +318,21 @@ class _Bars(PreparedChartContent, Generic[Datum]):
         scale = context.y_scale if vertical else context.x_scale
         assert not isinstance(scale, BandScale)
         positive = negative = pt(0)
-        if self.mark.label is None and not self.mark.clipped_label:
-            return MarkPlan(
-                self.layout,
-            )
+        bars: list[_Bar[Datum]] = []
         for item in self.data:
-            datum = item.row
             category, raw = self._values(item)
-            if (
-                raw is None
-                or self._outside(raw, scale.domain)
-                or not context.contains("x" if vertical else "y", category)
-            ):
+            if not context.contains("x" if vertical else "y", category):
                 continue
-            selected = self._label(datum, raw, scale.domain)
+            if raw is None:
+                if self.mark.missing_label is not None and context.contains(
+                    "y" if vertical else "x", self.mark.baseline
+                ):
+                    bars.append(_Bar(item, category, None, None))
+                continue
+            if self._outside(raw, scale.domain):
+                continue
+            selected = self._label(item.row, raw, scale.domain)
+            bars.append(_Bar(item, category, raw, selected))
             if selected is None or selected[0].position == "inside":
                 continue
             bounds = _label_bounds(context.canvas, selected[1])
@@ -343,8 +341,9 @@ class _Bars(PreparedChartContent, Generic[Datum]):
                 negative = max(negative, space)
             else:
                 positive = max(positive, space)
+        in_domain = tuple(bars)
         return MarkPlan(
-            self.layout,
+            lambda final: self._layout(final, in_domain),
             labels=ChartOverflow(top=positive, bottom=negative)
             if vertical
             else ChartOverflow(left=negative, right=positive),
