@@ -491,7 +491,7 @@ class LayoutContext:
     _shared_width: (
         Callable[
             [_SharedWidthGroup, MeasurementEnvironment],
-            tuple[Length, SizeContribution | None],
+            LayoutDimension,
         ]
         | None
     ) = field(default=None, repr=False, compare=False)
@@ -705,6 +705,25 @@ class Placement:
             annotation or not self.plan.placements,
         )
 
+    @property
+    def projected_size(self) -> LayoutSize:
+        size = self.measurement.size
+        if not self.rotation:
+            return size
+        fit = self.fitting_bounds
+
+        def project(axis: Dimension) -> LayoutDimension:
+            parts = [
+                d
+                for d in (size.width, size.height)
+                if AxisSet.of(d.axis).rotated(self.rotation).on(axis)
+            ]
+            return LayoutDimension.projected(
+                axis, getattr(fit, axis), parts, f"rotation {self.rotation:g}°"
+            )
+
+        return LayoutSize(project("width"), project("height"))
+
     def with_plan(self, plan: LayoutPlan) -> Placement:
         return replace(self, measurement=replace(self.measurement, plan=plan))
 
@@ -870,6 +889,33 @@ class LayoutGeometry:
             LayoutSize(w, h).sizing
             if fitting_bounds is None or fitting_bounds == box
             else None,
+        )
+
+    @classmethod
+    def enclosing(
+        cls, allocation: LayoutSize, placements: Sequence[Placement]
+    ) -> LayoutGeometry:
+        """Keep allocation and the union of participating content distinct."""
+        if all(
+            p.contributes_to_fit and p.plan.geometry.fitting_bounds == p.plan.bounds
+            for p in placements
+        ):
+            return cls.box(allocation.width, allocation.height)
+        contributors = [p for p in placements if p.contributes_to_fit]
+        fit = cls.union(contributors)
+
+        def project(axis: Dimension) -> LayoutDimension:
+            return LayoutDimension.projected(
+                axis,
+                getattr(fit, axis),
+                [p.projected_size.dimension(axis) for p in contributors],
+                "placed bounds",
+            )
+
+        return cls(
+            Bounds(pt(0), pt(0), allocation.width.value, allocation.height.value),
+            fit,
+            LayoutSize(project("width"), project("height")).sizing,
         )
 
     @staticmethod
@@ -1171,7 +1217,7 @@ class FitsWithin:
             required,
             subject=p.child.view_identity,
             kind=self.kind,
-            sizing=p.plan.sizing if not p.rotation else None,
+            sizing=p.projected_size.sizing if p.rotation else p.plan.sizing,
         )
 
     @property
@@ -1325,6 +1371,28 @@ class LayoutPlan:
         )
 
     @classmethod
+    def rotating(
+        cls, child: LayoutChild, measurement: Measurement, degrees: float
+    ) -> LayoutPlan:
+        from .geometry import rotated_size
+
+        width, height = rotated_size(measurement.width, measurement.height, degrees)
+        p = Placement(
+            child,
+            measurement,
+            (width - measurement.width) / 2,
+            (height - measurement.height) / 2,
+            rotation=degrees,
+        )
+        return cls.box(
+            width,
+            height,
+            (p,),
+            fitting_bounds=p.fitting_bounds,
+            sizing=p.projected_size.sizing,
+        ).forwarding(p)
+
+    @classmethod
     def framing(
         cls,
         child: LayoutChild,
@@ -1471,16 +1539,11 @@ class _SharedWidthLayout:
         (child,) = children
         plan = child.measure(ProposedSize())
         assert context._shared_width is not None
-        width, source = context._shared_width(self.group, context.environment)
+        width = context._shared_width(self.group, context.environment)
         return LayoutPlan.box(
             width,
-            plan.height,
-            (Placement(child, plan, (width - plan.width) / 2),),
-            sizing=SizeDerivation(
-                source, context.sizing_of(plan, allocation=True).height
-            )
-            if source
-            else None,
+            plan.allocation.height,
+            (Placement(child, plan, (width.value - plan.width) / 2),),
         )
 
 
@@ -1683,17 +1746,12 @@ def _measure_tree(
     @cache
     def shared_width(
         group: _SharedWidthGroup, environment: MeasurementEnvironment
-    ) -> tuple[Length, SizeContribution | None]:
+    ) -> LayoutDimension:
         plans = [
             child.measure(ProposedSize(), environment=environment)
             for child in shared_widths[group]
         ]
-        extent = max(p.width for p in plans)
-        if not context.tracing:
-            return extent, None
-        return extent, SizeContribution.maximum(
-            "width", [context.sizing_of(p, allocation=True).width for p in plans]
-        )
+        return LayoutDimension.maximum("width", [p.allocation.width for p in plans])
 
     context = replace(context, _shared_width=shared_width)
     child = _Child(node, context, shared_widths)

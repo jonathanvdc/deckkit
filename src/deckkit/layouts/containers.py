@@ -18,17 +18,8 @@ from ..layout import (
     VerticalAlignment,
     resolve_vertical_alignment,
 )
-from ..sizing import SizeContribution, SizeDerivation
+from ..sizing import LayoutDimension, LayoutSize, SizeContribution, SizeDerivation
 from ..units import Length, pt, require_length
-
-
-def _container(
-    width: Length, height: Length, placements: tuple[Placement, ...]
-) -> LayoutPlan:
-    fit = None
-    if any(p.plan.geometry.fitting_bounds != p.plan.bounds for p in placements):
-        fit = LayoutGeometry.union(placements)
-    return LayoutPlan.box(width, height, placements, fitting_bounds=fit)
 
 
 def _flex_shares(
@@ -181,7 +172,15 @@ class StackLayout:
             cursor += main(measured) + self.spacing
         extent = max(pt(0), cursor - self.spacing)
         width, height = (extent, other) if horizontal else (other, extent)
-        plan = _container(width, height, tuple(placements))
+        plan = LayoutPlan(
+            LayoutGeometry.enclosing(
+                LayoutSize(
+                    LayoutDimension("width", width), LayoutDimension("height", height)
+                ),
+                placements,
+            ),
+            tuple(placements),
+        )
         if context.tracing and placements:
             inputs = [context.sizing_of(p.measurement) for p in placements]
             gaps = self.spacing * (len(placements) - 1)
@@ -223,13 +222,14 @@ class OverlayLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
-        unconstrained_axis = ProposedSize(proposal.width, proposal.height)
-        initial = [child.measure(unconstrained_axis) for child in children]
-        width = max((measured.width for measured in initial), default=pt(0))
-        height = max((measured.height for measured in initial), default=pt(0))
-        plans = [child.measure(ProposedSize(width, height)) for child in children]
-        width = max([width] + [measured.width for measured in plans])
-        height = max([height] + [measured.height for measured in plans])
+        offer = proposal.replacing(stack_axis=None)
+        initial = LayoutSize.maximum(
+            [child.measure(offer).allocation for child in children]
+        )
+        resolved = offer.replacing(width=initial.width, height=initial.height)
+        plans = [child.measure(resolved) for child in children]
+        allocation = LayoutSize.maximum([initial, *(p.allocation for p in plans)])
+        width, height = allocation.width.value, allocation.height.value
         placements = tuple(
             Placement(
                 child,
@@ -239,37 +239,7 @@ class OverlayLayout:
             )
             for child, measured in zip(children, plans)
         )
-        plan = _container(width, height, placements)
-        if not context.tracing or not plans:
-            return plan
-        # Initial probes can establish a larger allocation than the final pass.
-        initial_sizes = [context.sizing_of(p, allocation=True) for p in initial]
-        final_sizes = [context.sizing_of(p, allocation=True) for p in plans]
-
-        def derive(axis: Dimension) -> SizeContribution:
-            extent = getattr(plan.geometry.fitting_bounds, axis)
-            if any(p.geometry.fitting_bounds != p.geometry.bounds for p in plans):
-                return SizeContribution(
-                    axis,
-                    extent,
-                    "transform",
-                    tuple(context.sizing_of(p).dimension(axis) for p in plans),
-                    "placed bounds",
-                )
-            items = [s.dimension(axis) for s in initial_sizes]
-            items.extend(
-                b.dimension(axis)
-                for a, b in zip(initial_sizes, final_sizes)
-                if b.dimension(axis).extent > a.dimension(axis).extent
-            )
-            return SizeContribution.maximum(axis, items)
-
-        return replace(
-            plan,
-            geometry=replace(
-                plan.geometry, sizing=SizeDerivation(derive("width"), derive("height"))
-            ),
-        )
+        return LayoutPlan(LayoutGeometry.enclosing(allocation, placements), placements)
 
 
 @dataclass(frozen=True)

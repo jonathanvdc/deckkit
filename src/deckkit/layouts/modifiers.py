@@ -31,7 +31,7 @@ from ..layout import (
     Placement,
     ProposedSize,
 )
-from ..sizing import LayoutDimension, LayoutSize, SizeContribution, SizeDerivation
+from ..sizing import LayoutDimension, LayoutSize
 from ..units import Length, pt
 from ..views.modifier_views import (
     EdgeInsets,
@@ -490,37 +490,5 @@ class RotationLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
-        from ..geometry import rotated_size
-
         (child,) = children
-        measured = child.measure(proposal)
-        w, h = rotated_size(measured.width, measured.height, self.degrees)
-        primary = Placement(
-            child,
-            measured,
-            (w - measured.width) / 2,
-            (h - measured.height) / 2,
-            rotation=self.degrees,
-        )
-        sizing = None
-        if context.tracing:
-            source = context.sizing_of(measured)
-
-            def transformed(axis: Dimension) -> SizeContribution:
-                parts = tuple(
-                    c
-                    for c in (source.width, source.height)
-                    if AxisSet.of(c.axis).rotated(self.degrees).on(axis)
-                )
-                return SizeContribution(
-                    axis,
-                    getattr(primary.fitting_bounds, axis),
-                    "transform",
-                    parts,
-                    f"rotation {self.degrees:g}°",
-                )
-
-            sizing = SizeDerivation(transformed("width"), transformed("height"))
-        return LayoutPlan.box(
-            w, h, (primary,), fitting_bounds=primary.fitting_bounds, sizing=sizing
-        ).forwarding(primary)
+        return LayoutPlan.rotating(child, child.measure(proposal), self.degrees)

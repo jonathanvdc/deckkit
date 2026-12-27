@@ -21,7 +21,6 @@ from ..layout import (
     ProposedSize,
 )
 from ..layouts import StackLayout
-from ..sizing import SizeContribution, SizeDerivation
 from ..units import Length, pt, require_length
 from ..views import LayoutView, View
 from ..views.view import _as_view
@@ -60,9 +59,6 @@ class _GroupLayout:
     ) -> LayoutPlan:
         pad = self.padding
 
-        def inner(size: Length | None) -> Length | None:
-            return None if size is None else max(pt(0), size - 2 * pad)
-
         all_members = children[: len(self.names)]
         members = tuple(c for c in all_members if self.reserve_hidden or not c.hidden)
         names = {
@@ -70,16 +66,15 @@ class _GroupLayout:
         }
         content = (
             self.layout.measure(
-                ProposedSize(
-                    inner(proposal.width), inner(proposal.height), proposal.stack_axis
-                ),
+                proposal.inset(2 * pad, 2 * pad),
                 members,
                 context,
             )
             if members
             else LayoutPlan.box(pt(0), pt(0))
         )
-        width, height = content.width + 2 * pad, content.height + 2 * pad
+        size = content.geometry.allocation.padded(2 * pad, 2 * pad)
+        width, height = size.width.value, size.height.value
         placements = tuple(
             replace(p, x=p.x + pad, y=p.y + pad) for p in content.placements
         )
@@ -110,25 +105,8 @@ class _GroupLayout:
                 for name in self.names
             },
         )
-        sizing = None
-        if context.tracing:
-            inner_size = content.sizing
-            if inner_size is None or content.geometry.fitting_bounds != content.bounds:
-                inner_size = SizeDerivation(
-                    SizeContribution(
-                        "width", content.width, "fixed", label="member allocation"
-                    ),
-                    SizeContribution(
-                        "height", content.height, "fixed", label="member allocation"
-                    ),
-                )
-            sizing = inner_size.padded(2 * pad, 2 * pad)
         plan = LayoutPlan.box(
-            width,
-            height,
-            placements,
-            exports=LayoutExports(node=geometry),
-            sizing=sizing,
+            size.width, size.height, placements, exports=LayoutExports(node=geometry)
         )
         if len(children) == len(all_members) or (fit and visible is None):
             return plan

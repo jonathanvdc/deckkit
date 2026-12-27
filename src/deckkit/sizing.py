@@ -185,6 +185,22 @@ class LayoutDimension:
     def __sub__(self, other: LayoutDimension | Length) -> LayoutDimension:
         return self.subtracting(other)
 
+    @classmethod
+    def projected(
+        cls,
+        axis: Dimension,
+        extent: Length,
+        inputs: Sequence[LayoutDimension],
+        label: str,
+    ) -> LayoutDimension:
+        """The extent of an already transformed rectangle in its new coordinates."""
+        source = None
+        if any(d.source for d in inputs):
+            source = SizeContribution(
+                axis, extent, "transform", tuple(d.evidence() for d in inputs), label
+            )
+        return cls(axis, extent, source)
+
     def _scaled(
         self, value: Length, factor: float, operation: Literal["multiply", "divide"]
     ) -> LayoutDimension:
@@ -269,6 +285,9 @@ class LayoutDimension:
 class LayoutSize:
     width: LayoutDimension
     height: LayoutDimension
+
+    def dimension(self, axis: Dimension) -> LayoutDimension:
+        return self.width if axis == "width" else self.height
 
     def variant(self, key: Hashable) -> LayoutSize:
         def mark(d: LayoutDimension) -> LayoutDimension:
