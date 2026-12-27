@@ -149,6 +149,29 @@ def test_nonmonotone_alternatives_search_the_entire_range():
     assert text.font_size == pt(18.7)
 
 
+@pytest.mark.parametrize("trace", [False, True])
+def test_nested_font_participants_preserve_nonmonotone_alternatives(trace):
+    from deckkit import Compiler
+    from deckkit.themes import ClarityTheme
+    from deckkit.views import ViewThatFits
+
+    # Both the smallest and largest offers overflow. The nested participant
+    # can grow monotonically, but the first child's choice changes at 18 pt.
+    alternatives = ViewThatFits(Code("\n".join(["abcdefghij"] * 5)), Code("12345678"))
+    view = (
+        VStack(alternatives, Code("x").fit_font(), spacing=pt(0))
+        .fit_font(sizes=[pt(n) for n in (8, 14, 18, 20)])
+        .frame(width=pt(90), height=pt(65))
+    )
+    scene = Compiler(ClarityTheme()).compile_view(view, inspect=True, trace=trace)
+    assert not scene.layout.root.overflow
+    assert [
+        (d.text, d.font_size)
+        for d in scene.drawable.walk()
+        if isinstance(d, DrawableText)
+    ] == [("12345678", pt(18)), ("x", pt(18))]
+
+
 def test_custom_font_candidates_and_axes(compiler):
     line = Text("hello", flow="verbatim").font(size=pt(20), line_height=pt(40))
 

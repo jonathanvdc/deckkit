@@ -253,7 +253,9 @@ class FontParticipantLayout:
         if inner.inputs is None:
             return LayoutDependencies()
         keys = (inner.inputs - {FontSize}) | {SharedFontSize}
-        safe = inner.monotone - {FontSize}
+        # Both inputs now receive the same value. Recompute the guarantee
+        # even if nested participants already marked their own input safe.
+        safe = inner.monotone - {FontSize, SharedFontSize}
         if inner.is_monotone(FontSize) and inner.is_monotone(SharedFontSize):
             safe |= {SharedFontSize}
         return LayoutDependencies(keys, safe)
