@@ -484,3 +484,32 @@ def test_swapping_native_groups_preserves_editable_layers(
                 else:
                     visible.discard(target)
         assert "".join(s.text for s in labels if s.shape_id in visible) == order
+
+
+def test_layer_swap_survives_a_superseded_content_update(compiler, tmp_path):
+    from deckkit.animation import Animation, TimelineStep, WithPrevious
+    from deckkit.views import State
+
+    class Status(Slide):
+        def timeline(self):
+            return SlideTimeline(
+                State(step=0),
+                (
+                    TimelineStep(
+                        State(step=1), animation=Animation.discrete(delay=0.5)
+                    ),
+                    TimelineStep(State(step=2), WithPrevious(0.1)),
+                ),
+            )
+
+        def body(self, context):
+            step = context.state["step"]
+            a = Text("Foreground").key("a")
+            b = Text("Loading" if step == 1 else "Background").key("b")
+            return ZStack(a, b) if step < 2 else ZStack(b, a)
+
+    output = tmp_path / "layers.pptx"
+    pptx.render(CompiledDeck((compiler.compile_slide(Status()),)), output)
+    page = Presentation(output).slides[0]
+    assert [s.text for s in page.shapes] == ["Background", "Foreground", "Background"]
+    assert page.element.xpath(".//p:cTn[@grpId]/@presetClass") == ["exit", "entr"]

@@ -7,7 +7,6 @@ from dataclasses import replace
 from typing import Any
 
 from .._diagnostics import SlideLocation
-from ..animation import BuildProgram, EffectInstance, EffectKind, VisualState
 from ..compiler import CompiledSlide
 from ..drawables import Bounds, Drawable, DrawableGroup
 from ..effects import ResolvedShadow
@@ -79,20 +78,14 @@ class _SlideWriter:
             return
 
         self._register_motion_spaces()
-        program = self.compiled.animation
+        animation = plan(self.compiled.animation, location=self.location)
         builds = []
-        for step, build in enumerate(program.builds, start=1):
+        for step, build in enumerate(animation.builds, start=1):
             with self.location.context(step):
-                builds.append(
-                    _regroup(
-                        build,
-                        self.states[step - 1],
-                        self.states[step],
-                        self.spaces.keys(),
-                    )
+                lowered = _regroup(
+                    build, self.states[step - 1], self.states[step], self.spaces.keys()
                 )
-        animation = plan(replace(program, builds=tuple(builds)), location=self.location)
-        for step, lowered in enumerate(animation.builds, start=1):
+            builds.append(lowered)
             self.order.begin_build(
                 step,
                 {b.identity for b in lowered.behaviors if b.replacement is not None},
@@ -113,7 +106,7 @@ class _SlideWriter:
         append_timing(
             self.slide,
             self.compiled.initial.drawable.bounds,
-            self._group_visibility(animation.builds),
+            self._group_visibility(tuple(builds)),
             self.targets,
             self.location,
         )
@@ -291,13 +284,14 @@ class _SlideWriter:
 
 
 def _regroup(
-    build: BuildProgram,
+    build: PptxBuild,
     before: dict[str, ExportItem],
     after: dict[str, ExportItem],
     spaces: AbstractSet[str],
-) -> BuildProgram:
-    effects = list(build.effects)
-    effect_indices = {effect.identity: i for i, effect in enumerate(effects)}
+) -> PptxBuild:
+    """Enforce PowerPoint stacking after resolving the visual timeline."""
+    behaviors = list(build.behaviors)
+    indices = {behavior.identity: i for i, behavior in enumerate(behaviors)}
     reordered = reordered_shapes(before, after)
     for identity, new in after.items():
         if identity not in before:
@@ -313,27 +307,22 @@ def _regroup(
             raise ValueError(
                 f"{identity}: cannot change PowerPoint groups within a motion space"
             )
-        # PowerPoint cannot animate z-order. Switch versions at the build.
-        left = VisualState(old.node.bounds, old.node)
-        right = VisualState(new.node.bounds, new.node)
-        original_index = effect_indices.get(identity)
-        original = effects[original_index] if original_index is not None else None
-        if original is not None and original.local_slot is not None:
-            raise ValueError(
-                f"Build slot {original.local_slot} changes PowerPoint groups during its animation"
-            )
-        # Versions of a group with different shadow settings switch at the
-        # build boundary. Descendants start at the new version's geometry.
-        same_group_path = tuple(key.identity for key in old.parent) == tuple(
-            key.identity for key in new.parent
+        index = indices.get(identity)
+        if index is not None:
+            original = behaviors[index]
+            if original.local_slot is not None:
+                raise ValueError(
+                    f"Build slot {original.local_slot} changes PowerPoint groups during its animation"
+                )
+            if original.replacement is not None:
+                continue
+        # A layer change requires its own native shape even if an authored
+        # content update was superseded and the two visible states are equal.
+        replacement = PptxBehavior(
+            identity, PptxBehaviorKind.DISCRETE, 0, 0, replacement=new.node
         )
-        replacement = (
-            EffectInstance(identity, EffectKind.CHANGE, left, right)
-            if original is None or same_group_path
-            else replace(original, kind=EffectKind.CHANGE)
-        )
-        if original_index is None:
-            effects.append(replacement)
+        if index is None:
+            behaviors.append(replacement)
         else:
-            effects[original_index] = replacement
-    return replace(build, effects=tuple(effects))
+            behaviors[index] = replacement
+    return replace(build, behaviors=tuple(behaviors))
