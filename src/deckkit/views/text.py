@@ -7,13 +7,13 @@ from functools import cached_property
 from typing_extensions import Self
 
 from ..animation import (
-    _DEFAULT_TYPING,
     BuildChange,
     LocalAnimation,
     LocalStep,
     TypeSlot,
     Typing,
 )
+from ..animation.slots import _DEFAULT_TYPING
 from ..context import Context
 from ..expanded_views import ExpandedMetadata, ExpandedText
 from ..layout.policies import TextLayout

@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Generic
+from typing import Generic, TypeVar
 
-from ..animation import BuildChange, LocalAnimation, Model
+from ..animation import BuildChange, LocalAnimation
 from ..context import Context
 from .composite_view import CompositeView
 from .view import View, _as_view
+
+Model = TypeVar("Model")
 
 
 class BuildAnimatedView(Generic[Model]):

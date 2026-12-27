@@ -11,7 +11,6 @@ from typing import Literal
 from typing_extensions import Self
 
 from ...animation import (
-    _DEFAULT_TYPING,
     AfterPrevious,
     BuildChange,
     LocalAnimation,
@@ -20,6 +19,7 @@ from ...animation import (
     TypeSlot,
     Typing,
 )
+from ...animation.slots import _DEFAULT_TYPING
 from ...canvas import Stroke
 from ...context import Context
 from ...geometry import RelativePoint

@@ -24,12 +24,10 @@ from .animation import (
     Transition,
     TransitionEffect,
     VisualState,
-    _RevealAt,
-    _SlotDestination,
-    _TextPrefix,
 )
 from .animation._changes import effect_kind
 from .animation._timing import resolve_timing
+from .animation.slots import _RevealAt, _SlotDestination, _TextPrefix
 from .deck import Deck
 from .drawables import (
     Bounds,
