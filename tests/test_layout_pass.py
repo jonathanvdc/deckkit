@@ -78,3 +78,23 @@ def test_width_read_requires_a_relationship_on_the_reader(
     view = VStack(Member(Rectangle().frame(width=pt(30))), Reader())
     with pytest.raises(ValueError, match="relationships"):
         compiler.compile_view(view, trace=trace)
+
+
+def test_handle_from_another_occurrence_cannot_be_placed(compiler):
+    saved = []
+
+    class Custom(Policy):
+        def measure(self, proposal, children, context):
+            previous = saved[0] if saved else None
+            m = children[0].measure(proposal)
+            if previous is None:
+                saved.append(m)
+            else:
+                # Recompiling gives the same identity but a different occurrence.
+                assert m.child.view_identity == previous.child.view_identity
+            return LayoutPlan.wrapping((previous or m).place())
+
+    view = Custom(Rectangle())
+    compiler.compile_view(view)
+    with pytest.raises(ValueError, match="unrelated child"):
+        compiler.compile_view(view)

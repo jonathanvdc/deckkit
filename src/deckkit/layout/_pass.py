@@ -331,8 +331,11 @@ class LayoutPass:
             for c in child.entry.children
         )
         plan = node.layout.measure(proposal, children, context)
-        for placement in plan.placements:
-            if not any(placement.child is candidate for candidate in children):
+        if plan.placements:
+            handles = {c.occurrence: c for c in children}
+            if any(
+                handles.get(p.child.occurrence) is not p.child for p in plan.placements
+            ):
                 raise ValueError(
                     f"Layout at {child.identity} placed an unrelated child"
                 )

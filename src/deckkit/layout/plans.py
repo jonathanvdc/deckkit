@@ -179,15 +179,6 @@ class LayoutPlan:
             forward_from=primary.child.view_identity,
         )
 
-    def placement_for(self, identity: ViewIdentity) -> Placement:
-        for p in self.placements:
-            if p.child.view_identity == identity:
-                return p
-        raise ValueError(f"Missing placement for {identity}")
-
-    def projected(self, identity: ViewIdentity) -> LayoutRect:
-        return self.placement_for(identity).projected
-
     def forwarding(self, primary: Placement) -> LayoutPlan:
         return replace(self, forward_from=primary.child.view_identity)
 
@@ -201,27 +192,36 @@ class LayoutPlan:
             if value < pt(0):
                 raise ValueError(f"Invalid layout size at {owner}: {bounds}")
         selected = []
-        seen = set()
+        placed: dict[ViewIdentity, Placement] = {}
         for placement in self.placements:
             child = placement.child
             identity = child.view_identity
-            if identity in seen:
+            if identity in placed:
                 raise ValueError(
                     f"Layout at {owner} placed child {identity} more than once"
                 )
-            seen.add(identity)
+            placed[identity] = placement
             if child.occurrence.role is ChildRole.REFERENCE:
                 raise ValueError("A measurement reference cannot be placed")
             if child.occurrence.role is ChildRole.ALTERNATIVE:
                 selected.append(identity)
+
+        def placement_for(key: ViewIdentity) -> Placement:
+            try:
+                return placed[key]
+            except KeyError:
+                raise ValueError(f"Missing placement for {key}") from None
+
+        def projected(key: ViewIdentity) -> LayoutRect:
+            return placement_for(key).projected
+
         decisions = self.decisions
         if decisions.alternatives != tuple(selected):
             decisions = replace(decisions, alternatives=tuple(selected))
         violations = self.violations + tuple(
             v
             for rule in self.constraints
-            if (v := rule.evaluate(self.geometry.allocation, self.projected))
-            is not None
+            if (v := rule.evaluate(self.geometry.allocation, projected)) is not None
         )
         local = AxisSet()
         for violation in violations:
@@ -239,7 +239,7 @@ class LayoutPlan:
             evidence.extend(nested)
         exports = self.exports
         if self.forward_from is not None:
-            exports = exports.forwarding(self.placement_for(self.forward_from), bounds)
+            exports = exports.forwarding(placement_for(self.forward_from), bounds)
         if exports.node is not None and exports.node.reserved != bounds:
             raise ValueError("Reserved geometry must match the layout size")
         return LayoutResult(
