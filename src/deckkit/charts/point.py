@@ -146,7 +146,7 @@ class _Points(PreparedChartContent, Generic[Datum]):
         label = self.mark.label
         if label is None:
             return None
-        return label.text(point.row) if label.text else str(point.y)
+        return label.format(point.row, str(point.y))
 
     def plan(self, context: ChartContext) -> MarkPlan:
         symbols = tuple(

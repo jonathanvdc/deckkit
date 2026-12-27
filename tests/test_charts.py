@@ -1197,3 +1197,15 @@ def test_prepared_lines_retain_values_without_re_evaluating_channels(compiler):
 
     compiler.compile_view(Canvas(scene))
     assert calls == [2, 4]
+
+
+def test_data_label_units_apply_to_default_and_custom_text_and_preserve_omissions():
+    from deckkit.charts import DataLabel
+
+    label = DataLabel(prefix="≈", suffix="×")
+    assert label.format(1, "10") == "≈10×"
+    custom = DataLabel(text=lambda n: str(n) if n else None, suffix=" ms")
+    assert custom.format(7, "value") == "7 ms"
+    assert custom.format(0, "value") is None
+    with pytest.raises(TypeError, match="strings"):
+        DataLabel(suffix=2)

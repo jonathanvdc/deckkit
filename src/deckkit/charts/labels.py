@@ -41,11 +41,22 @@ class DataLabel(Generic[Datum_contra]):
         ColorStyle | Callable[[Datum_contra], ColorStyle] | Literal["series"] | None
     ) = None
 
+    prefix: str = ""
+    suffix: str = ""
+
     def __post_init__(self) -> None:
+        if not isinstance(self.prefix, str) or not isinstance(self.suffix, str):
+            raise TypeError("DataLabel prefix and suffix must be strings")
         if self.text is not None and not callable(self.text):
             raise TypeError("DataLabel text must be callable")
         if self.position not in (None, "inside", "outside", "end"):
             raise ValueError("Invalid label position")
+
+    def format(self, row: Datum_contra, default: str) -> str | None:
+        text = self.text(row) if self.text is not None else default
+        if text is None:
+            return None
+        return f"{self.prefix}{text}{self.suffix}"
 
     def paint(
         self, row: Datum_contra, series: ColorStyle, default: ColorStyle
