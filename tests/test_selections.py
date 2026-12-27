@@ -383,3 +383,29 @@ def test_wrapped_space_anchor_survives_minimum_width_probes(compiler):
     assert anchor(Grid(GridRow(label))).width > pt(0)
     wrapped = anchor(label.frame(width=pt(65)))
     assert wrapped.width == pt(0) and wrapped.x > pt(0) and wrapped.y == pt(0)
+
+
+def test_no_carets_shrinking_prefixes_keep_paint_widths_nonnegative():
+    from dataclasses import replace
+
+    from deckkit import Compiler
+    from deckkit.measurement import PillowMeasurer
+    from deckkit.themes import ClarityTheme
+    from deckkit.units import pt
+
+    calls = []
+
+    class Shrinking(PillowMeasurer):
+        def measure(self, text, face, size, width, line_spacing, flow="wrapped"):
+            calls.append((text, line_spacing))
+            m = super().measure(text, face, size, width, line_spacing, flow)
+            return replace(m, carets=(), width=pt({"a": 12, "ab": 9, "abc": 20}[text]))
+
+    compiler = Compiler(ClarityTheme(), measurer=Shrinking())
+    node = compiler.compile_view(Text("abc").highlight("b")).drawable
+    source = next(n.metadata.text_source for n in node.walk() if n.metadata.text_source)
+    row = source.measured.lines[0]
+    assert all(run.width >= pt(0) for run in row.runs)
+    assert sum((run.width for run in row.runs), pt(0)) == pt(20)
+    assert len(calls) == 3
+    assert len({spacing for _, spacing in calls}) == 1

@@ -108,19 +108,21 @@ class MeasuredTextRun:
         )
 
     def prefix_width(self, count: int, measurer: TextMeasurer) -> Length:
-        if (
-            self._piece is not None
-            and not self.metrics.carets
-            and 0 < count < len(self.text)
-        ):
-            # A custom measurer without carets must see the original prefix,
-            # including any kerned pairs that straddle a paint boundary.
-            return self._piece.prefix_width(
-                self._start + count, measurer
-            ) - self._piece.prefix_width(self._start, measurer)
-        return _prefix_width(
-            self.text, self.font, self.font_size, self.metrics, count, measurer
-        )
+        if not 0 <= count <= len(self.text):
+            raise ValueError("Prefix must end within this text run")
+        if count == 0:
+            return pt(0)
+        if count == len(self.text):
+            return self.width
+        if self.metrics.carets:
+            return pt(self.metrics.carets[count])
+        if self._piece is None:
+            raise ValueError(
+                "A run needs caret positions or its original shaping context"
+            )
+        return self._piece.prefix_width(
+            self._start + count, measurer
+        ) - self._piece.prefix_width(self._start, measurer)
 
 
 @dataclass(frozen=True)
@@ -250,26 +252,6 @@ def _font_runs(
     yield text[run_start:], *current
 
 
-def _prefix_width(
-    text: str,
-    font: ResolvedFont,
-    size: Length,
-    metrics: MeasuredText,
-    count: int,
-    measurer: TextMeasurer,
-) -> Length:
-    if count == 0:
-        return pt(0)
-    if count == len(text):
-        return metrics.width
-    if metrics.carets:
-        return pt(metrics.carets[count])
-    # Custom measurers can omit shaped positions.
-    return measurer.measure(
-        text[:count], font, size, metrics.width, 1, "verbatim"
-    ).width
-
-
 @dataclass(frozen=True)
 class _TextPiece:
     text: str
@@ -283,10 +265,39 @@ class _TextPiece:
     def width(self) -> Length:
         return self.metrics.width
 
+    @cached_property
+    def _prefixes(self) -> dict[int, Length]:
+        return {0: pt(0), len(self.text): self.width}
+
     def prefix_width(self, count: int, measurer: TextMeasurer) -> Length:
-        return _prefix_width(
-            self.text, self.font, self.source.size, self.metrics, count, measurer
-        )
+        if not 0 <= count <= len(self.text):
+            raise ValueError("Prefix must end within this shaped piece")
+        if self.metrics.carets:
+            return pt(self.metrics.carets[count])
+        # Without carets, shaping an isolated prefix can make it wider
+        # than a longer one (a ligature may only form in the latter).
+        # Bisect in a fixed order and bound each estimate by its neighbours.
+        # This gives monotone, query-order-independent positions, measuring
+        # at most logarithmically many prefixes for a single caret.
+        positions = self._prefixes
+        lo, hi = 0, len(self.text)
+        while count not in positions:
+            mid = (lo + hi) // 2
+            if mid not in positions:
+                estimate = measurer.measure(
+                    self.text[:mid],
+                    self.font,
+                    self.source.size,
+                    self.width,
+                    self.source.line_spacing,
+                    "verbatim",
+                ).width
+                positions[mid] = max(positions[lo], min(estimate, positions[hi]))
+            if count < mid:
+                hi = mid
+            else:
+                lo = mid
+        return positions[count]
 
 
 def _align_graphemes(line: StyledTextLine) -> StyledTextLine:
