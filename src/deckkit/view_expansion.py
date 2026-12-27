@@ -11,13 +11,11 @@ from .expanded_views import (
     ExpandedComponent,
     ExpandedLayout,
     ExpandedMetadata,
-    ExpandedTable,
     ExpandedView,
 )
 from .identity import KeyScope, ScopedKey, ViewIdentity
 from .layout import ChildRole
 from .layout.policies import PassthroughLayout
-from .layout.policies.table import TableLayout
 from .views import (
     CompositeView,
     Context,
@@ -188,35 +186,33 @@ def expand_view(
                     ) from None
 
             layout = value.resolve_layout(resolve_key)
-            if isinstance(layout, TableLayout):
-                expanded = ExpandedTable(metadata, layout, children)
-            else:
-                alternatives = tuple(
-                    visit(
-                        option,
-                        identity,
-                        f"{kind.name.lower()}:{i}",
-                        local_context,
-                        KeyScope(identity.child(f"{kind.name.lower()}:{i}", view_type)),
-                        depth + 1,
-                        child_role=kind,
-                        role="reference"
-                        if kind is ChildRole.REFERENCE or role == "reference"
-                        else "adaptive",
-                    )
-                    for kind, options in (
-                        (ChildRole.REFERENCE, value.references),
-                        (ChildRole.ALTERNATIVE, value.alternatives),
-                    )
-                    for i, option in enumerate(options)
+            alternatives = tuple(
+                visit(
+                    option,
+                    identity,
+                    f"{kind.name.lower()}:{i}",
+                    local_context,
+                    KeyScope(identity.child(f"{kind.name.lower()}:{i}", view_type)),
+                    depth + 1,
+                    child_role=kind,
+                    role="reference"
+                    if kind is ChildRole.REFERENCE or role == "reference"
+                    else "adaptive",
                 )
-                expanded = ExpandedLayout(
-                    metadata,
-                    layout,
-                    children,
-                    value._expanded_spacing,
-                    alternatives,
+                for kind, options in (
+                    (ChildRole.REFERENCE, value.references),
+                    (ChildRole.ALTERNATIVE, value.alternatives),
                 )
+                for i, option in enumerate(options)
+            )
+            expanded = ExpandedLayout(
+                metadata,
+                layout,
+                children,
+                value._expanded_spacing,
+                value.resolve_presentation(),
+                alternatives,
+            )
         elif isinstance(value, CompositeView):
             semantic: tuple[tuple[str, Any], ...] = ()
             if is_dataclass(value):

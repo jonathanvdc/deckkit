@@ -432,3 +432,21 @@ def test_table_tracks_retain_keyed_cell_measurements_and_padding(compiler):
         "row:short",
         "row:longest label",
     ]
+
+
+def test_native_and_shape_tables_use_identical_layout_policies(compiler):
+    from deckkit.layout.policies.table import TableLayout, TableRowLayout
+
+    def policies(mode):
+        view = Table(["cell"], columns=[TableColumn("Title", str)], pptx=mode)
+        tree = compiler.compile_view(view).expanded_tree
+        return [
+            node
+            for node in tree.walk()
+            if isinstance(node.layout, (TableLayout, TableRowLayout))
+        ]
+
+    shapes, native = policies("shapes"), policies("native")
+    assert len(shapes) == 3
+    assert [n.layout for n in shapes] == [n.layout for n in native]
+    assert not shapes[0].presentation.native and native[0].presentation.native

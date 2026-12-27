@@ -16,7 +16,7 @@ from ...drawables.table import TableCellGeometry, TableRowGeometry
 from ...geometry import RelativePoint
 from ...identity import ViewIdentity
 from ...layout import Layout
-from ...layout.policies.table import TableLayout, TableRowLayout
+from ...layout.policies.table import CellLayout, TableLayout, TableRowLayout
 from ...layout.policies.tracks import ColumnSpec, ColumnWidth
 from ...layout.specifications import EdgeInsets, padding_insets
 from ...theme import (
@@ -36,6 +36,7 @@ from ..composite_view import CompositeView
 from ..layout_view import LayoutView
 from ..text import Text
 from ..view import View
+from ._table_presentation import TablePresentation
 from .semantic_view import StyledSemanticView
 
 __all__ = ["CellStyle", "ColumnWidth", "RowStyle", "Table", "TableColumn"]
@@ -173,10 +174,20 @@ class _Row(LayoutView):
 @dataclass(frozen=True, init=False)
 class _TableGrid(LayoutView):
     policy: TableLayout
+    presentation: TablePresentation
 
-    def __init__(self, policy: TableLayout, rows: tuple[View, ...]) -> None:
+    def __init__(
+        self,
+        policy: TableLayout,
+        presentation: TablePresentation,
+        rows: tuple[View, ...],
+    ) -> None:
         object.__setattr__(self, "policy", policy)
+        object.__setattr__(self, "presentation", presentation)
         super().__init__(*rows)
+
+    def resolve_presentation(self) -> TablePresentation:
+        return self.presentation
 
     def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> Layout:
         return self.policy
@@ -307,7 +318,7 @@ class Table(StyledSemanticView["Table.Style"], Generic[RowT]):
         views: list[View] = []
         for index, row_style in enumerate(row_styles):
             is_header = index == 0
-            cells, cell_views = [], []
+            cells, cell_views, layouts = [], [], []
             for j, column in enumerate(self.columns):
                 if is_header:
                     label = column.title
@@ -338,12 +349,19 @@ class Table(StyledSemanticView["Table.Style"], Generic[RowT]):
                 padding = padding_insets(
                     base.padding if base.padding is not None else pt(0), None
                 )
+                layouts.append(
+                    CellLayout(
+                        padding,
+                        base.alignment or default_alignment,
+                        plain,
+                        keep_together=plain and not is_header and numeric[j],
+                    )
+                )
                 cells.append(
                     TableCellGeometry(
                         padding,
                         base.alignment or default_alignment,
                         _color(base.background, context),
-                        plain,
                     )
                 )
                 cell = _Cell(view, base).key(column_keys[j])
@@ -356,7 +374,7 @@ class Table(StyledSemanticView["Table.Style"], Generic[RowT]):
             geometry.append(measured_row)
             key = "header" if is_header else f"row:{row_keys[index - 1]}"
             views.append(
-                _Row(TableRowLayout(measured_row, widths), tuple(cell_views)).key(key)
+                _Row(TableRowLayout(tuple(layouts), widths), tuple(cell_views)).key(key)
             )
 
         horizontal = [row_styles[0].rule_above]
@@ -371,9 +389,8 @@ class Table(StyledSemanticView["Table.Style"], Generic[RowT]):
                     native_error = f"column {column.key if column.key is not None else column.title!r} uses a custom view"
                     break
         return _TableGrid(
-            TableLayout(
-                widths,
-                numeric,
+            TableLayout(widths),
+            TablePresentation(
                 tuple(geometry),
                 tuple(_stroke(rule, context) for rule in horizontal),
                 tuple(_stroke(column.separator, context) for column in self.columns),

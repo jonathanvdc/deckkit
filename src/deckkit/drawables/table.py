@@ -20,7 +20,6 @@ class TableCellGeometry:
     padding: EdgeInsets
     alignment: RelativePoint
     background: str | None
-    plain_text: bool
 
 
 @dataclass(frozen=True)

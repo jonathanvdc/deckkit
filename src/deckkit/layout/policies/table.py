@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
-from ...canvas import Stroke
-from ...drawables.table import TableRowGeometry
+from ...geometry import RelativePoint
 from ...units import FractionalWidth, Length, pt
 from .. import (
     LayoutCapabilities,
@@ -18,6 +17,7 @@ from .. import (
     MeasurementKey,
     ProposedSize,
 )
+from ..specifications import EdgeInsets
 from .tracks import (
     CellArea,
     ColumnSpec,
@@ -38,13 +38,21 @@ _COLUMNS = MeasurementKey("table.columns", TrackAllocation)
 
 
 @dataclass(frozen=True)
+class CellLayout:
+    padding: EdgeInsets
+    alignment: RelativePoint
+    plain_text: bool
+    keep_together: bool
+
+
+@dataclass(frozen=True)
 class TableRowLayout:
     @staticmethod
     def capabilities(children: Sequence[LayoutChild]) -> LayoutCapabilities:
         keys = LayoutCapabilities.combining(children).dependencies
         return LayoutCapabilities(None if keys is None else keys | {_COLUMNS})
 
-    row: TableRowGeometry
+    cells: tuple[CellLayout, ...]
     columns: tuple[ColumnSpec, ...]
 
     def measure(
@@ -53,7 +61,7 @@ class TableRowLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
-        cells = self.row.cells
+        cells = self.cells
         tracks = context.environment.get(_COLUMNS)
         if tracks is None:
             requirements = []
@@ -68,6 +76,8 @@ class TableRowLayout:
                 elif cell.plain_text or isinstance(column, FractionalWidth):
                     ideal, minimum = cell_widths(child)
                     ideal, minimum = ideal + padding, minimum + padding
+                    if cell.keep_together:
+                        minimum = LayoutDimension.maximum("width", (minimum, ideal))
                 elif column.ideal is not None:
                     # An explicit ideal also supports views with no intrinsic width.
                     ideal = proposal.fixed("width", column.ideal, "ideal column")
@@ -113,12 +123,6 @@ class TableLayout:
         return LayoutCapabilities(None if keys is None else keys - {_COLUMNS})
 
     columns: tuple[ColumnSpec, ...]
-    numeric: tuple[bool, ...]
-    rows: tuple[TableRowGeometry, ...]
-    horizontal_rules: tuple[Stroke | None, ...]
-    vertical_rules: tuple[Stroke | None, ...]
-    native: bool
-    native_error: str | None
 
     def measure(
         self,
@@ -130,7 +134,8 @@ class TableLayout:
             child.measure(ProposedSize()).plan.require_payload(RowMetrics)
             for child in children
         ]
-        resolved = self._tracks(ideal_rows, proposal)
+        requirements = [r for row in ideal_rows for r in row.requirements]
+        resolved = resolve_tracks(self.columns, requirements, proposal)
         environment = context.environment.with_value(_COLUMNS, resolved)
         # Track calculations refer to the table's offered width. Forward that
         # parameter unchanged so cached row evidence binds to the same offer.
@@ -145,25 +150,3 @@ class TableLayout:
         return LayoutPlan.enclosing(
             LayoutSize(resolved.extent, height), placements, payload=resolved
         )
-
-    def _tracks(
-        self, measured: Sequence[RowMetrics], proposal: ProposedSize
-    ) -> TrackAllocation:
-        requirements = []
-        for index, (row, metrics) in enumerate(zip(self.rows, measured)):
-            for i, demand in enumerate(metrics.requirements):
-                # Keep numbers intact while allowing their headers to wrap.
-                if (
-                    index
-                    and self.numeric[i]
-                    and row.cells[i].plain_text
-                    and not isinstance(self.columns[i], Length)
-                ):
-                    demand = replace(
-                        demand,
-                        minimum=LayoutDimension.maximum(
-                            "width", (demand.minimum, demand.ideal)
-                        ),
-                    )
-                requirements.append(demand)
-        return resolve_tracks(self.columns, requirements, proposal)

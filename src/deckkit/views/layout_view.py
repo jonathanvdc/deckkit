@@ -2,12 +2,15 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Callable, ClassVar
+from typing import TYPE_CHECKING, Callable, ClassVar
 
 from ..identity import ViewIdentity
 from ..layout import Layout
 from ..units import Length
 from .view import View
+
+if TYPE_CHECKING:
+    from ..expanded_views import LayoutPresentation
 
 
 @dataclass(frozen=True, init=False)
@@ -39,6 +42,10 @@ class LayoutView(View, ABC):
     def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> Layout:
         """Return the policy used to arrange this occurrence's children."""
         raise NotImplementedError
+
+    def resolve_presentation(self) -> LayoutPresentation | None:
+        """Optionally customize drawing after child layout."""
+        return None
 
     @property
     def _expanded_spacing(self) -> Length | None:
