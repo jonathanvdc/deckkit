@@ -441,3 +441,23 @@ def test_final_insets_can_move_a_direct_label_to_the_previous_stroke(compiler):
     assert paths
     assert [n.text for n in labels] == ["Longer Label 1"]
     assert calls == [3, 1]
+
+
+def test_omitted_direct_label_reselects_when_the_final_inset_changes_the_endpoint(
+    compiler,
+):
+    from deckkit.charts import LinearScaleSpec
+
+    scale = LinearScaleSpec(domain=(0, 1))
+    mark = LineMark(
+        enumerate((0.3, 0.7, -1, 2.3e-9)),
+        x=value("x", lambda r: r[1]),
+        y=value("y", lambda r: 0.5),
+        point_radius=pt(0),
+        series="S",
+        label=lambda r: "show" if r[0] == 1 else None,
+        stroke=Stroke(width=pt(60)),
+    )
+    assert [n.text for n in draw(compiler, mark, x_scale=scale, y_scale=scale)[1]] == [
+        "show"
+    ]

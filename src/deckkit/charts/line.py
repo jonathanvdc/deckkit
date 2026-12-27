@@ -110,7 +110,7 @@ def _marker(point: Point, radius: Length, stroke: Stroke, key: str | None) -> El
 @dataclass(frozen=True)
 class _LineLabel:
     endpoint: Site
-    text: str
+    text: str | None
     visible: bool
 
 
@@ -437,7 +437,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
                     line.points[end.vertex.index].row,
                     lambda: self._series_name(line.category),
                 )
-                return _LineLabel(end, text, visible) if text is not None else None
+                return _LineLabel(end, text, visible)
         return None
 
     def _plan(self, context: ChartContext, line: _Series[Datum]) -> _LinePlan:
@@ -500,6 +500,8 @@ class _Lines(PreparedChartContent, Generic[Datum]):
                 # The fitted label margin can collapse the last subpixel
                 # connection. Keep the measured budget and reselect a row.
                 end = self._end_label(projection, line, plan.locations, plan.eventual)
+            if end is not None and end.text is None:
+                end = None
             keys = (
                 series_keys(
                     self.mark.series or self.mark.y.label, category, self.grouped
@@ -540,7 +542,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
         end: _LineLabel | None,
         key: str | None,
     ) -> Ellipse | None:
-        if end is None:
+        if end is None or end.text is None:
             return None
         endpoint = end.endpoint
         point = projection.point(endpoint.vertex)
