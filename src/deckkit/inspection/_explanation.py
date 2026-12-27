@@ -294,9 +294,31 @@ def descriptions(
     fit = node.fit
     if fit:
         limit = fit.limiting_candidate
-        if limit and limit is not fit.selected:
+        if limit:
+            # A wrapping layout can test a candidate against a narrower offer
+            # than the one it eventually receives. Only suppress a selected
+            # failure if the same comparison already appears in the placement.
+            reported = (
+                {_comparison_key(c) for c in node.constraints}
+                if limit is fit.selected
+                else set()
+            )
             for cause in limit.constraints:
-                yield ConstraintDescription(cause, limit)
+                if _comparison_key(cause) not in reported:
+                    yield ConstraintDescription(cause, limit)
+
+
+def _comparison_key(c: ConstraintFailure) -> tuple[object, ...]:
+    return (
+        c.kind,
+        c.axis,
+        c.available,
+        c.required,
+        c.offset,
+        c.variants,
+        c.reason,
+        c.contribution,
+    )
 
 
 def _count(n: int, unit: str) -> str:

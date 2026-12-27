@@ -1168,3 +1168,27 @@ def test_padded_fit_keeps_both_tied_variant_names(compiler):
     text = compiler.compile_view(v, trace=True).layout.explain("choice")
     assert "6 pt padding for variant 'large'" in text
     assert "6 pt padding for variant 'other'" in text
+
+
+@pytest.mark.parametrize("limit", [50, 100])
+def test_selected_overflow_is_reported_once_even_with_custom_trial_limit(
+    compiler, limit
+):
+    from deckkit.fitting import select_first_fitting
+
+    class Narrow(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            return select_first_fitting(
+                children, proposal.replacing(width=pt(50)), axes="width"
+            ).wrapping()
+
+    view = Narrow(Rectangle().frame(width=pt(90)), Rectangle().frame(width=pt(80))).key(
+        "selection"
+    )
+    scene = compiler.compile_view(view.frame(width=pt(limit)), trace=True).inspect()
+    explanation = scene.layout.explain("selection")
+    assert "selected with overflow" in explanation
+    assert explanation.count("80 pt of width, 50 pt available") == 1
