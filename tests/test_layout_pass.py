@@ -98,3 +98,30 @@ def test_handle_from_another_occurrence_cannot_be_placed(compiler):
     compiler.compile_view(view)
     with pytest.raises(ValueError, match="unrelated child"):
         compiler.compile_view(view)
+
+
+def test_shared_width_participation_is_unique_per_occurrence(compiler):
+    group = SharedWidthGroup()
+    widths = []
+
+    class Member(Policy):
+        def relationships(self, children):
+            first, second = children
+            return (
+                SharedWidth(group, second),
+                SharedWidth(group, first),
+                SharedWidth(group, second),
+            )
+
+        def measure(self, proposal, children, context):
+            width = context.shared_width(group)
+            widths.append(width)
+            return LayoutPlan.box(width, pt(10))
+
+    compiler.compile_view(
+        Member(Rectangle().frame(width=pt(20)), Rectangle().frame(width=pt(50))),
+        trace=True,
+    )
+    (width,) = widths
+    assert width.value == pt(50)
+    assert [term.extent for term in width.source.inputs] == [pt(50), pt(20)]

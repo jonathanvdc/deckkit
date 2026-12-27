@@ -110,21 +110,15 @@ class DependencyResolver:
     def _register(self, child: _Child) -> None:
         policy = child.entry.node.layout
         if isinstance(policy, _DeclaresRelationships):
-            declared = tuple(
-                policy.relationships(tuple(c.occurrence for c in child.entry.children))
+            children = {c.occurrence: c for c in child.entry.children}
+            declared = dict.fromkeys(policy.relationships(tuple(children)))
+            self.reads[child.occurrence] = tuple(
+                dict.fromkeys(link.group for link in declared)
             )
-            self.reads[child.occurrence] = tuple(link.group for link in declared)
             for link in declared:
                 if link.participant is None:
                     continue
-                member = next(
-                    (
-                        c
-                        for c in child.entry.children
-                        if c.occurrence is link.participant
-                    ),
-                    None,
-                )
+                member = children.get(link.participant)
                 if member is None:
                     raise ValueError("Shared widths require direct children")
                 self.members.setdefault(link.group, []).append(member)
