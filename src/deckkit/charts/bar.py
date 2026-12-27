@@ -194,9 +194,11 @@ class _Bars(PreparedChartContent, Generic[Datum]):
         return category, amount
 
     def _outside(self, value: float, domain: tuple[float, float]) -> bool:
-        return (
-            max(value, self.mark.baseline) < domain[0]
-            or min(value, self.mark.baseline) > domain[1]
+        # Retain values on a limit (including true zero bars), but not a
+        # segment whose only point in the domain is the baseline.
+        low, high = domain
+        return (value < low and self.mark.baseline <= low) or (
+            value > high and self.mark.baseline >= high
         )
 
     def _label(

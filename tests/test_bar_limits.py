@@ -220,3 +220,18 @@ def test_missing_support_preserves_log_validation(compiler, invalid):
     )
     with pytest.raises(ValueError, match="positive|finite"):
         render(compiler, mark, y_scale=LogScaleSpec(domain=(0.5, 2)))
+
+
+@pytest.mark.parametrize("baseline,offscreen", [(0, -1), (10, 11)])
+def test_only_the_value_on_a_limit_retains_a_bar_guide(compiler, baseline, offscreen):
+    mark = BarMark(
+        [baseline, offscreen],
+        x=value("Name", str),
+        y=value("Amount", float),
+        baseline=baseline,
+        label=True,
+        clipped_label=True,
+    )
+    bars, labels = render(compiler, mark, y_scale=LinearScaleSpec(domain=(0, 10)))
+    assert not bars
+    assert [n.text for n in labels] == [str(baseline)]
