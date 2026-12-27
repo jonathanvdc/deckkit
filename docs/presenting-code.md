@@ -153,6 +153,9 @@ the themed focus band. Other selections receive an outline.
 
 `Code` accepts the same [range anchors](authoring.md#anchor-a-text-range) as
 `Text`. Select the original source, including indentation and unexpanded tabs.
+Tabs advance to the next multiple of four logical columns. A grapheme,
+such as a letter with a combining accent, counts as one column. Soft
+breaks preserve the tab stops of the original line.
 A selection can cross syntax tokens and lines. To follow an expression
 through edits, select it on the result of `CodeEvolution.at()` for each version.
 

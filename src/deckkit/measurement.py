@@ -15,17 +15,12 @@ from warnings import warn
 import uharfbuzz as hb
 from PIL import ImageFont
 
-from ._characters import grapheme_ends
+from ._characters import expand_tabs, grapheme_ends, logical_columns
 from ._line_breaks import NO_BREAKS, BreakPoint, Breaks, RowMetrics, plan_rows
 from .fonts import Font, FontResolver, ResolvedFont
 from .units import Length, exceeds, pt, require_length
 
 TextFlow = Literal["wrapped", "verbatim"]
-_TAB_STOP = 4
-
-
-def tab_width(column: int) -> int:
-    return _TAB_STOP - column % _TAB_STOP
 
 
 @dataclass(frozen=True)
@@ -315,7 +310,9 @@ class PillowMeasurer:
             )
 
         if flow == "verbatim":
-            lines = text.expandtabs(4).split("\n")
+            lines = [
+                expand_tabs(row)[0] if "\t" in row else row for row in text.split("\n")
+            ]
         else:
             lines = []
             for paragraph in text.split("\n"):
@@ -483,21 +480,12 @@ def layout_styled_text(
     def preserved(line: StyledTextLine, offset: int, column: int) -> list[_TextPiece]:
         result: list[_TextPiece] = []
         for span in line.spans:
-            value = ""
-            offsets = []
-            for character in span.text:
-                offset += 1
-                if character == "\t":
-                    spaces = tab_width(column)
-                    value += " " * spaces
-                    column += spaces
-                    offsets.extend([offset] * spaces)
-                else:
-                    value += character
-                    column += 1
-                    offsets.append(offset)
+            value, offsets, column = expand_tabs(
+                span.text, initial=column, offset=offset
+            )
+            offset += len(span.text)
             if value or not result:
-                result.extend(measure_pieces(value, span, tuple(offsets)))
+                result.extend(measure_pieces(value, span, offsets))
         return result
 
     # Paint boundaries must not change kerning, fallback or wrapping.
@@ -702,15 +690,12 @@ def _reflow(
     original: list[_TextPiece],
 ) -> Iterator[tuple[list[_TextPiece], Length]]:
     """Shape candidate rows in their own context, retaining logical tab stops."""
-    columns = [column]
+    columns = logical_columns("".join(s.text for s in line.spans), column)
     spans = []
     left = start
     for span in line.spans:
         right = left + len(span.text)
         spans.append((left, right, span))
-        for c in span.text:
-            column += tab_width(column) if c == "\t" else 1
-            columns.append(column)
         left = right
 
     end = left

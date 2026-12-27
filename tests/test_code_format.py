@@ -371,3 +371,33 @@ def test_unavoidable_suffix_overflow_does_not_force_all_group_subsets():
 
     rows = plan_rows(0, 4 * count, points, pt(count + 1), measure, pt(1))
     assert len(rows) == 3 and rows[-1].start == count * 2
+
+
+@pytest.mark.parametrize("animate_lines", [True, False])
+@pytest.mark.parametrize("wrap", [True, False])
+def test_unicode_equivalents_keep_the_same_tab_stops_and_positions(
+    compiler, animate_lines, wrap
+):
+    from deckkit.views import Code
+
+    def position(word):
+        listing = Code("  " + word + "a\tb", animate_lines=animate_lines).anchor(
+            "last", "b"
+        )
+        if wrap:
+            listing = listing.soft_breaks("a", indent=0)
+        scene = compiler.compile_view(
+            listing.key("listing").frame(width=pt(100 if wrap else 400)), inspect=True
+        )
+        return scene.layout.find(key="listing").anchors["last"].bounds
+
+    assert position("é") == position("e\u0301")
+
+
+def test_grapheme_tabs_retain_codepoint_offsets_through_expansion():
+    from deckkit._characters import expand_tabs, logical_columns
+
+    text = "e\u0301\tb"
+    assert expand_tabs(text) == ("e\u0301   b", (1, 2, 3, 3, 3, 4), 5)
+    assert logical_columns("👨‍👩‍👧‍👦\t")[-1] == 4
+    assert expand_tabs(text, initial=2, offset=5) == ("e\u0301 b", (6, 7, 8, 9), 5)

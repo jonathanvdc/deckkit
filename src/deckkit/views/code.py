@@ -8,6 +8,7 @@ from hashlib import blake2b
 
 from typing_extensions import Self
 
+from .._characters import logical_columns
 from .._line_breaks import NO_BREAKS, Breaks
 from ..animation import (
     AfterPrevious,
@@ -35,7 +36,6 @@ from ..layout import (
     Placement,
     ProposedSize,
 )
-from ..measurement import tab_width
 from ..selection import Selection, SourceIndex, TextSelection
 from ..theme import AccentColor, CodeTextStyle, Color
 from ..tokens import DesignToken
@@ -320,8 +320,7 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]]):
             if prefix:
                 indent = Text(TextLine(*prefix), flow="verbatim").font(CodeTextStyle)
                 indents[i] = indent._row_slice(i + 1, start, 0, self._range_anchors)
-                for char in indent.text:
-                    column += tab_width(column) if char == "\t" else 1
+                column = logical_columns(indent.text)[-1]
                 start += len(indent.text)
             texts.append(
                 Text(main, flow="verbatim")
