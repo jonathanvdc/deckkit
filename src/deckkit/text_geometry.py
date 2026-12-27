@@ -40,7 +40,7 @@ class TextGeometry:
         first, *rest = self.measured.lines
         offsets = self.measured.source_offsets
         count = bisect_right(offsets[0], end)
-        if count == 0 or count == len(offsets[0]) or first.background is not None:
+        if count == 0 or first.background is not None:
             return pt(0), self
         shift = self._x(0, count)
         if shift <= pt(0) or any(line.indent < shift for line in rest):
@@ -55,6 +55,14 @@ class TextGeometry:
             else:
                 body.append(run.sliced(skip, len(run.text), self.measurer))
                 skip = 0
+        empty = self.measured.empty_row_offsets
+        if not body:
+            # Keep the editable blank row and its baseline. Only its translation
+            # changes when the author reindents an otherwise empty line.
+            run = first.runs[-1]
+            n = len(run.text)
+            body.append(run.sliced(n, n, self.measurer))
+            empty = ((0, end), *empty)
         lines = tuple(
             replace(
                 line,
@@ -68,6 +76,7 @@ class TextGeometry:
             lines=lines,
             width=self.measured.width - shift,
             source_offsets=(offsets[0][count:], *offsets[1:]),
+            empty_row_offsets=empty,
         )
         return shift, replace(self, measured=measured)
 

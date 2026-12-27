@@ -840,3 +840,19 @@ def test_slide_after_previous_waits_for_a_slot_even_when_its_suffix_is_empty(com
     ]
     assert schedule(compiled.animation)[1].start_ms == 250
     assert plan_slide(compiled).builds[1].start_ms == 250
+
+
+def test_blank_rows_can_follow_smooth_reindentation_without_text_replacement(
+    compiler, tmp_path
+):
+    class Listing(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            content = "  a\n  \n  b" if context.state["step"] else "a\n\nb"
+            return Code(content, animate_lines=True).animation(Animation.smooth())
+
+    slide = compiler.compile_slide(Listing())
+    assert [e.kind for e in slide.animation.builds[0].effects] == [EffectKind.MOVE] * 3
+    pptx.render(CompiledDeck((slide,)), tmp_path / "empty-row.pptx")
