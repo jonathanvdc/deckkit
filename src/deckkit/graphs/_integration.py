@@ -23,17 +23,21 @@ from ..layout import (
     LayoutValueKey,
     LayoutValues,
     Measurement,
+    Placement,
     ProposedSize,
 )
 from ..layout.policies import PositionDecisions
 from ..layout.policies.annotations import (
     AnnotatedLayout,
+    ResolvedAnchor,
     ResolvedAnnotation,
+    ResolvedPathAnchor,
     ResolvedConnector,
 )
 from ..units import Length
 from ..views import LayoutView, View
 from ._connections import route_connections
+from ._decisions import EdgeBinding, GraphDecisions, PortBinding
 from ._label_space import SPACES, Reservation, measure_spaces, reservations
 from ._ports import distribute_ports
 from ._routing import Automatic
@@ -43,7 +47,7 @@ from .layout import (
     LayoutEdge,
     NodeGeometry,
 )
-from .port import as_port
+from .port import Port, as_port
 
 if TYPE_CHECKING:
     from .graph import Edge, Graph
@@ -178,6 +182,49 @@ class _EdgeLayout(AnnotatedLayout):
             ),
             *self.annotations[len(routing.edges) :],
         )
+
+    def _assemble(
+        self,
+        content: Placement,
+        placed: Sequence[tuple[ResolvedAnnotation, Placement]],
+        authored: int,
+        bounds: Mapping[AnchorTarget, AnchorGeometry],
+    ) -> LayoutPlan:
+        plan = super()._assemble(content, placed, authored, bounds)
+        routing = content.result.values.require(_ROUTING)
+
+        def bind(
+            key: str, port: Port | None, anchor: ResolvedAnchor | ResolvedPathAnchor
+        ) -> PortBinding:
+            assert isinstance(anchor, ResolvedAnchor)
+            region = bounds.get(anchor.target)
+            assigned = (
+                anchor.endpoint(region).point
+                if region is not None and anchor.position is not None
+                else None
+            )
+            return PortBinding(port or Port(key), assigned)
+
+        edges = []
+        for link, (annotation, placement) in zip(routing.edges, placed):
+            assert isinstance(annotation, ResolvedConnector)
+            edges.append(
+                EdgeBinding(
+                    link.key,
+                    placement.child.view_identity,
+                    bind(link.source, link.source_port, annotation.start),
+                    bind(link.target, link.target_port, annotation.end),
+                )
+            )
+        decisions = GraphDecisions(
+            content=content.child.view_identity,
+            nodes=tuple(
+                (key, item.child.view_identity)
+                for key, item in zip(routing.keys, content.children)
+            ),
+            edges=tuple(edges),
+        )
+        return replace(plan, decisions=decisions)
 
 
 @dataclass(frozen=True, init=False)

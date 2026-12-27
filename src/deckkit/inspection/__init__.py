@@ -44,6 +44,7 @@ from .diagnostics import (
     Diagnostics,
     Severity,
 )
+from .graphs import GraphEdge, GraphEndpoint, GraphInspection
 from .overlay import ComparisonOverlay, LayoutOverlay, OverlayGroup, OverlayMark
 from .queries import DrawingQuery, LayoutRoot, LayoutSelector
 from .report import DeckInspection, SceneInspection, SlideInspection
@@ -104,6 +105,9 @@ __all__ = [
     "FontSizeDetails",
     "FontSizeSample",
     "LargestFitDecision",
+    "GraphEdge",
+    "GraphEndpoint",
+    "GraphInspection",
     "LayoutNode",
     "LayoutOverlay",
     "LayoutRoot",

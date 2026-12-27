@@ -18,9 +18,11 @@ from ..theme import _validate_text_role
 from ._filters import _LayoutFilters, _NodeFilters
 
 if TYPE_CHECKING:
+    from .graphs import GraphInspection
     from .snapshot import FontSample, LayoutNode, LayoutSnapshot
 
 _T = TypeVar("_T")
+_Match = TypeVar("_Match")
 
 
 class Query(ABC, Generic[_T]):
@@ -38,7 +40,7 @@ class Query(ABC, Generic[_T]):
         )
 
     @staticmethod
-    def _one(matches: tuple[_T, ...], criteria: object) -> _T:
+    def _one(matches: tuple[_Match, ...], criteria: object) -> _Match:
         if len(matches) != 1:
             raise LookupError(
                 f"Expected one match for {criteria!r}, found {len(matches)}. "
@@ -154,6 +156,16 @@ class LayoutQuery(PlacementQuery["LayoutNode"]):
         self, selector: LayoutSelector | None = None, **filters: Unpack[_LayoutFilters]
     ) -> LayoutNode:
         return self._one(self.find_all(selector, **filters), selector or filters)
+
+    def graphs(self, selector: Selection | None = None) -> tuple[GraphInspection, ...]:
+        """Select graph placements in this subtree, including nested graphs."""
+        from .graphs import inspect_graphs
+
+        return tuple(inspect_graphs(self, selector))
+
+    def graph(self, selector: Selection | None = None) -> GraphInspection:
+        """Require exactly one matching graph."""
+        return self._one(self.graphs(selector), selector or "graph")
 
     def font_samples(
         self,
