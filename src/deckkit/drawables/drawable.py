@@ -36,6 +36,10 @@ class DrawableMetadata:
     owner: ViewIdentity | None = field(default=None, compare=False, repr=False)
     text_source: TextSource | None = field(default=None, compare=False, repr=False)
 
+    def for_part(self) -> DrawableMetadata:
+        """Carry inherited paint and navigation to a leaf of one logical shape."""
+        return DrawableMetadata(opacity=self.opacity, link=self.link, owner=self.owner)
+
 
 @dataclass(frozen=True)
 class Drawable:

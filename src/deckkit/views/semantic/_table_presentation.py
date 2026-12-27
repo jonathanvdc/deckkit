@@ -42,7 +42,7 @@ class TablePresentation:
     ) -> Drawable:
         tracks = placement.result.values.require(ResolvedTracks)
         widths = tuple(d.value for d in tracks.dimensions)
-        paint = DrawableMetadata(opacity=metadata.opacity, link=metadata.link)
+        paint = metadata.for_part()
 
         def rule(
             suffix: str, start: Point, end: Point, stroke: Stroke | None

@@ -10,7 +10,6 @@ from ..drawables import (
     DrawableEllipse,
     DrawableGroup,
     DrawableLine,
-    DrawableMetadata,
     DrawablePath,
     DrawablePathCommand,
     DrawableRectangle,
@@ -111,7 +110,7 @@ def _paint_contours(
         return DrawablePath(
             f"{node.identity}/{part}" if split else node.identity,
             Bounds.enclosing(tuple(p for run in runs for p in run)),
-            DrawableMetadata(owner=node.metadata.owner) if split else node.metadata,
+            node.metadata.for_part() if split else node.metadata,
             tuple(commands),
             color if fill else None,
             None if fill else node.stroke,

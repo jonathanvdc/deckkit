@@ -1224,3 +1224,15 @@ def test_point_only_tangency_does_not_export_a_phantom_run(compiler, kind):
     assert any(isinstance(n, DrawableText) for n in result.drawable.walk()) == (
         kind == "turn"
     )
+
+
+def test_split_contours_inherit_opacity_and_navigation(compiler):
+    box = Rect(Bounds(pt(0), pt(0), pt(100), pt(100)), stroke=Stroke())
+    scene = CanvasScene(box, clip=Bounds(pt(50), pt(0), pt(50), pt(100)))
+    view = Canvas(lambda *_: scene).opacity(0.33).link_to("target", optional=True)
+    drawing = compiler.compile_view(view).drawable
+    area, border = [n for n in drawing.walk() if isinstance(n, DrawablePath)]
+    assert area.metadata.link and area.metadata.link == border.metadata.link
+    markup = svg.render(drawing)
+    assert 'fill-opacity="0.33"' in markup
+    assert 'stroke-opacity="0.33"' in markup
