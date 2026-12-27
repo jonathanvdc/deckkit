@@ -15,7 +15,7 @@ from ..layout.specifications import (
     FrameSpec,
     unbounded,
 )
-from ..selection import CodeSelection, TextRange, TextSelection
+from ..selection import CodeSelection, Selection, TextRange, TextSelection
 from ..theme import Strikethrough, Underline
 from ..units import fr
 from .build_animation import BuildAnimatedView, BuildSlot
@@ -84,6 +84,7 @@ __all__ = [
     "Path",
     "Rectangle",
     "SectionNumber",
+    "Selection",
     "Slide",
     "SlideNumber",
     "Spacer",

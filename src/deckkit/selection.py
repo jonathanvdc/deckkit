@@ -10,8 +10,39 @@ from typing import Literal, Union
 from .measurement import grapheme_ends
 
 
+class TextSelection(ABC):
+    """A reusable query evaluated independently against each source version."""
+
+    @staticmethod
+    def range(start: int, end: int) -> TextRange:
+        return TextRange(start, end)
+
+    @staticmethod
+    def literal(
+        text: str, *, occurrence: int | Literal["all"] | None = None
+    ) -> TextSelection:
+        return _Literal(text, occurrence)
+
+    @staticmethod
+    def lines(first: int, last: int | None = None) -> TextSelection:
+        """One-based inclusive logical lines."""
+        return _Lines(first, first if last is None else last)
+
+    @staticmethod
+    def between(start: str, end: str) -> TextSelection:
+        """Select between two named TextBoundary positions."""
+        return _Between(start, end)
+
+    def resolve(self, source: SourceIndex) -> ResolvedSelection:
+        """Resolve and validate grapheme boundaries against this source."""
+        return source.resolve(self)
+
+    @abstractmethod
+    def _resolve(self, source: SourceIndex) -> ResolvedSelection: ...
+
+
 @dataclass(frozen=True)
-class TextRange:
+class TextRange(TextSelection):
     """Zero-based Python offsets, including start and excluding end."""
 
     start: int
@@ -22,6 +53,9 @@ class TextRange:
             raise TypeError("TextRange offsets must be integers")
         if not 0 <= self.start < self.end:
             raise ValueError("TextRange requires 0 <= start < end")
+
+    def _resolve(self, source: SourceIndex) -> ResolvedSelection:
+        return ResolvedSelection((self,))
 
 
 @dataclass(frozen=True)
@@ -79,12 +113,9 @@ class SourceIndex:
     def resolve(self, selection: Selection) -> ResolvedSelection:
         if isinstance(selection, str):
             selection = TextSelection.literal(selection)
-        if isinstance(selection, TextRange):
-            result = ResolvedSelection((selection,))
-        elif isinstance(selection, TextSelection):
-            result = selection.resolve(self)
-        else:
+        if not isinstance(selection, TextSelection):
             raise TypeError("Expected a string, TextRange or TextSelection")
+        result = selection._resolve(self)
         if not result.ranges and not result.lines:
             raise ValueError("Selection did not match any source text")
         for r in result.ranges:
@@ -95,34 +126,7 @@ class SourceIndex:
         return result
 
 
-class TextSelection(ABC):
-    """A reusable query evaluated independently against each source version."""
-
-    @staticmethod
-    def range(start: int, end: int) -> TextRange:
-        return TextRange(start, end)
-
-    @staticmethod
-    def literal(
-        text: str, *, occurrence: int | Literal["all"] | None = None
-    ) -> TextSelection:
-        return _Literal(text, occurrence)
-
-    @staticmethod
-    def lines(first: int, last: int | None = None) -> TextSelection:
-        """One-based inclusive logical lines."""
-        return _Lines(first, first if last is None else last)
-
-    @staticmethod
-    def between(start: str, end: str) -> TextSelection:
-        """Select between two named TextBoundary positions."""
-        return _Between(start, end)
-
-    @abstractmethod
-    def resolve(self, source: SourceIndex) -> ResolvedSelection: ...
-
-
-Selection = Union[str, TextRange, TextSelection]
+Selection = Union[str, TextSelection]
 
 
 @dataclass(frozen=True)
@@ -130,7 +134,7 @@ class _Literal(TextSelection):
     text: str
     occurrence: int | Literal["all"] | None
 
-    def resolve(self, source: SourceIndex) -> ResolvedSelection:
+    def _resolve(self, source: SourceIndex) -> ResolvedSelection:
         if not isinstance(self.text, str) or not self.text:
             raise ValueError("A text selection must not be empty")
         which = self.occurrence
@@ -159,7 +163,7 @@ class _Lines(TextSelection):
     first: int
     last: int
 
-    def resolve(self, source: SourceIndex) -> ResolvedSelection:
+    def _resolve(self, source: SourceIndex) -> ResolvedSelection:
         if (
             type(self.first) is not int
             or type(self.last) is not int
@@ -182,7 +186,7 @@ class _Between(TextSelection):
     start: str
     end: str
 
-    def resolve(self, source: SourceIndex) -> ResolvedSelection:
+    def _resolve(self, source: SourceIndex) -> ResolvedSelection:
         return ResolvedSelection(
             (TextRange(source.boundary(self.start), source.boundary(self.end)),)
         )
@@ -209,7 +213,7 @@ class _InLine(TextSelection):
     key: str
     selection: Selection | None
 
-    def resolve(self, source: SourceIndex) -> ResolvedSelection:
+    def _resolve(self, source: SourceIndex) -> ResolvedSelection:
         row = source.line(self.key)
         line = source.resolve(TextSelection.lines(row))
         if self.selection is None:
@@ -235,7 +239,7 @@ class _InLine(TextSelection):
 class _Token(TextSelection):
     scope: str
 
-    def resolve(self, source: SourceIndex) -> ResolvedSelection:
+    def _resolve(self, source: SourceIndex) -> ResolvedSelection:
         return ResolvedSelection(
             tuple(
                 r

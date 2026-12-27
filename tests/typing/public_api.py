@@ -172,6 +172,7 @@ from deckkit.views import (
     Outline,
     PygmentsHighlighter,
     Rectangle,
+    Selection,
     Slide,
     State,
     Text,
@@ -601,6 +602,10 @@ def check_api(compiler: Compiler) -> None:
     )
     assert_type(SpanStyle(foreground=AccentColor), SpanStyle)
     doc = CodeDocument.from_text("return x", language="python")
+    selection: TextSelection = TextSelection.range(0, 1)
+    queries: tuple[Selection, ...] = (selection, "x", CodeSelection.line("row"))
+    for query in queries:
+        assert_type(Code(doc).highlight(query), Code)
     assert_type(
         Code(doc).highlight(CodeSelection.token("keyword")).anchor("value", "x"), Code
     )

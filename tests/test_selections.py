@@ -204,3 +204,14 @@ def test_box_decorations_stay_outside_the_typing_slot(compiler):
 
     effects = compiler.compile_slide(Demo()).animation.builds[0].effects
     assert sum(bool(e.local_slot) and e.kind == EffectKind.INSERT for e in effects) == 4
+
+
+def test_query_and_source_resolve_share_grapheme_validation():
+    source = Text("e\u0301x").source
+    for selection in (TextSelection.range(0, 1), TextSelection.literal("e")):
+        with pytest.raises(ValueError, match="grapheme"):
+            selection.resolve(source)
+        with pytest.raises(ValueError, match="grapheme"):
+            source.resolve(selection)
+    word = TextRange(0, 2)
+    assert word.resolve(source) == source.resolve(word)
