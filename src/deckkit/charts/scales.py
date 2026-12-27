@@ -10,7 +10,15 @@ from ..units import Length, pt, require_length
 from .ticks import check_tick_count, nice_domain, nice_step, nice_ticks
 
 Category = TypeVar("Category", bound=Hashable)
-Output = TypeVar("Output")
+Key_co = TypeVar("Key_co", bound=Hashable, covariant=True)
+Output_co = TypeVar("Output_co", covariant=True)
+
+
+def _categories(
+    domain: tuple[Key_co, ...] | None, values: Iterable[Category]
+) -> tuple[Key_co | Category, ...]:
+    source: Iterable[Key_co | Category] = domain if domain is not None else values
+    return tuple(dict.fromkeys(source))
 
 
 def _number(value: float) -> float:
@@ -196,8 +204,8 @@ class LogScale:
 
 
 @dataclass(frozen=True)
-class BandScaleSpec(Generic[Category]):
-    domain: tuple[Category, ...] | None = None
+class BandScaleSpec(Generic[Key_co]):
+    domain: tuple[Key_co, ...] | None = None
     padding_inner: float = 0.1
     padding_outer: float = 0.05
 
@@ -207,13 +215,12 @@ class BandScaleSpec(Generic[Category]):
         if self.padding_outer < 0:
             raise ValueError("Band scale outer padding must be non-negative")
 
-    def infer_domain(self, values: Iterable[Category]) -> tuple[Category, ...]:
-        source = self.domain if self.domain is not None else tuple(values)
-        return tuple(dict.fromkeys(source))
+    def infer_domain(self, values: Iterable[Category]) -> tuple[Key_co | Category, ...]:
+        return _categories(self.domain, values)
 
     def resolve(
         self, values: Iterable[Category], output: tuple[Length, Length]
-    ) -> BandScale[Category]:
+    ) -> BandScale[Key_co | Category]:
         return BandScale(
             self.infer_domain(values),
             output,
@@ -223,8 +230,8 @@ class BandScaleSpec(Generic[Category]):
 
 
 @dataclass(frozen=True)
-class BandScale(Generic[Category]):
-    domain: tuple[Category, ...]
+class BandScale(Generic[Key_co]):
+    domain: tuple[Key_co, ...]
     output: tuple[Length, Length]
     padding_inner: float
     padding_outer: float
@@ -245,7 +252,7 @@ class BandScale(Generic[Category]):
     def bandwidth(self) -> Length:
         return self.step * (1 - self.padding_inner)
 
-    def __call__(self, value: Category) -> Length:
+    def __call__(self, value: Hashable) -> Length:
         try:
             index = self.domain.index(value)
         except ValueError as error:
@@ -255,30 +262,31 @@ class BandScale(Generic[Category]):
             offset += 1 - self.padding_inner
         return self.output[0] + self._signed_step * offset
 
-    def center(self, value: Category) -> Length:
+    def center(self, value: Hashable) -> Length:
         return self(value) + self.bandwidth / 2
 
 
 @dataclass(frozen=True)
-class OrdinalScaleSpec(Generic[Category, Output]):
-    output: tuple[Output, ...]
-    domain: tuple[Category, ...] | None = None
+class OrdinalScaleSpec(Generic[Key_co, Output_co]):
+    output: tuple[Output_co, ...]
+    domain: tuple[Key_co, ...] | None = None
 
     def __post_init__(self) -> None:
         if not self.output:
             raise ValueError("Ordinal scale requires at least one output")
 
-    def resolve(self, values: Iterable[Category]) -> OrdinalScale[Category, Output]:
-        source = self.domain if self.domain is not None else tuple(values)
-        return OrdinalScale(tuple(dict.fromkeys(source)), self.output)
+    def resolve(
+        self, values: Iterable[Category]
+    ) -> OrdinalScale[Key_co | Category, Output_co]:
+        return OrdinalScale(_categories(self.domain, values), self.output)
 
 
 @dataclass(frozen=True)
-class OrdinalScale(Generic[Category, Output]):
-    domain: tuple[Category, ...]
-    output: tuple[Output, ...]
+class OrdinalScale(Generic[Key_co, Output_co]):
+    domain: tuple[Key_co, ...]
+    output: tuple[Output_co, ...]
 
-    def __call__(self, value: Category) -> Output:
+    def __call__(self, value: Hashable) -> Output_co:
         try:
             index = self.domain.index(value)
         except ValueError as error:

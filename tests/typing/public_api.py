@@ -29,6 +29,8 @@ from deckkit.annotations import (
 )
 from deckkit.canvas import Stroke
 from deckkit.charts import (
+    BandScale,
+    BandScaleSpec,
     BarMark,
     Chart,
     DataLabel,
@@ -37,6 +39,8 @@ from deckkit.charts import (
     LineMark,
     LogScale,
     LogScaleSpec,
+    OrdinalScale,
+    OrdinalScaleSpec,
     PointMark,
     RuleMark,
     Value,
@@ -537,6 +541,11 @@ def check_api(compiler: Compiler) -> None:
         Chart(bars, legend=Legend(position="top", title=""), label_policy="automatic"),
         Chart,
     )
+    categories = BandScaleSpec(domain=("Parse",))
+    palette = OrdinalScaleSpec((Color("#123456"),), domain=("Parse",))
+    assert_type(Chart(bars, x_scale=categories, color_scale=palette), Chart)
+    assert_type(categories.resolve(["Parse"], (pt(0), pt(10))), BandScale[str])
+    assert_type(palette.resolve(["Parse"]), OrdinalScale[str, Color])
     log_scale = LogScaleSpec(base=2)
     assert_type(log_scale.resolve([1, 64], (pt(0), pt(100))), LogScale)
     assert_type(Chart(bars, RuleMark(y=2), y_scale=log_scale), Chart)
