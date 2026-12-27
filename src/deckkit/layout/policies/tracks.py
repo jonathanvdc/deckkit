@@ -98,19 +98,23 @@ class TrackRequirement:
         keep_together: bool = False,
     ) -> TrackRequirement:
         """Probe intrinsic content once for both grid and table columns."""
-        ideal = child.measure(ProposedSize()).size.width
-        if keep_together:
-            minimum = ideal
-        else:
+
+        # Intrinsic probes are advisory. Even a height rejection can go
+        # away at the allocated width, e.g. after reflowing a chart legend.
+        # Never use a nested failure's demand as the cell's own minimum.
+        def probe(width: Length | None = None) -> LayoutDimension | None:
             try:
-                minimum = child.measure(ProposedSize(width=pt(0))).size.width
-            except LayoutOverflow as error:
-                # A nested view can reject an intrinsic probe while fitting
-                # a narrower-than-ideal column. Only padding is known here.
-                # The row validates the actual content at its assigned width.
-                if any(limit.axis != "width" for limit, _ in error.comparisons):
-                    raise
-                minimum = ideal.constant(pt(0), "unknown minimum")
+                return child.measure(ProposedSize(width=width)).size.width
+            except LayoutOverflow:
+                return None
+
+        preferred = probe()
+        minimum = (preferred if keep_together else probe(pt(0))) or (
+            preferred.constant(pt(0), "unknown minimum")
+            if preferred
+            else LayoutDimension("width", pt(0))
+        )
+        ideal = preferred or minimum
         if padding != pt(0):
             minimum = minimum.adding(padding, "padding")
             ideal = ideal.adding(padding, "padding")

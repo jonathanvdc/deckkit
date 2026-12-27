@@ -533,3 +533,26 @@ def test_extreme_weights_remain_proportional_after_a_column_is_capped():
         ProposedSize(width=pt(100)),
     )
     assert [d.value for d in tracks.dimensions] == [pt(20), pt(30), pt(50)]
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_actual_track_width_can_resolve_height_rejected_in_both_intrinsic_probes(
+    compiler, trace
+):
+    from deckkit.canvas import CanvasSize, CanvasText
+    from deckkit.geometry import Point
+    from deckkit.views import Canvas
+
+    def panel(context, size):
+        if size.width < pt(150):
+            size.require(height=pt(120), reason="Wrapped legend")
+        return (CanvasText("ok", Point(pt(0), pt(0))),)
+
+    cell = Canvas(panel, ideal_size=CanvasSize(pt(100), pt(80))).frame(height=pt(80))
+    grid = Grid(GridRow(cell), columns=(fr(1),))
+    view = compiler.compile_view(grid.frame(width=pt(180)), trace=trace)
+    assert any(
+        isinstance(n, DrawableText) and n.text == "ok" for n in view.drawable.walk()
+    )
+    with pytest.raises(LayoutOverflow, match="Wrapped legend"):
+        compiler.compile_view(grid.frame(width=pt(100)), trace=trace)

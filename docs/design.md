@@ -384,8 +384,10 @@ Collect a `TrackRequirement(start, end, minimum, ideal)` for each cell.
 Use zero-based column indices with an exclusive end and pass widths as
 `LayoutDimension` values to preserve their measurement history. For
 content-sized cells, `TrackRequirement.for_cell(child, start, end)` probes
-the preferred and minimum widths. A failed minimum-width probe supplies
-no hard lower bound on the content. Check the actual fit after allocation.
+the preferred and minimum widths. Either probe may fail. A failed probe
+supplies no width requirement, even if the rejected constraint was a
+height. For example, a wider cell may let a legend use fewer rows. Check
+the actual fit after allocation.
 Skip these probes for fully fixed spans.
 
 `resolve_tracks(columns, requirements, proposal, spacing=gap)` computes
