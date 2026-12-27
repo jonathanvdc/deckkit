@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from bisect import bisect_right
+from copy import copy
 from dataclasses import dataclass, field
 from itertools import accumulate
 from math import cos, hypot, isfinite, radians, sin
@@ -231,8 +232,18 @@ class PathGeometry:
     def length(self) -> Length:
         return self.distances[-1]
 
+    def transformed(self, transform: Transform) -> PathGeometry:
+        """Rigid motions preserve arc lengths, segment boundaries and ties."""
+        points = tuple(transform.point(p) for p in self.points)
+        # Recomputing distances from transformed vertices would let roundoff
+        # change the selected segment at a bend or between equally long legs.
+        path = copy(self)
+        object.__setattr__(path, "points", points)
+        object.__setattr__(path, "bounds", Bounds.enclosing(points))
+        return path
+
     def translated(self, x: Length, y: Length) -> PathGeometry:
-        return PathGeometry(tuple(Point(p.x + x, p.y + y) for p in self.points))
+        return self.transformed(Transform(x, y))
 
     def excluding(self, cutouts: tuple[Cutout, ...]) -> tuple[PathGeometry, ...]:
         """Subtract the union of label rectangles and join uninterrupted bends."""
@@ -340,7 +351,7 @@ class Transform:
         return Bounds(center.x - w / 2, center.y - h / 2, w, h)
 
     def path(self, path: PathGeometry) -> PathGeometry:
-        return PathGeometry(tuple(self.point(p) for p in path.points))
+        return path.transformed(self)
 
 
 @dataclass(frozen=True)

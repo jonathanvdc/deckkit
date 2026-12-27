@@ -94,3 +94,16 @@ def test_cutout_union_preserves_route_and_remaining_bends():
     assert left.points == (point(0, 0), point(5, 0))
     assert right.points == (point(13, 0), point(20, 0), point(20, 20))
     assert geometry.route.sample(0.25).point == point(10, 0)
+
+
+def test_rigid_motion_preserves_distance_and_longest_segment_ties():
+    from deckkit.geometry import Transform
+
+    path = PathGeometry((point(0, 0), point(100, 0), point(100, 100)))
+    motion = Transform(pt(1.7), pt(13.2), 30)
+    mapped = motion.path(path)
+    assert mapped.distances == path.distances
+    assert mapped.sample(segment="longest").segment == 0
+    assert mapped.sample(at=pt(100)).segment == 1
+    assert mapped.sample(at=pt(100)).point == motion.point(point(100, 0))
+    assert mapped.translated(pt(91.71), pt(87.2)).lengths == path.lengths
