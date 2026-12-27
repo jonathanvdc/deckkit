@@ -326,3 +326,30 @@ def test_trial_penalty_counts_small_scaled_violations_on_the_correct_side(op, si
     assert result.penalty == pytest.approx(0.009)
     if op != "==":
         assert problem.solve([Pin("a", x=pt(-0.01 * sign))]).penalty == 0
+
+
+def test_high_leverage_stays_preserve_optimum_and_independent_axis_ties():
+    from deckkit.constraints import Relation, Term
+
+    initial = Bounds(pt(0), pt(0), pt(10), pt(20))
+    for x in (10, 100):
+        solution = solve_positions(
+            {"a": initial},
+            [
+                Relation("x", (Term("a", 1e-7),), value=pt(x * 1e-7), strength="weak"),
+                Pin("a", y=pt(0), strength="weak"),
+                Pin("a", y=pt(100), strength="weak"),
+            ],
+        )
+        assert solution.centers["a"].x.points == pytest.approx(x)
+        assert solution.centers["a"].y == pt(10)
+        assert solution.penalty == pytest.approx(100)
+
+
+def test_required_rows_with_small_coefficients_are_order_independent():
+    from deckkit.constraints import PositionProblem, Relation, Term
+
+    pin = Pin("a", x=pt(0.05))
+    zero = Relation("x", (Term("a", 1e-7),))
+    for rules in ([pin, zero], [zero, pin]):
+        assert PositionProblem({"a": box()}, rules).try_solve() is None

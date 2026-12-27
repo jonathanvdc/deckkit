@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from math import fsum
+from math import fsum, isclose
 from types import MappingProxyType
 
 import kiwisolver as kiwi
@@ -111,9 +111,15 @@ def _compile(relation: Relation, boxes: Mapping[str, _Box]) -> kiwi.Constraint:
             variable, _ = boxes[key].coordinate(relation.axis)
             terms.append(kiwi.Term(variable, weight))
     constant = fsum(constants)
-    return kiwi.Constraint(
-        kiwi.Expression(terms, constant), relation.op, relation.strength
-    )
+    expression = kiwi.Expression(terms, constant)
+    # Kiwi uses an absolute feasibility threshold. Scaling a required
+    # row up leaves its feasible set intact. Scaling a soft row would
+    # change its contribution to the objective.
+    if terms and relation.strength == "required":
+        scale = max(abs(t.coefficient()) for t in terms)
+        if scale < 1:
+            expression = expression / scale
+    return kiwi.Constraint(expression, relation.op, relation.strength)
 
 
 def solve_positions(
@@ -215,16 +221,30 @@ def _finish(
                 stays.append(var == value.points)
             else:
                 solver.addConstraint(var == value.points)
-    for weight in (1e-3, 1e-6):
-        trial = [stay | weight for stay in stays]
-        for stay in trial:
-            solver.addConstraint(stay)
-        solver.updateVariables()
-        if penalty() <= optimum + POINT_TOLERANCE.points:
-            break
-        for stay in trial:
-            solver.removeConstraint(stay)
-        solver.updateVariables()
+
+    def suggest(group: list[kiwi.Constraint]) -> None:
+        # Lowering a secondary weight alone can still overwhelm a nearly
+        # flat primary objective. If a batch cannot be applied safely,
+        # retry its parts so an unrelated axis can still break a tie.
+        for weight in (1e-3, 1e-6):
+            trial = [stay | weight for stay in group]
+            for stay in trial:
+                solver.addConstraint(stay)
+            solver.updateVariables()
+            score = penalty()
+            if score <= optimum or isclose(
+                score, optimum, abs_tol=1e-10, rel_tol=1e-13
+            ):
+                return
+            for stay in trial:
+                solver.removeConstraint(stay)
+            solver.updateVariables()
+        if len(group) > 1:
+            middle = len(group) // 2
+            suggest(group[:middle])
+            suggest(group[middle:])
+
+    suggest(stays)
     centers = {k: Point(pt(b.x.value()), pt(b.y.value())) for k, b in boxes.items()}
     unmet = []
     for clause in clauses:
