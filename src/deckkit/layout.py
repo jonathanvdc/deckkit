@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Mapping, Sequence
 from copy import copy
-from dataclasses import dataclass, field, replace
+from dataclasses import InitVar, dataclass, field, replace
 from enum import Enum, auto
 from functools import cache, cached_property
 from types import MappingProxyType
@@ -946,6 +946,34 @@ class LayoutGeometry:
             )
         )
 
+    def variant(self, key: Hashable) -> LayoutGeometry:
+        return (
+            replace(self, sizing=self.size.variant(key).sizing) if self.sizing else self
+        )
+
+    def filling(self, proposal: ProposedSize) -> LayoutGeometry:
+        """Fill proposed axes and retain both rectangles on ideal axes."""
+        width, height = proposal.dimension("width"), proposal.dimension("height")
+        if width is None and height is None:
+            return self
+        fit = self.fitting_bounds
+        size = LayoutSize(width or self.size.width, height or self.size.height)
+        return LayoutGeometry(
+            Bounds(
+                pt(0),
+                pt(0),
+                width.value if width else self.bounds.width,
+                height.value if height else self.bounds.height,
+            ),
+            Bounds(
+                pt(0) if width else fit.x,
+                pt(0) if height else fit.y,
+                size.width.value,
+                size.height.value,
+            ),
+            size.sizing,
+        )
+
     def padded(self, horizontal: Length, vertical: Length) -> LayoutGeometry:
         fit = self.fitting_bounds
         size = self.size.padded(horizontal, vertical)
@@ -1275,13 +1303,14 @@ class LayoutPlan:
     decisions: LayoutDecisions = LayoutDecisions()
     fit: FitDecision[object] | None = field(default=None, compare=False, repr=False)
 
-    @property
-    def sizing(self) -> SizeDerivation | None:
-        return self.geometry.sizing
-
+    constraints: InitVar[Sequence[LayoutConstraint]] = ()
     local_overflow: AxisSet = field(init=False)
     overflow: AxisSet = field(init=False)
     selection: LayoutSelection = field(init=False)
+
+    @property
+    def sizing(self) -> SizeDerivation | None:
+        return self.geometry.sizing
 
     @classmethod
     def box(
@@ -1295,17 +1324,15 @@ class LayoutPlan:
         constraints: Sequence[LayoutConstraint] = (),
         payload: object = None,
         exports: LayoutExports | None = None,
-        sizing: SizeDerivation | None = None,
     ) -> LayoutPlan:
         geometry = LayoutGeometry.box(width, height, fitting_bounds=fitting_bounds)
-        if sizing:
-            geometry = replace(geometry, sizing=sizing)
         return cls(
             geometry,
             placements,
             payload,
             exports or LayoutExports(),
-            violations + _evaluate(constraints, geometry),
+            violations,
+            constraints=constraints,
         )
 
     @property
@@ -1410,13 +1437,12 @@ class LayoutPlan:
             (height - measurement.height) / 2,
             rotation=degrees,
         )
-        return cls.box(
-            width,
-            height,
-            (p,),
-            fitting_bounds=p.fitting_bounds,
-            sizing=p.projected_size.sizing,
-        ).forwarding(p)
+        geometry = LayoutGeometry(
+            Bounds(pt(0), pt(0), width, height),
+            p.fitting_bounds,
+            p.projected_size.sizing,
+        )
+        return cls(geometry, (p,)).forwarding(p)
 
     @classmethod
     def framing(
@@ -1452,7 +1478,6 @@ class LayoutPlan:
         constraints: Sequence[LayoutConstraint] = (),
         decisions: LayoutDecisions = LayoutDecisions(),
         fit: FitDecision[object] | None = None,
-        sizing: SizeDerivation | None = None,
     ) -> LayoutPlan:
         """Place one child, forwarding its exports and shadow in the wrapper's frame."""
         if geometry is None:
@@ -1462,14 +1487,21 @@ class LayoutPlan:
                     geometry, sizing=geometry.sizing.bound(primary.measurement.proposal)
                 )
         return cls(
-            replace(geometry, sizing=sizing) if sizing else geometry,
+            geometry,
             (replace(primary, forwards_shadow=True),),
-            violations=violations + _evaluate(constraints, geometry),
+            violations=violations,
+            constraints=constraints,
             decisions=decisions,
             fit=fit,
         ).forwarding(primary)
 
-    def __post_init__(self) -> None:
+    def __post_init__(self, constraints: Sequence[LayoutConstraint]) -> None:
+        if constraints:
+            object.__setattr__(
+                self,
+                "violations",
+                self.violations + _evaluate(constraints, self.geometry),
+            )
         combined = AxisSet()
         for violation in self.violations:
             combined |= violation.overflow

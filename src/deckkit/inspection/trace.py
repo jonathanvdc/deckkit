@@ -69,9 +69,12 @@ class MeasurementResult:
     overflow: AxisSet
     failure: MeasurementFailure | None = None
     violations: tuple[ConstraintFailure, ...] = ()
-    sizing: SizeDerivation | None = None
     fit: FitDecision[object] | None = None
     decisions: LayoutDecisions | None = None
+
+    @property
+    def sizing(self) -> SizeDerivation | None:
+        return self.geometry.sizing if self.geometry else None
 
 
 @dataclass(frozen=True)

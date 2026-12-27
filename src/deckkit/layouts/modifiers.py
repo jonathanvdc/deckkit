@@ -10,7 +10,7 @@ from .._font_fitting import (
     SharedFontSize,
 )
 from ..fitting import select_first_fitting, select_largest_fitting
-from ..geometry import Bounds, RelativePoint, Transform
+from ..geometry import RelativePoint, Transform
 from ..layout import (
     Axes,
     AxisSet,
@@ -28,7 +28,7 @@ from ..layout import (
     ProposedSize,
 )
 from ..sizing import LayoutDimension, LayoutSize
-from ..units import Length, pt
+from ..units import Length
 from ..views.modifier_views import (
     EdgeInsets,
     EdgeSet,
@@ -73,13 +73,7 @@ class LayeredLayout:
         placements = (
             (foreground, secondary) if self.in_front else (secondary, foreground)
         )
-        return LayoutPlan.box(
-            main.width,
-            main.height,
-            placements,
-            fitting_bounds=main.geometry.fitting_bounds,
-            sizing=main.geometry.sizing,
-        ).forwarding(foreground)
+        return LayoutPlan(main.geometry, placements).forwarding(foreground)
 
 
 @dataclass(frozen=True)
@@ -99,19 +93,11 @@ class PlacementLayout:
         (child,) = children
         measured = child.measure(proposal)
         x, y = self.x, self.y
-        width, height = measured.width, measured.height
-        fit = measured.geometry.fitting_bounds
+        geometry = measured.geometry
         if self.anchor is not None:
             x -= measured.width * self.anchor.x
             y -= measured.height * self.anchor.y
-            width = proposal.width if proposal.width is not None else width
-            height = proposal.height if proposal.height is not None else height
-            fit = Bounds(
-                fit.x if proposal.width is None else pt(0),
-                fit.y if proposal.height is None else pt(0),
-                fit.width if proposal.width is None else width,
-                fit.height if proposal.height is None else height,
-            )
+            geometry = geometry.filling(proposal)
         placement = Placement(
             child,
             measured,
@@ -121,20 +107,12 @@ class PlacementLayout:
             forwards_shadow=True,
         )
         axes = AxisSet(proposal.width is not None, proposal.height is not None)
-        wrapper = LayoutPlan.box(
-            width,
-            height,
+        wrapper = LayoutPlan(
+            geometry,
             (placement,),
             constraints=(Contains(placement, axes),)
             if self.anchor is not None and axes
             else (),
-            fitting_bounds=fit,
-            sizing=measured.geometry.sizing
-            if self.anchor is None
-            else LayoutSize(
-                proposal.dimension("width") or measured.size.width,
-                proposal.dimension("height") or measured.size.height,
-            ).sizing,
             exports=LayoutExports(
                 vertical_guides=measured.plan.exports.vertical_guides
                 if self.anchor is None
@@ -369,7 +347,7 @@ class VariantLayout:
         return LayoutPlan.wrapping(
             Placement(child, selected),
             decisions=LayoutDecisions(variant=self.key),
-            sizing=selected.size.variant(self.key).sizing,
+            geometry=selected.geometry.variant(self.key),
         )
 
 

@@ -135,7 +135,6 @@ class TraceRecorder:
             failure=failure,
             violations=violations,
             fit=result.plan.fit if result else None,
-            sizing=result.plan.sizing if result else None,
             decisions=result.plan.decisions if result else None,
         )
 

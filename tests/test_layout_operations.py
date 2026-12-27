@@ -135,6 +135,8 @@ def test_declarative_constraints_distinguish_offset_from_extent(compiler):
     (failure,) = scene.layout.root.constraints
     assert failure.axis == "width" and failure.kind == "containment"
     assert failure.offset == pt(94)
+    assert failure.available == pt(100)
+    assert failure.required == pt(10)
     assert scene.layout.root.overflow.width and not scene.layout.root.overflow.height
 
 
