@@ -61,6 +61,24 @@ class MeasuredTextRun:
     _piece: _TextPiece | None = field(default=None, repr=False, compare=False)
     _start: int = field(default=0, repr=False, compare=False)
 
+    def sliced(self, start: int, end: int, measurer: TextMeasurer) -> MeasuredTextRun:
+        """Retain shaped advances and original offsets when clipping a run."""
+        if not 0 <= start <= end <= len(self.text):
+            raise ValueError("Expected a source slice within this text run")
+        if start == 0 and end == len(self.text):
+            return self
+        left = self.prefix_width(start, measurer)
+        width = self.prefix_width(end, measurer) - left
+        value = self.text[start:end]
+        return replace(
+            self,
+            text=value,
+            x=self.x + left,
+            width=width,
+            _start=self._start + start,
+            metrics=self.metrics.fragment(value, start, end, left, width),
+        )
+
     def prefix_width(self, count: int, measurer: TextMeasurer) -> Length:
         if (
             self._piece is not None
@@ -142,6 +160,17 @@ class MeasuredText:
     cap_height: Length | None = None
     descent: Length | None = None
     carets: tuple[float, ...] = field(default=(), compare=False, repr=False)
+
+    def fragment(
+        self, text: str, start: int, end: int, left: Length, width: Length
+    ) -> MeasuredText:
+        """Rebase the caret positions of a fragment without reshaping it."""
+        return replace(
+            self,
+            lines=(text,),
+            width=width,
+            carets=tuple(c - left.points for c in self.carets[start : end + 1]),
+        )
 
     @property
     def baseline(self) -> Length:
@@ -515,14 +544,7 @@ def layout_styled_text(
             value = item.text[start:end]
             metrics = item.metrics
             if start or end != len(item.text):
-                metrics = replace(
-                    metrics,
-                    lines=(value,),
-                    width=right - left,
-                    carets=tuple(
-                        c - left.points for c in metrics.carets[start : end + 1]
-                    ),
-                )
+                metrics = metrics.fragment(value, start, end, left, right - left)
             yield MeasuredTextRun(
                 value,
                 x + left,

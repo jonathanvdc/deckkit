@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from ..measurement import MeasuredTextRun
-from ..text_geometry import TextGeometry
 from ..units import pt
 from .drawable import TextSource
 from .rich_text import DrawableRichText, measured_text_drawable
@@ -50,7 +48,7 @@ class TextReveal:
                     runs.append(run)
                     remaining -= len(run.text)
                 elif remaining or not runs:
-                    runs.append(_prefix_run(run, remaining, self.source.geometry))
+                    runs.append(run.sliced(0, remaining, self.source.geometry.measurer))
                     break
                 else:
                     break
@@ -70,16 +68,3 @@ class TextReveal:
             rotation=node.rotation,
             place_rows=node.text_placement == "rows",
         )
-
-
-def _prefix_run(
-    run: MeasuredTextRun, count: int, geometry: TextGeometry
-) -> MeasuredTextRun:
-    text = run.text[:count]
-    width = geometry.prefix_width(run, count)
-    return replace(
-        run,
-        text=text,
-        width=width,
-        metrics=replace(run.metrics, lines=(text,), width=width),
-    )
