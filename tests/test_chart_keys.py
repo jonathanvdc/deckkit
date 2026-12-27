@@ -78,3 +78,23 @@ def test_falsey_key_callback_still_declares_datum_name(compiler):
     assert any(
         isinstance(n, DrawableText) and n.text == "Here" for n in scene.drawable.walk()
     )
+
+
+@pytest.mark.parametrize("kind", [PointMark, LineMark])
+def test_grouped_keys_reject_ambiguous_representations(kind):
+    from dataclasses import dataclass, field
+
+    @dataclass(frozen=True)
+    class Team:
+        code: int = field(repr=False)
+
+    with pytest.raises(ValueError, match="Distinct chart groups"):
+        kind(
+            [1, 2],
+            x=value("x", float),
+            y=value("y", float),
+            color=value("team", lambda n: Team(n)),
+            key=str,
+        ).prepare()
+    with pytest.raises(TypeError, match="hashable"):
+        SeriesKeys("Team", group=([],))

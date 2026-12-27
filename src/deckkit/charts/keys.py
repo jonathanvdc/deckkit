@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Hashable
+from collections.abc import Hashable, Iterable
 from dataclasses import dataclass, field
 from enum import Enum, auto
+from itertools import chain
 from typing import Literal
 
 from .._keys import key_name
@@ -60,6 +61,33 @@ def _part(key: str, part: _DataPart) -> str:
     raise ValueError(f"Unknown mark part {part!r}")
 
 
+def _group_token(group: Hashable) -> str:
+    try:
+        hash(group)
+    except TypeError:
+        raise TypeError("A series group must be hashable") from None
+    # Grouping follows Python key equality. Keep interchangeable integral
+    # coordinates stable across numeric type conversions.
+    if isinstance(group, int) or (isinstance(group, float) and group.is_integer()):
+        return repr(int(group))
+    return repr(group)
+
+
+def validate_groups(
+    observed: Iterable[Hashable], declared: Iterable[Hashable] = ()
+) -> None:
+    """Each group of a keyed mark must identify exactly one series."""
+    names: dict[Hashable, str] = {}
+    groups: dict[str, Hashable] = {}
+    for group in chain(observed, declared):
+        token = _group_token(group)
+        if names.setdefault(group, token) != token:
+            raise ValueError("Equal chart groups must have the same representation")
+        other = groups.setdefault(token, group)
+        if other is not group and other != group:
+            raise ValueError(f"Distinct chart groups share representation {token!r}")
+
+
 @dataclass(frozen=True)
 class SeriesKeys:
     """The attachment names exported by one chart series or group."""
@@ -71,21 +99,9 @@ class SeriesKeys:
     def __post_init__(self) -> None:
         if not isinstance(self.name, str) or not self.name:
             raise ValueError("A series name must be a nonempty string")
-
         prefix = f"series:{_escape(self.name)}"
-        group = self.group
-        if group is not _Group.ABSENT:
-            if not isinstance(group, Hashable):
-                raise TypeError("A series group must be hashable")
-            # Grouping follows Python key equality. Keep interchangeable
-            # integral coordinates stable across numeric type conversions.
-            if isinstance(group, int) or (
-                isinstance(group, float) and group.is_integer()
-            ):
-                token = repr(int(group))
-            else:
-                token = repr(group)
-            prefix += f"/group:{_escape(token)}"
+        if self.group is not _Group.ABSENT:
+            prefix += f"/group:{_escape(_group_token(self.group))}"
         object.__setattr__(self, "_prefix", prefix)
 
     def datum(self, key: str | int, *, part: _DataPart = "mark") -> str:

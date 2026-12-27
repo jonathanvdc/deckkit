@@ -33,7 +33,7 @@ from .content import (
     Value,
 )
 from .context import ChartContext
-from .keys import label_key, missing_key
+from .keys import label_key, missing_key, validate_groups
 from .labels import DataLabel, LabelRequest, LabelSpec, resolve_label
 from .scales import BandScale, BandScaleSpec, LinearScale
 
@@ -135,6 +135,8 @@ class BarMark(ChartContent, Generic[Datum]):
 
     def prepare(self) -> PreparedChartContent:
         data = observe(self.data, self.x, self.y, self.color, self.visible, self.group)
+        if self.key is not None and (self.group is not None or self.color is not None):
+            validate_groups((item.group for item in data), self.group_domain or ())
         return _Bars(self, data, group_domain(data, self.group_domain))
 
 

@@ -32,6 +32,7 @@ from .content import (
     Value,
 )
 from .context import ChartContext
+from .keys import validate_groups
 from .labels import DataLabel, LabelSpec, resolve_label
 
 
@@ -94,9 +95,10 @@ class PointMark(ChartContent, Generic[Datum]):
                 raise ValueError("PointMark radius must be positive")
 
     def prepare(self) -> PreparedChartContent:
-        return _Points(
-            self, observe(self.data, self.x, self.y, self.color, self.visible)
-        )
+        data = observe(self.data, self.x, self.y, self.color, self.visible)
+        if self.key is not None and self.color is not None:
+            validate_groups(item.group for item in data)
+        return _Points(self, data)
 
 
 @dataclass(frozen=True)

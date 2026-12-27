@@ -35,7 +35,7 @@ from .content import (
     Value,
 )
 from .context import ChartContext
-from .keys import SeriesKeys
+from .keys import SeriesKeys, validate_groups
 from .labels import DataLabel, LabelSpec, resolve_label
 from .scales import BandScale
 
@@ -122,6 +122,10 @@ class LineMark(ChartContent, Generic[Datum]):
 
     def prepare(self) -> PreparedChartContent:
         data = observe(self.data, self.x, self.y, self.color, self.visible, self.group)
+        if (self.key is not None or self.series is not None) and (
+            self.group is not None or self.color is not None
+        ):
+            validate_groups((item.group for item in data), self.group_domain or ())
         buckets: dict[Hashable, list[_Sample[Datum]]] = {}
         for point in data:
             buckets.setdefault(point.group, []).append(point)
