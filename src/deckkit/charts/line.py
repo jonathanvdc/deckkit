@@ -36,7 +36,7 @@ from .content import (
     Value,
 )
 from .context import ChartContext
-from .keys import SeriesKeys, validate_groups, validate_series_name
+from .keys import validate_groups, validate_series_name
 from .labels import DataLabel, LabelSpec, resolve_label
 from .scales import BandScale
 
@@ -324,6 +324,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
         self, context: ChartContext, ends: tuple[_LineLabel | None, ...]
     ) -> MarkLayout:
         result = MarkLayout()
+        declared: list[str] = []
         for line, end in zip(self.series, ends):
             category, rows, stroke = (
                 line.category,
@@ -337,12 +338,19 @@ class _Lines(PreparedChartContent, Generic[Datum]):
                 if self.mark.key is not None or self.mark.series is not None
                 else None
             )
-            self._add_runs(result, context, rows, stroke, keys, end)
+            names = (
+                tuple(
+                    keys.run(row.key if row.key is not None else i)
+                    for i, row in enumerate(rows)
+                )
+                if keys
+                else ()
+            )
+            self._add_runs(result, context, rows, stroke, names, end)
+            declared.extend(names)
             key = keys.end() if keys and self.mark.label is not None else None
+            declared.extend(datum_parts(key, label=True, leader=True))
             if end is None:
-                if key:
-                    for name in datum_parts(key, label=True, leader=True):
-                        result.anchor(name, None)
                 continue
             x = context.center("x", rows[end.index].x)
             y = context.position("y", end.ordinate)
@@ -355,8 +363,6 @@ class _Lines(PreparedChartContent, Generic[Datum]):
                     ),
                     visible=end.visible,
                 )
-            elif key is not None:
-                result.anchor(key, None)
             assert self.mark.label is not None
             paint = self.mark.label.paint(
                 rows[end.index].row, stroke.style, stroke.style
@@ -364,6 +370,8 @@ class _Lines(PreparedChartContent, Generic[Datum]):
             result.labels.append(
                 _point_label(bounds, end.text, paint, key, end.visible)
             )
+        if declared:
+            result.declare(declared)
         return result
 
     def _add_runs(
@@ -372,7 +380,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
         context: ChartContext,
         rows: Sequence[_Sample[Datum]],
         stroke: Stroke,
-        keys: SeriesKeys | None,
+        names: Sequence[str],
         end: _LineLabel | None,
     ) -> None:
         def status(entry: tuple[int, _Sample[Datum]]) -> bool | None:
@@ -393,11 +401,7 @@ class _Lines(PreparedChartContent, Generic[Datum]):
                 for _, datum in run
                 if datum.y is not None
             )
-            key = (
-                keys.run(first.key if first.key is not None else index)
-                if keys
-                else None
-            )
+            key = names[index] if names else None
             if len(points) > 1:
                 result.add(
                     Path(
@@ -415,8 +419,6 @@ class _Lines(PreparedChartContent, Generic[Datum]):
                 or not context.contains("x", first.x)
                 or not context.contains("y", first.y)
             ):
-                if key is not None:
-                    result.anchor(key, None)
                 continue
             point = points[0]
             result.add(

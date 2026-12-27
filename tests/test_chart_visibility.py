@@ -298,3 +298,25 @@ def test_hidden_run_retains_its_path_even_with_visible_missing_values(compiler, 
 
     assert "Follows" not in build(False)
     assert "Follows" in build(True)
+
+
+@pytest.mark.parametrize("mode", ["filtered", "missing", "joined"])
+def test_an_observation_that_no_longer_starts_a_run_suppresses_path_callouts(
+    compiler, mode
+):
+    from deckkit.charts import BandScaleSpec, SeriesKeys
+
+    mark = LineMark(
+        [1, 2, 3],
+        x=value("x", str),
+        y=value("Cost", lambda i: None if i == 1 and mode == "missing" else float(i)),
+        key=str,
+    )
+    domain = ("2", "3") if mode == "filtered" else ("1", "2", "3")
+    plot = Chart(mark, x_scale=BandScaleSpec(domain=domain)).key("plot")
+    key = SeriesKeys("Cost").run(2 if mode == "joined" else 1)
+    caption = Label(PathAnchor.descendant("plot", key), "Inactive")
+    assert not any(
+        isinstance(n, DrawableText) and n.text == "Inactive"
+        for n in compiler.compile_view(Annotated(plot, caption)).drawable.walk()
+    )
