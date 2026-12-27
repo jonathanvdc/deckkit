@@ -858,3 +858,62 @@ def test_failed_probe_keeps_local_comparison_and_rotates_its_contribution(
     assert failure.axis == "width" and failure.required == pt(180)
     assert failure.required_source.label == "Wide plot"
     assert failure.available == pt(100 if angle == 90 else 120)
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_repeated_rejected_grid_probes_are_cached(compiler, trace):
+    from deckkit.views import Canvas, Grid, fr
+
+    calls = []
+
+    def render(context, size):
+        calls.append(size)
+        size.require(width=pt(10))
+        return ()
+
+    view = Canvas(render)
+    for _ in range(7):
+        view = Grid(view, columns=(fr(1),))
+    scene = compiler.compile_view(view.frame(width=pt(100)), trace=trace)
+    # Unspecified, explicit zero and final column width are distinct proposals.
+    assert [size.width for size in calls] == [pt(0), pt(0), pt(100)]
+    if trace:
+        assert len(scene.inspect().trace.requests) < 100
+
+
+def test_rejected_cache_hits_rebind_local_comparisons_and_raise_fresh_errors(compiler):
+    from deckkit.layout import LayoutOverflow
+    from deckkit.views import Canvas
+
+    calls = []
+    caught = []
+
+    def render(context, size):
+        calls.append(size)
+        size.require(width=pt(200))
+        return ()
+
+    class Probe(LayoutView):
+        def resolve_layout(self, lookup):
+            return self
+
+        def measure(self, proposal, children, context):
+            for label in ("first", "second"):
+                offer = proposal.replacing(width=proposal.fixed("width", pt(60), label))
+                try:
+                    children[0].measure(offer)
+                except LayoutOverflow as error:
+                    caught.append(error)
+            return LayoutPlan.box(pt(0), pt(0))
+
+    scene = compiler.compile_view(
+        Probe(Canvas(render).key("panel")), trace=True
+    ).inspect()
+    first, second = scene.trace.find_all(key="panel")
+    assert len(calls) == 1 and caught[0] is not caught[1]
+    assert second.cache_hit and second.result is first.result
+    assert [r.constraints[0].available_source.label for r in (first, second)] == [
+        "first",
+        "second",
+    ]
+    assert [e.rejection.limit.width.source.label for e in caught] == ["first", "second"]

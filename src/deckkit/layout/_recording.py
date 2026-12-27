@@ -16,7 +16,7 @@ from .evidence import (
     OpaqueValue,
     SnapshotValue,
 )
-from .measurement import LayoutChild, LayoutContext, LayoutOverflow
+from .measurement import LayoutChild, LayoutContext, _Rejection
 from .plans import LayoutResult
 from .proposals import ProposedSize
 
@@ -75,8 +75,7 @@ class TraceRecorder:
         pending: _PendingRequest,
         child: LayoutChild,
         context: LayoutContext,
-        result: LayoutResult | None,
-        error: LayoutOverflow | None,
+        result: LayoutResult | _Rejection | None,
         cached: MeasurementResult | None,
     ) -> MeasurementRequest:
         current = self._stack.pop()
@@ -94,9 +93,7 @@ class TraceRecorder:
                 context.environment._values, key=lambda pair: pair[0].name
             )
         )
-        computed = (
-            cached if cached is not None else self._result(index, child, result, error)
-        )
+        computed = cached if cached is not None else self._result(index, child, result)
         self._records[index] = MeasurementRequest(
             index,
             pending.parent,
@@ -117,20 +114,18 @@ class TraceRecorder:
         self,
         index: int,
         child: LayoutChild,
-        result: LayoutResult | None,
-        failure: LayoutOverflow | None,
+        result: LayoutResult | _Rejection | None,
     ) -> MeasurementResult:
+        if isinstance(result, LayoutResult):
+            return MeasurementResult(
+                index,
+                result.summary,
+                fit=_detach(result.fit),
+                decisions=result.decisions,
+            )
         owner = child.view_identity
-        return MeasurementResult(
-            index,
-            result.summary
-            if result
-            else FitSummary(
-                owner, None, exceptions=failure.failures(owner) if failure else ()
-            ),
-            fit=_detach(result.fit) if result else None,
-            decisions=result.decisions if result else None,
-        )
+        failures = result.failures(owner) if result is not None else ()
+        return MeasurementResult(index, FitSummary(owner, None, exceptions=failures))
 
     def finish(self) -> tuple[MeasurementRequest, ...]:
         assert not self._stack

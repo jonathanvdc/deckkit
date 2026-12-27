@@ -108,21 +108,23 @@ class LayoutContext:
         return self._shared_width(group, self.environment)
 
 
-@dataclass(eq=False, repr=False)
-class LayoutOverflow(ValueError):
-    """A failed probe retaining local comparisons and their parent-axis effects."""
+@dataclass(frozen=True)
+class _Rejection:
+    """An unbound rejected result without a live exception or traceback."""
 
     limit: LayoutDimension | LayoutSize
     demand: LayoutDimension | LayoutSize
     owner: ViewIdentity | None = None
     variants: tuple[Hashable, ...] = ()
     reason: str | None = None
-    _projection: tuple[AxisSet, AxisSet] = (AxisSet(width=True), AxisSet(height=True))
+    projection: tuple[AxisSet, AxisSet] = (AxisSet(width=True), AxisSet(height=True))
+    comparisons: tuple[tuple[LayoutDimension, LayoutDimension], ...] = field(init=False)
+    available: tuple[Length | None, Length | None] = field(init=False)
+    required: tuple[Length | None, Length | None] = field(init=False)
 
     def __post_init__(self) -> None:
         available, required = self.limit, self.demand
         pairs: tuple[tuple[LayoutDimension, LayoutDimension], ...]
-        self.identity = str(self.owner) if self.owner else None
         if isinstance(available, LayoutSize) and isinstance(required, LayoutSize):
             pairs = (
                 (available.width, required.width),
@@ -136,29 +138,32 @@ class LayoutOverflow(ValueError):
             pairs = ((available, required),)
         else:
             raise ValueError("Overflow requires matching dimensions")
-        self.comparisons = tuple((a, b) for a, b in pairs if exceeds(b.value, a.value))
+        object.__setattr__(
+            self,
+            "comparisons",
+            tuple((a, b) for a, b in pairs if exceeds(b.value, a.value)),
+        )
         if not self.comparisons:
             raise ValueError("Overflow requires a dimension exceeding its limit")
         limits = {a.axis: a.value for a, b in pairs}
         demands = {b.axis: b.value for a, b in self.comparisons}
-        self.available = limits.get("width"), limits.get("height")
-        self.required = demands.get("width"), demands.get("height")
-        component = (
-            self.identity.rsplit("/", 1)[-1].rsplit(".", 1)[-1]
-            if self.identity
-            else "View"
+        object.__setattr__(
+            self, "available", (limits.get("width"), limits.get("height"))
         )
-        details = " ".join(
-            f"{component} needs {b.value.points:,.6g} pt of {a.axis}, "
-            f"but only {a.value.points:,.6g} pt is available."
-            for a, b in self.comparisons
+        object.__setattr__(
+            self, "required", (demands.get("width"), demands.get("height"))
         )
-        if self.reason:
-            details = f"{self.reason}. {details}"
-        path = f"\nView path: {self.identity}" if self.identity else ""
-        super().__init__(
-            f"{details} Shorten content, increase its frame, or allocate flexible space."
-            f"{path}"
+
+    def exception(
+        self, owner: ViewIdentity | None = None, binding: ProposalBinding | None = None
+    ) -> LayoutOverflow:
+        return LayoutOverflow(
+            self.limit.bound(binding) if binding else self.limit,
+            self.demand.bound(binding) if binding else self.demand,
+            owner=self.owner or owner,
+            variants=self.variants,
+            reason=self.reason,
+            _projection=self.projection,
         )
 
     def failures(self, owner: ViewIdentity) -> tuple[ConstraintFailure, ...]:
@@ -169,33 +174,65 @@ class LayoutOverflow(ValueError):
                 origin,
                 a,
                 b,
-                self._projection[0 if a.axis == "width" else 1],
+                self.projection[0 if a.axis == "width" else 1],
                 "exception",
                 variants=self.variants,
             )
             for a, b in self.comparisons
         )
 
+
+class LayoutOverflow(ValueError):
+    """A failed probe retaining local comparisons and their parent-axis effects."""
+
+    def __init__(
+        self,
+        available: LayoutDimension | LayoutSize,
+        required: LayoutDimension | LayoutSize,
+        *,
+        owner: ViewIdentity | None = None,
+        variants: tuple[Hashable, ...] = (),
+        reason: str | None = None,
+        _projection: tuple[AxisSet, AxisSet] = (
+            AxisSet(width=True),
+            AxisSet(height=True),
+        ),
+    ):
+        self.rejection = _Rejection(
+            available, required, owner, variants, reason, _projection
+        )
+        self.identity = str(owner) if owner else None
+        self.available = self.rejection.available
+        self.required = self.rejection.required
+        component = (
+            self.identity.rsplit("/", 1)[-1].rsplit(".", 1)[-1]
+            if self.identity
+            else "View"
+        )
+        details = " ".join(
+            f"{component} needs {b.value.points:,.6g} pt of {a.axis}, "
+            f"but only {a.value.points:,.6g} pt is available."
+            for a, b in self.rejection.comparisons
+        )
+        if reason:
+            details = f"{reason}. {details}"
+        path = f"\nView path: {self.identity}" if self.identity else ""
+        super().__init__(
+            f"{details} Shorten content, increase its frame, or allocate flexible space."
+            f"{path}"
+        )
+
     def in_variant(self, key: Hashable) -> LayoutOverflow:
-        return replace(self, variants=(key, *self.variants))
+        return replace(
+            self.rejection, variants=(key, *self.rejection.variants)
+        ).exception()
 
     def rotated(self, degrees: float) -> LayoutOverflow:
         """Project each local axis separately through the enclosing rotation."""
-        width, height = self._projection
+        width, height = self.rejection.projection
         return replace(
-            self, _projection=(width.rotated(degrees), height.rotated(degrees))
-        )
-
-    def propagated(
-        self, owner: ViewIdentity, binding: ProposalBinding | None
-    ) -> LayoutOverflow:
-        """Translate a local comparison into the calling policy's coordinates."""
-        return replace(
-            self,
-            limit=self.limit.bound(binding) if binding else self.limit,
-            demand=self.demand.bound(binding) if binding else self.demand,
-            owner=self.owner or owner,
-        )
+            self.rejection, projection=(width.rotated(degrees), height.rotated(degrees))
+        ).exception()
 
 
 class ChildRole(Enum):

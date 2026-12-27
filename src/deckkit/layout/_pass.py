@@ -21,6 +21,7 @@ from .measurement import (
     MeasurementEnvironment,
     SharedWidth,
     SharedWidthGroup,
+    _Rejection,
 )
 from .placement import resolve_vertical_alignment
 from .plans import LayoutResult
@@ -33,7 +34,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class _Computation:
-    result: LayoutResult
+    result: LayoutResult | _Rejection
     evidence: MeasurementResult | None = None
 
 
@@ -272,42 +273,42 @@ class LayoutPass:
         cached = cache.results.get(key)
         if recorder is None:
             if cached is None:
-                try:
-                    cached = _Computation(self._compute(child, proposal, context))
-                except LayoutOverflow as error:
-                    if error.owner is not None:
-                        raise
-                    raise error.propagated(child.view_identity, None) from error
+                cached = _Computation(self._attempt(child, proposal, context))
                 cache.results[key] = cached
+            if isinstance(cached.result, _Rejection):
+                raise cached.result.exception(child.view_identity)
             return Measurement(child, proposal, cached.result)
         pending = recorder.begin(proposal)
-        result = None
-        failure = None
+        outcome = None
         try:
-            result = (
+            outcome = (
                 cached.result
                 if cached
-                else self._compute(child, pending.local_proposal._local(), context)
+                else self._attempt(child, pending.local_proposal._local(), context)
             )
-        except LayoutOverflow as exc:
-            failure = exc
-            raise exc.propagated(
-                child.view_identity, pending.local_proposal.binding
-            ) from exc
         finally:
             request = recorder.complete(
                 pending,
                 child,
                 context,
-                result,
-                failure,
+                outcome,
                 cached.evidence if cached else None,
             )
-            if observe is not None and (result is not None or failure is not None):
-                observe(request)
         if cached is None:
-            cache.results[key] = _Computation(result, request.result)
-        return Measurement._recorded(child, result, request)
+            cache.results[key] = _Computation(outcome, request.result)
+        if observe is not None:
+            observe(request)
+        if isinstance(outcome, _Rejection):
+            raise outcome.exception(child.view_identity, pending.local_proposal.binding)
+        return Measurement._recorded(child, outcome, request)
+
+    def _attempt(
+        self, child: _Child, proposal: ProposedSize, context: LayoutContext
+    ) -> LayoutResult | _Rejection:
+        try:
+            return self._compute(child, proposal, context)
+        except LayoutOverflow as error:
+            return error.rejection
 
     def _compute(
         self, child: _Child, proposal: ProposedSize, context: LayoutContext
