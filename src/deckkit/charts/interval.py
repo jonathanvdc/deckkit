@@ -23,7 +23,7 @@ from .content import (
     Value,
 )
 from .context import ChartContext
-from .keys import SeriesKeys, interval_key
+from .keys import SeriesKeys, interval_key, interval_parts
 
 Datum = TypeVar("Datum")
 _Axis = Literal["x", "y"]
@@ -109,11 +109,12 @@ class IntervalMark(ChartContent, Generic[Datum]):
         return estimate, lower, upper
 
     def prepare(self) -> PreparedChartContent:
+        keys = SeriesKeys(self.series)
         return _Intervals(
             self,
             tuple(
                 _Interval(
-                    row,
+                    keys.datum(self.key(row)) if self.key is not None else None,
                     self.category(row),
                     self._interval(row),
                     self.visible is None or self.visible(row),
@@ -124,8 +125,8 @@ class IntervalMark(ChartContent, Generic[Datum]):
 
 
 @dataclass(frozen=True)
-class _Interval(Generic[Datum]):
-    row: Datum
+class _Interval:
+    prefix: str | None
     category: Hashable
     values: tuple[float, float, float] | None
     visible: bool
@@ -134,7 +135,7 @@ class _Interval(Generic[Datum]):
 @dataclass(frozen=True)
 class _Intervals(PreparedChartContent, Generic[Datum]):
     mark: IntervalMark[Datum]
-    data: tuple[_Interval[Datum], ...]
+    data: tuple[_Interval, ...]
 
     def domain_contributions(self) -> tuple[DomainContribution, ...]:
         magnitude, category = self._axes()
@@ -174,14 +175,21 @@ class _Intervals(PreparedChartContent, Generic[Datum]):
             if item.values is None or not context.contains(category, item.category):
                 continue
             center = context.center(category, item.category)
-            for element in self._elements(context, item.row, center, item.values):
+            for element in self._elements(context, item.prefix, center, item.values):
                 result.add(element, visible=item.visible)
+        if self.mark.key is not None:
+            result.declare(
+                name
+                for item in self.data
+                if item.prefix is not None
+                for name in interval_parts(item.prefix)
+            )
         return result
 
     def _elements(
         self,
         context: ChartContext,
-        datum: Datum,
+        prefix: str | None,
         center: Length,
         offsets: tuple[float, float, float],
     ) -> Iterable[CanvasElement]:
@@ -193,11 +201,6 @@ class _Intervals(PreparedChartContent, Generic[Datum]):
 
         estimate, lower, upper = (
             context.position(magnitude, value) for value in offsets
-        )
-        prefix = (
-            SeriesKeys(self.mark.series).datum(self.mark.key(datum))
-            if self.mark.key is not None
-            else None
         )
         if lower != upper:
             yield Line(

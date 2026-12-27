@@ -249,3 +249,31 @@ def test_filtered_data_retains_unavailable_keys_without_styling_the_filtered_row
         for n in result.drawable.walk()
     )
     assert calls == [1, 2]
+
+
+def test_missing_interval_and_zero_caps_are_unavailable(compiler):
+    from deckkit.charts import IntervalMark, SeriesKeys
+
+    mark = IntervalMark(
+        [1, 2],
+        category=value("group", str),
+        estimate=value("Time", lambda x: None if x == 1 else 4.0),
+        lower=value("lower", lambda _: 3.0),
+        upper=value("upper", lambda _: 5.0),
+        key=str,
+        cap_length=pt(0),
+    )
+    parts = (
+        SeriesKeys("Time").datum(1, part="estimate"),
+        SeriesKeys("Time").datum(2, part="upper"),
+    )
+    scene = compiler.compile_view(
+        Annotated(
+            Chart(mark).key("plot"),
+            *[Label(Anchor.descendant("plot", part), "Hidden") for part in parts],
+        )
+    )
+    assert not any(
+        isinstance(n, DrawableText) and n.text == "Hidden"
+        for n in scene.drawable.walk()
+    )

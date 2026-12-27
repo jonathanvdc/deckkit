@@ -47,6 +47,11 @@ def interval_key(prefix: str, part: _IntervalPart) -> str:
     return f"{prefix}/{part}"
 
 
+def interval_parts(prefix: str) -> Iterable[str]:
+    parts: tuple[_IntervalPart, ...] = ("estimate", "interval", "lower", "upper")
+    return (interval_key(prefix, part) for part in parts)
+
+
 def _part(key: str, part: _DataPart) -> str:
     if part == "mark":
         return key
