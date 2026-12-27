@@ -5,15 +5,15 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Union
 
-from .._path_labels import (
+from ..._path_labels import (
     InlinePath,
     PathPlacement,
     automatic,
     label_center,
 )
-from .._routing import ConnectorRoute, Endpoint, RoutingContext, attachment_point
-from ..drawables import Bounds
-from ..geometry import (
+from ..._routing import ConnectorRoute, Endpoint, RoutingContext, attachment_point
+from ...drawables import Bounds
+from ...geometry import (
     Cutout,
     PathGeometry,
     PathSample,
@@ -22,8 +22,9 @@ from ..geometry import (
     SegmentSelector,
     rotated_size,
 )
-from ..identity import ViewIdentity
-from ..layout import (
+from ...identity import ViewIdentity
+from ...units import Length, pt
+from .. import (
     AnchorGeometry,
     ConnectorTargets,
     ExportedAnchor,
@@ -37,7 +38,6 @@ from ..layout import (
     ProposedSize,
     ResolvedGeometry,
 )
-from ..units import Length, pt
 
 AnchorTarget = Union[ViewIdentity, ExportedAnchor]
 

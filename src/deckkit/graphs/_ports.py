@@ -8,7 +8,7 @@ from itertools import groupby
 
 from ..geometry import Point
 from ..layout import AnchorGeometry
-from ..layouts.annotations import (
+from ..layout.policies.annotations import (
     AnchorTarget,
     ResolvedAnchor,
     ResolvedConnector,

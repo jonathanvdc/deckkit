@@ -29,8 +29,8 @@ from .geometry import (
 )
 from .identity import ViewIdentity
 from .layout import ExportedAnchor
-from .layouts import AnnotatedLayout, ConnectorLayout
-from .layouts.annotations import (
+from .layout.policies import AnnotatedLayout, ConnectorLayout
+from .layout.policies.annotations import (
     ResolvedAnchor,
     ResolvedAnnotation,
     ResolvedConnector,

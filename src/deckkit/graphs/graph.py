@@ -17,7 +17,7 @@ from ..annotations import (
 )
 from ..context import Context
 from ..identity import ViewIdentity
-from ..layouts.annotations import ResolvedAnchor, ResolvedPathAnchor
+from ..layout.policies.annotations import ResolvedAnchor, ResolvedPathAnchor
 from ..views import CompositeView, View
 from ..views.view import _as_view
 from ._integration import graph_view

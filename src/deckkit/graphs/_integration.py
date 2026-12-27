@@ -18,7 +18,7 @@ from ..layout import (
     Placement,
     ProposedSize,
 )
-from ..layouts.annotations import (
+from ..layout.policies.annotations import (
     AnchorTarget,
     AnnotatedLayout,
     ResolvedAnnotation,

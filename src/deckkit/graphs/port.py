@@ -9,7 +9,7 @@ from typing import Literal, Union
 from ..annotations import Anchor, AnchorReference
 from ..geometry import RelativePoint
 from ..identity import ViewIdentity
-from ..layouts.annotations import ResolvedAnchor
+from ..layout.policies.annotations import ResolvedAnchor
 from ..units import Length, pt, require_length
 from ._keys import _key
 

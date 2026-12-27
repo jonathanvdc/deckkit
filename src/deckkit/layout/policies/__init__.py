@@ -8,12 +8,15 @@ from ...fitting import (
     select_first_fitting,
     select_largest_fitting,
 )
+from .annotations import AnnotatedLayout, ConnectorLayout
 from .containers import OverlayLayout, PassthroughLayout, StackLayout
 from .primitives import CanvasLayout, ImageLayout, ShapeLayout, TextLayout
 
 __all__ = [
+    "AnnotatedLayout",
     "BinarySearch",
     "CanvasLayout",
+    "ConnectorLayout",
     "DescendingSearch",
     "FitSelection",
     "ImageLayout",
