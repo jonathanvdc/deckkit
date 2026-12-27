@@ -182,11 +182,14 @@ class TokenResolver:
         return self.with_tokens({token: assignment})
 
     def inherited(self, token: DesignToken[T]) -> T:
-        """Resolve a token while skipping its currently evaluated assignment."""
-        for active_token, owner in reversed(self._assigning):
-            if active_token is token:
-                if owner is None:
-                    break
+        """Read the outer value of the token whose assignment is running.
+
+        A nested dependency cannot inherit on behalf of its caller. Otherwise
+        caching that dependency would make its value depend on lookup order.
+        """
+        if self._assigning:
+            active_token, owner = self._assigning[-1]
+            if active_token is token and owner is not None:
                 return self._resolve_from(token, owner._parent)
         raise TokenError(
             f"Design token {token.name!r} has no active assignment to inherit from"

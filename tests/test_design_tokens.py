@@ -282,3 +282,15 @@ def test_inherited_default_cannot_reenter_outer_assignment():
     resolver = TokenResolver({size: size.derive(lambda n: n + 1)})
     with pytest.raises(TokenError, match="no active assignment"):
         resolver[size]
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_dependency_cannot_read_a_callers_inherited_value(reverse):
+    from deckkit.themes import TokenError
+
+    a = DesignToken[int]("a", lambda _: 1)
+    b = DesignToken[int]("b", lambda values: values.inherited(a))
+    resolver = TokenResolver({a: a.transform(lambda values: values[b] + 1)})
+    for token in (a, b) if reverse else (b, a):
+        with pytest.raises(TokenError, match="no active assignment"):
+            resolver[token]
