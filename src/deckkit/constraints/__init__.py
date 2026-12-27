@@ -1,7 +1,16 @@
 """Declare spatial relationships between measured views."""
 
 from ._model import Axis, PositionConstraint, Relation, Strength, Term
-from ._rules import AlignX, AlignY, Below, Between, Pin, RightOf
+from ._rules import (
+    AlignX,
+    AlignY,
+    Below,
+    Between,
+    DistributeX,
+    DistributeY,
+    Pin,
+    RightOf,
+)
 from ._solver import (
     PositionConflict,
     PositionSolution,
@@ -15,6 +24,8 @@ __all__ = [
     "Axis",
     "Below",
     "Between",
+    "DistributeX",
+    "DistributeY",
     "Pin",
     "PositionConflict",
     "PositionConstraint",

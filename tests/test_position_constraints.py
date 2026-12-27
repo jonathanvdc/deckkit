@@ -91,3 +91,19 @@ def test_conveniences_validate_author_inputs():
         AlignY(1, 2, at=1.1)
     with pytest.raises(TypeError):
         Below(0, 1, gap=10)
+
+
+def test_distribution_solves_for_equal_clearances_between_different_shapes():
+    from deckkit.constraints import DistributeX, DistributeY
+
+    boxes = {0: box(), 1: box(20), 2: box(30), 3: box(40)}
+    dist = DistributeX(0, 1, 2, 3, minimum_gap=pt(10))
+    result = solve_positions(
+        boxes,
+        [Pin(0, x=pt(5)), Pin(3, x=pt(140)), dist, DistributeY(0, 1, 2, 3, gap=pt(4))],
+    )
+    assert [c.x for c in result.centers.values()] == [pt(x) for x in (5, 40, 85, 140)]
+    assert result.centers["3"].y - result.centers["0"].y == pt(72)
+    with pytest.raises(PositionConflict) as problem:
+        solve_positions(boxes, [Pin(0, x=pt(5)), Pin(3, x=pt(90)), dist])
+    assert problem.value.constraints[-1] is dist

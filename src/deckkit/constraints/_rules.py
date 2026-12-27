@@ -160,3 +160,56 @@ class Between:
             ),
             strength=self.strength,
         )
+
+
+@dataclass(frozen=True, init=False)
+class _Distribution:
+    keys: tuple[str, ...]
+    gap: Length | None
+    minimum_gap: Length
+    strength: Strength
+    axis: ClassVar[Axis]
+
+    def __init__(
+        self,
+        first: Key,
+        second: Key,
+        *others: Key,
+        gap: Length | None = None,
+        minimum_gap: Length = pt(0),
+        strength: Strength = "required",
+    ):
+        require_length(minimum_gap)
+        if minimum_gap < pt(0):
+            raise ValueError("Minimum gap must be nonnegative")
+        if gap is not None:
+            require_length(gap)
+            if gap < minimum_gap:
+                raise ValueError("Gap cannot be smaller than the minimum gap")
+        object.__setattr__(self, "keys", _group(first, second, others))
+        object.__setattr__(self, "gap", gap)
+        object.__setattr__(self, "minimum_gap", minimum_gap)
+        object.__setattr__(self, "strength", strength)
+
+    def relations(self) -> Iterator[Relation]:
+        for i, (left, right) in enumerate(zip(self.keys, self.keys[1:])):
+            gap = (Term(right, at=0), Term(left, -1, at=1))
+            if self.gap is not None:
+                yield Relation(self.axis, gap, "==", self.gap, self.strength)
+                continue
+            yield Relation(self.axis, gap, ">=", self.minimum_gap, self.strength)
+            if i:
+                previous = (Term(left, -1, at=0), Term(self.keys[i - 1], at=1))
+                yield Relation(self.axis, (*gap, *previous), strength=self.strength)
+
+
+class DistributeX(_Distribution):
+    """Equal horizontal gaps between adjacent edges, optionally fixed."""
+
+    axis: ClassVar[Axis] = "x"
+
+
+class DistributeY(_Distribution):
+    """Equal vertical gaps between adjacent edges, optionally fixed."""
+
+    axis: ClassVar[Axis] = "y"
