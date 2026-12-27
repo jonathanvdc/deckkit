@@ -252,7 +252,9 @@ def resolve_column_widths(
     if available is None:
         return widths
     gaps = spacing * max(0, len(columns) - 1)
-    preferred = _total([proposal.fixed("width", gaps, "spacing"), *widths])
+    preferred = _total([proposal.fixed("width", gaps, "spacing"), *widths]).labeled(
+        "preferred width"
+    )
     if any(shares) and preferred.value <= available.value:
         extra = (available - preferred) / sum(shares)
         return [
@@ -298,7 +300,9 @@ def resolve_column_widths(
                 break
         else:
             for index, column in growing.items():
-                widths[index] += extra * (column.weight / weight)
+                widths[index] += (extra * (column.weight / weight)).labeled(
+                    "extra width"
+                )
             break
     return widths
 

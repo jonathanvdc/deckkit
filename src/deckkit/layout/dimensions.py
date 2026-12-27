@@ -51,6 +51,12 @@ class LayoutDimension:
         source = binding.resolve(self.source) if self.source else None
         return self if source is self.source else replace(self, source=source)
 
+    def labeled(self, label: str) -> LayoutDimension:
+        """Name a subcalculation without losing the underlying expression."""
+        if self.source is None:
+            return self
+        return replace(self, source=replace(self.source, label=label))
+
     def constant(self, value: Length, label: str | None = None) -> LayoutDimension:
         return self.fixed(self.axis, value, label=label, trace=self.source is not None)
 

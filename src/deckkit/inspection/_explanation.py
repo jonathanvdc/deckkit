@@ -39,6 +39,20 @@ def describe_variants(values: tuple[object, ...]) -> str:
     return " / ".join(f"variant {_value(v)}" for v in values)
 
 
+def _term_key(item: SizeContribution) -> object:
+    # The same measured child may tie itself in minimum and ideal probes,
+    # including after adding the same cell padding.
+    if item.request:
+        return (item.request.identity, item.extent, item.variants)
+    if item.operation == "fixed":
+        return (item.label, item.extent)
+    if item.operation == "sum" and all(
+        i.request or i.operation == "fixed" for i in item.inputs
+    ):
+        return (item.label, tuple(_term_key(i) for i in item.inputs), item.variants)
+    return item
+
+
 def _distinct_extrema(part: SizeContribution) -> tuple[SizeContribution, ...]:
     # A second pass over the same children can tie the first maximum.
     winners: dict[object, SizeContribution] = {}
@@ -52,8 +66,7 @@ def _distinct_extrema(part: SizeContribution) -> tuple[SizeContribution, ...]:
         if winner.operation == part.operation and not winner.variants:
             pending.extend(winner.controlling)
         else:
-            identity = winner.request.identity if winner.request else winner
-            winners.setdefault((identity, winner.variants), winner)
+            winners.setdefault(_term_key(winner), winner)
     return tuple(reversed(winners.values()))
 
 
@@ -104,7 +117,15 @@ def describe_size(item: SizeContribution) -> str:
         if part.variants:
             return f"{size} {describe_variants(part.variants)}"
         if op == "forward" and part.request is not None:
-            return f"{size} {_name(part.request.identity)}"
+            identity = part.request.identity
+            name = _name(identity)
+            if len(identity.segments) > 1 and isinstance(
+                identity.segments[-2], KeySegment
+            ):
+                name += f" in {identity.segments[-2].key!r}"
+            return f"{size} {name}"
+        if op in ("sum", "difference", "multiply", "divide") and part.label:
+            return f"{size} {part.label}"
         if op == "clamp" and inputs:
             if part.controlling:
                 return term(inputs[0], nested)

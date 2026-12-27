@@ -426,6 +426,7 @@ def test_table_tracks_retain_keyed_cell_measurements_and_padding(compiler):
     assert cell.key == "name"
     assert cell.identity.segments[-2].key == "row:longest label"
     assert "padding" in layout.root.explain()
+    assert "row:longest label" in layout.root.explain().split("Height set")[0]
     assert [part.request.key for part in layout.root.sizing.height.inputs] == [
         "header",
         "row:short",
