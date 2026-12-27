@@ -11,13 +11,9 @@ from types import MappingProxyType
 from typing import Union
 
 from ...._label_placement import Obstacles
-from ...._routing import (
-    Endpoint,
-)
+from ...._routing import Endpoint
 from ....drawables import Bounds
-from ....geometry import (
-    OrientedBounds,
-)
+from ....geometry import OrientedBounds
 from ....identity import ViewIdentity
 from ... import (
     AnchorGeometry,

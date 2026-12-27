@@ -7,20 +7,11 @@ from dataclasses import dataclass, field, replace
 from enum import IntEnum
 from heapq import heapify, heappop, heappush
 
-from ...._routing import (
-    GroupedRoute,
-    group_paths,
-)
+from ...._routing import GroupedRoute, group_paths
 from ....drawables import Bounds
 from ....identity import ViewIdentity
 from ....units import pt
-from ... import (
-    LayoutChild,
-    LayoutExports,
-    LayoutPlan,
-    Measurement,
-    Placement,
-)
+from ... import LayoutChild, LayoutExports, LayoutPlan, Measurement, Placement
 from ._plans import ResolvedAnnotation, ResolvedConnector, ResolvedLabel
 from ._scope import (
     AnchorScope,
@@ -287,7 +278,7 @@ def place_annotations(
     children: Sequence[LayoutChild],
     anchors: AnchorScope,
     container: Bounds,
-) -> dict[int, Placement]:
+) -> tuple[Placement, ...]:
     """Resolve forward references and let automatic labels see all ready obstacles."""
     tasks = [_Task(i, a, c) for i, (a, c) in enumerate(zip(annotations, children))]
     schedule = _Schedule(tasks, anchors)
@@ -306,4 +297,4 @@ def place_annotations(
             "Annotation dependencies could not be resolved; "
             "there may be a cycle involving: " + ", ".join(unresolved)
         )
-    return schedule.placements
+    return tuple(schedule.placements[task.index] for task in tasks)

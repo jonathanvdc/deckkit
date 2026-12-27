@@ -7,11 +7,7 @@ from dataclasses import dataclass, replace
 from functools import cached_property
 
 from ...._label_placement import Beside, LabelPosition
-from ...._path_labels import (
-    PathPlacement,
-    automatic,
-    path_position,
-)
+from ...._path_labels import PathPlacement, automatic, path_position
 from ...._routing import (
     ConnectorRoute,
     Endpoint,
