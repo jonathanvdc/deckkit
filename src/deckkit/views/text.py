@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from functools import cached_property
+from itertools import groupby
 
 from typing_extensions import Self
 
@@ -22,6 +23,7 @@ from ..measurement import StyledTextLine, StyledTextSpan, TextFlow
 from ..paint import LinearGradient
 from ..selection import ResolvedSelection, SourceIndex, normalize_newlines
 from ..theme import (
+    CodeFont,
     Color,
     ColorStyle,
     ForegroundColor,
@@ -42,7 +44,17 @@ class TextSpan:
     text: str
     style: SpanStyle = field(default_factory=SpanStyle)
 
+    @classmethod
+    def code(cls, text: str, style: SpanStyle | None = None) -> Self:
+        """Use the theme's code face at the surrounding paragraph size."""
+        base = SpanStyle(face=CodeFont, text_role="code")
+        if style is not None and not isinstance(style, SpanStyle):
+            raise TypeError("TextSpan style must be a SpanStyle")
+        return cls(text, base.overlay(style) if style is not None else base)
+
     def __post_init__(self) -> None:
+        if not isinstance(self.style, SpanStyle):
+            raise TypeError("TextSpan style must be a SpanStyle")
         if not isinstance(self.text, str):
             raise TypeError("TextSpan.text must be a string")
         if "\n" in self.text or "\r" in self.text:
@@ -96,6 +108,26 @@ class TextLine:
         )
         object.__setattr__(self, "background_style", background_style)
         object.__setattr__(self, "boundaries", tuple(boundaries))
+
+
+def _compose_lines(
+    parts: tuple[str | TextSpan | TextBoundary, ...],
+) -> tuple[TextLine, ...]:
+    lines = []
+    row: list[str | TextSpan | TextBoundary] = []
+    # Normalize adjacent literals together so even a split CRLF is one break.
+    for literal, group in groupby(parts, lambda item: isinstance(item, str)):
+        if not literal:
+            row.extend(group)
+            continue
+        source = "".join(item for item in group if isinstance(item, str))
+        for index, chunk in enumerate(normalize_newlines(source).split("\n")):
+            if index:
+                lines.append(TextLine(*row))
+                row.clear()
+            if chunk:
+                row.append(chunk)
+    return *lines, TextLine(*row)
 
 
 def _styled_lines(
@@ -184,6 +216,17 @@ class Text(_TextRanges, PrimitiveView):
         names = [name for line in structured for name, _ in line.boundaries]
         if len(names) != len(set(names)):
             raise ValueError("Text boundary names must be unique")
+
+    @classmethod
+    def compose(
+        cls,
+        *parts: str | TextSpan | TextBoundary,
+        flow: TextFlow = "wrapped",
+        fill: LinearGradient | None = None,
+        text_role: str | None = None,
+    ) -> Self:
+        """Compose inline fragments into a single source with ordinary text wrapping."""
+        return cls(*_compose_lines(parts), flow=flow, fill=fill, text_role=text_role)
 
     @property
     def text(self) -> str:
