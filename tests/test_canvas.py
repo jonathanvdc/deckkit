@@ -1130,3 +1130,11 @@ def test_translation_rounding_does_not_flatten_an_enclosed_curve(compiler):
     ]
     assert isinstance(drawn.commands[-1], PathQuadratic)
     assert drawn.bounds.center == caption.center
+
+
+def test_coincident_stroke_uses_same_tolerance_as_its_attachment(compiler):
+    line = Line(_point(100 + 1e-7, 10), _point(100 + 1e-7, 90), key="rule")
+    scene = CanvasScene(line, clip=Bounds(pt(0), pt(0), pt(100), pt(100)))
+    result = compiler.compile_view(Canvas(lambda *_: scene))
+    assert scene.anchors["rule"] is not None
+    assert any(isinstance(n, DrawableLine) for n in result.drawable.walk())

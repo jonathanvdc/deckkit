@@ -26,6 +26,15 @@ from ._contours import clip_segment, clipped_contours, clipped_ellipse, encloses
 def clip_drawable(node: Drawable, clip: Bounds) -> Drawable:
     if not clip.width.points or not clip.height.points:
         return _empty(node)
+    # Preserve native commands and shapes when clipping is a no-op. Compare
+    # the same geometry as the attachment pass, including for zero-width lines.
+    bounds_to_test = (
+        node.content_bounds
+        if isinstance(node, (DrawableRectangle, DrawableEllipse))
+        else node.bounds
+    )
+    if encloses(clip, bounds_to_test):
+        return node
     if isinstance(node, DrawableRectangle):
         bounds = node.content_bounds.intersection(clip)
         if bounds is None:
@@ -43,14 +52,8 @@ def clip_drawable(node: Drawable, clip: Bounds) -> Drawable:
         start, end = segment
         return replace(node, bounds=Bounds.enclosing(segment), start=start, end=end)
     if isinstance(node, DrawableEllipse):
-        if encloses(clip, node.content_bounds):
-            return node
         return _polygon_drawable(node, clipped_ellipse(node.content_bounds, clip))
     if isinstance(node, DrawablePath):
-        # The path bounds enclose even its control points. Keep Bézier
-        # commands and explicit closes intact when there is nothing to clip.
-        if encloses(clip, node.bounds):
-            return node
         commands: list[DrawablePathCommand] = []
         for run in clipped_contours(node.commands, clip, filled=node.fill is not None):
             commands.append(PathMove(run[0]))
