@@ -179,13 +179,10 @@ class MeasuredTextLine:
     def glyph_runs(self) -> Iterator[MeasuredTextRun]:
         """Paint glyphs independently of highlight and decoration boundaries."""
 
-        def shaping_key(run: MeasuredTextRun) -> tuple[int, str, Font, bool]:
-            return (
-                id(run._piece or run),
-                run.color,
-                run.requested_font,
-                run.explicit_typeface,
-            )
+        def shaping_key(run: MeasuredTextRun) -> tuple[int, str]:
+            # A font alias or an unused fallback chain can change the request
+            # inside a ligature without changing its resolved face.
+            return id(run._piece or run), run.color
 
         for _, group in groupby(self.runs, shaping_key):
             first, *rest = group
@@ -205,6 +202,8 @@ class MeasuredTextLine:
                 ),
                 width=width,
                 metrics=metrics,
+                explicit_typeface=first.explicit_typeface
+                or any(r.explicit_typeface for r in rest),
                 background=None,
                 underline=None,
                 strikethrough=None,

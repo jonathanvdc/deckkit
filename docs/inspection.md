@@ -360,7 +360,10 @@ visible, nonblank text run in the matching subtrees once, including
 generated labels. Each sample retains the request, resolved face, text
 and final size. Its `text` comes from the drawing component. A single
 component can retain the original whitespace of a multiline listing,
-while mixed-face spans may already be split into shaped runs. Use `font_scene.at(run)` in a custom diagnostic. A scope with
+while mixed-face spans may already be split into shaped runs. When several
+requests share a single glyph run, the sample gives the first request.
+Use `text_role` to inspect the individual fragments. Use
+`font_scene.at(run)` in a custom diagnostic. A scope with
 no visible text yields no samples. Check that the result is nonempty
 when the content itself must be present.
 

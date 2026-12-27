@@ -821,6 +821,22 @@ def test_equivalent_requests_share_glyph_metrics_but_retain_font_policy(flow, fa
     assert len(text.lines) == 1
     assert text.width == measure(base).width
     assert [
-        (r.text, r.requested_font, r.explicit_typeface)
-        for r in text.lines[0].glyph_runs()
+        (r.text, r.requested_font, r.explicit_typeface) for r in text.lines[0].runs
     ] == [("A T", primary, False), ("o", request, fallback)]
+    (glyphs,) = text.lines[0].glyph_runs()
+    assert glyphs.text == "A To" and glyphs.explicit_typeface is fallback
+
+
+def test_ligature_stays_in_one_emitted_run_across_an_equivalent_font_request():
+    face = Font("Source Sans 3")
+    alias = Font(face.family, weight=400)
+    label = (
+        Text("ft")
+        .font(Typography(face, pt(20)))
+        .style("t", SpanStyle(font=Typography(alias, pt(20)), text_role="second"))
+    )
+    layout = Compiler(ClarityTheme()).compile_view(label, inspect=True).layout
+    (run,) = layout.font_samples()
+    assert run.text == "ft"
+    (second,) = layout.font_samples(text_role="second")
+    assert second.text == "t" and second.requested == alias
