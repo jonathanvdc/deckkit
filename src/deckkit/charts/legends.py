@@ -164,18 +164,13 @@ class LegendLayout:
     y_limits: tuple[Length, Length]
 
 
-def layout_legend(
-    canvas: CanvasContext,
-    size: CanvasSize,
-    area: Bounds,
+def resolve_legend(
     scale: OrdinalScale[Hashable, ColorStyle] | None,
     legend: Legend | None,
     contributions: tuple[DomainContribution, ...],
-) -> LegendLayout:
-    """Lay out the key inside the chart insets, leaving room for axes and marks."""
-    x_limits, y_limits = (pt(0), size.width), (pt(0), size.height)
+) -> Legend | None:
     if legend is None:
-        return LegendLayout(area, (), x_limits, y_limits)
+        return None
     samples = legend.entries
     title = legend.title
     if samples is None and scale is not None:
@@ -187,8 +182,21 @@ def layout_legend(
             LegendEntry(str(v), scale(v), symbols.get(v, colors[0].symbol))
             for v in scale.domain
         )
-    if not samples:
+    return Legend(title, legend.position, samples) if samples else None
+
+
+def layout_legend(
+    canvas: CanvasContext,
+    size: CanvasSize,
+    area: Bounds,
+    legend: Legend | None,
+) -> LegendLayout:
+    """Lay out the resolved key inside the chart insets."""
+    x_limits, y_limits = (pt(0), size.width), (pt(0), size.height)
+    if legend is None:
         return LegendLayout(area, (), x_limits, y_limits)
+    samples, title = legend.entries, legend.title
+    assert samples
     horizontal = legend.position != "right"
     available = (
         area.width if horizontal else min(area.width * 0.75, area.width - _PLOT_GAP)

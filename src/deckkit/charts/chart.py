@@ -25,7 +25,7 @@ from .axes import DEFAULT_AXIS, Axis, AxisLayout, MeasuredAxis
 from .content import ChartContent, DomainContribution, chart_content
 from .context import ChartContext, ResolvedPositionScale
 from .labels import place_labels
-from .legends import DEFAULT_LEGEND, Legend, layout_legend
+from .legends import DEFAULT_LEGEND, Legend, layout_legend, resolve_legend
 from .scales import (
     BandScaleSpec,
     LinearScaleSpec,
@@ -120,14 +120,8 @@ class Chart(CompositeView):
         content = self.content.prepare()
         contributions = tuple(content.domain_contributions())
         resolved_color = _resolve_color_scale(contributions, self.color_scale)
-        legend = layout_legend(
-            canvas,
-            size,
-            area,
-            resolved_color,
-            self.legend,
-            contributions,
-        )
+        key = resolve_legend(resolved_color, self.legend, contributions)
+        legend = layout_legend(canvas, size, area, key)
         provisional_plot = legend.area
         provisional_x = _resolve_scale(
             "x", contributions, self.x_scale, provisional_plot
@@ -194,9 +188,7 @@ class Chart(CompositeView):
             *legend.elements,
         )
         if self.pptx == "native":
-            data_model = chart_data(
-                plan, chart_context, self.x_axis, self.y_axis, self.legend
-            )
+            data_model = chart_data(plan, chart_context, self.x_axis, self.y_axis, key)
             return ChartScene(data_model, *elements)
         return CanvasScene(*elements)
 

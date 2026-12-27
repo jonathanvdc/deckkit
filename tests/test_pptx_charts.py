@@ -147,3 +147,28 @@ def test_only_static_native_chart_is_allowed_in_an_animated_slide(tmp_path, dyna
     else:
         deck.write_pptx(path)
         assert sum(s.has_chart for s in Presentation(path).slides[0].shapes) == 1
+
+
+def test_editor_cannot_reassign_colors_between_groups_and_legend_entries(tmp_path):
+    mark = LineMark(
+        [(0, 0, "A", "B"), (0, 1, "B", "A"), (1, 1, "A", "B"), (1, 0, "B", "A")],
+        x=value("X", lambda r: r[0]),
+        y=value("Y", lambda r: r[1]),
+        group=value("Group", lambda r: r[2]),
+        color=value("Style", lambda r: r[3]),
+    )
+    chart = Chart(
+        mark,
+        legend=Legend(title=""),
+        pptx="native",
+        color_scale=OrdinalScaleSpec(
+            [Color("#880000"), Color("#000088")], domain=("A", "B")
+        ),
+    )
+    with pytest.raises(ValueError, match="matching legend"):
+        Deck([Slide(chart)]).write_pptx(tmp_path / "chart.pptx")
+
+
+def test_native_chart_suggests_how_to_omit_the_color_channel_heading(tmp_path):
+    with pytest.raises(ValueError, match="Set Legend"):
+        Deck([Slide(Chart(_line(), pptx="native"))]).write_pptx(tmp_path / "chart.pptx")

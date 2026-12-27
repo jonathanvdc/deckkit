@@ -53,16 +53,21 @@ def chart_data(
     plot = plan.plot_data(context)
     if isinstance(plot, str):
         return plot
-    if legend and (legend.title or legend.entries is not None):
-        return "uses a custom legend"
-    position = None
-    if legend and context.color_scale:
-        if tuple(str(k) for k in context.color_scale.domain) != tuple(
-            s.name for s in plot.series
-        ):
-            return "requires one legend entry per series in plot order"
-        position = legend.position
     canvas = context.canvas
+    position = None
+    if legend:
+        if legend.title:
+            return (
+                "uses a custom legend heading. Set Legend(title='') to omit the heading"
+            )
+        assert legend.entries
+        actual = tuple(
+            (e.label, canvas.color(e.color).hex, e.symbol) for e in legend.entries
+        )
+        expected = tuple((s.name, s.color, "line") for s in plot.series)
+        if actual != expected:
+            return "requires one matching legend entry per series in plot order"
+        position = legend.position
     env = canvas.environment
     ink = canvas.color(ChartAxisColor).hex
 
