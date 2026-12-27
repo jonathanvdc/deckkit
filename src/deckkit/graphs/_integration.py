@@ -12,6 +12,7 @@ from ..geometry import Point
 from ..identity import ViewIdentity
 from ..layout import (
     AnchorGeometry,
+    Arrangement,
     LayoutChild,
     LayoutContext,
     LayoutPlan,
@@ -23,7 +24,6 @@ from ..layout.policies.annotations import (
     ResolvedAnnotation,
     ResolvedConnector,
 )
-from ..units import pt
 from ..views import LayoutView, View
 from ._connections import route_connections
 from ._ports import distribute_ports
@@ -95,33 +95,29 @@ class _NodeLayout:
                 f"Graph waypoints refer to unknown edges {sorted(unknown)}"
             )
 
-        # Preserve space between the authored origin and the first node.
-        # Expand to the left or above it if a node extends past zero.
-        frames = [
-            node.reserved.translated(
-                centers[k].x - node.reserved.width / 2,
-                centers[k].y - node.reserved.height / 2,
-            )
-            for k, node in nodes.items()
-        ]
-        left = min(pt(0), min(b.x for b in frames))
-        top = min(pt(0), min(b.y for b in frames))
-        right = max(pt(0), max(b.x + b.width for b in frames))
-        bottom = max(pt(0), max(b.y + b.height for b in frames))
+        arranged = Arrangement.normalized(
+            tuple(
+                m.place(
+                    centers[k].x - m.width / 2,
+                    centers[k].y - m.height / 2,
+                    propagates_guides=False,
+                )
+                for k, m in plans.items()
+            ),
+            include_origin=True,
+        )
+        offset = arranged.offset
         guides = {
             edge.key: tuple(
-                Point(p.x - left, p.y - top) for p in result.waypoints[edge.key]
+                Point(p.x + offset.x, p.y + offset.y)
+                for p in result.waypoints[edge.key]
             )
             for edge in self.edges
             if edge.automatic and edge.key in result.waypoints
         }
-        return LayoutPlan.box(
-            right - left,
-            bottom - top,
-            tuple(
-                measured.place(b.x - left, b.y - top, propagates_guides=False)
-                for measured, b in zip(plans.values(), frames)
-            ),
+        return LayoutPlan.enclosing(
+            arranged.geometry.allocation.size,
+            arranged.placements,
             payload=_NodeRouting(
                 edges=self.edges,
                 keys=self.keys,

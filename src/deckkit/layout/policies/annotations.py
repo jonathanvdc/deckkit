@@ -26,6 +26,7 @@ from ...identity import ViewIdentity
 from ...units import Length, pt
 from .. import (
     AnchorGeometry,
+    Arrangement,
     ConnectorTargets,
     ExportedAnchor,
     LayoutChild,
@@ -393,25 +394,8 @@ class AnnotatedLayout:
                 for identity, holes in cutouts.items()
             }
             placements = [p.decorating_subtree(decorations) for p in placements]
-        frames = [p.bounds for p in placements]
-        min_x = min(b.x for b in frames)
-        min_y = min(b.y for b in frames)
-        max_x = max(b.x + b.width for b in frames)
-        max_y = max(b.y + b.height for b in frames)
-        shifted = tuple(
-            replace(
-                placement,
-                x=placement.x - min_x,
-                y=placement.y - min_y,
-            )
-            for placement in placements
-        )
-        return LayoutPlan.box(
-            max_x - min_x,
-            max_y - min_y,
-            shifted,
-            fitting_bounds=main.geometry.fitting_bounds.translated(-min_x, -min_y),
-        )
+        arrangement = Arrangement.normalized(placements)
+        return LayoutPlan(arrangement.geometry, arrangement.placements)
 
 
 @dataclass(frozen=True)

@@ -281,3 +281,11 @@ def test_hidden_text_range_visibility_is_forwarded_through_wrappers(compiler):
     assert set(before) == {"Always"}
     assert "Argument" in after
     assert before["Always"] == after["Always"]
+
+
+def test_annotation_retains_main_content_size_derivation(compiler):
+    main = Rectangle().frame(width=pt(80), height=pt(20)).key("box")
+    node = compiler.compile_view(Annotated(main), trace=True).layout.root
+    assert node.sizing.width.extent == pt(80)
+    assert node.sizing.width.request.identity == node.find(key="box").identity
+    assert node.sizing.height.extent == pt(20)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from ..drawables import Bounds
@@ -152,3 +152,30 @@ class LayoutGeometry:
             if self.bounds.height <= height
             else (height - fit.height) * alignment.y - fit.y,
         )
+
+
+@dataclass(frozen=True)
+class Arrangement:
+    """Positioned children translated into a common local rectangle."""
+
+    geometry: LayoutGeometry
+    placements: tuple[Placement, ...]
+    offset: Point
+
+    @classmethod
+    def normalized(
+        cls, placements: Sequence[Placement], *, include_origin: bool = False
+    ) -> Arrangement:
+        """Allocate every child, preserving the fitting geometry of contributors."""
+        boxes = [
+            p.measurement.geometry.allocation.transformed(p.transform)
+            for p in placements
+        ]
+        if include_origin or not boxes:
+            boxes.append(LayoutGeometry.box(pt(0), pt(0)).allocation)
+        extent = LayoutRect.union(boxes)
+        offset = Point(-extent.x.value, -extent.y.value)
+        shifted = tuple(
+            replace(p, x=p.x + offset.x, y=p.y + offset.y) for p in placements
+        )
+        return cls(LayoutGeometry.container(extent.size, shifted), shifted, offset)

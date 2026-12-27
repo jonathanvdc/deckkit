@@ -20,7 +20,7 @@ from .constraints import (
 )
 from .dimensions import LayoutDimension, LayoutRect, LayoutSize
 from .engine import LayoutEngine, LayoutResult
-from .geometry import LayoutGeometry
+from .geometry import Arrangement, LayoutGeometry
 from .measurement import (
     ChildRole,
     Layout,
@@ -60,6 +60,7 @@ __all__ = [
     "FIRST_BASELINE",
     "LAST_BASELINE",
     "AnchorGeometry",
+    "Arrangement",
     "Axes",
     "AxisSet",
     "ChildRole",
