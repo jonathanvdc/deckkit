@@ -437,6 +437,38 @@ is space for its measured width and the required gaps. Contradictory alignments 
 `ValueError`. Align fixed ports only. Distributed positions depend
 on the layout and are assigned afterward.
 
+## Place nodes by relationships
+
+Use `RelativeLayout` to specify measured gaps and alignments directly.
+This works even when the graph has cycles. For example, place a review
+step below an editor while keeping the input on the same row as the editor.
+
+```python
+from deckkit.constraints import AlignX, AlignY, Below, Pin, RightOf
+from deckkit.graphs import Edge, Graph, RelativeLayout
+from deckkit.units import pt
+from deckkit.views import Text
+
+review = Graph(
+    {"start": Text("Input"), "edit": Text("Edit"), "check": Text("Review")},
+    [Edge("start", "edit"), Edge("edit", "check"), Edge("check", "start")],
+    layout=RelativeLayout([
+        Pin("start", x=pt(64), y=pt(30)),
+        RightOf("edit", "start", gap=pt(48)),
+        AlignY("start", "edit"),
+        Below("check", "edit", gap=pt(40)),
+        AlignX("edit", "check", strength="strong"),
+    ]),
+)
+```
+
+Use the [same position constraints](positions.md) as `ConstraintLayout`.
+Rules refer to the measured, reserved node boxes. Edges have no say in
+these positions. Supply enough constraints to separate the nodes. An
+unconstrained coordinate keeps its initial measured position. Required
+conflicts raise `PositionConflict`. Inspect relaxed preferences with
+`GraphLayoutResult.unmet` or the `check_positions` scene check.
+
 ## Place nodes explicitly
 
 `ExplicitLayout` accepts one point per node. Coordinates start at the
