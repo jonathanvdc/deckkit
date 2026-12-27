@@ -323,3 +323,22 @@ def test_scoring_stops_at_the_first_clear_preference(monkeypatch):
         [candidate(1), candidate(0)], Obstacles((), ()), strict=True, description="test"
     )
     assert scored == [candidate(0).region]
+
+
+@pytest.mark.parametrize("padding", [0, 20])
+def test_inline_target_does_not_allow_placement_on_neighboring_prose(compiler, padding):
+    from deckkit.views import Rectangle, Text
+
+    source = (
+        Text("focus content after")
+        .anchor("word", "focus")
+        .padding(pt(padding))
+        .key("source")
+    )
+    label = Label(
+        Anchor.descendant("source", "word"),
+        Rectangle().frame(width=pt(25), height=pt(15)),
+        placement=Beside("right", alternatives=(), fallback="error"),
+    )
+    with pytest.raises(ValueError, match="No clear placement"):
+        compiler.compile_view(Annotated(source, label))

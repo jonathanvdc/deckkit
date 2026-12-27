@@ -332,7 +332,24 @@ class _Anchors:
     def __init__(self) -> None:
         self.bounds: dict[AnchorTarget, AnchorGeometry] = {}
         self.unavailable: set[AnchorTarget] = set()
+        self.hosts: set[ViewIdentity] = set()
         self.labels: list[tuple[LayoutOccurrence, OrientedBounds]] = []
+
+    def for_annotation(
+        self, annotation: ResolvedAnnotation
+    ) -> Mapping[AnchorTarget, AnchorGeometry]:
+        """A label on a canvas item can occupy the canvas, including nested ones."""
+        if isinstance(annotation, ResolvedLabel) and annotation.automatic:
+            target = annotation.anchor.target
+            if isinstance(target, ExportedAnchor):
+                original = self.bounds[target].origin or target
+                owner = original.owner
+                if owner in self.hosts:
+                    return {
+                        **self.bounds,
+                        owner: replace(self.bounds[owner], obstacle=False),
+                    }
+        return self.bounds
 
     def label_obstacles(
         self, connector: ResolvedConnector
@@ -371,19 +388,15 @@ class _Anchors:
     ) -> None:
         content = item.resolve(annotation=annotation)
         labels = {item.child.view_identity} if label else set()
-        # Plain wrappers forward attachments from their primary child. Its
-        # rectangular frame is still a backdrop when padding changes the size.
-        hosts = {
-            a.origin.owner
-            for a in content.exports.anchors.values()
-            if a.origin is not None
-        }
         for resolved in content.walk():
-            backdrop = not annotation and (
-                resolved.bounds == content.bounds
-                or resolved.occurrence.identity in hosts
+            if resolved.exports.hosts_labels:
+                self.hosts.add(resolved.occurrence.identity)
+            self._register(
+                resolved,
+                backdrop=not annotation
+                and resolved.bounds == content.bounds
+                and not resolved.exports.anchors,
             )
-            self._register(resolved, backdrop=backdrop)
             # Nested scopes publish their label identities, so their final
             # transforms, reserved visibility and placement are respected.
             nested = resolved.placement.result.values.get(_LABELS)
@@ -555,7 +568,11 @@ def _place_ready(
     policy = batch[0].group_route
     if policy is None and not batch[0].after_labels:
         (task,) = batch
-        return (task.annotation.place(task.child, anchors.bounds, container),)
+        return (
+            task.annotation.place(
+                task.child, anchors.for_annotation(task.annotation), container
+            ),
+        )
     connectors = []
     for task in batch:
         assert isinstance(task.annotation, ResolvedConnector)

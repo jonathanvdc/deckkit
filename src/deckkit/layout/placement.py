@@ -235,6 +235,9 @@ class LayoutExports:
     attachment: AttachmentBounds | None = None
     anchor_available: bool = True
     targets: ConnectorTargets | None = None
+    # Automatic labels attached to named geometry can occupy the surrounding
+    # allocation. Unrelated labels still need to avoid this view.
+    hosts_labels: bool = False
 
     def __post_init__(self) -> None:
         anchors = dict(self.anchors)

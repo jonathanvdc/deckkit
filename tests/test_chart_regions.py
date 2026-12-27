@@ -182,3 +182,19 @@ def test_roundoff_does_not_create_phantom_bands_or_captions(compiler, paint):
         isinstance(n, (DrawableRectangle, DrawableText))
         for n in compiler.compile_view(view).drawable.walk()
     )
+
+
+def test_chart_can_host_its_own_automatic_label_in_a_stack(compiler):
+    from deckkit.annotations import Beside
+    from deckkit.charts import PlotPoint
+    from deckkit.views import Text, VStack
+
+    plot = _view(
+        RegionMark(PlotRegion(), key="window"), anchors={"point": PlotPoint(0.5, 0.5)}
+    )
+    label = Label(
+        Anchor.descendant("plot", "point"),
+        "Here",
+        placement=Beside("right", fallback="error"),
+    )
+    compiler.compile_view(Annotated(VStack(plot, Text("Title")), label))
