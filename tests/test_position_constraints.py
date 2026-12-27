@@ -500,3 +500,15 @@ def test_normalization_cannot_erase_a_required_difference_during_elimination(
     assert error.value.constraints == (*rules, pin)
     result = problem.solve()
     assert all(point.x == pt(0) for point in result.centers.values())
+
+
+def test_offsets_exclude_chains_and_almost_balanced_coefficients():
+    from deckkit.constraints import PositionProblem
+
+    rules = [
+        RightOf("b", "a", minimum=True),
+        RightOf("c", "b", minimum=True),
+        Relation("x", (Term("a", -1), Term("d", 1.0000000001)), ">=", pt(20)),
+    ]
+    problem = PositionProblem({k: box() for k in "abcd"}, rules)
+    assert problem.minimum_offsets("x") == {("a", "b"): pt(10), ("b", "c"): pt(10)}

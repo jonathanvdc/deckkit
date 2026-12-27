@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
+from functools import cached_property
 from math import fsum, ulp
 from types import MappingProxyType
 
@@ -108,7 +109,20 @@ class _Equation:
                 weights.append((key, weight))
         return cls(rule, tuple(weights), fsum(constants))
 
-    @property
+    def offsets(self) -> Iterator[tuple[str, str, Length]]:
+        """Only exactly opposite weights give a translation-independent offset."""
+        if len(self.weights) != 2:
+            return
+        (a, negative), (b, positive) = sorted(self.weights, key=lambda item: item[1])
+        if negative != -positive:
+            return
+        distance = pt(-self.constant / positive)
+        if self.source.op != "<=":
+            yield a, b, distance
+        if self.source.op != ">=":
+            yield b, a, -distance
+
+    @cached_property
     def scale(self) -> float:
         if self.source.strength != "required":
             return 1.0
@@ -167,19 +181,21 @@ class PositionProblem:
         self._sizes = keyed(bounds, "layout")
         self._rules = _expanded(constraints, self._sizes)
 
+    def _rows_for(self, axis: Axis, required: bool | None) -> Iterator[_Equation]:
+        if axis not in ("x", "y"):
+            raise ValueError("Expected an x or y axis")
+        for _, rows in self._rules:
+            for row in rows:
+                if row.source.axis == axis and (
+                    required is None or (row.source.strength == "required") == required
+                ):
+                    yield row
+
     def relations_for(
         self, axis: Axis, *, required: bool | None = None
     ) -> tuple[Relation, ...]:
         """Common relations on one axis, in declaration order, without re-expansion."""
-        if axis not in ("x", "y"):
-            raise ValueError("Expected an x or y axis")
-        return tuple(
-            row.source
-            for _, rows in self._rules
-            for row in rows
-            if row.source.axis == axis
-            and (required is None or (row.source.strength == "required") == required)
-        )
+        return tuple(row.source for row in self._rows_for(axis, required))
 
     def minimum_offsets(self, axis: Axis) -> Mapping[tuple[str, str], Length]:
         """Direct required lower bounds on center differences, indexed by (from, to).
@@ -187,28 +203,10 @@ class PositionProblem:
         Normalize equivalent two-center comparisons, without inferring
         additional offsets along chains or from absolute pins.
         """
-        if axis not in ("x", "y"):
-            raise ValueError("Expected an x or y axis")
         offsets: dict[tuple[str, str], Length] = {}
-
-        def require(a: str, b: str, value: Length) -> None:
-            offsets[a, b] = max(value, offsets.get((a, b), value))
-
-        for _, rows in self._rules:
-            for row in rows:
-                r = row.source
-                if r.axis != axis or r.strength != "required" or len(row.weights) != 2:
-                    continue
-                (a, negative), (b, positive) = sorted(
-                    row.weights, key=lambda item: item[1]
-                )
-                if negative != -positive:
-                    continue
-                distance = pt(-row.constant / positive)
-                if r.op != "<=":
-                    require(a, b, distance)
-                if r.op != ">=":
-                    require(b, a, -distance)
+        for row in self._rows_for(axis, True):
+            for a, b, distance in row.offsets():
+                offsets[a, b] = max(distance, offsets.get((a, b), distance))
         return MappingProxyType(offsets)
 
     def targets(self, axis: Axis, *, required: bool | None = None) -> frozenset[str]:
