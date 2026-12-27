@@ -195,3 +195,22 @@ def test_obstructed_self_loop_guides_fall_back_to_an_outer_track(compiler):
     scene = compiler.compile_view(graph, inspect=True).inspect()
     assert not scene.check(no_overlap("loop", "tag"))
     assert scene.layout.find(key="loop").path.length > pt(30)
+
+
+@pytest.mark.parametrize("offset", [-1, -2, -6])
+def test_inset_explicit_anchor_can_leave_its_own_node_before_detouring(
+    compiler, offset
+):
+    view = Annotated(
+        HStack(box().key("a"), box().key("b"), spacing=pt(100)),
+        Connector(
+            Anchor("a", RelativePoint.right, offset_x=pt(offset)),
+            Anchor("b", RelativePoint.left),
+            key="link",
+            route=Automatic(avoid_labels=True),
+        ),
+        Label(Anchor("a", offset_x=pt(60)), box(10), key="tag"),
+    )
+    scene = compiler.compile_view(view, inspect=True).inspect()
+    assert not scene.check(no_overlap("link", "tag"))
+    assert scene.layout.find(key="link").path.points[0].x == pt(20 + offset)

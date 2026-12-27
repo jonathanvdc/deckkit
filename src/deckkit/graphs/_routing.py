@@ -153,6 +153,10 @@ def _exit(endpoint: Endpoint, distance: Length, blockers: Sequence[Bounds]) -> P
     dy = 2 * pos.y - 1 if pos.y in (0, 1) else 0
     if not dx and not dy:
         return p
+    # An offset anchor may be inside its box. Allow the stub to reach
+    # the requested side before counting clearance from that boundary.
+    boundary = endpoint.bounds.point_at(pos)
+    distance += max(pt(0), (boundary.x - p.x) * dx, (boundary.y - p.y) * dy)
     target = Point(p.x + distance * dx, p.y + distance * dy)
     # Preserve the departure normal even if the full stub would end
     # on or inside a neighbor. Trimming the gap can cross this bend.
