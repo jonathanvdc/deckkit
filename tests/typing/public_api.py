@@ -97,6 +97,7 @@ from deckkit.inspection import (
     LayoutSnapshot,
     MeasurementRequest,
     MeasurementResult,
+    MeasurementStats,
     MeasurementTrace,
     PlacementComparison,
     SceneInspection,
@@ -801,6 +802,7 @@ def check_api(compiler: Compiler) -> None:
     if traced.trace is not None:
         attempt = traced.trace.find(key="listing", cache_hit=False)
         assert_type(attempt, MeasurementRequest)
+        assert_type(traced.trace.stats(below=attempt), MeasurementStats)
         assert_type(attempt.result, MeasurementResult)
         assert_type(attempt.assess(attempt.proposal), FitAssessment)
         assert_type(traced.trace.parent(attempt), Optional[MeasurementRequest])

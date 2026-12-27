@@ -46,6 +46,12 @@ def test_tracing_is_per_build_opt_in_and_detached(compiler):
     assert ideal.proposal == ProposedSize()
     assert trace.find(cache_hit=True).cached_from == actual.index
     assert hit.result is actual.result and not trace.children(hit)
+    from deckkit.inspection import MeasurementStats
+
+    assert trace.stats() == MeasurementStats(4, 1)
+    assert trace.stats(below=root) == MeasurementStats(3, 1)
+    assert trace.stats(below=root).computations == 2
+    assert trace.stats(below=hit) == MeasurementStats(0, 0)
     with pytest.raises(FrozenInstanceError):
         actual.index = 99
     gc.collect()
@@ -994,3 +1000,22 @@ def test_stack_preserves_fitting_evidence_at_equal_allocation(compiler):
     node = compiler.compile_view(view, trace=True).layout.find(key="choice")
     (failure,) = node.fit.limiting_constraints
     assert "needed" in [s.label for s in failure.path]
+
+
+def test_trace_stats_count_actual_descendants_across_reused_plans(compiler):
+    from deckkit.inspection import MeasurementStats, MeasurementTrace
+    from deckkit.views import Code, HStack
+
+    view = HStack(Text("abc"), Code("hello").fit_font(sizes=[pt(12), pt(18)])).frame(
+        width=pt(72)
+    )
+    trace = compiler.compile_view(view, trace=True).inspect().trace
+    for r in trace.requests:
+        children = trace.descendants(r)
+        assert trace.stats(below=r) == MeasurementStats(
+            len(children), sum(c.cache_hit for c in children)
+        )
+    foreign = compiler.compile_view(view, trace=True).inspect().trace.requests[0]
+    with pytest.raises(ValueError, match="belong"):
+        trace.stats(below=foreign)
+    assert MeasurementTrace(()).stats() == MeasurementStats(0, 0)

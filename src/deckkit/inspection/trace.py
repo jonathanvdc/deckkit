@@ -10,16 +10,12 @@ from typing import TYPE_CHECKING, TypedDict
 from typing_extensions import Unpack
 
 from ..identity import ViewIdentity
-from ..layout import (
-    ChildRole,
-)
+from ..layout import ChildRole
+from ..layout.evidence import MeasurementRequest
 from .queries import Query
 
 if TYPE_CHECKING:
     from .snapshot import LayoutNode
-
-
-from ..layout.evidence import MeasurementRequest
 
 
 class _Filters(TypedDict, total=False):
@@ -30,6 +26,18 @@ class _Filters(TypedDict, total=False):
     role: ChildRole
     cache_hit: bool
     where: Callable[[MeasurementRequest], bool]
+
+
+@dataclass(frozen=True)
+class MeasurementStats:
+    """Actual work in one trace or below one request."""
+
+    requests: int
+    cache_hits: int
+
+    @property
+    def computations(self) -> int:
+        return self.requests - self.cache_hits
 
 
 @dataclass(frozen=True)
@@ -80,6 +88,29 @@ class MeasurementTrace(Query[MeasurementRequest]):
             result.append(child)
             stack.extend(reversed(self._children[child.index]))
         return tuple(result)
+
+    @cached_property
+    def _stats(self) -> tuple[MeasurementStats, ...]:
+        # Requests are recorded in preorder. Accumulate child totals
+        # bottom-up, with one extra bucket for the complete trace.
+        calls = [0] * (len(self.requests) + 1)
+        hits = [0] * len(calls)
+        for r in reversed(self.requests):
+            target = -1 if r.parent is None else r.parent
+            calls[target] += 1 + calls[r.index]
+            hits[target] += r.cache_hit + hits[r.index]
+        return tuple(MeasurementStats(n, h) for n, h in zip(calls, hits))
+
+    def stats(self, *, below: MeasurementRequest | None = None) -> MeasurementStats:
+        """Count the trace or just the descendants of one request.
+
+        Cache hits have no descendants. Counts describe actual requests
+        and never replay an earlier computation against a new proposal.
+        """
+        if below is None:
+            return self._stats[-1]
+        self._require(below)
+        return self._stats[below.index]
 
     def requests_for(
         self, node: LayoutNode | ViewIdentity

@@ -75,7 +75,7 @@ from .stability import (
     stable_path,
     stable_position,
 )
-from .trace import MeasurementTrace
+from .trace import MeasurementStats, MeasurementTrace
 
 __all__ = [
     "AlternativeFitDecision",
@@ -113,6 +113,7 @@ __all__ = [
     "MeasurementProbe",
     "MeasurementRequest",
     "MeasurementResult",
+    "MeasurementStats",
     "MeasurementTrace",
     "OpaqueValue",
     "OverflowDetails",
