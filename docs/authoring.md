@@ -656,6 +656,76 @@ The grid aligns content to the top left of each cell by default. Use a
 Set `contributes_width=False` on a `GridCell` when the view should take the
 width assigned to it without influencing the width of the columns.
 
+### Give wrapping content more room before reducing the type
+
+Use `GridCell(..., keep_together=True)` to reserve a heading’s ideal width.
+This also works across a span. A fixed column or a column maximum can still
+make the request impossible. In that case the grid reports a width conflict.
+A cell that reserves its width must contribute to column sizing.
+
+For a row of explanations, allow the grid to trade width between columns
+when the ordinary allocation needs too much height. Wrap the grid in a
+`FontSizeGroup` to try this at each candidate size. Only the marked views
+change size.
+
+```python
+from deckkit.units import pt
+from deckkit.views import ColumnWidth, FontSizeGroup, Grid, GridCell, GridRow, Text
+
+details = Grid(
+    GridRow(GridCell("Parsing", keep_together=True), "Codegen"),
+    GridRow(
+        Text("Reuse the syntax tree after a small edit.").fit_font(),
+        Text("Emit code.").fit_font(),
+    ),
+    columns=[ColumnWidth(weight=1), ColumnWidth(weight=1)],
+    reflow=True,
+).key("details")
+panel = FontSizeGroup(details, sizes=[pt(14), pt(16)]).frame(
+    width=pt(280), height=pt(110)
+)
+```
+
+`reflow=True` keeps the initial allocation when it fits. With a positive
+width offer, the grid can retry a tall layout or an overflowing child.
+It probes the widths needed for shorter rows, reuses the column solver
+and measures the revised layout. Fixed widths, column limits, gaps,
+fractions and spans still apply. The search tries a shared reduction
+and a bounded number of individual rows. It can miss a feasible split,
+especially with custom views that grow taller at greater widths.
+If it finds no verified fit, the original measurement explains the failure.
+Hard width conflicts that prevent an initial layout still fail immediately.
+
+### Share widths between separate rows
+
+A grid is convenient when the whole composition has columns. To align
+just one part of several independent views, use the same `SharedWidthGroup`
+for those parts.
+
+```python
+from deckkit.views import HStack, SharedWidthGroup, Text, VStack
+
+terms = SharedWidthGroup()
+
+def entry(term, description):
+    label = Text(term).shared_width(terms, alignment="leading")
+    return HStack(label, Text(description))
+
+glossary = VStack(
+    entry("IR", "Intermediate representation"),
+    entry("Backend", "Target-specific code generator"),
+    alignment="leading",
+)
+```
+
+Each frame offers its child the widest intrinsic width in the group
+and forwards the height proposal. Alignment can be `"leading"`, `"center"`
+(the default) or `"trailing"`. Hidden participants still reserve space.
+Widths are computed afresh on each layout pass. Keep members that depend
+on a shared font in one `FontSizeGroup` so every candidate uses the same
+sizing environment. Incompatible widths across chosen placements raise
+an error.
+
 ## Present a list of items
 
 Use `ItemList` to present related points or a sequence. It accepts strings

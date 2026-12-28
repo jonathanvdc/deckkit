@@ -243,6 +243,14 @@ widths, the available space and the two totals used to compute its fraction.
 Weighted columns show their extra width separately. The underlying
 calculation remains available through `inputs`.
 
+A grid also publishes `GridDecisions` from `deckkit.layout.policies`.
+Read `node.decisions.column_widths` and `row_heights` for final track sizes
+in declaration order, excluding gaps. When the grid tried to redistribute
+width for shorter rows, `initial_widths` and `initial_height` describe the
+first allocation. Compare the two width tuples to see whether the retry
+succeeded. Without a retry, `initial_height` is `None`. These values and the
+summary in `node.explain()` are available without tracing.
+
 ### Follow measurement requests
 
 ```python
