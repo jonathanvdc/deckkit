@@ -1,0 +1,226 @@
+"""Lay out mathematical expressions in the current math style."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+from functools import cached_property
+
+from uharfbuzz import OTMathConstant as C
+
+from ._boxes import Box, Rule
+from ._font import MathMetrics, symbol_text
+from .expressions import Fraction, MathExpr, Named, Row, Script, Symbol, SymbolKind
+
+
+def _kind(expr: MathExpr) -> SymbolKind:
+    if isinstance(expr, Named):
+        return _kind(expr.body)
+    if isinstance(expr, Script):
+        return _kind(expr.base)
+    if isinstance(expr, Symbol) and expr.kind:
+        return expr.kind
+    return "ordinary"
+
+
+def _gap(left: SymbolKind, right: SymbolKind) -> float:
+    """Space between adjacent atom classes in eighteenth-em units."""
+    if left in ("open", "space") or right in ("close", "space", "punctuation"):
+        return 0
+    if "relation" in (left, right):
+        return 5
+    if "binary" in (left, right):
+        return 4
+    if left in ("punctuation", "large", "operator") or right in ("large", "operator"):
+        return 3
+    return 0
+
+
+@dataclass(frozen=True)
+class Typesetter:
+    base: MathMetrics
+    display: bool = True
+    level: int = 0
+
+    @cached_property
+    def metrics(self) -> MathMetrics:
+        if not self.level:
+            return self.base
+        fraction = self.base.percent(
+            C.SCRIPT_PERCENT_SCALE_DOWN
+            if self.level == 1
+            else C.SCRIPT_SCRIPT_PERCENT_SCALE_DOWN
+        )
+        return replace(self.base, size=self.base.size * fraction)
+
+    @property
+    def em(self) -> float:
+        return self.metrics.size
+
+    @property
+    def axis(self) -> float:
+        return self.metrics.constant(C.AXIS_HEIGHT)
+
+    @property
+    def script(self) -> Typesetter:
+        return replace(self, display=False, level=self.level + 1)
+
+    def layout(self, expr: MathExpr) -> Box:
+        if isinstance(expr, Symbol):
+            return self.symbol(expr)
+        if isinstance(expr, Row):
+            return self.row(expr)
+        if isinstance(expr, Named):
+            box = self.layout(expr.body)
+            return Box(
+                box.width, box.ascent, box.descent, (box.at(),), italic=box.italic
+            )
+        if isinstance(expr, Script):
+            return self.scripts(expr)
+        if isinstance(expr, Fraction):
+            return self.fraction(expr)
+        raise TypeError(f"Unsupported math expression {type(expr).__name__}")
+
+    def symbol(self, expr: Symbol) -> Box:
+        value = symbol_text(expr)
+        if expr.kind == "large" and self.display:
+            run = self.metrics.vertical(
+                value, self.metrics.constant(C.DISPLAY_OPERATOR_MIN_HEIGHT)
+            )
+            dy = (run.ascent - run.descent) / 2 - self.axis
+            return Box(
+                run.width,
+                run.ascent - dy,
+                run.descent + dy,
+                glyphs=run.shifted(0, dy),
+                italic=run.italic,
+            )
+        run = self.metrics.shape(value)
+        return Box(
+            run.width,
+            max(0.0, run.ascent),
+            max(0.0, run.descent),
+            glyphs=run.glyphs,
+            italic=run.italic,
+        )
+
+    def row(self, expr: Row) -> Box:
+        kinds = [_kind(item) for item in expr.items]
+        for i, kind in enumerate(kinds):
+            if kind == "binary" and (
+                i == 0
+                or i == len(kinds) - 1
+                or kinds[i - 1]
+                in ("binary", "open", "operator", "relation", "punctuation", "large")
+                or kinds[i + 1] in ("relation", "close", "punctuation")
+            ):
+                kinds[i] = "ordinary"
+        pen = 0.0
+        placed = []
+        for i, item in enumerate(expr.items):
+            if i and not self.level:
+                pen += _gap(kinds[i - 1], kinds[i]) * self.em / 18
+            child = self.layout(item)
+            placed.append(child.at(pen))
+            pen += child.width
+        return Box.enclose(pen, *placed)
+
+    def fraction(self, expr: Fraction) -> Box:
+        style = replace(self, display=False) if self.display else self.script
+        numerator = style.layout(expr.numerator)
+        denominator = style.layout(expr.denominator)
+        c = self.metrics.constant
+        thickness = c(C.FRACTION_RULE_THICKNESS)
+        width = max(numerator.width, denominator.width) + 0.2 * self.em
+        top = -self.axis - thickness / 2
+        above = max(
+            c(
+                C.FRACTION_NUMERATOR_DISPLAY_STYLE_SHIFT_UP
+                if self.display
+                else C.FRACTION_NUMERATOR_SHIFT_UP
+            ),
+            numerator.descent
+            - top
+            + c(
+                C.FRACTION_NUM_DISPLAY_STYLE_GAP_MIN
+                if self.display
+                else C.FRACTION_NUMERATOR_GAP_MIN
+            ),
+        )
+        below = max(
+            c(
+                C.FRACTION_DENOMINATOR_DISPLAY_STYLE_SHIFT_DOWN
+                if self.display
+                else C.FRACTION_DENOMINATOR_SHIFT_DOWN
+            ),
+            denominator.ascent
+            + top
+            + thickness
+            + c(
+                C.FRACTION_DENOM_DISPLAY_STYLE_GAP_MIN
+                if self.display
+                else C.FRACTION_DENOMINATOR_GAP_MIN
+            ),
+        )
+        box = Box.enclose(
+            width,
+            numerator.at((width - numerator.width) / 2, -above),
+            denominator.at((width - denominator.width) / 2, below),
+        )
+        return replace(box, rules=(Rule(0, top, width, thickness),))
+
+    def scripts(self, expr: Script) -> Box:
+        style = self.script
+        base = self.layout(expr.base)
+        sub = style.layout(expr.lower) if expr.lower else None
+        sup = style.layout(expr.upper) if expr.upper else None
+        if (
+            self.display
+            and isinstance(expr.base, Symbol)
+            and (
+                expr.base.kind == "large"
+                and expr.base.value not in "∫∬∭∮"
+                or expr.base.value in ("lim", "min", "max", "sup", "inf")
+            )
+        ):
+            return self.limits(base, sub, sup)
+        c = self.metrics.constant
+        down = up = 0.0
+        if sub:
+            down = max(c(C.SUBSCRIPT_SHIFT_DOWN), sub.ascent - c(C.SUBSCRIPT_TOP_MAX))
+            if not isinstance(expr.base, Symbol) or _kind(expr.base) == "large":
+                down = max(down, base.descent + c(C.SUBSCRIPT_BASELINE_DROP_MIN))
+        if sup:
+            up = max(
+                c(C.SUPERSCRIPT_SHIFT_UP), sup.descent + c(C.SUPERSCRIPT_BOTTOM_MIN)
+            )
+            if not isinstance(expr.base, Symbol) or _kind(expr.base) == "large":
+                up = max(up, base.ascent - c(C.SUPERSCRIPT_BASELINE_DROP_MAX))
+        if sub and sup:
+            down = max(
+                down, sup.descent + sub.ascent + c(C.SUB_SUPERSCRIPT_GAP_MIN) - up
+            )
+        parts = [base.at()]
+        if sub:
+            parts.append(sub.at(base.width, down))
+        if sup:
+            parts.append(sup.at(base.width + base.italic, -up))
+        width = max(p.x + p.box.width for p in parts) + c(C.SPACE_AFTER_SCRIPT)
+        return Box.enclose(width, *parts)
+
+    def limits(self, base: Box, sub: Box | None, sup: Box | None) -> Box:
+        c = self.metrics.constant
+        width = max(b.width for b in (base, sub, sup) if b)
+        parts = [base.at((width - base.width) / 2)]
+        if sub:
+            down = max(
+                c(C.LOWER_LIMIT_BASELINE_DROP_MIN),
+                base.descent + c(C.LOWER_LIMIT_GAP_MIN) + sub.ascent,
+            )
+            parts.append(sub.at((width - sub.width) / 2, down))
+        if sup:
+            up = max(
+                c(C.UPPER_LIMIT_BASELINE_RISE_MIN),
+                base.ascent + c(C.UPPER_LIMIT_GAP_MIN) + sup.descent,
+            )
+            parts.append(sup.at((width - sup.width) / 2, -up))
+        return Box.enclose(width, *parts)
