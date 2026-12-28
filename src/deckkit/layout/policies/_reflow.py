@@ -1,0 +1,99 @@
+"""Refine intrinsic width demands when a grid is too tall for its proposal."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass, replace
+
+from ...units import POINT_TOLERANCE, Length, exceeds, pt
+from .. import LayoutChild, LayoutDimension, LayoutRejection, ProposedSize
+from .tracks import TrackAllocation, TrackRequirement
+
+
+@dataclass(frozen=True)
+class ReflowCell:
+    row: int
+    child: LayoutChild
+    requirement: TrackRequirement
+
+    def _height(self, width: LayoutDimension) -> Length | None:
+        # Match measure_grid_row: only width is proposed. Giving a child
+        # a height limit here could select a different layout or font size.
+        plan = self.child.probe(ProposedSize(width))
+        if isinstance(plan, LayoutRejection) or not plan.fits(ProposedSize(width)):
+            return None
+        return max(plan.height, plan.size.height.value)
+
+    def width_for_height(
+        self, limit: Length, current: LayoutDimension
+    ) -> TrackRequirement | None:
+        """Find a tested sufficient width, preserving the original ideal."""
+        requirement = self.requirement
+        low = requirement.minimum
+        if not exceeds(requirement.ideal.value, low.value):
+            return requirement
+
+        def fits(width: LayoutDimension) -> bool:
+            height = self._height(width)
+            return height is not None and not exceeds(height, limit)
+
+        if fits(low):
+            return requirement
+        high = current if fits(current) else requirement.ideal
+        if not fits(high):
+            return None
+        # Ordinary wrapping is a step function. A custom layout need not
+        # be monotone, so this is a bounded heuristic, never a proof of fit.
+        for _ in range(20):
+            if high.value - low.value <= POINT_TOLERANCE:
+                break
+            middle = low.constant((low.value + high.value) / 2, "reflow probe")
+            if fits(middle):
+                high = middle
+            else:
+                low = middle
+        return replace(requirement, minimum=high.labeled("width for row height"))
+
+
+def _row_limits(
+    heights: Sequence[Length], savings: Sequence[Length], excess: Length
+) -> Iterator[tuple[Length, ...]]:
+    """Try sharing the reduction first, then a single row where possible."""
+    total = sum(savings, pt(0))
+    if not total.points or exceeds(excess, total):
+        return
+    share = min(1.0, excess / total)
+    yield tuple(h - s * share for h, s in zip(heights, savings))
+    if sum(s.points > 0 for s in savings) > 1:
+        for i, room in enumerate(savings):
+            if not exceeds(excess, room):
+                yield tuple(h - excess if i == j else h for j, h in enumerate(heights))
+
+
+def reflow_requirements(
+    cells: Sequence[ReflowCell],
+    tracks: TrackAllocation,
+    heights: Sequence[Length],
+    excess: Length,
+) -> Iterator[tuple[TrackRequirement, ...]]:
+    """Offer additional minima to the ordinary track solver, row by row."""
+    natural = [pt(0)] * len(heights)
+    widths = []
+    for cell in cells:
+        req = cell.requirement
+        width = tracks.span(req.start, req.end)
+        widths.append(width)
+        upper = max(req.ideal, width, key=lambda d: d.value)
+        height = cell._height(upper)
+        if height is not None:
+            natural[cell.row] = max(natural[cell.row], height)
+    savings = tuple(max(pt(0), h - n) for h, n in zip(heights, natural))
+    for limits in _row_limits(heights, savings, excess):
+        adjusted = []
+        for cell, current in zip(cells, widths):
+            demand = cell.width_for_height(limits[cell.row], current)
+            if demand is None:
+                break
+            adjusted.append(demand)
+        else:
+            yield tuple(adjusted)

@@ -6,22 +6,25 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from ...geometry import RelativePoint
-from ...units import Length, pt
+from ...units import Length, exceeds, pt
 from .. import (
     LayoutChild,
     LayoutContext,
     LayoutDecisions,
     LayoutDependencies,
     LayoutDimension,
+    LayoutOverflow,
     LayoutPlan,
     LayoutSize,
     LayoutValues,
     ProposedSize,
 )
+from ._reflow import ReflowCell, reflow_requirements
 from .tracks import (
     CellArea,
     ColumnSpec,
     ResolvedTracks,
+    TrackAllocation,
     TrackRequirement,
     measure_grid_row,
     resolve_tracks,
@@ -34,11 +37,17 @@ class GridDecisions(LayoutDecisions):
 
     column_widths: tuple[Length, ...] = ()
     row_heights: tuple[Length, ...] = ()
+    initial_widths: tuple[Length, ...] = ()
+    initial_height: Length | None = None
 
     def detached(self) -> GridDecisions:
         return GridDecisions(
             column_widths=tuple(pt(w.points) for w in self.column_widths),
             row_heights=tuple(pt(h.points) for h in self.row_heights),
+            initial_widths=tuple(pt(w.points) for w in self.initial_widths),
+            initial_height=pt(self.initial_height.points)
+            if self.initial_height is not None
+            else None,
         )
 
 
@@ -59,6 +68,7 @@ class GridLayout:
     rows: tuple[tuple[_GridSlot, ...], ...]
     horizontal_spacing: Length
     vertical_spacing: Length
+    reflow: bool = False
 
     def measure(
         self,
@@ -66,27 +76,64 @@ class GridLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
-        slots = (slot for row in self.rows for slot in row)
-        requirements = []
-        for child, slot in zip(children, slots):
-            # A fixed span has no sizing choice. Measure its content once
-            # at the assigned width, including all interior gaps.
+        slots = ((i, slot) for i, row in enumerate(self.rows) for slot in row)
+        cells = []
+        for child, (i, slot) in zip(children, slots):
+            # Fixed columns get a single measurement at the assigned width,
+            # unless the author requires the unwrapped content to fit.
             if not slot.contributes_width or (
                 not slot.keep_together
                 and all(
-                    isinstance(column, Length)
-                    for column in self.columns[slot.start : slot.end]
+                    isinstance(c, Length) for c in self.columns[slot.start : slot.end]
                 )
             ):
                 continue
-            requirements.append(
-                TrackRequirement.for_cell(
-                    child, slot.start, slot.end, keep_together=slot.keep_together
-                )
+            requirement = TrackRequirement.for_cell(
+                child, slot.start, slot.end, keep_together=slot.keep_together
             )
-        tracks = resolve_tracks(
-            self.columns, requirements, proposal, spacing=self.horizontal_spacing
-        )
+            cells.append(ReflowCell(i, child, requirement))
+
+        def allocate(requirements: Sequence[TrackRequirement]) -> TrackAllocation:
+            return resolve_tracks(
+                self.columns, requirements, proposal, spacing=self.horizontal_spacing
+            )
+
+        initial = allocate([cell.requirement for cell in cells])
+        plan, decisions = self._arrange(children, initial)
+        height = plan.geometry.size.height.value
+        limit = proposal.length("height")
+        if (
+            self.reflow
+            and proposal.width is not None
+            and limit is not None
+            and exceeds(height, limit)
+            and len(self.columns) > 1
+        ):
+            original = decisions.column_widths
+            for demands in reflow_requirements(
+                cells, initial, decisions.row_heights, height - limit
+            ):
+                try:
+                    candidate = allocate(demands)
+                    if candidate == initial:
+                        continue
+                    revised, sizes = self._arrange(children, candidate)
+                except LayoutOverflow:
+                    continue
+                # Only replace the ordinary plan with a verified fit.
+                if not exceeds(revised.geometry.size.height.value, limit) and all(
+                    not item.result.overflow for item in revised.placements
+                ):
+                    plan, decisions = revised, sizes
+                    break
+            decisions = replace(
+                decisions, initial_widths=original, initial_height=height
+            )
+        return replace(plan, decisions=decisions)
+
+    def _arrange(
+        self, children: Sequence[LayoutChild], tracks: TrackAllocation
+    ) -> tuple[LayoutPlan, GridDecisions]:
         rows = []
         index = 0
         for row in self.rows:
@@ -116,10 +163,7 @@ class GridLayout:
             placements,
             values=LayoutValues().with_value(ResolvedTracks, tracks),
         )
-        return replace(
-            plan,
-            decisions=GridDecisions(
-                column_widths=tuple(w.value for w in tracks.dimensions),
-                row_heights=tuple(row.geometry.allocation.height.value for row in rows),
-            ),
+        return plan, GridDecisions(
+            column_widths=tuple(w.value for w in tracks.dimensions),
+            row_heights=tuple(row.geometry.allocation.height.value for row in rows),
         )

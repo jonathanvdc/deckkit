@@ -95,7 +95,10 @@ class Grid(LayoutView):
         alignment: RelativePoint = RelativePoint.top_left,
         horizontal_spacing: Length = pt(16),
         vertical_spacing: Length = pt(16),
+        reflow: bool = False,
     ) -> None:
+        if not isinstance(reflow, bool):
+            raise TypeError("Grid.reflow must be a bool")
         for spacing in (horizontal_spacing, vertical_spacing):
             require_length(spacing)
             if spacing < pt(0):
@@ -173,6 +176,7 @@ class Grid(LayoutView):
                 tuple(slots),
                 horizontal_spacing,
                 vertical_spacing,
+                reflow,
             ),
         )
         super().__init__(*children)

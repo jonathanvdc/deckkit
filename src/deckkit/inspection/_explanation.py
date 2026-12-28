@@ -350,6 +350,16 @@ def explain(node: LayoutNode, layout: LayoutSnapshot | None = None) -> str:
     )
     decisions = node.decisions
     if isinstance(decisions, GridDecisions):
+        if decisions.initial_height is not None:
+            outcome = (
+                "Kept"
+                if decisions.initial_widths == decisions.column_widths
+                else "Redistributed"
+            )
+            widths = ", ".join(map(_size, decisions.initial_widths))
+            lines.append(
+                f"{outcome} initial column widths {widths} after measuring {_size(decisions.initial_height)} of height."
+            )
         lines.append("Column widths " + ", ".join(map(_size, decisions.column_widths)))
         lines.append("Row heights " + ", ".join(map(_size, decisions.row_heights)))
     if decisions.has_variant:
