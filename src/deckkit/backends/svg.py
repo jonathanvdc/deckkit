@@ -29,12 +29,14 @@ from ..drawables import (
     PathMove,
     PathQuadratic,
 )
+from ..drawables.math import DrawableMath
 from ..effects import ResolvedShadow
 from ..fonts import ResolvedFont
 from ..paint import ResolvedLinearGradient
 from ..units import Length, pt
 from ._font_embedding import open_embeddable_font
 from ._slide_states import state_filename, state_paths
+from ._svg_math import draw_math
 
 if TYPE_CHECKING:
     from ..animation import StepEnum
@@ -542,6 +544,8 @@ def _render(
                 attributes["stroke-opacity"] = _opacity(node.stroke_opacity, opacity)
             attributes["fill-opacity"] = _opacity(node.fill_opacity, opacity)
             SubElement(group, "path", attributes)
+        elif isinstance(node, DrawableMath):
+            draw_math(group, node)
         elif isinstance(node, DrawableText):
             m = node.metrics
             face = node.font
