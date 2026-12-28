@@ -9,6 +9,7 @@ from typing import Any
 
 from ..compiler import CompiledSlide
 from ..drawables import Bounds, Drawable, DrawableGroup
+from ..drawables.math import DrawableMath
 from ..drawables.rich_text import has_inline_links
 from ..drawables.table import DrawableTable
 from ..effects import ResolvedShadow
@@ -47,7 +48,7 @@ def render_slide(
     writer = _SlideWriter(slide, compiled_slide, resolve, ShapeNames(shape_names))
     writer.write()
     bind_connections(slide.shapes, compiled_slide, writer.states, writer.targets)
-    wrap_equations(slide)
+    wrap_equations(writer.equations)
 
 
 class _SlideWriter:
@@ -65,6 +66,7 @@ class _SlideWriter:
         self.location = compiled_slide.location
         self.resolve = resolve
         self.names = names
+        self.equations: list[tuple[Any, DrawableMath]] = []
         self.spaces = {
             space.identity: space for space in compiled_slide.animation.motion_spaces
         }
@@ -213,6 +215,9 @@ class _SlideWriter:
             name=_version_name(node.identity, build_index),
             link_run=link_run,
         )
+        if isinstance(node, DrawableMath):
+            (shape,) = shapes
+            self.equations.append((shape.element, node))
         self.names.assign(shapes, node, node.metadata.name or label, build_index)
         if (
             not mixed

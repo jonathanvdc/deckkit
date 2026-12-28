@@ -75,7 +75,8 @@ def test_presentation_retains_native_equations_fallbacks_links_and_faces(tmp_pat
         assert choice.find(".//{*}p/{*}r") is None
     assert first.find(".//{*}Choice//{*}oMathPara//{*}f") is not None
     assert second.find(".//{*}m/{*}oMath/{*}sSup") is not None
-    assert first.find(".//{*}Fallback//{*}t").text == "(a)/(b)"
+    assert first.find(".//{*}Fallback//{*}cNvPr").get("descr") == "(a)/(b)"
+    assert first.find(".//{*}Fallback//{*}custGeom//{*}quadBezTo") is not None
     assert len(first.findall(".//{*}hlinkClick")) == 2
 
 

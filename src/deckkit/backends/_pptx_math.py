@@ -5,12 +5,10 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any
 
-from .._font_metrics import _shape
 from ..drawables.math import DrawableMath
-from ..math._font import math_font
-from ..units import pt
 from ._omml import A14, equation
-from ._pptx_drawing import apply_font, emu
+from ._pptx_drawing import emu, xml_element
+from ._pptx_path import outline_path
 
 _MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
 
@@ -33,47 +31,33 @@ def add_math(shapes: Any, node: DrawableMath) -> Any:
     paragraph.alignment = PP_ALIGN.CENTER
     paragraph.space_before = paragraph.space_after = 0
     paragraph.line_spacing = 1.0
-    # Keep the linear run available to ordinary shape naming and hyperlink
-    # binding. Separate the alternatives after all slide edits are complete.
-    fallback = paragraph.add_run()
-    fallback.text = node.text
-    geometry = node.geometry
-    face = math_font(geometry.font)
-    width = (
-        sum(p.x_advance for p in _shape(node.text, face).glyph_positions)
-        / face.face.upem
-    )
-    size = min(geometry.size.points, bounds.width.points / max(width, 0.001))
-    apply_font(
-        fallback.font,
-        geometry.font,
-        pt(max(1.0, size)),
-        node.color,
-        node.metadata.opacity,
-        None,
-    )
     paragraph._p.append(equation(node))
     return shape
 
 
-def wrap_equations(slide: Any) -> None:
-    """Finalize compatibility markup once timing, links and groups have IDs."""
-    from lxml import etree
+def _fallback(shape: Any, node: DrawableMath) -> Any:
     from pptx.oxml.ns import qn
 
-    for shape in list(slide.element.iter(qn("p:sp"))):
-        para = shape.find("./" + qn("p:txBody") + "/" + qn("a:p"))
-        if para is None:
-            continue
-        extension = para.find(f"{{{A14}}}m")
-        if extension is None:
-            continue
-        # Move the live shape rather than building a second slide tree.
-        # Both choices must retain the same transform and animation address.
-        para.remove(extension)
-        fallback = deepcopy(shape)
-        para.remove(para.find(qn("a:r")))
-        para.append(extension)
+    copy = deepcopy(shape)
+    copy.remove(copy.find(qn("p:txBody")))
+    copy.find(".//" + qn("p:cNvSpPr")).set("txBox", "0")
+    props = copy.find(qn("p:spPr"))
+    props.replace(props.find(qn("a:prstGeom")), outline_path(node))
+    fill = xml_element("a:solidFill")
+    color = xml_element("a:srgbClr", val=node.color[1:])
+    if node.metadata.opacity != 1:
+        color.append(xml_element("a:alpha", val=round(100000 * node.metadata.opacity)))
+    fill.append(color)
+    props.replace(props.find(qn("a:noFill")), fill)
+    return copy
+
+
+def wrap_equations(equations: list[tuple[Any, DrawableMath]]) -> None:
+    """Finalize the native and outline alternatives after timing and hyperlinks."""
+    from lxml import etree
+
+    for shape, node in equations:
+        fallback = _fallback(shape, node)
         alternate = etree.Element(f"{{{_MC}}}AlternateContent", nsmap={"mc": _MC})
         shape.getparent().replace(shape, alternate)
         choice = etree.SubElement(
