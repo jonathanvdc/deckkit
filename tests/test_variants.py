@@ -243,3 +243,32 @@ def test_reserve_size_and_variants_share_vertical_guides(compiler):
         Variants(
             versions, selection=0, reserve="width", vertical_alignment="first_baseline"
         )
+
+
+def test_reserved_guide_survives_a_child_with_an_implicit_baseline(compiler):
+    items = [
+        Rectangle().frame(width=pt(12), height=pt(13)),
+        Text("tall").font(size=pt(34)),
+    ]
+
+    def neighbor(view):
+        row = HStack(view, Text("next"), alignment="first_baseline")
+        scene = compiler.compile_view(row)
+        return next(
+            n
+            for n in scene.drawable.walk()
+            if isinstance(n, DrawableText) and n.text == "next"
+        ).bounds
+
+    results = [
+        neighbor(
+            Variants(
+                dict(enumerate(items)), selection=i, vertical_alignment="first_baseline"
+            )
+        )
+        for i in range(2)
+    ]
+    assert results[0] == results[1]
+    assert results[0] == neighbor(
+        items[0].reserve_size(items[1], vertical_alignment="first_baseline")
+    )

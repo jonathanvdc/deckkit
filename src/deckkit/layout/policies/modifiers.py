@@ -408,13 +408,13 @@ class ReservedSizeLayout:
         axes = AxisSet.of(self.axes)
         main = plans[0]
         shifts = {}
+        guides = {}
         if self.vertical_alignment is not None:
-            shifts = guide_offsets(
-                {
-                    i: p.result.vertical_guide(self.vertical_alignment)
-                    for i, p in enumerate(plans)
-                }
-            )
+            guides = {
+                i: p.result.vertical_guide(self.vertical_alignment)
+                for i, p in enumerate(plans)
+            }
+            shifts = guide_offsets(guides)
 
         def extent(sizes: Sequence[LayoutSize]) -> LayoutSize:
             adjusted = []
@@ -450,7 +450,7 @@ class ReservedSizeLayout:
                     replace(v, variants=(self.variants[i], *v.variants)) for v in nested
                 )
             violations.extend(nested)
-        return LayoutPlan.framing(
+        plan = LayoutPlan.framing(
             main,
             allocation,
             self.alignment,
@@ -458,6 +458,14 @@ class ReservedSizeLayout:
             required=required,
             violations=tuple(violations),
         )
+        if self.vertical_alignment is not None:
+            # A child using the guide's fallback value has no explicit
+            # export to inherit. Keep the common guide in either case.
+            exports = LayoutExports(
+                vertical_guides={self.vertical_alignment: max(guides.values())}
+            )
+            plan = replace(plan, exports=exports)
+        return plan
 
 
 @dataclass(frozen=True)
