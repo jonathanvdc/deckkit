@@ -946,8 +946,7 @@ disambiguates repeated names and uses text, keys or shape types for
 unnamed objects. To inspect the underlying drawing paths, export with
 `deck.write_pptx("debug.pptx", shape_names="identity")`.
 
-When migrating custom drawables, replace `DrawableMetadata.group_name`
-with `name`. Only an explicitly authored label populates this field and
+Only an explicitly authored label populates `DrawableMetadata.name` and
 SVG’s `data-deckkit-name` attribute. PowerPoint derives its fallback labels
 at export time, including labels based on keys.
 
@@ -1262,32 +1261,3 @@ description = (
     .decorate("once", Underline(AccentColor))
 )
 ```
-
-## Migrate to deck entries
-
-| Previous usage | With explicit sections |
-| --- | --- |
-| `Deck(slides=items)` | `Deck(items)` or `Deck(entries=items)` |
-| `replace(deck, slides=items)` | `replace(deck, entries=tuple(items))` |
-| `compiled_slide.label` | `compiled_slide.location.label` |
-
-To reverse all slides and retain section membership, use `deck[::-1]`.
-`Deck(reversed(deck))` rebuilds the flat slide sequence and drops explicit
-section headings. Reorder `deck.entries` if you want to move whole groups.
-
-## Upgrade slides from 0.4 to 0.5
-
-Import `Slide`, `SlideWithMargins`, and `TitledSlide` from
-`deckkit.views.slides`. The constructors still accept `notes=`.
-
-| In 0.4 | In 0.5 |
-| --- | --- |
-| `Slide.from_view(view)` | `Slide(view)` |
-| `TitleAndContentSlide.of(title, view)` | `TitledSlide(title, view)` |
-| Subclass `TitleAndContentSlide` | Subclass `TitledSlide` and keep your `title` and `content(context)` overrides |
-| Override `SlideWithMargins.body_without_margins(self, context)` | Rename the method to `content(self, context)` |
-| Read `section.notes` on a `SectionSlide` | Read `section.speaker_notes` |
-
-If you style text inside a component, check the rendered slides after
-upgrading. Explicit styles on the content now take precedence over
-[component defaults](themes-and-fonts.md#choose-which-style-wins).

@@ -263,6 +263,11 @@ then start the slide show to play the animations.
 
 [Browse the showcase source](https://github.com/jonathanvdc/deckkit/blob/main/examples/showcase.py) · [Explore the component gallery](https://github.com/jonathanvdc/deckkit/blob/main/examples/README.md)
 
+For a longer example, run `python -m examples.thesis_defence` from the
+same directory. The [66-slide thesis defence](https://github.com/jonathanvdc/deckkit/blob/main/examples/README.md#rebuild-a-thesis-defence)
+combines animated code, equations, diagrams and editable charts. Run it
+with `--inspect` to check the layout at every step.
+
 ### Build your own presentations
 
 The [authoring guides](https://github.com/jonathanvdc/deckkit/blob/main/docs/README.md)

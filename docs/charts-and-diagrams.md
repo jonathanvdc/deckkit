@@ -230,7 +230,8 @@ those labels, or return `None` from either formatter to skip one label.
 
 For horizontal bars, set the domain on `x_scale`. Both orientations support
 linear and logarithmic scales. Log scales still require positive values
-and a positive baseline.
+and a positive baseline. The [thesis defence](../examples/thesis_defence/charts.py)
+combines these options with grouped bars in Figure 9.
 
 ## Place the legend
 
@@ -308,7 +309,9 @@ across series, so the batch number works as a key here.
 The color scale sets the color of each line and its isolated points.
 The stroke controls width, dash pattern, opacity, caps and joins. To
 emphasize a series, pass a `stroke` function that takes its first row
-and returns a `Stroke`.
+and returns a `Stroke`. The [thesis defence](../examples/thesis_defence/charts.py)
+uses a thicker stroke for total saturation on slide 49 and reveals the
+other six series on click.
 
 ## Compare ratios on a log scale
 
@@ -378,6 +381,9 @@ entire label, including its units.
 The default position is `"outside"` for bars and `"end"` for line labels.
 Pass a color, a function of the row or `color="series"` to use the mark’s
 paint. A clipped bar can have its own `clipped_label=DataLabel(...)`.
+See the
+[thesis defence charts](../examples/thesis_defence/charts.py) for a
+logarithmic comparison of five engines and a two-step speedup reveal.
 
 ## Extend chart layout
 
@@ -403,9 +409,8 @@ instance you put in `elements` as `mark`, exactly once in the chart. When wrappi
 visibility and clip. Automatic `kind="inside"` placement checks the
 visible bounds and ignores only the owning area during collision checks.
 For custom symbols, inside placement checks the bounding rectangle, so
-allow for empty corners on irregular shapes. Replace `mark.bounds` with
-`mark` in existing requests to get the ownership behavior. Use `Bounds`
-for a standalone guide without a painted owner. It does not exempt an
+allow for empty corners on irregular shapes. Use `Bounds` for a standalone
+guide without a painted owner. It does not exempt an
 identical painted rectangle. Stroke clearance uses the centerline and half
 the stroke width. It can underestimate the tips of sharp miter joins.
 Add hidden marks with `layout.add(element, visible=False)` to reserve
@@ -515,7 +520,8 @@ visible observation in the domain. For grouped lines, the name comes
 from the group, which defaults to the color category. A single line uses
 `series` if supplied, otherwise the y channel
 label. Pass `legend=None` to hide the legend and `label_policy="automatic"`
-to separate nearby labels.
+to separate nearby labels. The [thesis defence](../examples/thesis_defence/charts.py)
+uses this combination for seven series on slide 56.
 
 ```python
 from deckkit.charts import Chart, LineMark, value

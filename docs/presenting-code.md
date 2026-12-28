@@ -6,22 +6,6 @@ need to follow changes one build at a time. Use a terminal panel to put a
 command beside its output. Each view fits into the same slide layouts as
 [ordinary text](authoring.md#set-text).
 
-## Migrate existing listings
-
-| Previous spelling | Current spelling |
-| --- | --- |
-| `Code.highlight(source, language=...)` | `Code.from_source(source, language=...)` |
-| `view.range_anchor("term", "name")` | `view.anchor("term", "name")` |
-| `view.line_anchor("row", first_line=2)` | `view.anchor("row", TextSelection.lines(2))` |
-| `view.highlight_range("x", occurrence=2)` | `view.highlight(TextSelection.literal("x", occurrence=2))` |
-| `view.style_range("x", foreground=color)` | `view.style("x", SpanStyle(foreground=color))` |
-| `CodeTokenStyle(foreground_style=color)` | `SpanStyle(foreground=color)` |
-| `CodeLine("x", mark="added", mark_key="a")` | `CodeLine("x", marks=(CodeMark("added", "a"),))` |
-| `versions.at("v", focus_line=2)` | `versions.at("v", focus=2)` |
-
-Import `SpanStyle` from `deckkit.themes`. Pass it to `TextSpan` or `CodeSpan`
-using `style=`. Selection helpers and decoration types live in `deckkit.views`.
-
 ## Format a code listing
 
 The examples in this guide use the `pptx` extra for PowerPoint export

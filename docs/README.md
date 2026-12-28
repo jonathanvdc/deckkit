@@ -5,6 +5,10 @@ or explore the [showcase and component gallery](../examples/README.md).
 The examples use Python 3.9 or later. The default Clarity theme includes
 the fonts it needs.
 
+Upgrading an existing deck? The [0.6.0 release notes](https://github.com/jonathanvdc/deckkit/releases/tag/v0.6.0)
+cover changes since 0.5. For older decks, start with the
+[0.5.0 release notes](https://github.com/jonathanvdc/deckkit/releases/tag/v0.5.0).
+
 ## Preview a view
 
 Many examples build a single view, such as a chart or table. To preview
