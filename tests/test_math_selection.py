@@ -105,3 +105,8 @@ def test_background_padding_preserves_term_anchor_and_layout():
     assert mark.bounds == bounds.expanded(pt(3))
     with pytest.raises(ValueError, match="nonnegative"):
         Math("x").highlight("x", padding=pt(-1))
+
+
+def test_invalid_term_colors_fail_when_authoring_a_formula():
+    with pytest.raises(TypeError, match="Color"):
+        Math("x").style("x", foreground="#cc5533")

@@ -160,6 +160,12 @@ class Color:
 ColorStyle: TypeAlias = Union[DesignToken[Color], Color]
 
 
+def _validate_colors(*colors: ColorStyle | None) -> None:
+    for color in colors:
+        if color is not None and not isinstance(color, (Color, DesignToken)):
+            raise TypeError("Expected Color values or design tokens")
+
+
 @dataclass(frozen=True)
 class Underline:
     color: ColorStyle
@@ -237,9 +243,7 @@ class SpanStyle:
             object.__setattr__(self, "baseline_shift", round(shift * 100_000) / 100_000)
         if self.face is not None and not isinstance(self.face, (Font, DesignToken)):
             raise TypeError("Span face must be a Font or a design token")
-        for color in (self.foreground, self.background):
-            if color is not None and not isinstance(color, (Color, DesignToken)):
-                raise TypeError("Span colors must be Color values or design tokens")
+        _validate_colors(self.foreground, self.background)
         if self.font is not None and not isinstance(
             self.font, (Typography, DesignToken)
         ):

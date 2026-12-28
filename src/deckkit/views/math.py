@@ -26,6 +26,7 @@ from ..theme import (
     HighlightColor,
     MathFont,
     TextStyle,
+    _validate_colors,
 )
 from ..units import Length, pt, require_length
 from .inline import Inline
@@ -99,6 +100,7 @@ class Math(PrimitiveView):
         """Color matching terms without changing measurement or spacing."""
         if foreground is None and background is None:
             raise ValueError("Expected a foreground or background for a math style")
+        _validate_colors(foreground, background)
         require_length(padding)
         if padding < pt(0) or (padding.points and background is None):
             raise ValueError(
