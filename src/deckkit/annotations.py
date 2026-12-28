@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from copy import copy
+from dataclasses import dataclass, field
 from typing import Callable, Literal, Protocol, runtime_checkable
+
+from typing_extensions import Self
 
 from ._channels import Bracket, Channel, OuterChannel
 from ._label_placement import Beside
@@ -20,6 +23,7 @@ from ._routing import (
     Straight,
     router,
 )
+from ._tags import tag_set
 from .canvas import Stroke
 from .context import Context
 from .drawables.connector import DEFAULT_CONNECTOR_WIDTH
@@ -239,7 +243,17 @@ class Annotation(ABC):
     key: str | int | None = None
     visible: bool | None = None
 
+    tags: frozenset[str] = frozenset()
+
+    def tag(self, name: str, *others: str) -> Self:
+        """Add inspection tags to the annotation's placement."""
+        result = copy(self)
+        object.__setattr__(result, "tags", self.tags | tag_set((name, *others)))
+        return result
+
     def _apply_modifiers(self, view: View) -> View:
+        if self.tags:
+            view = view._with(("tags", self.tags))
         if self.key is not None:
             view = view.key(self.key)
         return view.hidden(when=self.visible is False)
@@ -291,8 +305,10 @@ class Connector(Annotation):
     key: str | int | None = None
     visible: bool | None = None
     layer: AnnotationLayer = "foreground"
+    tags: frozenset[str] = field(default_factory=frozenset, compare=False)
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "tags", tag_set(self.tags))
         _validate_annotation(self.layer, self.key, self.visible)
         if not isinstance(self.stroke, (Stroke, Color, DesignToken)):
             raise TypeError("Connector stroke must be a Stroke, color or color token")
@@ -351,6 +367,7 @@ class Label(Annotation):
     layer: AnnotationLayer = "foreground"
     key: str | int | None = None
     visible: bool | None = None
+    tags: frozenset[str] = field(default_factory=frozenset, compare=False)
 
     def __init__(
         self,
@@ -366,7 +383,9 @@ class Label(Annotation):
         priority: int = 0,
         contributes_to_fit: bool = False,
         leader: Stroke | None = None,
+        tags: frozenset[str] = frozenset(),
     ) -> None:
+        object.__setattr__(self, "tags", tag_set(tags))
         _validate_annotation(layer, key, visible)
         if type(priority) is not int:
             raise TypeError("Label priority must be an integer")

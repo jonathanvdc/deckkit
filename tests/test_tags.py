@@ -48,3 +48,35 @@ def test_changing_only_tags_has_no_visual_or_animation_effect():
     assert not comparison.find(tag="new").kinds
     assert not comparison.find_all(tag="old")
     assert not report.compiled.slides[0].animation.builds[0].effects
+
+
+def test_annotations_keep_content_tags_and_survive_graph_projection():
+    from deckkit.annotations import Connector, Label
+    from deckkit.graphs import (
+        Edge,
+        Graph,
+        GraphElements,
+        GraphEvolution,
+        LayeredLayout,
+        Port,
+    )
+
+    graph = Graph(
+        {"a": "A", "b": "B"},
+        [Edge("a", "b").tag("operand", "link")],
+        layout=LayeredLayout(),
+        annotations=[
+            Label(Port("a"), Text("5").tag("number")).tag("cost"),
+            Connector("a", "b").tag("link"),
+        ],
+    ).tag("formula")
+    link = graph.edges[0].key
+    opening = GraphEvolution.revealing(
+        graph, {0: GraphElements(), 1: GraphElements(edges=[link])}
+    ).at(0)
+    layout = Deck([Slide(opening)]).inspect().slide(1).state().layout
+    edge = layout.graph(LayoutSelector(tag="formula")).edge(link)
+    assert layout.find(tag="operand", hidden=True) is edge.placement
+    assert len(layout.find_all(tag="link")) == 2
+    assert layout.find(tag="cost").tags == {"number", "cost"}
+    assert graph.edges[0].tags == {"operand", "link"}
