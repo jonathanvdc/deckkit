@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from bisect import bisect_left
 from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cached_property
 from itertools import groupby
 from typing import Literal, get_args
 
+from .._sequence_matching import moved_indices
 from ..selection import TextRange, TextSelection
 from ._code_edits import CodeEditUnit, changed_fragments
 from ._line_matching import match_lines
@@ -54,32 +54,6 @@ def _rows(document: CodeDocument) -> tuple[CodeLine, ...]:
     return document.lines
 
 
-def _moved(matches: dict[int, int]) -> set[int]:
-    """Keep a longest order-preserving subsequence stationary."""
-    tails: list[int] = []
-    ends: list[int] = []
-    previous: dict[int, int] = {}
-    for new, old in sorted(matches.items()):
-        i = bisect_left(tails, old)
-        if i:
-            previous[new] = ends[i - 1]
-        if i == len(tails):
-            tails.append(old)
-            ends.append(new)
-        else:
-            tails[i] = old
-            ends[i] = new
-    moved = set(matches)
-    if ends:
-        current = ends[-1]
-        while True:
-            moved.remove(current)
-            if current not in previous:
-                break
-            current = previous[current]
-    return moved
-
-
 def _kinds(old: CodeLine, new: CodeLine, moved: bool) -> frozenset[CodeChangeKind]:
     kinds: set[CodeChangeKind] = set()
     if moved:
@@ -104,7 +78,7 @@ class CodeComparison:
         old = _rows(self.before)
         new = _rows(self.after)
         matches = match_lines(old, new)
-        moved = _moved(matches)
+        moved = moved_indices(matches)
         rows = []
         for j, line in enumerate(new):
             after = LineReference(j + 1, line)

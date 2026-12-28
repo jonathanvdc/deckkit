@@ -3,90 +3,24 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from difflib import SequenceMatcher
 
+from .._sequence_matching import MatchItem, match_sequence
 from .code_document import CodeLine
-
-
-def _explicit_keys(lines: Sequence[CodeLine]) -> dict[str, int]:
-    return {line.key: i for i, line in enumerate(lines) if line.key is not None}
-
-
-def _unkeyed_bodies(
-    lines: Sequence[CodeLine], indices: Iterator[int]
-) -> dict[str, list[int]]:
-    by_text: dict[str, list[int]] = defaultdict(list)
-    for index in indices:
-        if lines[index].key is None:
-            by_text[lines[index].body].append(index)
-    return by_text
 
 
 def match_lines(
     before: tuple[CodeLine, ...],
     after: tuple[CodeLine, ...],
 ) -> dict[int, int]:
-    # Exact unique lines keep their identity even across a reorder.
-    old_keys = _explicit_keys(before)
-    new_keys = _explicit_keys(after)
-    matched = {
-        index: old_keys[key] for key, index in new_keys.items() if key in old_keys
-    }
-    old_bodies = _unkeyed_bodies(before, iter(range(len(before))))
-    new_bodies = _unkeyed_bodies(after, iter(range(len(after))))
-    for body, new_indices in new_bodies.items():
-        old_indices = old_bodies.get(body, [])
-        if body and len(old_indices) == len(new_indices) == 1:
-            matched[new_indices[0]] = old_indices[0]
+    def item(line: CodeLine) -> MatchItem[str]:
+        body = line.body
+        return MatchItem(line.key, body, can_anchor=bool(body))
 
-    # Use the anchors that kept their relative order to bound local matching.
-    # Reordered lines already have identities, and are excluded from these gaps.
-    def token(line: CodeLine) -> tuple[str, str]:
-        return ("key", line.key) if line.key is not None else ("text", line.body)
-
-    alignment = SequenceMatcher(
-        None, tuple(map(token, before)), tuple(map(token, after)), autojunk=False
+    return match_sequence(
+        tuple(map(item, before)), tuple(map(item, after)), match_edits=_match_edits
     )
-    anchors = [
-        (old + offset, new + offset)
-        for old, new, count in alignment.get_matching_blocks()
-        for offset in range(count)
-        if matched.get(new + offset) == old + offset
-    ]
-    used = set(matched.values())
-    old_start = new_start = 0
-    for old_stop, new_stop in (*anchors, (len(before), len(after))):
-        old_gap = _unkeyed_bodies(
-            before, (index for index in range(old_start, old_stop) if index not in used)
-        )
-        new_gap = _unkeyed_bodies(
-            after,
-            (index for index in range(new_start, new_stop) if index not in matched),
-        )
-        # Equal occurrence counts within a gap give repeated lines a local order.
-        # When counts differ, leave the repeated lines unresolved.
-        for body in old_gap.keys() & new_gap.keys():
-            old_indices, new_indices = old_gap[body], new_gap[body]
-            if len(old_indices) == len(new_indices):
-                matched.update(zip(new_indices, old_indices))
-                used.update(old_indices)
-        edits = _match_edits(
-            [
-                (i, body)
-                for body in old_gap.keys() - new_gap.keys()
-                for i in old_gap[body]
-            ],
-            [
-                (j, body)
-                for body in new_gap.keys() - old_gap.keys()
-                for j in new_gap[body]
-            ],
-        )
-        matched.update(edits)
-        used.update(edits.values())
-        old_start, new_start = old_stop + 1, new_stop + 1
-    return matched
 
 
 def _match_edits(
