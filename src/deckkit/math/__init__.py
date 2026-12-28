@@ -1,5 +1,6 @@
 """Typed expressions for display and inline mathematics."""
 
+from .comparison import MathChangeKind, MathComparison, TermChange, TermReference
 from .expressions import (
     Delimited,
     Fraction,
@@ -18,6 +19,8 @@ from .selection import MathSelection
 __all__ = [
     "Delimited",
     "Fraction",
+    "MathChangeKind",
+    "MathComparison",
     "MathExpr",
     "MathSelection",
     "MathSyntaxError",
@@ -28,5 +31,7 @@ __all__ = [
     "Script",
     "Symbol",
     "SymbolKind",
+    "TermChange",
+    "TermReference",
     "parse_math",
 ]
