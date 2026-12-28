@@ -22,7 +22,7 @@ from .api_sketch import (
     ResultsSlide,
     ScatterChartSlide,
 )
-from .mathematics import discriminant
+from .mathematics import Expand, discriminant
 from .render import gallery_deck
 from .showcase import (
     Build,
@@ -150,6 +150,16 @@ def _render(directory: Path) -> list[str]:
         directory / "quadratic.png", width=960, rasterizer="resvg"
     )
     names.append("quadratic.png")
+    gif.write_gif(
+        Deck([Expand()]).compile(),
+        directory / "square-expansion.gif",
+        width=960,
+        click_hold=1.6,
+        end_hold=2.5,
+        crop=(48, 145, 912, 475),
+        rasterizer="resvg",
+    )
+    names.append("square-expansion.gif")
 
     # Compile just the illustrated gallery slides so the code highlighter
     # remains optional for the documentation image generator.

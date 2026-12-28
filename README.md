@@ -138,10 +138,23 @@ can animate the edits and replay the commands in sync, all inside PowerPoint.
 
 ![A Python listing gains a guard clause and shifts focus while a terminal types commands and displays their output.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/code-and-terminal.gif)
 
+### Animate an equation
+
+Why does the square of `x + 3` contain a `6x` term? In
+[Think in squares](https://github.com/jonathanvdc/deckkit/blob/main/examples/README.md#present-mathematics),
+two strips in a diagram become two terms in an equation. Each click
+simplifies the sum. The corner stays orange as it moves with the equation.
+
+![Two strips of area 3x combine into 6x while the orange 9 stays at the right end of the equation.](https://raw.githubusercontent.com/jonathanvdc/deckkit/main/docs/assets/square-expansion.gif)
+
+[Give terms names](https://github.com/jonathanvdc/deckkit/blob/main/docs/mathematics.md#track-terms-across-builds)
+so `MathEvolution` can follow them across steps. You can still edit the
+equations in PowerPoint.
+
 ### Share the same work in several formats
 
-The stills and animations on this page come from the same Python source
-as the [PowerPoint showcase](#explore-the-showcase). You can
+The stills and animations on this page come from the
+[example decks](https://github.com/jonathanvdc/deckkit/blob/main/examples/README.md). You can
 [export a single step](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md#choose-an-export-format)
 as SVG or PNG, replay a sequence as a looping GIF, or share the editable
 PowerPoint deck with animations and speaker notes.

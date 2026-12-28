@@ -136,6 +136,13 @@ the highlight while the anchor stays on the term.
 
 ## Track terms across builds
 
+On slide 4 of [Think in squares](../examples/README.md#present-mathematics),
+the area of the two strips changes form while the corner keeps its value.
+The name `strips` follows the sum through both simplifications. The name
+`corner` lets DeckKit move the 9 as the width of the sum changes.
+
+![The two strip terms 3x and 3x are factored into (3 + 3)x and simplified to 6x.](assets/square-expansion.gif)
+
 Use `\term{name}{...}` or `expression.key("name")` to give a subexpression
 a stable name. This also exports an anchor. Keep names unique within each
 formula. Name an entire outer term to make it move as a unit.
@@ -154,9 +161,9 @@ class Collect(StepEnum):
 
 versions = MathEvolution(
     {
-        Collect.START: r"x^2+\term{corner}{9}+3x+3x",
-        Collect.GROUP: r"x^2+3x+3x+\term{corner}{9}",
-        Collect.FINISH: r"x^2+6x+\term{corner}{9}",
+        Collect.START: r"x^2+\term{strips}{3x+3x}+\term{corner}{9}",
+        Collect.GROUP: r"x^2+\term{strips}{(3+3)x}+\term{corner}{9}",
+        Collect.FINISH: r"x^2+\term{strips}{6x}+\term{corner}{9}",
     }
 )
 
@@ -171,7 +178,7 @@ class CollectTerms(Slide):
             step,
             axes="both",
             vertical_alignment="first_baseline",
-            focus=MathSelection.term("corner"),
+            focus=MathSelection.term("strips"),
         ).font(size=pt(38))
 
 

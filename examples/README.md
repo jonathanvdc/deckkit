@@ -72,14 +72,35 @@ own decks, see [Themes and fonts](../docs/themes-and-fonts.md#make-fonts-availab
 
 ## Present mathematics
 
-Run `python -m examples.mathematics` to build
-[Think in squares](mathematics.py). The eight slides connect a tiled square
-to a sum, a quadratic equation, a shear and an integral. Advance slide 4
-twice to watch the terms move as two strips combine.
+[Think in squares](mathematics.py) is an eight-slide talk about area.
+Start by counting the tiles in a square border. End by measuring the
+part of a unit square that lies under a parabola.
 
-- Open `output/mathematics.pptx` for the animated presentation and speaker notes.
-- Use `output/mathematics-handout.pptx` for one page per build.
-- Look in `output/mathematics-states/` for the 14 SVG previews.
+Run these commands from the repository root to use the checked-out version
+of DeckKit with PowerPoint support.
+
+```sh
+python -m pip install -e ".[pptx]"
+python -m examples.mathematics
+```
+
+Open `output/mathematics.pptx` in slide show mode. The speaker notes
+include prompts and click cues. For a static copy, use
+`output/mathematics-handout.pptx` or the 18 SVG previews in
+`output/mathematics-states/`. Pass `--output-dir talks/squares` to put
+all three outputs in a different directory.
+
+![The square is split into four regions. The two strip areas combine into a single term, 6x.](../docs/assets/square-expansion.gif)
+
+To adapt the [source](mathematics.py), start with `mathematics_deck()`
+for the slide order. Then try one of these changes.
+
+- **Slide 4**. Advance twice to combine the strips. `EXPANSION` names each
+  term so you can change its color in `Expand` across all three steps.
+- **Slide 7**. `Determinant` uses the same shear value for the grid and
+  the highlighted matrix entry. Change a fraction in `Shear` to update both.
+- **Slide 8**. `Integral` passes the same rectangle heights to the diagram
+  and the calculation. Add `THIRTY_TWO = 32` before `LIMIT` in `Strips`.
 
 See [Typeset mathematics](../docs/mathematics.md) for examples of inline
 notation, aligned derivations and labels attached to measured terms.
@@ -90,8 +111,8 @@ The README banner renders the showcase cover on a wider 5:2 canvas.
 The quickstart and feature visuals also come from the showcase.
 The two-column variation uses the same quickstart slide with `grid=True`.
 The metric groups, animated Canvas, scatter chart, and labeled bar chart
-come from the component gallery. The quadratic formula preview comes
-from the mathematics showcase.
+come from the component gallery. The quadratic formula preview and
+square expansion animation come from the mathematics example.
 The build, citation, and figure previews come from the first Python block
 in each illustrated guide section. Keep deck construction in that block
 and export calls in the next one. After editing an example, use a Python
@@ -105,7 +126,7 @@ python -m examples.render_readme
 
 The generator uses DeckKit's PNG and GIF exporters with the pinned resvg
 rasterizer. The animations include the timed chart reveal, code edits,
-and terminal replay. CI runs
+terminal replay and square expansion. CI runs
 `python -m examples.render_readme --check` to compare the rendered pixels
 and GIF timing against the checked-in files without replacing them.
 
