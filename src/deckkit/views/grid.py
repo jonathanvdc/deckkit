@@ -7,7 +7,12 @@ from dataclasses import dataclass
 
 from ..geometry import RelativePoint
 from ..identity import ViewIdentity
-from ..layout import Layout
+from ..layout import (
+    Layout,
+    VerticalAlignment,
+    VerticalAlignmentName,
+    resolve_vertical_alignment,
+)
 from ..layout.policies.grid import GridLayout, _GridSlot
 from ..layout.policies.tracks import ColumnSpec, ColumnWidth, require_column_spec
 from ..units import Length, pt, require_length
@@ -93,6 +98,7 @@ class Grid(LayoutView):
         *rows: GridRow | str | View | GridCell | None,
         columns: Sequence[ColumnSpec] = (),
         alignment: RelativePoint = RelativePoint.top_left,
+        vertical_alignment: VerticalAlignmentName | VerticalAlignment | None = None,
         horizontal_spacing: Length = pt(16),
         vertical_spacing: Length = pt(16),
         reflow: bool = False,
@@ -177,6 +183,9 @@ class Grid(LayoutView):
                 horizontal_spacing,
                 vertical_spacing,
                 reflow,
+                resolve_vertical_alignment(vertical_alignment)
+                if vertical_alignment is not None
+                else None,
             ),
         )
         super().__init__(*children)

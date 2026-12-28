@@ -77,6 +77,12 @@ def resolve_vertical_alignment(
     return _VERTICAL_ALIGNMENTS[alignment]
 
 
+def guide_offsets(guides: Mapping[int, Length]) -> dict[int, Length]:
+    """Translate siblings down until their specified guides coincide."""
+    reference = max(guides.values(), default=pt(0))
+    return {i: reference - height for i, height in guides.items()}
+
+
 @dataclass(frozen=True)
 class Placement:
     measurement: Measurement

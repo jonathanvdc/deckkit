@@ -610,3 +610,49 @@ def test_grid_decisions_expose_lengths_without_measurement_state(compiler, trace
     assert node.decisions.column_widths == (pt(80), pt(104))
     assert node.decisions.row_heights == (pt(14), pt(20))
     assert "Column widths 80 pt, 104 pt" in node.explain()
+
+
+def test_grid_first_baseline_aligns_each_row_after_wrapping(compiler):
+    grid = Grid(
+        GridRow(Text("small").font(size=pt(14)), Text("large").font(size=pt(27))),
+        GridRow(
+            Text("wrapped text here").font(size=pt(14)), Text("next").font(size=pt(18))
+        ),
+        columns=(pt(70), pt(100)),
+        vertical_alignment="first_baseline",
+        vertical_spacing=pt(7),
+    )
+    scene = compiler.compile_view(grid)
+    a, b, c, d = [n for n in scene.drawable.walk() if isinstance(n, DrawableText)]
+
+    def baseline(t):
+        return (t.bounds.y + t.metrics.baseline).points
+
+    assert baseline(a) == pytest.approx(baseline(b))
+    assert baseline(c) == pytest.approx(baseline(d))
+    assert len(c.metrics.lines) > 1
+    assert c.bounds.y >= b.bounds.y + b.bounds.height + pt(7)
+
+
+def test_grid_custom_guides_reserve_both_sides_even_for_hidden_cells(compiler):
+    from deckkit.views import VerticalAlignment
+
+    guide = VerticalAlignment(lambda box: box.height / 2)
+
+    def shape(at):
+        return (
+            Rectangle()
+            .frame(width=pt(10), height=pt(20))
+            .alignment_guide(guide, lambda _: pt(at))
+        )
+
+    grid = Grid(
+        GridRow(shape(15).hidden(), None, shape(2)),
+        GridRow(shape(0)),
+        vertical_alignment=guide,
+        vertical_spacing=pt(2),
+    )
+    a, b = rectangles(compiler, grid)
+    assert (a.y, b.y) == (pt(13), pt(35))
+    with pytest.raises(ValueError, match="vertical alignment"):
+        Grid(vertical_alignment="wrong")

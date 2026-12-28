@@ -25,6 +25,7 @@ from .. import (
     VerticalAlignment,
     resolve_vertical_alignment,
 )
+from ..placement import guide_offsets
 from ._distribution import distribute
 
 FlexWeight = LayoutValueKey(
@@ -246,8 +247,7 @@ class _StackMeasurement:
                 for i, p in plans.items()
                 if i not in self.stretching
             }
-            row_guide = max(guides.values(), default=pt(0))
-            offsets = {i: row_guide - value for i, value in guides.items()}
+            offsets = guide_offsets(guides)
             sizes.extend(
                 plans[i].allocation.height.adding(offset, "guide offset")
                 for i, offset in offsets.items()

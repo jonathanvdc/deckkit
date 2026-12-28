@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Union
 
-from ...geometry import RelativePoint
+from ...geometry import Point, RelativePoint
 from ...units import (
     POINT_TOLERANCE,
     FractionalWidth,
@@ -29,6 +29,7 @@ from .. import (
     MeasurementEnvironment,
     ProposedSize,
 )
+from ..placement import VerticalAlignment, guide_offsets
 from ..provenance import ProposalBinding
 from ._distribution import distribute
 
@@ -481,6 +482,14 @@ class CellArea:
     horizontal_padding: Length = pt(0)
     vertical_padding: Length = pt(0)
 
+    def offset(self, plan: Measurement, height: Length) -> Point:
+        aligned = plan.geometry.aligned(
+            self.width.value - self.horizontal_padding,
+            height - self.vertical_padding,
+            self.alignment,
+        )
+        return Point(self.x + self.leading + aligned.x, self.top + aligned.y)
+
 
 def cell_height(plan: Measurement) -> LayoutDimension:
     """The unpadded row demand, including content outside the allocation."""
@@ -495,6 +504,7 @@ def measure_grid_row(
     width: LayoutDimension,
     *,
     environment: MeasurementEnvironment | None = None,
+    vertical_alignment: VerticalAlignment | None = None,
 ) -> LayoutPlan:
     plans = []
     heights = []
@@ -516,15 +526,27 @@ def measure_grid_row(
             )
         plans.append(plan)
         heights.append(outer_height)
-    height = LayoutDimension.maximum("height", heights)
     placements = []
-    for plan, area in zip(plans, areas):
-        offset = plan.geometry.aligned(
-            area.width.value - area.horizontal_padding,
-            height.value - area.vertical_padding,
-            area.alignment,
+    if vertical_alignment is None:
+        height = LayoutDimension.maximum("height", heights)
+        for plan, area in zip(plans, areas):
+            offset = area.offset(plan, height.value)
+            placements.append(plan.place(offset.x, offset.y))
+    else:
+        # Start with the child's own row demand. Padding and any fitting
+        # overhang contribute to the guide's position within that box.
+        starts = [
+            area.offset(plan, h.value) for area, plan, h in zip(areas, plans, heights)
+        ]
+        shifts = guide_offsets(
+            {
+                i: origin.y + plan.result.vertical_guide(vertical_alignment)
+                for i, (origin, plan) in enumerate(zip(starts, plans))
+            }
         )
-        placements.append(
-            plan.place(area.x + area.leading + offset.x, area.top + offset.y)
-        )
+        for i, (plan, origin) in enumerate(zip(plans, starts)):
+            if shifts[i].points:
+                heights[i] = heights[i].adding(shifts[i], "guide offset")
+            placements.append(plan.place(origin.x, origin.y + shifts[i]))
+        height = LayoutDimension.maximum("height", heights)
     return LayoutPlan.enclosing(LayoutSize(width, height), placements)

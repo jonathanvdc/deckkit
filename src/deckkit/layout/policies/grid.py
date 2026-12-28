@@ -18,6 +18,7 @@ from .. import (
     LayoutSize,
     LayoutValues,
     ProposedSize,
+    VerticalAlignment,
 )
 from ._reflow import ReflowCell, reflow_requirements
 from .tracks import (
@@ -70,6 +71,7 @@ class GridLayout:
     horizontal_spacing: Length
     vertical_spacing: Length
     reflow: bool = False
+    vertical_alignment: VerticalAlignment | None = None
 
     def measure(
         self,
@@ -165,7 +167,14 @@ class GridLayout:
                 for slot in row
             ]
             end = index + len(row)
-            rows.append(measure_grid_row(children[index:end], areas, tracks.extent))
+            rows.append(
+                measure_grid_row(
+                    children[index:end],
+                    areas,
+                    tracks.extent,
+                    vertical_alignment=self.vertical_alignment,
+                )
+            )
             index = end
         origins, height = LayoutDimension.spaced(
             "height",
