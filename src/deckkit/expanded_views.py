@@ -338,22 +338,20 @@ class ExpandedComponent(ExpandedContainer):
 
 @dataclass(frozen=True)
 class ExpandedText(ExpandedPrimitive):
+    source: SourceIndex
     flow: TextFlow = tracked_field()
     styled_lines: tuple[StyledTextLine, ...] = tracked_field()
     gradient: ResolvedLinearGradient | None = field(
         default=None, metadata={"tracked": True}
     )
     is_slide_number: bool = field(default=False, metadata={"tracked": True})
-    boundaries: tuple[tuple[str, int], ...] = ()
     preserve_rows: bool = False
     indent_end: int = 0
     text_roles: tuple[str | None, ...] = ()
 
     @property
     def text(self) -> str:
-        return "\n".join(
-            "".join(span.text for span in line.spans) for line in self.styled_lines
-        )
+        return self.source.text
 
     def make_drawable(
         self,
@@ -379,7 +377,7 @@ class ExpandedText(ExpandedPrimitive):
             replace(
                 metadata,
                 text_source=TextSource(
-                    SourceIndex(self.text, self.boundaries),
+                    self.source,
                     geometry,
                     self.text_roles,
                     measured,

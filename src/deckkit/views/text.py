@@ -288,28 +288,11 @@ class Text(_TextRanges, PrimitiveView):
         if fill is not None and not isinstance(fill, LinearGradient):
             raise TypeError("Text fill must be a LinearGradient")
         object.__setattr__(self, "fill", fill)
-        names = [name for line in structured for name, _ in line.boundaries]
-        if len(names) != len(set(names)):
-            raise ValueError("Text boundary names must be unique")
-        # Resolve once in normalized source coordinates. Later styling may
-        # split an authored fragment into multiple spans or glyph runs.
-        offset = 0
-        anchors: dict[str, ResolvedSelection] = {}
-        for line in structured:
-            for span in line.spans:
-                end = offset + len(span.text)
-                if span.key is not None or span.link is not None:
-                    if end == offset:
-                        raise ValueError("A linked span requires nonempty text")
-                    selected = self.source.resolve(TextRange(offset, end))
-                    if span.key is not None:
-                        if span.key in anchors:
-                            raise ValueError(f"Duplicate text anchor {span.key!r}")
-                        anchors[span.key] = selected
-                offset = end
-            offset += 1
-        if anchors:
-            object.__setattr__(self, "_range_anchors", tuple(anchors.items()))
+        if self.source.spans:
+            anchors = tuple(
+                (key, self.source.resolve(value)) for key, value in self.source.spans
+            )
+            object.__setattr__(self, "_range_anchors", anchors)
 
     @classmethod
     @overload
@@ -356,9 +339,7 @@ class Text(_TextRanges, PrimitiveView):
 
     @property
     def text(self) -> str:
-        return "\n".join(
-            "".join(span.text for span in line.spans) for line in self.lines
-        )
+        return self.source.text
 
     def _presentation(self) -> View:
         return self._present(None) if self._decorations else self
@@ -382,12 +363,39 @@ class Text(_TextRanges, PrimitiveView):
 
     @cached_property
     def source(self) -> SourceIndex:
-        boundaries: list[tuple[str, int]] = []
+        # Keep the original offsets even if later range styling splits a
+        # fragment into several spans, lines or font runs.
+        boundaries: dict[str, int] = {}
+        spans: dict[str, TextRange] = {}
+        links = []
+        parts = []
         offset = 0
-        for line in self.lines:
-            boundaries.extend((name, offset + pos) for name, pos in line.boundaries)
-            offset += sum(len(span.text) for span in line.spans) + 1
-        return SourceIndex(self.text, tuple(boundaries))
+        for i, line in enumerate(self.lines):
+            if i:
+                parts.append("\n")
+                offset += 1
+            for name, pos in line.boundaries:
+                if name in boundaries:
+                    raise ValueError("Text boundary names must be unique")
+                boundaries[name] = offset + pos
+            for span in line.spans:
+                end = offset + len(span.text)
+                if span.key is not None:
+                    if span.key in spans:
+                        raise ValueError(f"Duplicate text anchor {span.key!r}")
+                    spans[span.key] = TextRange(offset, end)
+                if span.link is not None and span.key is None:
+                    if offset == end:
+                        raise ValueError("A linked span requires nonempty text")
+                    links.append(TextRange(offset, end))
+                parts.append(span.text)
+                offset = end
+        source = SourceIndex(
+            "".join(parts), tuple(boundaries.items()), spans=tuple(spans.items())
+        )
+        for link in links:
+            source.resolve(link)
+        return source
 
     def _row_slice(
         self,
@@ -504,10 +512,10 @@ class Text(_TextRanges, PrimitiveView):
                 range_anchors=self._range_anchors,
                 breaks=self._breaks,
             ),
+            self.source,
             self.flow,
             resolved_lines,
             self.fill.resolve(context.environment) if self.fill is not None else None,
-            boundaries=self.source.boundaries,
             preserve_rows=self._preserve_rows or bool(self._range_anchors),
             indent_end=self._indent_end,
             text_roles=self._roles(lines),

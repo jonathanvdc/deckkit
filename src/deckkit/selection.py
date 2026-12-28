@@ -40,6 +40,11 @@ class TextSelection(ABC):
         return _CoveringLines((first, *others))
 
     @staticmethod
+    def span(key: str) -> TextSelection:
+        """Select a keyed TextSpan in the authored paragraph."""
+        return _Span(key)
+
+    @staticmethod
     def between(start: str, end: str) -> TextSelection:
         """Select between two named TextBoundary positions."""
         return _Between(start, end)
@@ -118,6 +123,7 @@ class SourceIndex:
     boundaries: tuple[tuple[str, int], ...] = ()
     keys: tuple[str | None, ...] = ()
     tokens: tuple[tuple[str, TextRange], ...] = ()
+    spans: tuple[tuple[str, TextRange], ...] = ()
 
     @cached_property
     def starts(self) -> tuple[int, ...]:
@@ -238,6 +244,17 @@ class _CoveringLines(TextSelection):
                     )
                 )
         return source._lines(min(a for a, _ in intervals), max(b for _, b in intervals))
+
+
+@dataclass(frozen=True)
+class _Span(TextSelection):
+    key: str
+
+    def select(self, source: SourceIndex) -> ResolvedSelection:
+        try:
+            return ResolvedSelection((dict(source.spans)[self.key],))
+        except KeyError:
+            raise ValueError(f"Unknown text span {self.key!r}") from None
 
 
 @dataclass(frozen=True)

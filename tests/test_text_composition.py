@@ -312,3 +312,22 @@ def test_link_ranges_do_not_change_text_appearance(tmp_path, change, move):
         }[change]
     )
     assert bool(intro._element.xpath(".//p:animMotion")) == move
+
+
+def test_keyed_spans_share_source_coordinates_with_style_and_inspection():
+    from deckkit.views import TextRange, TextSelection
+
+    selected = TextSelection.span("call")
+    text = Text.compose("map\r", "\n", TextSpan.code("map", key="call"), " map")
+    assert text.source.resolve(selected).ranges == (TextRange(4, 7),)
+    highlighted = text.highlight(selected).style(
+        TextRange(5, 6), SpanStyle(weight="bold")
+    )
+    scene = Deck([Slide(highlighted)]).inspect().slide(1).state()
+    from deckkit.drawables import DrawableRichText
+
+    source = scene.drawing.find(drawable_type=DrawableRichText).metadata.text_source
+    assert source.index.resolve(selected) == text.source.resolve(selected)
+    assert scene.layout.find(view_type=Text).anchor("call") is not None
+    with pytest.raises(ValueError, match="Unknown text span"):
+        text.highlight(TextSelection.span("missing"))

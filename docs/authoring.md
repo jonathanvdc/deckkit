@@ -968,7 +968,7 @@ styling and selection.
 
 ```python
 from deckkit.themes import SpanStyle
-from deckkit.views import Text, TextSpan
+from deckkit.views import Text, TextSelection, TextSpan
 
 call = TextSpan.code("map", SpanStyle(weight="bold"), key="function")
 caption = Text.compose(
@@ -976,10 +976,12 @@ caption = Text.compose(
     TextSpan("See the results").link_to("results", optional=True),
 )
 assert caption.text == "On this map, map runs once per point. See the results"
+focused = caption.highlight(TextSelection.span("function"))
 ```
 
 The `function` anchor identifies just the second occurrence of “map”.
-Use it with [a range annotation](#anchor-a-text-range). Keys must be
+Use the same key with [a range annotation](#anchor-a-text-range) or pass
+`TextSelection.span("function")` to `style`, `highlight` or `decorate`. Keys must be
 unique in the paragraph. Keys and links must cover whole graphemes.
 Inline slide and section links work in PowerPoint runs, native table
 cells and linked SVG previews.

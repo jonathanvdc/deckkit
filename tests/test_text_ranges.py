@@ -205,7 +205,7 @@ def test_range_styles_overlay_individual_properties_and_preserve_boundaries(comp
     assert styled.lines == original.lines
     assert styled.text == original.text == "abcd\nef"
     (expanded,) = expanded_texts(compiler, styled)
-    assert expanded.boundaries == (("pause", 2),)
+    assert expanded.source.boundaries == (("pause", 2),)
     first, second = expanded.styled_lines
     assert first.background == compiler.environment[SurfaceColor].hex
     a, b, c, d = first.spans
