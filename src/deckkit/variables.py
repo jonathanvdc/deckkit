@@ -23,7 +23,7 @@ from .tokens import DesignToken
 from .units import pt
 from .views.primitive_view import PrimitiveView
 from .views.slide import Slide
-from .views.text import InlineField, Text, TextSpan
+from .views.text import InlineField, Text
 from .views.view import View, _as_view
 
 T = TypeVar("T")
@@ -210,11 +210,9 @@ _VARIABLE_VALUES = DesignToken[_VariableValues](
 def _inline(
     render: Callable[[_VariableValues], str], style: SpanStyle | None
 ) -> InlineField:
-    def resolve(context: Context) -> str | TextSpan:
-        value = render(context.environment[_VARIABLE_VALUES])
-        return TextSpan(value, style) if value and style is not None else value
-
-    return InlineField(resolve)
+    return InlineField(
+        lambda ctx: render(ctx.environment[_VARIABLE_VALUES]), style=style
+    )
 
 
 @dataclass(frozen=True)

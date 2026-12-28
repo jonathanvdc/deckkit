@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from itertools import groupby
@@ -104,17 +104,33 @@ class TextSpan:
 class InlineField:
     """Resolve a fragment in the completed build, before paragraph measurement."""
 
-    render: Callable[[Context], str | TextSpan]
+    render: Callable[[Context], str]
+    style: SpanStyle | None = None
     occurrence: Occurrence[Any] | None = None
 
     def __post_init__(self) -> None:
         if not callable(self.render):
             raise TypeError("An inline field needs a render function")
+        if self.style is not None and not isinstance(self.style, SpanStyle):
+            raise TypeError("Expected a SpanStyle")
         if self.occurrence is not None:
             from ..variables import Occurrence
 
             if not isinstance(self.occurrence, Occurrence):
                 raise TypeError("Expected a variable occurrence")
+
+    def fragments(self, context: Context) -> Iterator[str | TextSpan]:
+        value = self.render(context)
+        if not isinstance(value, str):
+            raise TypeError("An inline field must render a string")
+        if self.style is None:
+            yield value
+            return
+        for i, line in enumerate(normalize_newlines(value).split("\n")):
+            if i:
+                yield "\n"
+            if line:
+                yield TextSpan(line, self.style)
 
 
 @dataclass(frozen=True)
@@ -281,10 +297,14 @@ class Text(_TextRanges, PrimitiveView):
         for line in structured:
             for span in line.spans:
                 end = offset + len(span.text)
-                if span.key is not None:
-                    if span.key in anchors:
-                        raise ValueError(f"Duplicate text anchor {span.key!r}")
-                    anchors[span.key] = self.source.resolve(TextRange(offset, end))
+                if span.key is not None or span.link is not None:
+                    if end == offset:
+                        raise ValueError("A linked span requires nonempty text")
+                    selected = self.source.resolve(TextRange(offset, end))
+                    if span.key is not None:
+                        if span.key in anchors:
+                            raise ValueError(f"Duplicate text anchor {span.key!r}")
+                        anchors[span.key] = selected
                 offset = end
             offset += 1
         if anchors:
@@ -502,10 +522,12 @@ class _DynamicParagraph(PrimitiveView):
 
     def expand(self, context: Context, metadata: ExpandedMetadata) -> ExpandedDeferred:
         def resolve(build: Context) -> ExpandedText:
-            fragments = tuple(
-                part.render(build) if isinstance(part, InlineField) else part
-                for part in self.parts
-            )
+            fragments: list[str | TextSpan | TextBoundary] = []
+            for part in self.parts:
+                if isinstance(part, InlineField):
+                    fragments.extend(part.fragments(build))
+                else:
+                    fragments.append(part)
             text = Text.compose(
                 *fragments, flow=self.flow, fill=self.fill, text_role=self.text_role
             )

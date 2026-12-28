@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from builtins import format as format_value
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 
@@ -69,6 +69,11 @@ class Reference:
         object.__setattr__(self, "authors", authors)
 
 
+def _label(key: str, locator: str | None) -> Callable[[Mapping[str, int]], str]:
+    suffix = f", {locator}" if locator else ""
+    return lambda numbers: f"[{numbers[key]}{suffix}]"
+
+
 @dataclass(frozen=True)
 class Citation(SemanticView):
     """An in-slide citation of one work, optionally at a location within it."""
@@ -84,12 +89,8 @@ class Citation(SemanticView):
             format=lambda numbers: format_value(numbers[self.source_key], format)
         )
 
-    def _label(self, numbers: Mapping[str, int]) -> str:
-        locator = f", {self.locator}" if self.locator else ""
-        return f"[{numbers[self.source_key]}{locator}]"
-
     def body(self, context: Context) -> View:
-        return self.occurrence.view(format=self._label)
+        return self.occurrence.view(format=_label(self.source_key, self.locator))
 
 
 @dataclass(frozen=True)
@@ -176,23 +177,26 @@ class Citations:
             initial=MappingProxyType({})
         )
 
-    def cite(self, key: str, *, locator: str | None = None) -> Citation:
-        """Display a citation and register the work at its first occurrence."""
+    def _occurrence(self, key: str) -> Occurrence[Mapping[str, int]]:
         if key not in self.sources:
             raise KeyError(f"Unknown citation source {key!r}")
-        occurrence = self._numbers.update(
+        return self._numbers.update(
             lambda numbers: MappingProxyType({**numbers, key: len(numbers) + 1}),
             key=key,
         )
+
+    def cite(self, key: str, *, locator: str | None = None) -> Citation:
+        """Display a citation and register the work at its first occurrence."""
+        occurrence = self._occurrence(key)
         return occurrence.anchor(Citation(key, self.sources[key], occurrence, locator))
 
     def inline(
         self, key: str, *, locator: str | None = None, style: SpanStyle | None = None
     ) -> InlineField:
         """Register a citation and display its numbered label within prose."""
-        citation = self.cite(key, locator=locator)
-        field = citation.occurrence.inline(format=citation._label, style=style)
-        return replace(field, occurrence=citation.occurrence)
+        occurrence = self._occurrence(key)
+        field = occurrence.inline(format=_label(key, locator), style=style)
+        return replace(field, occurrence=occurrence)
 
     def bibliography(self, *, final: bool = False) -> View:
         """List sources cited through the current build or through the whole deck."""

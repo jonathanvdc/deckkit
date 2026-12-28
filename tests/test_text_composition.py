@@ -223,3 +223,21 @@ def test_inline_retargeting_preserves_motion_and_swaps_jump(tmp_path, move):
         for link in intro._element.iter(qn("a:hlinkClick"))
     ] == [a.part, b.part]
     assert bool(intro._element.xpath(".//p:animMotion")) == move
+
+
+def test_linked_spans_cannot_split_graphemes():
+    with pytest.raises(ValueError, match="grapheme"):
+        Text.compose("e", TextSpan("\u0301").link_to("x"))
+    with pytest.raises(ValueError, match="grapheme"):
+        Text.compose(TextSpan("e").link_to("x"), "\u0301")
+
+
+def test_multiline_styled_fields_keep_one_paragraph():
+    from deckkit.variables import Variable
+
+    field = Variable(initial="A\r\nB").inline(style=SpanStyle(text_role="field"))
+    scene = Deck([Slide(Text.compose("See ", field, "."))]).inspect().slide(1).state()
+    assert [run.text for run in scene.layout.font_samples(text_role="field")] == [
+        "A",
+        "B",
+    ]
