@@ -181,8 +181,10 @@ Offsets move a fixed attachment in slide coordinates. With
 still ends on the outline before applying any gap. A port also works as a
 label anchor.
 
-Layouts still see the enclosing node keys as `source` and `target`.
-`LayoutEdge.source_port` and `target_port` preserve explicit ports.
+`Edge.ports` returns a normalized source and target. Plain node keys
+become boundary ports and explicit anchors retain their positions.
+Layouts can read the same pair as `LayoutEdge.source_port` and
+`target_port`, or use `source` and `target` for the enclosing node keys.
 Automatic routing avoids other members in the same group and bundles
 parallel edges by measured attachment and departure direction. Bundled edges
 plan with the largest requested clearance and gap, then trim each path by

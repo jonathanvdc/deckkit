@@ -13,7 +13,7 @@ from ..geometry import Bounds, Point
 from ..layout import LayoutResult, LocalAnchor, ProposedSize
 from ..units import Length, pt, require_length
 from ._keys import _keyed
-from .port import Port
+from .port import Port, as_port
 
 
 @dataclass(frozen=True)
@@ -61,30 +61,46 @@ class LabelSpace:
                 raise ValueError("Label space must be nonnegative")
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class LayoutEdge:
     """An edge occurrence, independent of its paint and visibility."""
 
     key: str
-    source: str
-    target: str
-    automatic: bool = True
-    constrain: bool = True
-    source_port: Port | None = None
-    target_port: Port | None = None
-    label_space: LabelSpace | None = None
+    source_port: Port
+    target_port: Port
+    automatic: bool
+    constrain: bool
+    label_space: LabelSpace | None
 
-    def __post_init__(self) -> None:
-        if self.label_space is not None and not isinstance(
-            self.label_space, LabelSpace
-        ):
+    def __init__(
+        self,
+        key: str,
+        source_port: str | int | Port,
+        target_port: str | int | Port,
+        automatic: bool = True,
+        constrain: bool = True,
+        label_space: LabelSpace | None = None,
+    ) -> None:
+        if label_space is not None and not isinstance(label_space, LabelSpace):
             raise TypeError("Expected a LabelSpace for the measured edge")
+        object.__setattr__(self, "key", key)
+        object.__setattr__(self, "source_port", as_port(source_port))
+        object.__setattr__(self, "target_port", as_port(target_port))
+        object.__setattr__(self, "automatic", automatic)
+        object.__setattr__(self, "constrain", constrain)
+        object.__setattr__(self, "label_space", label_space)
+
+    @property
+    def source(self) -> str:
+        return self.source_port.node
+
+    @property
+    def target(self) -> str:
+        return self.target_port.node
 
     @property
     def distributed(self) -> bool:
-        return any(
-            p is not None and p.distribute for p in (self.source_port, self.target_port)
-        )
+        return self.source_port.distribute or self.target_port.distribute
 
 
 @dataclass(frozen=True)

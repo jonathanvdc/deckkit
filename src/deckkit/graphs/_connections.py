@@ -30,8 +30,8 @@ class _Attachment:
 def _topology(link: LayoutEdge) -> Topology:
     if link.source != link.target:
         return "link"
-    source = link.source_port.member if link.source_port else None
-    target = link.target_port.member if link.target_port else None
+    source = link.source_port.member
+    target = link.target_port.member
     if source == target:
         return "loop"
     if source is None:
@@ -56,7 +56,7 @@ def _obstacles(
             endpoints = {
                 port.member
                 for port in (link.source_port, link.target_port)
-                if port and port.node == key and port.member is not None
+                if port.node == key and port.member is not None
             }
             if endpoints:
                 obstacles.extend(

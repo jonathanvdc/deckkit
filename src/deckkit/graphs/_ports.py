@@ -91,7 +91,7 @@ def distribute_ports(
             (True, link.source_port, edge.start, edge.end),
             (False, link.target_port, edge.end, edge.start),
         ):
-            if not port or not port.side:
+            if port.side is None:
                 continue
             key: tuple[AnchorTarget, str] = (anchor.target, port.side)
             horizontal = port.side in ("top", "bottom")

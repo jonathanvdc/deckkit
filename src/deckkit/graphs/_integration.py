@@ -47,7 +47,7 @@ from .layout import (
     LayoutEdge,
     NodeGeometry,
 )
-from .port import Port, as_port
+from .port import Port
 
 if TYPE_CHECKING:
     from .graph import Edge, Graph
@@ -93,8 +93,6 @@ class _NodeLayout:
         graph = GraphLayoutContext(MappingProxyType(nodes), self.edges, proposal)
         for edge in self.edges:
             for port in (edge.source_port, edge.target_port):
-                if port is None:
-                    continue
                 if edge.key in self.forced_visible:
                     graph.require_port_bounds(port)
                 else:
@@ -194,8 +192,7 @@ class _EdgeLayout(AnnotatedLayout):
         routing = content.result.values.require(_ROUTING)
 
         def bind(
-            key: str,
-            port: Port | None,
+            port: Port,
             anchor: ResolvedAnchor | ResolvedPathAnchor,
             routed: bool,
         ) -> PortBinding:
@@ -206,7 +203,7 @@ class _EdgeLayout(AnnotatedLayout):
                 if routed and region is not None and anchor.position is not None
                 else None
             )
-            return PortBinding(port or Port(key), assigned)
+            return PortBinding(port, assigned)
 
         edges = []
         for link, (annotation, placement) in zip(routing.edges, placed):
@@ -216,8 +213,8 @@ class _EdgeLayout(AnnotatedLayout):
                 EdgeBinding(
                     link.key,
                     placement.child.view_identity,
-                    bind(link.source, link.source_port, annotation.start, routed),
-                    bind(link.target, link.target_port, annotation.end, routed),
+                    bind(link.source_port, annotation.start, routed),
+                    bind(link.target_port, annotation.end, routed),
                 )
             )
         decisions = GraphDecisions(
@@ -271,11 +268,9 @@ class _Nodes(LayoutView):
                 tuple(
                     LayoutEdge(
                         str(edge.key),
-                        *edge.endpoints,
+                        *edge.ports,
                         automatic=type(edge.route) is Automatic,
                         constrain=edge.constrain,
-                        source_port=as_port(edge.start),
-                        target_port=as_port(edge.end),
                     )
                     for edge in edges
                 ),

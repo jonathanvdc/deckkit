@@ -11,7 +11,6 @@ from .._keys import Key
 from ._keys import _key
 from .graph import Edge, Graph
 from .group import NodeGroup
-from .port import as_port
 
 _K = TypeVar("_K", bound=Hashable)
 _Member = tuple[str, str]
@@ -60,10 +59,7 @@ class GraphElements:
 
 
 def _endpoints(edge: Edge) -> tuple[tuple[str, str | None], ...]:
-    return tuple(
-        (name, port.member if port else None)
-        for name, port in zip(edge.endpoints, (as_port(edge.start), as_port(edge.end)))
-    )
+    return tuple((port.node, port.member) for port in edge.ports)
 
 
 def _active(graph: Graph) -> GraphElements:

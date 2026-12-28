@@ -150,3 +150,21 @@ def test_edges_to_empty_groups_become_active_with_first_member(compiler):
     opening = compiler.compile_view(evolution.at(0), inspect=True).inspect().layout
     assert opening.find(key="out").hidden
     assert not opening.find(key="forced").hidden
+
+
+def test_normalized_ports_are_the_source_of_topology_and_layout():
+    from dataclasses import replace
+
+    from deckkit.annotations import Anchor
+    from deckkit.geometry import RelativePoint
+    from deckkit.graphs import LayoutEdge
+
+    edge = Edge(0, Anchor.descendant("op", "add", RelativePoint.left))
+    assert edge.ports == (Port("0"), Port("op", "add", side="left"))
+    assert edge.endpoints == ("0", "op")
+    assert replace(edge, end="new").endpoints == ("0", "new")
+    occurrence = LayoutEdge("link", *edge.ports)
+    assert (occurrence.source, occurrence.target) == edge.endpoints
+    revised = replace(occurrence, source_port=Port("other"))
+    assert revised.source == "other"
+    assert revised.target_port == edge.ports[1]

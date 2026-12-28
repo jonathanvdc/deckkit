@@ -160,12 +160,12 @@ class Port(AnchorReference):
         )
 
 
-def as_port(value: str | int | Anchor | Port) -> Port | None:
+def as_port(value: str | int | Anchor | Port) -> Port:
     """Normalize ordinary anchors for group routing and slot reservation."""
     if isinstance(value, Port):
         return value
     if not isinstance(value, Anchor):
-        return None
+        return Port(value)
     return Port(
         value.target,
         value.exported,

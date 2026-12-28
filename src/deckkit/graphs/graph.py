@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
+from functools import cached_property
 from types import MappingProxyType
 
 from .._keys import K as _Key
@@ -65,14 +66,15 @@ class Edge(Connector):
             return endpoint.resolve_edge(lookup)
         return super()._resolve_endpoint(endpoint, lookup)
 
+    @cached_property
+    def ports(self) -> tuple[Port, Port]:
+        """Source and target normalized to the same attachment model."""
+        return as_port(self.start), as_port(self.end)
+
     @property
     def endpoints(self) -> tuple[str, str]:
-        def key(endpoint: str | int | Anchor | Port) -> str:
-            if isinstance(endpoint, Port):
-                return endpoint.node
-            return str(endpoint.target if isinstance(endpoint, Anchor) else endpoint)
-
-        return key(self.start), key(self.end)
+        source, target = self.ports
+        return source.node, target.node
 
 
 @dataclass(frozen=True, init=False)
@@ -121,10 +123,7 @@ class Graph(CompositeView):
         for edge in links:
             if edge.key is None:
                 base = f"edge:{edge.endpoints!r}"
-                members = tuple(
-                    p.member if p else None
-                    for p in (as_port(edge.start), as_port(edge.end))
-                )
+                members = tuple(p.member for p in edge.ports)
                 if any(members):
                     base += f":{members!r}"
                 key = base
