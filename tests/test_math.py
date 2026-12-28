@@ -26,3 +26,47 @@ def test_expression_invariants_at_construction():
         Script(x)
     with pytest.raises(ValueError, match="invalid XML"):
         Symbol("a\x00")
+
+
+def test_notation_produces_the_same_expression_as_python():
+    from deckkit.math import Delimited, Radical, parse_math
+
+    x = Symbol("x")
+    assert parse_math(r"\frac{x_i^2}{\sqrt[3]{x}}") == Fraction(
+        Script(x, Symbol("i"), Symbol("2")), Radical(x, Symbol("3"))
+    )
+    assert parse_math(r"\left(\alpha \leq \infty\right)") == Delimited(
+        Row(Symbol("α"), Symbol("≤"), Symbol("∞"))
+    )
+    assert parse_math(r"\sum_{i=0}^{n} x_i").children[0].base.kind == "large"
+    assert parse_math(r"\term{weight}{x}") == x.key("weight")
+    assert parse_math(r"\begin{pmatrix} x & 1\\ 0 & x \end{pmatrix}") == Delimited(
+        Matrix([[x, Symbol("1")], [Symbol("0"), x]])
+    )
+    assert parse_math(r"\text{A \& B}").value == "A & B"
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "",
+        "x & y",
+        r"\unknown{x}",
+        r"x_a_b",
+        "^2",
+        r"\frac{x}",
+        "x^{",
+        "a}",
+        r"\left(x",
+        r"\sqrt[]2",
+        r"\begin{bmatrix}1 & 2 \\ 3\end{bmatrix}",
+        r"\begin{matrix}x\end{cases}",
+    ],
+)
+def test_malformed_equation_points_at_input(source):
+    from deckkit.math import MathSyntaxError, parse_math
+
+    with pytest.raises(MathSyntaxError, match="character") as error:
+        parse_math(source)
+    assert error.value.source == source
+    assert 0 <= error.value.offset <= len(source)

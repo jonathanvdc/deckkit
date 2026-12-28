@@ -12,11 +12,13 @@ from .expressions import (
     Symbol,
     SymbolKind,
 )
+from .parser import MathSyntaxError, parse_math
 
 __all__ = [
     "Delimited",
     "Fraction",
     "MathExpr",
+    "MathSyntaxError",
     "Matrix",
     "Named",
     "Radical",
@@ -24,4 +26,5 @@ __all__ = [
     "Script",
     "Symbol",
     "SymbolKind",
+    "parse_math",
 ]
