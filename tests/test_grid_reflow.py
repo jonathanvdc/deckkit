@@ -128,3 +128,26 @@ def test_minimum_width_probes_do_not_force_extra_columns_for_short_offers():
     _, grid = example(width=0, height=50, trace=True)
     _, ordinary = example(width=0, height=50, trace=True, reflow=False)
     assert grid.decisions == ordinary.decisions
+
+
+@pytest.mark.parametrize("height", [pt(50), None])
+def test_reflow_can_repair_overflow_within_a_fixed_height_cell(height):
+    def grid(reflow):
+        return (
+            Grid(
+                GridRow(Text(SENTENCE).frame(height=pt(50)), Text("hello world")),
+                columns=(FLEX, FLEX),
+                horizontal_spacing=pt(0),
+                reflow=reflow,
+            )
+            .key("columns")
+            .font(size=pt(16))
+            .frame(width=pt(200), height=height)
+        )
+
+    before, after = Deck([Slide(grid(False)), Slide(grid(True))]).inspect().scenes()
+    assert before.layout.find(key="columns").overflow.height
+    revised = after.layout.find(key="columns")
+    assert not revised.overflow
+    assert revised.decisions.initial_height == revised.bounds.height == pt(50)
+    assert revised.decisions.initial_widths != revised.decisions.column_widths

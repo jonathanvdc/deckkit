@@ -101,14 +101,18 @@ class GridLayout:
         initial = allocate([cell.requirement for cell in cells])
         plan, decisions = self._arrange(children, initial)
         height = plan.geometry.size.height.value
-        limit = proposal.length("height")
+        # Even without an outer height limit, a fixed-height child can
+        # benefit from a wider column. Preserve the grid height in that case.
+        limit = height if proposal.height is None else proposal.height.value
         if (
             self.reflow
             # A zero width requests the intrinsic minimum.
             and proposal.width is not None
             and proposal.width.value > pt(0)
-            and limit is not None
-            and exceeds(height, limit)
+            and (
+                exceeds(height, limit)
+                or any(p.result.overflow for p in plan.placements)
+            )
             and len(self.columns) > 1
         ):
             original = decisions.column_widths

@@ -62,6 +62,11 @@ def _row_limits(
     heights: Sequence[Length], savings: Sequence[Length], excess: Length
 ) -> Iterator[tuple[Length, ...]]:
     """Try sharing the reduction first, then a single row where possible."""
+    if excess <= pt(0):
+        # A cell can overflow inside a fixed-height frame even when the
+        # complete grid fits its own offer.
+        yield tuple(heights)
+        return
     total = sum(savings, pt(0))
     if not total.points or exceeds(excess, total):
         return
