@@ -72,9 +72,11 @@ written in notation.
 ```python
 from deckkit.math import Fraction, Script, Symbol, parse_math
 
+
 def moment(power: int) -> Math:
     numerator = Script(Symbol("x"), upper=parse_math(str(power)))
     return Math(Fraction(numerator, parse_math("n+1")))
+
 
 second = moment(2)
 ```
@@ -139,16 +141,21 @@ from enum import auto
 from deckkit.animation import StepEnum
 from deckkit.views import MathEvolution
 
+
 class Collect(StepEnum):
     START = auto()
     GROUP = auto()
     FINISH = auto()
 
-versions = MathEvolution({
-    Collect.START: r"x^2+\term{corner}{9}+3x+3x",
-    Collect.GROUP: r"x^2+3x+3x+\term{corner}{9}",
-    Collect.FINISH: r"x^2+6x+\term{corner}{9}",
-})
+
+versions = MathEvolution(
+    {
+        Collect.START: r"x^2+\term{corner}{9}+3x+3x",
+        Collect.GROUP: r"x^2+3x+3x+\term{corner}{9}",
+        Collect.FINISH: r"x^2+6x+\term{corner}{9}",
+    }
+)
+
 
 class CollectTerms(Slide):
     def timeline(self):
@@ -157,9 +164,12 @@ class CollectTerms(Slide):
     def body(self, context):
         step = Collect.current(context.state)
         return versions.at(
-            step, axes="both", vertical_alignment="first_baseline",
+            step,
+            axes="both",
+            vertical_alignment="first_baseline",
             focus=MathSelection.term("corner"),
         ).font(size=pt(38))
+
 
 Deck([CollectTerms()]).write_pptx("collect.pptx")
 ```
