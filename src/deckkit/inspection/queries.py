@@ -6,7 +6,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from functools import cached_property
-from typing import TYPE_CHECKING, Generic, TypedDict, TypeVar, Union
+from typing import TYPE_CHECKING, Generic, TypedDict, TypeVar, Union, overload
 
 from typing_extensions import Unpack
 
@@ -208,12 +208,14 @@ class LayoutQuery(PlacementQuery["LayoutNode"]):
         return self._one(self._select(lambda node: node.identity == identity), identity)
 
 
+_D = TypeVar("_D", bound=Drawable)
+
+
 class _DrawingFilters(TypedDict, total=False):
-    text: str
-    drawable_type: type[Drawable]
-    identity: str
-    within: LayoutRoot
-    where: Callable[[Drawable], bool]
+    text: str | None
+    identity: str | None
+    within: LayoutRoot | None
+    where: Callable[[Drawable], bool] | None
 
 
 @dataclass(frozen=True)
@@ -238,6 +240,16 @@ class DrawingQuery(Query[Drawable]):
 
     def walk(self) -> Iterator[Drawable]:
         return self.root.walk()
+
+    @overload
+    def find_all(
+        self, *, drawable_type: type[_D], **filters: Unpack[_DrawingFilters]
+    ) -> tuple[_D, ...]: ...
+
+    @overload
+    def find_all(
+        self, *, drawable_type: None = None, **filters: Unpack[_DrawingFilters]
+    ) -> tuple[Drawable, ...]: ...
 
     def find_all(
         self,
@@ -264,5 +276,21 @@ class DrawingQuery(Query[Drawable]):
             where,
         )
 
-    def find(self, **filters: Unpack[_DrawingFilters]) -> Drawable:
-        return self._one(self.find_all(**filters), filters)
+    @overload
+    def find(
+        self, *, drawable_type: type[_D], **filters: Unpack[_DrawingFilters]
+    ) -> _D: ...
+
+    @overload
+    def find(
+        self, *, drawable_type: None = None, **filters: Unpack[_DrawingFilters]
+    ) -> Drawable: ...
+
+    def find(
+        self,
+        *,
+        drawable_type: type[Drawable] | None = None,
+        **filters: Unpack[_DrawingFilters],
+    ) -> Drawable:
+        matches = self.find_all(drawable_type=drawable_type, **filters)
+        return self._one(matches, {"drawable_type": drawable_type, **filters})

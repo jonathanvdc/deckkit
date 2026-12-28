@@ -7,6 +7,8 @@ from enum import auto
 from typing_extensions import assert_type
 
 from deckkit.animation import StepEnum
+from deckkit.drawables import Drawable, DrawableMath, DrawableText
+from deckkit.inspection import DrawingQuery
 from deckkit.math import MathExpr, Named, Script, Symbol, TermChange, parse_math
 from deckkit.themes import Color
 from deckkit.units import pt
@@ -51,3 +53,10 @@ def derivation(step: Area) -> None:
     assert_type(Text.compose("A", TextSpan.subscript("n")), Text)
     versions.at("unknown")  # type: ignore[arg-type]
     MathSelection.expression(square, occurrence="last")  # type: ignore[arg-type]
+
+
+def inspect_ink(query: DrawingQuery) -> None:
+    assert_type(query.find(text="x^2"), Drawable)
+    formula = query.find(text="x^2", drawable_type=DrawableMath)
+    assert_type(formula.expression, MathExpr)
+    assert_type(query.find_all(drawable_type=DrawableText), tuple[DrawableText, ...])
