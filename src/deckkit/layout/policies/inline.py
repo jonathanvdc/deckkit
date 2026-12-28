@@ -47,8 +47,17 @@ class _Boxes:
         )
 
     def visible(self, geometry: TextGeometry, selection: ResolvedSelection) -> bool:
-        if not self.hidden or selection.lines:
+        if not self.hidden:
             return True
+        if selection.lines:
+            first, last = selection.lines
+            start = geometry.logical_line(first).start
+            stop = geometry.logical_line(last).stop
+            return any(
+                not line.runs
+                or any(run.inline_index not in self.hidden for run in line.runs)
+                for line in geometry.measured.lines[start:stop]
+            )
         return any(
             run.inline_index not in self.hidden
             and run.source_offsets
@@ -101,7 +110,11 @@ class InlineLayout:
                 InlineBox(m.width, m.height, m.result.vertical_guide(FIRST_BASELINE))
                 for m in sizes
             ),
-            frozenset(i for i, m in enumerate(sizes) if m.child.traits.hidden),
+            frozenset(
+                i
+                for i, m in enumerate(sizes)
+                if m.child.traits.hidden or m.result.forwards_hidden_content
+            ),
         )
         text = paragraph.measure(
             proposal, environment=context.environment.with_value(InlineBoxes, boxes)

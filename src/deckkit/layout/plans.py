@@ -334,6 +334,14 @@ class LayoutResult:
             return self.local_exports
         return self.local_exports.forwarding(placements[self._forward_index])
 
+    @property
+    def forwards_hidden_content(self) -> bool:
+        """Whether a single-child wrapper forwards a hidden primary."""
+        if self._forward_index is None or len(self.placements) != 1:
+            return False
+        primary = self.placements[self._forward_index]
+        return primary.is_hidden or primary.result.forwards_hidden_content
+
     @cached_property
     def exports(self) -> LayoutExports:
         return self._exports_for(self.placements)

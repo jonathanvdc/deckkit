@@ -239,3 +239,33 @@ def test_inline_object_preserves_mixed_size_highlight_and_text_geometry():
 
     assert extent(mark.bounds) == pytest.approx(extent(glyph.bounds))
     assert extent(mark.bounds) == pytest.approx(extent(anchor.bounds))
+
+
+def test_hidden_inline_slots_follow_transparent_wrappers_and_line_selections():
+    from deckkit import Deck
+    from deckkit.drawables import DrawableRectangle
+    from deckkit.views import Inline, Math, MathEvolution, Slide, Text, TextSelection
+
+    hidden = Math("x").hidden()
+    for obj in (
+        hidden,
+        hidden.frame(width=pt(45)),
+        hidden.padding(pt(1)),
+        hidden.reserve_size(Math("y")),
+        MathEvolution({0: hidden, 1: "y"}).at(0, axes="both"),
+    ):
+        paragraph = (
+            Text.compose(Inline(obj, key="slot"), "\nvisible")
+            .highlight(TextSelection.lines(1), key="first")
+            .anchor("two", TextSelection.lines(1, 2))
+            .key("paragraph")
+        )
+        report = Deck([Slide(paragraph)]).inspect()
+        body = report.slide(1).state().layout.find(key="paragraph")
+        assert not body.anchor("slot").visible
+        assert not body.anchor("first").visible
+        assert body.anchor("two").visible
+        assert not any(
+            isinstance(n, DrawableRectangle)
+            for n in report.compiled.slides[0].initial.drawable.walk()
+        )
