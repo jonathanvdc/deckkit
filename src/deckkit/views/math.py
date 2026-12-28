@@ -15,6 +15,7 @@ from ..geometry import Bounds
 from ..layout import AxisSet, Placement
 from ..layout.policies.math import MathLayout
 from ..math._boxes import MathGeometry
+from ..math.comparison import TermReference
 from ..math.expressions import MathExpr, Path, term_paths
 from ..math.parser import parse_math
 from ..math.selection import Match, Selection, resolve
@@ -48,7 +49,7 @@ class Math(PrimitiveView):
     display: bool
     _anchors: tuple[tuple[str, Match], ...]
     _styles: tuple[_Emphasis, ...] = ()
-    _terms: tuple[tuple[Path, str], ...] | None = None
+    _terms: tuple[tuple[TermReference, str], ...] | None = None
     _reservation: tuple[SizeReservationSpec, tuple[Modifier, ...]] | None = None
 
     def __init__(self, source: str | MathExpr, *, display: bool = True) -> None:
@@ -119,7 +120,7 @@ class Math(PrimitiveView):
             selection, foreground=foreground, background=background, key=key
         )
 
-    def _with_terms(self, terms: tuple[tuple[Path, str], ...]) -> Self:
+    def _with_terms(self, terms: tuple[tuple[TermReference, str], ...]) -> Self:
         result = self._copy()
         object.__setattr__(result, "_terms", terms)
         return result
@@ -201,7 +202,7 @@ class _ExpandedMath(ExpandedPrimitive):
     colors: tuple[tuple[Path, str], ...] = tracked_field()
     backgrounds: tuple[tuple[str, Match, str], ...] = tracked_field()
 
-    terms: tuple[tuple[Path, str], ...] | None = tracked_field()
+    terms: tuple[tuple[TermReference, str], ...] | None = tracked_field()
 
     def make_drawable(
         self,

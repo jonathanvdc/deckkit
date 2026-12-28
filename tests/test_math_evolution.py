@@ -134,3 +134,44 @@ def test_focus_and_keyed_backgrounds_survive_removing_an_earlier_highlight():
     assert before[1:] == after
     assert after[0].endswith("/highlight:key:a%2Fb:0")
     assert after[1].endswith("/highlight:focus:0")
+
+
+def test_nary_motion_preserves_operands_local_colors_and_positions(tmp_path):
+    from xml.etree import ElementTree as ET
+    from zipfile import ZipFile
+
+    from deckkit import Deck
+    from deckkit.drawables.math import DrawableMath
+    from deckkit.theme import Color
+    from deckkit.views import Math, MathEvolution, Slide
+
+    expr = Math(r"a=\sum_i(x_i + y_i)+b").style("y", foreground=Color("#C84212"))
+    steps = MathEvolution({"one": expr})
+    deck = Deck([Slide(expr), Slide(steps.at("one"))])
+
+    def marks(scene):
+        return [
+            (
+                color,
+                (
+                    m.index,
+                    round(m.x + d.bounds.x.points, 6),
+                    round(m.y + d.bounds.y.points, 6),
+                ),
+            )
+            for d in scene.initial.drawable.walk()
+            if isinstance(d, DrawableMath)
+            for color, m in d.ink()
+        ]
+
+    before, after = deck.compile().slides
+    assert marks(before) == marks(after)
+    file = tmp_path / "nary.pptx"
+    deck.write_pptx(file)
+    with ZipFile(file) as z:
+        for i in (1, 2):
+            root = ET.fromstring(z.read(f"ppt/slides/slide{i}.xml"))
+            body = root.find(".//{*}nary/{*}e")
+            assert len(body.findall(".//{*}sSub")) == 2
+            assert body.find(".//{*}srgbClr[@val='C84212']") is not None
+            assert "".join(body.itertext()).endswith(")")

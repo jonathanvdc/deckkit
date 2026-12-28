@@ -18,7 +18,7 @@ from ..math.expressions import (
     Row,
     Script,
     Symbol,
-    atom_kinds,
+    operand_owners,
     unwrapped,
     uses_limits,
 )
@@ -83,26 +83,12 @@ class _Writer:
             if text.text.strip() != text.text:
                 text.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
         elif isinstance(expr, Row):
-            # In OMML the argument of a sum or integral lives inside the
-            # operator. Keep adjacent factors there until the next infix.
-            # Each plain parenthesis pair has its own active operand. A
-            # comma or plus inside it cannot terminate an outer summation.
-            targets = [parent]
-            for i, (item, kind) in enumerate(zip(expr.items, atom_kinds(expr))):
-                if kind == "close" and len(targets) > 1:
-                    targets.pop()
-                token = unwrapped(item)
-                if kind in ("relation", "punctuation") or (
-                    kind == "binary"
-                    and isinstance(token, Symbol)
-                    and token.value not in "⋅×∗*/÷"
-                ):
-                    targets[-1] = targets[-2] if len(targets) > 1 else parent
-                operand = self.child(i).emit(targets[-1], item)
+            # Office Math nests each operand in its owning n-ary operator.
+            slots: dict[int | None, Any] = {None: parent}
+            for i, (item, owner) in enumerate(zip(expr.items, operand_owners(expr))):
+                operand = self.child(i).emit(slots[owner], item)
                 if operand is not None:
-                    targets[-1] = operand
-                if kind == "open":
-                    targets.append(targets[-1])
+                    slots[i] = operand
         elif isinstance(expr, Fraction):
             fraction = self.construct(parent, "f")
             self.child(0, compact=True).emit(_m(fraction, "num"), expr.numerator)

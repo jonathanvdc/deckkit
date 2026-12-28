@@ -90,6 +90,19 @@ class MathGeometry:
     def bounds_for(self, paths: Iterable[Path]) -> Bounds:
         return Bounds.union(self.positions[path].bounds for path in paths)
 
+    def term(self, paths: tuple[Path, ...]) -> Positioned:
+        """Reassemble adjacent atoms using their original, context-dependent spacing."""
+        first = self.positions[paths[0]]
+        if len(paths) == 1:
+            return first
+        end = self.positions[paths[-1]]
+        width = end.x + end.box.width - first.x
+        atoms = tuple(self.positions[p] for p in paths)
+        box = Box.enclose(
+            width, *(a.box.at(a.x - first.x, a.y - first.y) for a in atoms)
+        )
+        return box.at(first.x, first.y)
+
     def ink(self) -> Iterator[tuple[Path, Glyph | Rule]]:
         """Yield marks in paint order, relative to the equation's top left."""
         for path, placement in self.positions.items():

@@ -14,6 +14,7 @@ from .expressions import (
     Path,
     Row,
     Symbol,
+    operand_owners,
     signature,
     term_paths,
     unwrapped,
@@ -24,14 +25,31 @@ MathChangeKind = Literal["added", "removed", "moved", "edited"]
 
 @dataclass(frozen=True)
 class TermReference:
-    """One indivisible term and its path in this particular expression."""
+    """A motion unit covering one subtree or a contiguous operator and operand."""
 
     path: Path
     expression: MathExpr
+    count: int = 1
+
+    @property
+    def paths(self) -> tuple[Path, ...]:
+        if self.count == 1:
+            return (self.path,)
+        return tuple((self.path[0] + i,) for i in range(self.count))
+
+    def relative(self, path: Path) -> Path | None:
+        """Project a style from the complete equation into this term."""
+        if not path or not self.path:
+            return path
+        index = path[0] - self.path[0]
+        if 0 <= index < self.count:
+            return path[1:] if self.count == 1 else (index, *path[1:])
+        return None
 
     @property
     def key(self) -> str | None:
-        return self.expression.name if isinstance(self.expression, Named) else None
+        item = self.expression if self.count == 1 else self.expression.children[0]
+        return item.name if isinstance(item, Named) else None
 
     def _item(self) -> MatchItem[Hashable]:
         return MatchItem(self.key, signature(self.expression))
@@ -43,11 +61,15 @@ def _terms(expr: MathExpr | None) -> tuple[TermReference, ...]:
     if not isinstance(expr, Row):
         return (TermReference((), expr),)
     terms = []
-    for i, item in enumerate(expr.items):
+    starts = [i for i, owner in enumerate(operand_owners(expr)) if owner is None]
+    for i, stop in zip(starts, (*starts[1:], len(expr.items))):
+        item = expr.items[i]
         base = unwrapped(item)
         if isinstance(base, Symbol) and base.kind == "space":
             continue
-        terms.append(TermReference((i,), item))
+        if stop > i + 1:
+            item = Row(*expr.items[i:stop])
+        terms.append(TermReference((i,), item, stop - i))
     return tuple(terms)
 
 

@@ -11,8 +11,8 @@ from urllib.parse import quote
 from ..animation import Animation, FallbackPolicy, Transition
 from ..geometry import RelativePoint
 from ..layout import Axes
-from ..math.comparison import MathComparison, TermChange
-from ..math.expressions import MathExpr, Path
+from ..math.comparison import MathComparison, TermChange, TermReference
+from ..math.expressions import MathExpr
 from ..math.selection import Selection
 from .math import Math
 from .modifier_views import SizeReservationSpec
@@ -37,12 +37,12 @@ class MathEvolution(Generic[_K]):
         prepared: dict[_K, Math] = {}
         comparisons: dict[_K, MathComparison] = {}
         previous: MathExpr | None = None
-        identities: dict[Path, str] = {}
+        identities: dict[TermReference, str] = {}
         serial = 0
         for key, source in versions.items():
             formula = source if isinstance(source, Math) else Math(source)
             comparison = MathComparison(previous, formula.expression)
-            current: dict[Path, str] = {}
+            current: dict[TermReference, str] = {}
             for pair in comparison.alignment:
                 term = pair.after
                 if term is None:
@@ -50,11 +50,11 @@ class MathEvolution(Generic[_K]):
                 if term.key is not None:
                     identity = "term:" + quote(term.key, safe="")
                 elif pair.before is not None:
-                    identity = identities[pair.before.path]
+                    identity = identities[pair.before]
                 else:
                     identity = f"auto:{serial}"
                     serial += 1
-                current[term.path] = identity
+                current[term] = identity
             prepared[key] = formula._with_terms(tuple(current.items()))
             comparisons[key] = comparison
             previous, identities = formula.expression, current

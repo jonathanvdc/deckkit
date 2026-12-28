@@ -262,6 +262,31 @@ def atom_kinds(expr: Row) -> list[SymbolKind]:
     return kinds
 
 
+def operand_owners(expr: Row) -> Iterator[int | None]:
+    """For each atom, yield the index of the n-ary operator taking it as input.
+
+    Each plain delimiter pair has its own active operand. A comma or plus
+    inside the pair cannot terminate an outer summation.
+    """
+    targets: list[int | None] = [None]
+    for i, (item, kind) in enumerate(zip(expr.items, atom_kinds(expr))):
+        if kind == "close" and len(targets) > 1:
+            targets.pop()
+        token = unwrapped(item)
+        if kind in ("relation", "punctuation") or (
+            kind == "binary"
+            and isinstance(token, Symbol)
+            and token.value not in "⋅×∗*/÷"
+        ):
+            targets[-1] = targets[-2] if len(targets) > 1 else None
+        yield targets[-1]
+        base = unwrapped(token.base) if isinstance(token, Script) else token
+        if isinstance(base, Symbol) and base.kind == "large":
+            targets[-1] = i
+        if kind == "open":
+            targets.append(targets[-1])
+
+
 def uses_limits(expr: MathExpr, display: bool) -> bool:
     base = unwrapped(expr)
     if not display or not isinstance(base, Symbol):

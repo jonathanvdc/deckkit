@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 from ..fonts import Font
 from ..math._boxes import MathGeometry, Rule
 from ..math._font import Glyph
+from ..math.comparison import TermReference
 from ..math.expressions import MathExpr, Path, linear_text
 from .drawable import Drawable
 
@@ -32,24 +33,25 @@ class DrawableMath(Drawable):
         for path, mark in self.geometry.ink():
             yield self.color_at(path), mark
 
-    def parts(self, identities: tuple[tuple[Path, str], ...]) -> Iterator[DrawableMath]:
+    def parts(
+        self, identities: tuple[tuple[TermReference, str], ...]
+    ) -> Iterator[DrawableMath]:
         """Project measured subtrees to independent shapes with local coordinates."""
-        terms = dict(self.expression.walk())
-        for path, identity in identities:
-            origin = self.geometry.positions[path]
+        for term, identity in identities:
+            origin = self.geometry.term(term.paths)
             box = origin.box
             if not box.height or not box.width:
                 continue
             colors = tuple(
-                (prefix[len(path) :], color)
+                (relative, color)
                 for prefix, color in self.colors
-                if prefix[: len(path)] == path or path[: len(prefix)] == prefix
+                if (relative := term.relative(prefix)) is not None
             )
             yield replace(
                 self,
                 identity=f"{self.identity}/{identity}",
                 bounds=origin.bounds.translated(self.bounds.x, self.bounds.y),
-                expression=terms[path],
+                expression=term.expression,
                 geometry=replace(self.geometry, root=box.at(y=box.ascent)),
                 colors=colors,
             )
