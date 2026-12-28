@@ -492,13 +492,12 @@ single `Text` block. Use inline faces, sizes, weights and foreground colors
 to distinguish an identifier from surrounding prose.
 
 ```python
-from deckkit.themes import CodeFont, SpanStyle
-from deckkit.views import Text
+from deckkit.views import Text, TextSpan
 from deckkit.views.semantic import Table, TableColumn
 
 
 def call_count(name: str) -> Text:
-    return Text(f"2 × {name}").style(name, SpanStyle(face=CodeFont, text_role="code"))
+    return Text.compose("2 × ", TextSpan.code(name))
 
 
 calls = Table(
@@ -508,9 +507,11 @@ calls = Table(
 )
 ```
 
-Use the default shape export for multi-view cells, gradients, individual
-cell links, live fields, highlights, text decorations, fixed text rows,
-fractional alignment, shape grouping or tables that change across builds.
+Native cells support inline links on text runs, including computed fields.
+Use the default shape export for multi-view cells, gradients, whole-cell
+actions, live slide numbers, highlights, text decorations, keyed spans
+and other fixed text rows, fractional alignment, shape grouping or tables
+that change across builds.
 An incompatible native request raises an error. An unrelated build
 elsewhere on the slide can still run with a static native table. See
 [table authoring](authoring.md#present-exact-values-in-a-table) for the
