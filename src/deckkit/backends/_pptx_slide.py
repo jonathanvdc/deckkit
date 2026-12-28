@@ -16,6 +16,7 @@ from ..structure import SlideLink
 from ..units import pt
 from ._pptx_connections import bind_connections
 from ._pptx_drawing import apply_shadow, emu, walk_shapes
+from ._pptx_math import wrap_equations
 from ._pptx_names import ShapeNameMode, ShapeNames
 from ._pptx_native import NativeGraphic, incompatible
 from ._pptx_order import (
@@ -46,6 +47,7 @@ def render_slide(
     writer = _SlideWriter(slide, compiled_slide, resolve, ShapeNames(shape_names))
     writer.write()
     bind_connections(slide.shapes, compiled_slide, writer.states, writer.targets)
+    wrap_equations(slide)
 
 
 class _SlideWriter:

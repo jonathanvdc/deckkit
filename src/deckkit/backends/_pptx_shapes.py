@@ -28,6 +28,7 @@ from ..drawables import (
     PathQuadratic,
 )
 from ..drawables.chart import DrawableChart
+from ..drawables.math import DrawableMath
 from ..geometry import Point
 from ..units import pt
 from ._pptx_charts import add_native_chart
@@ -41,6 +42,7 @@ from ._pptx_drawing import (
     emu,
     xml_element,
 )
+from ._pptx_math import add_math
 from ._pptx_native import NativeGraphic
 from ._pptx_tables import add_native_table
 
@@ -370,6 +372,8 @@ def _add_node(
 
     if isinstance(node, (DrawableText, DrawableRichText)):
         shape = _add_text(shapes, node, slide_number, link_run)
+    elif isinstance(node, DrawableMath):
+        shape = add_math(shapes, node)
     elif isinstance(node, DrawableImage):
         shape = _add_picture(shapes, node)
     elif isinstance(node, (DrawableConnector, DrawableLine)):

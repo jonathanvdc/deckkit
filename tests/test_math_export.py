@@ -49,3 +49,61 @@ def test_inline_equation_writes_only_o_math_with_drawing_properties():
         root.find(".//{*}sSup/{*}sup/{*}r/{*}rPr/{*}latin").get("typeface")
         == "STIX Two Math"
     )
+
+
+def test_presentation_retains_native_equations_fallbacks_links_and_faces(tmp_path):
+    from zipfile import ZipFile
+
+    from deckkit.views import VStack
+
+    body = VStack(
+        Math(r"\frac{a}{b}").link_to("target"), Text.compose("Cost ", Math("n^2"), ".")
+    )
+    deck = Deck([Slide(body), Slide("Result").key("target")])
+    path = tmp_path / "math.pptx"
+    deck.write_pptx(path)
+    with ZipFile(path) as z:
+        assert not any(n.startswith("ppt/media/") for n in z.namelist())
+        assert b"STIX Two Math" in z.read("ppt/presentation.xml")
+        root = ET.fromstring(z.read("ppt/slides/slide1.xml"))
+    first, second = root.findall(".//{*}AlternateContent")
+    for item in (first, second):
+        choice, fallback = item
+        assert choice.get("Requires") == "a14"
+        assert choice.find(".//{*}cNvPr").attrib == fallback.find(".//{*}cNvPr").attrib
+        assert fallback.find(".//{*}oMath") is None
+        assert choice.find(".//{*}p/{*}r") is None
+    assert first.find(".//{*}Choice//{*}oMathPara//{*}f") is not None
+    assert second.find(".//{*}m/{*}oMath/{*}sSup") is not None
+    assert first.find(".//{*}Fallback//{*}t").text == "(a)/(b)"
+    assert len(first.findall(".//{*}hlinkClick")) == 2
+
+
+def test_equation_motion_and_edits_keep_reachable_animation_ids(tmp_path):
+    from zipfile import ZipFile
+
+    from deckkit.animation import Animation, FallbackPolicy, SlideTimeline
+    from deckkit.units import pt
+
+    class Move(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(3)
+
+        def body(self, context):
+            step = context.state["step"]
+            return (
+                Math("x^2" if step < 2 else "x^3")
+                .key("power")
+                .offset(x=pt(min(1, step) * 90))
+                .animation(Animation.smooth(fallback=FallbackPolicy.CROSSFADE))
+            )
+
+    path = tmp_path / "moves.pptx"
+    Deck([Move()]).write_pptx(path)
+    with ZipFile(path) as z:
+        root = ET.fromstring(z.read("ppt/slides/slide1.xml"))
+    choices = root.findall(".//{*}Choice")
+    assert len(choices) == 2
+    assert root.find(".//{*}animMotion") is not None
+    targets = {target.get("spid") for target in root.findall(".//{*}spTgt")}
+    assert targets == {c.find(".//{*}cNvPr").get("id") for c in choices}

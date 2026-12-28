@@ -15,6 +15,7 @@ from fontTools.ttLib import TTFont
 from .._bundled_fonts import is_bundled_face
 from ..drawables import Drawable, DrawableText
 from ..drawables.chart import DrawableChart
+from ..drawables.math import DrawableMath
 from ..drawables.table import DrawableTable
 from ..fonts import EmbeddedFont, FontEmbeddingError, FontFile, ResolvedFont
 from ..structure import SlideLocation
@@ -35,6 +36,8 @@ def _faces(scene: Drawable) -> Iterable[ResolvedFont]:
     for node in scene.walk():
         if isinstance(node, DrawableText):
             yield node.font
+        elif isinstance(node, DrawableMath):
+            yield node.geometry.font
         elif isinstance(node, DrawableChart) and node.native_error is None:
             # Office draws its own ticks even when the preview thinned all
             # of them. Retain every face actually referenced by chart XML.
