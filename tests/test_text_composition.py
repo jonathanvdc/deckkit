@@ -145,3 +145,52 @@ def test_link_boundary_preserves_shaping_and_is_not_merged_by_glyph_paint():
     assert scene.layout.find(key="t").bounds == reference.layout.find(key="t").bounds
     runs = list(scene.drawing.find_all(drawable_type=DrawableText))
     assert [r.text for r in runs if r.metadata.link] == ["two"]
+
+
+def test_dynamic_fields_resolve_before_wrapping_and_keep_occurrence_order(tmp_path):
+    from pptx import Presentation
+
+    from deckkit.variables import Counter, slide_count
+
+    figures = Counter()
+    later = figures.occurrence("figure")
+    see = Text.compose(
+        "See ",
+        later.inline(format=lambda x: f"Fig. {x}"),
+        " on the last of ",
+        slide_count.inline(final=True),
+        " slides.",
+    )
+    deck = Deck([Slide(see), Slide(later.anchor("Plot"))])
+    output = tmp_path / "field.pptx"
+    deck.write_pptx(output)
+    assert (
+        Presentation(output).slides[0].shapes[0].text
+        == "See Fig. 1 on the last of 2 slides."
+    )
+
+
+def test_inline_citations_share_numbering_with_standalone_views_and_bibliography(
+    tmp_path,
+):
+    from pptx import Presentation
+
+    from deckkit.citations import Citations, Reference
+
+    sources = Citations({"a": Reference("Alpha"), "b": Reference("Beta")})
+    claim = Text.compose(
+        "First ",
+        sources.inline("b", locator="p. 4"),
+        " then ",
+        sources.inline("a", style=SpanStyle(weight="bold")),
+        " and ",
+        sources.inline("b"),
+        ".",
+    )
+    deck = Deck([Slide(claim), Slide(sources.cite("a")), Slide(sources.bibliography())])
+    path = tmp_path / "citations.pptx"
+    deck.write_pptx(path)
+    first, second, last = Presentation(path).slides
+    assert first.shapes[0].text == "First [1, p. 4] then [2] and [1]."
+    assert second.shapes[0].text == "[2]"
+    assert [s.text for s in last.shapes] == ["[1] Beta", "[2] Alpha"]

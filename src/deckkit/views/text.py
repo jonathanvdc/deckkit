@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from itertools import groupby
-from typing import overload
+from typing import TYPE_CHECKING, Any, overload
 
 from typing_extensions import Self
 
@@ -18,8 +19,8 @@ from ..animation import (
 )
 from ..animation.slots import _DEFAULT_TYPING
 from ..context import Context
-from ..expanded_views import ExpandedMetadata, ExpandedText
-from ..layout.policies import TextLayout
+from ..expanded_views import ExpandedDeferred, ExpandedMetadata, ExpandedText
+from ..layout.policies import PassthroughLayout, TextLayout
 from ..measurement import StyledTextLine, StyledTextSpan, TextFlow
 from ..paint import LinearGradient
 from ..selection import ResolvedSelection, SourceIndex, TextRange, normalize_newlines
@@ -39,6 +40,9 @@ from .composite_view import CompositeView
 from .decorations import DecoratedText
 from .primitive_view import PrimitiveView
 from .view import View
+
+if TYPE_CHECKING:
+    from ..variables import Occurrence
 
 
 @dataclass(frozen=True)
@@ -94,6 +98,23 @@ class TextSpan:
             raise ValueError(
                 "TextSpan cannot contain newlines; use separate TextLine values"
             )
+
+
+@dataclass(frozen=True)
+class InlineField:
+    """Resolve a fragment in the completed build, before paragraph measurement."""
+
+    render: Callable[[Context], str | TextSpan]
+    occurrence: Occurrence[Any] | None = None
+
+    def __post_init__(self) -> None:
+        if not callable(self.render):
+            raise TypeError("An inline field needs a render function")
+        if self.occurrence is not None:
+            from ..variables import Occurrence
+
+            if not isinstance(self.occurrence, Occurrence):
+                raise TypeError("Expected a variable occurrence")
 
 
 @dataclass(frozen=True)
@@ -270,15 +291,47 @@ class Text(_TextRanges, PrimitiveView):
             object.__setattr__(self, "_range_anchors", tuple(anchors.items()))
 
     @classmethod
+    @overload
     def compose(
         cls,
         *parts: str | TextSpan | TextBoundary,
         flow: TextFlow = "wrapped",
         fill: LinearGradient | None = None,
         text_role: str | None = None,
-    ) -> Self:
-        """Compose inline fragments into a single source with ordinary text wrapping."""
-        return cls(*_compose_lines(parts), flow=flow, fill=fill, text_role=text_role)
+    ) -> Self: ...
+
+    @classmethod
+    @overload
+    def compose(
+        cls,
+        *parts: str | TextSpan | TextBoundary | InlineField,
+        flow: TextFlow = "wrapped",
+        fill: LinearGradient | None = None,
+        text_role: str | None = None,
+    ) -> View: ...
+
+    @classmethod
+    def compose(
+        cls,
+        *parts: str | TextSpan | TextBoundary | InlineField,
+        flow: TextFlow = "wrapped",
+        fill: LinearGradient | None = None,
+        text_role: str | None = None,
+    ) -> View:
+        """Compose literals and fragments. Dynamic fields resolve at build time."""
+        static = tuple(p for p in parts if not isinstance(p, InlineField))
+        if len(static) == len(parts):
+            return cls(
+                *_compose_lines(static),
+                flow=flow,
+                fill=fill,
+                text_role=text_role,
+            )
+        paragraph = _DynamicParagraph(parts, flow, fill, text_role)
+        for part in parts:
+            if isinstance(part, InlineField) and part.occurrence is not None:
+                paragraph = part.occurrence.anchor(paragraph)
+        return paragraph
 
     @property
     def text(self) -> str:
@@ -438,6 +491,27 @@ class Text(_TextRanges, PrimitiveView):
             indent_end=self._indent_end,
             text_roles=self._roles(lines),
         )
+
+
+@dataclass(frozen=True)
+class _DynamicParagraph(PrimitiveView):
+    parts: tuple[str | TextSpan | TextBoundary | InlineField, ...]
+    flow: TextFlow
+    fill: LinearGradient | None
+    text_role: str | None
+
+    def expand(self, context: Context, metadata: ExpandedMetadata) -> ExpandedDeferred:
+        def resolve(build: Context) -> ExpandedText:
+            fragments = tuple(
+                part.render(build) if isinstance(part, InlineField) else part
+                for part in self.parts
+            )
+            text = Text.compose(
+                *fragments, flow=self.flow, fill=self.fill, text_role=self.text_role
+            )
+            return text.expand(build, metadata)
+
+        return ExpandedDeferred(metadata, PassthroughLayout(), resolve, context)
 
 
 @dataclass(frozen=True)

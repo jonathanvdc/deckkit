@@ -4,18 +4,18 @@ from __future__ import annotations
 
 from builtins import format as format_value
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 
 from .context import Context
 from .expanded_views import ExpandedContainer, ExpandedDeferred, ExpandedMetadata
 from .layout.policies import PassthroughLayout
-from .theme import SpacingUnit
+from .theme import SpacingUnit, SpanStyle
 from .variables import _VARIABLE_VALUES, Occurrence, Variable
 from .view_expansion import expand_view
 from .views.primitive_view import PrimitiveView
 from .views.semantic.semantic_view import SemanticView
-from .views.text import Text
+from .views.text import InlineField, Text
 from .views.view import View
 from .views.vstack import VStack
 
@@ -84,11 +84,12 @@ class Citation(SemanticView):
             format=lambda numbers: format_value(numbers[self.source_key], format)
         )
 
-    def body(self, context: Context) -> View:
+    def _label(self, numbers: Mapping[str, int]) -> str:
         locator = f", {self.locator}" if self.locator else ""
-        return self.occurrence.view(
-            format=lambda numbers: f"[{numbers[self.source_key]}{locator}]"
-        )
+        return f"[{numbers[self.source_key]}{locator}]"
+
+    def body(self, context: Context) -> View:
+        return self.occurrence.view(format=self._label)
 
 
 @dataclass(frozen=True)
@@ -184,6 +185,14 @@ class Citations:
             key=key,
         )
         return occurrence.anchor(Citation(key, self.sources[key], occurrence, locator))
+
+    def inline(
+        self, key: str, *, locator: str | None = None, style: SpanStyle | None = None
+    ) -> InlineField:
+        """Register a citation and display its numbered label within prose."""
+        citation = self.cite(key, locator=locator)
+        field = citation.occurrence.inline(format=citation._label, style=style)
+        return replace(field, occurrence=citation.occurrence)
 
     def bibliography(self, *, final: bool = False) -> View:
         """List sources cited through the current build or through the whole deck."""

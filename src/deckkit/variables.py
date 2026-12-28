@@ -18,12 +18,12 @@ from .expanded_views import (
 from .layout.policies import PassthroughLayout, TextLayout
 from .layout.policies.primitives import SpacerLayout
 from .measurement import TextFlow
-from .theme import TextStyle
+from .theme import SpanStyle, TextStyle
 from .tokens import DesignToken
 from .units import pt
 from .views.primitive_view import PrimitiveView
 from .views.slide import Slide
-from .views.text import Text
+from .views.text import InlineField, Text, TextSpan
 from .views.view import View, _as_view
 
 T = TypeVar("T")
@@ -66,9 +66,22 @@ class Variable(Generic[T]):
 
     def view(self, *, format: Formatter[T] = "", final: bool = False) -> View:
         """Display the value at the end of the current build or the whole deck."""
-        return _VariableText(
-            lambda values: _format(values.value(self, final=final), format)
-        )
+        return _VariableText(self._display(format, final))
+
+    def _display(
+        self, formatter: Formatter[T], final: bool
+    ) -> Callable[[_VariableValues], str]:
+        return lambda values: _format(values.value(self, final=final), formatter)
+
+    def inline(
+        self,
+        *,
+        format: Formatter[T] = "",
+        final: bool = False,
+        style: SpanStyle | None = None,
+    ) -> InlineField:
+        """Read the build or final value inside a composed paragraph."""
+        return _inline(self._display(format, final), style)
 
 
 @dataclass(frozen=True)
@@ -103,11 +116,18 @@ class Occurrence(Generic[T]):
 
     def view(self, *, format: Formatter[T] = "") -> View:
         """Display the result at this occurrence, including from earlier slides."""
-        return _VariableText(
-            lambda values: _format(
-                values.captured.get((self.variable, self.key)), format
-            )
+        return _VariableText(self._display(format))
+
+    def _display(self, formatter: Formatter[T]) -> Callable[[_VariableValues], str]:
+        return lambda values: _format(
+            values.captured.get((self.variable, self.key)), formatter
         )
+
+    def inline(
+        self, *, format: Formatter[T] = "", style: SpanStyle | None = None
+    ) -> InlineField:
+        """Refer to a captured occurrence without registering a new update."""
+        return _inline(self._display(format), style)
 
     def label(self, *, format: Formatter[T] = "") -> View:
         """Display the value assigned to a numbered occurrence."""
@@ -185,6 +205,16 @@ class _VariableValues:
 _VARIABLE_VALUES = DesignToken[_VariableValues](
     "presentation.variable-values", value_type=_VariableValues
 )
+
+
+def _inline(
+    render: Callable[[_VariableValues], str], style: SpanStyle | None
+) -> InlineField:
+    def resolve(context: Context) -> str | TextSpan:
+        value = render(context.environment[_VARIABLE_VALUES])
+        return TextSpan(value, style) if value and style is not None else value
+
+    return InlineField(resolve)
 
 
 @dataclass(frozen=True)

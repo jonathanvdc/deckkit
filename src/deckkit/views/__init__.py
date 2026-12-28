@@ -56,7 +56,7 @@ from .slide import Slide
 from .slide_number import SlideNumber
 from .spacer import Spacer
 from .stack import Stack
-from .text import Text, TextBoundary, TextLine, TextSpan
+from .text import InlineField, Text, TextBoundary, TextLine, TextSpan
 from .variants import Variants, ViewThatFits
 from .view import Modifier, View
 from .vstack import VStack
@@ -92,6 +92,7 @@ __all__ = [
     "GridRow",
     "HStack",
     "Image",
+    "InlineField",
     "LayoutView",
     "Line",
     "LineBand",
