@@ -89,7 +89,7 @@ class Citation(SemanticView):
             format=lambda numbers: format_value(numbers[self.source_key], format)
         )
 
-    def inline(self, *, style: SpanStyle | None = None) -> InlineField:
+    def inline_reference(self, *, style: SpanStyle | None = None) -> InlineField:
         """Read this citation's label without registering a new occurrence."""
         return self.occurrence.inline(
             format=_label(self.source_key, self.locator), style=style

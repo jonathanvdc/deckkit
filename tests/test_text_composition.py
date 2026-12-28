@@ -344,8 +344,8 @@ def test_inline_references_in_alternatives_share_one_citation(width, expected):
     citation = works.cite("tree", locator="p. 7")
     adaptive = citation.occurrence.anchor(
         ViewThatFits(
-            Text.compose("The root comes first ", citation.inline()),
-            Text.compose("Root first ", citation.inline()),
+            Text.compose("The root comes first ", citation.inline_reference()),
+            Text.compose("Root first ", citation.inline_reference()),
             measurement="ideal",
             axes="width",
         )

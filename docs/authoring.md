@@ -1016,16 +1016,18 @@ its source in reading order and shares numbering with standalone citations.
 See [variables and references](variables.md).
 
 Inside `ViewThatFits`, register the citation on the wrapper. Each
-alternative can read the label with `citation.inline()`. This keeps the
-bibliography independent of which layout fits.
+alternative can read the label with `citation.inline_reference()`.
+This method only reads an existing number. Use `papers.inline("trees")`
+to cite the work directly in a paragraph.
 
 ```python
 from deckkit.views import Text, ViewThatFits
 
 citation = papers.cite("trees", locator="p. 7")
 adaptive = citation.occurrence.anchor(ViewThatFits(
-    Text.compose("The root comes first ", citation.inline()),
-    Text.compose("Root first ", citation.inline()),
+    Text.compose("The root comes first ", citation.inline_reference()),
+    Text.compose("Root first ", citation.inline_reference()),
+    axes="width", measurement="ideal",
 ))
 ```
 
