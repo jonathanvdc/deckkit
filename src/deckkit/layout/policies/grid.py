@@ -104,19 +104,22 @@ class GridLayout:
         initial = allocate([cell.requirement for cell in cells])
         plan, decisions = self._arrange(children, initial)
         height = plan.geometry.size.height.value
-        # Even without an outer height limit, a fixed-height child can
-        # benefit from a wider column. Preserve the grid height in that case.
-        limit = height if proposal.height is None else proposal.height.value
+        limit = proposal.length("height")
+
+        def fits(candidate: LayoutPlan) -> bool:
+            if limit is not None and exceeds(
+                candidate.geometry.size.height.value, limit
+            ):
+                return False
+            return not any(p.result.overflow for p in candidate.placements)
+
         if (
             self.reflow
             # A zero width requests the intrinsic minimum.
             and proposal.width is not None
             and proposal.width.value > pt(0)
-            and (
-                exceeds(height, limit)
-                or any(p.result.overflow for p in plan.placements)
-            )
             and len(self.columns) > 1
+            and not fits(plan)
         ):
             floors = [pt(0)] * len(self.rows)
             for index, row in fixed:
@@ -126,7 +129,11 @@ class GridLayout:
                 )
             original = decisions.column_widths
             for demands in reflow_requirements(
-                cells, initial, decisions.row_heights, floors, height - limit
+                cells,
+                initial,
+                decisions.row_heights,
+                floors,
+                height - limit if limit is not None else None,
             ):
                 try:
                     candidate = allocate(demands)
@@ -136,9 +143,7 @@ class GridLayout:
                 except LayoutOverflow:
                     continue
                 # Only replace the ordinary plan with a verified fit.
-                if not exceeds(revised.geometry.size.height.value, limit) and all(
-                    not item.result.overflow for item in revised.placements
-                ):
+                if fits(revised):
                     plan, decisions = revised, sizes
                     break
             decisions = replace(

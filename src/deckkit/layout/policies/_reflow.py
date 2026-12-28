@@ -28,7 +28,7 @@ class ReflowCell:
         return max(plan.height, plan.size.height.value)
 
     def width_for_height(
-        self, limit: Length, current: LayoutDimension, tolerance: Length
+        self, limit: Length | None, current: LayoutDimension, tolerance: Length
     ) -> TrackRequirement | None:
         """Find a tested sufficient width, preserving the original ideal."""
         requirement = self.requirement
@@ -38,7 +38,7 @@ class ReflowCell:
 
         def fits(width: LayoutDimension) -> bool:
             height = self._height(width)
-            return height is not None and not exceeds(height, limit)
+            return height is not None and (limit is None or not exceeds(height, limit))
 
         if fits(low):
             return requirement
@@ -62,13 +62,17 @@ class ReflowCell:
 
 
 def _row_limits(
-    heights: Sequence[Length], savings: Sequence[Length], excess: Length
-) -> Iterator[tuple[Length, ...]]:
+    heights: Sequence[Length], savings: Sequence[Length], excess: Length | None
+) -> Iterator[tuple[Length | None, ...]]:
     """Try sharing the reduction first, then a single row where possible."""
-    if excess <= pt(0):
+    if excess is None or excess <= pt(0):
         # A cell can overflow inside a fixed-height frame even when the
         # complete grid fits its own offer.
         yield tuple(heights)
+        # Let neighboring cells wrap into any spare space. The complete
+        # grid must still pass the final height check across all rows.
+        if excess is None or excess < pt(0):
+            yield tuple(h - excess if excess is not None else None for h in heights)
         return
     total = sum(savings, pt(0))
     if not total.points or exceeds(excess, total):
@@ -88,7 +92,7 @@ def reflow_requirements(
     tracks: TrackAllocation,
     heights: Sequence[Length],
     floors: Sequence[Length],
-    excess: Length,
+    excess: Length | None,
 ) -> Iterator[tuple[TrackRequirement, ...]]:
     """Offer additional minima to the ordinary track solver, row by row."""
     # Errors in distinct column minima can add up at an exact fit.
@@ -106,7 +110,7 @@ def reflow_requirements(
     savings = tuple(max(pt(0), h - n) for h, n in zip(heights, natural))
     # Each row sees at most three height limits (shared reduction, solo
     # reduction, unchanged). Reuse the search, not just individual probes.
-    results: dict[tuple[int, Length], TrackRequirement | None] = {}
+    results: dict[tuple[int, Length | None], TrackRequirement | None] = {}
     for limits in _row_limits(heights, savings, excess):
         adjusted = []
         for i, (cell, current) in enumerate(zip(cells, widths)):

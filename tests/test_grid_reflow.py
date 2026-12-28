@@ -172,3 +172,23 @@ def test_unsuccessful_row_retries_reuse_cell_searches():
     assert node.decisions.column_widths == node.decisions.initial_widths
     # At most three distinct bisections per cell, independent of row count.
     assert len(scene.trace.descendants(node.measurement)) < count * 2 * 3 * 55
+
+
+@pytest.mark.parametrize("height", [pt(100), None])
+def test_wrapping_neighbor_can_use_spare_height_to_help_a_constrained_cell(height):
+    grid = (
+        Grid(
+            GridRow(Text(SENTENCE).frame(height=pt(50)), Text("one two three")),
+            columns=(FLEX, FLEX),
+            horizontal_spacing=pt(0),
+            reflow=True,
+        )
+        .key("columns")
+        .font(size=pt(16))
+        .frame(width=pt(200), height=height)
+    )
+    scene = Deck([Slide(grid)]).inspect(trace=True).slide(1).state()
+    revised = scene.layout.find(key="columns")
+    assert not revised.overflow
+    assert revised.decisions.initial_height == pt(50)
+    assert pt(50) < revised.bounds.height <= pt(100)
