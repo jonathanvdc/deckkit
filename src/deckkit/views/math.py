@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from typing_extensions import Self
 
@@ -28,7 +28,7 @@ from ..theme import (
 from .inline import Inline
 from .modifier_views import ReservedSize, SizeReservationSpec
 from .primitive_view import PrimitiveView
-from .view import View
+from .view import Modifier, View
 
 
 @dataclass(frozen=True)
@@ -47,7 +47,7 @@ class Math(PrimitiveView):
     _anchors: tuple[tuple[str, Match], ...]
     _styles: tuple[_Emphasis, ...] = ()
     _terms: tuple[tuple[Path, str], ...] | None = None
-    _reservation: SizeReservationSpec | None = None
+    _reservation: tuple[SizeReservationSpec, tuple[Modifier, ...]] | None = None
 
     def __init__(self, source: str | MathExpr, *, display: bool = True) -> None:
         expression = parse_math(source) if isinstance(source, str) else source
@@ -115,20 +115,31 @@ class Math(PrimitiveView):
         return result
 
     def _reserving(self, spec: SizeReservationSpec) -> Self:
-        result = self._copy()
-        object.__setattr__(result, "_reservation", spec)
+        # Only modifiers applied after selection belong to the shared scope.
+        result = self._copy(modifiers=())
+        object.__setattr__(result, "_reservation", (spec, self._modifiers))
         return result
 
     def _presentation(self) -> View:
         if self._reservation is None:
             return self
-        content = self._copy(modifiers=())
+        spec, modifiers = self._reservation
+        content = self._copy(modifiers=modifiers)
         object.__setattr__(content, "_reservation", None)
-        return ReservedSize(content, self._reservation)._copy(modifiers=self._modifiers)
+        return ReservedSize(content, spec)._copy(modifiers=self._modifiers)
 
     def as_inline(self) -> Inline:
         copy = self._copy()
         object.__setattr__(copy, "display", False)
+        if self._reservation is not None:
+            spec, modifiers = self._reservation
+            peers = tuple(
+                peer.as_inline().view if isinstance(peer, Math) else peer
+                for peer in spec.references
+            )
+            object.__setattr__(
+                copy, "_reservation", (replace(spec, references=peers), modifiers)
+            )
         return Inline(copy)
 
     def expand(self, context: Context, metadata: ExpandedMetadata) -> ExpandedPrimitive:

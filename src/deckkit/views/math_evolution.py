@@ -75,12 +75,13 @@ class MathEvolution(Generic[_K]):
     ) -> Math:
         """Show one version with optional emphasis and a shared layout envelope."""
         selected = self.versions[version]
-        formula = selected.animation(
-            Animation.smooth(fallback=FallbackPolicy.CROSSFADE)
-        ).transition(Transition.fade())
+        formula = selected
         if axes is not None:
             peers = tuple(
                 other for other in self.versions.values() if other is not selected
             )
             formula = formula._reserving(SizeReservationSpec(peers, axes, alignment))
+        formula = formula.animation(
+            Animation.smooth(fallback=FallbackPolicy.CROSSFADE)
+        ).transition(Transition.fade())
         return formula.highlight(focus) if focus is not None else formula

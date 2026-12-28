@@ -87,3 +87,24 @@ def test_equation_motion_has_reachable_shapes_for_all_terms(tmp_path):
     ids = {item.get("id") for item in slide.findall(".//{*}Choice//{*}cNvPr")}
     assert {t.get("spid") for t in slide.findall(".//{*}spTgt")} <= ids
     assert slide.find(".//{*}f") is not None
+
+
+def test_stable_size_uses_each_versions_font_and_the_paragraph_math_style():
+    from deckkit import Deck
+    from deckkit.units import pt
+    from deckkit.views import Math, MathEvolution, Slide, Text
+
+    def frames(versions, inline=False):
+        def content(i):
+            view = versions.at(i, axes="both").key("reserved")
+            return Text.compose("X ", view, " end") if inline else view
+
+        report = Deck([Slide(content(i)) for i in versions.versions]).inspect()
+        return [s.layout.find(key="reserved").bounds for s in report.scenes()]
+
+    large, regular = frames(MathEvolution({0: Math("x").font(size=pt(40)), 1: "abcde"}))
+    assert large == regular
+    versions = MathEvolution({0: r"\sum_{i=0}^n x_i", 1: "x"})
+    first, second = frames(versions, inline=True)
+    assert (first.width, first.height) == (second.width, second.height)
+    assert first.height < frames(versions)[0].height
