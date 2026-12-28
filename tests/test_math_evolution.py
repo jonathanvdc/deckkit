@@ -256,3 +256,28 @@ def test_a_reserved_equation_is_still_one_authored_math_occurrence():
         assert node.key == "eq" and node.tags == {"source", "shown"}
         assert node.anchor("base").visible
         assert len(node.font_samples()) == 1
+
+
+def test_named_highlights_keep_local_identities_without_repeating_the_anchor_key():
+    from deckkit import Deck
+    from deckkit.drawables import DrawableRectangle
+    from deckkit.views import Math, MathEvolution, MathSelection, Slide
+
+    x, y = MathSelection.term("first"), MathSelection.term("y/z")
+    pair = Math(r"\term{first}{x}+\term{y/z}{y}")
+    versions = MathEvolution(
+        {
+            0: pair.highlight(x).highlight(y).highlight(y),
+            1: pair.highlight(y).highlight(y),
+            2: Math(r"\term{y/z}{y}+\term{first}{x}").highlight("y"),
+        }
+    )
+    before, after, moved = [
+        [d.identity for d in scene.drawing.find_all(drawable_type=DrawableRectangle)]
+        for scene in Deck([Slide(versions.at(i)) for i in versions.versions])
+        .inspect()
+        .scenes()
+    ]
+    assert len(set(before)) == 3
+    assert before[1:] == after
+    assert moved == after[:1]

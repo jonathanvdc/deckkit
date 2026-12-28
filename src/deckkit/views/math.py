@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, replace
 from urllib.parse import quote
 
@@ -41,7 +42,7 @@ class _Emphasis:
     matches: tuple[Match, ...]
     foreground: ColorStyle | None
     background: ColorStyle | None
-    identity: str
+    identity: str | None
     padding: Length = pt(0)
 
 
@@ -109,11 +110,7 @@ class Math(CompositeView):
             )
         matches = resolve(self.expression, selection)
         result = self._anchored(key, matches) if key is not None else self._copy()
-        identity = (
-            "key:" + quote(key, safe="")
-            if key is not None
-            else f"auto:{len(self._styles)}"
-        )
+        identity = "key:" + quote(key, safe="") if key is not None else None
         style = _Emphasis(matches, foreground, background, identity, padding)
         object.__setattr__(result, "_styles", (*self._styles, style))
         return result
@@ -224,16 +221,31 @@ class _Formula(PrimitiveView):
             for match in style.matches
             for path in match
         )
-        backgrounds = tuple(
-            _Highlight(
-                f"{style.identity}:{i}", match, color(style.background), style.padding
-            )
-            for style in self.styles
-            if style.background is not None
-            for i, match in enumerate(style.matches)
-        )
+        # Prefer a term's intrinsic name over a later alias. Number repeated
+        # paints locally, so edits to other terms cannot steal their identity.
+        names = {
+            paths: "anchor:" + quote(name, safe="")
+            for name, paths in reversed(self.anchors)
+        }
+        counts: Counter[str] = Counter()
+        backgrounds = []
+        for style in self.styles:
+            if style.background is None:
+                continue
+            for match in style.matches:
+                name = style.identity or names.get(match, "auto")
+                identity = f"{name}:{counts[name]}"
+                counts[name] += 1
+                backgrounds.append(
+                    _Highlight(identity, match, color(style.background), style.padding)
+                )
         return _ExpandedMath(
-            metadata, layout, env[ForegroundColor].hex, colors, backgrounds, self.terms
+            metadata,
+            layout,
+            env[ForegroundColor].hex,
+            colors,
+            tuple(backgrounds),
+            self.terms,
         )
 
 
