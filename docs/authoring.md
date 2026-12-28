@@ -1052,10 +1052,25 @@ adaptive = citation.occurrence.anchor(
 )
 ```
 
-With a field, `Text.compose` returns a view whose text resolves before
-measurement. Use view modifiers on the paragraph and `style=` on individual
-fields. Without fields it returns a `Text` with immediate source access.
-Arbitrary views are separate layout elements and cannot appear inside a run.
+With a field, `Text.compose` returns a `SelectableText`. Its `style`,
+`highlight` and `anchor` selections resolve separately in each build after
+all fields have values. Use a span key or boundaries to follow a range
+when those values change length.
+
+```python
+from deckkit.variables import slide_count
+from deckkit.views import SelectableText, Text, TextBoundary, TextSelection
+
+number = TextSelection.between("start", "end")
+footer: SelectableText = Text.compose(
+    "Page ", TextBoundary("start"), slide_count.inline(), TextBoundary("end")
+).highlight(number, key="page")
+```
+
+Selections must match in every build where the paragraph occurs.
+Without fields, composition returns a `Text` with immediate source access
+and support for block decorations. Arbitrary views remain separate layout
+elements.
 
 ### Anchor a text range
 

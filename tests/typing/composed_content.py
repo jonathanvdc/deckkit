@@ -82,7 +82,8 @@ def compose(counter: Variable[int], node: LayoutNode) -> None:
     assert_type(counter.inline().link_to("glossary"), InlineField)
     assert_type(counter.set(2, key="two").inline(), InlineField)
     body = Text.compose(term, " occurs ", counter.inline(), " times")
-    assert_type(body, View)
+    assert_type(body, SelectableText)
+    assert_type(body.highlight("times"), SelectableText)
     grid = Grid(
         GridRow(GridCell(heading, keep_together=True), body),
         columns=[ColumnWidth(weight=1)] * 2,

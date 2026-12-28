@@ -502,3 +502,66 @@ def test_static_and_computed_paragraphs_validate_before_rendering(deferred):
         Text.compose(part, text_role="")
     with pytest.raises(TypeError, match="InlineField"):
         Text.compose(part, Text("nested"))
+
+
+def test_deferred_edits_apply_to_resolved_source_and_preserve_occurrences(tmp_path):
+    from pptx import Presentation
+
+    from deckkit.citations import Citations, Reference
+    from deckkit.drawables import DrawableRichText
+    from deckkit.variables import slide_count
+    from deckkit.views import SelectableText, TextSelection
+
+    papers = Citations({"trees": Reference("Drawing trees")})
+    target = TextSelection.span("function")
+    citation = TextSelection.between("cite", "end")
+    paragraph = (
+        Text.compose(
+            "Slide ",
+            slide_count.inline(),
+            " calls ",
+            TextSpan.code("map", key="function"),
+            " ",
+            TextBoundary("cite"),
+            papers.inline("trees").link_to("refs"),
+            TextBoundary("end"),
+        )
+        .key("body")
+        .tag("claim")
+    )
+    assert isinstance(paragraph, SelectableText)
+    styled = (
+        paragraph.anchor("label", citation)
+        .style(target, SpanStyle(weight="bold"))
+        .highlight(citation, key="mark")
+    )
+    deck = Deck(
+        [*(Slide(styled) for _ in range(10)), Slide(papers.bibliography()).key("refs")]
+    )
+    report = deck.inspect()
+    for n in (1, 10):
+        scene = report.slide(n).state()
+        subject = scene.layout.find(key="body")
+        assert subject.tags == {"claim"}
+        assert subject.anchor("function").bounds.x < subject.anchor("label").bounds.x
+        assert subject.anchor("label") == subject.anchor("mark")
+        source = scene.drawing.find(drawable_type=DrawableRichText).metadata.text_source
+        assert source.index.text == f"Slide {n} calls map [1]"
+        (code,) = subject.font_samples(text_role="code")
+        assert code.requested.weight == "bold"
+    assert report.slide(11).state().drawing.find(text="[1] Drawing trees")
+    plain = Deck([Slide(paragraph), Slide("References").key("refs")]).inspect()
+    assert plain.slide(1).state().layout.find(key="body").anchor("label") is None
+    output = tmp_path / "range.pptx"
+    deck.write_pptx(output)
+    intro = Presentation(output).slides[0]
+    assert intro._element.xpath(".//a:r[a:rPr/a:hlinkClick]/a:t/text()") == ["[1]"]
+
+
+def test_deferred_edits_validate_selections_against_completed_builds():
+    from deckkit.variables import slide_count
+
+    content = Text.compose("Slide ", slide_count.inline()).highlight("1")
+    Deck([Slide(content)]).inspect()
+    with pytest.raises(ValueError, match="1"):
+        Deck([Slide(content), Slide(content)]).inspect()

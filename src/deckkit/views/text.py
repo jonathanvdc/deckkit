@@ -35,7 +35,7 @@ from ..theme import (
     _validate_text_role,
 )
 from ._links import Linkable
-from ._ranges import _RangeStyle, _TextRanges
+from ._ranges import SelectableText, _RangeEdit, _RangeStyle, _TextRanges
 from .build_animation import BuildAnimatedView, BuildSlot
 from .composite_view import CompositeView
 from .decorations import DecoratedText
@@ -314,7 +314,7 @@ class Text(_TextRanges, _TextPrimitive):
         flow: TextFlow = "wrapped",
         fill: LinearGradient | None = None,
         text_role: str | None = None,
-    ) -> View: ...
+    ) -> SelectableText: ...
 
     @classmethod
     def compose(
@@ -323,7 +323,7 @@ class Text(_TextRanges, _TextPrimitive):
         flow: TextFlow = "wrapped",
         fill: LinearGradient | None = None,
         text_role: str | None = None,
-    ) -> View:
+    ) -> SelectableText:
         """Compose literals and fragments. Dynamic fields resolve at build time."""
         static = tuple(p for p in parts if not isinstance(p, InlineField))
         if not all(isinstance(p, (str, TextSpan, TextBoundary)) for p in static):
@@ -530,11 +530,17 @@ class Text(_TextRanges, _TextPrimitive):
 
 
 @dataclass(frozen=True)
-class _DynamicParagraph(_TextPrimitive):
+class _DynamicParagraph(SelectableText, _TextPrimitive):
     parts: tuple[str | TextSpan | TextBoundary | InlineField, ...]
     flow: TextFlow
     fill: LinearGradient | None
     text_role: str | None
+    edits: tuple[_RangeEdit, ...] = ()
+
+    def _edit(self, edit: _RangeEdit) -> Self:
+        result = self._copy()
+        object.__setattr__(result, "edits", (*self.edits, edit))
+        return result
 
     def expand(self, context: Context, metadata: ExpandedMetadata) -> ExpandedDeferred:
         def resolve(build: Context) -> ExpandedText:
@@ -547,6 +553,8 @@ class _DynamicParagraph(_TextPrimitive):
             text = Text.compose(
                 *fragments, flow=self.flow, fill=self.fill, text_role=self.text_role
             )
+            for edit in self.edits:
+                text = text._edit(edit)
             return text.expand(build, metadata)
 
         return ExpandedDeferred(metadata, PassthroughLayout(), resolve, context)
