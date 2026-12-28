@@ -169,3 +169,27 @@ def test_object_does_not_resize_an_unrelated_row(compiler):
         ).content_bounds.height
 
     assert height() == height("\n", Inline(Text("icon")), " next")
+
+
+def test_nested_citations_are_numbered_in_reading_order():
+    from deckkit import Deck
+    from deckkit.citations import Citations, Reference
+    from deckkit.drawables import DrawableText
+    from deckkit.views import Inline, Slide, Text
+
+    papers = Citations({name: Reference(name) for name in "abc"})
+    paragraph = Text.compose(
+        papers.inline("a"),
+        " ",
+        Inline(Text.compose(papers.inline("b"))),
+        " ",
+        papers.inline("c"),
+    )
+    canvas = Deck([Slide(paragraph)]).compile().slides[0].initial.drawable
+    assert [
+        n.text.strip()
+        for n in sorted(
+            (n for n in canvas.walk() if isinstance(n, DrawableText)),
+            key=lambda x: x.bounds.x,
+        )
+    ] == ["[1]", "[2]", "[3]"]

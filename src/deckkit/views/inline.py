@@ -44,7 +44,7 @@ class _InlineParagraph(SelectableText, LayoutView):
     def __init__(
         self, paragraph_type: type[SelectableText], body: SelectableText, *objects: View
     ) -> None:
-        super().__init__(body, *objects)
+        super().__init__(*objects, body)
         object.__setattr__(self, "paragraph_type", paragraph_type)
 
     @property
@@ -55,8 +55,8 @@ class _InlineParagraph(SelectableText, LayoutView):
         return InlineLayout()
 
     def _edit(self, edit: _RangeEdit) -> Self:
-        paragraph, *objects = self.children
+        *objects, paragraph = self.children
         assert isinstance(paragraph, SelectableText)
         result = self._copy()
-        object.__setattr__(result, "children", (paragraph._edit(edit), *objects))
+        object.__setattr__(result, "children", (*objects, paragraph._edit(edit)))
         return result

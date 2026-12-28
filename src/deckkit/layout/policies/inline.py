@@ -94,7 +94,7 @@ class InlineLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
-        paragraph, *objects = children
+        *objects, paragraph = children
         sizes = [child.measure(ProposedSize()) for child in objects]
         boxes = _Boxes(
             tuple(

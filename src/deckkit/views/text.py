@@ -352,9 +352,12 @@ class Text(_TextRanges, _TextPrimitive):
         """Compose literals and fragments. Dynamic fields resolve at build time."""
         fragments: list[str | TextSpan | TextBoundary | InlineField] = []
         objects: list[View] = []
+        pending: list[Occurrence[Any]] = []
         for part in parts:
             if isinstance(part, (str, TextSpan, TextBoundary, InlineField)):
                 fragments.append(part)
+                if isinstance(part, InlineField) and part.occurrence is not None:
+                    pending.append(part.occurrence)
             elif isinstance(part, InlineContent):
                 item = part.as_inline()
                 if not isinstance(item, Inline):
@@ -362,15 +365,24 @@ class Text(_TextRanges, _TextPrimitive):
                 fragments.append(
                     _ObjectSpan("\ufffc", key=item.key, index=len(objects))
                 )
-                objects.append(item.view)
+                # Expansion visits objects in reading order. Register preceding
+                # fields before each object's own (possibly nested) occurrences.
+                child = item.view
+                for occurrence in reversed(pending):
+                    child = child._with(
+                        ("variable_occurrence", occurrence), prepend=True
+                    )
+                pending.clear()
+                objects.append(child)
             else:
                 raise TypeError(
                     "Use strings, TextSpan, TextBoundary, InlineField or Inline(view) in Text.compose, or build separate TextLine values"
                 )
-        if objects:
-            body = _ParagraphBody._paragraph(tuple(fragments), flow, fill, text_role)
-            return _InlineParagraph(cls, body, *objects)
-        return cls._paragraph(tuple(fragments), flow, fill, text_role)
+        factory = _ParagraphBody if objects else cls
+        body = factory._paragraph(tuple(fragments), flow, fill, text_role)
+        for occurrence in pending:
+            body = occurrence.anchor(body)
+        return _InlineParagraph(cls, body, *objects) if objects else body
 
     @classmethod
     def _paragraph(
@@ -389,11 +401,7 @@ class Text(_TextRanges, _TextPrimitive):
                 text_role=text_role,
             )
         _validate_paragraph(flow, fill, text_role)
-        paragraph = _DynamicParagraph(cls, parts, flow, fill, text_role)
-        for part in parts:
-            if isinstance(part, InlineField) and part.occurrence is not None:
-                paragraph = part.occurrence.anchor(paragraph)
-        return paragraph
+        return _DynamicParagraph(cls, parts, flow, fill, text_role)
 
     @property
     def text(self) -> str:
