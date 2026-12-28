@@ -13,11 +13,13 @@ from .expressions import (
     SymbolKind,
 )
 from .parser import MathSyntaxError, parse_math
+from .selection import MathSelection
 
 __all__ = [
     "Delimited",
     "Fraction",
     "MathExpr",
+    "MathSelection",
     "MathSyntaxError",
     "Matrix",
     "Named",

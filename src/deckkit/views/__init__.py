@@ -15,6 +15,7 @@ from ..layout.specifications import (
     FrameSpec,
     unbounded,
 )
+from ..math.selection import MathSelection
 from ..selection import CodeSelection, Selection, TextRange, TextSelection
 from ..theme import Strikethrough, Underline
 from ..units import fr
@@ -106,6 +107,7 @@ __all__ = [
     "LineChange",
     "LineReference",
     "Math",
+    "MathSelection",
     "Modifier",
     "Outline",
     "Path",

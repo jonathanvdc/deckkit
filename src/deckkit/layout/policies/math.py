@@ -9,10 +9,12 @@ from uharfbuzz import OTMathConstant
 
 from ..._font_fitting import FontSize
 from ...fonts import Font
+from ...geometry import Bounds
 from ...math._boxes import MathGeometry
 from ...math._font import MathMetrics
 from ...math._typeset import Typesetter
-from ...math.expressions import MathExpr, Path
+from ...math.expressions import MathExpr
+from ...math.selection import Match
 from ...units import Length, pt
 from .. import (
     CAP_CENTER,
@@ -35,7 +37,7 @@ class MathLayout:
     font: Font
     size: Length
     display: bool
-    anchors: tuple[tuple[str, Path], ...]
+    anchors: tuple[tuple[str, Match], ...]
 
     @staticmethod
     def dependencies(children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
@@ -57,7 +59,10 @@ class MathLayout:
         height = baseline + pt(max(box.descent, 0.18 * engine.em) + leading)
         root = box.at(y=baseline.points)
         terms = dict(root.walk()) if self.anchors else {}
-        anchors = {name: LocalAnchor(terms[path].bounds) for name, path in self.anchors}
+        anchors = {
+            name: LocalAnchor(Bounds.union(terms[p].bounds for p in paths))
+            for name, paths in self.anchors
+        }
         return LayoutPlan.box(
             pt(box.width),
             height,
