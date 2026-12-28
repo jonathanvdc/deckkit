@@ -14,7 +14,8 @@ def test_math_face_provides_scripts_variants_and_editable_embedding():
 
 def test_math_variants_and_assemblies_increase_ink_height():
     from deckkit.math import Symbol
-    from deckkit.math._font import MathMetrics, symbol_text
+    from deckkit.math._font import MathMetrics
+    from deckkit.math.notation import symbol_text
 
     face = DefaultFontResolver().resolve(STIX_MATH)
     metrics = MathMetrics(face, 20)

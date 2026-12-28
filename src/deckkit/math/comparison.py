@@ -14,11 +14,11 @@ from .expressions import (
     Path,
     Row,
     Symbol,
-    operand_owners,
     signature,
     term_paths,
     unwrapped,
 )
+from .notation import operand_owners
 
 MathChangeKind = Literal["added", "removed", "moved", "edited"]
 

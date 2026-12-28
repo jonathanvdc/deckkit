@@ -5,13 +5,11 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from math import ceil
-from unicodedata import lookup, name
 
 import uharfbuzz as hb
 
 from .._font_metrics import _shape, _shaping_font
 from ..fonts import ResolvedFont
-from .expressions import Symbol
 
 
 @dataclass(frozen=True)
@@ -39,30 +37,6 @@ class GlyphRun:
 
     def shifted(self, x: float, y: float) -> tuple[Glyph, ...]:
         return tuple(g.shifted(x, y) for g in self.glyphs)
-
-
-@lru_cache(maxsize=512)
-def _italic(char: str) -> str:
-    if char == "ϵ":
-        return "𝜖"
-    if char == "h":
-        return "ℎ"
-    glyph = name(char, "")
-    for prefix in ("LATIN ", "GREEK "):
-        if glyph.startswith(prefix):
-            try:
-                return lookup(
-                    "MATHEMATICAL ITALIC " + glyph[len(prefix) :].replace("LETTER ", "")
-                )
-            except KeyError:
-                break
-    return char
-
-
-def symbol_text(symbol: Symbol) -> str:
-    if symbol.kind == "variable":
-        return "".join(_italic(c) for c in symbol.value)
-    return symbol.value
 
 
 def math_font(face: ResolvedFont) -> hb.Font:

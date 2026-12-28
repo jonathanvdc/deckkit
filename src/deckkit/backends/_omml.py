@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..drawables.math import DrawableMath
-from ..math._font import symbol_text
 from ..math.expressions import (
     Delimited,
     Fraction,
@@ -18,10 +17,9 @@ from ..math.expressions import (
     Row,
     Script,
     Symbol,
-    operand_owners,
     unwrapped,
-    uses_limits,
 )
+from ..math.notation import operand_owners, symbol_text, uses_limits
 from ._pptx_drawing import apply_font, xml_element
 
 A14 = "http://schemas.microsoft.com/office/drawing/2010/main"

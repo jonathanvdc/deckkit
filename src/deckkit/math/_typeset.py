@@ -8,7 +8,7 @@ from functools import cached_property
 from uharfbuzz import OTMathConstant as C
 
 from ._boxes import Box, Positioned, Rule
-from ._font import Glyph, MathMetrics, symbol_text
+from ._font import Glyph, MathMetrics
 from .expressions import (
     Delimited,
     Fraction,
@@ -20,10 +20,9 @@ from .expressions import (
     Script,
     Symbol,
     SymbolKind,
-    row_atoms,
     unwrapped,
-    uses_limits,
 )
+from .notation import row_atoms, symbol_text, uses_limits
 
 
 def _gap(left: SymbolKind, right: SymbolKind) -> float:
