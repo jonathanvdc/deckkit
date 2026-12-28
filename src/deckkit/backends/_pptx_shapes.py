@@ -44,6 +44,7 @@ from ._pptx_drawing import (
 )
 from ._pptx_math import add_math
 from ._pptx_native import NativeGraphic
+from ._pptx_path import path_command
 from ._pptx_tables import add_native_table
 
 
@@ -53,7 +54,6 @@ def _path_points(node: DrawablePath) -> list[Point]:
 
 def _replace_freeform_path(shape: Any, node: DrawablePath) -> None:
     from pptx.oxml.ns import qn
-    from pptx.oxml.xmlchemy import OxmlElement
 
     path = shape.element.find(".//" + qn("a:path"))
     if path is None:
@@ -64,31 +64,20 @@ def _replace_freeform_path(shape: Any, node: DrawablePath) -> None:
     min_x = min(emu(point.x) for point in points)
     min_y = min(emu(point.y) for point in points)
 
-    def point(parent: Any, value: Point) -> None:
-        item = OxmlElement("a:pt")
-        item.set("x", str(emu(value.x) - min_x))
-        item.set("y", str(emu(value.y) - min_y))
-        parent.append(item)
-
     for command in node.commands:
         if isinstance(command, PathMove):
-            item = OxmlElement("a:moveTo")
-            point(item, command.point)
+            tag = "moveTo"
         elif isinstance(command, PathLine):
-            item = OxmlElement("a:lnTo")
-            point(item, command.point)
+            tag = "lnTo"
         elif isinstance(command, PathQuadratic):
-            item = OxmlElement("a:quadBezTo")
-            point(item, command.control)
-            point(item, command.end)
+            tag = "quadBezTo"
         elif isinstance(command, PathCubic):
-            item = OxmlElement("a:cubicBezTo")
-            point(item, command.control1)
-            point(item, command.control2)
-            point(item, command.end)
+            tag = "cubicBezTo"
         else:
-            item = OxmlElement("a:close")
-        path.append(item)
+            tag = "close"
+        path_command(
+            path, tag, *((emu(p.x) - min_x, emu(p.y) - min_y) for p in command.points)
+        )
 
 
 def _text_frame_bounds(node: DrawableText | DrawableRichText) -> Bounds:
