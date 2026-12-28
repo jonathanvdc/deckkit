@@ -18,6 +18,7 @@ class ReflowCell:
     row: int
     child: LayoutChild
     requirement: TrackRequirement
+    guide_shift: Length = pt(0)
 
     def _height(self, width: LayoutDimension) -> Length | None:
         # Match measure_grid_row: only width is proposed. Giving a child
@@ -25,7 +26,7 @@ class ReflowCell:
         plan = self.child.probe(ProposedSize(width))
         if isinstance(plan, LayoutRejection) or not plan.fits(ProposedSize(width)):
             return None
-        return cell_height(plan).value
+        return cell_height(plan).value + self.guide_shift
 
     def width_for_height(
         self, limit: Length | None, current: LayoutDimension, tolerance: Length

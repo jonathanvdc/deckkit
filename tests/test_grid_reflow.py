@@ -220,3 +220,22 @@ def test_saving_several_lines_can_pay_for_a_longer_neighboring_row(limit):
     else:
         assert node.bounds.height == before
         assert node.decisions.column_widths == node.decisions.initial_widths
+
+
+def test_reflow_accounts_for_the_offset_to_a_larger_baseline():
+    grid = (
+        Grid(
+            GridRow(
+                Text(SENTENCE).font(size=pt(16)), Text("hello world").font(size=pt(20))
+            ),
+            columns=(FLEX, FLEX),
+            horizontal_spacing=pt(0),
+            vertical_alignment="first_baseline",
+            reflow=True,
+        )
+        .key("columns")
+        .frame(width=pt(200), height=pt(71))
+    )
+    node = Deck([Slide(grid)]).inspect().slide(1).state().layout.find(key="columns")
+    assert node.decisions.initial_height > pt(71) >= node.bounds.height
+    assert not node.overflow

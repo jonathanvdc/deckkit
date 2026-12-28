@@ -80,7 +80,7 @@ class GridLayout:
         context: LayoutContext,
     ) -> LayoutPlan:
         slots = ((i, slot) for i, row in enumerate(self.rows) for slot in row)
-        cells = []
+        cells = {}
         fixed = []
         for index, (child, (i, slot)) in enumerate(zip(children, slots)):
             # Fixed columns get a single measurement at the assigned width,
@@ -97,15 +97,15 @@ class GridLayout:
             requirement = TrackRequirement.for_cell(
                 child, slot.start, slot.end, keep_together=slot.keep_together
             )
-            cells.append(ReflowCell(i, child, requirement))
+            cells[index] = ReflowCell(i, child, requirement)
 
         def allocate(requirements: Sequence[TrackRequirement]) -> TrackAllocation:
             return resolve_tracks(
                 self.columns, requirements, proposal, spacing=self.horizontal_spacing
             )
 
-        initial = allocate([cell.requirement for cell in cells])
-        plan, decisions = self._arrange(children, initial)
+        initial = allocate([cell.requirement for cell in cells.values()])
+        plan, decisions, rows = self._arrange(children, initial)
         height = plan.geometry.size.height.value
         limit = proposal.length("height")
 
@@ -124,13 +124,24 @@ class GridLayout:
             and len(self.columns) > 1
             and not fits(plan)
         ):
+            # Budget the initial alignment offsets when probing widths.
+            # Guides can depend on wrapping, so verify the complete candidate.
+            shifts = [
+                max(pt(0), placement.y)
+                if self.vertical_alignment is not None
+                else pt(0)
+                for row_plan in rows
+                for placement in row_plan.placements
+            ]
             floors = [pt(0)] * len(self.rows)
             for index, row in fixed:
                 measured = plan.placements[index].measurement
-                floors[row] = max(floors[row], cell_height(measured).value)
+                floors[row] = max(
+                    floors[row], cell_height(measured).value + shifts[index]
+                )
             original = decisions.column_widths
             for demands in reflow_requirements(
-                cells,
+                [replace(cell, guide_shift=shifts[i]) for i, cell in cells.items()],
                 initial,
                 decisions.row_heights,
                 floors,
@@ -140,7 +151,7 @@ class GridLayout:
                     candidate = allocate(demands)
                     if candidate == initial:
                         continue
-                    revised, sizes = self._arrange(children, candidate)
+                    revised, sizes, _ = self._arrange(children, candidate)
                 except LayoutOverflow:
                     continue
                 # Only replace the ordinary plan with a verified fit.
@@ -154,7 +165,7 @@ class GridLayout:
 
     def _arrange(
         self, children: Sequence[LayoutChild], tracks: TrackAllocation
-    ) -> tuple[LayoutPlan, GridDecisions]:
+    ) -> tuple[LayoutPlan, GridDecisions, list[LayoutPlan]]:
         rows = []
         index = 0
         for row in self.rows:
@@ -191,7 +202,8 @@ class GridLayout:
             placements,
             values=LayoutValues().with_value(ResolvedTracks, tracks),
         )
-        return plan, GridDecisions(
+        sizes = GridDecisions(
             column_widths=tuple(w.value for w in tracks.dimensions),
             row_heights=tuple(row.geometry.allocation.height.value for row in rows),
         )
+        return plan, sizes, rows
