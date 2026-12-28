@@ -7,6 +7,7 @@ from typing import Protocol, runtime_checkable
 
 from typing_extensions import Self
 
+from ..drawables.inline import InlinePresentation
 from ..layout.policies.inline import InlineLayout
 from ._ranges import SelectableText, _RangeEdit
 from .layout_view import LayoutView
@@ -53,6 +54,9 @@ class _InlineParagraph(SelectableText, LayoutView):
 
     def resolve_layout(self, lookup: object) -> InlineLayout:
         return InlineLayout()
+
+    def resolve_presentation(self) -> InlinePresentation:
+        return InlinePresentation()
 
     def _edit(self, edit: _RangeEdit) -> Self:
         *objects, paragraph = self.children

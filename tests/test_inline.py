@@ -269,3 +269,31 @@ def test_hidden_inline_slots_follow_transparent_wrappers_and_line_selections():
             isinstance(n, DrawableRectangle)
             for n in report.compiled.slides[0].initial.drawable.walk()
         )
+
+
+def test_paragraph_export_interleaves_editable_shapes_in_reading_order(tmp_path):
+    from xml.etree import ElementTree as ET
+    from zipfile import ZipFile
+
+    from deckkit import Deck
+    from deckkit.views import Math, Slide, Text
+
+    paragraph = Text.compose("If ", Math("x>0"), ", then ", Math("y<0"), ".")
+    deck = Deck([Slide(paragraph)])
+    root = ET.parse(deck.write_svgs(tmp_path / "svg")[0])
+    labels = [
+        t.text
+        for t in root.iter()
+        if t.tag.rsplit("}", 1)[-1] in ("title", "text") and t.text
+    ]
+    file = tmp_path / "inline.pptx"
+    deck.write_pptx(file)
+    with ZipFile(file) as z:
+        slide = ET.fromstring(z.read("ppt/slides/slide1.xml"))
+    sequence = []
+    for item in slide.find(".//{*}spTree"):
+        if item.tag.endswith("}sp"):
+            sequence.append("".join(t.text for t in item.findall(".//{*}t")))
+        elif item.tag.endswith("}AlternateContent"):
+            sequence.append(item.find(".//{*}cNvPr").get("descr"))
+    assert sequence == labels == ["If ", "x>0", ", then ", "y<0", "."]

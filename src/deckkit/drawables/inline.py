@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from itertools import groupby
+from typing import TYPE_CHECKING
 
 from ..geometry import Bounds
 from ..measurement import MeasuredRichText
@@ -13,6 +14,45 @@ from .drawable import Drawable, DrawableMetadata
 from .group import DrawableGroup
 from .rectangle import DrawableRectangle
 from .rich_text import measured_text_drawable
+
+if TYPE_CHECKING:
+    from ..layout import Placement
+
+
+@dataclass(frozen=True)
+class _ParagraphParts(DrawableGroup):
+    # Each slot records how many pieces of text or background precede it.
+    slots: tuple[int, ...] = ()
+
+    def compose(self, objects: tuple[Drawable, ...]) -> DrawableGroup:
+        if len(objects) != len(self.slots):
+            raise ValueError("Inline objects do not match the paragraph's slots")
+        layers: list[Drawable] = []
+        start = 0
+        for stop, obj in zip(self.slots, objects):
+            layers.extend(self.children[start:stop])
+            layers.append(obj)
+            start = stop
+        layers.extend(self.children[start:])
+        return DrawableGroup(self.identity, self.bounds, self.metadata, tuple(layers))
+
+
+@dataclass(frozen=True)
+class InlinePresentation:
+    """Interleave the paragraph and its objects for paint and reading order."""
+
+    def make_drawable(
+        self,
+        placement: Placement,
+        bounds: Bounds,
+        metadata: DrawableMetadata,
+        children: tuple[Drawable, ...],
+    ) -> Drawable:
+        paragraph = children[0]
+        if not isinstance(paragraph, _ParagraphParts):
+            raise TypeError("Expected a measured paragraph with inline objects")
+        body = paragraph.compose(children[1:])
+        return DrawableGroup(placement.child.identity, bounds, metadata, (body,))
 
 
 def inline_text_drawable(
@@ -25,6 +65,7 @@ def inline_text_drawable(
     # Keep one source for selections and font inspection. Each uninterrupted
     # stretch of text gets a textbox at its original baseline.
     parts: list[Drawable] = []
+    slots: list[int] = []
     y = bounds.y
     for i, line in enumerate(measured.lines):
         for j, (slot, group) in enumerate(
@@ -45,6 +86,7 @@ def inline_text_drawable(
                             run.background,
                         )
                     )
+                slots.append(len(parts))
                 continue
             extent = (
                 Bounds(pt(0), pt(0), line.width, line.height)
@@ -74,4 +116,4 @@ def inline_text_drawable(
                 )
             )
         y += line.height
-    return DrawableGroup(identity, bounds, metadata, tuple(parts))
+    return _ParagraphParts(identity, bounds, metadata, tuple(parts), tuple(slots))
