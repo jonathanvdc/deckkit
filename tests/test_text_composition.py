@@ -90,3 +90,58 @@ def test_span_keys_respect_source_boundaries():
         Text.compose(TextSpan("e", key="k"), "\u0301")
     with pytest.raises(ValueError, match="nonempty"):
         TextSpan("", key="k")
+
+
+@pytest.mark.parametrize("native_table", [False, True])
+def test_inline_links_target_only_the_intended_glyphs_in_svg_and_pptx(
+    tmp_path, native_table
+):
+    from xml.etree import ElementTree
+
+    from pptx import Presentation
+    from pptx.oxml.ns import qn
+
+    from deckkit.views.semantic import Table, TableColumn
+
+    fragment = TextSpan.code("map").link_to("details", tooltip="Go to details")
+    label = Text.compose(
+        "See ", fragment, " or ", TextSpan("skip").link_to("missing", optional=True)
+    )
+    if native_table:
+        label_text = label
+        label = Table(
+            ["map"],
+            columns=[TableColumn("Call", str, cell=lambda value: label_text)],
+            pptx="native",
+        )
+    else:
+        label = label.style("map", SpanStyle(weight="bold"))
+    deck = Deck([Slide(label), Slide("Details").key("details")])
+    path = tmp_path / "inline.pptx"
+    deck.write_pptx(path)
+    intro, details = Presentation(path).slides
+    (shape,) = intro.shapes
+    frame = shape.table.cell(1, 0).text_frame if native_table else shape.text_frame
+    runs = [r for paragraph in frame.paragraphs for r in paragraph.runs]
+    links = [(r.text, e) for r in runs for e in r._r.iter(qn("a:hlinkClick"))]
+    ((text, link),) = links
+    assert text == "map"
+    assert link.get("tooltip") == "Go to details"
+    assert link.get("action") == "ppaction://hlinksldjump"
+    assert intro.part.related_part(link.get(qn("r:id"))) is details.part
+    root = ElementTree.parse(deck.write_svgs(tmp_path / "svg")[0])
+    (anchor,) = root.findall(".//{*}a")
+    assert "".join(anchor.find(".//{*}text").itertext()) == "map"
+
+
+def test_link_boundary_preserves_shaping_and_is_not_merged_by_glyph_paint():
+    from deckkit.drawables import DrawableText
+
+    content = Text.compose("one ", TextSpan("two").link_to("next"), " three").key("t")
+    plain = Text("one two three").key("t")
+    scene, reference = (
+        Deck([Slide(content), Slide(plain).key("next")]).inspect().scenes()
+    )
+    assert scene.layout.find(key="t").bounds == reference.layout.find(key="t").bounds
+    runs = list(scene.drawing.find_all(drawable_type=DrawableText))
+    assert [r.text for r in runs if r.metadata.link] == ["two"]

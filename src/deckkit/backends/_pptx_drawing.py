@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from math import atan2, degrees, hypot
 from typing import Any
 
 from ..effects import ResolvedShadow
 from ..fonts import ResolvedFont
 from ..paint import ResolvedLinearGradient
+from ..structure import SlideLink
 from ..units import Length
+
+RunLink = Callable[[Any, SlideLink], None]
 
 
 def walk_shapes(shapes: Iterable[Any]) -> Iterator[Any]:

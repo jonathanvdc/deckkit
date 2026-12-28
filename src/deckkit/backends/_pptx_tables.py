@@ -9,8 +9,9 @@ from ..drawables import Drawable, DrawableLine, DrawableRichText, DrawableText
 from ..drawables.table import DrawableTable, DrawableTableRow
 from ..fonts import ResolvedFont
 from ..measurement import MeasuredTextRun
+from ..structure import SlideLink
 from ..units import Length
-from ._pptx_drawing import apply_font, apply_stroke, rgb_color
+from ._pptx_drawing import RunLink, apply_font, apply_stroke, rgb_color
 from ._pptx_native import incompatible
 
 
@@ -89,12 +90,14 @@ def _cell_text(
     return node
 
 
-def _run_style(run: MeasuredTextRun) -> tuple[ResolvedFont, Length, str]:
-    return run.font, run.font_size, run.color
+def _run_style(
+    run: MeasuredTextRun,
+) -> tuple[ResolvedFont, Length, str, SlideLink | None]:
+    return run.font, run.font_size, run.color, run.link
 
 
 def _write_cell_text(
-    cell: Any, node: DrawableText | DrawableRichText, alignment: Any
+    cell: Any, node: DrawableText | DrawableRichText, alignment: Any, link_run: RunLink
 ) -> None:
     from pptx.enum.text import MSO_AUTO_SIZE
     from pptx.util import Pt
@@ -124,10 +127,12 @@ def _write_cell_text(
         # The editor can rewrap after a resize. Merge adjacent equivalent
         # formatting regardless of where the measured line ended.
         parts = (part for line in lines for part in line.reflow_runs())
-        for (face, size, color), group in groupby(parts, _run_style):
+        for (face, size, color, link), group in groupby(parts, _run_style):
             spans = tuple(group)
             run = paragraph.add_run()
             run.text = "".join(part.text for part in spans)
+            if link is not None:
+                link_run(run, link)
             apply_font(
                 run.font,
                 face,
@@ -139,7 +144,9 @@ def _write_cell_text(
             )
 
 
-def add_native_table(shapes: Any, node: DrawableTable, name: str | None) -> Any:
+def add_native_table(
+    shapes: Any, node: DrawableTable, name: str | None, link_run: RunLink
+) -> Any:
     from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
     from pptx.util import Pt
 
@@ -191,7 +198,7 @@ def add_native_table(shapes: Any, node: DrawableTable, name: str | None) -> Any:
             cell.margin_right = Pt(spec.padding.trailing.points)
             cell.margin_top = Pt(spec.padding.top.points)
             cell.margin_bottom = Pt(spec.padding.bottom.points)
-            _write_cell_text(cell, content, horizontal[spec.alignment.x])
+            _write_cell_text(cell, content, horizontal[spec.alignment.x], link_run)
             properties = cell._tc.get_or_add_tcPr()
             for edge, line in (
                 ("B", geometry.horizontal_rules[i + 1]),

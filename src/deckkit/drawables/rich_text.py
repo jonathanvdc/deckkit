@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ..measurement import MeasuredRichText, MeasuredText
 from ..paint import ResolvedLinearGradient
@@ -64,7 +64,8 @@ def measured_text_drawable(
         and line.baseline == first.metrics.baseline
         for line in measured_text.lines
     ) and all(
-        run.background is None
+        run.link is None
+        and run.background is None
         and run.underline is None
         and run.strikethrough is None
         and (
@@ -182,7 +183,9 @@ def measured_text_drawable(
                 DrawableText(
                     f"{identity}/line:{line_index}/run:{run_index}",
                     run_bounds,
-                    metadata,
+                    replace(metadata, link=run.link)
+                    if run.link is not None and metadata.opacity
+                    else metadata,
                     run_bounds,
                     run.text,
                     run.color,

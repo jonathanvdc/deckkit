@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
 from itertools import groupby
+from typing import overload
 
 from typing_extensions import Self
 
@@ -22,6 +23,7 @@ from ..layout.policies import TextLayout
 from ..measurement import StyledTextLine, StyledTextSpan, TextFlow
 from ..paint import LinearGradient
 from ..selection import ResolvedSelection, SourceIndex, TextRange, normalize_newlines
+from ..structure import SlideLink
 from ..theme import (
     CodeFont,
     Color,
@@ -44,6 +46,28 @@ class TextSpan:
     text: str
     style: SpanStyle = field(default_factory=SpanStyle)
     key: str | None = None
+    link: SlideLink | None = None
+
+    @overload
+    def link_to(
+        self, slide: str, *, tooltip: str | None = None, optional: bool = False
+    ) -> Self: ...
+
+    @overload
+    def link_to(
+        self, *, section: str, tooltip: str | None = None, optional: bool = False
+    ) -> Self: ...
+
+    def link_to(
+        self,
+        slide: str | None = None,
+        *,
+        section: str | None = None,
+        tooltip: str | None = None,
+        optional: bool = False,
+    ) -> Self:
+        """Make just this fragment a slide or section jump."""
+        return replace(self, link=SlideLink(slide, section, tooltip, optional))
 
     @classmethod
     def code(
@@ -56,6 +80,8 @@ class TextSpan:
         return cls(text, base.overlay(style) if style is not None else base, key=key)
 
     def __post_init__(self) -> None:
+        if self.link is not None and not isinstance(self.link, SlideLink):
+            raise TypeError("Expected a SlideLink")
         if not isinstance(self.style, SpanStyle):
             raise TypeError("TextSpan style must be a SpanStyle")
         if not isinstance(self.text, str):
@@ -174,7 +200,11 @@ def _styled_lines(
                 for index in sorted(active):
                     combined = combined.overlay(styles[index].style)
                 spans.append(
-                    TextSpan(span.text[left - offset : right - offset], combined)
+                    TextSpan(
+                        span.text[left - offset : right - offset],
+                        combined,
+                        link=span.link,
+                    )
                 )
                 left = right
             offset = end
@@ -362,6 +392,7 @@ class Text(_TextRanges, PrimitiveView):
                         if span.style.background is not None
                         else None,
                         line_height=typography.line_height,
+                        link=span.link,
                         fallback_fonts=typography.fallback_fonts,
                         underline=(
                             color(span.style.underline.color),

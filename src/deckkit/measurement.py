@@ -35,6 +35,7 @@ from ._line_breaks import (
     wrap_words,
 )
 from .fonts import Font, FontResolver, ResolvedFont
+from .structure import SlideLink
 from .units import Length, exceeds, pt
 
 __all__ = [
@@ -63,6 +64,7 @@ class StyledTextSpan:
     fallback_fonts: tuple[Font, ...] = ()
     underline: tuple[str, Length] | None = None
     strikethrough: tuple[str, Length] | None = None
+    link: SlideLink | None = None
 
 
 @dataclass(frozen=True)
@@ -104,6 +106,7 @@ class MeasuredTextRun:
     explicit_typeface: bool = False
     underline: tuple[str, Length] | None = None
     strikethrough: tuple[str, Length] | None = None
+    link: SlideLink | None = None
     # One source end per display character. Expanded tabs can repeat an end.
     source_offsets: tuple[int, ...] = field(default=(), repr=False, compare=False)
     # Split runs and measurers without carets need the original shaping context.
@@ -179,10 +182,10 @@ class MeasuredTextLine:
     def glyph_runs(self) -> Iterator[MeasuredTextRun]:
         """Paint glyphs independently of highlight and decoration boundaries."""
 
-        def shaping_key(run: MeasuredTextRun) -> tuple[int, str]:
+        def shaping_key(run: MeasuredTextRun) -> tuple[int, str, SlideLink | None]:
             # A font alias or an unused fallback chain can change the request
             # inside a ligature without changing its resolved face.
-            return id(run._piece or run), run.color
+            return id(run._piece or run), run.color, run.link
 
         for _, group in groupby(self.runs, shaping_key):
             first, *rest = group
@@ -552,8 +555,14 @@ def _merge_metrics(line: StyledTextLine) -> StyledTextLine:
 
 def _paint_key(
     span: StyledTextSpan,
-) -> tuple[str, str | None, tuple[str, Length] | None, tuple[str, Length] | None]:
-    return span.color, span.background, span.underline, span.strikethrough
+) -> tuple[
+    str,
+    str | None,
+    tuple[str, Length] | None,
+    tuple[str, Length] | None,
+    SlideLink | None,
+]:
+    return span.color, span.background, span.underline, span.strikethrough, span.link
 
 
 class _LinePaint:
@@ -612,6 +621,7 @@ class _LinePaint:
             explicit,
             style.underline if item.text else None,
             style.strikethrough if item.text else None,
+            link=style.link if item.text else None,
             source_offsets=item.offsets,
             _piece=item if stop < len(item.text) or not item.metrics.carets else None,
         )
@@ -626,6 +636,7 @@ class _LinePaint:
                 background=style.background,
                 underline=style.underline,
                 strikethrough=style.strikethrough,
+                link=style.link,
             )
             start = stop
 

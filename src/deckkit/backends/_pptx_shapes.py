@@ -32,6 +32,7 @@ from ..geometry import Point
 from ..units import pt
 from ._pptx_charts import add_native_chart
 from ._pptx_drawing import (
+    RunLink,
     apply_fill,
     apply_font,
     apply_indent,
@@ -140,7 +141,10 @@ def _solid_rule_bounds(node: DrawableLine) -> Bounds | None:
 
 
 def _add_text(
-    shapes: Any, node: DrawableText | DrawableRichText, slide_number: int
+    shapes: Any,
+    node: DrawableText | DrawableRichText,
+    slide_number: int,
+    link_run: RunLink,
 ) -> Any:
     from pptx.enum.text import PP_ALIGN
     from pptx.util import Pt
@@ -164,6 +168,8 @@ def _add_text(
             for measured_run in visual_line.glyph_runs():
                 run = paragraph.add_run()
                 run.text = measured_run.text
+                if measured_run.link is not None and opacity:
+                    link_run(run, measured_run.link)
                 apply_font(
                     run.font,
                     measured_run.font,
@@ -352,12 +358,17 @@ def _add_geometry(
 
 
 def _add_node(
-    shapes: Any, node: Drawable, slide_number: int, *, name: str | None = None
+    shapes: Any,
+    node: Drawable,
+    slide_number: int,
+    *,
+    name: str | None = None,
+    link_run: RunLink,
 ) -> Any:
     from pptx.oxml.ns import qn
 
     if isinstance(node, (DrawableText, DrawableRichText)):
-        shape = _add_text(shapes, node, slide_number)
+        shape = _add_text(shapes, node, slide_number, link_run)
     elif isinstance(node, DrawableImage):
         shape = _add_picture(shapes, node)
     elif isinstance(node, (DrawableConnector, DrawableLine)):
@@ -416,19 +427,30 @@ def _text_rows(
 
 
 def add_shapes(
-    shapes: Any, node: Drawable, slide_number: int, *, name: str | None = None
+    shapes: Any,
+    node: Drawable,
+    slide_number: int,
+    *,
+    name: str | None = None,
+    link_run: RunLink,
 ) -> tuple[Any, ...]:
     if isinstance(node, DrawableConnector) and node.geometry.interrupted:
         group = shapes.add_group_shape()
         group.name = name or node.identity
         for i, piece in enumerate(node.fragments()):
-            _add_node(group.shapes, piece, slide_number, name=f"{group.name}/part:{i}")
+            _add_node(
+                group.shapes,
+                piece,
+                slide_number,
+                link_run=link_run,
+                name=f"{group.name}/part:{i}",
+            )
         group.shapes._recalculate_extents()
         return (group,)
     if isinstance(node, NativeGraphic):
         if isinstance(node.source, DrawableChart):
             return (add_native_chart(shapes, node.source, name),)
-        return (add_native_table(shapes, node.source, name),)
+        return (add_native_table(shapes, node.source, name, link_run),)
     shadow = node.metadata.shadow
     highlighted = isinstance(node, DrawableRichText) and any(
         isinstance(child, DrawableRectangle) for child in node.children
@@ -449,7 +471,13 @@ def add_shapes(
         plain = replace(
             node, metadata=replace(node.metadata, shadow=None, grouped=False)
         )
-        add_shapes(group.shapes, plain, slide_number, name=f"{group.name}/text")
+        add_shapes(
+            group.shapes,
+            plain,
+            slide_number,
+            link_run=link_run,
+            name=f"{group.name}/text",
+        )
         return (group,)
     backgrounds = (
         tuple(
@@ -457,6 +485,7 @@ def add_shapes(
                 shapes,
                 child,
                 slide_number,
+                link_run=link_run,
                 name=(name or node.identity)
                 + child.identity.removeprefix(node.identity),
             )
@@ -472,10 +501,22 @@ def add_shapes(
     ):
         row_name = name or node.identity
         if len(node.metrics.lines) == 1:
-            return (*backgrounds, _add_node(shapes, node, slide_number, name=row_name))
+            return (
+                *backgrounds,
+                _add_node(shapes, node, slide_number, link_run=link_run, name=row_name),
+            )
         textboxes = tuple(
-            _add_node(shapes, row, slide_number, name=f"{row_name}/row:{index}")
+            _add_node(
+                shapes,
+                row,
+                slide_number,
+                link_run=link_run,
+                name=f"{row_name}/row:{index}",
+            )
             for index, row in enumerate(_text_rows(node))
         )
         return (*backgrounds, *textboxes)
-    return (*backgrounds, _add_node(shapes, node, slide_number, name=name))
+    return (
+        *backgrounds,
+        _add_node(shapes, node, slide_number, link_run=link_run, name=name),
+    )

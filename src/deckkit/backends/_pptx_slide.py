@@ -165,6 +165,17 @@ class _SlideWriter:
             )
         return group
 
+    def _link_run(self, run: Any, link: SlideLink) -> None:
+        from pptx.opc.constants import RELATIONSHIP_TYPE as RT
+
+        target = self.resolve(link)
+        if target is not None:
+            relationship = self.slide.part.relate_to(target.part, RT.SLIDE)
+            element = run._r.get_or_add_rPr().add_hlinkClick(relationship)
+            element.set("action", "ppaction://hlinksldjump")
+            if link.tooltip:
+                element.set("tooltip", link.tooltip)
+
     def _emit(
         self,
         tree: Any,
@@ -180,6 +191,7 @@ class _SlideWriter:
             node,
             self.location.number,
             name=_version_name(node.identity, build_index),
+            link_run=self._link_run,
         )
         self.names.assign(shapes, node, node.metadata.name or label, build_index)
         link = node.metadata.link or inherited_link
