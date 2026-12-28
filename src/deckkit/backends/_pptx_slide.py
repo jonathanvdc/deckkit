@@ -8,7 +8,8 @@ from dataclasses import replace
 from typing import Any
 
 from ..compiler import CompiledSlide
-from ..drawables import Bounds, Drawable, DrawableGroup
+from ..drawables import Bounds, Drawable, DrawableGroup, DrawableRichText
+from ..drawables.table import DrawableTable
 from ..effects import ResolvedShadow
 from ..structure import SlideLink
 from ..units import pt
@@ -26,6 +27,12 @@ from ._pptx_order import (
 from ._pptx_shapes import add_shapes
 from ._pptx_timing import OPENING, ShapeTarget, ShapeTargets, Version, append_timing
 from .pptx_animation import PptxBehavior, PptxBehaviorKind, PptxBuild, plan
+
+
+def _has_inline_links(node: Drawable) -> bool:
+    if isinstance(node, NativeGraphic) and isinstance(node.source, DrawableTable):
+        return any(_has_inline_links(part) for part in node.source.walk())
+    return isinstance(node, DrawableRichText) and node.metrics.has_links
 
 
 def _version_name(identity: str, build: int) -> str:
@@ -186,16 +193,30 @@ class _SlideWriter:
     ) -> tuple[Any, ...]:
         if isinstance(node, DrawableGroup):
             return self._emit_artwork(tree, node, build_index, label, inherited_link)
+        # Shape actions cover every run, including explicit optional links
+        # with no target in this export. For mixed content, apply the
+        # inherited action only to runs without their own destination.
+        link = node.metadata.link or inherited_link
+        mixed = link is not None and _has_inline_links(node)
+
+        def link_run(run: Any, override: SlideLink | None) -> None:
+            destination = override or (link if mixed else None)
+            if destination is not None:
+                self._link_run(run, destination)
+
         shapes = add_shapes(
             tree,
             node,
             self.location.number,
             name=_version_name(node.identity, build_index),
-            link_run=self._link_run,
+            link_run=link_run,
         )
         self.names.assign(shapes, node, node.metadata.name or label, build_index)
-        link = node.metadata.link or inherited_link
-        if link is not None and (target := self.resolve(link)) is not None:
+        if (
+            not mixed
+            and link is not None
+            and (target := self.resolve(link)) is not None
+        ):
             for shape in walk_shapes(shapes):
                 if hasattr(shape, "shapes"):
                     continue

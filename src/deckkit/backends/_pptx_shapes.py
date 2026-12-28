@@ -168,7 +168,7 @@ def _add_text(
             for measured_run in visual_line.glyph_runs():
                 run = paragraph.add_run()
                 run.text = measured_run.text
-                if measured_run.link is not None and opacity:
+                if opacity:
                     link_run(run, measured_run.link)
                 apply_font(
                     run.font,

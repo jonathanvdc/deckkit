@@ -410,3 +410,66 @@ def test_linked_inline_fields_keep_registration_and_multiline_text(tmp_path):
     assert [
         "".join(a.find(".//{*}text").itertext()) for a in root.findall(".//{*}a")
     ] == ["figure", "1", "[1]"]
+
+
+@pytest.mark.parametrize("native", [True, False])
+def test_inline_links_override_inherited_destinations_even_when_optional(
+    tmp_path, native
+):
+    from xml.etree import ElementTree
+
+    from pptx import Presentation
+
+    from deckkit.views.semantic import Table, TableColumn
+
+    value = Text.compose(
+        "See ",
+        TextSpan("map").link_to("details"),
+        TextSpan(" omitted").link_to("missing", optional=True),
+    )
+    label = (
+        Table(
+            [0], columns=[TableColumn("Call", str, cell=lambda _: value)], pptx="native"
+        )
+        if native
+        else value.highlight("omitted")
+    )
+    deck = Deck(
+        [
+            Slide(label.link_to("default")),
+            Slide("Default").key("default"),
+            Slide("Details").key("details"),
+        ]
+    )
+    path = tmp_path / "inherited.pptx"
+    deck.write_pptx(path)
+    intro, default, details = Presentation(path).slides
+    assert not intro._element.xpath(".//p:cNvPr/a:hlinkClick")
+    expected = ([("Call", default)] if native else []) + [
+        ("See ", default),
+        ("map", details),
+    ]
+    assert [
+        (
+            r.xpath("./a:t/text()")[0],
+            intro.part.related_part(r.xpath("./a:rPr/a:hlinkClick/@r:id")[0]),
+        )
+        for r in intro._element.xpath(".//a:r[a:rPr/a:hlinkClick]")
+    ] == [(s, t.part) for s, t in expected]
+    root = ElementTree.parse(deck.write_svgs(tmp_path / "svg")[0])
+    assert [
+        a.find(".//{*}text").text
+        for a in root.findall(".//{*}a")
+        if a.find(".//{*}text") is not None
+    ] == [s for s, t in expected]
+
+
+def test_fully_overridden_missing_paragraph_destinations_are_never_resolved(tmp_path):
+    text = (
+        Text.compose(TextSpan("See").link_to("next"))
+        .highlight("See")
+        .link_to("missing")
+    )
+    deck = Deck([Slide(text), Slide("Details").key("next")])
+    deck.write_svgs(tmp_path / "svg")
+    deck.write_pptx(tmp_path / "override.pptx")

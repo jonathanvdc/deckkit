@@ -991,7 +991,10 @@ Use the same key with [a range annotation](#anchor-a-text-range) or pass
 `TextSelection.span("function")` to `style`, `highlight` or `decorate`. Keys must be
 unique in the paragraph. Keys and links must cover whole graphemes.
 Inline slide and section links work in PowerPoint runs, native table
-cells and linked SVG previews.
+cells and linked SVG previews. If the whole paragraph has a destination,
+an explicit fragment link takes precedence. A missing optional destination
+leaves that fragment inert. In this case only the text runs are clickable,
+including in native PowerPoint tables.
 
 `TextSpan.code` selects `CodeFont` and the `"code"` text role. It keeps the
 paragraph size and spacing. The code face supplies its own weight and

@@ -131,8 +131,7 @@ def _write_cell_text(
             spans = tuple(group)
             run = paragraph.add_run()
             run.text = "".join(part.text for part in spans)
-            if link is not None:
-                link_run(run, link)
+            link_run(run, link)
             apply_font(
                 run.font,
                 face,

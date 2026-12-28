@@ -126,7 +126,7 @@ def measured_text_drawable(
         or any(line.background is not None for line in measured_text.lines)
         else "block"
     )
-    if not any(run.link for line in measured_text.lines for run in line.reflow_runs()):
+    if not measured_text.has_links:
         plain = uniform_drawable(
             identity,
             bounds,
@@ -142,6 +142,13 @@ def measured_text_drawable(
         if plain is not None:
             return plain
 
+    # Only glyphs carry actions in a mixed-link paragraph. Backgrounds
+    # must not reactivate an overridden link behind an inert fragment.
+    decoration = (
+        replace(metadata, link=None)
+        if metadata.link and measured_text.has_links
+        else metadata
+    )
     drawables: list[Drawable] = []
     glyphs: list[DrawableText] = []
     y = content_bounds.y
@@ -157,7 +164,7 @@ def measured_text_drawable(
                 DrawableRectangle(
                     f"{identity}/line:{line_index}:background",
                     line_bounds,
-                    metadata,
+                    decoration,
                     line_bounds,
                     line.background,
                 )
@@ -175,7 +182,7 @@ def measured_text_drawable(
                     DrawableRectangle(
                         f"{identity}/line:{line_index}/run:{run_index}:background",
                         background_bounds,
-                        metadata,
+                        decoration,
                         background_bounds,
                         run.background,
                     )
@@ -200,7 +207,7 @@ def measured_text_drawable(
                         DrawableRectangle(
                             f"{identity}/line:{line_index}/run:{run_index}:{role}",
                             box,
-                            metadata,
+                            decoration,
                             box,
                             color,
                         )

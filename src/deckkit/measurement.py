@@ -250,6 +250,11 @@ class MeasuredRichText:
             measurement.check_coverage()
 
     @cached_property
+    def has_links(self) -> bool:
+        """Include authored separators that a native editor may reflow."""
+        return any(run.link for line in self.lines for run in line.reflow_runs())
+
+    @cached_property
     def logical_line_starts(self) -> tuple[int, ...]:
         """Visual row indices delimiting each authored line and the end."""
         return (
