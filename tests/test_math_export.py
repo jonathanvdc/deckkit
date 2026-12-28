@@ -150,3 +150,36 @@ def test_semantic_names_do_not_interrupt_equation_motion(tmp_path):
             ET.fromstring(z.read("ppt/slides/slide1.xml")).find(".//{*}animMotion")
             is not None
         )
+
+
+def test_term_color_reaches_large_operator_svg_and_fallback_layers(tmp_path):
+    from zipfile import ZipFile
+
+    from deckkit.theme import Color
+    from deckkit.views import MathSelection, VStack
+
+    formula = Math(r"\term{op}{\sum}_{i=1}^n x_i").style(
+        MathSelection.term("op"), foreground=Color("#123456")
+    )
+    deck = Deck(
+        [
+            Slide(VStack(formula.link_to("target"), formula)),
+            Slide("Result").key("target"),
+        ]
+    )
+    svg = ET.parse(deck.write_svgs(tmp_path / "svg")[0])
+    assert len(svg.findall(".//{*}path[@fill='#123456']")) == 2
+    file = tmp_path / "term-color.pptx"
+    deck.write_pptx(file)
+    with ZipFile(file) as z:
+        root = ET.fromstring(z.read("ppt/slides/slide1.xml"))
+    ids = set()
+    for choice, fallback in root.findall(".//{*}AlternateContent"):
+        assert choice.find(".//{*}naryPr/{*}ctrlPr//{*}srgbClr").get("val") == "123456"
+        assert fallback.find(".//{*}grpSp/{*}sp//{*}srgbClr").get("val") == "123456"
+        assert choice.find(".//{*}cNvPr").attrib == fallback.find(".//{*}cNvPr").attrib
+        for item in fallback.findall(".//{*}cNvPr"):
+            assert item.get("id") not in ids
+            ids.add(item.get("id"))
+    assert len(ids) == 6
+    assert len(root.findall(".//{*}hlinkClick")) == 2

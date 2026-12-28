@@ -7,19 +7,33 @@ from dataclasses import dataclass
 from typing_extensions import Self
 
 from ..context import Context
-from ..drawables import Drawable, DrawableMetadata
+from ..drawables import Drawable, DrawableGroup, DrawableMetadata, DrawableRectangle
 from ..drawables.math import DrawableMath
 from ..expanded_views import ExpandedMetadata, ExpandedPrimitive, tracked_field
 from ..geometry import Bounds
 from ..layout import Placement
 from ..layout.policies.math import MathLayout
 from ..math._boxes import MathGeometry
-from ..math.expressions import MathExpr, Named
+from ..math.expressions import MathExpr, Named, Path
 from ..math.parser import parse_math
 from ..math.selection import Match, Selection, resolve
-from ..theme import ForegroundColor, MathFont, TextStyle
+from ..theme import (
+    Color,
+    ColorStyle,
+    ForegroundColor,
+    HighlightColor,
+    MathFont,
+    TextStyle,
+)
 from .inline import Inline
 from .primitive_view import PrimitiveView
+
+
+@dataclass(frozen=True)
+class _Emphasis:
+    matches: tuple[Match, ...]
+    foreground: ColorStyle | None
+    background: ColorStyle | None
 
 
 @dataclass(frozen=True, init=False)
@@ -29,6 +43,7 @@ class Math(PrimitiveView):
     expression: MathExpr
     display: bool
     _anchors: tuple[tuple[str, Match], ...]
+    _styles: tuple[_Emphasis, ...] = ()
 
     def __init__(self, source: str | MathExpr, *, display: bool = True) -> None:
         expression = parse_math(source) if isinstance(source, str) else source
@@ -60,6 +75,36 @@ class Math(PrimitiveView):
         object.__setattr__(copy, "_anchors", (*self._anchors, (name, paths)))
         return copy
 
+    def style(
+        self,
+        selection: Selection,
+        *,
+        foreground: ColorStyle | None = None,
+        background: ColorStyle | None = None,
+        key: str | None = None,
+    ) -> Self:
+        """Color matching terms without changing measurement or spacing."""
+        if foreground is None and background is None:
+            raise ValueError("Expected a foreground or background for a math style")
+        matches = resolve(self.expression, selection)
+        result = self._anchored(key, matches) if key is not None else self._copy()
+        style = _Emphasis(matches, foreground, background)
+        object.__setattr__(result, "_styles", (*self._styles, style))
+        return result
+
+    def highlight(
+        self,
+        selection: Selection,
+        *,
+        background: ColorStyle = HighlightColor,
+        foreground: ColorStyle | None = None,
+        key: str | None = None,
+    ) -> Self:
+        """Paint a separate highlight behind each matching expression."""
+        return self.style(
+            selection, foreground=foreground, background=background, key=key
+        )
+
     def as_inline(self) -> Inline:
         copy = self._copy()
         object.__setattr__(copy, "display", False)
@@ -74,13 +119,34 @@ class Math(PrimitiveView):
             self.display,
             self._anchors,
         )
-        return _ExpandedMath(metadata, layout, env[ForegroundColor].hex)
+
+        def color(style: ColorStyle) -> str:
+            return (style if isinstance(style, Color) else env[style]).hex
+
+        colors = tuple(
+            (path, color(style.foreground))
+            for style in self._styles
+            if style.foreground is not None
+            for match in style.matches
+            for path in match
+        )
+        backgrounds = tuple(
+            (match, color(style.background))
+            for style in self._styles
+            if style.background is not None
+            for match in style.matches
+        )
+        return _ExpandedMath(
+            metadata, layout, env[ForegroundColor].hex, colors, backgrounds
+        )
 
 
 @dataclass(frozen=True)
 class _ExpandedMath(ExpandedPrimitive):
     layout: MathLayout = tracked_field()
     color: str = tracked_field()
+    colors: tuple[tuple[Path, str], ...] = tracked_field()
+    backgrounds: tuple[tuple[Match, str], ...] = tracked_field()
 
     def make_drawable(
         self,
@@ -89,13 +155,31 @@ class _ExpandedMath(ExpandedPrimitive):
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        return DrawableMath(
-            self.identity,
-            bounds,
-            metadata,
-            self.layout.expression,
-            self.layout.font,
-            placement.presentation_data(MathGeometry),
-            self.layout.display,
-            self.color,
+        geometry = placement.presentation_data(MathGeometry)
+        layers: list[Drawable] = []
+        paint = metadata.for_part()
+        if self.backgrounds:
+            placements = dict(geometry.root.walk())
+            for i, (match, color) in enumerate(self.backgrounds):
+                local = Bounds.union(placements[path].bounds for path in match)
+                rect = local.translated(bounds.x, bounds.y)
+                layers.append(
+                    DrawableRectangle(
+                        f"{self.identity}/highlight:{i}", rect, paint, rect, color
+                    )
+                )
+
+        layers.append(
+            DrawableMath(
+                f"{self.identity}/equation",
+                bounds,
+                paint,
+                self.layout.expression,
+                self.layout.font,
+                geometry,
+                self.layout.display,
+                self.color,
+                self.colors,
+            )
         )
+        return DrawableGroup(self.identity, bounds, metadata, tuple(layers))

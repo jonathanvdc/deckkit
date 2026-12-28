@@ -38,3 +38,30 @@ def test_anchors_include_gaps_within_one_occurrence_and_union_across_matches():
     assert both.x == node.anchor("lhs").bounds.x < second.x
     assert both.width == node.bounds.width
     assert second.x + second.width == both.x + both.width
+
+
+def test_repeated_highlights_keep_disjoint_geometry_and_unchanged_metrics():
+    from deckkit.drawables import DrawableRectangle
+    from deckkit.drawables.math import DrawableMath
+    from deckkit.theme import Color
+
+    formula = Math(r"x^2 + x^2")
+    focus = formula.highlight(
+        MathSelection.expression("x^2", occurrence="all"),
+        foreground=Color("#226644"),
+        key="squares",
+    ).style(MathSelection.expression("2", occurrence=2), foreground=Color("#721B32"))
+    a, b = Deck([Slide(formula), Slide(focus)]).compile().slides
+    old = next(d for d in a.initial.drawable.walk() if isinstance(d, DrawableMath))
+    nodes = list(b.initial.drawable.walk())
+    new = next(d for d in nodes if isinstance(d, DrawableMath))
+    left, right = [d for d in nodes if isinstance(d, DrawableRectangle)]
+    assert old.bounds == new.bounds
+    assert left.bounds.x + left.bounds.width < right.bounds.x
+    assert [color for color, _ in new.ink()] == [
+        "#226644",
+        "#226644",
+        new.color,
+        "#226644",
+        "#721B32",
+    ]

@@ -53,7 +53,7 @@ class _Writer:
             Font(properties),
             self.node.geometry.font,
             self.node.geometry.size,
-            self.node.color,
+            self.node.color_at(self.path),
             self.node.metadata.opacity,
             None,
         )
@@ -153,7 +153,13 @@ class _Writer:
     def nary(self, parent: Any, symbol: Symbol, script: Script | None) -> Any:
         lower = script.lower if script else None
         upper = script.upper if script else None
-        nary = self.construct(
+        writer = self
+        if script:
+            writer = self.child(0)
+            base = script.base
+            while isinstance(base, Named):
+                writer, base = writer.child(0), base.body
+        nary = writer.construct(
             parent,
             "nary",
             chr=symbol.value,
