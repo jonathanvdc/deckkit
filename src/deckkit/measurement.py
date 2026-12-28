@@ -143,7 +143,7 @@ class MeasuredTextRun:
     metrics: MeasuredText
     font: ResolvedFont
     requested_font: Font
-    nominal_size: Length
+    font_size: Length
     color: str
     background: str | None
     explicit_typeface: bool = False
@@ -160,12 +160,12 @@ class MeasuredTextRun:
     inline_index: int | None = None
 
     @property
-    def font_size(self) -> Length:
-        return _glyph_size(self.nominal_size, self.baseline_shift)
+    def glyph_size(self) -> Length:
+        return _glyph_size(self.font_size, self.baseline_shift)
 
     @property
     def rise(self) -> Length:
-        return self.nominal_size * self.baseline_shift
+        return self.font_size * self.baseline_shift
 
     def _joined(self, rest: list[MeasuredTextRun]) -> MeasuredTextRun:
         # Retain only the visible part of this shaping piece. Typing

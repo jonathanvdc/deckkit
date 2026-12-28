@@ -164,7 +164,7 @@ def _add_text(
                 apply_font(
                     run.font,
                     measured_run.font,
-                    measured_run.nominal_size,
+                    measured_run.font_size,
                     measured_run.color,
                     opacity,
                     node.gradient,

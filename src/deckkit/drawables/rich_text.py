@@ -56,7 +56,7 @@ def uniform_drawable(
     first_style = (
         first.font,
         first.requested_font,
-        first.font_size,
+        first.glyph_size,
         first.color,
         first.explicit_typeface,
     )
@@ -74,7 +74,7 @@ def uniform_drawable(
         and (
             run.font,
             run.requested_font,
-            run.font_size,
+            run.glyph_size,
             run.color,
             run.explicit_typeface,
         )
@@ -103,7 +103,7 @@ def uniform_drawable(
             first.color,
             first.font,
             first.requested_font,
-            first.font_size,
+            first.glyph_size,
             metrics,
             rotation=rotation,
             gradient=gradient,
@@ -196,11 +196,11 @@ def measured_text_drawable(
                     )
                 )
             for role, rule, dy in (
-                ("underline", run.underline, run.font_size * 0.09),
+                ("underline", run.underline, run.glyph_size * 0.09),
                 (
                     "strike",
                     run.strikethrough,
-                    -(run.metrics.cap_height or run.font_size * 0.7) / 2,
+                    -(run.metrics.cap_height or run.glyph_size * 0.7) / 2,
                 ),
             ):
                 if rule and run.width.points > 0:
@@ -234,7 +234,7 @@ def measured_text_drawable(
                     run.color,
                     run.font,
                     run.requested_font,
-                    run.font_size,
+                    run.glyph_size,
                     run.metrics,
                     explicit_typeface=run.explicit_typeface,
                 )

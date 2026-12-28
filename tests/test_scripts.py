@@ -18,7 +18,8 @@ def test_script_metrics_keep_distinct_baselines_and_anchors(compiler):
     block = next(n for n in scene.drawable.walk() if isinstance(n, DrawableRichText))
     (line,) = block.metrics.lines
     x, square, i = line.runs
-    assert [r.font_size for r in line.runs] == [pt(20), pt(13), pt(13)]
+    assert [r.font_size for r in line.runs] == [pt(20)] * 3
+    assert [r.glyph_size for r in line.runs] == [pt(20), pt(13), pt(13)]
     assert [r.rise for r in line.runs] == [pt(0), pt(6), pt(-5)]
     assert (
         scene.inspect().layout.find(view_type=Text).anchor("power").bounds.width

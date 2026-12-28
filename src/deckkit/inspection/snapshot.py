@@ -79,7 +79,7 @@ def _role_samples(
                 if role is not None:
                     yield FontSample(
                         identity,
-                        run.font_size,
+                        run.glyph_size,
                         run.requested_font,
                         run.font,
                         "".join(c for _, c in group),

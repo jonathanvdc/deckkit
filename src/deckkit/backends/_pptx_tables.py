@@ -93,7 +93,7 @@ def _cell_text(
 def _run_style(
     run: MeasuredTextRun,
 ) -> tuple[ResolvedFont, Length, str, SlideLink | None, float]:
-    return run.font, run.nominal_size, run.color, run.link, run.baseline_shift
+    return run.font, run.font_size, run.color, run.link, run.baseline_shift
 
 
 def _write_cell_text(
