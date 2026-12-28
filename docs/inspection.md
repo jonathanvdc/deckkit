@@ -560,7 +560,10 @@ their visible edges. For example,
 checks operand paths against other nodes and siblings of member ports.
 Filtering edges leaves all obstacles in place.
 An edge may leave its own enclosure. Re-entering an endpoint is a
-conflict even when clearance is zero. Pass the checks to `LayoutOverlay`
+conflict even when clearance is zero. An `EdgeConflict` identifies
+the obstructing node and member, and names the source or target for
+a route that crosses its own endpoint. Inspect `AttachmentFailure.endpoint`
+to tell which end missed its port. Pass the checks to `LayoutOverlay`
 to see missed attachments and conflicts. Across builds,
 `stable_ports(key="left")` checks target identities and contact points,
 allowing changes to the gap or intermediate bends. Its `PortContacts`

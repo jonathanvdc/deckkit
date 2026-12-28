@@ -44,7 +44,12 @@ from .diagnostics import (
     Diagnostics,
     Severity,
 )
-from .graph_checks import AttachmentFailure, minimum_edge_clearance, valid_attachments
+from .graph_checks import (
+    AttachmentFailure,
+    EdgeConflict,
+    minimum_edge_clearance,
+    valid_attachments,
+)
 from .graphs import GraphEdge, GraphEndpoint, GraphInspection
 from .overlay import ComparisonOverlay, LayoutOverlay, OverlayGroup, OverlayMark
 from .queries import DrawingQuery, LayoutRoot, LayoutSelector
@@ -99,6 +104,7 @@ __all__ = [
     "DiagnosticLocation",
     "Diagnostics",
     "DrawingQuery",
+    "EdgeConflict",
     "EnvironmentOverride",
     "FitAssessment",
     "FitCandidate",

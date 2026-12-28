@@ -14,6 +14,7 @@ from deckkit.graphs import (
 )
 from deckkit.inspection import (
     DiagnosticCode,
+    EdgeConflict,
     LayoutOverlay,
     LayoutSelector,
     minimum_edge_clearance,
@@ -152,6 +153,8 @@ def test_member_departure_can_cross_enclosure_but_not_other_members():
     issues = scene.check(minimum_edge_clearance())
     assert len(issues) == 1
     assert "member 'below'" in issues[0].message
+    assert issues[0].details.member == "below"
+    assert issues[0].details.endpoint is None
     assert not scene.check(valid_attachments())
 
 
@@ -170,6 +173,7 @@ def test_misrouted_edge_reports_wrong_boundary_and_fixed_slot():
     scene = inspect(graph)
     issues = scene.check(valid_attachments())
     assert [i.details.port.node for i in issues] == ["a", "b"]
+    assert [i.details.endpoint for i in issues] == ["source", "target"]
     assert all(i.code == DiagnosticCode.INVALID_ATTACHMENT for i in issues)
     assert issues[0].details.assigned is None
     assert issues[1].details.assigned != issues[1].details.actual
@@ -431,3 +435,28 @@ def test_graph_checks_select_visible_edges_independently_of_obstacles_and_graphs
     assert not scene.check(valid_attachments(edges=data, require_boundary=True))
     (bad,) = scene.check(valid_attachments("two", edges="guide", require_boundary=True))
     assert bad.location.key == "guide"
+
+
+def test_self_loop_crossings_disambiguate_contacts_on_one_member():
+    diagram = Graph(
+        {"a": NodeGroup({"op": "abc"})},
+        [
+            Edge(
+                Port("a", "op", side="top"),
+                Port("a", "op", side="bottom"),
+                key="loop",
+                route="straight",
+            )
+        ],
+        layout=ExplicitLayout({"a": Point(pt(0), pt(0))}),
+    )
+    issues = inspect(diagram).check(minimum_edge_clearance())
+    assert len(issues) == 2
+    for issue, role in zip(issues, ("source", "target")):
+        assert isinstance(issue.details, EdgeConflict)
+        assert (issue.details.node, issue.details.member, issue.details.endpoint) == (
+            "a",
+            "op",
+            role,
+        )
+        assert f"{role} on node 'a' member 'op'" in issue.message
