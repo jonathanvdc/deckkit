@@ -38,3 +38,8 @@ def test_alignment_skips_matrix_stops_and_escaped_characters():
     assert aligned.children[1] == Math(r"= \begin{bmatrix}a&b\\c&d\end{bmatrix}")
     with pytest.raises(ValueError, match="at least one"):
         AlignedMath("&")
+
+
+def test_alignment_consumes_each_row_exactly_once():
+    line = (None, "x", "=1")
+    assert AlignedMath(iter(line)).children == AlignedMath(line).children

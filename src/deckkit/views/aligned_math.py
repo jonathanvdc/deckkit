@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable
 from typing import Union
 
 from ..geometry import RelativePoint
@@ -15,8 +15,8 @@ from .math import Math
 _Cell = Union[str, MathExpr, Math, None]
 
 
-def _row(source: str | Sequence[_Cell]) -> GridRow:
-    items = parse_alignment(source) if isinstance(source, str) else source
+def _row(source: str | Iterable[_Cell]) -> GridRow:
+    items = parse_alignment(source) if isinstance(source, str) else tuple(source)
     if not any(item is not None for item in items):
         raise ValueError("Expected at least one expression per aligned row")
     return GridRow(
@@ -42,7 +42,7 @@ class AlignedMath(Grid):
 
     def __init__(
         self,
-        *rows: str | Sequence[_Cell],
+        *rows: str | Iterable[_Cell],
         horizontal_spacing: Length = pt(6),
         vertical_spacing: Length = pt(8),
     ) -> None:
