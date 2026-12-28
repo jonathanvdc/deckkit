@@ -5,12 +5,40 @@ from __future__ import annotations
 from bisect import bisect_right
 from dataclasses import dataclass, replace
 from functools import cached_property
-from itertools import accumulate
+from itertools import accumulate, groupby
 
 from .geometry import Bounds, Point
 from .measurement import MeasuredRichText, MeasuredTextRun, TextMeasurer
 from .selection import ResolvedSelection
 from .units import Length, pt
+
+
+@dataclass(frozen=True)
+class PositionedText:
+    bounds: Bounds
+    text: str
+    measured: MeasuredRichText
+
+
+@dataclass(frozen=True)
+class PositionedObject:
+    bounds: Bounds
+    index: int
+    background: str | None
+
+
+@dataclass(frozen=True)
+class ParagraphLayout:
+    """Visual fragments in reading order. Each object owns exactly one slot."""
+
+    fragments: tuple[PositionedText | PositionedObject, ...]
+
+    @cached_property
+    def objects(self) -> tuple[PositionedObject, ...]:
+        objects = tuple(f for f in self.fragments if isinstance(f, PositionedObject))
+        if any(item.index != i for i, item in enumerate(objects)):
+            raise ValueError("Inline objects must occupy distinct graphemes")
+        return objects
 
 
 @dataclass(frozen=True)
@@ -23,6 +51,49 @@ class TextGeometry:
         return tuple(
             accumulate((line.height for line in self.measured.lines), initial=pt(0))
         )
+
+    @cached_property
+    def paragraph(self) -> ParagraphLayout:
+        """Split shaped lines once for both child placement and editable export."""
+        parts: list[PositionedText | PositionedObject] = []
+        for top, line in zip(self.edges, self.measured.lines):
+            for slot, group in groupby(line.runs, lambda run: run.inline_index):
+                runs = tuple(group)
+                if slot is not None:
+                    if len(runs) != 1:
+                        raise ValueError(
+                            "Inline objects must occupy distinct graphemes"
+                        )
+                    run = runs[0]
+                    parts.append(
+                        PositionedObject(
+                            line.run_bounds(run).translated(pt(0), top),
+                            slot,
+                            run.background,
+                        )
+                    )
+                    continue
+                extent = (
+                    Bounds(pt(0), pt(0), line.width, line.height)
+                    if len(runs) == len(line.runs)
+                    else Bounds.union(tuple(line.run_bounds(run) for run in runs))
+                )
+                row = replace(
+                    line,
+                    runs=tuple(replace(r, x=r.x - extent.x) for r in runs),
+                    baseline=line.baseline - extent.y,
+                    width=extent.width,
+                    height=extent.height,
+                    wrap_space=None,
+                )
+                parts.append(
+                    PositionedText(
+                        extent.translated(pt(0), top),
+                        "".join(run.text for run in runs),
+                        MeasuredRichText((row,), extent.width, extent.height),
+                    )
+                )
+        return ParagraphLayout(tuple(parts))
 
     def logical_line(self, number: int) -> range:
         """Visual rows (zero-based) for a one-based authored line."""

@@ -5,10 +5,9 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
-from ...geometry import Point
 from ...measurement import InlineBox, StyledTextLine
 from ...selection import ResolvedSelection
-from ...text_geometry import TextGeometry
+from ...text_geometry import ParagraphLayout, TextGeometry
 from .. import (
     FIRST_BASELINE,
     LayoutChild,
@@ -17,7 +16,6 @@ from .. import (
     LayoutDependencies,
     LayoutPlan,
     LayoutValueKey,
-    LayoutValues,
     MeasurementKey,
     ProposedSize,
 )
@@ -69,26 +67,8 @@ class _Boxes:
         )
 
 
-@dataclass(frozen=True)
-class _Positions:
-    origins: tuple[Point, ...]
-
-
 InlineBoxes = MeasurementKey("inline boxes", _Boxes)
-_PositionsKey = LayoutValueKey("inline positions", _Positions)
-
-
-def inline_positions(geometry: TextGeometry) -> LayoutValues:
-    origins: list[Point] = []
-    for top, line in zip(geometry.edges, geometry.measured.lines):
-        for run in line.runs:
-            if run.inline_index is None:
-                continue
-            if run.inline_index != len(origins):
-                raise ValueError("Inline objects must occupy distinct graphemes")
-            box = line.run_bounds(run)
-            origins.append(Point(box.x, top + box.y))
-    return LayoutValues().with_value(_PositionsKey, _Positions(tuple(origins)))
+InlineFragments = LayoutValueKey("positioned paragraph", ParagraphLayout)
 
 
 @dataclass(frozen=True)
@@ -119,14 +99,16 @@ class InlineLayout:
         text = paragraph.measure(
             proposal, environment=context.environment.with_value(InlineBoxes, boxes)
         )
-        origins = text.values.require(_PositionsKey).origins
-        if len(origins) != len(objects):
+        slots = text.values.require(InlineFragments).objects
+        if len(slots) != len(objects):
             raise ValueError("An inline object was lost during shaping")
         placements = (
             text.place(),
             *(
-                m.place(point.x, point.y, propagates_guides=False)
-                for m, point in zip(sizes, origins)
+                sizes[slot.index].place(
+                    slot.bounds.x, slot.bounds.y, propagates_guides=False
+                )
+                for slot in slots
             ),
         )
         return LayoutPlan.enclosing(text.allocation, placements).forwarding(

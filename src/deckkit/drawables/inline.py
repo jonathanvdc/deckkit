@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from itertools import groupby
 from typing import TYPE_CHECKING
 
 from ..geometry import Bounds
-from ..measurement import MeasuredRichText
 from ..paint import ResolvedLinearGradient
-from ..units import pt
+from ..text_geometry import PositionedObject
 from .drawable import Drawable, DrawableMetadata
 from .group import DrawableGroup
 from .rectangle import DrawableRectangle
@@ -20,20 +18,47 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
-class _ParagraphParts(DrawableGroup):
-    # Each slot records how many pieces of text or background precede it.
-    slots: tuple[int, ...] = ()
+class InlineBody(Drawable):
+    """Defer painting until the embedded children are available."""
+
+    gradient: ResolvedLinearGradient | None
 
     def compose(self, objects: tuple[Drawable, ...]) -> DrawableGroup:
-        if len(objects) != len(self.slots):
+        source = self.metadata.text_source
+        assert source is not None
+        paragraph = source.geometry.paragraph
+        if len(objects) != len(paragraph.objects):
             raise ValueError("Inline objects do not match the paragraph's slots")
         layers: list[Drawable] = []
-        start = 0
-        for stop, obj in zip(self.slots, objects):
-            layers.extend(self.children[start:stop])
-            layers.append(obj)
-            start = stop
-        layers.extend(self.children[start:])
+        for i, part in enumerate(paragraph.fragments):
+            name = f"{self.identity}/fragment:{i}"
+            box = part.bounds.translated(self.bounds.x, self.bounds.y)
+            if isinstance(part, PositionedObject):
+                if part.background is not None:
+                    layers.append(
+                        DrawableRectangle(
+                            name,
+                            box,
+                            replace(self.metadata.for_part(), link=None),
+                            box,
+                            part.background,
+                        )
+                    )
+                layers.append(objects[part.index])
+            else:
+                layers.append(
+                    measured_text_drawable(
+                        name,
+                        box,
+                        self.metadata.for_part(),
+                        box,
+                        part.text,
+                        part.measured,
+                        box.width,
+                        gradient=self.gradient,
+                        place_rows=True,
+                    )
+                )
         return DrawableGroup(self.identity, self.bounds, self.metadata, tuple(layers))
 
 
@@ -49,71 +74,7 @@ class InlinePresentation:
         children: tuple[Drawable, ...],
     ) -> Drawable:
         paragraph = children[0]
-        if not isinstance(paragraph, _ParagraphParts):
+        if not isinstance(paragraph, InlineBody):
             raise TypeError("Expected a measured paragraph with inline objects")
         body = paragraph.compose(children[1:])
         return DrawableGroup(placement.child.identity, bounds, metadata, (body,))
-
-
-def inline_text_drawable(
-    identity: str,
-    bounds: Bounds,
-    metadata: DrawableMetadata,
-    measured: MeasuredRichText,
-    gradient: ResolvedLinearGradient | None,
-) -> DrawableGroup:
-    # Keep one source for selections and font inspection. Each uninterrupted
-    # stretch of text gets a textbox at its original baseline.
-    parts: list[Drawable] = []
-    slots: list[int] = []
-    y = bounds.y
-    for i, line in enumerate(measured.lines):
-        for j, (slot, group) in enumerate(
-            groupby(line.runs, lambda run: run.inline_index)
-        ):
-            name = f"{identity}/line:{i}/part:{j}"
-            runs = tuple(group)
-            if slot is not None:
-                (run,) = runs
-                if run.background is not None:
-                    region = line.run_bounds(run).translated(bounds.x, y)
-                    parts.append(
-                        DrawableRectangle(
-                            name,
-                            region,
-                            replace(metadata.for_part(), link=None),
-                            region,
-                            run.background,
-                        )
-                    )
-                slots.append(len(parts))
-                continue
-            extent = (
-                Bounds(pt(0), pt(0), line.width, line.height)
-                if len(runs) == len(line.runs)
-                else Bounds.union(tuple(line.run_bounds(run) for run in runs))
-            )
-            box = extent.translated(bounds.x, y)
-            row = replace(
-                line,
-                runs=tuple(replace(r, x=r.x - extent.x) for r in runs),
-                baseline=line.baseline - extent.y,
-                width=box.width,
-                height=box.height,
-                wrap_space=None,
-            )
-            parts.append(
-                measured_text_drawable(
-                    name,
-                    box,
-                    metadata.for_part(),
-                    box,
-                    "".join(run.text for run in runs),
-                    MeasuredRichText((row,), box.width, box.height),
-                    box.width,
-                    gradient=gradient,
-                    place_rows=True,
-                )
-            )
-        y += line.height
-    return _ParagraphParts(identity, bounds, metadata, tuple(parts), tuple(slots))

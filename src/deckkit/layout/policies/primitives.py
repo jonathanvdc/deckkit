@@ -37,7 +37,7 @@ from .. import (
     StackAxis,
 )
 from .containers import FlexWeight, StretchCrossAxis
-from .inline import InlineBoxes, inline_positions
+from .inline import InlineBoxes, InlineFragments
 
 
 @dataclass(frozen=True)
@@ -137,7 +137,9 @@ class TextLayout:
             measured_text.width,
             measured_text.height,
             presentation_data=geometry,
-            values=inline_positions(geometry) if inline else LayoutValues(),
+            values=LayoutValues().with_value(InlineFragments, geometry.paragraph)
+            if inline
+            else LayoutValues(),
             exports=LayoutExports(anchors=anchors, vertical_guides=guides),
         )
 
