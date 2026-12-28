@@ -47,6 +47,7 @@ from .ellipse import Ellipse
 from .grid import Grid, GridCell, GridRow
 from .hstack import HStack
 from .image import Image
+from .inline import Inline, InlineContent
 from .layout_view import LayoutView
 from .line import Line
 from .modifier_views import FontSizeGroup
@@ -93,6 +94,8 @@ __all__ = [
     "GridRow",
     "HStack",
     "Image",
+    "Inline",
+    "InlineContent",
     "InlineField",
     "LayoutView",
     "Line",

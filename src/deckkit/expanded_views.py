@@ -24,6 +24,7 @@ from .drawables import (
     DrawableRectangle,
 )
 from .drawables.drawable import TextSource
+from .drawables.inline import inline_text_drawable
 from .drawables.rich_text import measured_text_drawable
 from .effects import ResolvedShadow, resolve_shadow
 from .geometry import ConnectorGeometry, PathGeometry, Point
@@ -371,18 +372,20 @@ class ExpandedText(ExpandedPrimitive):
                     bounds, x=bounds.x + offset, width=bounds.width - offset
                 )
                 text = text[self.indent_end :]
+        metadata = replace(
+            metadata,
+            text_source=TextSource(self.source, geometry, self.text_roles, measured),
+        )
+        if any(
+            r.inline_index is not None for line in measured.lines for r in line.runs
+        ):
+            return inline_text_drawable(
+                self.identity, bounds, metadata, measured, self.gradient
+            )
         return measured_text_drawable(
             self.identity,
             bounds,
-            replace(
-                metadata,
-                text_source=TextSource(
-                    self.source,
-                    geometry,
-                    self.text_roles,
-                    measured,
-                ),
-            ),
+            metadata,
             bounds,
             text,
             geometry.measured,

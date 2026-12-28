@@ -39,6 +39,7 @@ from ._ranges import SelectableText, _RangeEdit, _RangeStyle, _TextRanges
 from .build_animation import BuildAnimatedView, BuildSlot
 from .composite_view import CompositeView
 from .decorations import DecoratedText
+from .inline import InlineContent, _InlineParagraph
 from .primitive_view import _TextPrimitive
 from .view import View
 
@@ -99,6 +100,11 @@ class TextSpan(Linkable):
             raise ValueError(
                 "TextSpan cannot contain newlines; use separate TextLine values"
             )
+
+
+@dataclass(frozen=True)
+class _ObjectSpan(TextSpan):
+    index: int = 0
 
 
 @dataclass(frozen=True)
@@ -252,10 +258,11 @@ def _styled_lines(
                 for index in sorted(active):
                     combined = combined.overlay(styles[index].style)
                 spans.append(
-                    TextSpan(
-                        span.text[left - offset : right - offset],
-                        combined,
-                        link=span.link,
+                    replace(
+                        span,
+                        text=span.text[left - offset : right - offset],
+                        style=combined,
+                        key=None,
                     )
                 )
                 left = right
@@ -328,7 +335,7 @@ class Text(_TextRanges, _TextPrimitive):
     @overload
     def compose(
         cls,
-        *parts: str | TextSpan | TextBoundary | InlineField,
+        *parts: str | TextSpan | TextBoundary | InlineField | InlineContent,
         flow: TextFlow = "wrapped",
         fill: LinearGradient | None = None,
         text_role: str | None = None,
@@ -337,17 +344,39 @@ class Text(_TextRanges, _TextPrimitive):
     @classmethod
     def compose(
         cls,
-        *parts: str | TextSpan | TextBoundary | InlineField,
+        *parts: str | TextSpan | TextBoundary | InlineField | InlineContent,
         flow: TextFlow = "wrapped",
         fill: LinearGradient | None = None,
         text_role: str | None = None,
     ) -> SelectableText:
         """Compose literals and fragments. Dynamic fields resolve at build time."""
+        fragments: list[str | TextSpan | TextBoundary | InlineField] = []
+        objects: list[View] = []
+        for part in parts:
+            if isinstance(part, (str, TextSpan, TextBoundary, InlineField)):
+                fragments.append(part)
+            elif isinstance(part, InlineContent):
+                item = part.as_inline()
+                fragments.append(
+                    _ObjectSpan("\ufffc", key=item.key, index=len(objects))
+                )
+                objects.append(item.view)
+            else:
+                raise TypeError(
+                    "Use strings, TextSpan, TextBoundary, InlineField or Inline(view) in Text.compose, or build separate TextLine values"
+                )
+        paragraph = cls._paragraph(tuple(fragments), flow, fill, text_role)
+        return _InlineParagraph(paragraph, *objects) if objects else paragraph
+
+    @classmethod
+    def _paragraph(
+        cls,
+        parts: tuple[str | TextSpan | TextBoundary | InlineField, ...],
+        flow: TextFlow,
+        fill: LinearGradient | None,
+        text_role: str | None,
+    ) -> SelectableText:
         static = tuple(p for p in parts if not isinstance(p, InlineField))
-        if not all(isinstance(p, (str, TextSpan, TextBoundary)) for p in static):
-            raise TypeError(
-                "Use strings, TextSpan, TextBoundary or InlineField in Text.compose, or build separate TextLine values"
-            )
         if len(static) == len(parts):
             return cls(
                 *_compose_lines(static),
@@ -409,7 +438,9 @@ class Text(_TextRanges, _TextPrimitive):
                     if span.key in spans:
                         raise ValueError(f"Duplicate text anchor {span.key!r}")
                     spans[span.key] = TextRange(offset, end)
-                if span.link is not None and span.key is None:
+                if (
+                    span.link is not None or isinstance(span, _ObjectSpan)
+                ) and span.key is None:
                     if offset == end:
                         raise ValueError("A linked span requires nonempty text")
                     links.append(TextRange(offset, end))
@@ -469,7 +500,14 @@ class Text(_TextRanges, _TextPrimitive):
                 "".join(s.text for s in line.spans), (len(s.text) for s in line.spans)
             )
             for span, (start, end) in zip(line.spans, ranges):
-                roles.extend([span.style.text_role or self.text_role] * (end - start))
+                roles.extend(
+                    [
+                        None
+                        if isinstance(span, _ObjectSpan)
+                        else span.style.text_role or self.text_role
+                    ]
+                    * (end - start)
+                )
         return tuple(roles)
 
     def _resolved_lines(
@@ -498,9 +536,16 @@ class Text(_TextRanges, _TextPrimitive):
                         color(span.style.background)
                         if span.style.background is not None
                         else None,
-                        line_height=typography.line_height,
+                        line_height=None
+                        if isinstance(span, _ObjectSpan)
+                        else typography.line_height,
+                        inline_index=span.index
+                        if isinstance(span, _ObjectSpan)
+                        else None,
                         link=span.link,
-                        baseline_shift=span.style.baseline_shift or 0.0,
+                        baseline_shift=0.0
+                        if isinstance(span, _ObjectSpan)
+                        else span.style.baseline_shift or 0.0,
                         fallback_fonts=typography.fallback_fonts,
                         underline=(
                             color(span.style.underline.color),

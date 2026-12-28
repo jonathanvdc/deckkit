@@ -1,3 +1,5 @@
+import pytest
+
 from deckkit.fonts import FileFontResolver, Font
 from deckkit.measurement import (
     InlineBox,
@@ -33,3 +35,71 @@ def test_adjacent_inline_objects_set_row_extents(font):
     assert (line.width, line.height, line.baseline) == (pt(28), pt(33), pt(20))
     assert [line.run_bounds(run).y for run in line.runs] == [pt(0), pt(8)]
     assert line.source_offsets == (1, 2)
+
+
+def test_inline_contents_wrap_and_keep_range_anchors(tmp_path):
+    from zipfile import ZipFile
+
+    from pptx import Presentation
+
+    from deckkit import Deck
+    from deckkit.views import (
+        Inline,
+        InlineField,
+        Rectangle,
+        Slide,
+        Text,
+        TextSelection,
+        TextSpan,
+    )
+
+    badge = Inline(
+        Rectangle().frame(width=pt(60), height=pt(30)).key("badge"), key="mark"
+    )
+    paragraph = (
+        Text.compose(
+            InlineField(lambda c: "Start"), " ", badge, TextSpan("!", key="tail")
+        )
+        .font(size=pt(18))
+        .highlight(TextSelection.span("mark"))
+        .key("label")
+    )
+    deck = Deck([Slide(paragraph.frame(width=pt(90)))])
+    layout = deck.inspect().slide(1).state().layout
+    view = layout.find(key="badge")
+    label = layout.find(key="label")
+    anchor = label.anchor("mark").bounds
+    assert anchor.center == view.bounds.center
+    assert anchor.height.points == pytest.approx(30)
+    assert label.anchor("tail").bounds.x == view.bounds.x + view.bounds.width
+    assert view.bounds.y > label.bounds.y
+    path = tmp_path / "inline.pptx"
+    deck.write_pptx(path)
+    assert "\ufffc" not in ZipFile(path).read("ppt/slides/slide1.xml").decode()
+    assert [
+        s.text
+        for s in Presentation(path).slides[0].shapes
+        if s.has_text_frame and s.text
+    ] == ["Start", "!"]
+    svg = deck.write_svgs(tmp_path / "svg")[0].read_text()
+    assert "\ufffc" not in svg and "Start" in svg
+
+
+def test_inline_view_contributes_its_custom_baseline_and_never_splits(compiler):
+    from deckkit.views import Inline, Rectangle, Text
+
+    bar = (
+        Rectangle()
+        .frame(width=pt(36), height=pt(42))
+        .alignment_guide("first_baseline", lambda box: pt(23))
+        .key("bar")
+    )
+    view = (
+        Text.compose("x", Inline(bar, key="object"), "y")
+        .anchor("left", "x")
+        .key("caption")
+    )
+    layout = compiler.compile_view(view, inspect=True).inspect().layout
+    label = layout.find(key="caption")
+    assert label.anchor("object").bounds == layout.find(key="bar").bounds
+    assert label.bounds.height == pt(42)
