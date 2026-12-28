@@ -93,6 +93,7 @@ class LayoutNode(ResolvedGeometry, LayoutQuery):
     identity: ViewIdentity
     key: str | None
     scope: KeyScope
+    tags: frozenset[str]
     view_type: type[View]
     layout_type: type[Layout]
     role: ChildRole
@@ -295,6 +296,7 @@ def capture(
             identity=item.identity,
             key=item.key,
             scope=item.scope,
+            tags=item.tags,
             view_type=item.view_type,
             layout_type=item.layout_type,
             role=item.role,

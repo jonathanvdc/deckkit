@@ -64,6 +64,7 @@ class ExpandedMetadata:
     grouped: bool = field(default=False, metadata={"tracked": True})
     name: str | None = None
     link: SlideLink | None = field(default=None, metadata={"tracked": True})
+    tags: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)

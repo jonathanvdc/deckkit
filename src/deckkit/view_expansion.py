@@ -101,7 +101,7 @@ def expand_view(
         modifiers = tuple(
             modifier
             for modifier in value._modifiers
-            if modifier[0] != "variable_occurrence"
+            if modifier[0] not in ("variable_occurrence", "tags")
         )
         mods: dict[str, Any] = dict(modifiers)
         view_type = type(value)
@@ -157,6 +157,9 @@ def expand_view(
             grouped=mods.get("grouped", False),
             name=mods.get("name"),
             link=mods.get("link"),
+            tags=frozenset(
+                name for m in value._modifiers if m[0] == "tags" for name in m[1]
+            ),
         )
         expanded: ExpandedView
         if isinstance(value, PrimitiveView):

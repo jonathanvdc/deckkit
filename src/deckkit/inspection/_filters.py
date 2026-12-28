@@ -18,6 +18,7 @@ _When = Literal["always", "present", "visible"]
 
 class _NodeFilters(TypedDict, total=False):
     key: str | int
+    tag: str
     identity: ViewIdentity
     scope: KeyScope
     view_type: type[object]

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal, TypeVar, Union, overlo
 
 from typing_extensions import Self
 
+from .._tags import tag_set
 from .._xml import require_xml_text
 from ..animation import Animation, Transition
 from ..effects import Shadow, ShadowStyle
@@ -50,6 +51,7 @@ T = TypeVar("T")
 # Tagged tuples preserve the relationship between modifier names and payloads.
 Modifier = Union[
     tuple[Literal["key"], str],
+    tuple[Literal["tags"], frozenset[str]],
     tuple[Literal["link"], "SlideLink"],
     tuple[Literal["animation"], Animation],
     tuple[Literal["transition"], Transition],
@@ -155,6 +157,10 @@ class View:
             (modifier, *self._modifiers) if prepend else (*self._modifiers, modifier)
         )
         return self._copy(modifiers=modifiers)
+
+    def tag(self, name: str, *others: str) -> Self:
+        """Add semantic tags to this placement for inspection and checks."""
+        return self._with(("tags", tag_set((name, *others))))
 
     def key(self, value: str | int) -> Self:
         return self._with(("key", str(value)))

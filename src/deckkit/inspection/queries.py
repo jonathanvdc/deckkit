@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Generic, TypedDict, TypeVar, Union
 
 from typing_extensions import Unpack
 
+from .._tags import tag_name
 from ..drawables import Drawable, DrawableText
 from ..drawables.geometry import drawing_elements
 from ..identity import KeyScope, ViewIdentity
@@ -63,11 +64,17 @@ class LayoutSelector:
     role: ChildRole | None = None
     where: Callable[[LayoutNode], bool] | None = None
     identity: ViewIdentity | None = None
+    tag: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.tag is not None:
+            object.__setattr__(self, "tag", tag_name(self.tag))
 
     def matches(self, node: LayoutNode) -> bool:
         return (
             (self.identity is None or self.identity == node.identity)
             and (self.key is None or node.key == str(self.key))
+            and (self.tag is None or self.tag in node.tags)
             and (self.scope is None or node.scope == self.scope)
             and (self.view_type is None or issubclass(node.view_type, self.view_type))
             and (

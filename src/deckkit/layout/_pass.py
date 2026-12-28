@@ -204,6 +204,7 @@ class LayoutPass:
             meta.role,
             LayoutTraits(meta.hidden, preferences),
             tuple(keyed),
+            tags=meta.tags,
         )
 
         self.resolver.register(

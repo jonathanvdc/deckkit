@@ -273,6 +273,7 @@ class LayoutOccurrence:
     role: ChildRole
     traits: LayoutTraits
     keyed_descendants: tuple[ViewIdentity, ...] = field(default=(), repr=False)
+    tags: frozenset[str] = frozenset()
 
     @property
     def anchor_owners(self) -> tuple[ViewIdentity, ...]:
