@@ -52,22 +52,18 @@ class Variants(LayoutView, Generic[_Key]):
         if selection not in alternatives:
             raise ValueError(f"Unknown variant {selection!r}")
         object.__setattr__(self, "selection", selection)
-        if reserve is None:
-            if vertical_alignment is not None:
-                raise ValueError("Guide alignment requires reserving height")
-            if not isinstance(alignment, RelativePoint):
-                raise TypeError("Variants alignment must be a RelativePoint")
-            content = alternatives[selection]
-            spec = None
-            reference_keys: tuple[_Key, ...] = ()
-        else:
-            options = dict(alternatives)
-            content = options.pop(selection)
-            reference_keys = tuple(options)
-            references = tuple(_as_view(v, "Variant") for v in options.values())
-            spec = SizeReservationSpec(
-                references, reserve, alignment, vertical_alignment
-            )
+        content = alternatives[selection]
+        reference_keys = (
+            tuple(k for k in alternatives if k != selection)
+            if reserve is not None
+            else ()
+        )
+        spec = SizeReservationSpec.for_selection(
+            (_as_view(alternatives[k], "Variant") for k in reference_keys),
+            reserve,
+            alignment,
+            vertical_alignment,
+        )
         object.__setattr__(self, "_reservation", spec)
         object.__setattr__(self, "_reference_keys", reference_keys)
         # Keep the selected child in the same slot regardless of reservation.

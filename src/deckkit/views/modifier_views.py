@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Hashable, Sequence
+from collections.abc import Hashable, Iterable, Sequence
 from dataclasses import dataclass
 
 from .._font_fitting import FontSizeRange, FontSizeSet, font_sizes
@@ -101,6 +101,23 @@ class SizeReservationSpec:
             resolve_vertical_alignment(self.vertical_alignment)
             if not AxisSet.of(self.axes).height:
                 raise ValueError("Guide alignment requires reserving height")
+
+    @classmethod
+    def for_selection(
+        cls,
+        peers: Iterable[View],
+        reserve: Axes | None,
+        alignment: RelativePoint,
+        vertical_alignment: VerticalAlignmentName | VerticalAlignment | None = None,
+    ) -> SizeReservationSpec | None:
+        """Leave peer construction lazy until a shared size is requested."""
+        if reserve is not None:
+            return cls(tuple(peers), reserve, alignment, vertical_alignment)
+        if vertical_alignment is not None:
+            raise ValueError("Guide alignment requires reserving height")
+        if not isinstance(alignment, RelativePoint):
+            raise TypeError("Expected a RelativePoint for alignment")
+        return None
 
     def layout(self, variants: tuple[Hashable, ...] = ()) -> ReservedSizeLayout:
         guide = (
