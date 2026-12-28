@@ -15,7 +15,7 @@ from ..geometry import Bounds
 from ..layout import AxisSet, Placement
 from ..layout.policies.math import MathLayout
 from ..math._boxes import MathGeometry
-from ..math.expressions import MathExpr, Named, Path
+from ..math.expressions import MathExpr, Path, term_paths
 from ..math.parser import parse_math
 from ..math.selection import Match, Selection, resolve
 from ..theme import (
@@ -57,15 +57,10 @@ class Math(PrimitiveView):
             raise TypeError("Math requires a string or mathematical expression")
         if not isinstance(display, bool):
             raise TypeError("display must be a boolean")
-        names: dict[str, Match] = {}
-        for path, item in expression.walk():
-            if len(path) > 100:
-                raise ValueError("Mathematical expressions may nest at most 100 levels")
-            if isinstance(item, Named):
-                if item.name in names:
-                    raise ValueError(f"Duplicate math term {item.name!r}")
-                names[item.name] = (path,)
-        object.__setattr__(self, "_anchors", tuple(names.items()))
+        anchors = tuple(
+            (name, (path,)) for name, path in term_paths(expression).items()
+        )
+        object.__setattr__(self, "_anchors", anchors)
         object.__setattr__(self, "expression", expression)
         object.__setattr__(self, "display", display)
 

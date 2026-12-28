@@ -8,8 +8,16 @@ from functools import cached_property
 from typing import Literal
 
 from .._sequence_matching import MatchItem, match_sequence, moved_indices
-from .expressions import MathExpr, Named, Path, Row, Symbol, unwrapped
-from .selection import signature
+from .expressions import (
+    MathExpr,
+    Named,
+    Path,
+    Row,
+    Symbol,
+    signature,
+    term_paths,
+    unwrapped,
+)
 
 MathChangeKind = Literal["added", "removed", "moved", "edited"]
 
@@ -56,6 +64,11 @@ class MathComparison:
 
     before: MathExpr | None
     after: MathExpr
+
+    def __post_init__(self) -> None:
+        if self.before is not None:
+            term_paths(self.before)
+        term_paths(self.after)
 
     @cached_property
     def alignment(self) -> tuple[TermChange, ...]:

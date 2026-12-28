@@ -65,3 +65,29 @@ def test_repeated_highlights_keep_disjoint_geometry_and_unchanged_metrics():
         "#226644",
         "#721B32",
     ]
+
+
+def test_selection_follows_structural_child_order_and_validates_custom_matches():
+    tree = parse_math(r"\sqrt[x]{x} + a^x_x")
+    assert MathSelection.expression("x", occurrence="all").resolve(tree) == (
+        ((0, 0),),
+        ((0, 1),),
+        ((2, 1),),
+        ((2, 2),),
+    )
+    for bad in [(), ((),), (((3,),),), (((0,), (0, 1)),), (((2,),), ((0,),))]:
+
+        class Broken(MathSelection):
+            def select(self, expression, matches=bad):
+                return matches
+
+        with pytest.raises(ValueError):
+            Math(tree).highlight(Broken())
+
+
+def test_comparisons_reject_duplicate_term_names_at_any_depth():
+    from deckkit.math import MathComparison
+
+    expr = parse_math(r"\term{a}{y} + \sqrt{\term{a}{x}}")
+    with pytest.raises(ValueError, match="Duplicate"):
+        MathComparison(None, expr)

@@ -3,20 +3,17 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Hashable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Literal, Union
 
 from .expressions import (
-    Delimited,
     MathExpr,
-    Matrix,
     Named,
     Path,
     Row,
-    Script,
-    Symbol,
     linear_text,
+    signature,
     unwrapped,
 )
 from .parser import parse_math
@@ -24,21 +21,6 @@ from .parser import parse_math
 # One occurrence can span several adjacent siblings. Each path is local
 # to one expression, never a term identity across versions.
 Match = tuple[Path, ...]
-
-
-def signature(item: MathExpr) -> Hashable:
-    """Compare mathematical structure independently of author-supplied keys."""
-    item = unwrapped(item)
-    if isinstance(item, Symbol):
-        return item
-    detail: Hashable = None
-    if isinstance(item, Script):
-        detail = item.lower is not None
-    elif isinstance(item, Matrix):
-        detail = len(item.rows)
-    elif isinstance(item, Delimited):
-        detail = (item.left, item.right)
-    return type(item), detail, tuple(map(signature, item.children))
 
 
 class MathSelection(ABC):
@@ -53,13 +35,37 @@ class MathSelection(ABC):
     def expression(
         pattern: str | MathExpr, *, occurrence: int | Literal["all"] | None = None
     ) -> MathSelection:
-        """Find a subtree or consecutive run of row atoms in source order."""
+        """Find a subtree or consecutive run of row atoms in tree order."""
         return _Expression(
             parse_math(pattern) if isinstance(pattern, str) else pattern, occurrence
         )
 
-    @abstractmethod
     def resolve(self, expression: MathExpr) -> tuple[Match, ...]:
+        """Validate the paths returned by a selector, including custom queries."""
+        groups = self.select(expression)
+        if not isinstance(groups, tuple) or not groups:
+            raise ValueError("A math selection must contain at least one match")
+        paths = {path for path, _ in expression.walk()}
+        previous: Path | None = None
+        for group in groups:
+            if not isinstance(group, tuple) or not group:
+                raise ValueError("A math match must contain at least one path")
+            for path in group:
+                if (
+                    not isinstance(path, tuple)
+                    or any(type(i) is not int for i in path)
+                    or path not in paths
+                ):
+                    raise ValueError(f"Invalid math selection path {path!r}")
+                if previous is not None and (
+                    path <= previous or path[: len(previous)] == previous
+                ):
+                    raise ValueError("Math matches must be disjoint and in tree order")
+                previous = path
+        return groups
+
+    @abstractmethod
+    def select(self, expression: MathExpr) -> tuple[Match, ...]:
         """Return disjoint occurrences in expression order."""
 
 
@@ -67,7 +73,7 @@ class MathSelection(ABC):
 class _Term(MathSelection):
     name: str
 
-    def resolve(self, expression: MathExpr) -> tuple[Match, ...]:
+    def select(self, expression: MathExpr) -> tuple[Match, ...]:
         matches = tuple(
             (path,)
             for path, item in expression.walk()
@@ -90,7 +96,7 @@ class _Expression(MathSelection):
         if which not in (None, "all") and (type(which) is not int or which < 1):
             raise ValueError("Expected a one-based occurrence or 'all'")
 
-    def resolve(self, expression: MathExpr) -> tuple[Match, ...]:
+    def select(self, expression: MathExpr) -> tuple[Match, ...]:
         pattern = unwrapped(self.pattern)
         target = signature(pattern)
         span = tuple(map(signature, pattern.items)) if isinstance(pattern, Row) else ()

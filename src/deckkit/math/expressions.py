@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Hashable, Iterable, Iterator
 from dataclasses import dataclass
 from typing import Literal, get_args
 
@@ -205,6 +205,36 @@ def unwrapped(expr: MathExpr) -> MathExpr:
     while isinstance(expr, Named):
         expr = expr.body
     return expr
+
+
+def signature(item: MathExpr) -> Hashable:
+    """Compare mathematical structure independently of author-supplied keys."""
+    item = unwrapped(item)
+    if isinstance(item, Symbol):
+        return item
+    detail: Hashable = None
+    if isinstance(item, Script):
+        detail = item.lower is not None
+    elif isinstance(item, Matrix):
+        detail = len(item.rows)
+    elif isinstance(item, Delimited):
+        detail = (item.left, item.right)
+    return type(item), detail, tuple(map(signature, item.children))
+
+
+def term_paths(expr: MathExpr) -> dict[str, Path]:
+    """Check tree depth and uniqueness of all local term names."""
+    if not isinstance(expr, MathExpr):
+        raise TypeError("Expected a mathematical expression")
+    names: dict[str, Path] = {}
+    for path, item in expr.walk():
+        if len(path) > 100:
+            raise ValueError("Mathematical expressions may nest at most 100 levels")
+        if isinstance(item, Named):
+            if item.name in names:
+                raise ValueError(f"Duplicate math term {item.name!r}")
+            names[item.name] = path
+    return names
 
 
 def _kind(expr: MathExpr) -> SymbolKind:
