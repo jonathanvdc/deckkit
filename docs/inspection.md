@@ -534,7 +534,10 @@ An edge may leave its own enclosure. Re-entering an endpoint is a
 conflict even when clearance is zero. Pass the checks to `LayoutOverlay`
 to see missed attachments and conflicts. Across builds,
 `stable_ports(key="left")` checks target identities and contact points,
-allowing changes to the gap or intermediate bends.
+allowing changes to the gap or intermediate bends. Its `PortContacts`
+evidence includes `targets` for both identities and `source` and `target`
+for the contact points in slide coordinates. The message distinguishes
+a new target from movement of the same contact.
 
 ## Choose overlay layers
 

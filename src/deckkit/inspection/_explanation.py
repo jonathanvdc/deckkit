@@ -12,7 +12,13 @@ from .._font_fitting import FontFitDecision
 from .._selection import slide_address
 from ..fitting import AlternativeFitDecision, FitCandidate, LargestFitDecision
 from ..identity import KeySegment, RootSegment, ViewIdentity
-from ..layout import DIMENSIONS, AxisSet, ConstraintFailure
+from ..layout import (
+    DIMENSIONS,
+    AnchorTarget,
+    AxisSet,
+    ConstraintFailure,
+    ExportedAnchor,
+)
 from ..layout.policies import GridDecisions
 from ..layout.provenance import SizeExpression
 from ..units import Length, exceeds, matches, pt
@@ -39,6 +45,13 @@ def _scoped_name(identity: ViewIdentity) -> str:
         if isinstance(segment, KeySegment):
             return f"{name} in {segment.key!r}"
     return name
+
+
+def describe_target(target: AnchorTarget) -> str:
+    """A scoped placement name, including its exported anchor when present."""
+    if isinstance(target, ExportedAnchor):
+        return f"anchor {target.name!r} on {_scoped_name(target.owner)}"
+    return _scoped_name(target)
 
 
 def _value(key: object) -> str:

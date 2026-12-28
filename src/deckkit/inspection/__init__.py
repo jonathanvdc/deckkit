@@ -65,6 +65,7 @@ from .spatial import (
     spatial_pairs,
 )
 from .stability import (
+    PortContacts,
     StabilityCheck,
     StabilityDetails,
     StabilityFailure,
@@ -128,6 +129,7 @@ __all__ = [
     "OverlayMark",
     "PlacementComparison",
     "PlacementConflict",
+    "PortContacts",
     "SceneCheck",
     "SceneInspection",
     "Severity",

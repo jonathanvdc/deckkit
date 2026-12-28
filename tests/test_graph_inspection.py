@@ -252,4 +252,34 @@ def test_port_stability_ignores_gap_but_not_retargeting_at_same_location():
     assert report.check(stable_path(key="link", through_step=1))
     (issue,) = report.check(stable_ports(key="link"))
     assert issue.location.step == 2
-    assert issue.details.before[1:] == issue.details.after[1:]
+    assert issue.details.before.source == issue.details.after.source
+    assert issue.details.before.target == issue.details.after.target
+    assert "target changed from Text 'b' to Text 'c'" in issue.message
+
+
+def test_port_stability_describes_moved_and_retargeted_member_contacts():
+    from deckkit.animation import SlideTimeline
+    from deckkit.inspection import stable_ports
+
+    class Example(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            step = context.state["step"]
+            member = "y" if step else "x"
+            return Graph(
+                {"a": NodeGroup({"x": "x", "y": "y"}), "b": "B"},
+                [Edge(Port("a", member), Port("b", side="left"), key="link")],
+                layout=ExplicitLayout(
+                    {
+                        "a": Point(pt(0), pt(0)),
+                        "b": Point(pt(90), pt(10 * step)),
+                    }
+                ),
+            )
+
+    (issue,) = Deck([Example()]).inspect().check(stable_ports(key="link"))
+    assert "source changed from anchor 'x'" in issue.message
+    assert "to anchor 'y'" in issue.message
+    assert "target moved 10 pt down" in issue.message

@@ -6,7 +6,7 @@ import reprlib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from enum import Enum
-from typing import TYPE_CHECKING, Generic, TypeVar, Union, overload
+from typing import TYPE_CHECKING, Generic, NamedTuple, TypeVar, Union, overload
 
 from typing_extensions import Unpack
 
@@ -15,6 +15,7 @@ from ..geometry import Bounds, PathGeometry, Point, RelativePoint
 from ..identity import ViewIdentity
 from ..layout import AnchorGeometry, ConnectorTargets
 from ..units import Length
+from ._explanation import describe_target
 from ._filters import _LayoutFilters, _Options, _When, _Window
 from .checks import Check, DiagnosticCode, SlideCheck
 from .comparison import (
@@ -45,6 +46,14 @@ _Metric = Union[
     None,
 ]
 _M = TypeVar("_M", bound=_Metric)
+
+
+class PortContacts(NamedTuple):
+    """Connector targets and untrimmed contact points in slide coordinates."""
+
+    targets: ConnectorTargets
+    source: Point
+    target: Point
 
 
 class StabilityFailure(str, Enum):
@@ -92,6 +101,19 @@ class StabilityDetails(Generic[_T_co]):
 def _describe(a: object, b: object, tolerance: Length | None) -> str:
     if a is None or b is None:
         return "became unavailable" if b is None else "became available"
+    if isinstance(a, PortContacts) and isinstance(b, PortContacts):
+        changes = []
+        for end, previous, current, start, finish in (
+            ("source", a.targets.start, b.targets.start, a.source, b.source),
+            ("target", a.targets.end, b.targets.end, a.target, b.target),
+        ):
+            if previous != current:
+                changes.append(
+                    f"{end} changed from {describe_target(previous)} to {describe_target(current)}"
+                )
+            elif _changed(start, finish, tolerance):
+                changes.append(f"{end} " + _describe(start, finish, tolerance))
+        return " and ".join(changes)
     if isinstance(a, Point) and isinstance(b, Point):
         distances = []
         for d, positive, negative in (
@@ -397,17 +419,19 @@ def stable_bounds(
 
 def stable_ports(
     selector: LayoutSelector | None = None, **options: Unpack[_Options]
-) -> StabilityCheck[tuple[ConnectorTargets, Point, Point] | None]:
+) -> StabilityCheck[PortContacts | None]:
     """Compare endpoint identities and untrimmed contacts, allowing the route to change."""
 
-    def contacts(node: LayoutNode) -> tuple[ConnectorTargets, Point, Point] | None:
+    def contacts(node: LayoutNode) -> PortContacts | None:
         targets = node.exports.targets
         start, end = node.anchor("start"), node.anchor("end")
         if targets is None or start is None or end is None:
             return None
-        return targets, start.bounds.center, end.bounds.center
+        return PortContacts(targets, start.bounds.center, end.bounds.center)
 
-    return _rule(selector, DiagnosticCode.UNSTABLE_PORTS, "Ports", contacts, **options)
+    return _rule(
+        selector, DiagnosticCode.UNSTABLE_PORTS, "Connector", contacts, **options
+    )
 
 
 def stable_path(
