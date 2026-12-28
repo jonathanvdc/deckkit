@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Generic, TypedDict, TypeVar, Union
 from typing_extensions import Unpack
 
 from .._tags import tag_name
-from ..drawables import Drawable, DrawableText
+from ..drawables import Drawable, DrawableMath, DrawableText
 from ..drawables.geometry import drawing_elements
 from ..identity import KeyScope, ViewIdentity
 from ..layout import ChildRole
@@ -253,8 +253,11 @@ class DrawingQuery(Query[Drawable]):
             owners = {node.identity for node in self.layout.subtree(within).walk()}
         return self._select(
             lambda d: (
-                (text is None or (isinstance(d, DrawableText) and d.text == text))
-                and (drawable_type is None or isinstance(d, drawable_type))
+                (drawable_type is None or isinstance(d, drawable_type))
+                and (
+                    text is None
+                    or (isinstance(d, (DrawableText, DrawableMath)) and d.text == text)
+                )
                 and (identity is None or d.identity == identity)
                 and (owners is None or self._owners[id(d)] in owners)
             ),

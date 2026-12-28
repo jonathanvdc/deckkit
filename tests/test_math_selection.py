@@ -109,3 +109,18 @@ def test_background_padding_preserves_term_anchor_and_layout():
 def test_invalid_term_colors_fail_when_authoring_a_formula():
     with pytest.raises(TypeError, match="Color"):
         Math("x").style("x", foreground="#cc5533")
+
+
+def test_inspect_equations_by_linear_text_type_and_authored_scope():
+    from deckkit.drawables import DrawableMath
+    from deckkit.views import Text, VStack
+
+    body = VStack(
+        Math("x^2").key("eq"), Text.compose("Area ", Math("x^2")), Text("x^2")
+    )
+    scene = Deck([Slide(body)]).inspect().slide(1).state()
+    assert len(scene.drawing.find_all(text="x^2")) == 3
+    equations = scene.drawing.find_all(drawable_type=DrawableMath, text="x^2")
+    assert len(equations) == 2
+    equation = scene.drawing.find(text="x^2", within=scene.layout.find(key="eq"))
+    assert equation is equations[0]

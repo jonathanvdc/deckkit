@@ -63,6 +63,9 @@ sizing references and intermediate font-fitting probes have no placement.
   geometry with `visible=False`. Missing or unavailable anchors return `None`.
 - `scene.drawing.find_all(text="Results")` searches exact text runs in the
   emitted drawing tree, including generated content such as chart labels.
+  This also matches the linear text of an equation, for example `text="x^2"`.
+  Use `drawable_type=DrawableMath` from `deckkit.drawables` to limit matches
+  to equations.
   You can also search by `drawable_type` or string `identity`. These are
   drawing primitives with their original group transforms.
 
