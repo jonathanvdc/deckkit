@@ -202,3 +202,15 @@ def test_matrix_declares_all_editable_columns():
     root = _equation(r"\begin{matrix}1&2&3\\4&5&6\end{matrix}")
     count = root.find(".//{*}mPr/{*}mcs/{*}mc/{*}mcPr/{*}count")
     assert list(count.attrib.values()) == ["3"]
+
+
+def test_extreme_office_operator_depth_fails_before_writing_an_unreadable_file(
+    tmp_path,
+):
+    import pytest
+
+    deck = Deck([Slide(Math(r"\sum " * 130 + "x"))])
+    destination = tmp_path / "depth.pptx"
+    with pytest.raises(ValueError, match="too deeply"):
+        deck.write_pptx(destination)
+    assert not destination.exists()

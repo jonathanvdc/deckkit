@@ -95,6 +95,19 @@ def _fallback(shape: Any, node: DrawableMath, ids: Iterator[int]) -> Any:
     return group
 
 
+def _check_depth(shape: Any) -> None:
+    """Reject XML that cannot be reopened with the standard lxml reader."""
+    from lxml import etree
+
+    # The markup compatibility wrapper adds two ancestors. Office Math
+    # nests operands of consecutive large operators even for a flat row.
+    depth = 2 + sum(1 for _ in shape.iterancestors())
+    for event, _ in etree.iterwalk(shape, events=("start", "end")):
+        depth += 1 if event == "start" else -1
+        if depth > 256:
+            raise ValueError("Equation nested too deeply for PowerPoint XML")
+
+
 def wrap_equations(equations: list[tuple[Any, DrawableMath]]) -> None:
     """Finalize the native and outline alternatives after timing and hyperlinks."""
     from lxml import etree
@@ -106,6 +119,7 @@ def wrap_equations(equations: list[tuple[Any, DrawableMath]]) -> None:
     root = equations[0][0].getroottree().getroot()
     ids = count(1 + max(int(n.get("id")) for n in root.iter(qn("p:cNvPr"))))
     for shape, node in equations:
+        _check_depth(shape)
         fallback = _fallback(shape, node, ids)
         alternate = etree.Element(f"{{{_MC}}}AlternateContent", nsmap={"mc": _MC})
         shape.getparent().replace(shape, alternate)
