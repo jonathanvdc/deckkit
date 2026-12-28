@@ -6,7 +6,7 @@ from collections.abc import Callable, Mapping, Sequence
 from copy import copy
 from dataclasses import dataclass, replace
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, TypeVar, Union, overload
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, TypeVar, Union
 
 from typing_extensions import Self
 
@@ -29,6 +29,7 @@ from ..tokens import (
     _assignments,
 )
 from ..units import Length, pt
+from ._links import Linkable
 
 if TYPE_CHECKING:
     from ..fonts import Font
@@ -141,7 +142,7 @@ class _FontChanges(TokenAssignment[Typography]):
         )
 
 
-class View:
+class View(Linkable):
     default_font_role: ClassVar[DesignToken[Typography]] = TextStyle
     _modifiers: tuple[Modifier, ...] = ()
 
@@ -166,27 +167,8 @@ class View:
     def key(self, value: str | int) -> Self:
         return self._with(("key", str(value)))
 
-    @overload
-    def link_to(
-        self, slide: str, *, tooltip: str | None = None, optional: bool = False
-    ) -> Self: ...
-    @overload
-    def link_to(
-        self, *, section: str, tooltip: str | None = None, optional: bool = False
-    ) -> Self: ...
-
-    def link_to(
-        self,
-        slide: str | None = None,
-        *,
-        section: str | None = None,
-        tooltip: str | None = None,
-        optional: bool = False,
-    ) -> Self:
-        """Make the visible contents jump to a slide or section by key."""
-        from ..structure import SlideLink
-
-        return self._with(("link", SlideLink(slide, section, tooltip, optional)))
+    def _with_link(self, link: SlideLink) -> Self:
+        return self._with(("link", link))
 
     def with_token(
         self, token: DesignToken[T], assignment: T | TokenAssignment[T]

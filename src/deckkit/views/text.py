@@ -35,6 +35,7 @@ from ..theme import (
     TextStyle,
     _validate_text_role,
 )
+from ._links import Linkable
 from ._ranges import _RangeStyle, _TextRanges
 from .build_animation import BuildAnimatedView, BuildSlot
 from .composite_view import CompositeView
@@ -47,32 +48,14 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
-class TextSpan:
+class TextSpan(Linkable):
     text: str
     style: SpanStyle = field(default_factory=SpanStyle)
     key: str | None = None
     link: SlideLink | None = None
 
-    @overload
-    def link_to(
-        self, slide: str, *, tooltip: str | None = None, optional: bool = False
-    ) -> Self: ...
-
-    @overload
-    def link_to(
-        self, *, section: str, tooltip: str | None = None, optional: bool = False
-    ) -> Self: ...
-
-    def link_to(
-        self,
-        slide: str | None = None,
-        *,
-        section: str | None = None,
-        tooltip: str | None = None,
-        optional: bool = False,
-    ) -> Self:
-        """Make just this fragment a slide or section jump."""
-        return replace(self, link=SlideLink(slide, section, tooltip, optional))
+    def _with_link(self, link: SlideLink) -> Self:
+        return replace(self, link=link)
 
     @classmethod
     def code(
