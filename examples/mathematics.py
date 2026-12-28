@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 from enum import auto
+from fractions import Fraction
 from pathlib import Path
 
 from deckkit import Deck
-from deckkit.animation import SlideTimeline, StepEnum
+from deckkit.animation import (
+    Animation,
+    FallbackPolicy,
+    SlideTimeline,
+    StepEnum,
+    Transition,
+)
 from deckkit.annotations import Anchor, Annotated, Beside, Label
 from deckkit.backends import pptx, svg
 from deckkit.canvas import (
@@ -24,7 +31,8 @@ from deckkit.canvas import (
 )
 from deckkit.canvas import Path as Curve
 from deckkit.geometry import Bounds, Point, RelativePoint
-from deckkit.math import Row, Script, Symbol, parse_math
+from deckkit.math import Delimited, MathExpr, Matrix, Row, Symbol, parse_math
+from deckkit.math import Fraction as MathFraction
 from deckkit.themes import Color
 from deckkit.units import pt
 from deckkit.views import (
@@ -118,19 +126,29 @@ def page(
     )
 
 
-def mosaic(palette: tuple[Color, ...], side: float, gap: float = 4) -> View:
-    """Tile the square in successive L-shaped strips of odd length."""
+def mosaic(
+    palette: tuple[Color, ...], tile: int, *, label_borders: bool = False
+) -> View:
+    """Tiles keep their coordinates as each successive L-shaped border appears."""
+
+    def cell(i: int, j: int) -> View:
+        layer = max(i, j)
+        square = box(tile, tile, palette[layer])
+        if label_borders and i == j:
+            # Count each L at its corner, including the shared corner once.
+            color = PAPER if layer == len(palette) - 1 else INK
+            square = square.overlay(
+                words(str(2 * layer + 1), size=24, color=color, bold=True)
+            )
+        return square.key(f"tile-{i}-{j}").transition(Transition.fade())
+
     n = len(palette)
-    length = (side - (n - 1) * gap) / n
     return VStack(
         *(
-            HStack(
-                *(box(length, length, palette[max(i, j)]) for j in range(n)),
-                spacing=pt(gap),
-            )
+            HStack(*(cell(i, j) for j in range(n)), spacing=pt(4))
             for i in reversed(range(n))
         ),
-        spacing=pt(gap),
+        spacing=pt(4),
     )
 
 
@@ -163,13 +181,17 @@ def cover() -> Slide:
                 LEFT,
             ),
             at(
-                mosaic((GOLD, PEACH, PAPER, MINT, Color("#38B99A"), TEAL), 348, 5),
+                mosaic(
+                    (GOLD, PEACH, PAPER, MINT, Color("#38B99A"), TEAL),
+                    54,
+                    label_borders=True,
+                ),
                 727,
                 296,
             ),
             dark=True,
         ),
-        notes="Start in the lower left corner. Each new color adds a row and a column. The cover uses native rectangles and one editable equation.",
+        notes="Start at the gold tile in the lower left. Each number counts the tiles of its color. Ask how many more tiles the next border would need. A seventh row and column would add thirteen.",
     ).key("cover")
 
 
@@ -199,10 +221,22 @@ class Borders(Slide):
             2,
             "Counting",
             "Why does each border add an odd number?",
-            at(mosaic((TEAL,) * (n - 1) + (GOLD,), 290), 210, 304),
+            at(
+                mosaic((TEAL,) * (n - 1) + (GOLD,), 54),
+                68,
+                454,
+                RelativePoint.bottom_left,
+            ),
             at(
                 VStack(
-                    words(swatch(TEAL), "  Start with ", Math(f"{n - 1}^2"), " tiles."),
+                    words(
+                        swatch(TEAL),
+                        "  Start with ",
+                        Math(f"{n - 1}^2"),
+                        " tiles of 1 cm",
+                        TextSpan.superscript("2"),
+                        " each.",
+                    ),
                     words(
                         swatch(GOLD),
                         "  Add ",
@@ -212,14 +246,10 @@ class Borders(Slide):
                         " on the right.",
                     ),
                     formula.font(size=pt(45)).key("border"),
-                    words(
-                        "Each tile covers 1 cm",
-                        TextSpan.superscript("2"),
-                        ".",
-                        size=20,
-                        color=MUTED,
-                    ),
-                    spacing=pt(29),
+                    box(432, 1, RULE),
+                    words("For side length ", Math("n"), ", the border adds"),
+                    Math("n+(n-1)=2n-1").font(size=pt(29)).foreground_style(TEAL),
+                    spacing=pt(17),
                     alignment="leading",
                 ),
                 426,
@@ -230,19 +260,20 @@ class Borders(Slide):
 
 
 def odd_sum() -> Slide:
-    k = Symbol("k")
-    total = Script(
-        Symbol("∑"), lower=Row(k, Symbol("="), Symbol("1")), upper=Symbol("n")
-    )
-    series = Row(total, parse_math("(2k-1)"))
     proof = AlignedMath(
-        ("S_n", Row(Symbol("="), series)),
+        r"S_n &= \sum_{k=1}^n (2k-1)",
         r"&= \sum_{k=1}^n \left(k^2-(k-1)^2\right)",
         r"&= n^2 - 0^2",
         r"&= n^2",
         vertical_spacing=pt(17),
         horizontal_spacing=pt(9),
     ).font(size=pt(30))
+    # An interior square occurs first with a plus sign, then with a minus.
+    example = Math("(1-0)+(4-1)+(9-4)+(16-9)")
+    for term, color in (("1", CLAY), ("4", TEAL), ("9", CLAY)):
+        example = example.style(
+            MathSelection.expression(term, occurrence="all"), foreground=color
+        )
     return Slide(
         page(
             3,
@@ -259,12 +290,11 @@ def odd_sum() -> Slide:
                         size=23,
                         bold=True,
                     ),
-                    Math(r"(1-0)+(4-1)+(9-4)+(16-9)").font(size=pt(21)),
+                    example.font(size=pt(23)),
                     Math(r"1+3+5+7=16").font(size=pt(31)).foreground_style(TEAL),
-                    words("The same sum in Python", size=18, color=MUTED),
-                    Code("n = 4\nsum(2 * k - 1 for k in range(1, n + 1))").font(
-                        size=pt(15)
-                    ),
+                    box(370, 1, RULE),
+                    words("THE SAME SUM IN PYTHON", size=15, color=MUTED, bold=True),
+                    Code("n = 4\nsum(range(1, 2 * n, 2))").font(size=pt(19)),
                     words(
                         "S",
                         TextSpan.subscript("n"),
@@ -281,34 +311,29 @@ def odd_sum() -> Slide:
                 LEFT,
             ),
         ),
-        notes="Write out the first four differences of squares. Every interior square occurs once with each sign. The first line constructs a sum with typed expressions. The other rows use alignment stops.",
+        notes="Write out the first four differences of squares. Every interior square occurs once with each sign. In the example, pair each colored number with its negative. The only terms left are sixteen and zero. The argument works for any positive integer n.",
     ).key("series")
 
 
 class Expansion(StepEnum):
     PIECES = auto()
-    PAIR = auto()
+    FACTOR = auto()
     COLLECT = auto()
 
 
-def expanded_area(source: str) -> Math:
-    return (
-        Math(source)
-        .style(MathSelection.term("corner"), foreground=CLAY)
-        .style(MathSelection.term("strip"), foreground=TEAL)
-    )
-
-
+# Keep the corner attached to the changing right edge of the two strips.
 EXPANSION = MathEvolution(
     {
-        Expansion.PIECES: expanded_area(r"x^2+\term{corner}{9}+\term{strip}{3x}+3x"),
-        Expansion.PAIR: expanded_area(r"x^2+\term{strip}{3x}+3x+\term{corner}{9}"),
-        Expansion.COLLECT: expanded_area(r"x^2+\term{strip}{6x}+\term{corner}{9}"),
+        Expansion.PIECES: r"x^2+\term{strips}{3x+3x}+\term{corner}{9}",
+        Expansion.FACTOR: r"x^2+\term{strips}{(3+3)x}+\term{corner}{9}",
+        Expansion.COLLECT: r"x^2+\term{strips}{6x}+\term{corner}{9}",
     }
 )
 
 
-def partition() -> View:
+def partition(*, missing: bool = False) -> View:
+    """Reuse the same four regions for expansion and completing the square."""
+
     def region(value: str, w: int, h: int, fill: Color, color: Color) -> View:
         return (
             Math(value)
@@ -318,10 +343,19 @@ def partition() -> View:
             .background(Rectangle(fill=fill))
         )
 
+    corner = (
+        words("?", size=33, color=CLAY, bold=True)
+        .frame(width=pt(81), height=pt(81))
+        .background(
+            Rectangle(fill_opacity=0, stroke=Stroke(CLAY, pt(2), dash=(pt(5), pt(4))))
+        )
+        if missing
+        else region("9", 81, 81, PEACH, CLAY)
+    )
     return VStack(
         HStack(
             region("3x", 189, 81, MINT, TEAL),
-            region("9", 81, 81, PEACH, CLAY),
+            corner.key("corner").transition(Transition.fade()),
             spacing=pt(4),
         ),
         HStack(
@@ -340,22 +374,44 @@ class Expand(Slide):
     def body(self, context: Context) -> View:
         step = Expansion.current(context.state)
         description = {
-            Expansion.PIECES: "The four pieces cover the whole square.",
-            Expansion.PAIR: "Place the two equal strips side by side.",
-            Expansion.COLLECT: "Combine the strips into one term.",
+            Expansion.PIECES: "Add the areas of the four pieces.",
+            Expansion.FACTOR: "Factor out the length the two strips share.",
+            Expansion.COLLECT: "The two widths add up to 6.",
         }
-        area = EXPANSION.at(step, axes="both", alignment=LEFT)
-        if step is not Expansion.COLLECT:
-            area = area.style(
-                MathSelection.expression("3x", occurrence=2), foreground=TEAL
+        strips = MathSelection.term("strips")
+        area = (
+            EXPANSION.at(
+                step, axes="both", alignment=LEFT, vertical_alignment="first_baseline"
             )
+            .style(MathSelection.term("corner"), foreground=CLAY)
+            .style(strips, foreground=TEAL)
+        )
+        if step is not Expansion.PIECES:
+            area = area.highlight(strips, background=MINT, padding=pt(4))
+
         return page(
             4,
             "Algebra",
             "Cut a square into four pieces",
             at(partition(), 216, 310),
-            at(words("SIDE LENGTH", size=15, color=MUTED, bold=True), 429, 196, LEFT),
-            at(Math("x+3").font(size=pt(32)), 428, 234, LEFT),
+            at(
+                words("Each side has length ", Math("x+3"), ".", size=24),
+                428,
+                202,
+                LEFT,
+            ),
+            at(
+                words(
+                    "Two strips of area ",
+                    Math("3x"),
+                    " meet a corner of area ",
+                    Math("9"),
+                    ".",
+                ),
+                428,
+                248,
+                LEFT,
+            ),
             at(
                 HStack(
                     Math("(x+3)^2="),
@@ -367,54 +423,65 @@ class Expand(Slide):
                 318,
                 LEFT,
             ),
-            at(words(description[step], size=21, color=MUTED), 428, 416, LEFT),
+            at(box(452, 1, RULE), 428, 369, LEFT),
+            at(words(description[step], size=21, color=MUTED), 428, 411, LEFT),
         )
 
 
-def complete() -> Slide:
-    def add_nine(expr: str) -> Math:
-        return Math(expr).highlight("9", background=GOLD, padding=pt(4))
+class Completion(StepEnum):
+    MISSING = auto()
+    FILLED = auto()
 
-    work = AlignedMath(
-        "x^2+6x &= 7",
-        (add_nine("x^2+6x+9"), add_nine("= 7+9")),
-        "(x+3)^2 &= 16",
-        r"x+3 &= \pm 4",
-        r"x &= -3 \pm 4",
-        horizontal_spacing=pt(10),
-        vertical_spacing=pt(19),
-    ).font(size=pt(31))
-    return Slide(
-        page(
+
+class Complete(Slide):
+    def timeline(self) -> SlideTimeline:
+        return Completion.timeline()
+
+    def body(self, context: Context) -> View:
+        missing = Completion.current(context.state) is Completion.MISSING
+
+        def add_corner(expr: str) -> Math:
+            return Math(expr).highlight("9", background=PEACH, padding=pt(3))
+
+        solution = AlignedMath(
+            (add_corner("x^2+6x+9"), add_corner("=7+9")),
+            "(x+3)^2 &= 16",
+            r"x+3 &= \pm 4",
+            r"x &= -7 \quad \text{or} \quad x=1",
+            horizontal_spacing=pt(10),
+            vertical_spacing=pt(16),
+        ).font(size=pt(30))
+        return page(
             5,
             "Algebra",
             "Fill in the missing corner",
-            at(work, 244, 307),
-            at(box(1, 297, RULE), 478, 305),
+            at(partition(missing=missing), 216, 310),
             at(
-                VStack(
-                    words("How much should we add?", bold=True, size=24),
-                    words(
-                        "Halve the coefficient of ",
-                        Math("x"),
-                        ", then square it.",
-                        size=21,
-                    ),
-                    Math(r"\left(\frac{6}{2}\right)^2=9")
-                    .highlight("9", background=GOLD, padding=pt(4))
-                    .font(size=pt(32)),
-                    words("Add the same amount to both sides.", size=21),
-                    Math(r"x \in \{-7, 1\}").font(size=pt(34)).foreground_style(TEAL),
-                    alignment="leading",
-                    spacing=pt(19),
-                ),
-                522,
-                308,
+                words("Solve ", Math("x^2+6x=7"), ".", size=27, bold=True),
+                426,
+                184,
                 LEFT,
             ),
-        ),
-        notes="The missing corner has side length three. Add its area on both sides to preserve equality. The equals signs align because each row shares the same measured columns.",
-    ).key("complete")
+            at(box(455, 1, RULE), 426, 218, LEFT),
+            at(
+                VStack(
+                    words(
+                        "Split ", Math("6x"), " into two strips of width 3.", size=23
+                    ),
+                    Math(r"\left(\frac{6}{2}\right)^2=9")
+                    .font(size=pt(36))
+                    .foreground_style(CLAY),
+                    words("Add 9 to both sides to complete the square.", size=21),
+                    alignment="leading",
+                    spacing=pt(17),
+                ),
+                426,
+                350,
+                LEFT,
+            )
+            if missing
+            else at(solution, 647, 350),
+        )
 
 
 def parabola(offset: int) -> View:
@@ -511,111 +578,209 @@ def discriminant() -> Slide:
             ),
             dark=True,
         ),
-        notes="Look at the sign under the radical. The callout follows the selected subexpression, including when a different font size changes the formula's geometry. The curves are quadratic Bézier segments.",
+        notes="Completing the square works for every real quadratic with a nonzero leading coefficient. The sign under the radical tells us whether the graph crosses the axis twice, touches it once or misses it.",
     ).key("roots")
 
 
-def shear(amount: float, color: Color) -> View:
+class Shear(StepEnum):
+    SQUARE = Fraction(0)
+    QUARTER = Fraction(1, 4)
+    HALF = Fraction(1, 2)
+
+
+def shear(amount: float) -> View:
+    """Apply the same linear map to the boundary and every grid segment."""
+
     def render(context: CanvasContext, size: CanvasSize) -> CanvasScene:
         side = size.height.points - 8
 
         def corner(x: float, y: float) -> Point:
             return Point(pt(4 + side * (x + amount * y)), pt(4 + side * (1 - y)))
 
-        commands = (
-            MoveTo(corner(0, 0)),
-            LineTo(corner(1, 0)),
-            LineTo(corner(1, 1)),
-            LineTo(corner(0, 1)),
-            ClosePath(),
+        outline = Curve(
+            (
+                MoveTo(corner(0, 0)),
+                LineTo(corner(1, 0)),
+                LineTo(corner(1, 1)),
+                LineTo(corner(0, 1)),
+                ClosePath(),
+            ),
+            fill=TEAL,
+            stroke=None,
         )
         grid = Stroke(PAPER, pt(2))
-        parts = [Line(corner(t, 0), corner(t, 1), grid) for t in (0.25, 0.5, 0.75)]
-        parts.extend(Line(corner(0, t), corner(1, t), grid) for t in (0.25, 0.5, 0.75))
-        return CanvasScene(Curve(commands, fill=color, stroke=None), *parts)
+        cuts = (0.25, 0.5, 0.75)
+        return CanvasScene(
+            Rect(
+                Bounds(pt(4), pt(4), pt(side), pt(side)),
+                fill=MINT,
+                fill_opacity=0.3,
+                stroke=Stroke(MUTED, pt(1.5), dash=(pt(5), pt(4))),
+            ),
+            outline,
+            *(Line(corner(t, 0), corner(t, 1), grid) for t in cuts),
+            *(Line(corner(0, t), corner(1, t), grid) for t in cuts),
+            Line(corner(0, 1), corner(1, 1), Stroke(CLAY, pt(6)), key="top"),
+        )
 
-    return Canvas(render).frame(width=pt(8 + 148 * (1 + amount)), height=pt(156))
+    return (
+        Canvas(render)
+        .frame(width=pt(338), height=pt(228))
+        .animation(Animation.smooth(fallback=FallbackPolicy.CROSSFADE))
+        .key("shear")
+    )
 
 
-def determinant() -> Slide:
-    return Slide(
-        page(
+class Determinant(Slide):
+    def timeline(self) -> SlideTimeline:
+        return Shear.timeline()
+
+    def body(self, context: Context) -> View:
+        # Use the exact same rational number for the matrix and the picture.
+        amount: Fraction = Shear.current(context.state).value
+
+        # A named fraction can be reused in several expressions. Each copy
+        # has its own measured anchor for labels or emphasis.
+        value: MathExpr = Symbol(str(amount.numerator))
+        if amount.denominator != 1:
+            value = MathFraction(value, Symbol(str(amount.denominator)))
+        shift = value.key("shift")
+        one, zero = Symbol("1"), Symbol("0")
+        entries = Matrix([[one, shift], [zero, one]])
+
+        def marked(*parts: MathExpr) -> Math:
+            return Math(Row(*parts)).style(MathSelection.term("shift"), foreground=CLAY)
+
+        matrix = marked(parse_math("A="), Delimited(entries, "[", "]"))
+        area = marked(parse_math(r"\det(A)=1\cdot1-"), shift, parse_math(r"\cdot0=1"))
+        labeled = Annotated(
+            matrix.font(size=pt(34)).key("matrix"),
+            Label(
+                Anchor(
+                    "matrix", RelativePoint.right, exported="shift", offset_x=pt(20)
+                ),
+                words("Top edge shift", size=19, color=CLAY, bold=True).padding(pt(7)),
+                placement=Beside("right", gap=pt(48)),
+                leader=Stroke(CLAY, pt(1.5)),
+            ),
+        )
+
+        return page(
             7,
             "Matrices",
             "Slide the top edge and keep the area",
-            at(shear(0, TEAL), 137, 275),
-            at(
-                Math(r"A=\begin{bmatrix}1&\frac{1}{2}\\0&1\end{bmatrix}").font(
-                    size=pt(29)
-                ),
-                326,
-                242,
-            ),
-            at(Math(r"\rightarrow").font(size=pt(39)), 326, 321),
-            at(shear(0.5, CLAY), 533, 275),
-            at(
-                AlignedMath(
-                    r"\det(A)&=1\cdot1-\frac{1}{2}\cdot0",
-                    r"&=1",
-                    vertical_spacing=pt(9),
-                ).font(size=pt(26)),
-                795,
-                275,
-            ),
-            at(box(852, 1, RULE), 480, 397),
+            at(shear(float(amount)), 60, 297, LEFT),
+            at(labeled, 477, 231, LEFT),
+            at(area.font(size=pt(30)), 477, 361, LEFT),
+            at(box(852, 1, RULE), 480, 445),
             at(
                 words(
-                    "Each horizontal slice keeps its length, so the area stays at one square unit.",
-                    size=23,
+                    "Every horizontal slice keeps its length. The height stays at one.",
+                    size=22,
                     bold=True,
                 ),
-                55,
-                443,
+                54,
+                478,
                 LEFT,
             ),
-        ),
-        notes="The top edge moves half a unit to the right. All sixteen pieces keep their area. The shear matrix uses a nested fraction and stretchy square brackets.",
-    ).key("determinant")
+        )
 
 
 class Strips(StepEnum):
     FOUR = 4
     EIGHT = 8
     SIXTEEN = 16
+    LIMIT = None
 
 
-def upper_sum(n: int) -> View:
+def upper_sum(heights: tuple[float, ...]) -> View:
+    """Gold marks the part of each right-endpoint rectangle above the curve."""
+
     def render(context: CanvasContext, size: CanvasSize) -> CanvasScene:
         origin = pt(4)
         side = size.width - origin * 2
-        width = side / n
 
         def point(x: float, y: float) -> Point:
             return Point(origin + side * x, origin + side * (1 - y))
 
-        bars = []
-        for k in range(1, n + 1):
-            height = side * (k / n) ** 2
+        bars: list[Rect] = []
+        dividers: list[Line] = []
+        n = len(heights)
+        for i, height in enumerate(heights):
+            x = i / n
             bars.append(
                 Rect(
                     Bounds(
-                        origin + width * (k - 1), origin + side - height, width, height
+                        origin + side * x,
+                        origin + side * (1 - height),
+                        side / n,
+                        side * height,
                     ),
-                    fill=MINT,
-                    stroke=Stroke(TEAL, pt(1)),
+                    fill=GOLD,
                 )
             )
+            if i:
+                dividers.append(
+                    Line(point(x, 0), point(x, height), Stroke(INK, pt(1.5)))
+                )
+
+        # With this control point the Bézier parameterization is exactly (t, t²).
+        curve = (MoveTo(point(0, 0)), QuadraticTo(point(0.5, 0), point(1, 1)))
         return CanvasScene(
             *bars,
-            Line(point(0, 0), point(1, 0), Stroke(INK, pt(2))),
-            Line(point(0, 0), point(0, 1), Stroke(INK, pt(2))),
-            Curve(
-                (MoveTo(point(0, 0)), QuadraticTo(point(0.5, 0), point(1, 1))),
-                stroke=Stroke(CLAY, pt(4)),
+            Curve((*curve, LineTo(point(1, 0)), ClosePath()), fill=TEAL, stroke=None),
+            *dividers,
+            Rect(
+                Bounds(origin, origin, side, side),
+                fill_opacity=0,
+                stroke=Stroke(MINT, pt(1.5)),
             ),
+            Curve(curve, stroke=Stroke(PAPER, pt(3))),
         )
 
-    return Canvas(render).frame(width=pt(270), height=pt(270))
+    return Canvas(render).frame(width=pt(288), height=pt(288)).key("unit-square")
+
+
+def estimate(heights: tuple[float, ...]) -> View:
+    n = len(heights)
+    value = sum(heights) / n
+    return VStack(
+        words(
+            "Use ",
+            str(n),
+            " rectangles of equal width.",
+            size=24,
+            color=PAPER,
+            bold=True,
+        ),
+        Math(r"U_n=\frac{1}{n}\sum_{k=1}^n \left(\frac{k}{n}\right)^2").font(
+            size=pt(34)
+        ),
+        Math(rf"U_{{{n}}}\approx {value:.4f}").font(size=pt(33)).foreground_style(GOLD),
+        box(444, 1, MUTED),
+        words(
+            swatch(GOLD),
+            "  The right endpoint overestimates the area.",
+            color=PAPER,
+            size=20,
+        ),
+        alignment="leading",
+        spacing=pt(20),
+    )
+
+
+def exact_area() -> View:
+    return VStack(
+        AlignedMath(
+            r"\lim_{n\to\infty} U_n &= \int_0^1 x^2\,dx",
+            r"&= \left[\frac{x^3}{3}\right]_0^1",
+            (None, Math(r"=\frac{1}{3}").foreground_style(GOLD)),
+            vertical_spacing=pt(9),
+        ).font(size=pt(32)),
+        words("The curve cuts off a third of the unit square.", color=MINT, size=22),
+        alignment="leading",
+        spacing=pt(18),
+    )
 
 
 class Integral(Slide):
@@ -624,45 +789,19 @@ class Integral(Slide):
 
     def body(self, context: Context) -> View:
         n = Strips.current(context.state).value
-        estimate = sum(k * k for k in range(1, n + 1)) / n**3
+        # The drawn rectangles and the numerical estimate share one sample.
+        heights = tuple((k / n) ** 2 for k in range(1, n + 1)) if n else ()
         return page(
             8,
             "Calculus",
             "How much area lies under the curve?",
-            at(upper_sum(n), 210, 298),
-            at(Math("0").font(size=pt(16)), 74, 443),
-            at(Math("1").font(size=pt(16)), 342, 443),
-            at(Math("1").font(size=pt(16)), 64, 167),
-            at(Math("y=x^2").font(size=pt(25)).foreground_style(CLAY), 141, 222),
-            at(
-                VStack(
-                    words(
-                        "Use the right edge of each strip for its height.",
-                        size=20,
-                        color=MUTED,
-                    ),
-                    Math(
-                        r"U_n=\frac{1}{n}\sum_{k=1}^n \left(\frac{k}{n}\right)^2"
-                    ).font(size=pt(31)),
-                    words(
-                        str(n),
-                        " strips give ",
-                        Math(f"U_{{{n}}}" + r"\approx" + f"{estimate:.4f}"),
-                        ".",
-                        size=22,
-                        bold=True,
-                    ),
-                    box(409, 1, RULE),
-                    Math(r"\lim_{n\to\infty} U_n = \int_0^1 x^2\,dx = \frac{1}{3}")
-                    .font(size=pt(30))
-                    .foreground_style(TEAL),
-                    alignment="leading",
-                    spacing=pt(20),
-                ),
-                425,
-                315,
-                LEFT,
-            ),
+            at(upper_sum(heights), 215, 309),
+            at(Math("0").font(size=pt(17)), 67, 463),
+            at(Math("1").font(size=pt(17)), 355, 465),
+            at(Math("1").font(size=pt(17)), 60, 169),
+            at(Math("y=x^2").font(size=pt(27)), 141, 215),
+            at(estimate(heights) if heights else exact_area(), 428, 310, LEFT),
+            dark=True,
         )
 
 
@@ -671,17 +810,21 @@ def mathematics_deck() -> Deck:
         [
             cover(),
             Borders(
-                notes="Advance twice to add a border. Count the upper right tile once. The legend swatches are ordinary views embedded on the text baseline."
+                notes="Count the gold tiles. The top row includes the corner, so the right column needs one fewer tile. Advance twice to see the border grow from five to seven to nine tiles."
             ).key("borders"),
             odd_sum(),
             Expand(
-                notes="Advance to bring the strips together and once more to combine them. Named terms give the corner and the first strip stable identities."
+                notes="Read the four areas from the picture. Advance to factor the common length out of the two strip areas. Advance again to add their widths. Ask what happens if the corner is missing."
             ).key("expand"),
-            complete(),
+            Complete(
+                notes="Turn the previous identity around. Each strip has width three, so the missing corner has area nine. Advance to add nine to both sides. The diagram motivates the identity for positive lengths. The algebra also gives a negative solution."
+            ).key("complete"),
             discriminant(),
-            determinant(),
+            Determinant(
+                notes="Return to a unit square. The orange matrix entry tells us how far to slide its top edge. Advance twice, first by a quarter of a unit and then to half a unit. The base stays put. Each of the sixteen cells keeps its area."
+            ).key("determinant"),
             Integral(
-                notes="With four, eight and sixteen strips, the upper sums approach one third. Each advance recomputes the heights and the value from the same strip count."
+                notes="Return to the unit square and draw y = x². Each rectangle reaches the curve at its right edge. Advance from four strips to eight and then sixteen. Watch the gold excess shrink. Advance once more to evaluate the integral. We started by counting whole squares and ended by measuring a fraction of one."
             ).key("integral"),
         ]
     )
