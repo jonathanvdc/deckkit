@@ -37,6 +37,7 @@ from .. import (
     StackAxis,
 )
 from .containers import FlexWeight, StretchCrossAxis
+from .inline import InlineBoxes, inline_positions
 
 
 @dataclass(frozen=True)
@@ -51,7 +52,7 @@ class TextLayout:
 
     def dependencies(self, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
         keys = frozenset((FontSize,))
-        return LayoutDependencies(
+        deps = LayoutDependencies(
             keys,
             keys
             if self.flow == "verbatim"
@@ -60,6 +61,12 @@ class TextLayout:
             else frozenset(),
             simple_box=True,
         )
+
+        if any(
+            s.inline_index is not None for line in self.styled_lines for s in line.spans
+        ):
+            return deps.reading(InlineBoxes, required=True)
+        return deps
 
     def _lines_at_size(self, size: Length | None) -> tuple[StyledTextLine, ...]:
         if size is None or self.base_size is None or size == self.base_size:
@@ -88,6 +95,7 @@ class TextLayout:
         children: Sequence[LayoutChild],
         context: LayoutContext,
     ) -> LayoutPlan:
+        inline = context.environment.get(InlineBoxes)
         measured_text = layout_styled_text(
             context.measurer,
             context.font_resolver,
@@ -96,6 +104,7 @@ class TextLayout:
             self.flow,
             font_sample=self.font_sample,
             breaks=self.breaks,
+            inline_boxes=inline.boxes if inline else (),
         )
         guides = {}
         if measured_text.lines:
@@ -124,6 +133,7 @@ class TextLayout:
             measured_text.width,
             measured_text.height,
             presentation_data=geometry,
+            values=inline_positions(geometry) if inline else LayoutValues(),
             exports=LayoutExports(anchors=anchors, vertical_guides=guides),
         )
 

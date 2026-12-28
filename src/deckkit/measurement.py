@@ -60,6 +60,28 @@ def _glyph_size(size: Length, baseline_shift: float) -> Length:
 
 
 @dataclass(frozen=True)
+class InlineBox:
+    """The shaped advance and first baseline of one indivisible object."""
+
+    width: Length
+    height: Length
+    baseline: Length
+
+    def metrics(self, face: ResolvedFont) -> MeasuredText:
+        return MeasuredText(
+            ("\ufffc",),
+            self.width,
+            self.height,
+            self.baseline,
+            self.height,
+            face.family,
+            face.style,
+            descent=self.height - self.baseline,
+            carets=(0, self.width.points),
+        )
+
+
+@dataclass(frozen=True)
 class StyledTextSpan:
     text: str
     font: Font
@@ -73,6 +95,7 @@ class StyledTextSpan:
     strikethrough: tuple[str, Length] | None = None
     link: SlideLink | None = None
     baseline_shift: float = 0.0
+    inline_index: int | None = None
 
     @property
     def glyph_size(self) -> Length:
@@ -91,7 +114,9 @@ class StyledTextLine:
     @property
     def monotone_height(self) -> bool:
         """Whether increasing all sizes can only increase this unwrapped row."""
-        if any(span.baseline_shift for span in self.spans):
+        if any(
+            span.baseline_shift or span.inline_index is not None for span in self.spans
+        ):
             return False
         # Aligning mixed ascents adds the difference to each natural height.
         # With compressed leading, a rounded ascent can grow faster than the
@@ -132,6 +157,7 @@ class MeasuredTextRun:
     _start: int = field(default=0, repr=False, compare=False)
 
     baseline_shift: float = 0.0
+    inline_index: int | None = None
 
     @property
     def font_size(self) -> Length:
@@ -218,7 +244,9 @@ class MeasuredTextLine:
 
     @cached_property
     def positioned_runs(self) -> bool:
-        return any(run.baseline_shift for run in self.runs)
+        return any(
+            run.baseline_shift or run.inline_index is not None for run in self.runs
+        )
 
     def run_bounds(self, run: MeasuredTextRun) -> Bounds:
         """Run box relative to this visual line, including baseline displacement."""
@@ -454,7 +482,8 @@ class _ShapedRow:
         """Height and baseline of a visual row."""
         pieces = [part for item in self.pieces for part in (item.parts or (item,))]
         if any(
-            item.source.baseline_shift and item.source.line_height is None
+            item.source.inline_index is not None
+            or (item.source.baseline_shift and item.source.line_height is None)
             for item in pieces
         ):
             # Reserve both sides of the common baseline, even on a row
@@ -500,6 +529,7 @@ class _Shaper:
     resolver: FontResolver
     width: Length
     font_sample: str
+    inline_boxes: tuple[InlineBox, ...]
 
     def pieces(
         self,
@@ -507,6 +537,20 @@ class _Shaper:
         source: StyledTextSpan,
         offsets: tuple[int, ...] = (),
     ) -> Iterator[_TextPiece]:
+        if source.inline_index is not None:
+            if text != "\ufffc":
+                raise ValueError("An inline object must occupy a standalone grapheme")
+            box = self.inline_boxes[source.inline_index]
+            face = self.resolver.resolve(source.font)
+            yield _TextPiece(
+                text,
+                source,
+                face,
+                source.font,
+                RunMeasurement(box.metrics(face)),
+                offsets,
+            )
+            return
         start = 0
         for value, request, font in _font_runs(
             text, source, self.resolver, self.font_sample
@@ -534,12 +578,15 @@ class _Shaper:
         if len(pieces) < 2:
             return _ShapedRow(pieces)
 
-        def key(piece: _TextPiece) -> tuple[ResolvedFont, Length, float, bool]:
+        def key(
+            piece: _TextPiece,
+        ) -> tuple[ResolvedFont, Length, float, bool, int | None]:
             return (
                 piece.font,
                 piece.source.size,
                 piece.source.baseline_shift,
                 bool(piece.text),
+                piece.source.inline_index,
             )
 
         runs = []
@@ -632,7 +679,7 @@ class _Shaper:
 
 def _metric_key(
     span: StyledTextSpan,
-) -> tuple[Font, Length, float, Length | None, tuple[Font, ...], float]:
+) -> tuple[Font, Length, float, Length | None, tuple[Font, ...], float, int | None]:
     return (
         span.font,
         span.size,
@@ -640,6 +687,7 @@ def _metric_key(
         span.line_height,
         span.fallback_fonts,
         span.baseline_shift,
+        span.inline_index,
     )
 
 
@@ -724,6 +772,7 @@ class _LinePaint:
             link=style.link if item.text else None,
             source_offsets=item.offsets,
             baseline_shift=item.source.baseline_shift,
+            inline_index=item.source.inline_index,
             _piece=item if stop < len(item.text) or not item.metrics.carets else None,
         )
         yield full.sliced(0, stop, self.measurer)
@@ -770,10 +819,11 @@ def layout_styled_text(
     *,
     font_sample: str = "",
     breaks: Breaks = NO_BREAKS,
+    inline_boxes: tuple[InlineBox, ...] = (),
 ) -> MeasuredRichText:
     """Shape and wrap styled logical lines into positioned visual runs."""
 
-    shaper = _Shaper(measurer, resolver, width, font_sample)
+    shaper = _Shaper(measurer, resolver, width, font_sample, inline_boxes)
     visual_lines: list[MeasuredTextLine] = []
     missing = []
     offset = 0
