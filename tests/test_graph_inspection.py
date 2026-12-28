@@ -15,6 +15,7 @@ from deckkit.graphs import (
 from deckkit.inspection import (
     DiagnosticCode,
     LayoutOverlay,
+    LayoutSelector,
     minimum_edge_clearance,
     valid_attachments,
 )
@@ -362,3 +363,40 @@ def test_visible_topology_compares_local_port_keys_across_scopes():
     first = layout.graph("first")
     assert not layout.graph("next").changes_from(first).retargeted
     assert layout.graph("third").changes_from(first).retargeted == {"link"}
+
+
+def test_graph_local_queries_exclude_members_auxiliary_connectors_and_nested_edges():
+    inner = Graph(
+        {"x": Text("x").tag("op"), "y": "y"},
+        [Edge("x", "y", key="inner").tag("call")],
+        layout=LayeredLayout(),
+    )
+    group = NodeGroup({"add": Text("+").tag("op"), "times": "×"}).tag("op")
+    scene = inspect(
+        Graph(
+            {"a": group, "b": inner.tag("op")},
+            [
+                Edge(Port("a", "times"), "b", key="last").tag("call"),
+                Edge(Port("a", "add"), "b", key="first").tag("call"),
+                Edge("a", "b", key="later", visible=False).tag("call"),
+            ],
+            annotations=[Connector("a", "b", key="other").tag("call")],
+            layout=LayeredLayout(),
+        ).key("parent")
+    )
+    graph = scene.layout.graph("parent")
+    assert graph.find_nodes(tag="op") == (graph.node("a"), graph.node("b"))
+    assert graph.find_nodes(view_type=Graph) == (graph.node("b"),)
+    assert graph.find_edges(tag="call", hidden=False) == (
+        graph.edge("last"),
+        graph.edge("first"),
+    )
+    assert graph.find_edges(
+        LayoutSelector(tag="call"), where=lambda e: e.source.port.member == "add"
+    ) == (graph.edge("first"),)
+    assert graph.find_edges(hidden=True) == (graph.edge("later"),)
+    assert graph.find_edges(LayoutSelector(where=lambda n: n.key == "first")) == (
+        graph.edge("first"),
+    )
+    with pytest.raises(TypeError, match="either"):
+        graph.find_nodes(LayoutSelector(tag="op"), key="a")

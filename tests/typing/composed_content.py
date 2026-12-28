@@ -63,6 +63,11 @@ def inspect_rewrite(graph: Graph, step: Rewrite, layout: LayoutNode) -> None:
     assert_type(diagram.visible_elements, GraphElements)
     assert_type(diagram.changes_from(diagram), GraphChanges)
     assert_type(diagram.node("x"), LayoutNode)
+    assert_type(diagram.find_nodes(tag="op"), tuple[LayoutNode, ...])
+    assert_type(
+        diagram.find_edges(hidden=False, where=lambda e: e.source.port.node == "x"),
+        tuple[GraphEdge, ...],
+    )
     assert_type(diagram.edge(1), GraphEdge)
     assert_type(diagram.edge(1).source, GraphEndpoint)
     assert_type(diagram.edge(1).source.port, Port)

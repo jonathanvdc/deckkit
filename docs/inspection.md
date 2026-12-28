@@ -507,14 +507,19 @@ operator = Port("root", "add", Distributed("bottom"))
 formula = Graph(
     {"root": NodeGroup({"add": "+"}), "x": "x"},
     [
-        Edge(operator, "x", key="left", gap=pt(2)),
-        Edge(operator, "x", key="right", gap=pt(2)),
+        Edge(operator, "x", key="left", gap=pt(2)).tag("operand"),
+        Edge(operator, "x", key="right", gap=pt(2)).tag("operand"),
     ],
     layout=LayeredLayout(),
 ).key("formula")
 example = Deck([Slide(formula)]).inspect()
 graph = example.slide(1).state().layout.graph("formula")
 left = graph.edge("left")
+assert graph.find_nodes(view_type=NodeGroup) == (graph.node("root"),)
+assert graph.find_edges(tag="operand", where=lambda e: e.source.port == operator) == (
+    left,
+    graph.edge("right"),
+)
 assert left.source.port == operator
 assert left.source.anchor == graph.node("root").anchor("add")
 assert left.source.point != graph.edge("right").source.point
@@ -523,7 +528,13 @@ assert not example.check(valid_attachments(), minimum_edge_clearance())
 ```
 
 Use `layout.graphs()` for all graphs or `node.graphs()` within a subtree.
-`graph()` requires one match. Each endpoint reports the authored port,
+`graph()` requires one match. Within that graph, `find_nodes` and `find_edges`
+preserve declaration order and exclude the contents of nested graphs.
+They accept the same placement filters as `find_all`. An edge query's
+`where` predicate receives the `GraphEdge` so it can test port addresses.
+Use `LayoutSelector(where=...)` to test its placement instead.
+
+Each endpoint reports the authored port,
 its anchor geometry, the assigned point for fixed and distributed ports
 and the actual contact before trimming. Coordinates are in slide space.
 Boundary ports have no fixed assignment. Hidden routes can keep their

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import cached_property
 from types import MappingProxyType
+
+from typing_extensions import Unpack
 
 from ..geometry import PathGeometry, Point
 from ..graphs import Boundary, Graph, GraphChanges, GraphElements, Port
@@ -13,7 +15,8 @@ from ..graphs._decisions import GraphDecisions, PortBinding
 from ..graphs.evolution import _Topology
 from ..layout import AnchorGeometry
 from ..units import POINT_TOLERANCE, matches
-from .queries import LayoutQuery, Selection, root_selector
+from ._filters import _LayoutFilters, _NodeFilters
+from .queries import LayoutQuery, LayoutSelector, Selection, root_selector, selector_for
 from .snapshot import LayoutNode
 
 
@@ -76,6 +79,28 @@ class GraphInspection:
 
     def edge(self, key: str | int) -> GraphEdge:
         return self.edges[str(key)]
+
+    def find_nodes(
+        self, selector: LayoutSelector | None = None, **filters: Unpack[_LayoutFilters]
+    ) -> tuple[LayoutNode, ...]:
+        """Match direct graph nodes in declaration order."""
+        select = selector_for(selector, filters)
+        return tuple(node for node in self.nodes.values() if select.matches(node))
+
+    def find_edges(
+        self,
+        selector: LayoutSelector | None = None,
+        *,
+        where: Callable[[GraphEdge], bool] | None = None,
+        **filters: Unpack[_NodeFilters],
+    ) -> tuple[GraphEdge, ...]:
+        """Filter local edges by placement properties and a semantic predicate."""
+        select = selector_for(selector, filters)
+        return tuple(
+            edge
+            for edge in self.edges.values()
+            if select.matches(edge.placement) and (where is None or where(edge))
+        )
 
     @cached_property
     def _visible(self) -> _Topology:
