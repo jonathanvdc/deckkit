@@ -7,9 +7,9 @@ from deckkit.units import pt
 from deckkit.views import Slide, Text, TextSpan
 
 
-def scripts():
+def scripts(key="power"):
     return Text.compose(
-        "x", TextSpan.superscript("2", key="power"), TextSpan.subscript("i")
+        "x", TextSpan.superscript("2", key=key), TextSpan.subscript("i")
     ).font(size=pt(20))
 
 
@@ -46,3 +46,28 @@ def test_script_reset_and_single_shifted_line(compiler):
     for bad in (1.01, -1.01, float("nan")):
         with pytest.raises(ValueError, match="shift"):
             SpanStyle(baseline_shift=bad)
+
+
+@pytest.mark.parametrize("table", [False, True])
+def test_powerpoint_scripts_keep_parent_size_and_native_position(tmp_path, table):
+    from pptx import Presentation
+
+    from deckkit.views.semantic import Table, TableColumn
+
+    view = scripts()
+    if table:
+        view = Table(
+            [0],
+            columns=[TableColumn("Term", str, cell=lambda _: scripts(None))],
+            pptx="native",
+        )
+    path = tmp_path / "script.pptx"
+    Deck([Slide(view)]).write_pptx(path)
+    (shape,) = Presentation(path).slides[0].shapes
+    frame = shape.table.cell(1, 0).text_frame if table else shape.text_frame
+    runs = frame.paragraphs[0].runs
+    assert [(r.text, r.font.size.pt, r._r.rPr.get("baseline")) for r in runs] == [
+        ("x", 20, None),
+        ("2", 20, "30000"),
+        ("i", 20, "-25000"),
+    ]

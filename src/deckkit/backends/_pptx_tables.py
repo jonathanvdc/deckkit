@@ -92,8 +92,8 @@ def _cell_text(
 
 def _run_style(
     run: MeasuredTextRun,
-) -> tuple[ResolvedFont, Length, str, SlideLink | None]:
-    return run.font, run.font_size, run.color, run.link
+) -> tuple[ResolvedFont, Length, str, SlideLink | None, float]:
+    return run.font, run.nominal_size, run.color, run.link, run.baseline_shift
 
 
 def _write_cell_text(
@@ -127,7 +127,7 @@ def _write_cell_text(
         # The editor can rewrap after a resize. Merge adjacent equivalent
         # formatting regardless of where the measured line ended.
         parts = (part for line in lines for part in line.reflow_runs())
-        for (face, size, color, link), group in groupby(parts, _run_style):
+        for (face, size, color, link, shift), group in groupby(parts, _run_style):
             spans = tuple(group)
             run = paragraph.add_run()
             run.text = "".join(part.text for part in spans)
@@ -139,6 +139,7 @@ def _write_cell_text(
                 color,
                 1,
                 None,
+                baseline_shift=shift,
                 explicit_typeface=any(part.explicit_typeface for part in spans),
             )
 

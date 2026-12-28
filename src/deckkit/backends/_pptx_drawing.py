@@ -56,6 +56,7 @@ def apply_font(
     gradient: ResolvedLinearGradient | None,
     *,
     explicit_typeface: bool = False,
+    baseline_shift: float = 0.0,
     shadow: ResolvedShadow | None = None,
 ) -> None:
     from pptx.util import Pt
@@ -68,6 +69,8 @@ def apply_font(
         for tag in ("a:sym", "a:cs", "a:ea"):
             latin.addnext(xml_element(tag, typeface=typeface.name))
     target.size = Pt(size.points)
+    if baseline_shift:
+        target._element.set("baseline", str(round(100_000 * baseline_shift)))
     target.bold = typeface.bold
     target.italic = typeface.italic
     apply_fill(target.fill, color, opacity, gradient)

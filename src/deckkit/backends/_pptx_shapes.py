@@ -173,11 +173,12 @@ def _add_text(
                 apply_font(
                     run.font,
                     measured_run.font,
-                    measured_run.font_size,
+                    measured_run.nominal_size,
                     measured_run.color,
                     opacity,
                     node.gradient,
                     explicit_typeface=measured_run.explicit_typeface,
+                    baseline_shift=measured_run.baseline_shift,
                     shadow=shadow,
                 )
     else:

@@ -999,6 +999,15 @@ an explicit fragment link takes precedence. A missing optional destination
 leaves that fragment inert. In this case only the text runs are clickable,
 including in native PowerPoint tables.
 
+Use `Text.compose("x", TextSpan.superscript("2"))` for a power or
+`Text.compose("H", TextSpan.subscript("2"), "O")` for a chemical formula.
+Both accept a style and a key. A nonzero `SpanStyle(baseline_shift=0.3)`
+sets reduced script text and raises its baseline by a fraction of the
+surrounding font size. Negative values lower it. The supported range is
+−1 to 1, with zero restoring ordinary lettering. PowerPoint retains the
+nominal point size and native baseline setting. The SVG preview estimates
+script lettering at 65% of the parent size.
+
 `TextSpan.code` selects `CodeFont` and the `"code"` text role. It keeps the
 paragraph size and spacing. The code face supplies its own weight and
 italic setting. Pass a `SpanStyle` to override either one. You can still
