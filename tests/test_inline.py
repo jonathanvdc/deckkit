@@ -103,3 +103,28 @@ def test_inline_view_contributes_its_custom_baseline_and_never_splits(compiler):
     label = layout.find(key="caption")
     assert label.anchor("object").bounds == layout.find(key="bar").bounds
     assert label.bounds.height == pt(42)
+
+
+def test_hidden_inline_objects_reserve_their_anchor_without_paint(compiler):
+    from deckkit.drawables import DrawableRectangle
+    from deckkit.views import Inline, Text, TextSelection
+
+    def build(hidden):
+        obj = Text("icon")
+        view = (
+            Text.compose(
+                "before ", Inline(obj.hidden() if hidden else obj, key="slot"), " after"
+            )
+            .highlight(TextSelection.span("slot"))
+            .key("parent")
+        )
+        scene = compiler.compile_view(view, inspect=True)
+        anchor = scene.inspect().layout.find(key="parent").anchor("slot")
+        assert anchor.visible is not hidden
+        assert (
+            any(isinstance(n, DrawableRectangle) for n in scene.drawable.walk())
+            is not hidden
+        )
+        return anchor.bounds
+
+    assert build(True) == build(False)

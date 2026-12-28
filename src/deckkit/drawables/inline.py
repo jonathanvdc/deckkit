@@ -45,8 +45,6 @@ def inline_text_drawable(
                         )
                     )
                 continue
-            if not runs:
-                continue
             extent = Bounds.union(tuple(line.run_bounds(run) for run in runs))
             box = extent.translated(bounds.x, y)
             row = replace(

@@ -96,10 +96,11 @@ class TextLayout:
         context: LayoutContext,
     ) -> LayoutPlan:
         inline = context.environment.get(InlineBoxes)
+        lines = self._lines_at_size(context.environment.get(FontSize))
         measured_text = layout_styled_text(
             context.measurer,
             context.font_resolver,
-            self._lines_at_size(context.environment.get(FontSize)),
+            inline.styled_lines(lines) if inline else lines,
             proposal.width.value if proposal.width is not None else pt(1_000_000_000),
             self.flow,
             font_sample=self.font_sample,
@@ -126,7 +127,10 @@ class TextLayout:
             }
         geometry = TextGeometry(measured_text, context.measurer)
         anchors = {
-            name: LocalAnchor(geometry.bounds(selected))
+            name: LocalAnchor(
+                geometry.bounds(selected),
+                visible=inline is None or inline.visible(geometry, selected),
+            )
             for name, selected in self.range_anchors
         }
         return LayoutPlan.box(

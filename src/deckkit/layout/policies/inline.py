@@ -6,7 +6,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from ...geometry import Point
-from ...measurement import InlineBox
+from ...measurement import InlineBox, StyledTextLine
+from ...selection import ResolvedSelection
 from ...text_geometry import TextGeometry
 from .. import (
     FIRST_BASELINE,
@@ -25,6 +26,38 @@ from .. import (
 @dataclass(frozen=True)
 class _Boxes:
     boxes: tuple[InlineBox, ...]
+    hidden: frozenset[int]
+
+    def styled_lines(
+        self, lines: tuple[StyledTextLine, ...]
+    ) -> tuple[StyledTextLine, ...]:
+        if not self.hidden:
+            return lines
+        return tuple(
+            replace(
+                line,
+                spans=tuple(
+                    replace(span, background=None)
+                    if span.inline_index in self.hidden
+                    else span
+                    for span in line.spans
+                ),
+            )
+            for line in lines
+        )
+
+    def visible(self, geometry: TextGeometry, selection: ResolvedSelection) -> bool:
+        if not self.hidden or selection.lines:
+            return True
+        return any(
+            run.inline_index not in self.hidden
+            and run.source_offsets
+            and selection.intersecting(
+                run.source_offsets[0] - 1, run.source_offsets[-1]
+            )
+            for line in geometry.measured.lines
+            for run in line.runs
+        )
 
 
 @dataclass(frozen=True)
@@ -67,7 +100,8 @@ class InlineLayout:
             tuple(
                 InlineBox(m.width, m.height, m.result.vertical_guide(FIRST_BASELINE))
                 for m in sizes
-            )
+            ),
+            frozenset(i for i, m in enumerate(sizes) if m.child.traits.hidden),
         )
         text = paragraph.measure(
             proposal, environment=context.environment.with_value(InlineBoxes, boxes)
@@ -82,7 +116,6 @@ class InlineLayout:
                 for m, point in zip(sizes, origins)
             ),
         )
-        return replace(
-            LayoutPlan.enclosing(text.allocation, placements),
-            forward_from=paragraph.view_identity,
+        return LayoutPlan.enclosing(text.allocation, placements).forwarding(
+            placements[0]
         )
