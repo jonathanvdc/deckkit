@@ -160,7 +160,8 @@ class Math(PrimitiveView):
         object.__setattr__(content, "_reservation", None)
         return ReservedSize(content, spec)._copy(modifiers=self._modifiers)
 
-    def as_inline(self) -> Inline:
+    def as_inline(self, *, key: str | None = None) -> Inline:
+        """Use compact typesetting and optionally name the slot in its paragraph."""
         copy = self._copy()
         object.__setattr__(copy, "display", False)
         if self._reservation is not None:
@@ -176,14 +177,14 @@ class Math(PrimitiveView):
                     replace(
                         spec,
                         references=peers,
-                        vertical_alignment="first_baseline"
+                        vertical_alignment=spec.vertical_alignment or "first_baseline"
                         if AxisSet.of(spec.axes).height
                         else None,
                     ),
                     modifiers,
                 ),
             )
-        return Inline(copy)
+        return Inline(copy, key=key)
 
     def expand(self, context: Context, metadata: ExpandedMetadata) -> ExpandedPrimitive:
         env = context.environment

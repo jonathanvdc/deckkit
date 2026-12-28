@@ -207,3 +207,29 @@ def test_roundoff_in_rebased_sum_coordinates_preserves_native_motion(tmp_path):
         if s.find(".//{*}nary") is not None
     }
     assert sums & {t.get("spid") for t in slide.findall(".//{*}animMotion//{*}spTgt")}
+
+
+def test_shared_equation_baseline_and_keyed_inline_slot():
+    from deckkit import Deck
+    from deckkit.math import parse_math
+    from deckkit.views import HStack, Math, MathEvolution, Slide, Text
+
+    steps = MathEvolution({"sum": r"\sum_i x_i", "term": "x_i"})
+    report = Deck(
+        [
+            Slide(
+                HStack(
+                    Math("S=").key("sign"),
+                    steps.at(i, axes="height", vertical_alignment="first_baseline"),
+                    alignment="first_baseline",
+                )
+            )
+            for i in steps.versions
+        ]
+    ).inspect()
+    assert len({s.layout.find(key="sign").bounds for s in report.scenes()}) == 1
+    inline = Math(parse_math(r"\sum_i x_i")).as_inline(key="sum")
+    assert not inline.view.display
+    paragraph = Text.compose("Value ", inline).key("para")
+    node = Deck([Slide(paragraph)]).inspect().slide(1).state().layout.find(key="para")
+    assert node.anchor("sum").visible

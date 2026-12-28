@@ -10,7 +10,7 @@ from urllib.parse import quote
 
 from ..animation import Animation, FallbackPolicy, Transition
 from ..geometry import RelativePoint
-from ..layout import Axes
+from ..layout import Axes, VerticalAlignment, VerticalAlignmentName
 from ..math.comparison import MathComparison, TermChange, TermReference
 from ..math.expressions import MathExpr
 from ..math.selection import Selection
@@ -72,15 +72,20 @@ class MathEvolution(Generic[_K]):
         focus: Selection | None = None,
         axes: Axes | None = None,
         alignment: RelativePoint = RelativePoint.center,
+        vertical_alignment: VerticalAlignmentName | VerticalAlignment | None = None,
     ) -> Math:
         """Show one version with optional emphasis and a shared layout envelope."""
+        if axes is None and vertical_alignment is not None:
+            raise ValueError("Guide alignment requires reserving height")
         selected = self.versions[version]
         formula = selected
         if axes is not None:
             peers = tuple(
                 other for other in self.versions.values() if other is not selected
             )
-            formula = formula._reserving(SizeReservationSpec(peers, axes, alignment))
+            formula = formula._reserving(
+                SizeReservationSpec(peers, axes, alignment, vertical_alignment)
+            )
         formula = formula.animation(
             Animation.smooth(fallback=FallbackPolicy.CROSSFADE)
         ).transition(Transition.fade())
