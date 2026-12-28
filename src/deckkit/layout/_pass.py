@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 from typing import TYPE_CHECKING
 
-from ..identity import RootSegment
+from ..identity import RootSegment, ViewIdentity
 from ..units import Length, matches
 from .declarations import dependencies_of, preferences_of, relationships_of
 from .dimensions import LayoutDimension
@@ -144,6 +144,12 @@ class DependencyResolver:
         self._active.remove(child)
 
 
+_SHARED_WIDTH_GUIDANCE = (
+    "Use a common sizing scope. When fitting fonts, apply fit_font() "
+    "before shared_width() on participating views."
+)
+
+
 class MeasurementCache:
     """One cache entry per occurrence, offer and relevant environment."""
 
@@ -163,16 +169,16 @@ class MeasurementCache:
         """Check only the chosen placements. Discarded probes may disagree."""
         if len(self.widths) <= 1:
             return
-        chosen: dict[SharedWidthGroup, Length] = {}
+        chosen: dict[SharedWidthGroup, tuple[Length, ViewIdentity]] = {}
         pending = [result]
         while pending:
             current = pending.pop()
             for group, width in self.reads.get(id(current), {}).items():
-                other = chosen.setdefault(group, width)
+                other, owner = chosen.setdefault(group, (width, current.owner))
                 if not matches(width, other):
                     raise ValueError(
-                        f"SharedWidthGroup resolved to both {other} and {width}. "
-                        "Keep its members in a common sizing scope."
+                        f"SharedWidthGroup resolved to {other} at {owner} "
+                        f"and {width} at {current.owner}. {_SHARED_WIDTH_GUIDANCE}"
                     )
             pending.extend(p.result for p in current.placements)
 
@@ -267,7 +273,7 @@ class LayoutPass:
             if environment.get(required) is None:
                 raise ValueError(
                     f"SharedWidthGroup needs {required.name!r} for all members. "
-                    "Keep its members in a common sizing scope."
+                    f"{_SHARED_WIDTH_GUIDANCE}"
                 )
         environment = environment.restricted(inputs.inputs)
         key = group, environment

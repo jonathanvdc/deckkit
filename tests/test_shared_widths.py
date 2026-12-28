@@ -115,3 +115,15 @@ def test_adaptive_choices_only_share_widths_when_the_group_is_reused(reserve):
     ).frame(width=pt(80))
     layout = Deck([Slide(choice)]).inspect().slide(1).state().layout
     assert (layout.find(key="short").bounds.width > pt(80)) is reserve
+
+
+def test_conflicting_font_modifier_order_identifies_both_placements():
+    group = SharedWidthGroup()
+    content = VStack(
+        Text("the widest string").shared_width(group).key("wide").fit_font(),
+        Text("x").fit_font().shared_width(group).key("short"),
+    )
+    with pytest.raises(ValueError, match="fit_font") as caught:
+        Deck([Slide(FontSizeGroup(content, sizes=[pt(12), pt(18)]))]).inspect()
+    message = str(caught.value)
+    assert "wide" in message and "short" in message

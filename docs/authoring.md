@@ -727,10 +727,12 @@ and forwards the height proposal. Alignment can be `"leading"`, `"center"`
 The group includes every registered participant in the layout pass, even
 those in rejected `ViewThatFits` alternatives. Give each alternative its
 own group for independent sizing. Widths are computed afresh on each pass.
-Keep members that depend
-on a shared font in one `FontSizeGroup` so every candidate uses the same
-sizing environment. Incompatible widths across chosen placements raise
-an error.
+When combining the two features, use
+`Text(term).fit_font().shared_width(terms)` inside a `FontSizeGroup`.
+The width calculation then sees each participant at the candidate font
+size. Fixed-size members can omit `fit_font()`. Putting the font modifier
+outside the width modifier changes the sizing scope. Incompatible
+widths across chosen placements raise an error naming the two views.
 
 ## Present a list of items
 
