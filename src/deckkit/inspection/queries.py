@@ -20,6 +20,7 @@ from ._filters import _LayoutFilters, _NodeFilters
 
 if TYPE_CHECKING:
     from .graphs import GraphInspection
+    from .math import MathInspection
     from .snapshot import FontSample, LayoutNode, LayoutSnapshot
 
 _T = TypeVar("_T")
@@ -163,6 +164,18 @@ class LayoutQuery(PlacementQuery["LayoutNode"]):
         self, selector: LayoutSelector | None = None, **filters: Unpack[_LayoutFilters]
     ) -> LayoutNode:
         return self._one(self.find_all(selector, **filters), selector or filters)
+
+    def equations(
+        self, selector: Selection | None = None
+    ) -> tuple[MathInspection, ...]:
+        """Select complete formulas, including inline and animated ones."""
+        from .math import inspect_equations
+
+        return tuple(inspect_equations(self, selector))
+
+    def math(self, selector: Selection | None = None) -> MathInspection:
+        """Require exactly one matching authored formula."""
+        return self._one(self.equations(selector), selector or "formula")
 
     def graphs(self, selector: Selection | None = None) -> tuple[GraphInspection, ...]:
         """Select graph placements in this subtree, including nested graphs."""

@@ -51,6 +51,7 @@ from .graph_checks import (
     valid_attachments,
 )
 from .graphs import GraphEdge, GraphEndpoint, GraphInspection
+from .math import MathInspection, MathTerm
 from .overlay import ComparisonOverlay, LayoutOverlay, OverlayGroup, OverlayMark
 from .queries import DrawingQuery, LayoutRoot, LayoutSelector
 from .report import DeckInspection, SceneInspection, SlideInspection
@@ -123,6 +124,8 @@ __all__ = [
     "LayoutRoot",
     "LayoutSelector",
     "LayoutSnapshot",
+    "MathInspection",
+    "MathTerm",
     "MeasurementPhase",
     "MeasurementProbe",
     "MeasurementRequest",

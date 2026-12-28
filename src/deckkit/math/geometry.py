@@ -62,8 +62,17 @@ class MathGeometry:
     @cached_property
     def glyph_sizes(self) -> tuple[Length, ...]:
         """Actual em sizes, including the font's script and scriptscript scales."""
+        return self.sizes_for(((),))
+
+    def sizes_for(self, paths: Iterable[Path]) -> tuple[Length, ...]:
+        """Actual glyph sizes in one or more selected subtrees."""
         upem = int(math_font(self.font).face.upem)
-        scales = {g.scale for part in self.positions.values() for g in part.box.glyphs}
+        scales = {
+            g.scale
+            for path in paths
+            for _, part in self.positions[path].walk()
+            for g in part.box.glyphs
+        }
         return tuple(pt(round(scale * upem, 10)) for scale in sorted(scales))
 
     def bounds_for(self, paths: Iterable[Path]) -> Bounds:

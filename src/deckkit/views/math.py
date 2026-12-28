@@ -14,10 +14,9 @@ from ..drawables.math import DrawableMath
 from ..expanded_views import ExpandedMetadata, ExpandedPrimitive, tracked_field
 from ..geometry import Bounds
 from ..layout import Placement
-from ..layout.policies.math import MathLayout
+from ..layout.policies.math import MathDecisions, MathLayout
 from ..math.comparison import TermReference
 from ..math.expressions import MathExpr, Path, term_paths
-from ..math.geometry import MathGeometry
 from ..math.parser import parse_math
 from ..math.selection import Match, Selection, resolve
 from ..theme import (
@@ -231,7 +230,9 @@ class _ExpandedMath(ExpandedPrimitive):
         metadata: DrawableMetadata,
         children: tuple[Drawable, ...],
     ) -> Drawable:
-        geometry = placement.presentation_data(MathGeometry)
+        decisions = placement.result.decisions
+        assert isinstance(decisions, MathDecisions) and decisions.equation is not None
+        geometry = decisions.equation
         layers: list[Drawable] = []
         paint = metadata.for_part()
         for band in self.backgrounds:

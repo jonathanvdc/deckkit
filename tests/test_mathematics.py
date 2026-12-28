@@ -27,7 +27,7 @@ def test_showcase_has_stable_equation_bounds_and_a_measured_callout(report):
     assert all(scene.layout.font_samples(text_role="math") for scene in report.scenes())
     expand = report.slide("expand")
     assert len({state.layout.find(key="area").bounds for state in expand.states}) == 1
-    corners = [s.layout.find(key="area").anchor("corner").bounds for s in expand.states]
+    corners = [s.layout.math("area").term("corner").bounds for s in expand.states]
     assert corners[-1].x < corners[0].x
     assert len({b.y for b in corners}) == 1
     root = report.slide("roots").state().layout.find(key="formula")

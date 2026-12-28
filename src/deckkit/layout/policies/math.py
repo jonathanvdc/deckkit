@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from ..._font_fitting import FontSize
 from ...fonts import Font
 from ...math.expressions import MathExpr
+from ...math.geometry import MathGeometry
 from ...math.selection import Match
 from ...math.typesetting import typeset
 from ...units import Length
@@ -18,12 +19,23 @@ from .. import (
     LayoutChild,
     LayoutChildInfo,
     LayoutContext,
+    LayoutDecisions,
     LayoutDependencies,
     LayoutExports,
     LayoutPlan,
     LocalAnchor,
     ProposedSize,
 )
+
+
+@dataclass(frozen=True)
+class MathDecisions(LayoutDecisions):
+    """Retain the immutable, unsplit formula without any layout handles."""
+
+    equation: MathGeometry | None = None
+
+    def detached(self) -> MathDecisions:
+        return self
 
 
 @dataclass(frozen=True)
@@ -55,7 +67,7 @@ class MathLayout:
         return LayoutPlan.box(
             geometry.width,
             geometry.height,
-            presentation_data=geometry,
+            decisions=MathDecisions(equation=geometry),
             exports=LayoutExports(
                 anchors=anchors,
                 vertical_guides={

@@ -84,6 +84,7 @@ class LayoutPlan:
         presentation_data: object = None,
         values: LayoutValues = _NO_VALUES,
         exports: LayoutExports | None = None,
+        decisions: LayoutDecisions | None = None,
     ) -> LayoutPlan:
         geometry = LayoutGeometry.box(width, height, fitting_bounds=fitting_bounds)
         return cls(
@@ -92,6 +93,7 @@ class LayoutPlan:
             presentation_data,
             exports or LayoutExports(),
             violations,
+            decisions=decisions or LayoutDecisions(),
             constraints=tuple(constraints),
             values=values,
         )
