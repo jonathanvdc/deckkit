@@ -225,3 +225,6 @@ deck = Deck(
 Build state still determines which views a build creates. Variable reads
 produce views whose values resolve before layout. Both current values and
 occurrence references display nothing for a missing or `None` value.
+The formatter runs only for present values. A counter's formatter can
+therefore take an `int` even before the first occurrence. The same rule
+applies to `view()`, `label()` and [inline values](authoring.md#include-computed-values).

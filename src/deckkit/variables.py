@@ -5,7 +5,7 @@ from __future__ import annotations
 from builtins import format as format_value
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
-from typing import Any, Generic, Optional, TypeVar, Union, cast, overload
+from typing import Any, Generic, Optional, Protocol, TypeVar, Union, cast, overload
 
 from .context import Context
 from .expanded_views import (
@@ -27,9 +27,23 @@ from .views.text import InlineField, Text
 from .views.view import View, _as_view
 
 T = TypeVar("T")
+_Present = TypeVar("_Present")
+_Value_co = TypeVar("_Value_co", covariant=True)
 ViewT = TypeVar("ViewT", bound=View)
 Formatter = Union[str, Callable[[T], str]]
 SlidePredicate = Callable[[Slide], bool]
+
+
+class _Reader(Protocol[_Value_co]):
+    """Formatting reads a present value. Updates retain the full variable type."""
+
+    def _read(self, values: _VariableValues, *, final: bool) -> _Value_co | None: ...
+
+
+def _display(
+    reader: _Reader[T], formatter: Formatter[T], *, final: bool = False
+) -> Callable[[_VariableValues], str]:
+    return lambda values: _format(reader._read(values, final=final), formatter)
 
 
 class Variable(Generic[T]):
@@ -64,24 +78,27 @@ class Variable(Generic[T]):
         """Declare a replacement applied the first time this key occurs."""
         return self.update(lambda previous: value, key=key)
 
-    def view(self, *, format: Formatter[T] = "", final: bool = False) -> View:
-        """Display the value at the end of the current build or the whole deck."""
-        return _VariableText(self._display(format, final))
+    def _read(self, values: _VariableValues, *, final: bool) -> T:
+        return values.value(self, final=final)
 
-    def _display(
-        self, formatter: Formatter[T], final: bool
-    ) -> Callable[[_VariableValues], str]:
-        return lambda values: _format(values.value(self, final=final), formatter)
+    def view(
+        self: _Reader[_Present],
+        *,
+        format: Formatter[_Present] = "",
+        final: bool = False,
+    ) -> View:
+        """Display the value at the end of the current build or the whole deck."""
+        return _VariableText(_display(self, format, final=final))
 
     def inline(
-        self,
+        self: _Reader[_Present],
         *,
-        format: Formatter[T] = "",
+        format: Formatter[_Present] = "",
         final: bool = False,
         style: SpanStyle | None = None,
     ) -> InlineField:
         """Read the build or final value inside a composed paragraph."""
-        return _inline(self._display(format, final), style)
+        return _inline(_display(self, format, final=final), style)
 
 
 @dataclass(frozen=True)
@@ -114,24 +131,24 @@ class Occurrence(Generic[T]):
             ("variable_occurrence", self)
         )
 
-    def view(self, *, format: Formatter[T] = "") -> View:
-        """Display the result at this occurrence, including from earlier slides."""
-        return _VariableText(self._display(format))
+    def _read(self, values: _VariableValues, *, final: bool) -> T | None:
+        # A captured result is the same at every build, including the last.
+        return values.captured.get((self.variable, self.key))
 
-    def _display(self, formatter: Formatter[T]) -> Callable[[_VariableValues], str]:
-        return lambda values: _format(
-            values.captured.get((self.variable, self.key)), formatter
-        )
+    def view(self: _Reader[_Present], *, format: Formatter[_Present] = "") -> View:
+        """Display the result at this occurrence, including from earlier slides."""
+        return _VariableText(_display(self, format))
+
+    label = view
 
     def inline(
-        self, *, format: Formatter[T] = "", style: SpanStyle | None = None
+        self: _Reader[_Present],
+        *,
+        format: Formatter[_Present] = "",
+        style: SpanStyle | None = None,
     ) -> InlineField:
         """Refer to a captured occurrence without registering a new update."""
-        return _inline(self._display(format), style)
-
-    def label(self, *, format: Formatter[T] = "") -> View:
-        """Display the value assigned to a numbered occurrence."""
-        return self.view(format=format)
+        return _inline(_display(self, format), style)
 
 
 class Counter(Variable[Optional[int]]):
@@ -185,7 +202,7 @@ slide_count = Counter(advance_on=lambda slide: True)
 section_count = Counter(advance_on=_is_section_slide)
 
 
-def _format(value: Any, formatter: Formatter[Any]) -> str:
+def _format(value: T | None, formatter: Formatter[T]) -> str:
     if value is None:
         return ""
     return formatter(value) if callable(formatter) else format_value(value, formatter)

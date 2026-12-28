@@ -24,7 +24,7 @@ from deckkit.inspection import (
 )
 from deckkit.layout.policies import GridDecisions
 from deckkit.units import Length
-from deckkit.variables import Variable
+from deckkit.variables import Counter, Variable
 from deckkit.views import (
     Code,
     ColumnWidth,
@@ -97,3 +97,20 @@ def compose(counter: Variable[int], node: LayoutNode) -> None:
     assert_type(grid.shared_width(SharedWidthGroup(), alignment="leading"), View)
     if isinstance(node.decisions, GridDecisions):
         assert_type(node.decisions.column_widths, tuple[Length, ...])
+
+
+def format_present_values(count: Counter, topic: Variable[str | None]) -> None:
+    def page(n: int) -> str:
+        return f"p. {n:02d}"
+
+    occurrence = count.occurrence("first")
+    assert_type(count.inline(format=page), InlineField)
+    assert_type(count.view(format=lambda n: str(n + 1)), View)
+    assert_type(occurrence.inline(format=page), InlineField)
+    assert_type(occurrence.view(format=page), View)
+    assert_type(occurrence.label(format=page), View)
+    assert_type(topic.inline(format=str.upper), InlineField)
+    assert_type(topic.set(None, key="clear").inline(format=str.upper), InlineField)
+    count.inline(format=str.upper)  # type: ignore[arg-type]
+    topic.inline(format=page)  # type: ignore[arg-type]
+    count.set("two", key="next")  # type: ignore[arg-type]

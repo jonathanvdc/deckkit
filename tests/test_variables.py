@@ -317,3 +317,24 @@ def test_citation_theme_can_format_and_sort_structured_references(compiler):
     assert labels(result.slides[1].initial) == ["(Smith 2024, p. 4)", "(Chen 2025)"]
     numeric = compile_deck(compiler, *slides)
     assert labels(numeric.slides[1].initial) == ["[1, p. 4]", "[2]"]
+
+
+def test_counter_formatters_receive_only_present_values(compiler):
+    counter = Counter(start=3)
+    first = counter.occurrence("item")
+    absent = counter.occurrence("absent")
+
+    def render(number: int) -> str:
+        return f"#{number:02d}"
+
+    intro = Content(
+        counter.view(format=render),
+        absent.label(format=render),
+        Text.compose("Current", counter.inline(format=render)),
+        Text.compose("See ", first.inline(format=render), absent.inline(format=render)),
+        Text.compose("Total ", counter.inline(format=render, final=True)),
+    )
+    body = Content(first.anchor(first.view(format=render)))
+    start, end = compile_deck(compiler, intro, body).slides
+    assert labels(start.initial) == ["Current", "See #03", "Total #03"]
+    assert labels(end.initial) == ["#03"]
