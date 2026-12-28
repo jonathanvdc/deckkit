@@ -122,3 +122,31 @@ def test_nary_operands_respect_grouping_signs_and_products():
         operand = root.find(".//{*}nary/{*}e")
         reference = _equation(term)
         assert "".join(operand.itertext()) == "".join(reference.itertext())
+
+
+def test_semantic_names_do_not_interrupt_equation_motion(tmp_path):
+    from zipfile import ZipFile
+
+    from deckkit.animation import Animation, SlideTimeline
+    from deckkit.units import pt
+
+    class Rename(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            step = context.state["step"]
+            return (
+                Math(r"\term{named}{x}+y" if step else "x+y")
+                .key("formula")
+                .offset(x=pt(step * 40))
+                .animation(Animation.smooth())
+            )
+
+    file = tmp_path / "rename.pptx"
+    Deck([Rename()]).write_pptx(file)
+    with ZipFile(file) as z:
+        assert (
+            ET.fromstring(z.read("ppt/slides/slide1.xml")).find(".//{*}animMotion")
+            is not None
+        )

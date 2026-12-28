@@ -42,7 +42,10 @@ def _fallback(shape: Any, node: DrawableMath) -> Any:
     copy.remove(copy.find(qn("p:txBody")))
     copy.find(".//" + qn("p:cNvSpPr")).set("txBox", "0")
     props = copy.find(qn("p:spPr"))
-    props.replace(props.find(qn("a:prstGeom")), outline_path(node))
+    props.replace(
+        props.find(qn("a:prstGeom")),
+        outline_path(node, (mark for _, mark in node.ink())),
+    )
     fill = xml_element("a:solidFill")
     color = xml_element("a:srgbClr", val=node.color[1:])
     if node.metadata.opacity != 1:

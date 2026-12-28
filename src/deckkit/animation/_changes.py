@@ -15,6 +15,7 @@ from ..drawables import (
     DrawableRichText,
     DrawableText,
 )
+from ..drawables.math import DrawableMath
 from ..drawables.rich_text import uniform_drawable
 from ..geometry import Bounds, Point
 from ..measurement import (
@@ -91,7 +92,15 @@ def _visual_properties(drawable: Drawable) -> tuple[tuple[str, Any], ...]:
 
     # These drawables store scene-space points. Compare their geometry relative
     # to their layout bounds so ordinary translations can use motion effects.
-    if isinstance(drawable, DrawableLine):
+    if isinstance(drawable, DrawableMath):
+        # Names, anchors and source grouping do not alter the rendered equation.
+        properties = {
+            "font": drawable.geometry.font,
+            "size": drawable.geometry.size,
+            "display": drawable.display,
+            "ink": tuple(drawable.ink()),
+        }
+    elif isinstance(drawable, DrawableLine):
         properties["start"] = local(drawable.start)
         properties["end"] = local(drawable.end)
     elif isinstance(drawable, DrawablePath):

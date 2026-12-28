@@ -9,6 +9,7 @@ from fontTools.pens.svgPathPen import SVGPathPen
 
 from ..drawables.math import DrawableMath
 from ..fonts import ResolvedFont
+from ..math._boxes import Rule
 from ..math._font import math_font
 
 
@@ -31,24 +32,25 @@ def draw_math(parent: Element, node: DrawableMath) -> None:
     )
     group.set("aria-label", node.text)
     SubElement(group, "title").text = node.text
-    for _, position in node.geometry.root.walk():
-        for rule in position.box.rules:
-            SubElement(
+    for color, mark in node.ink():
+        if isinstance(mark, Rule):
+            element = SubElement(
                 group,
                 "rect",
-                x=str(position.x + rule.x),
-                y=str(position.y + rule.y),
-                width=str(rule.width),
-                height=str(rule.height),
+                x=str(mark.x),
+                y=str(mark.y),
+                width=str(mark.width),
+                height=str(mark.height),
             )
-        for glyph in position.box.glyphs:
-            outline = _outline(node.geometry.font, glyph.index)
-            if outline:
-                x = position.x + glyph.x
-                y = position.y + glyph.y
-                SubElement(
-                    group,
-                    "path",
-                    d=outline,
-                    transform=f"translate({x:g} {y:g}) scale({glyph.scale:g} {-glyph.scale:g})",
-                )
+        else:
+            outline = _outline(node.geometry.font, mark.index)
+            if not outline:
+                continue
+            element = SubElement(
+                group,
+                "path",
+                d=outline,
+                transform=f"translate({mark.x:g} {mark.y:g}) scale({mark.scale:g} {-mark.scale:g})",
+            )
+        if color != node.color:
+            element.set("fill", color)

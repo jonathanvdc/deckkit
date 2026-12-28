@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import Any
 
 from fontTools.pens.basePen import BasePen
 
 from ..drawables.math import DrawableMath
-from ..math._font import math_font
+from ..math._boxes import Rule
+from ..math._font import Glyph, math_font
 from ._pptx_drawing import emu, xml_element
 
 
@@ -53,7 +55,7 @@ class _GlyphPen(BasePen):  # type: ignore[misc]
         path_command(self.path, "close")
 
 
-def outline_path(node: DrawableMath) -> Any:
+def outline_path(node: DrawableMath, marks: Iterable[Rule | Glyph]) -> Any:
     """Geometry for readers that cannot interpret native math."""
     geom = xml_element("a:custGeom")
     for tag in ("avLst", "gdLst", "ahLst", "cxnLst"):
@@ -67,22 +69,20 @@ def outline_path(node: DrawableMath) -> Any:
         "stroke": 0,
     }
     face = math_font(node.geometry.font)
-    for _, placed in node.geometry.root.walk():
-        for glyph in placed.box.glyphs:
-            path = xml_element("a:path", **units)
-            pen = _GlyphPen(path, placed.x + glyph.x, placed.y + glyph.y, glyph.scale)
-            face.draw_glyph_with_pen(glyph.index, pen)
-            if len(path):
-                paths.append(path)
-        for rule in placed.box.rules:
-            path = xml_element("a:path", **units)
-            x, y = placed.x + rule.x, placed.y + rule.y
+    for mark in marks:
+        path = xml_element("a:path", **units)
+        if isinstance(mark, Glyph):
+            pen = _GlyphPen(path, mark.x, mark.y, mark.scale)
+            face.draw_glyph_with_pen(mark.index, pen)
+        else:
+            x, y = mark.x, mark.y
             l, t, r, b = (
-                round(v * 12700) for v in (x, y, x + rule.width, y + rule.height)
+                round(v * 12700) for v in (x, y, x + mark.width, y + mark.height)
             )
             path_command(path, "moveTo", (l, t))
             for p in ((r, t), (r, b), (l, b)):
                 path_command(path, "lnTo", p)
             path_command(path, "close")
+        if len(path):
             paths.append(path)
     return geom

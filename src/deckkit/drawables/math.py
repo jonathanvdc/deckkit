@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from ..fonts import Font
-from ..math._boxes import MathGeometry
+from ..math._boxes import MathGeometry, Rule
+from ..math._font import Glyph
 from ..math.expressions import MathExpr, linear_text
 from .drawable import Drawable
 
@@ -17,6 +19,10 @@ class DrawableMath(Drawable):
     geometry: MathGeometry
     display: bool
     color: str
+
+    def ink(self) -> Iterator[tuple[str, Glyph | Rule]]:
+        for _, mark in self.geometry.ink():
+            yield self.color, mark
 
     @property
     def text(self) -> str:

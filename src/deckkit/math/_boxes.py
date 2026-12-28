@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ..fonts import ResolvedFont
 from ..geometry import Bounds
@@ -80,3 +80,14 @@ class MathGeometry:
     font: ResolvedFont
     size: Length
     root: Positioned
+
+    def ink(self) -> Iterator[tuple[Path, Glyph | Rule]]:
+        """Yield marks in paint order, relative to the equation's top left."""
+        for path, placement in self.root.walk():
+            for rule in placement.box.rules:
+                yield (
+                    path,
+                    replace(rule, x=placement.x + rule.x, y=placement.y + rule.y),
+                )
+            for glyph in placement.box.glyphs:
+                yield path, glyph.shifted(placement.x, placement.y)
