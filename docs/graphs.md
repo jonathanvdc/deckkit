@@ -144,8 +144,11 @@ assert rewrites.changes("expand").added.edges == {"alternative"}
 ```
 
 Use `nodes=[...]` to reveal whole nodes or `edges=[...]` to delay an
-individual link. Hidden elements keep their slots. Edges and dependent
-labels follow their targets unless given a visibility override. A visible
+individual link. A stage sets the earliest appearance of an element.
+A member waits for its node and a link waits for both endpoints, even
+if scheduled earlier. Hidden elements keep their slots. A visibility
+override can force a link to appear before its endpoints. Dependent
+labels follow their targets. A visible
 enclosure can change size and reroute edges as its members appear.
 
 For insertions, removal, retargeting or different layouts, pass complete

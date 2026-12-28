@@ -186,3 +186,23 @@ def test_changing_attachment_policy_keeps_member_and_node_identity():
     assert GraphChanges.between(graph, redistributed) == GraphChanges(
         GraphElements(), GraphElements(), frozenset()
     )
+
+
+def test_stages_set_earliest_visibility_subject_to_owners_and_endpoint_dependencies():
+    graph = Graph(
+        {"op": NodeGroup({"x": "X"}), "value": "v"},
+        [Edge(Port("op", "x"), "value", key="use")],
+        layout=LayeredLayout(),
+    )
+    evolution = GraphEvolution.revealing(
+        graph,
+        {
+            0: GraphElements(),
+            1: GraphElements(members=[("op", "x")], edges=["use"]),
+            2: GraphElements(nodes=["op"]),
+        },
+    )
+    assert evolution.changes(1).added == GraphElements()
+    assert evolution.changes(2).added == GraphElements(
+        nodes=["op"], members=[("op", "x")], edges=["use"]
+    )
