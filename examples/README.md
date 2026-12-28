@@ -70,13 +70,28 @@ individually. The example runner embeds the default fonts in its SVG previews
 when you run it without font overrides. For custom font embedding in your
 own decks, see [Themes and fonts](../docs/themes-and-fonts.md#make-fonts-available-to-readers).
 
+## Present mathematics
+
+Run `python -m examples.mathematics` to build
+[Think in squares](mathematics.py). The eight slides connect a tiled square
+to a sum, a quadratic equation, a shear and an integral. Advance slide 4
+twice to watch the terms move as two strips combine.
+
+- Open `output/mathematics.pptx` for the animated presentation and speaker notes.
+- Use `output/mathematics-handout.pptx` for one page per build.
+- Look in `output/mathematics-states/` for the 14 SVG previews.
+
+See [Typeset mathematics](../docs/mathematics.md) for examples of inline
+notation, aligned derivations and labels attached to measured terms.
+
 ## Regenerate the README and guide images
 
 The README banner renders the showcase cover on a wider 5:2 canvas.
 The quickstart and feature visuals also come from the showcase.
 The two-column variation uses the same quickstart slide with `grid=True`.
 The metric groups, animated Canvas, scatter chart, and labeled bar chart
-come from the component gallery.
+come from the component gallery. The quadratic formula preview comes
+from the mathematics showcase.
 The build, citation, and figure previews come from the first Python block
 in each illustrated guide section. Keep deck construction in that block
 and export calls in the next one. After editing an example, use a Python

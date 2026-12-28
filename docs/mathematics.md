@@ -73,7 +73,7 @@ written in notation.
 from deckkit.math import Fraction, Script, Symbol, parse_math
 
 def moment(power: int) -> Math:
-    numerator = Script(Symbol("x"), upper=Symbol(str(power)))
+    numerator = Script(Symbol("x"), upper=parse_math(str(power)))
     return Math(Fraction(numerator, parse_math("n+1")))
 
 second = moment(2)
