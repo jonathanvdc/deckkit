@@ -8,6 +8,7 @@ from functools import partial
 from typing import TYPE_CHECKING
 
 from ..identity import RootSegment
+from ..units import Length, matches
 from .declarations import dependencies_of, preferences_of, relationships_of
 from .dimensions import LayoutDimension
 from .measurement import (
@@ -154,6 +155,27 @@ class MeasurementCache:
             tuple[SharedWidthGroup, MeasurementEnvironment], LayoutDimension
         ] = {}
 
+        # Results remain alive in this cache for the entire pass. Index by
+        # identity since similar geometries can come from different probes.
+        self.reads: dict[int, dict[SharedWidthGroup, Length]] = {}
+
+    def validate_widths(self, result: LayoutResult) -> None:
+        """Check only the chosen placements. Discarded probes may disagree."""
+        if len(self.widths) <= 1:
+            return
+        chosen: dict[SharedWidthGroup, Length] = {}
+        pending = [result]
+        while pending:
+            current = pending.pop()
+            for group, width in self.reads.get(id(current), {}).items():
+                other = chosen.setdefault(group, width)
+                if not matches(width, other):
+                    raise ValueError(
+                        f"SharedWidthGroup resolved to both {other} and {width}. "
+                        "Keep its members in a common sizing scope."
+                    )
+            pending.extend(p.result for p in current.placements)
+
     def key(
         self, child: _Child, offer: ProposedSize, environment: MeasurementEnvironment
     ) -> tuple[_Entry, ProposedSize, MeasurementEnvironment]:
@@ -219,7 +241,9 @@ class LayoutPass:
             root = self._build(node.layout_source)
             self.resolver.resolve(root)
             self._cache = MeasurementCache()
-            return root.measure(proposal)
+            measured = root.measure(proposal)
+            self.cache.validate_widths(measured.result)
+            return measured
         finally:
             self._cache = None
             self.resolver.members.clear()
@@ -227,6 +251,7 @@ class LayoutPass:
     def shared_width(
         self,
         declared: tuple[SharedWidthGroup, ...],
+        reads: dict[SharedWidthGroup, Length],
         group: SharedWidthGroup,
         environment: MeasurementEnvironment,
     ) -> LayoutDimension:
@@ -237,7 +262,14 @@ class LayoutPass:
             )
         if group in self._active:
             raise ValueError("Circular shared width dependency")
-        environment = environment.restricted(self.resolver.groups[group].inputs)
+        inputs = self.resolver.groups[group]
+        for required in inputs.required:
+            if environment.get(required) is None:
+                raise ValueError(
+                    f"SharedWidthGroup needs {required.name!r} for all members. "
+                    "Keep its members in a common sizing scope."
+                )
+        environment = environment.restricted(inputs.inputs)
         key = group, environment
         if key not in widths_cache:
             self._active.add(group)
@@ -249,6 +281,7 @@ class LayoutPass:
                 widths_cache[key] = LayoutDimension.maximum("width", widths)
             finally:
                 self._active.remove(group)
+        reads[group] = widths_cache[key].value
         return widths_cache[key]
 
     def probe(
@@ -260,15 +293,8 @@ class LayoutPass:
     ) -> Measurement | LayoutRejection:
         cache = self.cache
         context = self.context
-        declared = self.resolver.reads.get(child.occurrence)
-        if declared or environment != context.environment:
-            context = replace(
-                context,
-                environment=environment,
-                _shared_width=partial(self.shared_width, declared)
-                if declared
-                else None,
-            )
+        if environment != context.environment:
+            context = replace(context, environment=environment)
         recorder = self.recorder
         key = cache.key(child, proposal, environment)
         cached = cache.results.get(key)
@@ -321,6 +347,13 @@ class LayoutPass:
             else replace(c, environment=context.environment)
             for c in child.entry.children
         )
+        declared = self.resolver.reads.get(child.occurrence)
+        if declared:
+            reads: dict[SharedWidthGroup, Length] = {}
+            context = replace(
+                context,
+                _shared_width=partial(self.shared_width, declared, reads),
+            )
         plan = node.layout.measure(proposal, children, context)
         if plan.placements:
             handles = {c.occurrence: c for c in children}
@@ -351,4 +384,6 @@ class LayoutPass:
                         },
                     ),
                 )
+        if declared:
+            self.cache.reads[id(result)] = reads
         return result

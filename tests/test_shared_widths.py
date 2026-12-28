@@ -71,3 +71,33 @@ def test_shared_width_proposes_the_group_width_and_preserves_flexible_height():
     box = layout.find(key="fill").bounds
     assert box.width == pt(30)
     assert box.height == pt(150)
+
+
+@pytest.mark.parametrize("trace", [True, False])
+@pytest.mark.parametrize("nested", [True, False])
+def test_shared_width_requires_one_effective_sizing_environment(trace, nested):
+    group = SharedWidthGroup()
+    a = Text("longest").fit_font().shared_width(group)
+    b = Text("b")
+    right = (
+        FontSizeGroup(b.fit_font().shared_width(group), sizes=[pt(9), pt(10)])
+        if nested
+        else b.shared_width(group)
+    )
+    pair = VStack(FontSizeGroup(a, sizes=[pt(12), pt(16)]), right)
+    with pytest.raises(ValueError, match="SharedWidthGroup"):
+        Deck([Slide(pair)]).inspect(trace=trace)
+
+
+def test_independent_searches_may_select_the_same_effective_shared_width():
+    group = SharedWidthGroup()
+    panels = VStack(
+        FontSizeGroup(
+            Text("abc").fit_font().shared_width(group), sizes=[pt(12), pt(16)]
+        ),
+        FontSizeGroup(
+            Text("b").fit_font().shared_width(group), sizes=[pt(16), pt(21)]
+        ).frame(width=pt(29)),
+    )
+    layout = Deck([Slide(panels)]).inspect().slide(1).state().layout
+    assert [f.size for f in layout.font_samples()] == [pt(16), pt(16)]
