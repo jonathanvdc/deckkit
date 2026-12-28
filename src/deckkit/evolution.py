@@ -10,8 +10,8 @@ from typing import Protocol, TypeVar
 _K = TypeVar("_K", bound=Hashable)
 _V = TypeVar("_V")
 _U = TypeVar("_U")
-_View = TypeVar("_View", covariant=True)
-_Comparison = TypeVar("_Comparison", covariant=True)
+_View_co = TypeVar("_View_co", covariant=True)
+_Comparison_co = TypeVar("_Comparison_co", covariant=True)
 
 
 @dataclass(frozen=True, init=False, eq=False)
@@ -54,12 +54,12 @@ class Versions(Mapping[_K, _V]):
         return Versions({k: transform(k, v) for k, v in self.items()})
 
 
-class Evolution(Protocol[_K, _V, _View, _Comparison]):
+class Evolution(Protocol[_K, _V, _View_co, _Comparison_co]):
     """Common operations, independent of how a domain matches its elements."""
 
     @property
     def versions(self) -> Versions[_K, _V]: ...
 
-    def at(self, version: _K) -> _View: ...
+    def at(self, version: _K) -> _View_co: ...
 
-    def compare(self, version: _K, *, since: _K | None = None) -> _Comparison: ...
+    def compare(self, version: _K, *, since: _K | None = None) -> _Comparison_co: ...
