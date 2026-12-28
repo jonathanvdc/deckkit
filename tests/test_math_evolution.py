@@ -32,7 +32,7 @@ def test_comparison_keeps_whole_atoms_and_skips_spacing_commands():
 
 def test_evolution_preserves_identity_across_reordering_edits_and_rebasing():
     from deckkit import Deck
-    from deckkit.drawables.math import DrawableMath
+    from deckkit.drawables import DrawableMath
     from deckkit.theme import Color
     from deckkit.views import Math, MathEvolution, Slide
 
@@ -141,7 +141,7 @@ def test_nary_motion_preserves_operands_local_colors_and_positions(tmp_path):
     from zipfile import ZipFile
 
     from deckkit import Deck
-    from deckkit.drawables.math import DrawableMath
+    from deckkit.drawables import DrawableMath
     from deckkit.theme import Color
     from deckkit.views import Math, MathEvolution, Slide
 

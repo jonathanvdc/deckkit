@@ -20,7 +20,7 @@ def test_svg_math_uses_local_glyph_paths_and_accessible_text(tmp_path):
 
 def _equation(source, display=True):
     from deckkit.backends._omml import equation
-    from deckkit.drawables.math import DrawableMath
+    from deckkit.drawables import DrawableMath
 
     compiled = Deck([Slide(Math(source, display=display))]).compile()
     (node,) = (

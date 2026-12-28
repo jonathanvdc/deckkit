@@ -1,7 +1,7 @@
 import pytest
 
 from deckkit import Deck
-from deckkit.drawables.math import DrawableMath
+from deckkit.drawables import DrawableMath
 from deckkit.math import Symbol
 from deckkit.units import pt
 from deckkit.views import AlignedMath, Math, Slide

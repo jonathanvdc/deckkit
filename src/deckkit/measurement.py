@@ -40,6 +40,7 @@ from .structure import SlideLink
 from .units import Length, exceeds, pt
 
 __all__ = [
+    "InlineBox",
     "MeasuredRichText",
     "MeasuredText",
     "MeasuredTextLine",

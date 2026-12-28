@@ -41,8 +41,7 @@ def test_anchors_include_gaps_within_one_occurrence_and_union_across_matches():
 
 
 def test_repeated_highlights_keep_disjoint_geometry_and_unchanged_metrics():
-    from deckkit.drawables import DrawableRectangle
-    from deckkit.drawables.math import DrawableMath
+    from deckkit.drawables import DrawableMath, DrawableRectangle
     from deckkit.theme import Color
 
     formula = Math(r"x^2 + x^2")

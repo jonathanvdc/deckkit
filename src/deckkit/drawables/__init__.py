@@ -7,6 +7,7 @@ from .ellipse import DrawableEllipse
 from .group import DrawableGroup
 from .image import DrawableImage
 from .line import DrawableLine
+from .math import DrawableMath
 from .path import (
     DrawablePath,
     DrawablePathCommand,
@@ -28,6 +29,7 @@ __all__ = [
     "DrawableGroup",
     "DrawableImage",
     "DrawableLine",
+    "DrawableMath",
     "DrawableMetadata",
     "DrawablePath",
     "DrawablePathCommand",

@@ -17,6 +17,7 @@ from .containers import (
     StretchCrossAxis,
 )
 from .grid import GridDecisions
+from .math import MathLayout
 from .modifiers import FrameLayout, PaddingLayout, SharedWidthLayout
 from .positions import PositionDecisions, PositionError, PositionLayout
 from .primitives import CanvasLayout, ImageLayout, ShapeLayout, TextLayout
@@ -33,6 +34,7 @@ __all__ = [
     "FrameLayout",
     "GridDecisions",
     "ImageLayout",
+    "MathLayout",
     "OverlayLayout",
     "PaddingLayout",
     "PassthroughLayout",
