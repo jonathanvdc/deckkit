@@ -247,14 +247,24 @@ def _kind(expr: MathExpr) -> SymbolKind:
     return "ordinary"
 
 
-def atom_kinds(expr: Row) -> list[SymbolKind]:
-    """Classify atoms in context, including leading and unary signs."""
-    kinds = [_kind(item) for item in expr.items]
+def _atoms(expr: MathExpr) -> Iterator[MathExpr]:
+    item = unwrapped(expr)
+    if isinstance(item, Row):
+        for child in item.items:
+            yield from _atoms(child)
+    else:
+        yield item
+
+
+def row_atoms(expr: Row) -> Iterator[tuple[int, MathExpr, SymbolKind]]:
+    """Classify across group boundaries while retaining each outer item's index."""
+    atoms = [(i, atom) for i, item in enumerate(expr.items) for atom in _atoms(item)]
+    kinds = [_kind(item) for _, item in atoms]
     # Visible spacing changes the advance, never the role of a sign.
     significant = [i for i, kind in enumerate(kinds) if kind != "space"]
     bars: list[str] = []
     for pos, i in enumerate(significant):
-        token = unwrapped(expr.items[i])
+        _, token = atoms[i]
         if isinstance(token, Script):
             token = unwrapped(token.base)
         if (
@@ -281,7 +291,8 @@ def atom_kinds(expr: Row) -> list[SymbolKind]:
             or kinds[significant[pos + 1]] in ("relation", "close", "punctuation")
         ):
             kinds[i] = "ordinary"
-    return kinds
+    for (index, item), kind in zip(atoms, kinds):
+        yield index, item, kind
 
 
 def operand_owners(expr: Row) -> Iterator[int | None]:
@@ -291,21 +302,27 @@ def operand_owners(expr: Row) -> Iterator[int | None]:
     inside the pair cannot terminate an outer summation.
     """
     targets: list[int | None] = [None]
-    for i, (item, kind) in enumerate(zip(expr.items, atom_kinds(expr))):
-        if kind == "close" and len(targets) > 1:
-            targets.pop()
+    # A grouped +b can end an operand, but a sign inside a grouped
+    # operand must never split that group between two native equations.
+    heads: dict[int, tuple[MathExpr, SymbolKind]] = {}
+    for i, atom, kind in row_atoms(expr):
+        if kind != "space":
+            heads.setdefault(i, (atom, kind))
+    for i, item in enumerate(expr.items):
         token = unwrapped(item)
+        head, kind = heads.get(i, (token, "space"))
+        grouped = isinstance(token, Row)
+        if kind == "close" and not grouped and len(targets) > 1:
+            targets.pop()
         if kind in ("relation", "punctuation") or (
-            kind == "binary"
-            and isinstance(token, Symbol)
-            and token.value not in "⋅×∗*/÷"
+            kind == "binary" and isinstance(head, Symbol) and head.value not in "⋅×∗*/÷"
         ):
             targets[-1] = targets[-2] if len(targets) > 1 else None
         yield targets[-1]
         base = unwrapped(token.base) if isinstance(token, Script) else token
         if isinstance(base, Symbol) and base.kind == "large":
             targets[-1] = i
-        if kind == "open":
+        if kind == "open" and not grouped:
             targets.append(targets[-1])
 
 

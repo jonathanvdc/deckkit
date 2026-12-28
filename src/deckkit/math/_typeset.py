@@ -20,7 +20,7 @@ from .expressions import (
     Script,
     Symbol,
     SymbolKind,
-    atom_kinds,
+    row_atoms,
     unwrapped,
     uses_limits,
 )
@@ -114,16 +114,30 @@ class Typesetter:
         )
 
     def row(self, expr: Row) -> Box:
-        kinds = atom_kinds(expr)
-        pen = 0.0
-        placed = []
-        for i, item in enumerate(expr.items):
-            if i and not self.level:
-                pen += _gap(kinds[i - 1], kinds[i]) * self.em / 18
-            child = self.layout(item)
-            placed.append(child.at(pen))
-            pen += child.width
-        return Box.enclose(pen, *placed)
+        # Spacing sees through names and nested rows. Rebuild the same
+        # hierarchy of boxes so anchors and styles still address the tree.
+        kinds = [kind for _, _, kind in row_atoms(expr)]
+        gaps = iter(
+            _gap(kinds[i - 1], kind) * self.em / 18 if i and not self.level else 0.0
+            for i, kind in enumerate(kinds)
+        )
+
+        def group(item: MathExpr) -> tuple[float, Box]:
+            if not isinstance(item, (Row, Named)):
+                return next(gaps), self.layout(item)
+            leading = pen = 0.0
+            placed: list[Positioned] = []
+            for child in item.children:
+                gap, box = group(child)
+                if placed:
+                    pen += gap
+                else:
+                    leading = gap
+                placed.append(box.at(pen))
+                pen += box.width
+            return leading, Box.enclose(pen, *placed)
+
+        return group(expr)[1]
 
     def fraction(self, expr: Fraction) -> Box:
         style = replace(self, display=False) if self.display else self.script

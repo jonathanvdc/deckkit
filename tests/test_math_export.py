@@ -214,3 +214,13 @@ def test_extreme_office_operator_depth_fails_before_writing_an_unreadable_file(
     with pytest.raises(ValueError, match="too deeply"):
         deck.write_pptx(destination)
     assert not destination.exists()
+
+
+def test_named_signed_terms_on_either_side_of_a_sum_operand_boundary():
+    from deckkit.math import MathComparison, parse_math
+
+    source = r"\sum_i \term{input}{-x_i}\term{extra}{+z}"
+    body = _equation(source).find(".//{*}nary/{*}e")
+    assert "".join(body.itertext()) == "".join(_equation("-x_i").itertext())
+    parts = MathComparison(None, parse_math(source)).alignment
+    assert [part.after.key for part in parts] == [None, "extra"]

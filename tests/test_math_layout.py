@@ -127,3 +127,26 @@ def test_naming_a_script_base_is_transparent(engine, expression):
         right.height,
         right.children[1:],
     )
+
+
+@pytest.mark.parametrize(
+    "plain, keyed",
+    [
+        ("a+b+c", r"a\term{b}{+b}+c"),
+        ("a+b+c", r"a\term{b}{+\term{inner}{b+}}c"),
+        ("a=bc", r"a\term{rhs}{=b}c"),
+        ("x+1=2", r"\term{a}{x+}1=2"),
+        ("-b+c", r"\term{first}{-b}+c"),
+    ],
+)
+def test_grouping_a_signed_term_preserves_spacing_and_anchor_paths(
+    engine, plain, keyed
+):
+    def positions(source):
+        expr = parse_math(source)
+        tree = engine.layout(expr)
+        boxes = dict(tree.at().walk())
+        assert boxes.keys() == dict(expr.walk()).keys()
+        return [b.x for b in boxes.values() if b.box.glyphs]
+
+    assert positions(plain) == pytest.approx(positions(keyed))
