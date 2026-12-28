@@ -8,7 +8,8 @@ from dataclasses import replace
 from typing import Any
 
 from ..compiler import CompiledSlide
-from ..drawables import Bounds, Drawable, DrawableGroup, DrawableRichText
+from ..drawables import Bounds, Drawable, DrawableGroup
+from ..drawables.rich_text import has_inline_links
 from ..drawables.table import DrawableTable
 from ..effects import ResolvedShadow
 from ..structure import SlideLink
@@ -27,12 +28,6 @@ from ._pptx_order import (
 from ._pptx_shapes import add_shapes
 from ._pptx_timing import OPENING, ShapeTarget, ShapeTargets, Version, append_timing
 from .pptx_animation import PptxBehavior, PptxBehaviorKind, PptxBuild, plan
-
-
-def _has_inline_links(node: Drawable) -> bool:
-    if isinstance(node, NativeGraphic) and isinstance(node.source, DrawableTable):
-        return any(_has_inline_links(part) for part in node.source.walk())
-    return isinstance(node, DrawableRichText) and node.metrics.has_links
 
 
 def _version_name(identity: str, build: int) -> str:
@@ -197,7 +192,12 @@ class _SlideWriter:
         # with no target in this export. For mixed content, apply the
         # inherited action only to runs without their own destination.
         link = node.metadata.link or inherited_link
-        mixed = link is not None and _has_inline_links(node)
+        mixed = link is not None and has_inline_links(
+            node.source
+            if isinstance(node, NativeGraphic)
+            and isinstance(node.source, DrawableTable)
+            else node
+        )
 
         def link_run(run: Any, override: SlideLink | None) -> None:
             destination = override or (link if mixed else None)

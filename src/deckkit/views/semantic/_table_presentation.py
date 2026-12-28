@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ...canvas import Stroke
 from ...drawables import (
@@ -13,6 +13,7 @@ from ...drawables import (
     DrawableMetadata,
     DrawableRectangle,
 )
+from ...drawables.rich_text import has_inline_links
 from ...drawables.table import (
     DrawableTable,
     DrawableTableRow,
@@ -43,6 +44,10 @@ class TablePresentation:
         tracks = placement.result.values.require(ResolvedTracks)
         widths = tuple(d.value for d in tracks.dimensions)
         paint = metadata.for_part()
+        if self.native and paint.link and any(map(has_inline_links, children)):
+            # Native mixed-link tables use run actions. Keep the SVG fills
+            # and rules inert too, including behind optional destinations.
+            paint = replace(paint, link=None)
 
         def rule(
             suffix: str, start: Point, end: Point, stroke: Stroke | None

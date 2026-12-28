@@ -27,6 +27,14 @@ class DrawableRichText(Drawable):
         return self._children
 
 
+def has_inline_links(node: Drawable) -> bool:
+    """Whether an enclosing action must be assigned to individual runs."""
+    return any(
+        isinstance(part, DrawableRichText) and part.metrics.has_links
+        for part in node.walk()
+    )
+
+
 def uniform_drawable(
     identity: str,
     bounds: Bounds,

@@ -457,19 +457,23 @@ def test_inline_links_override_inherited_destinations_even_when_optional(
         for r in intro._element.xpath(".//a:r[a:rPr/a:hlinkClick]")
     ] == [(s, t.part) for s, t in expected]
     root = ElementTree.parse(deck.write_svgs(tmp_path / "svg")[0])
-    assert [
-        a.find(".//{*}text").text
-        for a in root.findall(".//{*}a")
-        if a.find(".//{*}text") is not None
-    ] == [s for s, t in expected]
+    assert [a.find(".//{*}text").text for a in root.findall(".//{*}a")] == [
+        s for s, t in expected
+    ]
 
 
-def test_fully_overridden_missing_paragraph_destinations_are_never_resolved(tmp_path):
-    text = (
-        Text.compose(TextSpan("See").link_to("next"))
-        .highlight("See")
-        .link_to("missing")
+@pytest.mark.parametrize("native", [False, True])
+def test_fully_overridden_missing_paragraph_destinations_are_never_resolved(
+    tmp_path, native
+):
+    from deckkit.views.semantic import Table, TableColumn
+
+    text = Text.compose(TextSpan("See").link_to("next"))
+    label = (
+        Table([0], columns=[TableColumn(text, str, cell=lambda _: text)], pptx="native")
+        if native
+        else text.highlight("See")
     )
-    deck = Deck([Slide(text), Slide("Details").key("next")])
+    deck = Deck([Slide(label.link_to("missing")), Slide("Details").key("next")])
     deck.write_svgs(tmp_path / "svg")
     deck.write_pptx(tmp_path / "override.pptx")
