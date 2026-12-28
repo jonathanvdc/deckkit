@@ -81,19 +81,42 @@ class Variable(Generic[T]):
     def _read(self, values: _VariableValues, *, final: bool) -> T:
         return values.value(self, final=final)
 
+    # Keep the declared T as a fallback when inference joins the members
+    # of a heterogeneous union into a wider type.
+    @overload
     def view(
-        self: _Reader[_Present],
-        *,
-        format: Formatter[_Present] = "",
-        final: bool = False,
-    ) -> View:
+        self: _Reader[_Present], *, format: Formatter[_Present] = ..., final: bool = ...
+    ) -> View: ...
+
+    @overload
+    def view(self, *, format: Callable[[T], str], final: bool = ...) -> View: ...
+
+    def view(self, *, format: Formatter[Any] = "", final: bool = False) -> View:
         """Display the value at the end of the current build or the whole deck."""
         return _VariableText(_display(self, format, final=final))
 
+    @overload
     def inline(
         self: _Reader[_Present],
         *,
-        format: Formatter[_Present] = "",
+        format: Formatter[_Present] = ...,
+        final: bool = ...,
+        style: SpanStyle | None = ...,
+    ) -> InlineField: ...
+
+    @overload
+    def inline(
+        self,
+        *,
+        format: Callable[[T], str],
+        final: bool = ...,
+        style: SpanStyle | None = ...,
+    ) -> InlineField: ...
+
+    def inline(
+        self,
+        *,
+        format: Formatter[Any] = "",
         final: bool = False,
         style: SpanStyle | None = None,
     ) -> InlineField:
@@ -135,17 +158,33 @@ class Occurrence(Generic[T]):
         # A captured result is the same at every build, including the last.
         return values.captured.get((self.variable, self.key))
 
-    def view(self: _Reader[_Present], *, format: Formatter[_Present] = "") -> View:
+    @overload
+    def view(self: _Reader[_Present], *, format: Formatter[_Present] = ...) -> View: ...
+
+    @overload
+    def view(self, *, format: Callable[[T], str]) -> View: ...
+
+    def view(self, *, format: Formatter[Any] = "") -> View:
         """Display the result at this occurrence, including from earlier slides."""
         return _VariableText(_display(self, format))
 
     label = view
 
+    @overload
     def inline(
         self: _Reader[_Present],
         *,
-        format: Formatter[_Present] = "",
-        style: SpanStyle | None = None,
+        format: Formatter[_Present] = ...,
+        style: SpanStyle | None = ...,
+    ) -> InlineField: ...
+
+    @overload
+    def inline(
+        self, *, format: Callable[[T], str], style: SpanStyle | None = ...
+    ) -> InlineField: ...
+
+    def inline(
+        self, *, format: Formatter[Any] = "", style: SpanStyle | None = None
     ) -> InlineField:
         """Refer to a captured occurrence without registering a new update."""
         return _inline(_display(self, format), style)

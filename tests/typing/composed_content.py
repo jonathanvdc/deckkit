@@ -114,3 +114,15 @@ def format_present_values(count: Counter, topic: Variable[str | None]) -> None:
     count.inline(format=str.upper)  # type: ignore[arg-type]
     topic.inline(format=page)  # type: ignore[arg-type]
     count.set("two", key="next")  # type: ignore[arg-type]
+
+
+def format_union(mixed: Variable[int | str]) -> None:
+    def render(value: int | str) -> str:
+        return str(value)
+
+    captured = mixed.set(1, key="one")
+    assert_type(mixed.view(format=render), View)
+    assert_type(mixed.inline(format=render), InlineField)
+    assert_type(captured.label(format=render), View)
+    assert_type(captured.inline(format=render), InlineField)
+    mixed.inline(format=str.upper)  # type: ignore[arg-type]
