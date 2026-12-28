@@ -338,7 +338,7 @@ class Text(_TextRanges, _TextPrimitive):
                 text_role=text_role,
             )
         _validate_paragraph(flow, fill, text_role)
-        paragraph = _DynamicParagraph(parts, flow, fill, text_role)
+        paragraph = _DynamicParagraph(cls, parts, flow, fill, text_role)
         for part in parts:
             if isinstance(part, InlineField) and part.occurrence is not None:
                 paragraph = part.occurrence.anchor(paragraph)
@@ -531,11 +531,16 @@ class Text(_TextRanges, _TextPrimitive):
 
 @dataclass(frozen=True)
 class _DynamicParagraph(SelectableText, _TextPrimitive):
+    paragraph_type: type[Text]
     parts: tuple[str | TextSpan | TextBoundary | InlineField, ...]
     flow: TextFlow
     fill: LinearGradient | None
     text_role: str | None
     edits: tuple[_RangeEdit, ...] = ()
+
+    @property
+    def _identity_type(self) -> type[Text]:
+        return self.paragraph_type
 
     def _edit(self, edit: _RangeEdit) -> Self:
         result = self._copy()
@@ -550,7 +555,7 @@ class _DynamicParagraph(SelectableText, _TextPrimitive):
                     fragments.extend(part.fragments(build))
                 else:
                     fragments.append(part)
-            text = Text.compose(
+            text = self.paragraph_type.compose(
                 *fragments, flow=self.flow, fill=self.fill, text_role=self.text_role
             )
             for edit in self.edits:

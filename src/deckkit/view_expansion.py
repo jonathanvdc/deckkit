@@ -104,7 +104,7 @@ def expand_view(
             if modifier[0] not in ("variable_occurrence", "tags")
         )
         mods: dict[str, Any] = dict(modifiers)
-        view_type = type(value)
+        view_type = value._identity_type
         typename = qualified_name(view_type)
         ordinal = type_names.ordinal(view_type)
         key: str | None = None

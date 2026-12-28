@@ -565,3 +565,39 @@ def test_deferred_edits_validate_selections_against_completed_builds():
     Deck([Slide(content)]).inspect()
     with pytest.raises(ValueError, match="1"):
         Deck([Slide(content), Slide(content)]).inspect()
+
+
+def test_resolving_fields_preserves_the_authored_paragraph_type_and_motion(tmp_path):
+    from pptx import Presentation
+
+    from deckkit.animation import Animation, SlideTimeline
+    from deckkit.variables import Variable
+
+    value = Variable(initial="hello")
+
+    class Caption(Text):
+        pass
+
+    class Moving(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            step = context.state["step"]
+            return (
+                Caption.compose(value.inline() if step else "hello")
+                .key("word")
+                .offset(x=pt(30 * step))
+                .animation(Animation.smooth())
+            )
+
+    deck = Deck([Moving()])
+    start, end = [
+        s.layout.find(key="word", view_type=Caption) for s in deck.inspect().scenes()
+    ]
+    assert start.identity == end.identity
+    assert end.bounds.x - start.bounds.x == pt(30)
+    path = tmp_path / "field-motion.pptx"
+    deck.write_pptx(path)
+    (intro,) = Presentation(path).slides
+    assert intro._element.xpath(".//p:animMotion")

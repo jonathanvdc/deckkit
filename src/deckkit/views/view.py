@@ -146,6 +146,11 @@ class View(Linkable):
     default_font_role: ClassVar[DesignToken[Typography]] = TextStyle
     _modifiers: tuple[Modifier, ...] = ()
 
+    @property
+    def _identity_type(self) -> type[View]:
+        """The authored view type for reconciliation and inspection."""
+        return type(self)
+
     def _copy(self, *, modifiers: tuple[Modifier, ...] | None = None) -> Self:
         # Slotted dataclass subclasses may copy only their declared fields.
         result = copy(self)
