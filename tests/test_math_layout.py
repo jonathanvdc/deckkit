@@ -150,3 +150,14 @@ def test_grouping_a_signed_term_preserves_spacing_and_anchor_paths(
         return [b.x for b in boxes.values() if b.box.glyphs]
 
     assert positions(plain) == pytest.approx(positions(keyed))
+
+
+@pytest.mark.parametrize("display", [True, False])
+def test_integral_limits_follow_the_slant_without_extending_the_upper_tip(
+    engine, display
+):
+    style = Typesetter(engine.base, display)
+    base, low, high = style.layout(parse_math(r"\int_0^1")).children
+    assert high.x == pytest.approx(base.box.width)
+    assert 0 < low.x < high.x
+    assert high.x - low.x == pytest.approx(base.box.italic)

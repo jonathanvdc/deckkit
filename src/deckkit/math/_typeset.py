@@ -207,11 +207,15 @@ class Typesetter:
             down = max(
                 down, sup.descent + sub.ascent + c(C.SUB_SUPERSCRIPT_GAP_MIN) - up
             )
+        # A slanted integral's advance already reaches its upper tip.
+        # Tuck the lower limit underneath instead of adding that slant twice.
+        large = isinstance(nucleus, Symbol) and nucleus.kind == "large"
+        attach = max(0.0, base.width - base.italic) if large else base.width
         parts = [base.at()]
         if sub:
-            parts.append(sub.at(base.width, down))
+            parts.append(sub.at(attach, down))
         if sup:
-            parts.append(sup.at(base.width + base.italic, -up))
+            parts.append(sup.at(attach + base.italic, -up))
         width = max(p.x + p.box.width for p in parts) + c(C.SPACE_AFTER_SCRIPT)
         return Box.enclose(width, *parts)
 
