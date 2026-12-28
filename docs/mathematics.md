@@ -65,6 +65,10 @@ Ordinary whitespace separates commands and disappears in math. Use
 take literal text. The parser does not run macros or load packages.
 A `MathSyntaxError` carries the source and a zero-based `offset`.
 
+Contiguous digits and an optional decimal point form one selectable
+number. Use `x^{12}` to raise `x` to the twelfth power. Without braces
+the superscript consumes just the first digit.
+
 Build formulas from data with the same immutable expressions returned by
 `parse_math`. Here the exponent is a parameter and the denominator is
 written in notation.

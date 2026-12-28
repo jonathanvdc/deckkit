@@ -171,6 +171,7 @@ _MATRICES = {
     "Vmatrix": "‖‖",
     "cases": "{",
 }
+_NUMBER = re.compile(r"[0-9]+(?:\.[0-9]+)?|\.[0-9]+")
 _TOKEN = re.compile(r"\\(?:[A-Za-z]+|.)|.", re.DOTALL)
 
 
@@ -234,7 +235,14 @@ class _Parser:
     def row(self, *stops: str) -> MathExpr:
         parts = []
         while self.peek() and self.peek() not in stops:
-            base = self.atom()
+            # A row retains a whole number as one selectable, editable atom.
+            # Unbraced arguments still consume one token, as in \frac12.
+            number = _NUMBER.match(self.source, self.pos)
+            if number is None:
+                base = self.atom()
+            else:
+                self.pos = number.end()
+                base = Symbol(number[0])
             lower = upper = None
             while self.peek() in ("^", "_"):
                 marker = self.take()

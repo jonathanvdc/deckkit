@@ -89,3 +89,20 @@ def test_excessively_nested_math_fails_before_layout():
         expr = Radical(expr)
     with pytest.raises(ValueError, match="nest"):
         Math(expr)
+
+
+def test_numbers_are_whole_atoms_in_rows_but_not_unbraced_arguments():
+    from deckkit.math import MathComparison, MathSelection, parse_math
+
+    assert parse_math("16.25") == Symbol("16.25")
+    assert parse_math("12^2") == Script(Symbol("12"), upper=Symbol("2"))
+    assert parse_math("x^{12}") == Script(Symbol("x"), upper=Symbol("12"))
+    assert parse_math("x^12") == Row(
+        Script(Symbol("x"), upper=Symbol("1")), Symbol("2")
+    )
+    assert parse_math(r"\frac12") == Fraction(Symbol("1"), Symbol("2"))
+    expr = parse_math(r"x_{10} = .75")
+    assert MathSelection.expression(".75").resolve(expr) == (((2,),),)
+    assert len(MathComparison(None, expr).alignment) == 3
+    with pytest.raises(ValueError, match="not found"):
+        MathSelection.expression("7").resolve(expr)
