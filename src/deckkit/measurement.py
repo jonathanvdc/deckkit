@@ -52,6 +52,11 @@ __all__ = [
 ]
 
 
+# PowerPoint keeps the original point size on superscript/subscript runs.
+# Use a reduced em for shaping and SVG while retaining that nominal size.
+SCRIPT_SCALE = 0.65
+
+
 @dataclass(frozen=True)
 class StyledTextSpan:
     text: str
@@ -65,6 +70,15 @@ class StyledTextSpan:
     underline: tuple[str, Length] | None = None
     strikethrough: tuple[str, Length] | None = None
     link: SlideLink | None = None
+    baseline_shift: float = 0.0
+
+    @property
+    def glyph_size(self) -> Length:
+        return self.size * SCRIPT_SCALE if self.baseline_shift else self.size
+
+    @property
+    def rise(self) -> Length:
+        return self.size * self.baseline_shift
 
 
 @dataclass(frozen=True)
@@ -75,6 +89,8 @@ class StyledTextLine:
     @property
     def monotone_height(self) -> bool:
         """Whether increasing all sizes can only increase this unwrapped row."""
+        if any(span.baseline_shift for span in self.spans):
+            return False
         # Aligning mixed ascents adds the difference to each natural height.
         # With compressed leading, a rounded ascent can grow faster than the
         # line height, making the aligned row shorter at the next size.
@@ -112,6 +128,16 @@ class MeasuredTextRun:
     # Split runs and measurers without carets need the original shaping context.
     _piece: _TextPiece | None = field(default=None, repr=False, compare=False)
     _start: int = field(default=0, repr=False, compare=False)
+
+    baseline_shift: float = 0.0
+
+    @property
+    def nominal_size(self) -> Length:
+        return self.font_size / SCRIPT_SCALE if self.baseline_shift else self.font_size
+
+    @property
+    def rise(self) -> Length:
+        return self.nominal_size * self.baseline_shift
 
     def _joined(self, rest: list[MeasuredTextRun]) -> MeasuredTextRun:
         # Retain only the visible part of this shaping piece. Typing
@@ -371,7 +397,7 @@ class _TextPiece:
                     measurer,
                     self.text[:mid],
                     self.font,
-                    self.source.size,
+                    self.source.glyph_size,
                     self.width,
                     self.source.line_spacing,
                 ).width
@@ -412,6 +438,18 @@ class _ShapedRow:
     def metrics(self) -> tuple[Length, Length]:
         """Height and baseline of a visual row."""
         pieces = [part for item in self.pieces for part in (item.parts or (item,))]
+        if any(item.source.baseline_shift for item in pieces):
+            # Reserve both sides of the common baseline, even on a row
+            # containing only raised or only lowered fragments.
+            above = max(pt(0), *(p.metrics.baseline + p.source.rise for p in pieces))
+            below = max(
+                pt(0),
+                *(
+                    p.metrics.line_height - p.metrics.baseline - p.source.rise
+                    for p in pieces
+                ),
+            )
+            return above + below, above
         # A fallback face shares the same baseline and leading as an
         # explicitly requested run of that face. Respect exact line heights.
         ascent = max(item.metrics.ascent for item in pieces)
@@ -451,7 +489,12 @@ class _Shaper:
             text, source, self.resolver, self.font_sample
         ):
             measurement = measure_run(
-                self.measurer, value, font, source.size, self.width, source.line_spacing
+                self.measurer,
+                value,
+                font,
+                source.glyph_size,
+                self.width,
+                source.line_spacing,
             )
             yield _TextPiece(
                 value,
@@ -468,8 +511,13 @@ class _Shaper:
         if len(pieces) < 2:
             return _ShapedRow(pieces)
 
-        def key(piece: _TextPiece) -> tuple[ResolvedFont, Length, bool]:
-            return piece.font, piece.source.size, bool(piece.text)
+        def key(piece: _TextPiece) -> tuple[ResolvedFont, Length, float, bool]:
+            return (
+                piece.font,
+                piece.source.size,
+                piece.source.baseline_shift,
+                bool(piece.text),
+            )
 
         runs = []
         for _, group in groupby(pieces, key):
@@ -483,7 +531,7 @@ class _Shaper:
                 self.measurer,
                 text,
                 tallest.font,
-                tallest.source.size,
+                tallest.source.glyph_size,
                 self.width,
                 tallest.source.line_spacing,
             )
@@ -561,13 +609,14 @@ class _Shaper:
 
 def _metric_key(
     span: StyledTextSpan,
-) -> tuple[Font, Length, float, Length | None, tuple[Font, ...]]:
+) -> tuple[Font, Length, float, Length | None, tuple[Font, ...], float]:
     return (
         span.font,
         span.size,
         span.line_spacing,
         span.line_height,
         span.fallback_fonts,
+        span.baseline_shift,
     )
 
 
@@ -643,7 +692,7 @@ class _LinePaint:
             item.metrics,
             item.font,
             request,
-            item.source.size,
+            item.source.glyph_size,
             style.color,
             style.background,
             explicit,
@@ -651,6 +700,7 @@ class _LinePaint:
             style.strikethrough if item.text else None,
             link=style.link if item.text else None,
             source_offsets=item.offsets,
+            baseline_shift=item.source.baseline_shift,
             _piece=item if stop < len(item.text) or not item.metrics.carets else None,
         )
         yield full.sliced(0, stop, self.measurer)
@@ -772,7 +822,7 @@ def _reflow(
         run = original.pieces[0]
         cuts = (0, *(columns[hint.offset - start] for hint in breaks), columns[-1])
         advances = reusable_advances(
-            shaper.measurer, run.text, run.font, run.source.size, cuts
+            shaper.measurer, run.text, run.font, run.source.glyph_size, cuts
         )
 
     def measure(a: int, b: int) -> RowMetrics:

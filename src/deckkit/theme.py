@@ -220,9 +220,18 @@ class SpanStyle:
     strikethrough: Strikethrough | None = None
     face: Font | DesignToken[Font] | None = None
     text_role: str | None = None
+    # Signed displacement in em of the resolved parent size. As in Office,
+    # nonzero displacements select reduced script lettering.
+    baseline_shift: float | None = None
 
     def __post_init__(self) -> None:
         _validate_text_role(self.text_role)
+        shift = self.baseline_shift
+        if shift is not None:
+            if isinstance(shift, bool) or not isinstance(shift, (float, int)):
+                raise TypeError("A baseline shift is a number in em")
+            if not isfinite(shift) or not -1 <= shift <= 1:
+                raise ValueError("A baseline shift must be between -1 and 1 em")
         if self.face is not None and not isinstance(self.face, (Font, DesignToken)):
             raise TypeError("Span face must be a Font or a design token")
         for color in (self.foreground, self.background):
@@ -244,6 +253,9 @@ class SpanStyle:
             strikethrough=other.strikethrough or self.strikethrough,
             face=other.face or self.face,
             text_role=other.text_role or self.text_role,
+            baseline_shift=self.baseline_shift
+            if other.baseline_shift is None
+            else other.baseline_shift,
         )
 
     def typography(self, base: Typography, values: Environment) -> Typography:

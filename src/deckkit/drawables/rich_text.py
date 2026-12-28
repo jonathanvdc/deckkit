@@ -67,7 +67,8 @@ def uniform_drawable(
         and line.baseline == first.metrics.baseline
         for line in measured_text.lines
     ) and all(
-        run.background is None
+        not run.baseline_shift
+        and run.background is None
         and run.underline is None
         and run.strikethrough is None
         and (
@@ -207,7 +208,7 @@ def measured_text_drawable(
                     color, thickness = rule
                     box = Bounds(
                         run_x,
-                        y + line.baseline + dy - thickness / 2,
+                        y + line.baseline - run.rise + dy - thickness / 2,
                         run.width,
                         thickness,
                     )
@@ -223,9 +224,9 @@ def measured_text_drawable(
         for run_index, run in enumerate(line.glyph_runs()):
             run_bounds = Bounds(
                 content_bounds.x + run.x,
-                y + line.baseline - run.metrics.baseline,
+                y + line.baseline - run.rise - run.metrics.baseline,
                 run.width,
-                line.height,
+                run.metrics.line_height if run.baseline_shift else line.height,
             )
             glyphs.append(
                 DrawableText(

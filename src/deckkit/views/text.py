@@ -57,11 +57,29 @@ class TextSpan(Linkable):
         return replace(self, link=link)
 
     @classmethod
+    def superscript(
+        cls, text: str, style: SpanStyle | None = None, *, key: str | None = None
+    ) -> Self:
+        return cls._styled(text, SpanStyle(baseline_shift=0.30), style, key)
+
+    @classmethod
+    def subscript(
+        cls, text: str, style: SpanStyle | None = None, *, key: str | None = None
+    ) -> Self:
+        return cls._styled(text, SpanStyle(baseline_shift=-0.25), style, key)
+
+    @classmethod
     def code(
         cls, text: str, style: SpanStyle | None = None, *, key: str | None = None
     ) -> Self:
         """Use the theme's code face at the surrounding paragraph size."""
         base = SpanStyle(face=CodeFont, text_role="code")
+        return cls._styled(text, base, style, key)
+
+    @classmethod
+    def _styled(
+        cls, text: str, base: SpanStyle, style: SpanStyle | None, key: str | None
+    ) -> Self:
         if style is not None and not isinstance(style, SpanStyle):
             raise TypeError("TextSpan style must be a SpanStyle")
         return cls(text, base.overlay(style) if style is not None else base, key=key)
@@ -482,6 +500,7 @@ class Text(_TextRanges, _TextPrimitive):
                         else None,
                         line_height=typography.line_height,
                         link=span.link,
+                        baseline_shift=span.style.baseline_shift or 0.0,
                         fallback_fonts=typography.fallback_fonts,
                         underline=(
                             color(span.style.underline.color),
