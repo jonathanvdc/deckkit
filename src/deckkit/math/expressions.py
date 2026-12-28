@@ -196,6 +196,22 @@ class Named(MathExpr):
         return (self.body,)
 
 
+def unwrapped(expr: MathExpr) -> MathExpr:
+    """Names are transparent to the notation and spacing rules."""
+    while isinstance(expr, Named):
+        expr = expr.body
+    return expr
+
+
+def uses_limits(expr: MathExpr, display: bool) -> bool:
+    base = unwrapped(expr)
+    if not display or not isinstance(base, Symbol):
+        return False
+    if base.kind == "large":
+        return base.value not in "∫∬∭∮"
+    return base.kind == "operator" and base.value in ("lim", "min", "max", "sup", "inf")
+
+
 def linear_text(expr: MathExpr) -> str:
     """Plain text for accessible labels and readers without equation support."""
     if isinstance(expr, Symbol):
@@ -203,10 +219,22 @@ def linear_text(expr: MathExpr) -> str:
     if isinstance(expr, Named):
         return linear_text(expr.body)
     if isinstance(expr, Row):
-        return "".join(map(linear_text, expr.items))
+        parts = []
+        for i, item in enumerate(expr.items):
+            parts.append(linear_text(item))
+            base = unwrapped(item)
+            if isinstance(base, Script):
+                base = unwrapped(base.base)
+            if (
+                i + 1 < len(expr.items)
+                and isinstance(base, Symbol)
+                and base.kind in ("operator", "large")
+            ):
+                parts.append(" ")
+        return "".join(parts)
     if isinstance(expr, Script):
         text = linear_text(expr.base)
-        if isinstance(expr.base, Row):
+        if isinstance(unwrapped(expr.base), (Row, Script, Fraction, Matrix)):
             text = f"({text})"
         for op, part in (("_", expr.lower), ("^", expr.upper)):
             if part:

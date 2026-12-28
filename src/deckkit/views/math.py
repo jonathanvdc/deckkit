@@ -33,7 +33,9 @@ class Math(PrimitiveView):
         if not isinstance(display, bool):
             raise TypeError("display must be a boolean")
         names: set[str] = set()
-        for _, item in expression.walk():
+        for path, item in expression.walk():
+            if len(path) > 100:
+                raise ValueError("Mathematical expressions may nest at most 100 levels")
             if isinstance(item, Named):
                 if item.name in names:
                     raise ValueError(f"Duplicate math term {item.name!r}")

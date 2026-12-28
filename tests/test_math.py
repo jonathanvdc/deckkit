@@ -70,3 +70,22 @@ def test_malformed_equation_points_at_input(source):
         parse_math(source)
     assert error.value.source == source
     assert 0 <= error.value.offset <= len(source)
+
+
+def test_linear_equations_preserve_grouping_and_named_operators():
+    from deckkit.math import parse_math
+    from deckkit.math.expressions import linear_text
+
+    assert linear_text(parse_math(r"\frac{x}{y}^2")) == "((x)/(y))^2"
+    assert linear_text(parse_math(r"\sin x")) == "sin x"
+
+
+def test_excessively_nested_math_fails_before_layout():
+    from deckkit.math import Radical
+    from deckkit.views import Math
+
+    expr = Symbol("x")
+    for _ in range(150):
+        expr = Radical(expr)
+    with pytest.raises(ValueError, match="nest"):
+        Math(expr)

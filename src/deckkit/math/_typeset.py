@@ -20,6 +20,8 @@ from .expressions import (
     Script,
     Symbol,
     SymbolKind,
+    unwrapped,
+    uses_limits,
 )
 
 
@@ -190,27 +192,20 @@ class Typesetter:
         base = self.layout(expr.base)
         sub = style.layout(expr.lower) if expr.lower else None
         sup = style.layout(expr.upper) if expr.upper else None
-        if (
-            self.display
-            and isinstance(expr.base, Symbol)
-            and (
-                expr.base.kind == "large"
-                and expr.base.value not in "∫∬∭∮"
-                or expr.base.value in ("lim", "min", "max", "sup", "inf")
-            )
-        ):
+        nucleus = unwrapped(expr.base)
+        if uses_limits(nucleus, self.display):
             return self.limits(base, sub, sup)
         c = self.metrics.constant
         down = up = 0.0
         if sub:
             down = max(c(C.SUBSCRIPT_SHIFT_DOWN), sub.ascent - c(C.SUBSCRIPT_TOP_MAX))
-            if not isinstance(expr.base, Symbol) or _kind(expr.base) == "large":
+            if not isinstance(nucleus, Symbol) or nucleus.kind == "large":
                 down = max(down, base.descent + c(C.SUBSCRIPT_BASELINE_DROP_MIN))
         if sup:
             up = max(
                 c(C.SUPERSCRIPT_SHIFT_UP), sup.descent + c(C.SUPERSCRIPT_BOTTOM_MIN)
             )
-            if not isinstance(expr.base, Symbol) or _kind(expr.base) == "large":
+            if not isinstance(nucleus, Symbol) or nucleus.kind == "large":
                 up = max(up, base.ascent - c(C.SUPERSCRIPT_BASELINE_DROP_MAX))
         if sub and sup:
             down = max(

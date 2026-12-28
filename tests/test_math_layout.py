@@ -110,3 +110,20 @@ def test_math_rejects_ambiguous_term_keys_and_text_only_faces():
         Math(r"\term{x}{1}+\term{x}{2}")
     with pytest.raises(ValueError, match="MATH"):
         Deck([Slide(Math("x").with_token(MathFont, Font("Source Sans 3")))]).inspect()
+
+
+@pytest.mark.parametrize("expression", [r"\sum", "y", r"\lim", "a+b"])
+def test_naming_a_script_base_is_transparent(engine, expression):
+    from deckkit.math import Script, Symbol
+    from deckkit.math.expressions import linear_text
+
+    base = parse_math(expression)
+    plain = Script(base, Symbol("i"), Symbol("2"))
+    keyed = Script(base.key("base"), Symbol("i"), Symbol("2"))
+    assert linear_text(plain) == linear_text(keyed)
+    left, right = engine.layout(plain), engine.layout(keyed)
+    assert (left.width, left.height, left.children[1:]) == (
+        right.width,
+        right.height,
+        right.children[1:],
+    )
