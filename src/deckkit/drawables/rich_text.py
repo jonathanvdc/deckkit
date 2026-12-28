@@ -181,11 +181,10 @@ def measured_text_drawable(
         for run_index, run in enumerate(line.runs):
             run_x = content_bounds.x + run.x
             if run.background is not None:
-                background_bounds = Bounds(
-                    run_x,
-                    y,
-                    run.width,
-                    line.height,
+                background_bounds = (
+                    line.run_bounds(run).translated(content_bounds.x, y)
+                    if line.positioned_runs
+                    else Bounds(run_x, y, run.width, line.height)
                 )
                 drawables.append(
                     DrawableRectangle(
@@ -222,12 +221,7 @@ def measured_text_drawable(
                         )
                     )
         for run_index, run in enumerate(line.glyph_runs()):
-            run_bounds = Bounds(
-                content_bounds.x + run.x,
-                y + line.baseline - run.rise - run.metrics.baseline,
-                run.width,
-                run.metrics.line_height if run.baseline_shift else line.height,
-            )
+            run_bounds = line.run_bounds(run).translated(content_bounds.x, y)
             glyphs.append(
                 DrawableText(
                     f"{identity}/line:{line_index}/run:{run_index}",

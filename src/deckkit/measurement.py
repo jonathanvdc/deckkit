@@ -35,6 +35,7 @@ from ._line_breaks import (
     wrap_words,
 )
 from .fonts import Font, FontResolver, ResolvedFont
+from .geometry import Bounds
 from .structure import SlideLink
 from .units import Length, exceeds, pt
 
@@ -214,6 +215,19 @@ class MeasuredTextLine:
     @property
     def indent(self) -> Length:
         return self.runs[0].x if self.runs else pt(0)
+
+    @cached_property
+    def positioned_runs(self) -> bool:
+        return any(run.baseline_shift for run in self.runs)
+
+    def run_bounds(self, run: MeasuredTextRun) -> Bounds:
+        """Run box relative to this visual line, including baseline displacement."""
+        return Bounds(
+            run.x,
+            self.baseline - run.rise - run.metrics.baseline,
+            run.width,
+            run.metrics.line_height if self.positioned_runs else self.height,
+        )
 
     def reflow_runs(self) -> Iterator[MeasuredTextRun]:
         """Runs in source order, including the separator trimmed by wrapping."""
@@ -439,16 +453,24 @@ class _ShapedRow:
     def metrics(self) -> tuple[Length, Length]:
         """Height and baseline of a visual row."""
         pieces = [part for item in self.pieces for part in (item.parts or (item,))]
-        if any(item.source.baseline_shift for item in pieces):
+        if any(
+            item.source.baseline_shift and item.source.line_height is None
+            for item in pieces
+        ):
             # Reserve both sides of the common baseline, even on a row
             # containing only raised or only lowered fragments.
-            above = max(pt(0), *(p.metrics.baseline + p.source.rise for p in pieces))
+            offsets = [
+                (
+                    p.metrics.baseline
+                    + (p.source.rise if p.source.line_height is None else pt(0)),
+                    p.metrics.line_height,
+                )
+                for p in pieces
+            ]
+            above = max(pt(0), *(offset for offset, _ in offsets))
             below = max(
                 pt(0),
-                *(
-                    p.metrics.line_height - p.metrics.baseline - p.source.rise
-                    for p in pieces
-                ),
+                *(extent - offset for offset, extent in offsets),
             )
             return above + below, above
         # A fallback face shares the same baseline and leading as an

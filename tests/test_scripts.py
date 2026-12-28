@@ -74,3 +74,16 @@ def test_powerpoint_scripts_keep_parent_size_and_native_position(tmp_path, table
         ("2", 14, "30000"),
         ("i", 14, "-25000"),
     ]
+
+
+def test_explicit_pitch_and_script_boxes(compiler):
+    view = Text.compose("A", TextSpan.subscript("i", key="index"), "B\nCrop").font(
+        size=pt(11), line_height=pt(15)
+    )
+    result = compiler.compile_view(view, inspect=True)
+    text = next(n for n in result.drawable.walk() if isinstance(n, DrawableRichText))
+    assert [line.height for line in text.metrics.lines] == [pt(15)] * 2
+    anchor = result.inspect().layout.find(view_type=Text).anchor("index").bounds
+    glyph = text.children[1].bounds
+    assert (anchor.x, anchor.y, anchor.height) == (glyph.x, glyph.y, glyph.height)
+    assert anchor.width.points == pytest.approx(glyph.width.points)

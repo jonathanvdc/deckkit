@@ -146,14 +146,20 @@ class TextGeometry:
                 )
                 if first < last:
                     x = self._x(row, first)
-                    boxes.append(
-                        Bounds(
-                            x,
-                            self.edges[row],
-                            self._x(row, last) - x,
-                            line.height,
+                    y, height = self.edges[row], line.height
+                    if line.positioned_runs:
+                        starts = self._run_starts[row]
+                        runs = line.runs[
+                            bisect_right(starts, first) - 1 : bisect_right(
+                                starts, last - 1
+                            )
+                        ]
+                        extent = Bounds.union(
+                            tuple(line.run_bounds(run) for run in runs)
                         )
-                    )
+                        y += extent.y
+                        height = extent.height
+                    boxes.append(Bounds(x, y, self._x(row, last) - x, height))
         if not boxes:
             # An inter-word space can collapse at an advisory width, e.g.
             # during a grid's minimum-size probe. Keep its insertion point.
