@@ -85,6 +85,14 @@ class MathInspection:
         return tuple(self._term(match) for match in resolve(self.expression, selection))
 
 
+def _formula_nodes(root: LayoutNode) -> Iterator[LayoutNode]:
+    # A custom decoration can contain its own formula.
+    for child in root.children:
+        if not issubclass(child.view_type, Math):
+            yield child
+            yield from _formula_nodes(child)
+
+
 def inspect_equations(
     layout: LayoutQuery, selector: Selection | None
 ) -> Iterator[MathInspection]:
@@ -92,7 +100,7 @@ def inspect_equations(
     for root in layout.find_all(view_type=Math):
         if query is not None and not query.matches(root):
             continue
-        for node in root.walk():
+        for node in _formula_nodes(root):
             decisions = node.decisions
             if isinstance(decisions, MathDecisions) and decisions.equation is not None:
                 yield MathInspection(root, node, decisions.equation)

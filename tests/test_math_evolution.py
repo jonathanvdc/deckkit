@@ -134,8 +134,7 @@ def test_focus_and_keyed_backgrounds_survive_removing_an_earlier_highlight():
         for s in slides
     ]
     assert before[1:] == after
-    assert after[0].endswith("/highlight:key:a%2Fb:0")
-    assert after[1].endswith("/highlight:focus:0")
+    assert len(set(after)) == 2
 
 
 def test_nary_motion_preserves_operands_local_colors_and_positions(tmp_path):

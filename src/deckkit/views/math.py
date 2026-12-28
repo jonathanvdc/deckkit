@@ -9,11 +9,11 @@ from urllib.parse import quote
 from typing_extensions import Self
 
 from ..context import Context
-from ..drawables import Drawable, DrawableGroup, DrawableMetadata, DrawableRectangle
+from ..drawables import Drawable, DrawableGroup, DrawableMetadata
 from ..drawables.math import DrawableMath
 from ..expanded_views import ExpandedMetadata, ExpandedPrimitive, tracked_field
 from ..geometry import Bounds
-from ..layout import Placement
+from ..layout import LayoutResult, LocalAnchor, Placement
 from ..layout.policies.math import MathDecisions, MathLayout
 from ..math.comparison import TermReference
 from ..math.expressions import MathExpr, Path, term_paths
@@ -30,6 +30,7 @@ from ..theme import (
 )
 from ..units import Length, pt, require_length
 from ._versioned import VersionedView
+from .decorations import DecoratedContent, Highlight, Outline, _Decoration
 from .inline import Inline
 from .primitive_view import PrimitiveView
 from .view import View
@@ -39,17 +40,22 @@ from .view import View
 class _Emphasis:
     matches: tuple[Match, ...]
     foreground: ColorStyle | None
-    background: ColorStyle | None
+    decoration: Highlight | Outline | View | None
     identity: str | None
-    padding: Length = pt(0)
 
 
 @dataclass(frozen=True)
-class _Highlight:
-    identity: str
+class _TermRegion:
     match: Match
-    color: str
-    padding: Length
+
+    def __call__(self, result: LayoutResult) -> LocalAnchor:
+        decisions = result.decisions
+        assert isinstance(decisions, MathDecisions) and decisions.equation is not None
+        return LocalAnchor(decisions.equation.bounds_for(self.match))
+
+
+class _DecoratedFormula(DecoratedContent):
+    _preserves_content_slot = True
 
 
 @dataclass(frozen=True, init=False)
@@ -105,20 +111,40 @@ class Math(VersionedView):
             raise ValueError(
                 "Math padding must be nonnegative and requires a background"
             )
+        decoration = Highlight(background, padding) if background is not None else None
+        return self._emphasize(selection, foreground, decoration, key)
+
+    def decorate(
+        self,
+        selection: Selection,
+        decoration: Highlight | Outline | View,
+        *,
+        key: str | None = None,
+    ) -> Self:
+        """Place a decoration at each match without affecting the equation's metrics."""
+        if not isinstance(decoration, (Highlight, Outline, View)):
+            raise TypeError("Expected a Highlight, Outline or View")
+        return self._emphasize(selection, None, decoration, key)
+
+    def _emphasize(
+        self,
+        selection: Selection,
+        foreground: ColorStyle | None,
+        decoration: Highlight | Outline | View | None,
+        key: str | None,
+        *,
+        identity: str | None = None,
+    ) -> Self:
         matches = resolve(self.expression, selection)
         result = self._anchored(key, matches) if key is not None else self._copy()
-        identity = "key:" + quote(key, safe="") if key is not None else None
-        style = _Emphasis(matches, foreground, background, identity, padding)
+        if key is not None:
+            identity = "key:" + quote(key, safe="")
+        style = _Emphasis(matches, foreground, decoration, identity)
         object.__setattr__(result, "_styles", (*self._styles, style))
         return result
 
     def _focus(self, selection: Selection) -> Self:
-        result = self._copy()
-        style = _Emphasis(
-            resolve(self.expression, selection), None, HighlightColor, "focus"
-        )
-        object.__setattr__(result, "_styles", (*self._styles, style))
-        return result
+        return self._emphasize(selection, None, Highlight(), None, identity="focus")
 
     def highlight(
         self,
@@ -147,7 +173,34 @@ class Math(VersionedView):
         content = _Formula(
             self.expression, self.display, self._anchors, self._styles, self._terms
         )
-        return self._version_body(content)
+        decorations = self._decorations()
+        primary: View = (
+            _DecoratedFormula(content, decorations) if decorations else content
+        )
+        return self._version_body(primary)
+
+    def _decorations(self) -> tuple[_Decoration, ...]:
+        # Count each named target independently so edits to other terms
+        # cannot change the identity of a surviving decoration.
+        names = {
+            paths: "anchor:" + quote(name, safe="")
+            for name, paths in reversed(self._anchors)
+        }
+        counts: Counter[str] = Counter()
+        layers = []
+        for style in self._styles:
+            if style.decoration is None:
+                continue
+            for match in style.matches:
+                name = style.identity or names.get(match, "auto")
+                identity = f"{name}:{counts[name]}"
+                counts[name] += 1
+                layers.append(
+                    _Decoration.make(
+                        identity, style.decoration, region=_TermRegion(match)
+                    )
+                )
+        return tuple(layers)
 
     def as_inline(self, *, key: str | None = None) -> Inline:
         """Use compact typesetting and optionally name the slot in its paragraph."""
@@ -186,30 +239,11 @@ class _Formula(PrimitiveView):
             for match in style.matches
             for path in match
         )
-        # Prefer a term's intrinsic name over a later alias. Number repeated
-        # paints locally, so edits to other terms cannot steal their identity.
-        names = {
-            paths: "anchor:" + quote(name, safe="")
-            for name, paths in reversed(self.anchors)
-        }
-        counts: Counter[str] = Counter()
-        backgrounds = []
-        for style in self.styles:
-            if style.background is None:
-                continue
-            for match in style.matches:
-                name = style.identity or names.get(match, "auto")
-                identity = f"{name}:{counts[name]}"
-                counts[name] += 1
-                backgrounds.append(
-                    _Highlight(identity, match, color(style.background), style.padding)
-                )
         return _ExpandedMath(
             metadata,
             layout,
             env[ForegroundColor].hex,
             colors,
-            tuple(backgrounds),
             self.terms,
         )
 
@@ -219,7 +253,6 @@ class _ExpandedMath(ExpandedPrimitive):
     layout: MathLayout = tracked_field()
     color: str = tracked_field()
     colors: tuple[tuple[Path, str], ...] = tracked_field()
-    backgrounds: tuple[_Highlight, ...] = tracked_field()
 
     terms: tuple[tuple[TermReference, str], ...] | None = tracked_field()
 
@@ -235,19 +268,6 @@ class _ExpandedMath(ExpandedPrimitive):
         geometry = decisions.equation
         layers: list[Drawable] = []
         paint = metadata.for_part()
-        for band in self.backgrounds:
-            local = geometry.bounds_for(band.match).expanded(band.padding)
-            rect = local.translated(bounds.x, bounds.y)
-            layers.append(
-                DrawableRectangle(
-                    f"{self.identity}/highlight:{band.identity}",
-                    rect,
-                    paint,
-                    rect,
-                    band.color,
-                )
-            )
-
         equation = DrawableMath(
             f"{self.identity}/equation",
             bounds,

@@ -48,6 +48,7 @@ from deckkit.views import (
     Canvas,
     Code,
     Context,
+    Highlight,
     HStack,
     Inline,
     InlineContent,
@@ -407,7 +408,7 @@ class Expand(Slide):
             .style(strips, foreground=TEAL)
         )
         if step is not Expansion.PIECES:
-            area = area.highlight(strips, background=MINT, padding=pt(4))
+            area = area.decorate(strips, Highlight(MINT, padding=pt(4)))
 
         return page(
             4,

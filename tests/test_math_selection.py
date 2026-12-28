@@ -124,3 +124,23 @@ def test_inspect_equations_by_linear_text_type_and_authored_scope():
     assert len(equations) == 2
     equation = scene.drawing.find(text="x^2", within=scene.layout.find(key="eq"))
     assert equation is equations[0]
+
+
+def test_measured_math_decorations_follow_each_match():
+    from deckkit.drawables import DrawableRectangle
+    from deckkit.units import pt
+    from deckkit.views import Outline, Rectangle
+
+    terms = MathSelection.expression("x", occurrence="all")
+    formula = (
+        Math("x+x")
+        .decorate(terms, Outline(padding=pt(2)), key="both")
+        .decorate("+", Rectangle())
+    )
+    scene = Deck([Slide(formula)]).inspect().slide(1).state()
+    left, right = scene.layout.math().select(terms)
+    first, second, custom = scene.drawing.find_all(drawable_type=DrawableRectangle)
+    assert first.bounds == left.bounds.expanded(pt(2))
+    assert second.bounds == right.bounds.expanded(pt(2))
+    assert custom.bounds == scene.layout.math().select("+")[0].bounds
+    assert scene.layout.math().root.anchor("both").bounds.x == left.bounds.x
