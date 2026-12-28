@@ -26,6 +26,7 @@ from .tracks import (
     ResolvedTracks,
     TrackAllocation,
     TrackRequirement,
+    cell_height,
     measure_grid_row,
     resolve_tracks,
 )
@@ -124,9 +125,7 @@ class GridLayout:
             floors = [pt(0)] * len(self.rows)
             for index, row in fixed:
                 measured = plan.placements[index].measurement
-                floors[row] = max(
-                    floors[row], measured.height, measured.size.height.value
-                )
+                floors[row] = max(floors[row], cell_height(measured).value)
             original = decisions.column_widths
             for demands in reflow_requirements(
                 cells,

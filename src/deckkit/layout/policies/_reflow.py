@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 
 from ...units import POINT_TOLERANCE, Length, exceeds, pt
 from .. import LayoutChild, LayoutDimension, LayoutRejection, ProposedSize
-from .tracks import TrackAllocation, TrackRequirement
+from .tracks import TrackAllocation, TrackRequirement, cell_height
 
 # Limit full track solves even when many rows could absorb the reduction.
 _MAX_INDIVIDUAL_ROWS = 8
@@ -25,7 +25,7 @@ class ReflowCell:
         plan = self.child.probe(ProposedSize(width))
         if isinstance(plan, LayoutRejection) or not plan.fits(ProposedSize(width)):
             return None
-        return max(plan.height, plan.size.height.value)
+        return cell_height(plan).value
 
     def width_for_height(
         self, limit: Length | None, current: LayoutDimension, tolerance: Length

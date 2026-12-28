@@ -25,6 +25,7 @@ from .. import (
     LayoutRejection,
     LayoutSize,
     LayoutValueKey,
+    Measurement,
     MeasurementEnvironment,
     ProposedSize,
 )
@@ -481,6 +482,13 @@ class CellArea:
     vertical_padding: Length = pt(0)
 
 
+def cell_height(plan: Measurement) -> LayoutDimension:
+    """The unpadded row demand, including content outside the allocation."""
+    allocated = plan.allocation.height
+    required = plan.size.height
+    return required if exceeds(required.value, allocated.value) else allocated
+
+
 def measure_grid_row(
     children: Sequence[LayoutChild],
     areas: Sequence[CellArea],
@@ -497,9 +505,7 @@ def measure_grid_row(
                 area.horizontal_padding, "padding"
             ).clamped(minimum=pt(0))
         plan = child.measure(ProposedSize(width=inner_width), environment=environment)
-        outer_height = plan.allocation.height
-        if exceeds(plan.size.height.value, outer_height.value):
-            outer_height = plan.size.height
+        outer_height = cell_height(plan)
         if area.vertical_padding != pt(0):
             outer_height = outer_height.adding(area.vertical_padding, "padding")
         if exceeds(plan.size.width.value, inner_width.value):
