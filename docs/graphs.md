@@ -111,19 +111,34 @@ from the start. Node and member order comes from the complete graph, even
 when a new member appears to the left of an existing one.
 
 ```python
-from deckkit.graphs import Edge, Graph, GraphElements, GraphEvolution, LayeredLayout, NodeGroup, Port
+from deckkit.graphs import (
+    Edge,
+    Graph,
+    GraphElements,
+    GraphEvolution,
+    LayeredLayout,
+    NodeGroup,
+    Port,
+)
 
 complete = Graph(
-    {"expression": NodeGroup({"sum": "+", "product": "×"}, enclosure="visible"),
-     "input": "x"},
-    [Edge(Port("expression", "product"), "input", key="original"),
-     Edge(Port("expression", "sum"), "input", key="alternative")],
+    {
+        "expression": NodeGroup({"sum": "+", "product": "×"}, enclosure="visible"),
+        "input": "x",
+    },
+    [
+        Edge(Port("expression", "product"), "input", key="original"),
+        Edge(Port("expression", "sum"), "input", key="alternative"),
+    ],
     layout=LayeredLayout(),
 )
-rewrites = GraphEvolution.revealing(complete, {
-    "start": GraphElements(),
-    "expand": GraphElements(members=[("expression", "sum")]),
-})
+rewrites = GraphEvolution.revealing(
+    complete,
+    {
+        "start": GraphElements(),
+        "expand": GraphElements(members=[("expression", "sum")]),
+    },
+)
 opening = rewrites.at("start")
 assert rewrites.changes("expand").added.edges == {"alternative"}
 ```

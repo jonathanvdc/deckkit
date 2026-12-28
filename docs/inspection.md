@@ -506,8 +506,10 @@ from deckkit.views import Slide
 operator = Port("root", "add", Distributed("bottom"))
 formula = Graph(
     {"root": NodeGroup({"add": "+"}), "x": "x"},
-    [Edge(operator, "x", key="left", gap=pt(2)),
-     Edge(operator, "x", key="right", gap=pt(2))],
+    [
+        Edge(operator, "x", key="left", gap=pt(2)),
+        Edge(operator, "x", key="right", gap=pt(2)),
+    ],
     layout=LayeredLayout(),
 ).key("formula")
 example = Deck([Slide(formula)]).inspect()

@@ -707,9 +707,11 @@ from deckkit.views import HStack, SharedWidthGroup, Text, VStack
 
 terms = SharedWidthGroup()
 
+
 def entry(term, description):
     label = Text(term).shared_width(terms, alignment="leading")
     return HStack(label, Text(description))
+
 
 glossary = VStack(
     entry("IR", "Intermediate representation"),
@@ -975,7 +977,9 @@ from deckkit.views import Text, TextSelection, TextSpan
 
 call = TextSpan.code("map", SpanStyle(weight="bold"), key="function")
 caption = Text.compose(
-    "On this map, ", call, " runs once per point. ",
+    "On this map, ",
+    call,
+    " runs once per point. ",
     TextSpan("See the results").link_to("results", optional=True),
 )
 assert caption.text == "On this map, map runs once per point. See the results"
@@ -1004,8 +1008,13 @@ from deckkit.views import Slide, Text
 
 papers = Citations({"trees": Reference("Drawing trees")})
 claim = Text.compose(
-    "See ", papers.inline("trees", locator="p. 7"),
-    " on slide ", slide_count.inline(), " of ", slide_count.inline(final=True), "."
+    "See ",
+    papers.inline("trees", locator="p. 7"),
+    " on slide ",
+    slide_count.inline(),
+    " of ",
+    slide_count.inline(final=True),
+    ".",
 )
 reading = Deck([Slide(claim), Slide(papers.bibliography())])
 ```
@@ -1024,11 +1033,14 @@ to cite the work directly in a paragraph.
 from deckkit.views import Text, ViewThatFits
 
 citation = papers.cite("trees", locator="p. 7")
-adaptive = citation.occurrence.anchor(ViewThatFits(
-    Text.compose("The root comes first ", citation.inline_reference()),
-    Text.compose("Root first ", citation.inline_reference()),
-    axes="width", measurement="ideal",
-))
+adaptive = citation.occurrence.anchor(
+    ViewThatFits(
+        Text.compose("The root comes first ", citation.inline_reference()),
+        Text.compose("Root first ", citation.inline_reference()),
+        axes="width",
+        measurement="ideal",
+    )
+)
 ```
 
 With a field, `Text.compose` returns a view whose text resolves before
