@@ -7,9 +7,20 @@ from functools import cached_property
 
 from uharfbuzz import OTMathConstant as C
 
-from ._boxes import Box, Rule
-from ._font import MathMetrics, symbol_text
-from .expressions import Fraction, MathExpr, Named, Row, Script, Symbol, SymbolKind
+from ._boxes import Box, Positioned, Rule
+from ._font import Glyph, MathMetrics, symbol_text
+from .expressions import (
+    Delimited,
+    Fraction,
+    MathExpr,
+    Matrix,
+    Named,
+    Radical,
+    Row,
+    Script,
+    Symbol,
+    SymbolKind,
+)
 
 
 def _kind(expr: MathExpr) -> SymbolKind:
@@ -78,6 +89,12 @@ class Typesetter:
             return self.scripts(expr)
         if isinstance(expr, Fraction):
             return self.fraction(expr)
+        if isinstance(expr, Radical):
+            return self.radical(expr)
+        if isinstance(expr, Delimited):
+            return self.delimited(expr)
+        if isinstance(expr, Matrix):
+            return self.matrix(expr)
         raise TypeError(f"Unsupported math expression {type(expr).__name__}")
 
     def symbol(self, expr: Symbol) -> Box:
@@ -224,3 +241,85 @@ class Typesetter:
             )
             parts.append(sup.at((width - sup.width) / 2, -up))
         return Box.enclose(width, *parts)
+
+    def radical(self, expr: Radical) -> Box:
+        body = self.layout(expr.body)
+        c = self.metrics.constant
+        gap = c(
+            C.RADICAL_DISPLAY_STYLE_VERTICAL_GAP
+            if self.display
+            else C.RADICAL_VERTICAL_GAP
+        )
+        rule = c(C.RADICAL_RULE_THICKNESS)
+        minimum = body.height + rule + gap
+        sign = self.metrics.vertical("√", minimum)
+        # Divide the additional height of the next larger variant between
+        # the gap under the bar and the depth of the check mark.
+        top = -body.ascent - gap - rule - (sign.height - minimum) / 2
+        bottom = top + sign.height
+        left = 0.0
+        index: tuple[Positioned, ...] = ()
+        if expr.degree is not None:
+            degree = self.script.script.layout(expr.degree)
+            before = c(C.RADICAL_KERN_BEFORE_DEGREE)
+            left = max(0.0, before + degree.width + c(C.RADICAL_KERN_AFTER_DEGREE))
+            y = bottom - sign.height * self.metrics.percent(
+                C.RADICAL_DEGREE_BOTTOM_RAISE_PERCENT
+            )
+            index = (degree.at(before, y - degree.descent),)
+        start = left + sign.width
+        width = start + body.width + 0.06 * self.em
+        box = Box.enclose(width, body.at(start), *index)
+        return replace(
+            box,
+            ascent=max(box.ascent, -top + c(C.RADICAL_EXTRA_ASCENDER)),
+            descent=max(box.descent, bottom),
+            glyphs=sign.shifted(left, top + sign.ascent),
+            rules=(Rule(start - rule, top, width - start + rule, rule),),
+        )
+
+    def delimited(self, expr: Delimited) -> Box:
+        body = self.layout(expr.body)
+        target = 1.9 * max(body.ascent - self.axis, body.descent + self.axis)
+        pen = 0.0
+        above, below = body.ascent, body.descent
+        glyphs: list[Glyph] = []
+        start = 0.0
+        for i, char in enumerate((expr.left, expr.right)):
+            if i:
+                start = pen
+                pen += body.width
+            if not char:
+                continue
+            run = self.metrics.vertical(char, target)
+            dy = (run.ascent - run.descent) / 2 - self.axis
+            glyphs.extend(run.shifted(pen, dy))
+            above = max(above, run.ascent - dy)
+            below = max(below, run.descent + dy)
+            pen += run.width
+        return Box(pen, above, below, (body.at(start),), tuple(glyphs))
+
+    def matrix(self, expr: Matrix) -> Box:
+        style = replace(self, display=False)
+        rows = [[style.layout(item) for item in row] for row in expr.rows]
+        widths = [max(box.width for box in column) for column in zip(*rows)]
+        hgap = self.em
+        vgap = 0.32 * self.em
+        width = sum(widths) + (len(widths) - 1) * hgap
+        y = 0.0
+        cells = []
+        for row in rows:
+            y += max(0.68 * self.em, *(cell.ascent for cell in row))
+            x = 0.0
+            for cell, w in zip(row, widths):
+                cells.append(cell.at(x + (w - cell.width) / 2, y))
+                x += w + hgap
+            y += max(0.18 * self.em, *(cell.descent for cell in row)) + vgap
+        height = y - vgap
+        baseline = height / 2 + self.axis
+        return Box(
+            width,
+            baseline,
+            height - baseline,
+            tuple(replace(cell, y=cell.y - baseline) for cell in cells),
+        )

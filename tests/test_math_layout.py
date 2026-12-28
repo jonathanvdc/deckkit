@@ -51,3 +51,28 @@ def test_equation_geometry_is_indexed_by_occurrence(engine, term):
         assert pos.y - pos.box.ascent >= -tree.ascent - 1e-6
         assert pos.y + pos.box.descent <= tree.descent + 1e-6
         assert pos.x + pos.box.width <= tree.width + 1e-6
+
+
+def test_radical_bar_and_degree_cover_the_radicand(engine):
+    expr = parse_math(r"\sqrt[3]{\frac{x^2}{y}}")
+    root = engine.layout(expr)
+    (bar,) = root.rules
+    radicand, index = root.children
+    assert bar.y + bar.height < -radicand.box.ascent
+    assert index.x + index.box.width < radicand.x
+    assert bar.x <= radicand.x < radicand.x + radicand.box.width <= bar.x + bar.width
+    assert root.descent >= radicand.box.descent
+
+
+def test_matrix_columns_and_delimiters_follow_the_math_axis(engine):
+    expr = parse_math(r"\begin{bmatrix}x_1 & 21 \\ 123 & \frac{1}{2}\end{bmatrix}")
+    pair = engine.layout(expr)
+    (content,) = pair.children
+    matrix = content.box
+    a, b, c, d = matrix.children
+    assert a.y == b.y < c.y == d.y
+    assert a.x + a.box.width / 2 == pytest.approx(c.x + c.box.width / 2)
+    assert b.x + b.box.width / 2 == pytest.approx(d.x + d.box.width / 2)
+    assert (matrix.ascent - matrix.descent) / 2 == pytest.approx(engine.axis)
+    assert len(pair.glyphs) == 2
+    assert content.x > 0
