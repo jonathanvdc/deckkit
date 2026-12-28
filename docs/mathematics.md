@@ -184,6 +184,8 @@ numerator for emphasis while the fraction moves as a single object.
 `vertical_alignment="first_baseline"`, DeckKit reserves room above and
 below one shared baseline. Inline formulas use this alignment automatically
 when reserving height. By default, `at(step)` measures just the selected version.
+Styles applied to `at(step)` set defaults for the whole sequence. A font
+size or color specified on an individual version takes precedence either way.
 
 ## Export and inspect
 

@@ -63,7 +63,8 @@ class Math(CompositeView):
     _anchors: tuple[tuple[str, Match], ...]
     _styles: tuple[_Emphasis, ...] = ()
     _terms: tuple[tuple[TermReference, str], ...] | None = None
-    _reservation: tuple[SizeReservationSpec, tuple[Modifier, ...]] | None = None
+    _version_overrides: tuple[Modifier, ...] = ()
+    _reservation: SizeReservationSpec | None = None
 
     def __init__(self, source: str | MathExpr, *, display: bool = True) -> None:
         expression = parse_math(source) if isinstance(source, str) else source
@@ -142,11 +143,6 @@ class Math(CompositeView):
         )
 
     def _with_terms(self, terms: tuple[tuple[TermReference, str], ...]) -> Self:
-        result = self._copy()
-        object.__setattr__(result, "_terms", terms)
-        return result
-
-    def _reserving(self, spec: SizeReservationSpec) -> Self:
         # Per-version measurements keep their own font and guide overrides.
         # Keys, tags and actions belong to the one authored expression.
         local = ("tokens", "alignment_guide")
@@ -154,24 +150,33 @@ class Math(CompositeView):
             modifiers=tuple(m for m in self._modifiers if m[0] not in local)
         )
         overrides = tuple(m for m in self._modifiers if m[0] in local)
-        object.__setattr__(result, "_reservation", (spec, overrides))
+        object.__setattr__(
+            result, "_version_overrides", (*overrides, *self._version_overrides)
+        )
+        object.__setattr__(result, "_terms", terms)
+        return result
+
+    def _reserving(self, spec: SizeReservationSpec) -> Self:
+        result = self._copy()
+        object.__setattr__(result, "_reservation", spec)
         return result
 
     def body(self, context: Context) -> View:
         content = _Formula(
             self.expression, self.display, self._anchors, self._styles, self._terms
         )
+        if self._version_overrides:
+            content = content._copy(modifiers=self._version_overrides)
         if self._reservation is None:
             return content
-        spec, overrides = self._reservation
-        return ReservedSize(content._copy(modifiers=overrides), spec)
+        return ReservedSize(content, self._reservation)
 
     def as_inline(self, *, key: str | None = None) -> Inline:
         """Use compact typesetting and optionally name the slot in its paragraph."""
         copy = self._copy()
         object.__setattr__(copy, "display", False)
-        if self._reservation is not None:
-            spec, modifiers = self._reservation
+        spec = self._reservation
+        if spec is not None:
             peers = tuple(
                 peer.as_inline().view if isinstance(peer, Math) else peer
                 for peer in spec.references
@@ -179,15 +184,12 @@ class Math(CompositeView):
             object.__setattr__(
                 copy,
                 "_reservation",
-                (
-                    replace(
-                        spec,
-                        references=peers,
-                        vertical_alignment=spec.vertical_alignment or "first_baseline"
-                        if AxisSet.of(spec.axes).height
-                        else None,
-                    ),
-                    modifiers,
+                replace(
+                    spec,
+                    references=peers,
+                    vertical_alignment=spec.vertical_alignment or "first_baseline"
+                    if AxisSet.of(spec.axes).height
+                    else None,
                 ),
             )
         return Inline(copy, key=key)

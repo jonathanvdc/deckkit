@@ -281,3 +281,29 @@ def test_named_highlights_keep_local_identities_without_repeating_the_anchor_key
     assert len(set(before)) == 3
     assert before[1:] == after
     assert moved == after[:1]
+
+
+def test_reservation_does_not_change_version_style_precedence():
+    from deckkit import Deck
+    from deckkit.drawables import DrawableMath
+    from deckkit.themes import Color
+    from deckkit.units import pt
+    from deckkit.views import Math, MathEvolution, Slide
+
+    red, green = Color("#AB0123"), Color("#01AB23")
+    steps = MathEvolution(
+        {0: Math("x").font(size=pt(10)).foreground_style(red), 1: "y"}
+    )
+    for axes in (None, "height", "width", "both"):
+        deck = Deck(
+            [
+                Slide(steps.at(i, axes=axes).font(size=pt(30)).foreground_style(green))
+                for i in (0, 1)
+            ]
+        )
+        x, y = [
+            scene.drawing.find(drawable_type=DrawableMath)
+            for scene in deck.inspect().scenes()
+        ]
+        assert (x.geometry.size, x.color) == (pt(10), red.hex)
+        assert (y.geometry.size, y.color) == (pt(30), green.hex)
