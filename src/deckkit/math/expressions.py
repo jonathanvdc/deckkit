@@ -87,6 +87,8 @@ class Symbol(MathExpr):
             kind = symbol_kind(value)
         elif kind not in get_args(SymbolKind):
             raise ValueError("Unknown mathematical symbol kind")
+        if kind == "large" and len(value) != 1:
+            raise ValueError("A large operator must be one character")
         object.__setattr__(self, "value", value)
         object.__setattr__(self, "kind", kind)
 
@@ -203,6 +205,31 @@ def unwrapped(expr: MathExpr) -> MathExpr:
     while isinstance(expr, Named):
         expr = expr.body
     return expr
+
+
+def _kind(expr: MathExpr) -> SymbolKind:
+    if isinstance(expr, Named):
+        return _kind(expr.body)
+    if isinstance(expr, Script):
+        return _kind(expr.base)
+    if isinstance(expr, Symbol):
+        return expr.kind
+    return "ordinary"
+
+
+def atom_kinds(expr: Row) -> list[SymbolKind]:
+    """Classify atoms in context, including leading and unary signs."""
+    kinds = [_kind(item) for item in expr.items]
+    for i, kind in enumerate(kinds):
+        if kind == "binary" and (
+            i == 0
+            or i == len(kinds) - 1
+            or kinds[i - 1]
+            in ("binary", "open", "operator", "relation", "punctuation", "large")
+            or kinds[i + 1] in ("relation", "close", "punctuation")
+        ):
+            kinds[i] = "ordinary"
+    return kinds
 
 
 def uses_limits(expr: MathExpr, display: bool) -> bool:

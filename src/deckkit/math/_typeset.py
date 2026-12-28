@@ -20,19 +20,10 @@ from .expressions import (
     Script,
     Symbol,
     SymbolKind,
+    atom_kinds,
     unwrapped,
     uses_limits,
 )
-
-
-def _kind(expr: MathExpr) -> SymbolKind:
-    if isinstance(expr, Named):
-        return _kind(expr.body)
-    if isinstance(expr, Script):
-        return _kind(expr.base)
-    if isinstance(expr, Symbol):
-        return expr.kind
-    return "ordinary"
 
 
 def _gap(left: SymbolKind, right: SymbolKind) -> float:
@@ -123,16 +114,7 @@ class Typesetter:
         )
 
     def row(self, expr: Row) -> Box:
-        kinds = [_kind(item) for item in expr.items]
-        for i, kind in enumerate(kinds):
-            if kind == "binary" and (
-                i == 0
-                or i == len(kinds) - 1
-                or kinds[i - 1]
-                in ("binary", "open", "operator", "relation", "punctuation", "large")
-                or kinds[i + 1] in ("relation", "close", "punctuation")
-            ):
-                kinds[i] = "ordinary"
+        kinds = atom_kinds(expr)
         pen = 0.0
         placed = []
         for i, item in enumerate(expr.items):

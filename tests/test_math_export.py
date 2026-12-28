@@ -108,3 +108,17 @@ def test_equation_motion_and_edits_keep_reachable_animation_ids(tmp_path):
     assert root.find(".//{*}animMotion") is not None
     targets = {target.get("spid") for target in root.findall(".//{*}spTgt")}
     assert targets == {c.find(".//{*}cNvPr").get("id") for c in choices}
+
+
+def test_nary_operands_respect_grouping_signs_and_products():
+    import pytest
+
+    from deckkit.math import Symbol
+
+    with pytest.raises(ValueError, match="one character"):
+        Symbol("sum", "large")
+    for term in ("(x_i + y_i)", "f(x_i, y_i)", "-x_i", r"a_i \cdot b_i"):
+        root = _equation(r"\sum_i " + term + "+1")
+        operand = root.find(".//{*}nary/{*}e")
+        reference = _equation(term)
+        assert "".join(operand.itertext()) == "".join(reference.itertext())

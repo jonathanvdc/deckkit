@@ -18,6 +18,7 @@ from ..math.expressions import (
     Row,
     Script,
     Symbol,
+    atom_kinds,
     unwrapped,
     uses_limits,
 )
@@ -84,18 +85,24 @@ class _Writer:
         elif isinstance(expr, Row):
             # In OMML the argument of a sum or integral lives inside the
             # operator. Keep adjacent factors there until the next infix.
-            target = parent
-            for i, item in enumerate(expr.items):
+            # Each plain parenthesis pair has its own active operand. A
+            # comma or plus inside it cannot terminate an outer summation.
+            targets = [parent]
+            for i, (item, kind) in enumerate(zip(expr.items, atom_kinds(expr))):
+                if kind == "close" and len(targets) > 1:
+                    targets.pop()
                 token = unwrapped(item)
-                if isinstance(token, Symbol) and token.kind in (
-                    "binary",
-                    "relation",
-                    "punctuation",
+                if kind in ("relation", "punctuation") or (
+                    kind == "binary"
+                    and isinstance(token, Symbol)
+                    and token.value not in "⋅×∗*/÷"
                 ):
-                    target = parent
-                operand = self.child(i).emit(target, item)
+                    targets[-1] = targets[-2] if len(targets) > 1 else parent
+                operand = self.child(i).emit(targets[-1], item)
                 if operand is not None:
-                    target = operand
+                    targets[-1] = operand
+                if kind == "open":
+                    targets.append(targets[-1])
         elif isinstance(expr, Fraction):
             fraction = self.construct(parent, "f")
             self.child(0, compact=True).emit(_m(fraction, "num"), expr.numerator)
