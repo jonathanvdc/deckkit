@@ -9,16 +9,18 @@ from typing_extensions import assert_type
 from deckkit.animation import StepEnum
 from deckkit.drawables import Drawable, DrawableMath, DrawableText
 from deckkit.graphs import Graph
-from deckkit.inspection import DrawingQuery
+from deckkit.inspection import DrawingQuery, LayoutSnapshot, MathInspection, MathTerm
 from deckkit.math import MathExpr, Named, Script, Symbol, TermChange, parse_math
 from deckkit.themes import Color
 from deckkit.units import pt
 from deckkit.views import (
     AlignedMath,
+    Highlight,
     Inline,
     Math,
     MathEvolution,
     MathSelection,
+    Outline,
     SelectableText,
     Text,
     TextSpan,
@@ -47,6 +49,8 @@ def derivation(step: Area) -> None:
         step, focus=strip, reserve="both", vertical_alignment="first_baseline"
     )
     assert_type(area, Math)
+    assert_type(area.decorate(strip, Outline()), Math)
+    assert_type(area.decorate(strip, Highlight()), Math)
     assert_type(AlignedMath("(x+3)^2 &= A", (None, "=", area)), AlignedMath)
     assert_type(area.as_inline(key="area"), Inline)
     assert_type(Text.compose("Area ", area).highlight("Area"), SelectableText)
@@ -54,6 +58,13 @@ def derivation(step: Area) -> None:
     assert_type(Text.compose("A", TextSpan.subscript("n")), Text)
     versions.at("unknown")  # type: ignore[arg-type]
     MathSelection.expression(square, occurrence="last")  # type: ignore[arg-type]
+
+
+def inspect_formula(layout: LayoutSnapshot) -> None:
+    assert_type(layout.equations(), tuple[MathInspection, ...])
+    formula = layout.math("area")
+    assert_type(formula.term("strip"), MathTerm)
+    assert_type(formula.select("3x"), tuple[MathTerm, ...])
 
 
 def inspect_ink(query: DrawingQuery) -> None:

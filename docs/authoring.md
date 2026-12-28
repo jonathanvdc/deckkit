@@ -1034,8 +1034,10 @@ focused = legend.highlight(TextSelection.span("sample"))
 `Inline` measures its child at its ideal size, aligns its first baseline
 (or bottom edge) with the text and wraps it as one object. Give flexible
 views a frame. Add `.alignment_guide("first_baseline", ...)` to adjust
-the child. The `Inline` key names a range in the paragraph. The child's
-`.key()` preserves its own identity as surrounding content changes.
+the child. The `Inline` key names a range and gives the embedded view a
+stable position in the paragraph's identity tree, even if another object
+is inserted before it. An explicit `.key()` on the child takes precedence
+and can follow the view between paragraphs in the same key scope.
 
 Each object occupies one source position (U+FFFC). A range can highlight
 the reserved space. Style the child itself to change its appearance.
