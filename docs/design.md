@@ -70,6 +70,41 @@ allocated bounds can differ from the painting bounds of a drawable.
 SVG uses a point-based view box, and PowerPoint converts lengths into
 EMUs at export.
 
+## Compose paragraphs and equations
+
+`Text.compose` normalizes its arguments into an immutable paragraph.
+An `Inline` contributes one object to the paragraph and one marker to
+the text shaper. Its optional key names the text anchor and gives the
+object a stable slot local to the paragraph. The embedded view can still
+supply its own explicit view key.
+
+The [inline layout](../src/deckkit/layout/policies/inline.py) measures
+each object at its ideal size and sends its dimensions and baseline to
+the paragraph. The [positioned fragments](../src/deckkit/text_geometry.py)
+describe the resulting text and object bounds in reading order.
+Placement and editable export use the same fragments.
+
+The [math parser](../src/deckkit/math/parser.py) produces an immutable
+expression tree. Child paths address occurrences within one formula.
+Names identify terms across versions. [Notation rules](../src/deckkit/math/notation.py)
+classify signs and determine which operands belong to a sum or integral.
+Term matching and Office Math export agree on those boundaries.
+
+`deckkit.math.typeset` accepts a tree, a resolved face and a point size.
+It returns [measured geometry](../src/deckkit/math/geometry.py) with
+local term bounds, glyphs, rules, baseline and math axis. `MathLayout`
+exports guides and anchors. Inspection can read a complete formula even
+when animation projects its terms into several independently editable
+shapes. Projection preserves the spacing measured in context.
+See [Typeset mathematics](mathematics.md#export-and-inspect).
+
+For a new drawing primitive, use `local_appearance()` to describe its
+paint in local coordinates. Animation owns the tolerance comparison.
+`accessible_text` supplies a plain label. `font_usage()` describes painted
+runs and `editable_fonts()` also accounts for fonts needed by native
+graphics, such as labels a chart editor may restore. Exporters choose
+their own native or vector representations.
+
 ## Compile and compare states
 
 The [deck outline](../src/deckkit/structure.py) assigns a location to each
@@ -97,11 +132,11 @@ hid a child or selected an alternative. Earlier results stay unchanged.
 
 The expanded tree preserves logical identity across the layout stage.
 Unkeyed identity uses the parent, child slot, and view type. A composite
-body creates a scope for its internal keys. Unkeyed overlays and backgrounds
-preserve the content's structural slot, so adding a decoration leaves the
-content and its internal keys identifiable across builds. An explicitly
-keyed view can move between layout parents in the same scope and keep its
-identity. Changing a keyed view's type replaces it. These identities serve
+body creates a scope for its internal keys. Unkeyed frames, padding, placement,
+size reservations and layers preserve their primary child's structural
+slot. An extra wrapper can change layout without replacing a moving term.
+An explicitly keyed view can move between layout parents in the same
+scope and keep its identity. Changing a keyed view's type replaces it. These identities serve
 compilation and reconciliation within a deck.
 
 `Compiler.changes(before, after)` reconciles two expanded trees and adds
@@ -110,6 +145,23 @@ measured geometry to the change records. Logical changes use a typed
 owning view with the generated component identifier. Use `str(identity)`
 for display. Inspection uses the same typed tree matcher on the final placed
 nodes. See [compare builds](inspection.md#compare-builds).
+
+## Prepare related versions
+
+`CodeEvolution`, `MathEvolution` and `GraphEvolution` implement the
+[shared evolution protocol](../src/deckkit/evolution.py). A `Versions`
+mapping retains declaration order and the predecessor of each entry.
+Keys can be step enum members. `None` denotes the default baseline.
+`compare(step)` compares adjacent sources, starting with empty content.
+`compare(step, since=earlier)` compares the endpoints directly. Neither
+operation changes the identities prepared for `at(step)`.
+
+Code and equations share a [versioned view](../src/deckkit/views/_versioned.py).
+The outer occurrence carries tags, actions and identity. Local styles and
+guides are measured with each version. `reserve="both"` measures the
+other versions in private reference scopes. `Variants` uses the same
+size reservation policy. Graph reveals instead reserve topology, since
+the layout needs hidden nodes and edges to keep their neighbors in place.
 
 ## Compile and schedule builds
 

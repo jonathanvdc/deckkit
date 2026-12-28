@@ -164,7 +164,8 @@ This keeps each phase’s own reserved layout. The first snapshot in
 between layouts. Version keys must be disjoint. Neither input changes.
 
 `compare(version).changes` compares with the previous entry in declaration order,
-starting with an empty graph. `GraphChanges.between(before, after)`
+starting with an empty graph. Use `compare(version, since=earlier)` to
+choose a different baseline. `GraphChanges.between(before, after)`
 compares any pair. Changes concern active node, member and edge keys and
 retargeted edges. Give parallel links explicit keys so their identities
 survive reordering. Only directly authored visibility on nodes, direct

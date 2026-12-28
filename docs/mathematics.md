@@ -26,7 +26,8 @@ presentation, a handout with a page per build and SVG previews under `output/`.
 A formula uses display style by default. Inside `Text.compose`, it switches
 to compact fractions and side limits, aligns with the surrounding baseline
 and wraps as a single unit. Use `as_inline(key=...)` to name that slot in
-the paragraph. Wrap a display formula in `Inline` to keep its full height.
+the paragraph. This also preserves the slot across insertions. An explicit
+view key takes precedence for animation. Wrap a display formula in `Inline` to keep its full height.
 For units and simple indices, use an ordinary [text span](authoring.md#compose-a-paragraph).
 
 ```python
@@ -134,6 +135,17 @@ without recoloring it. A selection with several matches exports their
 combined bounds and paints each highlight separately. Padding extends
 the highlight while the anchor stays on the term.
 
+Use `decorate` for the same padded fills, outlines and custom views used
+by text and code. Each match receives its own decoration. The measured
+bounds of the equation stay fixed.
+
+```python
+from deckkit.views import Highlight, Outline
+
+marked = Math("a+b").decorate("a", Highlight(padding=pt(2)))
+marked = marked.decorate("b", Outline(color=teal, padding=pt(2)))
+```
+
 ## Track terms across builds
 
 On slide 4 of [Think in squares](../examples/README.md#present-mathematics),
@@ -190,6 +202,7 @@ outer atoms match automatically when unambiguous. Name repeated terms
 to control which one moves. A name inside a fraction can target its
 numerator for emphasis while the fraction moves as a single object.
 `versions.compare(step).changes` reports additions, removals, moves and edits.
+To skip intermediate versions, use `versions.compare(step, since=earlier)`.
 
 `reserve="both"` reserves the space needed by every version. With
 `vertical_alignment="first_baseline"`, DeckKit reserves room above and
@@ -218,4 +231,19 @@ report = Deck([CollectTerms(), Slide(steps)]).inspect()
 assert not report.diagnostics
 assert not report.check(require_font(text_role="math", family="STIX Two Math"))
 pptx.render(report.compiled.expanding_steps(), "handout.pptx", embed_fonts=True)
+```
+
+For an entire formula, query its authored placement. The returned
+`baseline` is the left endpoint in slide coordinates. `terms` maps
+intrinsic names to measured terms. Use `select` for an unnamed expression.
+The drawing query still returns the individual exported shapes.
+
+```python
+opening = report.slide(1).state().layout.math()
+assert opening.term("corner").text == "9"
+assert opening.term("strips").visible
+assert len(opening.select(MathSelection.expression("3x", occurrence="all"))) == 2
+final = report.slide(1).states[-1].layout.math()
+assert final.term("strips").text == "6x"
+assert final.baseline.y == opening.baseline.y
 ```

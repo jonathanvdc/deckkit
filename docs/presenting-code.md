@@ -209,7 +209,9 @@ Use `CodeEvolution` when you have complete versions of a snippet to reveal
 during a slide. Prepare the named versions once, then call `.at()` in the
 slide body to select the current version. Set the version and optional
 `focus` selection or one-based line number in the [slide timeline](builds-and-export.md#use-named-states-and-timed-steps).
-Several builds can select the same version while the focus moves. Save
+Supply an ordered mapping from version keys to source strings. The keys
+can be step enum members, so `evolution.at(step)` can select a listing
+directly. Several builds can select the same version while the focus moves. Save
 this example as `guard.py` and run `python guard.py`. Open `guard.pptx` in
 slide show mode and advance twice.
 

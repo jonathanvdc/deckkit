@@ -500,6 +500,32 @@ around connector bends. Each warning exposes `details.interference` with
 overlap area in square points, route crossings and vertex buffer overlap.
 Pass `checks=(check_placements,)` to `LayoutOverlay` to mark those labels.
 
+## Inspect equations
+
+`layout.math(key)` selects one authored formula. `layout.equations()` returns
+all formulas in a scope, including those in paragraphs. Both queries see
+the same expression whether it paints as a single shape or as a set of
+[animated terms](mathematics.md#track-terms-across-builds).
+
+```python
+from deckkit import Deck
+from deckkit.views import Math, Slide, Text
+
+power = Math(r"1 + \term{square}{x^2}").key("power")
+sentence = Text.compose("Consider ", power, ".")
+page = Deck([Slide(sentence)]).inspect().slide(1).state()
+formula = page.layout.math("power")
+square = formula.term("square")
+assert square.visible
+assert square.bounds == formula.root.anchor("square").bounds
+assert formula.select("2")[0].font_sizes[0] < max(square.font_sizes)
+```
+
+`root` is the authored placement. `placement` locates the selected formula
+inside any reserved space. Its geometry uses local points. `formula.bounds`,
+`formula.baseline` and the bounds of each selected term use slide coordinates.
+For a single exported shape, use `page.drawing.find` with `drawable_type=DrawableMath`.
+
 ## Inspect graph attachments
 
 Select the graph by its own key, then use its local node and edge keys.
