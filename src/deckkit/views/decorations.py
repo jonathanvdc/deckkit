@@ -1,4 +1,4 @@
-"""Decorations positioned by measured text selections."""
+"""Decorations positioned by measured selections."""
 
 from __future__ import annotations
 
@@ -16,11 +16,12 @@ from ..layout import (
     LayoutDependencies,
     LayoutExports,
     LayoutPlan,
+    LayoutResult,
     LocalAnchor,
     ProposedSize,
 )
-from ..theme import AccentColor, ColorStyle, HighlightColor
-from ..units import Length, pt
+from ..theme import AccentColor, ColorStyle, HighlightColor, _validate_colors
+from ..units import Length, pt, require_length
 from .layout_view import LayoutView
 from .rectangle import Rectangle
 from .view import View
@@ -38,6 +39,18 @@ class LineBand:
 class Outline:
     color: ColorStyle = AccentColor
     width: Length = pt(1)
+    padding: Length = pt(0)
+
+
+@dataclass(frozen=True)
+class Highlight:
+    """Fill the measured selection bounds, optionally padded on all sides."""
+
+    fill: ColorStyle = HighlightColor
+    padding: Length = pt(0)
+
+    def __post_init__(self) -> None:
+        _validate_colors(self.fill)
 
 
 @dataclass(frozen=True)
@@ -46,10 +59,17 @@ class _Decoration:
     content: View
     band: bool
     anchor_band: bool
+    padding: Length
+    region: Callable[[LayoutResult], LocalAnchor] | None
 
     @classmethod
     def make(
-        cls, name: str, decoration: View | LineBand | Outline, *, anchor_band: bool
+        cls,
+        name: str,
+        decoration: View | LineBand | Outline | Highlight,
+        *,
+        anchor_band: bool = False,
+        region: Callable[[LayoutResult], LocalAnchor] | None = None,
     ) -> _Decoration:
         if isinstance(decoration, LineBand):
             content = (
@@ -57,6 +77,8 @@ class _Decoration:
                 if decoration.content is not None
                 else Rectangle(fill=decoration.fill)
             )
+        elif isinstance(decoration, Highlight):
+            content = Rectangle(fill=decoration.fill)
         elif isinstance(decoration, Outline):
             content = Rectangle(
                 fill_opacity=0, stroke=Stroke(decoration.color, decoration.width)
@@ -65,8 +87,21 @@ class _Decoration:
             content = decoration
         else:
             raise TypeError("Expected a decoration or view")
+        padding = (
+            decoration.padding
+            if isinstance(decoration, (Outline, Highlight))
+            else pt(0)
+        )
+        require_length(padding)
+        if padding < pt(0):
+            raise ValueError("Decoration padding must be nonnegative")
         return cls(
-            name, content.key(name), isinstance(decoration, LineBand), anchor_band
+            name,
+            content.key(name),
+            isinstance(decoration, LineBand),
+            anchor_band,
+            padding,
+            region,
         )
 
 
@@ -98,8 +133,14 @@ class _DecorationLayout:
         behind = []
         anchors = {}
         for child, decoration in zip(rest, self.decorations):
-            box = measured.result.exports.anchors[decoration.name].bounds
+            anchor = (
+                decoration.region(measured.result)
+                if decoration.region is not None
+                else measured.result.exports.anchors[decoration.name]
+            )
+            box = anchor.bounds
             assert isinstance(box, Bounds)
+            box = box.expanded(decoration.padding)
             if decoration.band:
                 box = Bounds(
                     -self.leading,
@@ -112,7 +153,11 @@ class _DecorationLayout:
             layer = child.measure(ProposedSize(box.width, box.height))
             behind.append(
                 layer.place(
-                    box.x, box.y, propagates_guides=False, contributes_to_fit=False
+                    box.x,
+                    box.y,
+                    propagates_guides=False,
+                    contributes_to_fit=False,
+                    hidden=not anchor.visible,
                 )
             )
         placement = measured.place()
@@ -124,7 +169,7 @@ class _DecorationLayout:
         ).forwarding(placement)
 
 
-class DecoratedText(LayoutView):
+class DecoratedContent(LayoutView):
     _scope_children = True
     _layout: _DecorationLayout
 

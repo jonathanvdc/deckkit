@@ -53,7 +53,7 @@ from .build_animation import BuildAnimatedView, BuildSlot
 from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark
 from .code_format import CodeFormat, _SoftBreaks
 from .composite_view import CompositeView
-from .decorations import DecoratedText, LineBand
+from .decorations import DecoratedContent, LineBand
 from .layout_view import LayoutView
 from .rectangle import Rectangle
 from .text import Text, TextLine, TextSpan, _styled_lines
@@ -376,7 +376,7 @@ class _CodeMark(CompositeView):
         return self.view
 
 
-class _DecoratedCode(DecoratedText):
+class _DecoratedCode(DecoratedContent):
     # Code already owns a scope. Its keyed lines and typing slots belong there.
     _scope_children = False
 

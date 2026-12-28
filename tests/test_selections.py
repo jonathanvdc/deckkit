@@ -419,3 +419,16 @@ def test_carets_on_collapsed_spaces_respect_hard_breaks(compiler):
     assert [geometry.caret(i).y for i in range(11)] == [
         geometry.edges[row] for row in (0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 3)
     ]
+
+
+@pytest.mark.parametrize("factory", [Text, Code])
+def test_padded_highlight_tracks_selection_without_larger_anchor(compiler, factory):
+    from deckkit.drawables import DrawableRectangle
+    from deckkit.units import pt
+    from deckkit.views import Highlight
+
+    view = factory("whole line").decorate("line", Highlight(padding=pt(2)), key="focus")
+    bounds, nodes = measured_anchor(compiler, view)
+    assert next(
+        d.bounds for d in nodes if isinstance(d, DrawableRectangle)
+    ) == bounds.expanded(pt(2))

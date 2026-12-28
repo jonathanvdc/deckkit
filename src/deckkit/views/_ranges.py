@@ -20,7 +20,7 @@ from ..theme import (
     Strikethrough,
     Underline,
 )
-from .decorations import LineBand, Outline, _Decoration
+from .decorations import Highlight, LineBand, Outline, _Decoration
 from .view import View
 
 
@@ -140,7 +140,7 @@ class _TextRanges(SelectableText):
     def decorate(
         self,
         selection: Selection,
-        decoration: Underline | Strikethrough | LineBand | Outline | View,
+        decoration: Underline | Strikethrough | LineBand | Outline | Highlight | View,
         *,
         key: str | None = None,
     ) -> Self:
@@ -153,7 +153,7 @@ class _TextRanges(SelectableText):
     def _with_decoration(
         self,
         selected: ResolvedSelection,
-        decoration: LineBand | Outline | View,
+        decoration: LineBand | Outline | Highlight | View,
         key: str | None,
         *,
         anchor_band: bool = False,

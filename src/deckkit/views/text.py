@@ -38,7 +38,7 @@ from ._links import Linkable
 from ._ranges import SelectableText, _RangeEdit, _RangeStyle, _TextRanges
 from .build_animation import BuildAnimatedView, BuildSlot
 from .composite_view import CompositeView
-from .decorations import DecoratedText
+from .decorations import DecoratedContent
 from .inline import Inline, InlineContent, _InlineParagraph
 from .primitive_view import _TextPrimitive
 from .view import View
@@ -391,7 +391,7 @@ class Text(_TextRanges, _TextPrimitive):
         object.__setattr__(content, "_modifiers", ())
         primary: View = _TypedText(content, typing) if typing is not None else content
         if self._decorations:
-            primary = DecoratedText(primary, self._decorations)
+            primary = DecoratedContent(primary, self._decorations)
         object.__setattr__(primary, "_modifiers", self._modifiers)
         return primary
 

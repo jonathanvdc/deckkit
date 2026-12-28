@@ -43,7 +43,7 @@ from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark, Co
 from .code_evolution import CodeEvolution
 from .code_format import CodeFormat
 from .constraint_layout import ConstraintLayout
-from .decorations import LineBand, Outline
+from .decorations import Highlight, LineBand, Outline
 from .divider import Divider
 from .ellipse import Ellipse
 from .grid import Grid, GridCell, GridRow
@@ -104,6 +104,7 @@ __all__ = [
     "InlineField",
     "LayoutView",
     "Line",
+    "Highlight",
     "LineBand",
     "LineChange",
     "LineReference",
