@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -9,10 +9,12 @@ if TYPE_CHECKING:
 
 from ..animation import Animation, Transition
 from ..effects import ResolvedShadow
+from ..geometry import Point
 from ..identity import ViewIdentity
 from ..measurement import MeasuredRichText
 from ..selection import SourceIndex
 from ..text_geometry import TextGeometry
+from ..units import Length
 from .bounds import Bounds
 
 
@@ -61,6 +63,29 @@ class Drawable:
     @property
     def children(self) -> tuple[Drawable, ...]:
         return ()
+
+    def _local_point(self, point: Point) -> tuple[Length, Length]:
+        return point.x - self.bounds.x, point.y - self.bounds.y
+
+    def local_appearance(self) -> dict[str, object]:
+        """Return paint properties independent of position, ownership and actions.
+
+        Geometry with scene-space coordinates must be rebased by the primitive.
+        Fallback children are compared separately when they are animated.
+        """
+        excluded = {
+            "identity",
+            "bounds",
+            "content_bounds",
+            "metadata",
+            "children",
+            "_children",
+        }
+        return {
+            item.name: getattr(self, item.name)
+            for item in fields(self)
+            if item.compare and item.name not in excluded
+        }
 
     def walk(self) -> Iterator[Drawable]:
         yield self

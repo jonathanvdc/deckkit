@@ -36,9 +36,14 @@ class DrawableMath(Drawable):
         for path, mark in self.geometry.ink():
             yield self.color_at(path), mark
 
-    def appearance(self) -> tuple[tuple[str, tuple[object, ...]], ...]:
-        """Expose painted marks in length units for tolerance-aware motion."""
-        return tuple((color, _math_mark(mark)) for color, mark in self.ink())
+    def local_appearance(self) -> dict[str, object]:
+        """Semantic names and grouping do not change the painted equation."""
+        return {
+            "font": self.geometry.font,
+            "size": self.geometry.size,
+            "display": self.display,
+            "ink": tuple((color, _math_mark(mark)) for color, mark in self.ink()),
+        }
 
     def parts(
         self, identities: tuple[tuple[TermReference, str], ...]

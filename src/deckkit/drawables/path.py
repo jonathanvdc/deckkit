@@ -76,3 +76,11 @@ class DrawablePath(Drawable):
     stroke_opacity: float = 1.0
     line_cap: Literal["butt", "round", "square"] = "butt"
     line_join: Literal["miter", "round", "bevel"] = "miter"
+
+    def local_appearance(self) -> dict[str, object]:
+        props = super().local_appearance()
+        props["commands"] = tuple(
+            (type(command), tuple(self._local_point(point) for point in command.points))
+            for command in self.commands
+        )
+        return props

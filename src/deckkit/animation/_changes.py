@@ -5,17 +5,13 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import fields, replace
 from itertools import groupby
-from typing import Any
 
 from ..drawables import (
     Drawable,
     DrawableGroup,
-    DrawableLine,
-    DrawablePath,
     DrawableRichText,
     DrawableText,
 )
-from ..drawables.math import DrawableMath
 from ..drawables.rich_text import uniform_drawable
 from ..geometry import Bounds, Point
 from ..measurement import (
@@ -70,46 +66,7 @@ def _same_visual_value(before: object, after: object) -> bool:
     return False
 
 
-def _visual_properties(drawable: Drawable) -> tuple[tuple[str, Any], ...]:
-    # Rich-text metrics describe its runs and highlights in local coordinates.
-    # Fallback drawables have absolute positions that change when the block moves.
-    ignored = {
-        "identity",
-        "bounds",
-        "content_bounds",
-        "metadata",
-        "children",
-        "_children",
-    }
-    properties = {
-        item.name: getattr(drawable, item.name)
-        for item in fields(drawable)
-        if item.compare and item.name not in ignored
-    }
-
-    def local(point: Point) -> tuple[Length, Length]:
-        return point.x - drawable.bounds.x, point.y - drawable.bounds.y
-
-    # These drawables store scene-space points. Compare their geometry relative
-    # to their layout bounds so ordinary translations can use motion effects.
-    if isinstance(drawable, DrawableMath):
-        # Names, anchors and source grouping do not alter the rendered equation.
-        properties = {
-            "font": drawable.geometry.font,
-            "size": drawable.geometry.size,
-            "display": drawable.display,
-            "ink": drawable.appearance(),
-        }
-    elif isinstance(drawable, DrawableLine):
-        properties["start"] = local(drawable.start)
-        properties["end"] = local(drawable.end)
-    elif isinstance(drawable, DrawablePath):
-        properties["commands"] = tuple(
-            (type(command), tuple(local(point) for point in command.points))
-            for command in drawable.commands
-        )
-    if isinstance(drawable, (DrawableText, DrawableRichText)):
-        del properties["metrics"]
+def _visual_properties(drawable: Drawable) -> tuple[tuple[str, object], ...]:
     clip = drawable.metadata.shadow_clip
     if clip is not None:
         clip = replace(clip, x=clip.x - drawable.bounds.x, y=clip.y - drawable.bounds.y)
@@ -117,7 +74,7 @@ def _visual_properties(drawable: Drawable) -> tuple[tuple[str, Any], ...]:
         ("opacity", drawable.metadata.opacity),
         ("shadow", drawable.metadata.shadow),
         ("shadow_clip", clip),
-        *properties.items(),
+        *drawable.local_appearance().items(),
     )
 
 
@@ -143,14 +100,9 @@ def _same_appearance(before: Drawable, after: Drawable) -> bool:
         return _matches_uniform(before, after)
     if isinstance(after, DrawableText) and isinstance(before, DrawableRichText):
         return _matches_uniform(after, before)
-    if type(before) is not type(after) or not _same_visual_value(
+    return type(before) is type(after) and _same_visual_value(
         _visual_properties(before), _visual_properties(after)
-    ):
-        return False
-    if isinstance(before, (DrawableText, DrawableRichText)):
-        assert isinstance(after, (DrawableText, DrawableRichText))
-        return _same_visual_value(before.metrics, after.metrics)
-    return True
+    )
 
 
 def _links(drawable: Drawable) -> Iterator[tuple[int, int, int, SlideLink]]:
