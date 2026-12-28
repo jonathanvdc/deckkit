@@ -26,7 +26,9 @@ from ..theme import (
     TextStyle,
 )
 from .inline import Inline
+from .modifier_views import ReservedSize, SizeReservationSpec
 from .primitive_view import PrimitiveView
+from .view import View
 
 
 @dataclass(frozen=True)
@@ -44,6 +46,8 @@ class Math(PrimitiveView):
     display: bool
     _anchors: tuple[tuple[str, Match], ...]
     _styles: tuple[_Emphasis, ...] = ()
+    _terms: tuple[tuple[Path, str], ...] | None = None
+    _reservation: SizeReservationSpec | None = None
 
     def __init__(self, source: str | MathExpr, *, display: bool = True) -> None:
         expression = parse_math(source) if isinstance(source, str) else source
@@ -105,6 +109,23 @@ class Math(PrimitiveView):
             selection, foreground=foreground, background=background, key=key
         )
 
+    def _with_terms(self, terms: tuple[tuple[Path, str], ...]) -> Self:
+        result = self._copy()
+        object.__setattr__(result, "_terms", terms)
+        return result
+
+    def _reserving(self, spec: SizeReservationSpec) -> Self:
+        result = self._copy()
+        object.__setattr__(result, "_reservation", spec)
+        return result
+
+    def _presentation(self) -> View:
+        if self._reservation is None:
+            return self
+        content = self._copy(modifiers=())
+        object.__setattr__(content, "_reservation", None)
+        return ReservedSize(content, self._reservation)._copy(modifiers=self._modifiers)
+
     def as_inline(self) -> Inline:
         copy = self._copy()
         object.__setattr__(copy, "display", False)
@@ -137,7 +158,7 @@ class Math(PrimitiveView):
             for match in style.matches
         )
         return _ExpandedMath(
-            metadata, layout, env[ForegroundColor].hex, colors, backgrounds
+            metadata, layout, env[ForegroundColor].hex, colors, backgrounds, self._terms
         )
 
 
@@ -147,6 +168,8 @@ class _ExpandedMath(ExpandedPrimitive):
     color: str = tracked_field()
     colors: tuple[tuple[Path, str], ...] = tracked_field()
     backgrounds: tuple[tuple[Match, str], ...] = tracked_field()
+
+    terms: tuple[tuple[Path, str], ...] | None = tracked_field()
 
     def make_drawable(
         self,
@@ -169,17 +192,19 @@ class _ExpandedMath(ExpandedPrimitive):
                     )
                 )
 
-        layers.append(
-            DrawableMath(
-                f"{self.identity}/equation",
-                bounds,
-                paint,
-                self.layout.expression,
-                self.layout.font,
-                geometry,
-                self.layout.display,
-                self.color,
-                self.colors,
-            )
+        equation = DrawableMath(
+            f"{self.identity}/equation",
+            bounds,
+            paint,
+            self.layout.expression,
+            self.layout.font,
+            geometry,
+            self.layout.display,
+            self.color,
+            self.colors,
         )
+        if self.terms is None:
+            layers.append(equation)
+        else:
+            layers.extend(equation.parts(self.terms))
         return DrawableGroup(self.identity, bounds, metadata, tuple(layers))

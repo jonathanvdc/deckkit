@@ -53,6 +53,7 @@ from .inline import Inline, InlineContent
 from .layout_view import LayoutView
 from .line import Line
 from .math import Math
+from .math_evolution import MathEvolution
 from .modifier_views import FontSizeGroup
 from .path import Path
 from .rectangle import Rectangle
@@ -107,6 +108,7 @@ __all__ = [
     "LineChange",
     "LineReference",
     "Math",
+    "MathEvolution",
     "MathSelection",
     "Modifier",
     "Outline",

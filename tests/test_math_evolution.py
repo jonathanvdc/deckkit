@@ -28,3 +28,62 @@ def test_comparison_keeps_whole_atoms_and_skips_spacing_commands():
     comparison = MathComparison(parse_math("a+b"), parse_math("a"))
     assert comparison.alignment[0].after.path == ()
     assert not comparison.alignment[0].kinds
+
+
+def test_evolution_preserves_identity_across_reordering_edits_and_rebasing():
+    from deckkit import Deck
+    from deckkit.drawables.math import DrawableMath
+    from deckkit.theme import Color
+    from deckkit.views import Math, MathEvolution, Slide
+
+    versions = MathEvolution(
+        {
+            0: r"\term{a/b}{x}+y^2",
+            1: r"y^2+\term{a/b}{x^2}",
+            2: Math("y^2").style("2", foreground=Color("#BF8833")),
+        }
+    )
+
+    def parts(i):
+        scene = Deck([Slide(versions.at(i).key("math"))]).compile().slides[0].initial
+        return [d for d in scene.drawable.walk() if isinstance(d, DrawableMath)]
+
+    a, plus, b = parts(0)
+    b2, plus2, a2 = parts(1)
+    (b3,) = parts(2)
+    assert b.identity == b2.identity == b3.identity
+    assert a.identity == a2.identity
+    assert a.identity.endswith("/term:a%2Fb")
+    assert plus.identity == plus2.identity
+    assert b.geometry.root == b2.geometry.root == b3.geometry.root
+    assert list(b3.ink())[-1][0] == "#BF8833"
+    assert any("edited" in change.kinds for change in versions.changes(1))
+
+
+def test_equation_motion_has_reachable_shapes_for_all_terms(tmp_path):
+    from xml.etree import ElementTree as ET
+    from zipfile import ZipFile
+
+    from deckkit import Deck
+    from deckkit.animation import SlideTimeline
+    from deckkit.views import MathEvolution, Slide
+
+    versions = MathEvolution({0: "x + y^2", 1: "y^2 + x", 2: r"y^2 + \frac{1}{2}"})
+
+    class Move(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(3)
+
+        def body(self, context):
+            return versions.at(context.state["step"], axes="both").key("math")
+
+    target = tmp_path / "motion.pptx"
+    deck = Deck([Move()])
+    deck.write_pptx(target)
+    with ZipFile(target) as z:
+        slide = ET.fromstring(z.read("ppt/slides/slide1.xml"))
+    motions = slide.findall(".//{*}animMotion")
+    assert len(motions) >= 2
+    ids = {item.get("id") for item in slide.findall(".//{*}Choice//{*}cNvPr")}
+    assert {t.get("spid") for t in slide.findall(".//{*}spTgt")} <= ids
+    assert slide.find(".//{*}f") is not None
