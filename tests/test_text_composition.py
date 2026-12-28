@@ -477,3 +477,11 @@ def test_fully_overridden_missing_paragraph_destinations_are_never_resolved(
     deck = Deck([Slide(label.link_to("missing")), Slide("Details").key("next")])
     deck.write_svgs(tmp_path / "svg")
     deck.write_pptx(tmp_path / "override.pptx")
+
+
+def test_zero_width_fragments_allow_crlf_normalization_and_preserve_offsets():
+    text = Text.compose("a\r", TextBoundary("next"), TextSpan(""), "", "\nb")
+    assert text.text == "a\nb"
+    assert text.source.boundary("next") == 2
+    assert Text.compose("a\r", TextSpan("b"), "\nc").text == "a\nb\nc"
+    assert Text.compose("\r", "\r", "\n", "\n").text == "\n\n\n"

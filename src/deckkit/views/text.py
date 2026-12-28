@@ -4,7 +4,6 @@ import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from functools import cached_property
-from itertools import groupby
 from typing import TYPE_CHECKING, Any, overload
 
 from typing_extensions import Self
@@ -176,13 +175,20 @@ def _compose_lines(
 ) -> tuple[TextLine, ...]:
     lines = []
     row: list[str | TextSpan | TextBoundary] = []
-    # Normalize adjacent literals together so even a split CRLF is one break.
-    for literal, group in groupby(parts, lambda item: isinstance(item, str)):
-        if not literal:
-            row.extend(group)
+    # Finish the row on CR. A boundary or empty span then belongs to
+    # the next row and must not turn a following LF into a second break.
+    previous_cr = False
+    for part in parts:
+        if not isinstance(part, str):
+            row.append(part)
+            if isinstance(part, TextSpan) and part.text:
+                previous_cr = False
             continue
-        source = "".join(item for item in group if isinstance(item, str))
-        for index, chunk in enumerate(normalize_newlines(source).split("\n")):
+        if not part:
+            continue
+        value = part.removeprefix("\n") if previous_cr else part
+        previous_cr = part.endswith("\r")
+        for index, chunk in enumerate(normalize_newlines(value).split("\n")):
             if index:
                 lines.append(TextLine(*row))
                 row.clear()
