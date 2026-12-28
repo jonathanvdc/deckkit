@@ -310,3 +310,30 @@ def test_reservation_does_not_change_version_style_precedence():
         ]
         assert (x.geometry.size, x.color) == (pt(10), red.hex)
         assert (y.geometry.size, y.color) == (pt(30), green.hex)
+
+
+def test_toggling_reservation_preserves_native_motion_across_a_reorder(tmp_path):
+    from xml.etree import ElementTree as ET
+    from zipfile import ZipFile
+
+    from deckkit import Deck
+    from deckkit.animation import SlideTimeline
+    from deckkit.views import MathEvolution, Slide
+
+    versions = MathEvolution({0: r"\term{a}{x}+y^2", 1: r"y^2+\term{a}{x}"})
+
+    class Reorder(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            step = context.state["step"]
+            return versions.at(step, reserve="both" if step else None).key("eq")
+
+    target = tmp_path / "reorder.pptx"
+    Deck([Reorder()]).write_pptx(target)
+    with ZipFile(target) as export:
+        slide = ET.fromstring(export.read("ppt/slides/slide1.xml"))
+    targets = slide.findall(".//{*}animMotion//{*}spTgt")
+    assert len({node.get("spid") for node in targets}) == 3
+    assert slide.find(".//{*}animEffect") is None
