@@ -341,3 +341,17 @@ def parse_math(source: str) -> MathExpr:
         return _Parser(source).row()
     except RecursionError:
         raise MathSyntaxError(source, 0, "Math expression nested too deeply") from None
+
+
+def parse_alignment(source: str) -> tuple[MathExpr | None, ...]:
+    """Read alignment cells, consuming nested environments and escapes normally."""
+    parser = _Parser(source)
+    cells: list[MathExpr | None] = []
+    try:
+        while True:
+            cells.append(None if parser.peek() in ("", "&") else parser.row("&"))
+            if not parser.peek():
+                return tuple(cells)
+            parser.take("&")
+    except RecursionError:
+        raise MathSyntaxError(source, 0, "Math expression nested too deeply") from None

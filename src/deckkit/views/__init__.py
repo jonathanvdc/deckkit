@@ -20,6 +20,7 @@ from ..theme import Strikethrough, Underline
 from ..units import fr
 from ._code_edits import CodeEditUnit
 from ._ranges import SelectableText
+from .aligned_math import AlignedMath
 from .build_animation import BuildAnimatedView, BuildSlot
 from .canvas import Canvas
 from .code import (
@@ -66,6 +67,7 @@ from .vstack import VStack
 from .zstack import ZStack
 
 __all__ = [
+    "AlignedMath",
     "Axes",
     "AxisSet",
     "BuildAnimatedView",
