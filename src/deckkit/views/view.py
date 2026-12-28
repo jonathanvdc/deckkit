@@ -367,6 +367,7 @@ class View(Linkable):
         *references: str | View,
         axes: Axes = "both",
         alignment: RelativePoint | None = None,
+        vertical_alignment: VerticalAlignmentName | VerticalAlignment | None = None,
     ) -> View:
         """Reserve at least the measured width, height or both of other views."""
         from ..geometry import RelativePoint
@@ -378,6 +379,7 @@ class View(Linkable):
             tuple(_as_view(v, "Size reference") for v in references),
             axes,
             RelativePoint.center if alignment is None else alignment,
+            vertical_alignment,
         )
         return ReservedSize(self, spec)
 

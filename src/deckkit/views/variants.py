@@ -7,7 +7,14 @@ from dataclasses import dataclass
 from typing import Generic, TypeVar
 
 from ..geometry import RelativePoint
-from ..layout import Axes, FitMeasurement, Layout, validate_axes
+from ..layout import (
+    Axes,
+    FitMeasurement,
+    Layout,
+    VerticalAlignment,
+    VerticalAlignmentName,
+    validate_axes,
+)
 from .layout_view import LayoutView
 from .modifier_views import SizeReservationSpec
 from .view import View, _as_view
@@ -36,6 +43,7 @@ class Variants(LayoutView, Generic[_Key]):
         selection: _Key,
         reserve: Axes | None = "both",
         alignment: RelativePoint = RelativePoint.center,
+        vertical_alignment: VerticalAlignmentName | VerticalAlignment | None = None,
     ) -> None:
         if not isinstance(alternatives, Mapping):
             raise TypeError("Variants requires a mapping of alternatives")
@@ -45,6 +53,8 @@ class Variants(LayoutView, Generic[_Key]):
             raise ValueError(f"Unknown variant {selection!r}")
         object.__setattr__(self, "selection", selection)
         if reserve is None:
+            if vertical_alignment is not None:
+                raise ValueError("Guide alignment requires reserving height")
             if not isinstance(alignment, RelativePoint):
                 raise TypeError("Variants alignment must be a RelativePoint")
             content = alternatives[selection]
@@ -55,7 +65,9 @@ class Variants(LayoutView, Generic[_Key]):
             content = options.pop(selection)
             reference_keys = tuple(options)
             references = tuple(_as_view(v, "Variant") for v in options.values())
-            spec = SizeReservationSpec(references, reserve, alignment)
+            spec = SizeReservationSpec(
+                references, reserve, alignment, vertical_alignment
+            )
         object.__setattr__(self, "_reservation", spec)
         object.__setattr__(self, "_reference_keys", reference_keys)
         # Keep the selected child in the same slot regardless of reservation.
@@ -69,15 +81,11 @@ class Variants(LayoutView, Generic[_Key]):
         return self._reservation.axes if self._reservation else None
 
     def resolve_layout(self, lookup: object) -> Layout:
-        from ..layout.policies.modifiers import ReservedSizeLayout, VariantLayout
+        from ..layout.policies.modifiers import VariantLayout
 
         spec = self._reservation
         reservation = (
-            ReservedSizeLayout(
-                spec.axes, spec.alignment, (self.selection, *self._reference_keys)
-            )
-            if spec
-            else None
+            spec.layout((self.selection, *self._reference_keys)) if spec else None
         )
         return VariantLayout(self.selection, reservation)
 

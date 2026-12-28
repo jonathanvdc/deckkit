@@ -18,7 +18,7 @@ from ...fitting import (
     select_first_fitting,
     select_largest_fitting,
 )
-from ...geometry import RelativePoint, Transform
+from ...geometry import Point, RelativePoint, Transform
 from ...units import Length
 from .. import (
     Axes,
@@ -44,6 +44,7 @@ from .. import (
     SharedWidth,
     SharedWidthGroup,
 )
+from ..placement import VerticalAlignment, guide_offsets
 from ..specifications import (
     EdgeInsets,
     EdgeSet,
@@ -351,9 +352,13 @@ def _measure_variant(
 class VariantLayout:
     """Record the selected key while using the ordinary reservation policies."""
 
-    dependencies = staticmethod(LayoutDependencies.boxes)
     key: Hashable
     reservation: ReservedSizeLayout | None
+
+    def dependencies(self, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
+        if self.reservation:
+            return self.reservation.dependencies(children)
+        return LayoutDependencies.boxes(children)
 
     def measure(
         self,
@@ -376,11 +381,16 @@ class VariantLayout:
 @dataclass(frozen=True)
 class ReservedSizeLayout:
     preferences = staticmethod(_content_preferences)
-    dependencies = staticmethod(LayoutDependencies.boxes)
 
     axes: Axes
     alignment: RelativePoint
     variants: tuple[Hashable, ...] = ()
+    vertical_alignment: VerticalAlignment | None = None
+
+    def dependencies(self, children: Sequence[LayoutChildInfo]) -> LayoutDependencies:
+        if self.vertical_alignment is not None:
+            return LayoutDependencies.combining(children)
+        return LayoutDependencies.boxes(children)
 
     def measure(
         self,
@@ -397,32 +407,43 @@ class ReservedSizeLayout:
         ]
         axes = AxisSet.of(self.axes)
         main = plans[0]
-        allocation = LayoutSize.maximum(
-            [
-                p.allocation.variant(self.variants[i])
-                if self.variants
-                else p.allocation
-                for i, p in enumerate(plans)
-            ],
-            width=axes.width,
-            height=axes.height,
-        )
+        shifts = {}
+        if self.vertical_alignment is not None:
+            shifts = guide_offsets(
+                {
+                    i: p.result.vertical_guide(self.vertical_alignment)
+                    for i, p in enumerate(plans)
+                }
+            )
+
+        def extent(sizes: Sequence[LayoutSize]) -> LayoutSize:
+            adjusted = []
+            for i, size in enumerate(sizes):
+                if shifts and shifts[i].points:
+                    size = LayoutSize(
+                        size.width, size.height.adding(shifts[i], "guide offset")
+                    )
+                adjusted.append(
+                    size.variant(self.variants[i]) if self.variants else size
+                )
+            return LayoutSize.maximum(adjusted, width=axes.width, height=axes.height)
+
+        allocation = extent([p.allocation for p in plans])
         required = (
             None
             if all(p.geometry.shares_allocation for p in plans)
-            else LayoutSize.maximum(
-                [
-                    p.size.variant(self.variants[i]) if self.variants else p.size
-                    for i, p in enumerate(plans)
-                ],
-                width=axes.width,
-                height=axes.height,
-            )
+            else extent([p.size for p in plans])
         )
-        width, height = allocation.width.value, allocation.height.value
+
+        def origin(index: int) -> Point:
+            point = plans[index].geometry.aligned(
+                allocation.width.value, allocation.height.value, self.alignment
+            )
+            return Point(point.x, shifts[index]) if shifts else point
+
         violations: list[LayoutViolation] = []
         for i, ref in enumerate(plans[1:], 1):
-            offset = ref.geometry.aligned(width, height, self.alignment)
+            offset = origin(i)
             nested = ref.projected_violations(Transform(offset.x, offset.y), self.axes)
             if self.variants:
                 nested = tuple(
@@ -433,6 +454,7 @@ class ReservedSizeLayout:
             main,
             allocation,
             self.alignment,
+            offset=origin(0),
             required=required,
             violations=tuple(violations),
         )

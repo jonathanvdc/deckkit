@@ -213,3 +213,33 @@ def test_only_reserved_alternatives_constrain_font_fitting(compiler):
 
     assert size("both") == pt(10)
     assert size(None) == pt(20)
+
+
+def test_reserve_size_and_variants_share_vertical_guides(compiler):
+    from deckkit.views import VerticalAlignment
+
+    guide = VerticalAlignment(lambda v: v.height / 2)
+
+    def element(y):
+        return (
+            Rectangle()
+            .frame(width=pt(40), height=pt(20))
+            .alignment_guide(guide, lambda _: pt(y))
+        )
+
+    versions = {0: element(3), 1: element(15)}
+    for index, expected in [(0, 12), (1, 0)]:
+        for view in [
+            Variants(versions, selection=index, vertical_alignment=guide),
+            versions[index].reserve_size(versions[1 - index], vertical_alignment=guide),
+        ]:
+            scene = compiler.compile_view(view.key("test"), inspect=True)
+            assert scene.layout.find(key="test").bounds.height == pt(32)
+            rect = next(
+                d for d in scene.drawable.walk() if isinstance(d, DrawableRectangle)
+            )
+            assert rect.bounds.y == pt(expected)
+    with pytest.raises(ValueError, match="reserving height"):
+        Variants(
+            versions, selection=0, reserve="width", vertical_alignment="first_baseline"
+        )

@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Hashable, Sequence
 from dataclasses import dataclass
 
 from .._font_fitting import FontSizeRange, FontSizeSet, font_sizes
 from ..geometry import RelativePoint
-from ..layout import Axes, Layout, validate_axes
+from ..layout import (
+    Axes,
+    AxisSet,
+    Layout,
+    VerticalAlignment,
+    VerticalAlignmentName,
+    resolve_vertical_alignment,
+    validate_axes,
+)
 from ..layout.policies.modifiers import (
     FitFontLayout,
     FontParticipantLayout,
@@ -82,14 +90,25 @@ class SizeReservationSpec:
     references: tuple[View, ...]
     axes: Axes
     alignment: RelativePoint
+    vertical_alignment: VerticalAlignmentName | VerticalAlignment | None = None
 
     def __post_init__(self) -> None:
         validate_axes(self.axes)
         if not isinstance(self.alignment, RelativePoint):
             raise TypeError("Size reservation alignment must be a RelativePoint")
 
-    def layout(self) -> Layout:
-        return ReservedSizeLayout(self.axes, self.alignment)
+        if self.vertical_alignment is not None:
+            resolve_vertical_alignment(self.vertical_alignment)
+            if not AxisSet.of(self.axes).height:
+                raise ValueError("Guide alignment requires reserving height")
+
+    def layout(self, variants: tuple[Hashable, ...] = ()) -> ReservedSizeLayout:
+        guide = (
+            resolve_vertical_alignment(self.vertical_alignment)
+            if self.vertical_alignment is not None
+            else None
+        )
+        return ReservedSizeLayout(self.axes, self.alignment, variants, guide)
 
 
 @dataclass(frozen=True, init=False)

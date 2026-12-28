@@ -7,7 +7,7 @@ from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import TYPE_CHECKING
 
-from ..geometry import Bounds, RelativePoint
+from ..geometry import Bounds, Point, RelativePoint
 from ..identity import ViewIdentity
 from ..units import Length, pt, require_length
 from .axes import AxisSet
@@ -154,11 +154,13 @@ class LayoutPlan:
         *,
         required: LayoutSize | None = None,
         violations: tuple[LayoutViolation, ...] = (),
+        offset: Point | None = None,
     ) -> LayoutPlan:
         """Align content and constrain its fitting extent within an allocation."""
         width, height = allocation.width.value, allocation.height.value
         size = required or allocation
-        offset = measured.geometry.aligned(width, height, alignment)
+        if offset is None:
+            offset = measured.geometry.aligned(width, height, alignment)
         allocated = LayoutRect.box(allocation)
         fit = (
             allocated
