@@ -84,4 +84,4 @@ class MathEvolution(Generic[_K]):
         formula = formula.animation(
             Animation.smooth(fallback=FallbackPolicy.CROSSFADE)
         ).transition(Transition.fade())
-        return formula.highlight(focus) if focus is not None else formula
+        return formula._focus(focus) if focus is not None else formula

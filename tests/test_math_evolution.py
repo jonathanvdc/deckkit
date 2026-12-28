@@ -108,3 +108,29 @@ def test_stable_size_uses_each_versions_font_and_the_paragraph_math_style():
     first, second = frames(versions, inline=True)
     assert first == second
     assert first.height < frames(versions)[0].height
+
+
+def test_focus_and_keyed_backgrounds_survive_removing_an_earlier_highlight():
+    from deckkit import Deck
+    from deckkit.drawables import DrawableRectangle
+    from deckkit.views import Math, MathEvolution, Slide
+
+    original = Math("x+y")
+    versions = MathEvolution(
+        {
+            0: original.highlight("x", key="first").highlight("y", key="a/b"),
+            1: original.highlight("y", key="a/b"),
+        }
+    )
+    slides = Deck([Slide(versions.at(i, focus="+")) for i in (0, 1)]).compile().slides
+    before, after = [
+        [
+            d.identity
+            for d in s.initial.drawable.walk()
+            if isinstance(d, DrawableRectangle)
+        ]
+        for s in slides
+    ]
+    assert before[1:] == after
+    assert after[0].endswith("/highlight:key:a%2Fb:0")
+    assert after[1].endswith("/highlight:focus:0")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from urllib.parse import quote
 
 from typing_extensions import Self
 
@@ -36,6 +37,7 @@ class _Emphasis:
     matches: tuple[Match, ...]
     foreground: ColorStyle | None
     background: ColorStyle | None
+    identity: str
 
 
 @dataclass(frozen=True, init=False)
@@ -92,7 +94,20 @@ class Math(PrimitiveView):
             raise ValueError("Expected a foreground or background for a math style")
         matches = resolve(self.expression, selection)
         result = self._anchored(key, matches) if key is not None else self._copy()
-        style = _Emphasis(matches, foreground, background)
+        identity = (
+            "key:" + quote(key, safe="")
+            if key is not None
+            else f"auto:{len(self._styles)}"
+        )
+        style = _Emphasis(matches, foreground, background, identity)
+        object.__setattr__(result, "_styles", (*self._styles, style))
+        return result
+
+    def _focus(self, selection: Selection) -> Self:
+        result = self._copy()
+        style = _Emphasis(
+            resolve(self.expression, selection), None, HighlightColor, "focus"
+        )
         object.__setattr__(result, "_styles", (*self._styles, style))
         return result
 
@@ -174,10 +189,10 @@ class Math(PrimitiveView):
             for path in match
         )
         backgrounds = tuple(
-            (match, color(style.background))
+            (f"{style.identity}:{i}", match, color(style.background))
             for style in self._styles
             if style.background is not None
-            for match in style.matches
+            for i, match in enumerate(style.matches)
         )
         return _ExpandedMath(
             metadata, layout, env[ForegroundColor].hex, colors, backgrounds, self._terms
@@ -189,7 +204,7 @@ class _ExpandedMath(ExpandedPrimitive):
     layout: MathLayout = tracked_field()
     color: str = tracked_field()
     colors: tuple[tuple[Path, str], ...] = tracked_field()
-    backgrounds: tuple[tuple[Match, str], ...] = tracked_field()
+    backgrounds: tuple[tuple[str, Match, str], ...] = tracked_field()
 
     terms: tuple[tuple[Path, str], ...] | None = tracked_field()
 
@@ -205,12 +220,16 @@ class _ExpandedMath(ExpandedPrimitive):
         paint = metadata.for_part()
         if self.backgrounds:
             placements = dict(geometry.root.walk())
-            for i, (match, color) in enumerate(self.backgrounds):
+            for identity, match, color in self.backgrounds:
                 local = Bounds.union(placements[path].bounds for path in match)
                 rect = local.translated(bounds.x, bounds.y)
                 layers.append(
                     DrawableRectangle(
-                        f"{self.identity}/highlight:{i}", rect, paint, rect, color
+                        f"{self.identity}/highlight:{identity}",
+                        rect,
+                        paint,
+                        rect,
+                        color,
                     )
                 )
 
