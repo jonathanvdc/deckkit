@@ -163,7 +163,7 @@ ColorStyle: TypeAlias = Union[DesignToken[Color], Color]
 def _validate_colors(*colors: ColorStyle | None) -> None:
     for color in colors:
         if color is not None and not isinstance(color, (Color, DesignToken)):
-            raise TypeError("Expected Color values or design tokens")
+            raise TypeError("Specify colors using Color values or design tokens")
 
 
 @dataclass(frozen=True)
