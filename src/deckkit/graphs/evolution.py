@@ -9,8 +9,9 @@ from typing import Generic, TypeVar
 
 from .._keys import Key
 from ._keys import _key
-from .graph import Edge, Graph
+from .graph import Graph
 from .group import NodeGroup
+from .port import Port
 
 _K = TypeVar("_K", bound=Hashable)
 _Member = tuple[str, str]
@@ -58,11 +59,42 @@ class GraphElements:
         )
 
 
-def _endpoints(edge: Edge) -> tuple[tuple[str, str | None], ...]:
-    return tuple((port.node, port.member) for port in edge.ports)
+@dataclass(frozen=True, init=False)
+class _Topology:
+    """Active local names and port addresses, independent of their visibility source."""
+
+    elements: GraphElements
+    endpoints: Mapping[str, tuple[Port, Port]]
+
+    def __init__(
+        self,
+        nodes: Iterable[str],
+        members: Iterable[_Member],
+        endpoints: dict[str, tuple[Port, Port]],
+    ) -> None:
+        elements = GraphElements(nodes=nodes, members=members, edges=endpoints)
+        object.__setattr__(self, "elements", elements)
+        object.__setattr__(self, "endpoints", MappingProxyType(endpoints))
+
+    def changes_from(self, before: _Topology | None) -> GraphChanges:
+        if before is None:
+            return GraphChanges(self.elements, GraphElements(), frozenset())
+
+        def retargeted(key: str) -> bool:
+            return any(
+                (a.node, a.member) != (b.node, b.member)
+                for a, b in zip(before.endpoints[key], self.endpoints[key])
+            )
+
+        shared = before.elements.edges & self.elements.edges
+        return GraphChanges(
+            self.elements - before.elements,
+            before.elements - self.elements,
+            frozenset(key for key in shared if retargeted(key)),
+        )
 
 
-def _active(graph: Graph) -> GraphElements:
+def _active(graph: Graph) -> _Topology:
     """Observe authored visibility, without expanding or measuring arbitrary views."""
     nodes = {key for key, view in graph.nodes.items() if not view._layout_hidden}
     members = {
@@ -75,22 +107,20 @@ def _active(graph: Graph) -> GraphElements:
 
     populated = {key for key, _ in members}
 
-    def available(node: str, member: str | None) -> bool:
+    def available(port: Port) -> bool:
+        node, member = port.node, port.member
         return node in nodes and (
             not isinstance(graph.nodes[node], NodeGroup)
             or (node in populated if member is None else (node, member) in members)
         )
 
-    return GraphElements(
-        nodes=nodes,
-        members=members,
-        edges=(
-            str(edge.key)
-            for edge in graph.edges
-            if edge.visible is True
-            or (edge.visible is None and all(available(*e) for e in _endpoints(edge)))
-        ),
-    )
+    endpoints = {
+        str(edge.key): edge.ports
+        for edge in graph.edges
+        if edge.visible is True
+        or (edge.visible is None and all(map(available, edge.ports)))
+    }
+    return _Topology(nodes, members, endpoints)
 
 
 @dataclass(frozen=True)
@@ -103,18 +133,8 @@ class GraphChanges:
 
     @classmethod
     def between(cls, before: Graph | None, after: Graph) -> GraphChanges:
-        old = _active(before) if before is not None else GraphElements()
-        new = _active(after)
-        previous = {str(e.key): _endpoints(e) for e in before.edges} if before else {}
-        shared = old.edges & new.edges
-        return cls(
-            new - old,
-            old - new,
-            frozenset(
-                str(e.key)
-                for e in after.edges
-                if str(e.key) in shared and previous[str(e.key)] != _endpoints(e)
-            ),
+        return _active(after).changes_from(
+            _active(before) if before is not None else None
         )
 
 
@@ -149,7 +169,7 @@ class GraphEvolution(Generic[_K]):
         """
         if not isinstance(graph, Graph):
             raise TypeError("GraphEvolution.revealing requires a Graph")
-        active = _active(graph)
+        active = _active(graph).elements
         later = GraphElements()
         versions: dict[_K, Graph] = {}
         for key, added in reversed(tuple(stages.items())):

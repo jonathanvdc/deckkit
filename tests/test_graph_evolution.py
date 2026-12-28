@@ -168,3 +168,21 @@ def test_normalized_ports_are_the_source_of_topology_and_layout():
     revised = replace(occurrence, source_port=Port("other"))
     assert revised.source == "other"
     assert revised.target_port == edge.ports[1]
+
+
+def test_changing_attachment_policy_keeps_member_and_node_identity():
+    from deckkit.graphs import Distributed
+
+    graph = Graph(
+        {"a": NodeGroup({"x": "X"}), "b": "B"},
+        [Edge(Port("a", "x", side="bottom"), "b", key="link")],
+        layout=LayeredLayout(),
+    )
+    redistributed = Graph(
+        graph.nodes,
+        [Edge(Port("a", "x", Distributed("bottom")), "b", key="link")],
+        layout=graph.layout,
+    )
+    assert GraphChanges.between(graph, redistributed) == GraphChanges(
+        GraphElements(), GraphElements(), frozenset()
+    )
