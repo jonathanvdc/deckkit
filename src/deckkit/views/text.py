@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from functools import cached_property
@@ -126,11 +127,11 @@ class InlineField:
         if self.style is None:
             yield value
             return
-        for i, line in enumerate(normalize_newlines(value).split("\n")):
-            if i:
-                yield "\n"
-            if line:
-                yield TextSpan(line, self.style)
+        # Preserve separators verbatim until composition can see both
+        # halves of a CRLF split across a field and its neighbor.
+        for i, part in enumerate(re.split(r"(\r\n?|\n)", value)):
+            if part:
+                yield part if i % 2 else TextSpan(part, self.style)
 
 
 @dataclass(frozen=True)

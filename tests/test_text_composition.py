@@ -241,3 +241,19 @@ def test_multiline_styled_fields_keep_one_paragraph():
         "A",
         "B",
     ]
+
+
+@pytest.mark.parametrize("following_field", [True, False])
+def test_styled_fields_normalize_crlf_across_fragments(following_field):
+    from deckkit.views import InlineField
+
+    prefix = InlineField(lambda c: "foo\r", SpanStyle())
+    suffix = InlineField(lambda c: "\nbar", SpanStyle()) if following_field else "\nbar"
+    paragraph = Text.compose(prefix, suffix)
+    builds = Deck([Slide(paragraph), Slide(Text("foo\nbar"))]).inspect().scenes()
+    first, second = builds
+    assert [s.text for s in first.layout.font_samples()] == ["foo\nbar"]
+    assert (
+        first.drawing.find(text="foo\nbar").bounds
+        == second.drawing.find(text="foo\nbar").bounds
+    )
