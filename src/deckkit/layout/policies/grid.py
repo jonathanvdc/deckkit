@@ -78,7 +78,8 @@ class GridLayout:
     ) -> LayoutPlan:
         slots = ((i, slot) for i, row in enumerate(self.rows) for slot in row)
         cells = []
-        for child, (i, slot) in zip(children, slots):
+        fixed = []
+        for index, (child, (i, slot)) in enumerate(zip(children, slots)):
             # Fixed columns get a single measurement at the assigned width,
             # unless the author requires the unwrapped content to fit.
             if not slot.contributes_width or (
@@ -87,6 +88,8 @@ class GridLayout:
                     isinstance(c, Length) for c in self.columns[slot.start : slot.end]
                 )
             ):
+                if self.reflow:
+                    fixed.append((index, i))
                 continue
             requirement = TrackRequirement.for_cell(
                 child, slot.start, slot.end, keep_together=slot.keep_together
@@ -115,9 +118,15 @@ class GridLayout:
             )
             and len(self.columns) > 1
         ):
+            floors = [pt(0)] * len(self.rows)
+            for index, row in fixed:
+                measured = plan.placements[index].measurement
+                floors[row] = max(
+                    floors[row], measured.height, measured.size.height.value
+                )
             original = decisions.column_widths
             for demands in reflow_requirements(
-                cells, initial, decisions.row_heights, height - limit
+                cells, initial, decisions.row_heights, floors, height - limit
             ):
                 try:
                     candidate = allocate(demands)

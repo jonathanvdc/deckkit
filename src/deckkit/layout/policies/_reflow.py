@@ -9,6 +9,9 @@ from ...units import POINT_TOLERANCE, Length, exceeds, pt
 from .. import LayoutChild, LayoutDimension, LayoutRejection, ProposedSize
 from .tracks import TrackAllocation, TrackRequirement
 
+# Limit full track solves even when many rows could absorb the reduction.
+_MAX_INDIVIDUAL_ROWS = 8
+
 
 @dataclass(frozen=True)
 class ReflowCell:
@@ -73,21 +76,24 @@ def _row_limits(
     share = min(1.0, excess / total)
     yield tuple(h - s * share for h, s in zip(heights, savings))
     if sum(s.points > 0 for s in savings) > 1:
-        for i, room in enumerate(savings):
-            if not exceeds(excess, room):
-                yield tuple(h - excess if i == j else h for j, h in enumerate(heights))
+        ranked = sorted(range(len(savings)), key=savings.__getitem__, reverse=True)
+        for i in ranked[:_MAX_INDIVIDUAL_ROWS]:
+            if exceeds(excess, savings[i]):
+                break
+            yield tuple(h - excess if i == j else h for j, h in enumerate(heights))
 
 
 def reflow_requirements(
     cells: Sequence[ReflowCell],
     tracks: TrackAllocation,
     heights: Sequence[Length],
+    floors: Sequence[Length],
     excess: Length,
 ) -> Iterator[tuple[TrackRequirement, ...]]:
     """Offer additional minima to the ordinary track solver, row by row."""
     # Errors in distinct column minima can add up at an exact fit.
     tolerance = POINT_TOLERANCE / len(tracks.dimensions)
-    natural = [pt(0)] * len(heights)
+    natural = list(floors)
     widths = []
     for cell in cells:
         req = cell.requirement
@@ -98,10 +104,18 @@ def reflow_requirements(
         if height is not None:
             natural[cell.row] = max(natural[cell.row], height)
     savings = tuple(max(pt(0), h - n) for h, n in zip(heights, natural))
+    # Each row sees at most three height limits (shared reduction, solo
+    # reduction, unchanged). Reuse the search, not just individual probes.
+    results: dict[tuple[int, Length], TrackRequirement | None] = {}
     for limits in _row_limits(heights, savings, excess):
         adjusted = []
-        for cell, current in zip(cells, widths):
-            demand = cell.width_for_height(limits[cell.row], current, tolerance)
+        for i, (cell, current) in enumerate(zip(cells, widths)):
+            key = i, limits[cell.row]
+            if key not in results:
+                results[key] = cell.width_for_height(
+                    limits[cell.row], current, tolerance
+                )
+            demand = results[key]
             if demand is None:
                 break
             adjusted.append(demand)

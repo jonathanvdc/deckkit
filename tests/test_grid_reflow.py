@@ -151,3 +151,24 @@ def test_reflow_can_repair_overflow_within_a_fixed_height_cell(height):
     assert not revised.overflow
     assert revised.decisions.initial_height == revised.bounds.height == pt(50)
     assert revised.decisions.initial_widths != revised.decisions.column_widths
+
+
+def test_unsuccessful_row_retries_reuse_cell_searches():
+    count = 20
+    grid = (
+        Grid(
+            *(GridRow(Text(SENTENCE), Text("hello world")) for _ in range(count)),
+            columns=(FLEX, FLEX),
+            horizontal_spacing=pt(0),
+            vertical_spacing=pt(0),
+            reflow=True,
+        )
+        .key("grid")
+        .font(size=pt(16))
+        .frame(width=pt(180), height=pt(70.125 * count - 1))
+    )
+    scene = Deck([Slide(grid)]).inspect(trace=True).slide(1).state()
+    node = scene.layout.find(key="grid")
+    assert node.decisions.column_widths == node.decisions.initial_widths
+    # At most three distinct bisections per cell, independent of row count.
+    assert len(scene.trace.descendants(node.measurement)) < count * 2 * 3 * 55
