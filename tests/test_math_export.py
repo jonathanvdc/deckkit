@@ -183,3 +183,16 @@ def test_term_color_reaches_large_operator_svg_and_fallback_layers(tmp_path):
             ids.add(item.get("id"))
     assert len(ids) == 6
     assert len(root.findall(".//{*}hlinkClick")) == 2
+
+
+def test_nary_operand_stops_after_paired_bars_and_accepts_spaced_unary_sign():
+    from deckkit.math import MathComparison, parse_math
+
+    for term in (r"|x_i|", r"\vert x_i\vert", r"\Vert x_i\Vert", r"\,-x_i", r"|x_i|^2"):
+        source = r"\sum_i " + term
+        formula = _equation(source + "+z")
+        body = formula.find(".//{*}nary/{*}e")
+        assert "".join(body.itertext()) == "".join(_equation(term).itertext())
+        parts = MathComparison(None, parse_math(source + "+z")).alignment
+        assert len(parts) == 3
+        assert parts[0].after.expression == parse_math(source)

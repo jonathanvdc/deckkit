@@ -250,13 +250,35 @@ def _kind(expr: MathExpr) -> SymbolKind:
 def atom_kinds(expr: Row) -> list[SymbolKind]:
     """Classify atoms in context, including leading and unary signs."""
     kinds = [_kind(item) for item in expr.items]
-    for i, kind in enumerate(kinds):
-        if kind == "binary" and (
-            i == 0
-            or i == len(kinds) - 1
-            or kinds[i - 1]
+    # Visible spacing changes the advance, never the role of a sign.
+    significant = [i for i, kind in enumerate(kinds) if kind != "space"]
+    bars: list[str] = []
+    for pos, i in enumerate(significant):
+        token = unwrapped(expr.items[i])
+        if isinstance(token, Script):
+            token = unwrapped(token.base)
+        if (
+            isinstance(token, Symbol)
+            and token.kind == "open"
+            and token.value in ("|", "‖")
+        ):
+            if (
+                bars
+                and bars[-1] == token.value
+                and kinds[significant[pos - 1]]
+                not in ("open", "binary", "relation", "punctuation")
+            ):
+                kinds[i] = "close"
+                bars.pop()
+            else:
+                bars.append(token.value)
+    for pos, i in enumerate(significant):
+        if kinds[i] == "binary" and (
+            pos == 0
+            or pos == len(significant) - 1
+            or kinds[significant[pos - 1]]
             in ("binary", "open", "operator", "relation", "punctuation", "large")
-            or kinds[i + 1] in ("relation", "close", "punctuation")
+            or kinds[significant[pos + 1]] in ("relation", "close", "punctuation")
         ):
             kinds[i] = "ordinary"
     return kinds
