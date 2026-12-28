@@ -30,7 +30,7 @@ def _kind(expr: MathExpr) -> SymbolKind:
         return _kind(expr.body)
     if isinstance(expr, Script):
         return _kind(expr.base)
-    if isinstance(expr, Symbol) and expr.kind:
+    if isinstance(expr, Symbol):
         return expr.kind
     return "ordinary"
 

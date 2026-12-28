@@ -43,6 +43,8 @@ class GlyphRun:
 
 @lru_cache(maxsize=512)
 def _italic(char: str) -> str:
+    if char == "ϵ":
+        return "𝜖"
     if char == "h":
         return "ℎ"
     glyph = name(char, "")

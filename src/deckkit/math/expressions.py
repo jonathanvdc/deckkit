@@ -72,21 +72,23 @@ class MathExpr:
         return Named(name, self)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class Symbol(MathExpr):
     """A variable, operator, number or upright text fragment."""
 
     value: str
-    kind: SymbolKind | None = None
+    kind: SymbolKind
 
-    def __post_init__(self) -> None:
-        _literal(self.value, "Math symbol")
-        if self.kind is None:
-            if self.value == "-":
-                object.__setattr__(self, "value", "−")
-            object.__setattr__(self, "kind", symbol_kind(self.value))
-        elif self.kind not in get_args(SymbolKind):
+    def __init__(self, value: str, kind: SymbolKind | None = None) -> None:
+        _literal(value, "Math symbol")
+        if kind is None:
+            if value == "-":
+                value = "−"
+            kind = symbol_kind(value)
+        elif kind not in get_args(SymbolKind):
             raise ValueError("Unknown mathematical symbol kind")
+        object.__setattr__(self, "value", value)
+        object.__setattr__(self, "kind", kind)
 
 
 @dataclass(frozen=True, init=False)

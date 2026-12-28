@@ -6,6 +6,8 @@ import re
 from typing import NoReturn
 
 from .expressions import (
+    LEFT_DELIMITERS,
+    RIGHT_DELIMITERS,
     Delimited,
     Fraction,
     MathExpr,
@@ -254,7 +256,7 @@ class _Parser:
         value = _COMMANDS.get(token[1:], "") if token.startswith("\\") else token
         if value == ".":
             return ""
-        if value not in tuple("()[]{}|‖⌊⌋⌈⌉⟨⟩"):
+        if len(value) != 1 or value not in LEFT_DELIMITERS + RIGHT_DELIMITERS:
             self.fail("Invalid delimiter", self.pos - len(token))
         return value
 
