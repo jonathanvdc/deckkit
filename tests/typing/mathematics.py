@@ -8,6 +8,7 @@ from typing_extensions import assert_type
 
 from deckkit.animation import StepEnum
 from deckkit.drawables import Drawable, DrawableMath, DrawableText
+from deckkit.graphs import Graph
 from deckkit.inspection import DrawingQuery
 from deckkit.math import MathExpr, Named, Script, Symbol, TermChange, parse_math
 from deckkit.themes import Color
@@ -41,7 +42,7 @@ def derivation(step: Area) -> None:
         {Area.PIECES: r"x^2+\term{strip}{3x}+3x+9", Area.COMBINED: total}
     )
     assert_type(versions, MathEvolution[Area])
-    assert_type(versions.changes(step), tuple[TermChange, ...])
+    assert_type(versions.compare(step).changes, tuple[TermChange, ...])
     area = versions.at(
         step, focus=strip, axes="both", vertical_alignment="first_baseline"
     )
@@ -60,3 +61,21 @@ def inspect_ink(query: DrawingQuery) -> None:
     formula = query.find(text="x^2", drawable_type=DrawableMath)
     assert_type(formula.expression, MathExpr)
     assert_type(query.find_all(drawable_type=DrawableText), tuple[DrawableText, ...])
+
+
+def shared_evolution_contract(step: Area, graph: Graph) -> None:
+    from deckkit.evolution import Evolution
+    from deckkit.graphs import GraphComparison, GraphEvolution
+    from deckkit.math import MathComparison
+    from deckkit.views import Code, CodeComparison, CodeDocument, CodeEvolution
+
+    formulas: Evolution[Area, Math, Math, MathComparison] = MathEvolution({step: "x"})
+    code: Evolution[Area, CodeDocument, Code, CodeComparison] = CodeEvolution.from_text(
+        {step: "x"}
+    )
+    graphs: Evolution[Area, Graph, Graph, GraphComparison] = GraphEvolution(
+        {step: graph}
+    )
+    assert_type(code.at(step), Code)
+    assert_type(formulas.compare(step), MathComparison)
+    assert_type(graphs.compare(step, since=step), GraphComparison)

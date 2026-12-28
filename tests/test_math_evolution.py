@@ -48,6 +48,7 @@ def test_evolution_preserves_identity_across_reordering_edits_and_rebasing():
         scene = Deck([Slide(versions.at(i).key("math"))]).compile().slides[0].initial
         return [d for d in scene.drawable.walk() if isinstance(d, DrawableMath)]
 
+    assert versions.compare(2, since=0).before == versions.versions[0].expression
     a, plus, b = parts(0)
     b2, plus2, a2 = parts(1)
     (b3,) = parts(2)
@@ -57,7 +58,7 @@ def test_evolution_preserves_identity_across_reordering_edits_and_rebasing():
     assert plus.identity == plus2.identity
     assert b.geometry.root == b2.geometry.root == b3.geometry.root
     assert list(b3.ink())[-1][0] == "#BF8833"
-    assert any("edited" in change.kinds for change in versions.changes(1))
+    assert any("edited" in change.kinds for change in versions.compare(1).changes)
 
 
 def test_equation_motion_has_reachable_shapes_for_all_terms(tmp_path):

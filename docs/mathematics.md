@@ -189,7 +189,7 @@ Deck([CollectTerms()]).write_pptx("collect.pptx")
 outer atoms match automatically when unambiguous. Name repeated terms
 to control which one moves. A name inside a fraction can target its
 numerator for emphasis while the fraction moves as a single object.
-`versions.changes(step)` reports additions, removals, moves and edits.
+`versions.compare(step).changes` reports additions, removals, moves and edits.
 
 `axes="both"` reserves the space needed by every version. With
 `vertical_alignment="first_baseline"`, DeckKit reserves room above and

@@ -9,9 +9,10 @@ from typing import Generic, TypeVar
 from urllib.parse import quote
 
 from ..animation import Animation, FallbackPolicy, Transition
+from ..evolution import Versions
 from ..geometry import RelativePoint
 from ..layout import Axes, VerticalAlignment, VerticalAlignmentName
-from ..math.comparison import MathComparison, TermChange, TermReference
+from ..math.comparison import MathComparison, TermReference
 from ..math.expressions import MathExpr
 from ..math.selection import Selection
 from .math import Math
@@ -28,20 +29,23 @@ class MathEvolution(Generic[_K]):
     keyed expression to group atoms and to disambiguate repeated values.
     """
 
-    versions: Mapping[_K, Math]
+    versions: Versions[_K, Math]
     _comparisons: Mapping[_K, MathComparison] = field(repr=False)
 
     def __init__(self, versions: Mapping[_K, str | MathExpr | Math]) -> None:
-        if not versions:
-            raise ValueError("MathEvolution requires at least one version")
+        sources = Versions(versions).map(
+            lambda _, source: source if isinstance(source, Math) else Math(source)
+        )
         prepared: dict[_K, Math] = {}
         comparisons: dict[_K, MathComparison] = {}
-        previous: MathExpr | None = None
         identities: dict[TermReference, str] = {}
         serial = 0
-        for key, source in versions.items():
-            formula = source if isinstance(source, Math) else Math(source)
-            comparison = MathComparison(previous, formula.expression)
+        for key, formula in sources.items():
+            previous = sources.previous(key)
+            comparison = MathComparison(
+                previous.expression if previous is not None else None,
+                formula.expression,
+            )
             current: dict[TermReference, str] = {}
             for pair in comparison.alignment:
                 term = pair.after
@@ -57,13 +61,17 @@ class MathEvolution(Generic[_K]):
                 current[term] = identity
             prepared[key] = formula._with_terms(tuple(current.items()))
             comparisons[key] = comparison
-            previous, identities = formula.expression, current
-        object.__setattr__(self, "versions", MappingProxyType(prepared))
+            identities = current
+        object.__setattr__(self, "versions", Versions(prepared))
         object.__setattr__(self, "_comparisons", MappingProxyType(comparisons))
 
-    def changes(self, version: _K) -> tuple[TermChange, ...]:
-        """Changes relative to the preceding version, including additions at the start."""
-        return self._comparisons[version].changes
+    def compare(self, version: _K, *, since: _K | None = None) -> MathComparison:
+        """Compare sources without changing the motion identities of any build."""
+        if since is None:
+            return self._comparisons[version]
+        return MathComparison(
+            self.versions[since].expression, self.versions[version].expression
+        )
 
     def at(
         self,
