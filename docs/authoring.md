@@ -721,7 +721,10 @@ glossary = VStack(
 Each frame offers its child the widest intrinsic width in the group
 and forwards the height proposal. Alignment can be `"leading"`, `"center"`
 (the default) or `"trailing"`. Hidden participants still reserve space.
-Widths are computed afresh on each layout pass. Keep members that depend
+The group includes every registered participant in the layout pass, even
+those in rejected `ViewThatFits` alternatives. Give each alternative its
+own group for independent sizing. Widths are computed afresh on each pass.
+Keep members that depend
 on a shared font in one `FontSizeGroup` so every candidate uses the same
 sizing environment. Incompatible widths across chosen placements raise
 an error.

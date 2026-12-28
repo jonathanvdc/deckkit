@@ -101,3 +101,17 @@ def test_independent_searches_may_select_the_same_effective_shared_width():
     )
     layout = Deck([Slide(panels)]).inspect().slide(1).state().layout
     assert [f.size for f in layout.font_samples()] == [pt(16), pt(16)]
+
+
+@pytest.mark.parametrize("reserve", [True, False])
+def test_adaptive_choices_only_share_widths_when_the_group_is_reused(reserve):
+    from deckkit.views import ViewThatFits
+
+    first = SharedWidthGroup()
+    second = first if reserve else SharedWidthGroup()
+    choice = ViewThatFits(
+        Text("A long unwrapped heading").shared_width(first),
+        Text("OK").shared_width(second).key("short"),
+    ).frame(width=pt(80))
+    layout = Deck([Slide(choice)]).inspect().slide(1).state().layout
+    assert (layout.find(key="short").bounds.width > pt(80)) is reserve
