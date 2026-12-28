@@ -257,3 +257,58 @@ def test_styled_fields_normalize_crlf_across_fragments(following_field):
         first.drawing.find(text="foo\nbar").bounds
         == second.drawing.find(text="foo\nbar").bounds
     )
+
+
+@pytest.mark.parametrize("change", ["split", "add", "remove", "resize", "paint"])
+@pytest.mark.parametrize("move", [False, True])
+def test_link_ranges_do_not_change_text_appearance(tmp_path, change, move):
+    from pptx import Presentation
+
+    from deckkit.animation import Animation, SlideTimeline
+
+    class Moving(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            step = context.state["step"]
+            one, two = TextSpan("one"), TextSpan("two")
+            if change in ("add", "remove"):
+                if bool(step) == (change == "add"):
+                    two = two.link_to("a")
+            elif change == "resize":
+                if step:
+                    one, two = TextSpan("on"), TextSpan("etwo")
+                one, two = one.link_to("a"), two.link_to("b")
+            else:
+                if change == "paint" and step:
+                    one = TextSpan("one", SpanStyle(weight="bold"))
+                one, two = one.link_to("a"), two.link_to("b" if step else "a")
+            return (
+                Text.compose(one, two)
+                .offset(x=pt(100 * step if move else 0))
+                .animation(Animation.smooth(delay=0.125))
+            )
+
+    path = tmp_path / "actions.pptx"
+    deck = Deck([Moving(), Slide("A").key("a"), Slide("B").key("b")])
+    if change == "paint":
+        with pytest.raises(ValueError, match="Visual content changed"):
+            deck.write_pptx(path)
+        return
+    deck.write_pptx(path)
+    intro = Presentation(path).slides[0]
+    linked = [
+        r.xpath("./a:t/text()")[0]
+        for r in intro._element.xpath(".//a:r[a:rPr/a:hlinkClick]")
+    ]
+    assert (
+        linked
+        == {
+            "add": ["two"],
+            "remove": ["two"],
+            "split": ["onetwo", "one", "two"],
+            "resize": ["one", "two", "on", "etwo"],
+        }[change]
+    )
+    assert bool(intro._element.xpath(".//p:animMotion")) == move

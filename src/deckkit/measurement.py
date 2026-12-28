@@ -113,6 +113,21 @@ class MeasuredTextRun:
     _piece: _TextPiece | None = field(default=None, repr=False, compare=False)
     _start: int = field(default=0, repr=False, compare=False)
 
+    def _joined(self, rest: list[MeasuredTextRun]) -> MeasuredTextRun:
+        # Retain only the visible part of this shaping piece. Typing
+        # animations can truncate its last run.
+        text = self.text + "".join(run.text for run in rest)
+        width = rest[-1].x + rest[-1].width - self.x
+        return replace(
+            self,
+            text=text,
+            source_offsets=tuple(
+                end for run in (self, *rest) for end in run.source_offsets
+            ),
+            width=width,
+            metrics=replace(self.metrics, lines=(text,), width=width, carets=()),
+        )
+
     def sliced(self, start: int, end: int, measurer: TextMeasurer) -> MeasuredTextRun:
         """Retain shaped advances and original offsets when clipping a run."""
         if not 0 <= start <= end <= len(self.text):
@@ -192,25 +207,32 @@ class MeasuredTextLine:
             if not rest:
                 yield first
                 continue
-            # Use the visible runs, not the complete source piece. The last
-            # one may be truncated by a typing animation.
-            text = first.text + "".join(run.text for run in rest)
-            width = rest[-1].x + rest[-1].width - first.x
-            metrics = replace(first.metrics, lines=(text,), width=width, carets=())
             yield replace(
-                first,
-                text=text,
-                source_offsets=tuple(
-                    end for run in (first, *rest) for end in run.source_offsets
-                ),
-                width=width,
-                metrics=metrics,
+                first._joined(rest),
                 explicit_typeface=first.explicit_typeface
                 or any(r.explicit_typeface for r in rest),
                 background=None,
                 underline=None,
                 strikethrough=None,
             )
+
+    def paint_runs(self) -> Iterator[MeasuredTextRun]:
+        """Retain all visible styles while ignoring action boundaries."""
+
+        def key(run: MeasuredTextRun) -> tuple[object, ...]:
+            return (
+                id(run._piece or run),
+                run.requested_font,
+                run.explicit_typeface,
+                run.color,
+                run.background,
+                run.underline,
+                run.strikethrough,
+            )
+
+        for _, group in groupby(self.runs, key):
+            first, *rest = group
+            yield first._joined(rest) if rest else first
 
 
 @dataclass(frozen=True)

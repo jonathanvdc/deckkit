@@ -27,28 +27,23 @@ class DrawableRichText(Drawable):
         return self._children
 
 
-def measured_text_drawable(
+def uniform_drawable(
     identity: str,
     bounds: Bounds,
     metadata: DrawableMetadata,
     content_bounds: Bounds,
     text: str,
     measured_text: MeasuredRichText,
-    line_width: Length,
     *,
-    gradient: ResolvedLinearGradient | None = None,
-    rotation: float = 0.0,
+    gradient: ResolvedLinearGradient | None,
+    rotation: float,
+    placement: TextPlacement,
     is_slide_number: bool = False,
-    place_rows: bool = False,
-) -> DrawableText | DrawableRichText:
-    """Keep uniform text simple and carry measured runs for mixed text."""
-    placement: TextPlacement = (
-        "rows"
-        if place_rows
-        or any(line.background is not None for line in measured_text.lines)
-        else "block"
-    )
+) -> DrawableText | None:
+    """Project a single visual style to plain text, ignoring inline actions."""
     runs = tuple(run for line in measured_text.lines for run in line.runs)
+    if not runs:
+        return None
     first = runs[0]
     first_style = (
         first.font,
@@ -64,8 +59,7 @@ def measured_text_drawable(
         and line.baseline == first.metrics.baseline
         for line in measured_text.lines
     ) and all(
-        run.link is None
-        and run.background is None
+        run.background is None
         and run.underline is None
         and run.strikethrough is None
         and (
@@ -108,6 +102,45 @@ def measured_text_drawable(
             explicit_typeface=first.explicit_typeface,
             text_placement=placement,
         )
+    return None
+
+
+def measured_text_drawable(
+    identity: str,
+    bounds: Bounds,
+    metadata: DrawableMetadata,
+    content_bounds: Bounds,
+    text: str,
+    measured_text: MeasuredRichText,
+    line_width: Length,
+    *,
+    gradient: ResolvedLinearGradient | None = None,
+    rotation: float = 0.0,
+    is_slide_number: bool = False,
+    place_rows: bool = False,
+) -> DrawableText | DrawableRichText:
+    """Keep uniform text simple and carry measured runs for mixed text."""
+    placement: TextPlacement = (
+        "rows"
+        if place_rows
+        or any(line.background is not None for line in measured_text.lines)
+        else "block"
+    )
+    if not any(run.link for line in measured_text.lines for run in line.reflow_runs()):
+        plain = uniform_drawable(
+            identity,
+            bounds,
+            metadata,
+            content_bounds,
+            text,
+            measured_text,
+            gradient=gradient,
+            rotation=rotation,
+            placement=placement,
+            is_slide_number=is_slide_number,
+        )
+        if plain is not None:
+            return plain
 
     drawables: list[Drawable] = []
     glyphs: list[DrawableText] = []

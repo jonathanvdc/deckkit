@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import fields, replace
+from itertools import groupby
 from typing import Any
 
 from ..drawables import (
@@ -13,6 +15,7 @@ from ..drawables import (
     DrawableRichText,
     DrawableText,
 )
+from ..drawables.rich_text import uniform_drawable
 from ..geometry import Bounds, Point
 from ..measurement import (
     MeasuredRichText,
@@ -20,6 +23,7 @@ from ..measurement import (
     MeasuredTextLine,
     MeasuredTextRun,
 )
+from ..structure import SlideLink
 from ..units import Length, matches
 from . import EffectKind, VisualState
 
@@ -51,6 +55,9 @@ def _same_visual_value(before: object, after: object) -> bool:
         return len(before) == len(after) and all(
             _same_visual_value(a, b) for a, b in zip(before, after)
         )
+    if isinstance(before, MeasuredTextLine) and isinstance(after, MeasuredTextLine):
+        before = replace(before, runs=tuple(before.paint_runs()))
+        after = replace(after, runs=tuple(after.paint_runs()))
     if isinstance(
         before, (MeasuredText, MeasuredRichText, MeasuredTextLine, MeasuredTextRun)
     ):
@@ -106,7 +113,28 @@ def _visual_properties(drawable: Drawable) -> tuple[tuple[str, Any], ...]:
     )
 
 
+def _matches_uniform(plain: DrawableText, rich: DrawableRichText) -> bool:
+    # Adding a link to otherwise uniform text switches the export form.
+    # Compare the same measured glyphs in both forms, including line breaks.
+    equivalent = uniform_drawable(
+        rich.identity,
+        rich.bounds,
+        rich.metadata,
+        rich.content_bounds,
+        plain.text,
+        rich.metrics,
+        gradient=rich.gradient,
+        rotation=rich.rotation,
+        placement=rich.text_placement,
+    )
+    return equivalent is not None and _same_appearance(plain, equivalent)
+
+
 def _same_appearance(before: Drawable, after: Drawable) -> bool:
+    if isinstance(before, DrawableText) and isinstance(after, DrawableRichText):
+        return _matches_uniform(before, after)
+    if isinstance(after, DrawableText) and isinstance(before, DrawableRichText):
+        return _matches_uniform(after, before)
     if type(before) is not type(after) or not _same_visual_value(
         _visual_properties(before), _visual_properties(after)
     ):
@@ -117,17 +145,23 @@ def _same_appearance(before: Drawable, after: Drawable) -> bool:
     return True
 
 
+def _links(drawable: Drawable) -> Iterator[tuple[int, int, int, SlideLink]]:
+    if not isinstance(drawable, DrawableRichText):
+        return
+    for index, line in enumerate(drawable.metrics.lines):
+        start = 0
+        for link, runs in groupby(line.reflow_runs(), lambda run: run.link):
+            end = start + sum(len(run.text) for run in runs)
+            if link is not None:
+                yield index, start, end, link
+            start = end
+
+
 def same_actions(before: Drawable, after: Drawable) -> bool:
     """Moving content retains its action until the target changes at the endpoint."""
     if before.metadata.link != after.metadata.link:
         return False
-    if isinstance(before, DrawableRichText) and isinstance(after, DrawableRichText):
-        return all(
-            left.link == right.link
-            for a, b in zip(before.metrics.lines, after.metrics.lines)
-            for left, right in zip(a.runs, b.runs)
-        )
-    return True
+    return tuple(_links(before)) == tuple(_links(after))
 
 
 def effect_kind(
