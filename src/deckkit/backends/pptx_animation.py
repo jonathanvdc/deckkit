@@ -13,6 +13,7 @@ from ..animation import (
     OnAdvance,
     WithPrevious,
 )
+from ..animation._changes import same_actions
 from ..animation._timing import (
     Interpolation,
     ScheduledEffect,
@@ -117,8 +118,7 @@ def _lower_effect(
         and effect.after is not None
         and (
             not same_size(effect.before.bounds, effect.after.bounds)
-            or effect.before.drawable.metadata.link
-            != effect.after.drawable.metadata.link
+            or not same_actions(effect.before.drawable, effect.after.drawable)
         )
     )
     return PptxBehavior(

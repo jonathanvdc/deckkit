@@ -58,6 +58,7 @@ def _same_visual_value(before: object, after: object) -> bool:
             _same_visual_value(getattr(before, f.name), getattr(after, f.name))
             for f in fields(before)
             if f.compare
+            and not (isinstance(before, MeasuredTextRun) and f.name == "link")
         )
     return False
 
@@ -116,6 +117,19 @@ def _same_appearance(before: Drawable, after: Drawable) -> bool:
     return True
 
 
+def same_actions(before: Drawable, after: Drawable) -> bool:
+    """Moving content retains its action until the target changes at the endpoint."""
+    if before.metadata.link != after.metadata.link:
+        return False
+    if isinstance(before, DrawableRichText) and isinstance(after, DrawableRichText):
+        return all(
+            left.link == right.link
+            for a, b in zip(before.metrics.lines, after.metrics.lines)
+            for left, right in zip(a.runs, b.runs)
+        )
+    return True
+
+
 def effect_kind(
     before: VisualState | None, after: VisualState | None
 ) -> EffectKind | None:
@@ -136,6 +150,6 @@ def effect_kind(
         return EffectKind.CHANGE
     if not _same_bounds(before.bounds, after.bounds):
         return EffectKind.MOVE
-    if before.drawable.metadata.link != after.drawable.metadata.link:
+    if not same_actions(before.drawable, after.drawable):
         return EffectKind.ACTION
     return None

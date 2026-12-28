@@ -194,3 +194,32 @@ def test_inline_citations_share_numbering_with_standalone_views_and_bibliography
     assert first.shapes[0].text == "First [1, p. 4] then [2] and [1]."
     assert second.shapes[0].text == "[2]"
     assert [s.text for s in last.shapes] == ["[1] Beta", "[2] Alpha"]
+
+
+@pytest.mark.parametrize("move", [False, True])
+def test_inline_retargeting_preserves_motion_and_swaps_jump(tmp_path, move):
+    from pptx import Presentation
+    from pptx.oxml.ns import qn
+
+    from deckkit.animation import Animation, SlideTimeline
+
+    class Moving(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            step = context.state["step"]
+            return (
+                Text.compose("See ", TextSpan("more").link_to("b" if step else "a"))
+                .offset(x=pt(100 * step if move else 0))
+                .animation(Animation.smooth(delay=0.125))
+            )
+
+    path = tmp_path / "motion.pptx"
+    Deck([Moving(), Slide("A").key("a"), Slide("B").key("b")]).write_pptx(path)
+    intro, a, b = Presentation(path).slides
+    assert [
+        intro.part.related_part(link.get(qn("r:id")))
+        for link in intro._element.iter(qn("a:hlinkClick"))
+    ] == [a.part, b.part]
+    assert bool(intro._element.xpath(".//p:animMotion")) == move
