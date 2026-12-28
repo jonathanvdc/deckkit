@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Hashable, Iterable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Generic, TypeVar
 
@@ -57,30 +57,6 @@ class GraphElements:
             members=self.members | other.members,
             edges=self.edges | other.edges,
         )
-
-
-def _reserve(graph: Graph, hidden: GraphElements) -> Graph:
-    """Project a reference graph without changing order, layout or modifiers."""
-    if not (hidden.nodes or hidden.members or hidden.edges):
-        return graph
-    nodes = dict(graph.nodes)
-    for key, node in graph.nodes.items():
-        if isinstance(node, NodeGroup):
-            slots = frozenset(m for n, m in hidden.members if n == key)
-            if slots:
-                node = node._reserving(slots)
-        nodes[key] = node.hidden(when=key in hidden.nodes)
-    result = graph._copy()
-    object.__setattr__(result, "nodes", MappingProxyType(nodes))
-    object.__setattr__(
-        result,
-        "edges",
-        tuple(
-            replace(edge, visible=False) if str(edge.key) in hidden.edges else edge
-            for edge in graph.edges
-        ),
-    )
-    return result
 
 
 def _endpoints(edge: Edge) -> tuple[tuple[str, str | None], ...]:
@@ -188,7 +164,9 @@ class GraphEvolution(Generic[_K]):
                 raise ValueError(
                     f"Unknown, inactive or repeated elements in {key!r}: {invalid!r}"
                 )
-            versions[key] = _reserve(graph, later)
+            versions[key] = graph._reserving(
+                nodes=later.nodes, members=later.members, edges=later.edges
+            )
             later = later | added
         return cls({key: versions[key] for key in stages})
 

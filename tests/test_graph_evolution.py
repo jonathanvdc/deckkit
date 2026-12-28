@@ -18,7 +18,7 @@ from deckkit.graphs import (
     [
         ([Edge(0, 1, key="0")], []),
         ([Edge(0, 1, key="2"), Edge(0, 1, key=2)], []),
-        ([Edge(0, 1, key=2)], [Label(0, "start", key="2")]),
+        ([Edge(0, 1, key=2)], [Label(Port(0), "start", key="2")]),
     ],
 )
 def test_graph_requires_unique_element_keys_before_rendering(edges, extras):
