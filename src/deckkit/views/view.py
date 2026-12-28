@@ -38,6 +38,7 @@ if TYPE_CHECKING:
         LayoutResult,
         LayoutValueKey,
         LayoutValues,
+        SharedWidthGroup,
         VerticalAlignment,
         VerticalAlignmentName,
     )
@@ -333,6 +334,18 @@ class View:
                 RelativePoint.center if alignment is None else alignment,
             ),
         )
+
+    def shared_width(
+        self,
+        group: SharedWidthGroup,
+        *,
+        alignment: Literal["leading", "center", "trailing"] = "center",
+    ) -> View:
+        """Share the widest intrinsic allocation across a group in one layout pass."""
+        from ..layout.policies import SharedWidthLayout
+        from .modifier_views import SharedWidthFrame
+
+        return SharedWidthFrame(self, SharedWidthLayout(group, alignment))
 
     def fit_font(
         self,

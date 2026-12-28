@@ -17,11 +17,24 @@ from ..layout.policies.modifiers import (
     PlacementLayout,
     ReservedSizeLayout,
     RotationLayout,
+    SharedWidthLayout,
 )
 from ..layout.specifications import EdgeInsets, EdgeSet, FrameSpec, padding_insets
 from ..units import Length, require_length
 from .layout_view import LayoutView
 from .view import View, _as_view
+
+
+@dataclass(frozen=True, init=False)
+class SharedWidthFrame(LayoutView):
+    policy: SharedWidthLayout
+
+    def __init__(self, content: View, policy: SharedWidthLayout) -> None:
+        super().__init__(content)
+        object.__setattr__(self, "policy", policy)
+
+    def resolve_layout(self, lookup: object) -> Layout:
+        return self.policy
 
 
 @dataclass(frozen=True, init=False)

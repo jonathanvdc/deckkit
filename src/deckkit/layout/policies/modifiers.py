@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Hashable, Sequence
 from dataclasses import dataclass, replace
+from typing import Literal
 
 from ..._font_fitting import (
     FontFitDecision,
@@ -463,9 +464,18 @@ class RotationLayout:
 
 @dataclass(frozen=True)
 class SharedWidthLayout:
-    """Center one child within the widest ideal width in its group."""
+    """Align one child within the widest ideal width in its group."""
 
     group: SharedWidthGroup
+    alignment: Literal["leading", "center", "trailing"] = "center"
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.group, SharedWidthGroup):
+            raise TypeError("Expected a SharedWidthGroup")
+        if self.alignment not in ("leading", "center", "trailing"):
+            raise ValueError(
+                "Shared width alignment must be leading, center, or trailing"
+            )
 
     dependencies = staticmethod(LayoutDependencies.combining)
 
@@ -484,8 +494,11 @@ class SharedWidthLayout:
         (child,) = children
         plan = child.measure(ProposedSize())
         width = context.shared_width(self.group)
-        return LayoutPlan.box(
-            width,
-            plan.allocation.height,
-            (plan.place((width.value - plan.width) / 2),),
+        position = {
+            "leading": RelativePoint.left,
+            "center": RelativePoint.center,
+            "trailing": RelativePoint.right,
+        }[self.alignment]
+        return LayoutPlan.framing(
+            plan, LayoutSize(width, plan.allocation.height), position
         )

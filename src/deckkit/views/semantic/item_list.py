@@ -10,16 +10,13 @@ from typing_extensions import Self
 
 from ...context import Context
 from ...geometry import RelativePoint
-from ...identity import ViewIdentity
-from ...layout import Layout, SharedWidthGroup
-from ...layout.policies import SharedWidthLayout
+from ...layout import SharedWidthGroup
 from ...layout.specifications import unbounded
 from ...theme import ForegroundColor, SpacingUnit
 from ...tokens import DesignToken, TokenResolver
 from ...units import Length, pt, require_length
 from ..ellipse import Ellipse
 from ..hstack import HStack
-from ..layout_view import LayoutView
 from ..text import Text
 from ..view import View, _as_view
 from ..vstack import VStack
@@ -44,18 +41,6 @@ _POSITION: DesignToken[_ItemPosition | None] = DesignToken(
 
 
 @dataclass(frozen=True, init=False)
-class _MarkerColumn(LayoutView):
-    column: SharedWidthGroup
-
-    def __init__(self, marker: View, column: SharedWidthGroup) -> None:
-        object.__setattr__(self, "column", column)
-        super().__init__(marker)
-
-    def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> Layout:
-        return SharedWidthLayout(self.column)
-
-
-@dataclass(frozen=True, init=False)
 class ListItem(SemanticView):
     """An explicit list item, useful as a keyed boundary for arbitrary content."""
 
@@ -74,7 +59,7 @@ class ListItem(SemanticView):
         if not isinstance(marker, View):
             raise TypeError("ItemList.Style.marker must return a View")
         row = HStack(
-            _MarkerColumn(marker, position.column),
+            marker.shared_width(position.column),
             self.content.flex(),
             alignment="cap_center",
             spacing=style.marker_gap,

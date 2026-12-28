@@ -6,7 +6,7 @@ from ..context import (
     Environment,
     State,
 )
-from ..layout import Axes, AxisSet, VerticalAlignment
+from ..layout import Axes, AxisSet, SharedWidthGroup, VerticalAlignment
 from ..layout.policies.tracks import ColumnWidth
 from ..layout.specifications import (
     Edge,
@@ -104,6 +104,7 @@ __all__ = [
     "Rectangle",
     "SectionNumber",
     "Selection",
+    "SharedWidthGroup",
     "Slide",
     "SlideNumber",
     "Spacer",
