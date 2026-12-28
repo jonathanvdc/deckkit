@@ -50,6 +50,7 @@ from .image import Image
 from .inline import Inline, InlineContent
 from .layout_view import LayoutView
 from .line import Line
+from .math import Math
 from .modifier_views import FontSizeGroup
 from .path import Path
 from .rectangle import Rectangle
@@ -102,6 +103,7 @@ __all__ = [
     "LineBand",
     "LineChange",
     "LineReference",
+    "Math",
     "Modifier",
     "Outline",
     "Path",

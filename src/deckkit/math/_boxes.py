@@ -5,8 +5,9 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass
 
+from ..fonts import ResolvedFont
 from ..geometry import Bounds
-from ..units import pt
+from ..units import Length, pt
 from ._font import Glyph
 from .expressions import Path
 
@@ -72,3 +73,10 @@ class Box:
             max(0.0, *(c.y + c.box.descent for c in children)),
             children,
         )
+
+
+@dataclass(frozen=True)
+class MathGeometry:
+    font: ResolvedFont
+    size: Length
+    root: Positioned

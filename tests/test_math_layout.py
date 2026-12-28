@@ -76,3 +76,37 @@ def test_matrix_columns_and_delimiters_follow_the_math_axis(engine):
     assert (matrix.ascent - matrix.descent) / 2 == pytest.approx(engine.axis)
     assert len(pair.glyphs) == 2
     assert content.x > 0
+
+
+def test_math_cooperates_with_font_fitting_and_inline_text():
+    from deckkit import Deck
+    from deckkit.inspection import require_font
+    from deckkit.units import pt
+    from deckkit.views import Math, Slide, Text
+
+    formula = Math(r"\frac{\term{total}{x+y}}{2}").key("mean")
+    content = (
+        Text.compose("The mean is ", formula, ".")
+        .fit_font([pt(12), pt(30)])
+        .frame(width=pt(130), height=pt(35))
+    )
+    report = Deck([Slide(content)]).inspect()
+    node = report.slide(1).state().layout.find(key="mean")
+    total = node.anchor("total").bounds
+    assert total.width < node.bounds.width and total.height < node.bounds.height
+    (sample,) = node.font_samples(text_role="math")
+    assert sample.size == pt(12)
+    assert not report.check(require_font(text_role="math", family="STIX Two Math"))
+    assert report.check(require_font(text_role="math", fixed_pitch=True))
+
+
+def test_math_rejects_ambiguous_term_keys_and_text_only_faces():
+    from deckkit import Deck
+    from deckkit.fonts import Font
+    from deckkit.themes import MathFont
+    from deckkit.views import Math, Slide
+
+    with pytest.raises(ValueError, match="Duplicate math term"):
+        Math(r"\term{x}{1}+\term{x}{2}")
+    with pytest.raises(ValueError, match="MATH"):
+        Deck([Slide(Math("x").with_token(MathFont, Font("Source Sans 3")))]).inspect()

@@ -194,3 +194,32 @@ class Named(MathExpr):
     @property
     def children(self) -> tuple[MathExpr, ...]:
         return (self.body,)
+
+
+def linear_text(expr: MathExpr) -> str:
+    """Plain text for accessible labels and readers without equation support."""
+    if isinstance(expr, Symbol):
+        return expr.value
+    if isinstance(expr, Named):
+        return linear_text(expr.body)
+    if isinstance(expr, Row):
+        return "".join(map(linear_text, expr.items))
+    if isinstance(expr, Script):
+        text = linear_text(expr.base)
+        if isinstance(expr.base, Row):
+            text = f"({text})"
+        for op, part in (("_", expr.lower), ("^", expr.upper)):
+            if part:
+                arg = linear_text(part)
+                text += op + (arg if len(arg) == 1 else f"({arg})")
+        return text
+    if isinstance(expr, Fraction):
+        return f"({linear_text(expr.numerator)})/({linear_text(expr.denominator)})"
+    if isinstance(expr, Radical):
+        sign = "√" if expr.degree is None else f"root[{linear_text(expr.degree)}]"
+        return f"{sign}({linear_text(expr.body)})"
+    if isinstance(expr, Delimited):
+        return expr.left + linear_text(expr.body) + expr.right
+    if isinstance(expr, Matrix):
+        return "; ".join(", ".join(map(linear_text, row)) for row in expr.rows)
+    raise TypeError(f"Unsupported expression {type(expr).__name__}")
