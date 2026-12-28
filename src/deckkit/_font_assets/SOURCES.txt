@@ -1,4 +1,4 @@
-DeckKit includes unmodified static TrueType faces from these Adobe releases.
+DeckKit includes unmodified static TrueType faces from these releases.
 
 Source Sans 3, version 3.052
 https://github.com/adobe-fonts/source-sans/tree/3.052R
@@ -7,3 +7,8 @@ License: SourceSans3-LICENSE.txt
 Source Code Pro, version 2.042 upright and 1.062 italic
 https://github.com/adobe-fonts/source-code-pro/tree/d3f1a59
 License: SourceCodePro-LICENSE.txt
+
+STIX Two Math, version 2.12 b168a
+https://github.com/stipub/stixfonts/tree/c4afdf3fa5390159ef24aca1db5e957487c23897/fonts/static_ttf
+Google Fonts blob 351bfabef1444deb578b2e7c3257257962970f82
+License: STIXTwoMath-LICENSE.txt

@@ -12,6 +12,7 @@ from .fonts import (
 
 SOURCE_SANS = Font("Source Sans 3")
 SOURCE_CODE = Font("Source Code Pro")
+STIX_MATH = Font("STIX Two Math")
 
 _DIRECTORY = Path(__file__).resolve().with_name("_font_assets")
 _FILES = {
@@ -24,6 +25,7 @@ _FILES = {
         (700, True, "BoldIt"),
     )
 }
+_FILES[STIX_MATH] = str(_DIRECTORY / "STIXTwoMath-Regular.ttf")
 _TYPEFACES = {
     path: PptxTypeface(font.family, font.numeric_weight == 700, font.italic)
     for font, path in _FILES.items()

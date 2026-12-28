@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal, TypeVar, Union, cast
 
 from typing_extensions import TypeAlias
 
+from ._bundled_fonts import STIX_MATH
 from .fonts import Font
 from .tokens import (
     DesignToken,
@@ -292,6 +293,7 @@ def _positive_number(value: float) -> None:
 # Foundational tokens. Themes normally override only a small selection of these;
 # semantic and component tokens below recompute from them.
 BaseFont = DesignToken[Font]("font.base", value_type=Font)
+MathFont = DesignToken[Font]("font.math", lambda _: STIX_MATH, value_type=Font)
 CodeFont = DesignToken[Font](
     "font.code", lambda values: values[BaseFont], value_type=Font
 )
