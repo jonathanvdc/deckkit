@@ -290,3 +290,18 @@ def test_state_sources_are_independent(gallery_compiler):
     a = gallery_compiler.compile_view(PipelineSlide(), State(step=0, media_time=1.2))
     b = gallery_compiler.compile_view(PipelineSlide(), State(step=0, media_time=1.3))
     assert gallery_compiler.changes(a, b) == ()
+
+
+def test_layout_wrappers_preserve_the_primary_slot(compiler):
+    def identity(view):
+        layout = compiler.compile_view(view, inspect=True).inspect().layout
+        nodes = tuple(layout.walk())
+        assert len({node.identity for node in nodes}) == len(nodes)
+        return layout.find(view_type=Text).identity
+
+    text = Text("stable")
+    wrapped = (
+        text.padding(pt(3)).reserve_size("sample").padding(pt(2)).frame(width=pt(140))
+    )
+    assert identity(text) == identity(wrapped)
+    assert identity(text) != identity(wrapped.key("wrapper"))

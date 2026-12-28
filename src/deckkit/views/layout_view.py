@@ -19,6 +19,9 @@ class LayoutView(View, ABC):
 
     # Reusable items may share their outer scope while owning private
     # descendants. Keep the item itself addressable by its original identity.
+    # A layout-only modifier can occupy the same structural slot as
+    # its primary child. Explicit keys still establish a new identity.
+    _preserves_content_slot: ClassVar[bool] = False
     _scope_children: ClassVar[bool] = False
     _scope_child_contents: ClassVar[bool] = False
     children: tuple[View | None, ...]

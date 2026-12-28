@@ -75,7 +75,8 @@ def test_equation_motion_has_reachable_shapes_for_all_terms(tmp_path):
             return SlideTimeline.steps(3)
 
         def body(self, context):
-            return versions.at(context.state["step"], axes="both").key("math")
+            i = context.state["step"]
+            return versions.at(i, axes="both" if i else None).key("math")
 
     target = tmp_path / "motion.pptx"
     deck = Deck([Move()])

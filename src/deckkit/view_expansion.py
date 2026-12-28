@@ -24,20 +24,22 @@ from .views import (
     View,
 )
 from .views.build_animation import BuildAnimatedView, BuildSlot
-from .views.modifier_views import Layered
 from .views.semantic.semantic_view import SemanticView
 
 if TYPE_CHECKING:
     from .variables import Occurrence
 
 
-def _layer_count(value: View | None) -> int:
+def _inner_wrappers(wrapper: LayoutView) -> int:
+    """Number repeated wrappers of one type from the content outwards."""
     count = 0
-    while isinstance(value, Layered) and not any(
-        modifier[0] == "key" for modifier in value._modifiers
-    ):
-        count += 1
-        value = value.children[0]
+    child = wrapper.children[0]
+    while isinstance(child, LayoutView) and child._preserves_content_slot:
+        if any(m[0] == "key" for m in child._modifiers):
+            break
+        if child._identity_type is wrapper._identity_type:
+            count += 1
+        child = child.children[0]
     return count
 
 
@@ -89,7 +91,7 @@ def expand_view(
         child_role: ChildRole = ChildRole.CONTENT,
         role: Literal["active", "reference", "adaptive"] = "active",
         scope_contents: bool = False,
-        decoration_slot: tuple[ViewIdentity, str | int, int] | None = None,
+        primary_slot: tuple[ViewIdentity, str | int] | None = None,
     ) -> ExpandedView:
         if depth > 100:
             raise ValueError("Composite body recursion exceeds 100 levels")
@@ -117,23 +119,17 @@ def expand_view(
             identity = key_scope.owner.keyed(key, view_type, ordinal=ordinal)
             keys[reference] = identity
         else:
-            structural_parent, structural_slot, layers = decoration_slot or (
-                parent,
-                slot,
-                0,
-            )
+            structural_parent, structural_slot = primary_slot or (parent, slot)
             identity = structural_parent.child(
                 structural_slot, view_type, ordinal=ordinal
             )
-            if isinstance(value, Layered):
-                # Number layers from the content outward so adding an outer
-                # decoration preserves the content and existing inner layers.
-                inner_layers = layers - 1 if layers else _layer_count(value.children[0])
-                if inner_layers:
+            if isinstance(value, LayoutView) and value._preserves_content_slot:
+                content_slot = (structural_parent, structural_slot)
+                ordinal_in_slot = _inner_wrappers(value)
+                if ordinal_in_slot:
                     identity = identity.child(
-                        f"layer:{inner_layers}", view_type, ordinal=ordinal
+                        f"layer:{ordinal_in_slot}", view_type, ordinal=ordinal
                     )
-                content_slot = (structural_parent, structural_slot, inner_layers)
         environment = context.environment
         for modifier in modifiers:
             if modifier[0] == "tokens":
@@ -180,7 +176,7 @@ def expand_view(
                     depth + 1,
                     role=role,
                     scope_contents=value._scope_child_contents,
-                    decoration_slot=content_slot if i == 0 else None,
+                    primary_slot=content_slot if i == 0 else None,
                 )
                 for i, c in enumerate(value.children)
                 if c is not None

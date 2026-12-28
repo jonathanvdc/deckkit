@@ -115,6 +115,8 @@ class SizeReservationSpec:
 class ReservedSize(LayoutView):
     """Only the primary child participates in the presentation."""
 
+    _preserves_content_slot = True
+
     spec: SizeReservationSpec
 
     def __init__(self, content: View, spec: SizeReservationSpec) -> None:
@@ -127,6 +129,7 @@ class ReservedSize(LayoutView):
 
 @dataclass(frozen=True, init=False)
 class Layered(LayoutView):
+    _preserves_content_slot = True
     alignment: RelativePoint
     in_front: bool
 
@@ -152,6 +155,7 @@ class Layered(LayoutView):
 
 @dataclass(frozen=True, init=False)
 class Placed(LayoutView):
+    _preserves_content_slot = True
     x: Length
     y: Length
     anchor: RelativePoint | None
@@ -174,6 +178,7 @@ class Placed(LayoutView):
 
 @dataclass(frozen=True, init=False)
 class Frame(LayoutView):
+    _preserves_content_slot = True
     spec: FrameSpec
 
     def __init__(self, content: View, spec: FrameSpec) -> None:
@@ -186,6 +191,7 @@ class Frame(LayoutView):
 
 @dataclass(frozen=True, init=False)
 class Padding(LayoutView):
+    _preserves_content_slot = True
     insets: EdgeInsets
 
     def __init__(
