@@ -247,6 +247,16 @@ def _styled_lines(
     return tuple(result)
 
 
+def _validate_paragraph(
+    flow: TextFlow, fill: LinearGradient | None, text_role: str | None
+) -> None:
+    _validate_text_role(text_role)
+    if flow not in ("wrapped", "verbatim"):
+        raise ValueError("Text flow must be 'wrapped' or 'verbatim'")
+    if fill is not None and not isinstance(fill, LinearGradient):
+        raise TypeError("Text fill must be a LinearGradient")
+
+
 @dataclass(frozen=True, init=False)
 class Text(_TextRanges, _TextPrimitive):
     lines: tuple[TextLine, ...]
@@ -265,10 +275,8 @@ class Text(_TextRanges, _TextPrimitive):
         fill: LinearGradient | None = None,
         text_role: str | None = None,
     ) -> None:
-        _validate_text_role(text_role)
+        _validate_paragraph(flow, fill, text_role)
         object.__setattr__(self, "text_role", text_role)
-        if flow not in ("wrapped", "verbatim"):
-            raise ValueError("Text flow must be 'wrapped' or 'verbatim'")
         if isinstance(content, str):
             if lines:
                 raise TypeError("Additional TextLine values require a TextLine first")
@@ -281,8 +289,6 @@ class Text(_TextRanges, _TextPrimitive):
             raise TypeError("Text content must be a string or TextLine")
         object.__setattr__(self, "lines", structured)
         object.__setattr__(self, "flow", flow)
-        if fill is not None and not isinstance(fill, LinearGradient):
-            raise TypeError("Text fill must be a LinearGradient")
         object.__setattr__(self, "fill", fill)
         if self.source.spans:
             anchors = tuple(
@@ -320,6 +326,10 @@ class Text(_TextRanges, _TextPrimitive):
     ) -> View:
         """Compose literals and fragments. Dynamic fields resolve at build time."""
         static = tuple(p for p in parts if not isinstance(p, InlineField))
+        if not all(isinstance(p, (str, TextSpan, TextBoundary)) for p in static):
+            raise TypeError(
+                "Use strings, TextSpan, TextBoundary or InlineField in Text.compose, or build separate TextLine values"
+            )
         if len(static) == len(parts):
             return cls(
                 *_compose_lines(static),
@@ -327,6 +337,7 @@ class Text(_TextRanges, _TextPrimitive):
                 fill=fill,
                 text_role=text_role,
             )
+        _validate_paragraph(flow, fill, text_role)
         paragraph = _DynamicParagraph(parts, flow, fill, text_role)
         for part in parts:
             if isinstance(part, InlineField) and part.occurrence is not None:

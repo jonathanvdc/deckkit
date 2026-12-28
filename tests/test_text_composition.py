@@ -485,3 +485,20 @@ def test_zero_width_fragments_allow_crlf_normalization_and_preserve_offsets():
     assert text.source.boundary("next") == 2
     assert Text.compose("a\r", TextSpan("b"), "\nc").text == "a\nb\nc"
     assert Text.compose("\r", "\r", "\n", "\n").text == "\n\n\n"
+
+
+@pytest.mark.parametrize("deferred", [True, False])
+def test_static_and_computed_paragraphs_validate_before_rendering(deferred):
+    from deckkit.views import InlineField
+
+    part = (
+        InlineField(lambda c: pytest.fail("unexpected evaluation")) if deferred else "x"
+    )
+    with pytest.raises(ValueError, match="flow"):
+        Text.compose(part, flow="any")
+    with pytest.raises(TypeError, match="LinearGradient"):
+        Text.compose(part, fill="red")
+    with pytest.raises(ValueError, match="text role"):
+        Text.compose(part, text_role="")
+    with pytest.raises(TypeError, match="InlineField"):
+        Text.compose(part, Text("nested"))
