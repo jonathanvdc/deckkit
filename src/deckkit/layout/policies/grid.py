@@ -33,6 +33,7 @@ class _GridSlot:
     end: int
     alignment: RelativePoint
     contributes_width: bool
+    keep_together: bool = False
 
 
 @dataclass(frozen=True)
@@ -55,12 +56,19 @@ class GridLayout:
         for child, slot in zip(children, slots):
             # A fixed span has no sizing choice. Measure its content once
             # at the assigned width, including all interior gaps.
-            if not slot.contributes_width or all(
-                isinstance(column, Length)
-                for column in self.columns[slot.start : slot.end]
+            if not slot.contributes_width or (
+                not slot.keep_together
+                and all(
+                    isinstance(column, Length)
+                    for column in self.columns[slot.start : slot.end]
+                )
             ):
                 continue
-            requirements.append(TrackRequirement.for_cell(child, slot.start, slot.end))
+            requirements.append(
+                TrackRequirement.for_cell(
+                    child, slot.start, slot.end, keep_together=slot.keep_together
+                )
+            )
         tracks = resolve_tracks(
             self.columns, requirements, proposal, spacing=self.horizontal_spacing
         )

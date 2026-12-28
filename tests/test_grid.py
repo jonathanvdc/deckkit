@@ -556,3 +556,34 @@ def test_actual_track_width_can_resolve_height_rejected_in_both_intrinsic_probes
     )
     with pytest.raises(LayoutOverflow, match="Wrapped legend"):
         compiler.compile_view(grid.frame(width=pt(100)), trace=trace)
+
+
+def test_keep_together_reserves_ideal_span_and_reflows_neighbor(compiler):
+    header = Text("Batch size").key("header")
+    width = compiler.compile_view(header, inspect=True).layout.root.bounds.width
+    grid = Grid(
+        GridRow(
+            GridCell(header, column_span=2, keep_together=True),
+            Text("one one one one one").key("body"),
+        ),
+        columns=[ColumnWidth(weight=1)] * 3,
+        horizontal_spacing=pt(0),
+    )
+    layout = compiler.compile_view(
+        grid.frame(width=width + pt(75)), inspect=True
+    ).layout
+    assert layout.find(key="header").bounds.width == width
+    assert (
+        layout.find(key="body").bounds.height > layout.find(key="header").bounds.height
+    )
+
+
+def test_keep_together_conflicts_are_explicit(compiler):
+    with pytest.raises(ValueError, match="contribute"):
+        GridCell("heading", contributes_width=False, keep_together=True)
+    with pytest.raises(TypeError, match="keep_together"):
+        GridCell("heading", keep_together=1)
+    with pytest.raises(LayoutOverflow):
+        compiler.compile_view(
+            Grid(GridCell("will not fit", keep_together=True), columns=[pt(10)])
+        )

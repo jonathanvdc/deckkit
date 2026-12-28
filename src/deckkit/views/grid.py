@@ -23,6 +23,7 @@ class GridCell:
     column_span: int = 1
     alignment: RelativePoint | None = None
     contributes_width: bool = True
+    keep_together: bool = False
 
     def __init__(
         self,
@@ -30,6 +31,8 @@ class GridCell:
         column_span: int = 1,
         alignment: RelativePoint | None = None,
         contributes_width: bool = True,
+        *,
+        keep_together: bool = False,
     ) -> None:
         if type(column_span) is not int or column_span < 1:
             raise ValueError("GridCell.column_span must be a positive integer")
@@ -37,6 +40,11 @@ class GridCell:
             raise TypeError("GridCell.alignment must be a RelativePoint")
         if not isinstance(contributes_width, bool):
             raise TypeError("GridCell.contributes_width must be a bool")
+        if not isinstance(keep_together, bool):
+            raise TypeError("GridCell.keep_together must be a bool")
+        if keep_together and not contributes_width:
+            raise ValueError("A cell kept together must contribute to column width")
+        object.__setattr__(self, "keep_together", keep_together)
         object.__setattr__(self, "content", _as_view(content, "GridCell.content"))
         object.__setattr__(self, "column_span", column_span)
         object.__setattr__(self, "alignment", alignment)
@@ -135,6 +143,7 @@ class Grid(LayoutView):
                             end,
                             cell.alignment or row_alignment,
                             cell.contributes_width,
+                            cell.keep_together,
                         )
                     )
                     start = end
@@ -151,6 +160,7 @@ class Grid(LayoutView):
                             count,
                             cell.alignment or alignment,
                             cell.contributes_width,
+                            cell.keep_together,
                         ),
                     )
                 )
