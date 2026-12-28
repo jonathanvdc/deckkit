@@ -105,7 +105,11 @@ class _Writer:
             pair = self.construct(parent, "d", begChr=expr.left, endChr=expr.right)
             self.child(0).emit(_m(pair, "e"), expr.body)
         elif isinstance(expr, Matrix):
-            matrix = self.construct(parent, "m")
+            matrix = _m(parent, "m")
+            properties = _m(matrix, "mPr")
+            columns = _m(_m(properties, "mcs"), "mc")
+            _m(_m(columns, "mcPr"), "count", str(len(expr.rows[0])))
+            _m(properties, "ctrlPr").append(self.properties())
             index = 0
             for row in expr.rows:
                 mr = _m(matrix, "mr")

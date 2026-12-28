@@ -196,3 +196,9 @@ def test_nary_operand_stops_after_paired_bars_and_accepts_spaced_unary_sign():
         parts = MathComparison(None, parse_math(source + "+z")).alignment
         assert len(parts) == 3
         assert parts[0].after.expression == parse_math(source)
+
+
+def test_matrix_declares_all_editable_columns():
+    root = _equation(r"\begin{matrix}1&2&3\\4&5&6\end{matrix}")
+    count = root.find(".//{*}mPr/{*}mcs/{*}mc/{*}mcPr/{*}count")
+    assert list(count.attrib.values()) == ["3"]
