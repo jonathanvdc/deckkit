@@ -691,7 +691,8 @@ width offer, the grid can retry a tall layout or an overflowing child.
 It probes the widths needed for shorter rows, reuses the column solver
 and measures the revised layout. Fixed widths, column limits, gaps,
 fractions and spans still apply. The search tries a shared reduction
-and a bounded number of individual rows. It can miss a feasible split,
+and a bounded number of individual rows. A short row can wrap onto
+an extra line when another row saves more height. This search can miss a feasible split,
 especially with custom views that grow taller at greater widths.
 If it finds no verified fit, the original measurement explains the failure.
 Hard width conflicts that prevent an initial layout still fail immediately.

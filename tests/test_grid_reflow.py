@@ -192,3 +192,31 @@ def test_wrapping_neighbor_can_use_spare_height_to_help_a_constrained_cell(heigh
     assert not revised.overflow
     assert revised.decisions.initial_height == pt(50)
     assert pt(50) < revised.bounds.height <= pt(100)
+
+
+@pytest.mark.parametrize("limit", [160, 120])
+def test_saving_several_lines_can_pay_for_a_longer_neighboring_row(limit):
+    grid = (
+        Grid(
+            GridRow(" ".join(["example"] * 8)),
+            GridRow(None, "values values"),
+            columns=[ColumnWidth(ideal=pt(100), weight=1)] * 2,
+            horizontal_spacing=pt(0),
+            vertical_spacing=pt(0),
+            reflow=True,
+        )
+        .key("columns")
+        .font(size=pt(16))
+        .frame(width=pt(200), height=pt(limit))
+    )
+    node = Deck([Slide(grid)]).inspect().slide(1).state().layout.find(key="columns")
+    before = node.decisions.initial_height
+    assert before > pt(limit)
+    if limit == 160:
+        assert not node.overflow
+        assert node.bounds.height <= pt(limit)
+        assert node.decisions.column_widths[0] > pt(100)
+        assert node.decisions.row_heights[1] > pt(30)
+    else:
+        assert node.bounds.height == before
+        assert node.decisions.column_widths == node.decisions.initial_widths

@@ -78,13 +78,18 @@ def _row_limits(
     if not total.points or exceeds(excess, total):
         return
     share = min(1.0, excess / total)
-    yield tuple(h - s * share for h, s in zip(heights, savings))
+    shared = tuple(h - s * share for h, s in zip(heights, savings))
+    yield shared
     if sum(s.points > 0 for s in savings) > 1:
         ranked = sorted(range(len(savings)), key=savings.__getitem__, reverse=True)
         for i in ranked[:_MAX_INDIVIDUAL_ROWS]:
             if exceeds(excess, savings[i]):
                 break
             yield tuple(h - excess if i == j else h for j, h in enumerate(heights))
+    if any(not s.points for s in savings) and exceeds(total, excess):
+        # A row already at its shortest can give up a line if a neighbor
+        # saves several. Verify the net effect on the assembled grid.
+        yield tuple(h if s.points else None for h, s in zip(shared, savings))
 
 
 def reflow_requirements(
@@ -108,8 +113,8 @@ def reflow_requirements(
         if height is not None:
             natural[cell.row] = max(natural[cell.row], height)
     savings = tuple(max(pt(0), h - n) for h, n in zip(heights, natural))
-    # Each row sees at most three height limits (shared reduction, solo
-    # reduction, unchanged). Reuse the search, not just individual probes.
+    # Only shrinking rows have shared and solo targets. Rows that cannot
+    # shrink have at most two targets (unchanged and unconstrained).
     results: dict[tuple[int, Length | None], TrackRequirement | None] = {}
     for limits in _row_limits(heights, savings, excess):
         adjusted = []
