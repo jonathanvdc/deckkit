@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Hashable, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from functools import cached_property
 from types import MappingProxyType
 from typing import Generic, TypeVar
 
 from .._keys import Key
+from ..evolution import Versions
 from ._keys import _key
 from .graph import Graph
 from .group import NodeGroup
@@ -138,26 +140,27 @@ class GraphChanges:
         )
 
 
+@dataclass(frozen=True)
+class GraphComparison:
+    before: Graph | None
+    after: Graph
+
+    @cached_property
+    def changes(self) -> GraphChanges:
+        return GraphChanges.between(self.before, self.after)
+
+
 @dataclass(frozen=True, init=False)
 class GraphEvolution(Generic[_K]):
     """Choose a graph by version. The mapping's iteration order defines predecessors."""
 
-    versions: Mapping[_K, Graph]
-    _previous: Mapping[_K, Graph | None] = field(repr=False)
+    versions: Versions[_K, Graph]
 
     def __init__(self, versions: Mapping[_K, Graph]) -> None:
-        versions = dict(versions)
-        if not versions:
-            raise ValueError("GraphEvolution requires at least one version")
-        previous: dict[_K, Graph | None] = {}
-        last = None
-        for key, graph in versions.items():
-            if not isinstance(graph, Graph):
-                raise TypeError("GraphEvolution versions must be Graph values")
-            previous[key] = last
-            last = graph
-        object.__setattr__(self, "versions", MappingProxyType(versions))
-        object.__setattr__(self, "_previous", MappingProxyType(previous))
+        sources = Versions(versions)
+        if not all(isinstance(graph, Graph) for graph in sources.values()):
+            raise TypeError("GraphEvolution versions must be Graph values")
+        object.__setattr__(self, "versions", sources)
 
     @classmethod
     def revealing(
@@ -199,6 +202,6 @@ class GraphEvolution(Generic[_K]):
     def at(self, version: _K) -> Graph:
         return self.versions[version]
 
-    def changes(self, version: _K) -> GraphChanges:
-        """Compare with the preceding version, or an empty graph at the start."""
-        return GraphChanges.between(self._previous[version], self.at(version))
+    def compare(self, version: _K, *, since: _K | None = None) -> GraphComparison:
+        before = self.versions.previous(version) if since is None else self.at(since)
+        return GraphComparison(before, self.at(version))

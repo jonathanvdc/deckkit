@@ -41,14 +41,15 @@ def test_versions_compare_topology_without_guessing_view_equality():
     evolution = GraphEvolution(versions)
     versions.clear()
     assert evolution.at("after") is second
-    assert evolution.changes("after") == GraphChanges(
+    assert evolution.compare("after").changes == GraphChanges(
         added=GraphElements(nodes=[3], members=[(0, "y")], edges=["new"]),
         removed=GraphElements(nodes=[2], edges=["gone"]),
         retargeted=frozenset({"link"}),
     )
-    assert evolution.changes("before").added.nodes == {"0", "1", "2"}
+    assert evolution.compare("before").changes.added.nodes == {"0", "1", "2"}
     assert (
-        GraphChanges.between(second, first).removed == evolution.changes("after").added
+        GraphChanges.between(second, first).removed
+        == evolution.compare("after").changes.added
     )
     with pytest.raises(KeyError):
         evolution.at("missing")
@@ -107,10 +108,10 @@ def test_reserve_members_nodes_and_parallel_edges_in_reference_order(compiler):
     start = layout("opening")
     middle = layout("parallel")
     assert sequence.at("expanded") is graph
-    assert sequence.changes("opening").added == GraphElements(
+    assert sequence.compare("opening").changes.added == GraphElements(
         nodes=["src", "dst"], members=[("src", "old")], edges=["one"]
     )
-    assert sequence.changes("expanded").added.edges == {"three"}
+    assert sequence.compare("expanded").changes.added.edges == {"three"}
     assert start.find(key="g").bounds == end.find(key="g").bounds
     assert start.find(key="old").bounds == end.find(key="old").bounds
     assert start.find(key="one").path == middle.find(key="one").path
@@ -145,8 +146,8 @@ def test_edges_to_empty_groups_become_active_with_first_member(compiler):
     evolution = GraphEvolution.revealing(
         graph, {0: GraphElements(), 1: GraphElements(members=[("a", "x")])}
     )
-    assert evolution.changes(0).added.edges == {"forced"}
-    assert evolution.changes(1).added.edges == {"out"}
+    assert evolution.compare(0).changes.added.edges == {"forced"}
+    assert evolution.compare(1).changes.added.edges == {"out"}
     opening = compiler.compile_view(evolution.at(0), inspect=True).inspect().layout
     assert opening.find(key="out").hidden
     assert not opening.find(key="forced").hidden
@@ -202,8 +203,8 @@ def test_stages_set_earliest_visibility_subject_to_owners_and_endpoint_dependenc
             2: GraphElements(nodes=["op"]),
         },
     )
-    assert evolution.changes(1).added == GraphElements()
-    assert evolution.changes(2).added == GraphElements(
+    assert evolution.compare(1).changes.added == GraphElements()
+    assert evolution.compare(2).changes.added == GraphElements(
         nodes=["op"], members=[("op", "x")], edges=["use"]
     )
 
@@ -227,10 +228,13 @@ def test_independent_phases_join_at_their_authored_boundary():
     assert tuple(combined.versions) == ("entry", "new", "connect")
     assert combined.at("entry") is initial
     assert combined.at("new") is finish.at("new")
-    assert combined.changes("new").added == GraphElements(nodes=["result"])
-    assert combined.changes("connect") == finish.changes("connect")
+    assert combined.compare("new", since="new").changes.added == GraphElements()
+    assert combined.compare("new").changes.added == GraphElements(nodes=["result"])
+    assert combined.compare("connect").changes == finish.compare("connect").changes
     assert tuple(start.versions) == ("entry",)
-    assert finish.changes("new").added == GraphElements(nodes=["input", "result"])
+    assert finish.compare("new").changes.added == GraphElements(
+        nodes=["input", "result"]
+    )
     with pytest.raises(ValueError, match="Duplicate graph version 'new'"):
         combined.then(finish)
     with pytest.raises(TypeError, match="GraphEvolution"):

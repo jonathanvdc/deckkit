@@ -140,7 +140,7 @@ rewrites = GraphEvolution.revealing(
     },
 )
 opening = rewrites.at("start")
-assert rewrites.changes("expand").added.edges == {"alternative"}
+assert rewrites.compare("expand").changes.added.edges == {"alternative"}
 ```
 
 Use `nodes=[...]` to reveal whole nodes or `edges=[...]` to delay an
@@ -163,7 +163,7 @@ This keeps each phase’s own reserved layout. The first snapshot in
 `second` follows the last in `first`, so its changes include the transition
 between layouts. Version keys must be disjoint. Neither input changes.
 
-`changes(version)` compares with the previous entry in declaration order,
+`compare(version).changes` compares with the previous entry in declaration order,
 starting with an empty graph. `GraphChanges.between(before, after)`
 compares any pair. Changes concern active node, member and edge keys and
 retargeted edges. Give parallel links explicit keys so their identities

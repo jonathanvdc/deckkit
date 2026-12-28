@@ -54,7 +54,7 @@ def inspect_rewrite(graph: Graph, step: Rewrite, layout: LayoutNode) -> None:
         },
     )
     assert_type(versions, GraphEvolution[Rewrite])
-    assert_type(versions.changes(step), GraphChanges)
+    assert_type(versions.compare(step).changes, GraphChanges)
     earlier = GraphEvolution({Rewrite.INITIAL: graph})
     later = GraphEvolution({Rewrite.EXPANDED: graph})
     assert_type(earlier.then(later), GraphEvolution[Rewrite])
