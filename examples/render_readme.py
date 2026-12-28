@@ -22,6 +22,7 @@ from .api_sketch import (
     ResultsSlide,
     ScatterChartSlide,
 )
+from .mathematics import discriminant
 from .render import gallery_deck
 from .showcase import (
     Build,
@@ -145,6 +146,10 @@ def _render(directory: Path) -> list[str]:
         directory / "metrics-grid.png", width=1000, rasterizer="resvg"
     )
     names.append("metrics-grid.png")
+    Deck([discriminant()]).write_png(
+        directory / "quadratic.png", width=960, rasterizer="resvg"
+    )
+    names.append("quadratic.png")
 
     # Compile just the illustrated gallery slides so the code highlighter
     # remains optional for the documentation image generator.

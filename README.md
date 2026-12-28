@@ -259,6 +259,7 @@ are organized by task. Start with the part of your deck you want to work on.
 - [Visualize data with charts and diagrams](https://github.com/jonathanvdc/deckkit/blob/main/docs/charts-and-diagrams.md)
 - [Customize a theme](https://github.com/jonathanvdc/deckkit/blob/main/docs/themes-and-fonts.md#customize-clarity)
 - [Reveal content one click at a time](https://github.com/jonathanvdc/deckkit/blob/main/docs/builds-and-export.md#add-a-build-to-a-slide)
+- [Typeset mathematics and animate a derivation](https://github.com/jonathanvdc/deckkit/blob/main/docs/mathematics.md)
 - [Present code and replay terminal sessions](https://github.com/jonathanvdc/deckkit/blob/main/docs/presenting-code.md)
 
 ### Under the hood

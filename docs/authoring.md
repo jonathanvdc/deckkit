@@ -653,6 +653,11 @@ A view placed directly in the grid, like the divider, spans the whole grid.
 
 The grid aligns content to the top left of each cell by default. Use a
 `RelativePoint` on the grid, a row, or a cell to change that alignment.
+For a row of text, code and [formulas](mathematics.md), set
+`vertical_alignment="first_baseline"` on the grid. It aligns the first
+baselines in each row and preserves the horizontal alignment. You can also
+pass a custom vertical guide. Use the same option on `Variants` or
+`.reserve_size()` when reserving height to hold a baseline across builds.
 Set `contributes_width=False` on a `GridCell` when the view should take the
 width assigned to it without influencing the width of the columns.
 
@@ -1007,6 +1012,8 @@ surrounding font size. Negative values lower it. The supported range is
 −1 to 1, with zero restoring ordinary lettering. PowerPoint retains the
 nominal point size and native baseline setting. The SVG preview estimates
 script lettering at 65% of the parent size.
+For stacked fractions, radicals, large operators or aligned equations,
+see [Typeset mathematics](mathematics.md).
 
 `TextSpan.code` selects `CodeFont` and the `"code"` text role. It keeps the
 paragraph size and spacing. The code face supplies its own weight and
