@@ -170,7 +170,7 @@ def expand_view(
                 visit(
                     c,
                     identity,
-                    i,
+                    value._child_slot(i),
                     local_context,
                     child_scope,
                     depth + 1,

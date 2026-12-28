@@ -41,6 +41,10 @@ class LayoutView(View, ABC):
         object.__setattr__(self, "references", tuple(references))
         object.__setattr__(self, "alternatives", tuple(alternatives))
 
+    def _child_slot(self, index: int) -> str | int:
+        """A local structural slot, superseded by an explicit child key."""
+        return index
+
     @abstractmethod
     def resolve_layout(self, lookup: Callable[[str], ViewIdentity]) -> Layout:
         """Return the policy used to arrange this occurrence's children."""

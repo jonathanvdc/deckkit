@@ -350,39 +350,7 @@ class Text(_TextRanges, _TextPrimitive):
         text_role: str | None = None,
     ) -> SelectableText:
         """Compose literals and fragments. Dynamic fields resolve at build time."""
-        fragments: list[str | TextSpan | TextBoundary | InlineField] = []
-        objects: list[View] = []
-        pending: list[Occurrence[Any]] = []
-        for part in parts:
-            if isinstance(part, (str, TextSpan, TextBoundary, InlineField)):
-                fragments.append(part)
-                if isinstance(part, InlineField) and part.occurrence is not None:
-                    pending.append(part.occurrence)
-            elif isinstance(part, InlineContent):
-                item = part.as_inline()
-                if not isinstance(item, Inline):
-                    raise TypeError("as_inline() must return Inline")
-                fragments.append(
-                    _ObjectSpan("\ufffc", key=item.key, index=len(objects))
-                )
-                # Expansion visits objects in reading order. Register preceding
-                # fields before each object's own (possibly nested) occurrences.
-                child = item.view
-                for occurrence in reversed(pending):
-                    child = child._with(
-                        ("variable_occurrence", occurrence), prepend=True
-                    )
-                pending.clear()
-                objects.append(child)
-            else:
-                raise TypeError(
-                    "Use strings, TextSpan, TextBoundary, InlineField or Inline(view) in Text.compose, or build separate TextLine values"
-                )
-        paragraph = cls._paragraph(tuple(fragments), flow, fill, text_role)
-        body: SelectableText = _ParagraphBody(paragraph) if objects else paragraph
-        for occurrence in pending:
-            body = occurrence.anchor(body)
-        return _InlineParagraph(cls, body, *objects) if objects else body
+        return _Paragraph.compose(parts).build(cls, flow, fill, text_role)
 
     @classmethod
     def _paragraph(
@@ -603,6 +571,64 @@ class Text(_TextRanges, _TextPrimitive):
             indent_end=self._indent_end,
             text_roles=self._roles(lines),
         )
+
+
+@dataclass(frozen=True)
+class _Paragraph:
+    """Normalized source in reading order, before introducing shaper markers."""
+
+    fragments: tuple[str | TextSpan | TextBoundary | InlineField | Inline, ...]
+
+    @classmethod
+    def compose(
+        cls,
+        parts: tuple[str | TextSpan | TextBoundary | InlineField | InlineContent, ...],
+    ) -> _Paragraph:
+        fragments: list[str | TextSpan | TextBoundary | InlineField | Inline] = []
+        for part in parts:
+            if isinstance(part, (str, TextSpan, TextBoundary, InlineField)):
+                fragments.append(part)
+            elif isinstance(part, InlineContent):
+                item = part.as_inline()
+                if not isinstance(item, Inline):
+                    raise TypeError("as_inline() must return Inline")
+                fragments.append(item)
+            else:
+                raise TypeError(
+                    "Use strings, TextSpan, TextBoundary, InlineField or Inline(view) in Text.compose, or build separate TextLine values"
+                )
+        return cls(tuple(fragments))
+
+    def build(
+        self,
+        owner: type[Text],
+        flow: TextFlow,
+        fill: LinearGradient | None,
+        text_role: str | None,
+    ) -> SelectableText:
+        runs: list[str | TextSpan | TextBoundary | InlineField] = []
+        objects: list[Inline] = []
+        pending: list[Occurrence[Any]] = []
+        for part in self.fragments:
+            if isinstance(part, Inline):
+                # Register preceding fields before the object's own occurrences.
+                child = part.view
+                for occurrence in reversed(pending):
+                    child = child._with(
+                        ("variable_occurrence", occurrence), prepend=True
+                    )
+                pending.clear()
+                runs.append(_ObjectSpan("\ufffc", key=part.key, index=len(objects)))
+                objects.append(Inline(child, key=part.key))
+            else:
+                runs.append(part)
+                if isinstance(part, InlineField) and part.occurrence is not None:
+                    pending.append(part.occurrence)
+        paragraph = owner._paragraph(tuple(runs), flow, fill, text_role)
+        body: SelectableText = _ParagraphBody(paragraph) if objects else paragraph
+        for occurrence in pending:
+            body = occurrence.anchor(body)
+        return _InlineParagraph(owner, body, tuple(objects)) if objects else body
 
 
 @dataclass(frozen=True)

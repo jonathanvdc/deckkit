@@ -307,3 +307,19 @@ def test_inline_text_inspection_matches_the_authored_paragraph_once():
         content = Text.compose(prefix, Math("x")).key("author")
         report = Deck([Slide(content)]).inspect()
         assert report.slide(1).state().layout.find(view_type=Text).key == "author"
+
+
+def test_inline_slot_tracks_insertions_and_explicit_keys_take_precedence():
+    from deckkit import Deck
+    from deckkit.views import Math, Slide, Text, VStack
+
+    def identity(prefix, formula, slot):
+        row = Text.compose(*prefix, formula.as_inline(key=slot)).key("row")
+        other = Text.compose(Math("z").as_inline(key=slot))
+        layout = Deck([Slide(VStack(row, other))]).inspect().slide(1).state().layout
+        return layout.find(key="row").equations()[-1].root.identity
+
+    assert identity([], Math("x"), "x/a") == identity([Math("y")], Math("x"), "x/a")
+    assert identity([], Math("x").key("source"), "a") == identity(
+        [Math("y")], Math("x").key("source"), "b"
+    )

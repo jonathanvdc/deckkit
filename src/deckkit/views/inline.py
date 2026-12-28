@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
+from urllib.parse import quote
 
 from typing_extensions import Self
 
@@ -23,7 +24,7 @@ class InlineContent(Protocol):
 
 @dataclass(frozen=True)
 class Inline:
-    """Insert a view at its first baseline. The optional key names a text anchor."""
+    """Insert a view at its first baseline. The key names both the text anchor and local slot."""
 
     view: View
     key: str | None = None
@@ -41,16 +42,27 @@ class Inline:
 @dataclass(frozen=True, init=False)
 class _InlineParagraph(SelectableText, LayoutView):
     paragraph_type: type[SelectableText]
+    slots: tuple[str | None, ...]
 
     def __init__(
-        self, paragraph_type: type[SelectableText], body: SelectableText, *objects: View
+        self,
+        paragraph_type: type[SelectableText],
+        body: SelectableText,
+        objects: tuple[Inline, ...],
     ) -> None:
-        super().__init__(*objects, body)
+        super().__init__(*(item.view for item in objects), body)
+        object.__setattr__(self, "slots", tuple(item.key for item in objects))
         object.__setattr__(self, "paragraph_type", paragraph_type)
 
     @property
     def _identity_type(self) -> type[SelectableText]:
         return self.paragraph_type
+
+    def _child_slot(self, index: int) -> str | int:
+        if index == len(self.slots):
+            return "paragraph"
+        key = self.slots[index]
+        return index if key is None else "inline:" + quote(key, safe="")
 
     def resolve_layout(self, lookup: object) -> InlineLayout:
         return InlineLayout()
