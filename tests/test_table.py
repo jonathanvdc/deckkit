@@ -750,3 +750,41 @@ def test_native_table_preserves_ligatures_across_equivalent_requests(tmp_path):
     )
     assert run.text == "ft"
     assert run._r.xpath("./a:rPr/a:sym/@typeface") == ["Source Sans 3"]
+
+
+@pytest.mark.parametrize("native", [False, True])
+def test_deferred_text_and_literal_text_share_intrinsic_column_limits(tmp_path, native):
+    from deckkit import Deck
+    from deckkit.variables import Variable
+
+    word = "HippoSupercalifragilistic"
+    value = Variable(initial=word)
+
+    def slide(content):
+        return Slide(
+            Table(
+                [0],
+                columns=[
+                    TableColumn(
+                        "H",
+                        str,
+                        cell=lambda _: content,
+                        width=ColumnWidth(ideal=pt(50)),
+                    )
+                ],
+                pptx="native" if native else "shapes",
+            ).key("table")
+        )
+
+    deck = Deck(
+        [
+            slide(content)
+            for content in (Text(word), Text.compose(value.inline()), value.view())
+        ]
+    )
+    widths = [
+        scene.layout.find(key="table").bounds.width for scene in deck.inspect().scenes()
+    ]
+    assert widths[0] > pt(50)
+    assert widths == [widths[0]] * 3
+    deck.write_pptx(tmp_path / "inline-ideal.pptx")

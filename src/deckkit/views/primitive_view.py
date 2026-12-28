@@ -18,3 +18,7 @@ class PrimitiveView(View, ABC):
     def expand(self, context: Context, metadata: ExpandedMetadata) -> ExpandedPrimitive:
         """Resolve this leaf into rendering properties and a layout policy."""
         raise NotImplementedError
+
+
+class _TextPrimitive(PrimitiveView):
+    """A paragraph or field with an intrinsic width once its value resolves."""

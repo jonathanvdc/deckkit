@@ -46,7 +46,7 @@ _COLUMNS = MeasurementKey("table.columns", TrackAllocation)
 class CellLayout:
     padding: EdgeInsets
     alignment: RelativePoint
-    plain_text: bool
+    intrinsic_text: bool
     keep_together: bool
 
 
@@ -78,7 +78,7 @@ class TableRowLayout:
                 elif (
                     isinstance(column, ColumnWidth)
                     and column.ideal is not None
-                    and not cell.plain_text
+                    and not cell.intrinsic_text
                 ):
                     # Explicit sizes also support proposal-dependent drawings.
                     declared = proposal.fixed("width", column.ideal, "ideal column")

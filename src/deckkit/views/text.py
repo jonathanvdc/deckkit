@@ -39,7 +39,7 @@ from ._ranges import _RangeStyle, _TextRanges
 from .build_animation import BuildAnimatedView, BuildSlot
 from .composite_view import CompositeView
 from .decorations import DecoratedText
-from .primitive_view import PrimitiveView
+from .primitive_view import _TextPrimitive
 from .view import View
 
 if TYPE_CHECKING:
@@ -248,7 +248,7 @@ def _styled_lines(
 
 
 @dataclass(frozen=True, init=False)
-class Text(_TextRanges, PrimitiveView):
+class Text(_TextRanges, _TextPrimitive):
     lines: tuple[TextLine, ...]
     flow: TextFlow = "wrapped"
     fill: LinearGradient | None = None
@@ -519,7 +519,7 @@ class Text(_TextRanges, PrimitiveView):
 
 
 @dataclass(frozen=True)
-class _DynamicParagraph(PrimitiveView):
+class _DynamicParagraph(_TextPrimitive):
     parts: tuple[str | TextSpan | TextBoundary | InlineField, ...]
     flow: TextFlow
     fill: LinearGradient | None

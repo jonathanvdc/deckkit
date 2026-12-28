@@ -39,6 +39,7 @@ from ...tokens import DesignToken, TokenResolver
 from ...units import Length, pt, require_length
 from ..composite_view import CompositeView
 from ..layout_view import LayoutView
+from ..primitive_view import _TextPrimitive
 from ..text import Text
 from ..view import View
 from ._table_presentation import TablePresentation
@@ -181,7 +182,7 @@ class TableColumn(Generic[RowT, ValueT]):
             layout = CellLayout(
                 padding,
                 style.alignment or alignment,
-                isinstance(view, Text),
+                isinstance(view, _TextPrimitive),
                 keep_together=self.cell is None and not header and numeric,
             )
             return _PreparedCell(view, style, layout)

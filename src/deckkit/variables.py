@@ -21,7 +21,7 @@ from .measurement import TextFlow
 from .theme import SpanStyle, TextStyle
 from .tokens import DesignToken
 from .units import pt
-from .views.primitive_view import PrimitiveView
+from .views.primitive_view import _TextPrimitive
 from .views.slide import Slide
 from .views.text import InlineField, Text
 from .views.view import View, _as_view
@@ -216,7 +216,7 @@ def _inline(
 
 
 @dataclass(frozen=True)
-class _VariableText(PrimitiveView):
+class _VariableText(_TextPrimitive):
     render: Callable[[_VariableValues], str]
     flow: TextFlow = "verbatim"
 
