@@ -1,7 +1,15 @@
-"""Run python -m examples.mathematics to build the editable deck and SVG states."""
+"""Think in squares, an eight-slide talk built with DeckKit.
+
+Run `python -m examples.mathematics` from the repository root.
+Start with mathematics_deck() for the running order, Expand for moving
+terms, discriminant() for a label attached to a formula, or Integral
+for a diagram and equation computed from the same samples.
+"""
 
 from __future__ import annotations
 
+import argparse
+from collections.abc import Sequence
 from enum import auto
 from fractions import Fraction
 from pathlib import Path
@@ -191,7 +199,11 @@ def cover() -> Slide:
             ),
             dark=True,
         ),
-        notes="Start at the gold tile in the lower left. Each number counts the tiles of its color. Ask how many more tiles the next border would need. A seventh row and column would add thirteen.",
+        notes=(
+            "Start at the gold tile in the lower left. Each number counts the tiles of "
+            "its color. Ask how many more tiles the next border would need. A seventh "
+            "row and column would add thirteen."
+        ),
     ).key("cover")
 
 
@@ -311,7 +323,12 @@ def odd_sum() -> Slide:
                 LEFT,
             ),
         ),
-        notes="Write out the first four differences of squares. Every interior square occurs once with each sign. In the example, pair each colored number with its negative. The only terms left are sixteen and zero. The argument works for any positive integer n.",
+        notes=(
+            "Write out the first four differences of squares. Every interior square "
+            "occurs once with each sign. In the example, pair each colored number with "
+            "its negative. The only terms left are sixteen and zero. The argument works "
+            "for any positive integer n."
+        ),
     ).key("series")
 
 
@@ -578,7 +595,11 @@ def discriminant() -> Slide:
             ),
             dark=True,
         ),
-        notes="Completing the square works for every real quadratic with a nonzero leading coefficient. The sign under the radical tells us whether the graph crosses the axis twice, touches it once or misses it.",
+        notes=(
+            "Completing the square works for every real quadratic with a nonzero "
+            "leading coefficient. The sign under the radical tells us whether the graph "
+            "crosses the axis twice, touches it once or misses it."
+        ),
     ).key("roots")
 
 
@@ -810,44 +831,85 @@ def mathematics_deck() -> Deck:
         [
             cover(),
             Borders(
-                notes="Count the gold tiles. The top row includes the corner, so the right column needs one fewer tile. Advance twice to see the border grow from five to seven to nine tiles."
+                notes=(
+                    "Count the gold tiles. The top row includes the corner, so the "
+                    "right column needs one fewer tile. Advance twice to see the border "
+                    "grow from five to seven to nine tiles."
+                ),
             ).key("borders"),
             odd_sum(),
             Expand(
-                notes="Read the four areas from the picture. Advance to factor the common length out of the two strip areas. Advance again to add their widths. Ask what happens if the corner is missing."
+                notes=(
+                    "Read the four areas from the picture. Advance to factor the common "
+                    "length out of the two strip areas. Advance again to add their "
+                    "widths. Ask what happens if the corner is missing."
+                ),
             ).key("expand"),
             Complete(
-                notes="Turn the previous identity around. Each strip has width three, so the missing corner has area nine. Advance to add nine to both sides. The diagram motivates the identity for positive lengths. The algebra also gives a negative solution."
+                notes=(
+                    "Turn the previous identity around. Each strip has width three, so "
+                    "the missing corner has area nine. Advance to add nine to both "
+                    "sides. The diagram motivates the identity for positive lengths. "
+                    "The algebra also gives a negative solution."
+                ),
             ).key("complete"),
             discriminant(),
             Determinant(
-                notes="Return to a unit square. The orange matrix entry tells us how far to slide its top edge. Advance twice, first by a quarter of a unit and then to half a unit. The base stays put. Each of the sixteen cells keeps its area."
+                notes=(
+                    "Return to a unit square. The orange matrix entry tells us how far "
+                    "to slide its top edge. Advance twice, first by a quarter of a unit "
+                    "and then to half a unit. The base stays put. Each of the sixteen "
+                    "cells keeps its area."
+                ),
             ).key("determinant"),
             Integral(
-                notes="Return to the unit square and draw y = x². Each rectangle reaches the curve at its right edge. Advance from four strips to eight and then sixteen. Watch the gold excess shrink. Advance once more to evaluate the integral. We started by counting whole squares and ended by measuring a fraction of one."
+                notes=(
+                    "Return to the unit square and draw y = x². Each rectangle reaches "
+                    "the curve at its right edge. Advance from four strips to eight and "
+                    "then sixteen. Watch the gold excess shrink. Advance once more to "
+                    "evaluate the integral. We started by counting whole squares and "
+                    "ended by measuring a fraction of one."
+                ),
             ).key("integral"),
         ]
     )
 
 
-def main() -> None:
+def main(argv: Sequence[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        description="Build Think in squares as an animated deck, a handout and SVG previews."
+    )
+    parser.add_argument(
+        "-o",
+        "--output-dir",
+        type=Path,
+        default=Path("output"),
+        help="Where to write the presentation and previews (default: %(default)s)",
+    )
+    output = parser.parse_args(argv).output_dir
+
     report = mathematics_deck().inspect()
     if report.diagnostics:
         raise RuntimeError(report.diagnostics.summary())
-    output = Path("output")
-    output.mkdir(exist_ok=True)
-    pptx.render(report.compiled, output / "mathematics.pptx", embed_fonts=True)
+    output.mkdir(parents=True, exist_ok=True)
+    presentation = output / "mathematics.pptx"
+    handout = output / "mathematics-handout.pptx"
+    previews = output / "mathematics-states"
+    pptx.render(report.compiled, presentation, embed_fonts=True)
     # Give readers without a slide show player a separate page per build.
     pptx.render(
         report.compiled.expanding_steps(),
-        output / "mathematics-handout.pptx",
+        handout,
         embed_fonts=True,
     )
     svg.write_svgs(
         report.compiled,
-        output / "mathematics-states",
+        previews,
         all_states=True,
         embed_fonts=True,
+    )
+    print(
+        f"Presentation  {presentation}\nHandout       {handout}\nSVG previews  {previews}"
     )
 
 

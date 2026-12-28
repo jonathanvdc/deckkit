@@ -49,14 +49,17 @@ def test_each_border_grows_around_the_previous_tiles(report):
 
 
 def test_shear_displaces_the_top_edge_without_changing_its_length(report):
-    for scene, amount in zip(report.slide("determinant").states, [0, 0.25, 0.5]):
-        top = scene.drawing.find(
+    scenes = report.slide("determinant").states
+    tops = [
+        scene.drawing.find(
             drawable_type=DrawableLine,
             within=scene.layout.find(key="shear"),
             where=lambda line: line.color == CLAY.hex,
         )
-        if not amount:
-            original = top.bounds
+        for scene in scenes
+    ]
+    original = tops[0].bounds
+    for scene, top, amount in zip(scenes, tops, [0, 0.25, 0.5]):
         assert top.bounds.width == original.width
         assert top.start.x == original.x + original.width * amount
         assert scene.layout.find(key="matrix").anchor("shift").visible
@@ -83,12 +86,9 @@ def test_displayed_upper_sums_match_the_drawn_rectangles(report):
             assert scene.drawing.find(drawable_type=DrawableMath, text="=(1)/(3)")
 
 
-def test_showcase_exports_equations_every_step_and_a_static_handout(
-    tmp_path, monkeypatch
-):
-    monkeypatch.chdir(tmp_path)
-    main()
-    output = tmp_path / "output"
+def test_showcase_exports_equations_every_step_and_a_static_handout(tmp_path):
+    output = tmp_path / "talk" / "output"
+    main(["--output-dir", str(output)])
     svgs = sorted((output / "mathematics-states").glob("*.svg"))
     assert len(svgs) == sum(STATES)
     for file in svgs:
