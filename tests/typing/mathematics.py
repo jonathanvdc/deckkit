@@ -1,0 +1,53 @@
+"""Check the author-facing boundary between text, formulas and builds."""
+
+from __future__ import annotations
+
+from enum import auto
+
+from typing_extensions import assert_type
+
+from deckkit.animation import StepEnum
+from deckkit.math import MathExpr, Named, Script, Symbol, TermChange, parse_math
+from deckkit.themes import Color
+from deckkit.units import pt
+from deckkit.views import (
+    AlignedMath,
+    Inline,
+    Math,
+    MathEvolution,
+    MathSelection,
+    SelectableText,
+    Text,
+    TextSpan,
+)
+
+
+class Area(StepEnum):
+    PIECES = auto()
+    COMBINED = auto()
+
+
+def derivation(step: Area) -> None:
+    square = Script(Symbol("x"), upper=Symbol("2"))
+    assert_type(square.key("square"), Named)
+    assert_type(parse_math("x^2"), MathExpr)
+    strip = MathSelection.term("strip")
+    total = Math(r"x^2+\term{strip}{6x}+9").style(strip, foreground=Color("#114466"))
+    assert_type(total.anchor("corner", "9"), Math)
+    assert_type(total.highlight(square, padding=pt(2)), Math)
+    versions = MathEvolution(
+        {Area.PIECES: r"x^2+\term{strip}{3x}+3x+9", Area.COMBINED: total}
+    )
+    assert_type(versions, MathEvolution[Area])
+    assert_type(versions.changes(step), tuple[TermChange, ...])
+    area = versions.at(
+        step, focus=strip, axes="both", vertical_alignment="first_baseline"
+    )
+    assert_type(area, Math)
+    assert_type(AlignedMath("(x+3)^2 &= A", (None, "=", area)), AlignedMath)
+    assert_type(area.as_inline(key="area"), Inline)
+    assert_type(Text.compose("Area ", area).highlight("Area"), SelectableText)
+    assert_type(Text.compose("cm", TextSpan.superscript("2")), Text)
+    assert_type(Text.compose("A", TextSpan.subscript("n")), Text)
+    versions.at("unknown")  # type: ignore[arg-type]
+    MathSelection.expression(square, occurrence="last")  # type: ignore[arg-type]
