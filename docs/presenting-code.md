@@ -258,14 +258,14 @@ To clear the edit fills, keep the current version and set
 because each has its own identity.
 
 By default, `.at()` sizes the listing to the current version. Use
-`evolution.at("initial", axes="both")` to keep the surrounding panel
+`evolution.at("initial", reserve="both")` to keep the surrounding panel
 steady as lines appear, disappear or change length. The listing occupies
 the maximum width and height of all versions and aligns to the top left.
 Line bands, including focus and edit marks, span the reserved width even
 when the current version is shorter. With two-axis `fit_font()`, reserve
 both axes to keep every version subject to the same size limits. Otherwise
 the unreserved dimension can affect the selected font size.
-Use `axes="height"` or `"width"` for just one dimension, or pass another
+Use `reserve="height"` or `"width"` for just one dimension, or pass another
 `RelativePoint` as `alignment`. The result is still a `Code` view, so
 selections, typing and `CodeBlock` work as usual. Shared typography applies
 to all versions.
@@ -281,7 +281,7 @@ from deckkit.views import CodeEvolution
 calls = CodeEvolution.from_text(
     {"short": "f(a, second)", "long": "f(first, second)"}
 ).formatted(lambda name, listing: listing.soft_breaks("second", align_after="("))
-preview = calls.at("short", axes="both").frame(width=pt(130))
+preview = calls.at("short", reserve="both").frame(width=pt(130))
 ```
 
 The callback receives a version name and a `CodeFormat`. Call `.style()`

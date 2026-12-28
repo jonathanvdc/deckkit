@@ -398,7 +398,10 @@ class Expand(Slide):
         strips = MathSelection.term("strips")
         area = (
             EXPANSION.at(
-                step, axes="both", alignment=LEFT, vertical_alignment="first_baseline"
+                step,
+                reserve="both",
+                alignment=LEFT,
+                vertical_alignment="first_baseline",
             )
             .style(MathSelection.term("corner"), foreground=CLAY)
             .style(strips, foreground=TEAL)

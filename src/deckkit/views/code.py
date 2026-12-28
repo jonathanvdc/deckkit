@@ -48,13 +48,13 @@ from ..theme import (
 from ..tokens import DesignToken, TokenAssignment, TokenOverrides
 from ..units import Length, pt, require_length
 from ._ranges import _TextRanges
+from ._versioned import VersionedView
 from .build_animation import BuildAnimatedView, BuildSlot
 from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark
 from .code_format import CodeFormat, _SoftBreaks
 from .composite_view import CompositeView
 from .decorations import DecoratedText, LineBand
 from .layout_view import LayoutView
-from .modifier_views import ReservedSize, SizeReservationSpec
 from .rectangle import Rectangle
 from .text import Text, TextLine, TextSpan, _styled_lines
 from .view import View
@@ -130,14 +130,13 @@ def _resolve_code_line(
 
 
 @dataclass(frozen=True, init=False)
-class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]], _SoftBreaks):
+class Code(_TextRanges, VersionedView, BuildAnimatedView[tuple[str, ...]], _SoftBreaks):
     """Syntax-aware code text without block-level decoration."""
 
     default_font_role = CodeTextStyle
     document: CodeDocument
     animate_lines: bool
     _typing: Typing | None
-    _reservation: SizeReservationSpec | None = None
 
     def highlight(
         self,
@@ -243,13 +242,6 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]], _Soft
             animate_lines=animate_lines,
         )
 
-    def _reserving(self, spec: SizeReservationSpec) -> Self:
-        # Apply the reservation inside the Code scope so text modifiers,
-        # typing slots and keyed line identities stay on the original listing.
-        result = self._copy()
-        object.__setattr__(result, "_reservation", spec)
-        return result
-
     def type_in(self, typing: Typing = _DEFAULT_TYPING) -> Self:
         """Type this listing when it first becomes visible during a build."""
         if not isinstance(typing, Typing):
@@ -305,9 +297,7 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]], _Soft
                 LineBand(content=mark),
                 key=key,
             )
-        content = listing._listing(context)
-        if self._reservation is not None:
-            content = ReservedSize(content, self._reservation)
+        content = self._version_body(listing._listing(context))
         # Place marks against the final listing, including space reserved
         # for longer versions. Keep the text slot stable as marks come and go.
         region = context.environment[CodeMarkRegionStyle]

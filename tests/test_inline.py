@@ -252,7 +252,7 @@ def test_hidden_inline_slots_follow_transparent_wrappers_and_line_selections():
         hidden.frame(width=pt(45)),
         hidden.padding(pt(1)),
         hidden.reserve_size(Math("y")),
-        MathEvolution({0: hidden, 1: "y"}).at(0, axes="both"),
+        MathEvolution({0: hidden, 1: "y"}).at(0, reserve="both"),
     ):
         paragraph = (
             Text.compose(Inline(obj, key="slot"), "\nvisible")

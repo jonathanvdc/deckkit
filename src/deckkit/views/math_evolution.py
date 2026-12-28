@@ -8,7 +8,6 @@ from types import MappingProxyType
 from typing import Generic, TypeVar
 from urllib.parse import quote
 
-from ..animation import Animation, FallbackPolicy, Transition
 from ..evolution import Versions
 from ..geometry import RelativePoint
 from ..layout import Axes, VerticalAlignment, VerticalAlignmentName
@@ -30,13 +29,14 @@ class MathEvolution(Generic[_K]):
     """
 
     versions: Versions[_K, Math]
+    _parts: Mapping[_K, tuple[tuple[TermReference, str], ...]] = field(repr=False)
     _comparisons: Mapping[_K, MathComparison] = field(repr=False)
 
     def __init__(self, versions: Mapping[_K, str | MathExpr | Math]) -> None:
         sources = Versions(versions).map(
             lambda _, source: source if isinstance(source, Math) else Math(source)
         )
-        prepared: dict[_K, Math] = {}
+        prepared: dict[_K, tuple[tuple[TermReference, str], ...]] = {}
         comparisons: dict[_K, MathComparison] = {}
         identities: dict[TermReference, str] = {}
         serial = 0
@@ -59,10 +59,11 @@ class MathEvolution(Generic[_K]):
                     identity = f"auto:{serial}"
                     serial += 1
                 current[term] = identity
-            prepared[key] = formula._with_terms(tuple(current.items()))
+            prepared[key] = tuple(current.items())
             comparisons[key] = comparison
             identities = current
-        object.__setattr__(self, "versions", Versions(prepared))
+        object.__setattr__(self, "versions", sources)
+        object.__setattr__(self, "_parts", MappingProxyType(prepared))
         object.__setattr__(self, "_comparisons", MappingProxyType(comparisons))
 
     def compare(self, version: _K, *, since: _K | None = None) -> MathComparison:
@@ -78,23 +79,17 @@ class MathEvolution(Generic[_K]):
         version: _K,
         *,
         focus: Selection | None = None,
-        axes: Axes | None = None,
+        reserve: Axes | None = None,
         alignment: RelativePoint = RelativePoint.center,
         vertical_alignment: VerticalAlignmentName | VerticalAlignment | None = None,
     ) -> Math:
         """Show one version with optional emphasis and a shared layout envelope."""
-        if axes is None and vertical_alignment is not None:
-            raise ValueError("Guide alignment requires reserving height")
         selected = self.versions[version]
-        formula = selected
-        if axes is not None:
-            peers = tuple(
-                other for other in self.versions.values() if other is not selected
-            )
-            formula = formula._reserving(
-                SizeReservationSpec(peers, axes, alignment, vertical_alignment)
-            )
-        formula = formula.animation(
-            Animation.smooth(fallback=FallbackPolicy.CROSSFADE)
-        ).transition(Transition.fade())
+        spec = SizeReservationSpec.for_selection(
+            (peer for k, peer in self.versions.items() if k != version),
+            reserve,
+            alignment,
+            vertical_alignment,
+        )
+        formula = selected._prepare_version(spec)._with_terms(self._parts[version])
         return formula._focus(focus) if focus is not None else formula

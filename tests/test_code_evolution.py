@@ -136,7 +136,7 @@ def test_evolution_exports_motion_and_independent_band_fades(compiler, tmp_path,
                     context.state["version"],
                     focus=context.state["focus"],
                     show_changes=context.state["changes"],
-                    axes=axes,
+                    reserve=axes,
                 ),
                 width=pt(500),
                 height=pt(180),
@@ -232,20 +232,20 @@ def test_evolution_reserves_independent_maxima_for_styled_listings(compiler):
     wide = measure("wide").bounds.width
     tall = measure("tall").bounds.height
     for name in ("empty", "short", "tall", "wide"):
-        reserved = measure(name, axes="both").bounds
+        reserved = measure(name, reserve="both").bounds
         assert reserved.width == wide and reserved.height == tall
     single = measure("short")
     assert single.bounds.width < wide and single.bounds.height < tall
-    assert measure("short", axes="height").bounds.width == single.bounds.width
-    assert measure("short", axes="width").bounds.height == single.bounds.height
-    aligned = measure("short", axes="both", alignment=RelativePoint.bottom_right)
+    assert measure("short", reserve="height").bounds.width == single.bounds.width
+    assert measure("short", reserve="width").bounds.height == single.bounds.height
+    aligned = measure("short", reserve="both", alignment=RelativePoint.bottom_right)
     (text,) = (d for d in aligned.walk() if isinstance(d, DrawableText))
     assert text.bounds.x + text.bounds.width == wide
     assert text.bounds.y + text.bounds.height == tall
     with pytest.raises(ValueError, match="axes"):
-        versions.at("short", axes="smallest")
+        versions.at("short", reserve="smallest")
     with pytest.raises(TypeError, match="alignment"):
-        versions.at("short", axes="both", alignment="top")
+        versions.at("short", reserve="both", alignment="top")
 
 
 @pytest.mark.parametrize("axes", ["width", "both"])
@@ -254,7 +254,7 @@ def test_focus_band_spans_reserved_listing_even_when_right_aligned(compiler, axe
 
     versions = CodeEvolution.from_text({"short": "x", "long": "longer listing\nx"})
     listing = versions.at(
-        "short", axes=axes, alignment=RelativePoint.bottom_right, focus=1
+        "short", reserve=axes, alignment=RelativePoint.bottom_right, focus=1
     )
     root = compiler.compile_view(listing).drawable.children[0]
     (band,) = [d.bounds for d in root.walk() if isinstance(d, DrawableRectangle)]
@@ -305,8 +305,8 @@ def test_version_formatting_measures_all_wrapped_peers_once():
 
     formatted = versions.formatted(layout)
 
-    def measure(name, axes=None):
-        listing = formatted.at(name, axes=axes, focus=1).frame(width=pt(130))
+    def measure(name, reserve=None):
+        listing = formatted.at(name, reserve=reserve, focus=1).frame(width=pt(130))
         inspected = compiler.compile_view(listing, inspect=True)
         return inspected.layout.find(view_type=Code).bounds
 
@@ -331,7 +331,7 @@ def test_evolution_reserves_space_for_version_specific_range_typography(compiler
 
     def size(versions, name):
         return (
-            compiler.compile_view(versions.at(name, axes="both"))
+            compiler.compile_view(versions.at(name, reserve="both"))
             .drawable.children[0]
             .bounds.width
         )

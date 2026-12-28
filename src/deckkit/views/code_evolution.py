@@ -7,10 +7,9 @@ from copy import copy
 from dataclasses import dataclass, replace
 from typing import Generic, TypeVar
 
-from ..animation import Animation, FallbackPolicy, Transition
 from ..evolution import Versions
 from ..geometry import RelativePoint
-from ..layout import Axes
+from ..layout import Axes, VerticalAlignment, VerticalAlignmentName
 from ..selection import Selection, TextSelection
 from .code import Code
 from .code_comparison import CodeComparison
@@ -186,18 +185,17 @@ class CodeEvolution(Generic[_K]):
         *,
         focus: Selection | int | None = None,
         show_changes: bool = True,
-        axes: Axes | None = None,
+        reserve: Axes | None = None,
+        vertical_alignment: VerticalAlignmentName | VerticalAlignment | None = None,
         alignment: RelativePoint = RelativePoint.top_left,
     ) -> Code:
         """Select a version and optionally emphasize a selection or one-based line.
 
         Changes are relative to the preceding declared version. The focus band
         follows its own identity across builds and can overlap an edit band.
-        Set axes to "both", "width" or "height" to reserve space for
+        Set reserve to "both", "width" or "height" to reserve space for
         all versions while keeping the listing aligned to the top left.
         """
-        if not isinstance(alignment, RelativePoint):
-            raise TypeError("CodeEvolution alignment must be a RelativePoint")
         selected = self._versions[version]
         selection = TextSelection.lines(focus) if isinstance(focus, int) else focus
         focus_rows: tuple[int, int] | None = None
@@ -233,20 +231,19 @@ class CodeEvolution(Generic[_K]):
                     key=key,
                 )
             )
-        listing = (
-            Code(selected.formatting._keyed(tuple(lines)), animate_lines=True)
-            .animation(Animation.smooth(fallback=FallbackPolicy.CROSSFADE))
-            .transition(Transition.fade())
-        )
-        if axes is not None:
-            references = tuple(
+        spec = SizeReservationSpec.for_selection(
+            (
                 Code(other.formatting, animate_lines=True)
-                for other in self._versions.values()
-                if other is not selected
-            )
-            listing = listing._reserving(
-                SizeReservationSpec(references, axes, alignment)
-            )
+                for k, other in self._versions.items()
+                if k != version
+            ),
+            reserve,
+            alignment,
+            vertical_alignment,
+        )
+        listing = Code(
+            selected.formatting._keyed(tuple(lines)), animate_lines=True
+        )._prepare_version(spec)
         if selection is not None and focus_rows is None:
             return listing.decorate(
                 selection, Outline(), key=f"{self._mark_prefix}:focus"

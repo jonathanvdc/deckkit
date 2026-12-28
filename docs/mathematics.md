@@ -176,7 +176,7 @@ class CollectTerms(Slide):
         step = Collect.current(context.state)
         return versions.at(
             step,
-            axes="both",
+            reserve="both",
             vertical_alignment="first_baseline",
             focus=MathSelection.term("strips"),
         ).font(size=pt(38))
@@ -191,7 +191,7 @@ to control which one moves. A name inside a fraction can target its
 numerator for emphasis while the fraction moves as a single object.
 `versions.compare(step).changes` reports additions, removals, moves and edits.
 
-`axes="both"` reserves the space needed by every version. With
+`reserve="both"` reserves the space needed by every version. With
 `vertical_alignment="first_baseline"`, DeckKit reserves room above and
 below one shared baseline. Inline formulas use this alignment automatically
 when reserving height. By default, `at(step)` measures just the selected version.

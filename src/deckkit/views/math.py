@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from urllib.parse import quote
 
 from typing_extensions import Self
@@ -13,7 +13,7 @@ from ..drawables import Drawable, DrawableGroup, DrawableMetadata, DrawableRecta
 from ..drawables.math import DrawableMath
 from ..expanded_views import ExpandedMetadata, ExpandedPrimitive, tracked_field
 from ..geometry import Bounds
-from ..layout import AxisSet, Placement
+from ..layout import Placement
 from ..layout.policies.math import MathLayout
 from ..math._boxes import MathGeometry
 from ..math.comparison import TermReference
@@ -30,11 +30,10 @@ from ..theme import (
     _validate_colors,
 )
 from ..units import Length, pt, require_length
-from .composite_view import CompositeView
+from ._versioned import VersionedView
 from .inline import Inline
-from .modifier_views import ReservedSize, SizeReservationSpec
 from .primitive_view import PrimitiveView
-from .view import Modifier, View
+from .view import View
 
 
 @dataclass(frozen=True)
@@ -55,7 +54,7 @@ class _Highlight:
 
 
 @dataclass(frozen=True, init=False)
-class Math(CompositeView):
+class Math(VersionedView):
     """A single formula, written in mathematical notation or built as a tree."""
 
     expression: MathExpr
@@ -63,8 +62,6 @@ class Math(CompositeView):
     _anchors: tuple[tuple[str, Match], ...]
     _styles: tuple[_Emphasis, ...] = ()
     _terms: tuple[tuple[TermReference, str], ...] | None = None
-    _version_overrides: tuple[Modifier, ...] = ()
-    _reservation: SizeReservationSpec | None = None
 
     def __init__(self, source: str | MathExpr, *, display: bool = True) -> None:
         expression = parse_math(source) if isinstance(source, str) else source
@@ -143,55 +140,22 @@ class Math(CompositeView):
         )
 
     def _with_terms(self, terms: tuple[tuple[TermReference, str], ...]) -> Self:
-        # Per-version measurements keep their own font and guide overrides.
-        # Keys, tags and actions belong to the one authored expression.
-        local = ("tokens", "alignment_guide")
-        result = self._copy(
-            modifiers=tuple(m for m in self._modifiers if m[0] not in local)
-        )
-        overrides = tuple(m for m in self._modifiers if m[0] in local)
-        object.__setattr__(
-            result, "_version_overrides", (*overrides, *self._version_overrides)
-        )
-        object.__setattr__(result, "_terms", terms)
-        return result
-
-    def _reserving(self, spec: SizeReservationSpec) -> Self:
         result = self._copy()
-        object.__setattr__(result, "_reservation", spec)
+        object.__setattr__(result, "_terms", terms)
         return result
 
     def body(self, context: Context) -> View:
         content = _Formula(
             self.expression, self.display, self._anchors, self._styles, self._terms
         )
-        if self._version_overrides:
-            content = content._copy(modifiers=self._version_overrides)
-        if self._reservation is None:
-            return content
-        return ReservedSize(content, self._reservation)
+        return self._version_body(content)
 
     def as_inline(self, *, key: str | None = None) -> Inline:
         """Use compact typesetting and optionally name the slot in its paragraph."""
-        copy = self._copy()
+        copy = self._inline_peers(
+            lambda peer: peer.as_inline().view if isinstance(peer, Math) else peer
+        )
         object.__setattr__(copy, "display", False)
-        spec = self._reservation
-        if spec is not None:
-            peers = tuple(
-                peer.as_inline().view if isinstance(peer, Math) else peer
-                for peer in spec.references
-            )
-            object.__setattr__(
-                copy,
-                "_reservation",
-                replace(
-                    spec,
-                    references=peers,
-                    vertical_alignment=spec.vertical_alignment or "first_baseline"
-                    if AxisSet.of(spec.axes).height
-                    else None,
-                ),
-            )
         return Inline(copy, key=key)
 
 

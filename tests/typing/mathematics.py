@@ -44,7 +44,7 @@ def derivation(step: Area) -> None:
     assert_type(versions, MathEvolution[Area])
     assert_type(versions.compare(step).changes, tuple[TermChange, ...])
     area = versions.at(
-        step, focus=strip, axes="both", vertical_alignment="first_baseline"
+        step, focus=strip, reserve="both", vertical_alignment="first_baseline"
     )
     assert_type(area, Math)
     assert_type(AlignedMath("(x+3)^2 &= A", (None, "=", area)), AlignedMath)

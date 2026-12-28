@@ -708,7 +708,7 @@ def check_api(compiler: Compiler) -> None:
     assert_type(delta.ranges("edited", unit=unit), tuple[TextRange, ...])
     assert_type(CodeEvolution({"first": doc}).at("first", focus="x"), Code)
     assert_type(
-        CodeEvolution({"first": doc}).at("first", axes="both").anchor("term", "x"),
+        CodeEvolution({"first": doc}).at("first", reserve="both").anchor("term", "x"),
         Code,
     )
     assert_type(CodeBlock(Code("print('hello')")), CodeBlock)
