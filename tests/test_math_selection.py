@@ -91,3 +91,17 @@ def test_comparisons_reject_duplicate_term_names_at_any_depth():
     expr = parse_math(r"\term{a}{y} + \sqrt{\term{a}{x}}")
     with pytest.raises(ValueError, match="Duplicate"):
         MathComparison(None, expr)
+
+
+def test_background_padding_preserves_term_anchor_and_layout():
+    from deckkit.drawables import DrawableRectangle
+    from deckkit.units import pt
+
+    equation = Math("a+b").highlight("+", key="sign", padding=pt(3)).key("eq")
+    report = Deck([Slide(equation)]).inspect()
+    bounds = report.slide(1).state().layout.find(key="eq").anchor("sign").bounds
+    canvas = report.compiled.slides[0].initial.drawable
+    mark = next(d for d in canvas.walk() if isinstance(d, DrawableRectangle))
+    assert mark.bounds == bounds.expanded(pt(3))
+    with pytest.raises(ValueError, match="nonnegative"):
+        Math("x").highlight("x", padding=pt(-1))

@@ -27,6 +27,7 @@ from ..theme import (
     MathFont,
     TextStyle,
 )
+from ..units import Length, pt, require_length
 from .inline import Inline
 from .modifier_views import ReservedSize, SizeReservationSpec
 from .primitive_view import PrimitiveView
@@ -39,6 +40,15 @@ class _Emphasis:
     foreground: ColorStyle | None
     background: ColorStyle | None
     identity: str
+    padding: Length = pt(0)
+
+
+@dataclass(frozen=True)
+class _Highlight:
+    identity: str
+    match: Match
+    color: str
+    padding: Length
 
 
 @dataclass(frozen=True, init=False)
@@ -83,11 +93,17 @@ class Math(PrimitiveView):
         *,
         foreground: ColorStyle | None = None,
         background: ColorStyle | None = None,
+        padding: Length = pt(0),
         key: str | None = None,
     ) -> Self:
         """Color matching terms without changing measurement or spacing."""
         if foreground is None and background is None:
             raise ValueError("Expected a foreground or background for a math style")
+        require_length(padding)
+        if padding < pt(0) or (padding.points and background is None):
+            raise ValueError(
+                "Math padding must be nonnegative and requires a background"
+            )
         matches = resolve(self.expression, selection)
         result = self._anchored(key, matches) if key is not None else self._copy()
         identity = (
@@ -95,7 +111,7 @@ class Math(PrimitiveView):
             if key is not None
             else f"auto:{len(self._styles)}"
         )
-        style = _Emphasis(matches, foreground, background, identity)
+        style = _Emphasis(matches, foreground, background, identity, padding)
         object.__setattr__(result, "_styles", (*self._styles, style))
         return result
 
@@ -113,11 +129,16 @@ class Math(PrimitiveView):
         *,
         background: ColorStyle = HighlightColor,
         foreground: ColorStyle | None = None,
+        padding: Length = pt(0),
         key: str | None = None,
     ) -> Self:
         """Paint a separate highlight behind each matching expression."""
         return self.style(
-            selection, foreground=foreground, background=background, key=key
+            selection,
+            foreground=foreground,
+            background=background,
+            padding=padding,
+            key=key,
         )
 
     def _with_terms(self, terms: tuple[tuple[TermReference, str], ...]) -> Self:
@@ -185,7 +206,9 @@ class Math(PrimitiveView):
             for path in match
         )
         backgrounds = tuple(
-            (f"{style.identity}:{i}", match, color(style.background))
+            _Highlight(
+                f"{style.identity}:{i}", match, color(style.background), style.padding
+            )
             for style in self._styles
             if style.background is not None
             for i, match in enumerate(style.matches)
@@ -200,7 +223,7 @@ class _ExpandedMath(ExpandedPrimitive):
     layout: MathLayout = tracked_field()
     color: str = tracked_field()
     colors: tuple[tuple[Path, str], ...] = tracked_field()
-    backgrounds: tuple[tuple[str, Match, str], ...] = tracked_field()
+    backgrounds: tuple[_Highlight, ...] = tracked_field()
 
     terms: tuple[tuple[TermReference, str], ...] | None = tracked_field()
 
@@ -214,19 +237,18 @@ class _ExpandedMath(ExpandedPrimitive):
         geometry = placement.presentation_data(MathGeometry)
         layers: list[Drawable] = []
         paint = metadata.for_part()
-        if self.backgrounds:
-            for identity, match, color in self.backgrounds:
-                local = geometry.bounds_for(match)
-                rect = local.translated(bounds.x, bounds.y)
-                layers.append(
-                    DrawableRectangle(
-                        f"{self.identity}/highlight:{identity}",
-                        rect,
-                        paint,
-                        rect,
-                        color,
-                    )
+        for band in self.backgrounds:
+            local = geometry.bounds_for(band.match).expanded(band.padding)
+            rect = local.translated(bounds.x, bounds.y)
+            layers.append(
+                DrawableRectangle(
+                    f"{self.identity}/highlight:{band.identity}",
+                    rect,
+                    paint,
+                    rect,
+                    band.color,
                 )
+            )
 
         equation = DrawableMath(
             f"{self.identity}/equation",
