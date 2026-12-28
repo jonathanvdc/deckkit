@@ -232,6 +232,8 @@ class SpanStyle:
                 raise TypeError("A baseline shift is a number in em")
             if not isfinite(shift) or not -1 <= shift <= 1:
                 raise ValueError("A baseline shift must be between -1 and 1 em")
+            # A shift below DrawingML precision must not activate script scaling.
+            object.__setattr__(self, "baseline_shift", round(shift * 100_000) / 100_000)
         if self.face is not None and not isinstance(self.face, (Font, DesignToken)):
             raise TypeError("Span face must be a Font or a design token")
         for color in (self.foreground, self.background):

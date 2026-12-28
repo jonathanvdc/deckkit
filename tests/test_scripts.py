@@ -35,6 +35,7 @@ def test_script_reset_and_single_shifted_line(compiler):
     shift = SpanStyle(baseline_shift=0.4)
     assert shift.overlay(SpanStyle(baseline_shift=0)).baseline_shift == 0
     assert shift.overlay(SpanStyle(italic=True)).baseline_shift == 0.4
+    assert SpanStyle(baseline_shift=1e-6).baseline_shift == 0
     for delta in [-1, 1]:
         view = Text.compose(TextSpan("x", SpanStyle(baseline_shift=delta)))
         line = next(
@@ -54,11 +55,13 @@ def test_powerpoint_scripts_keep_parent_size_and_native_position(tmp_path, table
 
     from deckkit.views.semantic import Table, TableColumn
 
-    view = scripts()
+    view = scripts().font(size=pt(14))
     if table:
         view = Table(
             [0],
-            columns=[TableColumn("Term", str, cell=lambda _: scripts(None))],
+            columns=[
+                TableColumn("Term", str, cell=lambda _: scripts(None).font(size=pt(14)))
+            ],
             pptx="native",
         )
     path = tmp_path / "script.pptx"
@@ -67,7 +70,7 @@ def test_powerpoint_scripts_keep_parent_size_and_native_position(tmp_path, table
     frame = shape.table.cell(1, 0).text_frame if table else shape.text_frame
     runs = frame.paragraphs[0].runs
     assert [(r.text, r.font.size.pt, r._r.rPr.get("baseline")) for r in runs] == [
-        ("x", 20, None),
-        ("2", 20, "30000"),
-        ("i", 20, "-25000"),
+        ("x", 14, None),
+        ("2", 14, "30000"),
+        ("i", 14, "-25000"),
     ]

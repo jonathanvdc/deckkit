@@ -54,7 +54,8 @@ __all__ = [
 
 # PowerPoint keeps the original point size on superscript/subscript runs.
 # Use a reduced em for shaping and SVG while retaining that nominal size.
-SCRIPT_SCALE = 0.65
+def _glyph_size(size: Length, baseline_shift: float) -> Length:
+    return size * 0.65 if baseline_shift else size
 
 
 @dataclass(frozen=True)
@@ -74,7 +75,7 @@ class StyledTextSpan:
 
     @property
     def glyph_size(self) -> Length:
-        return self.size * SCRIPT_SCALE if self.baseline_shift else self.size
+        return _glyph_size(self.size, self.baseline_shift)
 
     @property
     def rise(self) -> Length:
@@ -116,7 +117,7 @@ class MeasuredTextRun:
     metrics: MeasuredText
     font: ResolvedFont
     requested_font: Font
-    font_size: Length
+    nominal_size: Length
     color: str
     background: str | None
     explicit_typeface: bool = False
@@ -132,8 +133,8 @@ class MeasuredTextRun:
     baseline_shift: float = 0.0
 
     @property
-    def nominal_size(self) -> Length:
-        return self.font_size / SCRIPT_SCALE if self.baseline_shift else self.font_size
+    def font_size(self) -> Length:
+        return _glyph_size(self.nominal_size, self.baseline_shift)
 
     @property
     def rise(self) -> Length:
@@ -692,7 +693,7 @@ class _LinePaint:
             item.metrics,
             item.font,
             request,
-            item.source.glyph_size,
+            item.source.size,
             style.color,
             style.background,
             explicit,
