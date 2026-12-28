@@ -161,3 +161,21 @@ def test_integral_limits_follow_the_slant_without_extending_the_upper_tip(
     assert high.x == pytest.approx(base.box.width)
     assert 0 < low.x < high.x
     assert high.x - low.x == pytest.approx(base.box.italic)
+
+
+def test_small_font_check_sees_nested_scripts_within_one_editable_equation():
+    from deckkit import Deck
+    from deckkit.inspection import distinct_font_sizes, minimum_font_size
+    from deckkit.units import pt
+    from deckkit.views import Math, Slide
+
+    report = Deck([Slide(Math("x^{a_i}").font(size=pt(20)).key("power"))]).inspect()
+    node = report.slide(1).state().layout.find(key="power")
+    (sample,) = node.font_samples(text_role="math")
+    assert sample.size == pt(20)
+    assert sample.glyph_sizes == distinct_font_sizes(node)
+    smallest, middle, largest = sample.glyph_sizes
+    assert smallest < middle == pt(14) < largest == sample.size
+    assert report.check(minimum_font_size(middle, text_role="math"))
+    assert report.check(minimum_font_size(middle))
+    assert not report.check(minimum_font_size(smallest))

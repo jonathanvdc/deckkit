@@ -61,6 +61,11 @@ class FontSample(FontSizeSample):
     resolved: ResolvedFont
     text: str
     text_role: str | None = None
+    glyph_sizes: tuple[Length, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.glyph_sizes:
+            object.__setattr__(self, "glyph_sizes", (self.size,))
 
 
 def _role_samples(
@@ -279,6 +284,7 @@ def capture(
                 d.geometry.font,
                 d.text,
                 "math",
+                d.geometry.glyph_sizes,
             )
             fonts.setdefault(element.owner, []).append(sample)
             role_fonts.setdefault(element.owner, []).append(sample)
@@ -341,4 +347,6 @@ def capture(
 
 def distinct_font_sizes(node: LayoutNode) -> tuple[Length, ...]:
     """An explicit aggregate, insensitive to which run uses which size."""
-    return tuple(sorted({font.size for font in node.font_samples()}))
+    return tuple(
+        sorted({size for font in node.font_samples() for size in font.glyph_sizes})
+    )

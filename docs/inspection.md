@@ -411,6 +411,12 @@ Use `text_role` to inspect the individual fragments. Use
 no visible text yields no samples. Check that the result is nonempty
 when the content itself must be present.
 
+[Mathematical expressions](mathematics.md) have the `"math"` role. A single
+editable equation can use several sizes. Its sample keeps the equation's
+base `size` and lists all measured `glyph_sizes`, including scripts and
+nested fractions. `minimum_font_size` checks the smallest of these and
+`distinct_font_sizes` includes them all.
+
 For content that can appear inside ordinary prose, use a `text_role`.
 `Code` assigns `"code"` to the listing itself. `Diff` lines backed by
 `CodeLine` and `TerminalCommand` text also carry this role. Gutters, prompts

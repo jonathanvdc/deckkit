@@ -226,13 +226,14 @@ def minimum_font_size(
 
     def check(scene: SceneInspection) -> Iterator[Diagnostic]:
         for sample in scene.layout.font_samples(selected, text_role=text_role):
-            if sample.size < minimum:
-                details = FontSizeDetails(minimum, sample.size)
+            smallest = min(sample.glyph_sizes)
+            if smallest < minimum:
+                details = FontSizeDetails(minimum, smallest)
                 yield Diagnostic(
                     DiagnosticCode.SMALL_FONT,
                     Severity.WARNING,
                     scene.at(sample),
-                    f"{label} is {sample.size.points:g} pt, below {minimum.points:g} pt",
+                    f"{label} is {smallest.points:g} pt, below {minimum.points:g} pt",
                     details,
                     group_key=(details, text_role),
                 )

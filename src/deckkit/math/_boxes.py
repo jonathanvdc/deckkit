@@ -10,7 +10,7 @@ from types import MappingProxyType
 from ..fonts import ResolvedFont
 from ..geometry import Bounds
 from ..units import Length, pt
-from ._font import Glyph
+from ._font import Glyph, math_font
 from .expressions import Path
 
 
@@ -86,6 +86,13 @@ class MathGeometry:
     @cached_property
     def positions(self) -> Mapping[Path, Positioned]:
         return MappingProxyType(dict(self.root.walk()))
+
+    @cached_property
+    def glyph_sizes(self) -> tuple[Length, ...]:
+        """Actual em sizes, including the font's script and scriptscript scales."""
+        upem = int(math_font(self.font).face.upem)
+        scales = {g.scale for part in self.positions.values() for g in part.box.glyphs}
+        return tuple(pt(round(scale * upem, 10)) for scale in sorted(scales))
 
     def bounds_for(self, paths: Iterable[Path]) -> Bounds:
         return Bounds.union(self.positions[path].bounds for path in paths)
