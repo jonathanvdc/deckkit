@@ -1,0 +1,83 @@
+"""Check type preservation across composition, graph versions and inspection."""
+
+from __future__ import annotations
+
+from enum import auto
+
+from typing_extensions import assert_type
+
+from deckkit.animation import StepEnum
+from deckkit.graphs import (
+    Edge,
+    Graph,
+    GraphChanges,
+    GraphElements,
+    GraphEvolution,
+    Port,
+)
+from deckkit.inspection import (
+    GraphEdge,
+    GraphEndpoint,
+    GraphInspection,
+    LayoutNode,
+    LayoutSelector,
+)
+from deckkit.layout.policies import GridDecisions
+from deckkit.units import Length
+from deckkit.variables import Variable
+from deckkit.views import (
+    ColumnWidth,
+    Grid,
+    GridCell,
+    GridRow,
+    InlineField,
+    SharedWidthGroup,
+    Text,
+    TextSpan,
+    View,
+)
+
+
+class Rewrite(StepEnum):
+    INITIAL = auto()
+    EXPANDED = auto()
+
+
+def inspect_rewrite(graph: Graph, step: Rewrite, layout: LayoutNode) -> None:
+    versions = GraphEvolution.revealing(
+        graph.tag("program"),
+        {
+            Rewrite.INITIAL: GraphElements(),
+            Rewrite.EXPANDED: GraphElements(nodes=["sum"]),
+        },
+    )
+    assert_type(versions, GraphEvolution[Rewrite])
+    assert_type(versions.changes(step), GraphChanges)
+    assert_type(versions.at(step), Graph)
+    assert_type(step.latest(versions.versions), Graph)
+    assert_type(Edge("sum", "x").tag("operand"), Edge)
+    diagram = layout.graph(LayoutSelector(tag="program"))
+    assert_type(diagram, GraphInspection)
+    assert_type(diagram.node("x"), LayoutNode)
+    assert_type(diagram.edge(1), GraphEdge)
+    assert_type(diagram.edge(1).source, GraphEndpoint)
+    assert_type(diagram.edge(1).source.port, Port)
+    assert_type(diagram.node("x").tags, frozenset[str])
+
+
+def compose(counter: Variable[int], node: LayoutNode) -> None:
+    term = TextSpan.code("name", key="variable").link_to("glossary")
+    heading = Text.compose("The ", term, " variable").tag("header")
+    assert_type(heading, Text)
+    assert_type(counter.inline(), InlineField)
+    assert_type(counter.set(2, key="two").inline(), InlineField)
+    body = Text.compose(term, " occurs ", counter.inline(), " times")
+    assert_type(body, View)
+    grid = Grid(
+        GridRow(GridCell(heading, keep_together=True), body),
+        columns=[ColumnWidth(weight=1)] * 2,
+        reflow=True,
+    )
+    assert_type(grid.shared_width(SharedWidthGroup(), alignment="leading"), View)
+    if isinstance(node.decisions, GridDecisions):
+        assert_type(node.decisions.column_widths, tuple[Length, ...])
