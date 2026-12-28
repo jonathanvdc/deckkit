@@ -777,7 +777,9 @@ class _LinePaint:
             item.text,
             x,
             item.width,
-            item.metrics,
+            # An exact pitch belongs to the visual row. Applying it again
+            # to a shifted script displaces a full row of highlight paint.
+            item.measurement.metrics if item.source.baseline_shift else item.metrics,
             item.font,
             request,
             item.source.size,

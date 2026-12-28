@@ -88,3 +88,43 @@ def test_explicit_pitch_and_script_boxes(compiler):
     glyph = text.children[1].bounds
     assert (anchor.x, anchor.y, anchor.height) == (glyph.x, glyph.y, glyph.height)
     assert anchor.width.points == pytest.approx(glyph.width.points)
+
+
+@pytest.mark.parametrize("inline", [False, True])
+def test_shifted_highlights_use_script_metrics_within_fixed_rows(inline):
+    from deckkit.drawables import DrawableRectangle
+    from deckkit.views import Inline, Rectangle, TextSelection
+
+    marker = Inline(Rectangle().frame(width=pt(10), height=pt(8)))
+    view = (
+        Text.compose(
+            "First\nx",
+            TextSpan.superscript("2", key="power"),
+            " H",
+            TextSpan.subscript("2", key="count"),
+            "O",
+            *([marker] if inline else []),
+            "\nLast",
+        )
+        .font(size=pt(16), line_height=pt(30))
+        .highlight(TextSelection.span("power"))
+        .highlight(TextSelection.span("count"))
+        .key("words")
+    )
+    report = Deck([Slide(view)]).inspect()
+    node = report.slide(1).state().layout.find(key="words")
+    assert node.bounds.height == pt(90)
+    boxes = [node.anchor(k).bounds for k in ("power", "count")]
+    marks = [
+        d.bounds
+        for d in report.compiled.slides[0].initial.drawable.walk()
+        if isinstance(d, DrawableRectangle)
+    ]
+    for box in boxes:
+        assert pt(30) < box.y and box.y + box.height < pt(60)
+        assert any(
+            (m.y.points, m.height.points)
+            == pytest.approx((box.y.points, box.height.points))
+            for m in marks
+        )
+    assert (boxes[1].y - boxes[0].y).points == pytest.approx(16 * (0.3 + 0.25))
