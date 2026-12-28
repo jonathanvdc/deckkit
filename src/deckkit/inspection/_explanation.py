@@ -13,6 +13,7 @@ from .._selection import slide_address
 from ..fitting import AlternativeFitDecision, FitCandidate, LargestFitDecision
 from ..identity import KeySegment, RootSegment, ViewIdentity
 from ..layout import DIMENSIONS, AxisSet, ConstraintFailure
+from ..layout.policies import GridDecisions
 from ..layout.provenance import SizeExpression
 from ..units import Length, exceeds, matches, pt
 
@@ -348,6 +349,9 @@ def explain(node: LayoutNode, layout: LayoutSnapshot | None = None) -> str:
         f"Allocated {_size(box.width)} × {_size(box.height)}, required {_size(required.width)} × {_size(required.height)}"
     )
     decisions = node.decisions
+    if isinstance(decisions, GridDecisions):
+        lines.append("Column widths " + ", ".join(map(_size, decisions.column_widths)))
+        lines.append("Row heights " + ", ".join(map(_size, decisions.row_heights)))
     if decisions.has_variant:
         lines.append(f"Selected variant {_value(decisions.variant)}")
     fit = node.fit

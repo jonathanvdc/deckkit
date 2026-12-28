@@ -587,3 +587,26 @@ def test_keep_together_conflicts_are_explicit(compiler):
         compiler.compile_view(
             Grid(GridCell("will not fit", keep_together=True), columns=[pt(10)])
         )
+
+
+@pytest.mark.parametrize("trace", [False, True])
+def test_grid_decisions_expose_lengths_without_measurement_state(compiler, trace):
+    from deckkit.layout.policies import GridDecisions
+
+    grid = (
+        Grid(
+            GridRow(Rectangle().frame(height=pt(14)), None),
+            GridRow(None, Rectangle().frame(height=pt(20))),
+            columns=(pt(80), fr(1)),
+            horizontal_spacing=pt(8),
+            vertical_spacing=pt(3),
+        )
+        .key("grid")
+        .frame(width=pt(192))
+    )
+    layout = compiler.compile_view(grid, inspect=True, trace=trace).layout
+    node = layout.find(key="grid")
+    assert isinstance(node.decisions, GridDecisions)
+    assert node.decisions.column_widths == (pt(80), pt(104))
+    assert node.decisions.row_heights == (pt(14), pt(20))
+    assert "Column widths 80 pt, 104 pt" in node.explain()

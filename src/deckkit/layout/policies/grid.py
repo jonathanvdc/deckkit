@@ -6,10 +6,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from ...geometry import RelativePoint
-from ...units import Length
+from ...units import Length, pt
 from .. import (
     LayoutChild,
     LayoutContext,
+    LayoutDecisions,
     LayoutDependencies,
     LayoutDimension,
     LayoutPlan,
@@ -25,6 +26,20 @@ from .tracks import (
     measure_grid_row,
     resolve_tracks,
 )
+
+
+@dataclass(frozen=True)
+class GridDecisions(LayoutDecisions):
+    """Final track sizes in declaration order, excluding inter-cell spacing."""
+
+    column_widths: tuple[Length, ...] = ()
+    row_heights: tuple[Length, ...] = ()
+
+    def detached(self) -> GridDecisions:
+        return GridDecisions(
+            column_widths=tuple(pt(w.points) for w in self.column_widths),
+            row_heights=tuple(pt(h.points) for h in self.row_heights),
+        )
 
 
 @dataclass(frozen=True)
@@ -96,8 +111,15 @@ class GridLayout:
             for plan, y in zip(rows, origins)
             for p in plan.placements
         )
-        return LayoutPlan.enclosing(
+        plan = LayoutPlan.enclosing(
             LayoutSize(tracks.extent, height),
             placements,
             values=LayoutValues().with_value(ResolvedTracks, tracks),
+        )
+        return replace(
+            plan,
+            decisions=GridDecisions(
+                column_widths=tuple(w.value for w in tracks.dimensions),
+                row_heights=tuple(row.geometry.allocation.height.value for row in rows),
+            ),
         )
