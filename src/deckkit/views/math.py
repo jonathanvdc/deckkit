@@ -29,6 +29,7 @@ from ..theme import (
     _validate_colors,
 )
 from ..units import Length, pt, require_length
+from .composite_view import CompositeView
 from .inline import Inline
 from .modifier_views import ReservedSize, SizeReservationSpec
 from .primitive_view import PrimitiveView
@@ -53,7 +54,7 @@ class _Highlight:
 
 
 @dataclass(frozen=True, init=False)
-class Math(PrimitiveView):
+class Math(CompositeView):
     """A single formula, written in mathematical notation or built as a tree."""
 
     expression: MathExpr
@@ -149,18 +150,24 @@ class Math(PrimitiveView):
         return result
 
     def _reserving(self, spec: SizeReservationSpec) -> Self:
-        # Only modifiers applied after selection belong to the shared scope.
-        result = self._copy(modifiers=())
-        object.__setattr__(result, "_reservation", (spec, self._modifiers))
+        # Per-version measurements keep their own font and guide overrides.
+        # Keys, tags and actions belong to the one authored expression.
+        local = ("tokens", "alignment_guide")
+        result = self._copy(
+            modifiers=tuple(m for m in self._modifiers if m[0] not in local)
+        )
+        overrides = tuple(m for m in self._modifiers if m[0] in local)
+        object.__setattr__(result, "_reservation", (spec, overrides))
         return result
 
-    def _presentation(self) -> View:
+    def body(self, context: Context) -> View:
+        content = _Formula(
+            self.expression, self.display, self._anchors, self._styles, self._terms
+        )
         if self._reservation is None:
-            return self
-        spec, modifiers = self._reservation
-        content = self._copy(modifiers=modifiers)
-        object.__setattr__(content, "_reservation", None)
-        return ReservedSize(content, spec)._copy(modifiers=self._modifiers)
+            return content
+        spec, overrides = self._reservation
+        return ReservedSize(content._copy(modifiers=overrides), spec)
 
     def as_inline(self, *, key: str | None = None) -> Inline:
         """Use compact typesetting and optionally name the slot in its paragraph."""
@@ -188,6 +195,15 @@ class Math(PrimitiveView):
             )
         return Inline(copy, key=key)
 
+
+@dataclass(frozen=True)
+class _Formula(PrimitiveView):
+    expression: MathExpr
+    display: bool
+    anchors: tuple[tuple[str, Match], ...]
+    styles: tuple[_Emphasis, ...]
+    terms: tuple[tuple[TermReference, str], ...] | None
+
     def expand(self, context: Context, metadata: ExpandedMetadata) -> ExpandedPrimitive:
         env = context.environment
         layout = MathLayout(
@@ -195,7 +211,7 @@ class Math(PrimitiveView):
             env[MathFont],
             env[TextStyle].size,
             self.display,
-            self._anchors,
+            self.anchors,
         )
 
         def color(style: ColorStyle) -> str:
@@ -203,7 +219,7 @@ class Math(PrimitiveView):
 
         colors = tuple(
             (path, color(style.foreground))
-            for style in self._styles
+            for style in self.styles
             if style.foreground is not None
             for match in style.matches
             for path in match
@@ -212,12 +228,12 @@ class Math(PrimitiveView):
             _Highlight(
                 f"{style.identity}:{i}", match, color(style.background), style.padding
             )
-            for style in self._styles
+            for style in self.styles
             if style.background is not None
             for i, match in enumerate(style.matches)
         )
         return _ExpandedMath(
-            metadata, layout, env[ForegroundColor].hex, colors, backgrounds, self._terms
+            metadata, layout, env[ForegroundColor].hex, colors, backgrounds, self.terms
         )
 
 

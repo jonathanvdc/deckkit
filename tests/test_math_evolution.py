@@ -233,3 +233,26 @@ def test_shared_equation_baseline_and_keyed_inline_slot():
     paragraph = Text.compose("Value ", inline).key("para")
     node = Deck([Slide(paragraph)]).inspect().slide(1).state().layout.find(key="para")
     assert node.anchor("sum").visible
+
+
+def test_a_reserved_equation_is_still_one_authored_math_occurrence():
+    from deckkit import Deck
+    from deckkit.views import Math, MathEvolution, Slide
+
+    versions = MathEvolution(
+        {
+            0: Math(r"\term{base}{x}").key("eq").tag("source"),
+            1: Math("1+x").key("eq"),
+        }
+    )
+    report = Deck(
+        [
+            Slide(versions.at(0, axes=axes).key("eq").tag("shown"))
+            for axes in (None, "both")
+        ]
+    ).inspect()
+    for scene in report.scenes():
+        (node,) = scene.layout.find_all(view_type=Math)
+        assert node.key == "eq" and node.tags == {"source", "shown"}
+        assert node.anchor("base").visible
+        assert len(node.font_samples()) == 1
