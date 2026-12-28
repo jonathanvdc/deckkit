@@ -193,3 +193,49 @@ def test_nested_citations_are_numbered_in_reading_order():
             key=lambda x: x.bounds.x,
         )
     ] == ["[1]", "[2]", "[3]"]
+
+
+def test_small_inline_view_preserves_the_exact_pitch_of_scripted_text():
+    from deckkit import Deck
+    from deckkit.views import Inline, Rectangle, Slide, Text, TextSpan
+
+    def paragraph(*extra):
+        return (
+            Text.compose("A", TextSpan.subscript("i"), *extra)
+            .font(size=pt(11), line_height=pt(15))
+            .key("line")
+        )
+
+    tiny = Inline(Rectangle().frame(width=pt(1), height=pt(1)))
+    report = Deck([Slide(paragraph()), Slide(paragraph(tiny))]).inspect()
+    assert [s.layout.find(key="line").bounds.height for s in report.scenes()] == [
+        pt(15),
+        pt(15),
+    ]
+
+
+def test_inline_object_preserves_mixed_size_highlight_and_text_geometry():
+    from deckkit import Deck
+    from deckkit.drawables import DrawableRectangle, DrawableText
+    from deckkit.theme import SpanStyle, Typography
+    from deckkit.views import Math, Slide, Text, TextSelection, TextSpan
+
+    large = SpanStyle(font=Typography(Font("Source Sans 3"), pt(40)))
+    paragraph = (
+        Text.compose(TextSpan("A", large), TextSpan("b", key="small"), Math("c"))
+        .highlight(TextSelection.span("small"))
+        .key("para")
+    )
+    report = Deck([Slide(paragraph)]).inspect()
+    anchor = report.slide(1).state().layout.find(key="para").anchor("small")
+    canvas = report.compiled.slides[0].initial.drawable
+    mark = next(d for d in canvas.walk() if isinstance(d, DrawableRectangle))
+    glyph = next(
+        d for d in canvas.walk() if isinstance(d, DrawableText) and d.text == "b"
+    )
+
+    def extent(box):
+        return (box.x.points, box.y.points, box.width.points, box.height.points)
+
+    assert extent(mark.bounds) == pytest.approx(extent(glyph.bounds))
+    assert extent(mark.bounds) == pytest.approx(extent(anchor.bounds))

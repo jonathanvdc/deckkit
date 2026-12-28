@@ -242,11 +242,15 @@ class MeasuredTextLine:
     def indent(self) -> Length:
         return self.runs[0].x if self.runs else pt(0)
 
-    @cached_property
-    def positioned_runs(self) -> bool:
-        return any(
+    # Keep this property when a line is split at an inline object's position.
+    # The remaining runs still occupy individual boxes on the same baseline.
+    positioned_runs: bool = field(default=False, repr=False)
+
+    def __post_init__(self) -> None:
+        if not self.positioned_runs and any(
             run.baseline_shift or run.inline_index is not None for run in self.runs
-        )
+        ):
+            object.__setattr__(self, "positioned_runs", True)
 
     def run_bounds(self, run: MeasuredTextRun) -> Bounds:
         """Run box relative to this visual line, including baseline displacement."""
@@ -481,9 +485,21 @@ class _ShapedRow:
     def metrics(self) -> tuple[Length, Length]:
         """Height and baseline of a visual row."""
         pieces = [part for item in self.pieces for part in (item.parts or (item,))]
+        objects = [p for p in pieces if p.source.inline_index is not None]
+        if not objects:
+            return self._text_metrics(pieces)
+        text = [p for p in pieces if p.source.inline_index is None]
+        height, above = self._text_metrics(text) if text else (pt(0), pt(0))
+        below = height - above
+        for obj in objects:
+            above = max(above, obj.metrics.baseline)
+            below = max(below, obj.metrics.line_height - obj.metrics.baseline)
+        return above + below, above
+
+    @staticmethod
+    def _text_metrics(pieces: list[_TextPiece]) -> tuple[Length, Length]:
         if any(
-            item.source.inline_index is not None
-            or (item.source.baseline_shift and item.source.line_height is None)
+            item.source.baseline_shift and item.source.line_height is None
             for item in pieces
         ):
             # Reserve both sides of the common baseline, even on a row
