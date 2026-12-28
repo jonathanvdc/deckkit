@@ -153,3 +153,19 @@ def test_inline_preserves_paragraph_identity(compiler):
 
     with pytest.raises(TypeError, match="as_inline"):
         Text.compose(Bad())
+
+
+def test_object_does_not_resize_an_unrelated_row(compiler):
+    from deckkit.drawables import DrawableRichText
+    from deckkit.themes import SpanStyle, Typography
+    from deckkit.views import Inline, Text, TextSpan
+
+    title = TextSpan("A", SpanStyle(font=Typography(Font("Source Sans 3"), pt(38))))
+
+    def height(*parts):
+        scene = compiler.compile_view(Text.compose(title, "B", *parts))
+        return next(
+            x for x in scene.drawable.walk() if isinstance(x, DrawableRichText)
+        ).content_bounds.height
+
+    assert height() == height("\n", Inline(Text("icon")), " next")

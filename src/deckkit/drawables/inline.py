@@ -8,6 +8,7 @@ from itertools import groupby
 from ..geometry import Bounds
 from ..measurement import MeasuredRichText
 from ..paint import ResolvedLinearGradient
+from ..units import pt
 from .drawable import Drawable, DrawableMetadata
 from .group import DrawableGroup
 from .rectangle import DrawableRectangle
@@ -45,7 +46,11 @@ def inline_text_drawable(
                         )
                     )
                 continue
-            extent = Bounds.union(tuple(line.run_bounds(run) for run in runs))
+            extent = (
+                Bounds(pt(0), pt(0), line.width, line.height)
+                if len(runs) == len(line.runs)
+                else Bounds.union(tuple(line.run_bounds(run) for run in runs))
+            )
             box = extent.translated(bounds.x, y)
             row = replace(
                 line,
