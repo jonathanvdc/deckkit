@@ -104,7 +104,9 @@ class GridLayout:
         limit = proposal.length("height")
         if (
             self.reflow
+            # A zero width requests the intrinsic minimum.
             and proposal.width is not None
+            and proposal.width.value > pt(0)
             and limit is not None
             and exceeds(height, limit)
             and len(self.columns) > 1

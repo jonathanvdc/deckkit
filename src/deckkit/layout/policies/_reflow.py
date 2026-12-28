@@ -25,7 +25,7 @@ class ReflowCell:
         return max(plan.height, plan.size.height.value)
 
     def width_for_height(
-        self, limit: Length, current: LayoutDimension
+        self, limit: Length, current: LayoutDimension, tolerance: Length
     ) -> TrackRequirement | None:
         """Find a tested sufficient width, preserving the original ideal."""
         requirement = self.requirement
@@ -39,13 +39,16 @@ class ReflowCell:
 
         if fits(low):
             return requirement
-        high = current if fits(current) else requirement.ideal
-        if not fits(high):
+        if fits(current):
+            high = current
+        elif current != requirement.ideal and fits(requirement.ideal):
+            high = requirement.ideal
+        else:
             return None
         # Ordinary wrapping is a step function. A custom layout need not
         # be monotone, so this is a bounded heuristic, never a proof of fit.
-        for _ in range(20):
-            if high.value - low.value <= POINT_TOLERANCE:
+        for _ in range(48):
+            if high.value - low.value <= tolerance:
                 break
             middle = low.constant((low.value + high.value) / 2, "reflow probe")
             if fits(middle):
@@ -77,6 +80,8 @@ def reflow_requirements(
     excess: Length,
 ) -> Iterator[tuple[TrackRequirement, ...]]:
     """Offer additional minima to the ordinary track solver, row by row."""
+    # Errors in distinct column minima can add up at an exact fit.
+    tolerance = POINT_TOLERANCE / len(tracks.dimensions)
     natural = [pt(0)] * len(heights)
     widths = []
     for cell in cells:
@@ -91,7 +96,7 @@ def reflow_requirements(
     for limits in _row_limits(heights, savings, excess):
         adjusted = []
         for cell, current in zip(cells, widths):
-            demand = cell.width_for_height(limits[cell.row], current)
+            demand = cell.width_for_height(limits[cell.row], current, tolerance)
             if demand is None:
                 break
             adjusted.append(demand)

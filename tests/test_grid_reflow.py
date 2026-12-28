@@ -19,7 +19,7 @@ FLEX = ColumnWidth(weight=1)
 SENTENCE = "one two three four five six seven eight nine"
 
 
-def scene_for(*, reflow=True, columns=(FLEX, FLEX), trace=False, height=50):
+def scene_for(*, reflow=True, columns=(FLEX, FLEX), trace=False, height=50, width=200):
     grid = Grid(
         GridRow(Text(SENTENCE).fit_font(), Text("hello world").fit_font()),
         columns=columns,
@@ -29,7 +29,7 @@ def scene_for(*, reflow=True, columns=(FLEX, FLEX), trace=False, height=50):
     view = (
         FontSizeGroup(grid, sizes=[pt(14), pt(16)])
         .key("fit")
-        .frame(width=pt(200), height=pt(height))
+        .frame(width=pt(width), height=pt(height))
     )
     return Deck([Slide(view)]).inspect(trace=trace).slide(1).state()
 
@@ -110,3 +110,21 @@ def test_impossible_height_reports_the_original_measurement():
 def test_reflow_requires_bool():
     with pytest.raises(TypeError, match="reflow"):
         Grid(reflow=1)
+
+
+@pytest.mark.parametrize("trace", [True, False])
+def test_reflow_accepts_tight_shared_breakpoints(trace):
+    fit, grid = example(width=189.072, trace=trace)
+    assert fit.decisions.font_size == pt(16)
+    assert tuple(w.points for w in grid.decisions.column_widths) == pytest.approx(
+        (150.448, 38.624), abs=1e-6
+    )
+    assert grid.bounds.height <= pt(50)
+    narrower, _ = example(width=189.071, trace=trace)
+    assert narrower.decisions.font_size == pt(14)
+
+
+def test_minimum_width_probes_do_not_force_extra_columns_for_short_offers():
+    _, grid = example(width=0, height=50, trace=True)
+    _, ordinary = example(width=0, height=50, trace=True, reflow=False)
+    assert grid.decisions == ordinary.decisions
