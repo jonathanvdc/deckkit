@@ -38,11 +38,20 @@ def range_styles(
     return tuple(_RangeStyle(r, style) for r in selected.ranges)
 
 
+def _require_anchor(name: str | None) -> None:
+    if not isinstance(name, str) or not name:
+        raise ValueError("A range anchor must have a nonempty name")
+
+
 @dataclass(frozen=True)
 class _RangeEdit:
     selection: Selection
     style: SpanStyle | None
     key: str | None
+
+    def __post_init__(self) -> None:
+        if self.style is None or self.key is not None:
+            _require_anchor(self.key)
 
 
 class SelectableText(View):
@@ -53,8 +62,6 @@ class SelectableText(View):
 
     def anchor(self, name: str, selection: Selection) -> Self:
         """Export the measured bounds of a selected range for annotations."""
-        if not isinstance(name, str) or not name:
-            raise ValueError("A range anchor must have a nonempty name")
         return self._edit(_RangeEdit(selection, None, name))
 
     def style(
@@ -109,8 +116,7 @@ class _TextRanges(SelectableText):
         return self._with_style(selected, edit.style, edit.key)
 
     def _with_anchor(self, name: str, selected: ResolvedSelection) -> Self:
-        if not isinstance(name, str) or not name:
-            raise ValueError("A range anchor must have a nonempty name")
+        _require_anchor(name)
         if name in self._anchor_names():
             raise ValueError(f"Duplicate text anchor {name!r}")
         if not selected.lines and not any(

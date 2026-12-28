@@ -502,6 +502,11 @@ def test_static_and_computed_paragraphs_validate_before_rendering(deferred):
         Text.compose(part, text_role="")
     with pytest.raises(TypeError, match="InlineField"):
         Text.compose(part, Text("nested"))
+    paragraph = Text.compose(part)
+    with pytest.raises(ValueError, match="nonempty"):
+        paragraph.highlight("x", key="")
+    with pytest.raises(ValueError, match="nonempty"):
+        paragraph.anchor("", "x")
 
 
 def test_deferred_edits_apply_to_resolved_source_and_preserve_occurrences(tmp_path):
