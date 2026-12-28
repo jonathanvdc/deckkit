@@ -26,11 +26,13 @@ from deckkit.layout.policies import GridDecisions
 from deckkit.units import Length
 from deckkit.variables import Variable
 from deckkit.views import (
+    Code,
     ColumnWidth,
     Grid,
     GridCell,
     GridRow,
     InlineField,
+    SelectableText,
     SharedWidthGroup,
     Text,
     TextSpan,
@@ -65,6 +67,12 @@ def inspect_rewrite(graph: Graph, step: Rewrite, layout: LayoutNode) -> None:
     assert_type(diagram.edge(1).source, GraphEndpoint)
     assert_type(diagram.edge(1).source.port, Port)
     assert_type(diagram.node("x").tags, frozenset[str])
+
+
+def select(content: SelectableText, code: Code, text: Text) -> None:
+    assert_type(content.highlight("x").anchor("name", "x"), SelectableText)
+    assert_type(code.highlight("x"), Code)
+    assert_type(text.highlight("x"), Text)
 
 
 def compose(counter: Variable[int], node: LayoutNode) -> None:

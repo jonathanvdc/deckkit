@@ -34,8 +34,17 @@ from ..layout import (
     Placement,
     ProposedSize,
 )
-from ..selection import SourceIndex, TextSelection
-from ..theme import AccentColor, CodeTextStyle, Color, TextStyle, Typography
+from ..selection import Selection, SourceIndex, TextSelection
+from ..theme import (
+    AccentColor,
+    CodeTextStyle,
+    Color,
+    ColorStyle,
+    HighlightColor,
+    SpanStyle,
+    TextStyle,
+    Typography,
+)
 from ..tokens import DesignToken, TokenAssignment, TokenOverrides
 from ..units import Length, pt, require_length
 from ._ranges import _TextRanges
@@ -125,11 +134,32 @@ class Code(_TextRanges, CompositeView, BuildAnimatedView[tuple[str, ...]], _Soft
     """Syntax-aware code text without block-level decoration."""
 
     default_font_role = CodeTextStyle
-    _highlight_whole_lines = True
     document: CodeDocument
     animate_lines: bool
     _typing: Typing | None
     _reservation: SizeReservationSpec | None = None
+
+    def highlight(
+        self,
+        selection: Selection,
+        *,
+        background: ColorStyle = HighlightColor,
+        foreground: ColorStyle | None = None,
+        key: str | None = None,
+    ) -> Self:
+        """Highlight runs, or a full-width band for explicit code line selections."""
+        selected = self.source.resolve(selection)
+        style = SpanStyle(foreground=foreground, background=background)
+        if selected.lines is not None:
+            result = self._with_decoration(
+                selected, LineBand(fill=background), key, anchor_band=True
+            )
+            if foreground is not None:
+                result = result._with_style(
+                    selected, SpanStyle(foreground=foreground), None
+                )
+            return result
+        return self._with_style(selected, style, key)
 
     @overload
     def __init__(

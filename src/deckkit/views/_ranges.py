@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+from abc import abstractmethod
 from dataclasses import dataclass, field
-from typing import ClassVar
 
 from typing_extensions import Self
 
@@ -38,9 +38,52 @@ def range_styles(
     return tuple(_RangeStyle(r, style) for r in selected.ranges)
 
 
+@dataclass(frozen=True)
+class _RangeEdit:
+    selection: Selection
+    style: SpanStyle | None
+    key: str | None
+
+
+class SelectableText(View):
+    """Text whose selections resolve either immediately or at build time."""
+
+    @abstractmethod
+    def _edit(self, edit: _RangeEdit) -> Self: ...
+
+    def anchor(self, name: str, selection: Selection) -> Self:
+        """Export the measured bounds of a selected range for annotations."""
+        if not isinstance(name, str) or not name:
+            raise ValueError("A range anchor must have a nonempty name")
+        return self._edit(_RangeEdit(selection, None, name))
+
+    def style(
+        self,
+        selection: Selection,
+        style: SpanStyle,
+        *,
+        key: str | None = None,
+    ) -> Self:
+        if not isinstance(style, SpanStyle):
+            raise TypeError("Expected a SpanStyle")
+        return self._edit(_RangeEdit(selection, style, key))
+
+    def highlight(
+        self,
+        selection: Selection,
+        *,
+        background: ColorStyle = HighlightColor,
+        foreground: ColorStyle | None = None,
+        key: str | None = None,
+    ) -> Self:
+        """Highlight the selected text, optionally also exporting its bounds."""
+        return self.style(
+            selection, SpanStyle(foreground=foreground, background=background), key=key
+        )
+
+
 @dataclass(frozen=True, init=False)
-class _TextRanges(View):
-    _highlight_whole_lines: ClassVar[bool] = False
+class _TextRanges(SelectableText):
     _decorations: tuple[_Decoration, ...] = field(default=(), init=False)
     _range_styles: tuple[_RangeStyle, ...] = field(default=(), init=False)
     _range_anchors: tuple[tuple[str, ResolvedSelection], ...] = field(
@@ -58,9 +101,12 @@ class _TextRanges(View):
     def _anchor_names(self) -> set[str]:
         return {name for name, _ in self._range_anchors}
 
-    def anchor(self, name: str, selection: Selection) -> Self:
-        """Export the measured bounds of a literal or source slice for annotations."""
-        return self._with_anchor(name, self.source.resolve(selection))
+    def _edit(self, edit: _RangeEdit) -> Self:
+        selected = self.source.resolve(edit.selection)
+        if edit.style is None:
+            assert edit.key is not None
+            return self._with_anchor(edit.key, selected)
+        return self._with_style(selected, edit.style, edit.key)
 
     def _with_anchor(self, name: str, selected: ResolvedSelection) -> Self:
         if not isinstance(name, str) or not name:
@@ -76,15 +122,6 @@ class _TextRanges(View):
             result, "_range_anchors", (*self._range_anchors, (name, selected))
         )
         return result
-
-    def style(
-        self,
-        selection: Selection,
-        style: SpanStyle,
-        *,
-        key: str | None = None,
-    ) -> Self:
-        return self._with_style(self.source.resolve(selection), style, key)
 
     def _with_style(
         self, selected: ResolvedSelection, style: SpanStyle, key: str | None
@@ -120,25 +157,3 @@ class _TextRanges(View):
         item = _Decoration.make(name, decoration, anchor_band=anchor_band)
         object.__setattr__(result, "_decorations", (*self._decorations, item))
         return result
-
-    def highlight(
-        self,
-        selection: Selection,
-        *,
-        background: ColorStyle = HighlightColor,
-        foreground: ColorStyle | None = None,
-        key: str | None = None,
-    ) -> Self:
-        """Highlight runs, or a full-width band for explicit code line selections."""
-        selected = self.source.resolve(selection)
-        style = SpanStyle(foreground=foreground, background=background)
-        if self._highlight_whole_lines and selected.lines is not None:
-            result = self._with_decoration(
-                selected, LineBand(fill=background), key, anchor_band=True
-            )
-            if foreground is not None:
-                result = result._with_style(
-                    selected, SpanStyle(foreground=foreground), None
-                )
-            return result
-        return self._with_style(selected, style, key)

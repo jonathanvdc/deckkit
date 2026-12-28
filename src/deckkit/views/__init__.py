@@ -19,6 +19,7 @@ from ..selection import CodeSelection, Selection, TextRange, TextSelection
 from ..theme import Strikethrough, Underline
 from ..units import fr
 from ._code_edits import CodeEditUnit
+from ._ranges import SelectableText
 from .build_animation import BuildAnimatedView, BuildSlot
 from .canvas import Canvas
 from .code import (
@@ -103,6 +104,7 @@ __all__ = [
     "Path",
     "Rectangle",
     "SectionNumber",
+    "SelectableText",
     "Selection",
     "SharedWidthGroup",
     "Slide",
