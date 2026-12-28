@@ -34,10 +34,9 @@ class DrawableMath(Drawable):
 
     def parts(self, identities: tuple[tuple[Path, str], ...]) -> Iterator[DrawableMath]:
         """Project measured subtrees to independent shapes with local coordinates."""
-        positions = dict(self.geometry.root.walk())
         terms = dict(self.expression.walk())
         for path, identity in identities:
-            origin = positions[path]
+            origin = self.geometry.positions[path]
             box = origin.box
             if not box.height or not box.width:
                 continue

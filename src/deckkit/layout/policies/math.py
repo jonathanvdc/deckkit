@@ -9,7 +9,6 @@ from uharfbuzz import OTMathConstant
 
 from ..._font_fitting import FontSize
 from ...fonts import Font
-from ...geometry import Bounds
 from ...math._boxes import MathGeometry
 from ...math._font import MathMetrics
 from ...math._typeset import Typesetter
@@ -58,15 +57,15 @@ class MathLayout:
         baseline = pt(max(box.ascent, 0.68 * engine.em) + leading)
         height = baseline + pt(max(box.descent, 0.18 * engine.em) + leading)
         root = box.at(y=baseline.points)
-        terms = dict(root.walk()) if self.anchors else {}
+        geometry = MathGeometry(face, size, root)
         anchors = {
-            name: LocalAnchor(Bounds.union(terms[p].bounds for p in paths))
+            name: LocalAnchor(geometry.bounds_for(paths))
             for name, paths in self.anchors
         }
         return LayoutPlan.box(
             pt(box.width),
             height,
-            presentation_data=MathGeometry(face, size, root),
+            presentation_data=geometry,
             exports=LayoutExports(
                 anchors=anchors,
                 vertical_guides={

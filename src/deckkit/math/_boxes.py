@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, replace
+from functools import cached_property
+from types import MappingProxyType
 
 from ..fonts import ResolvedFont
 from ..geometry import Bounds
@@ -81,9 +83,16 @@ class MathGeometry:
     size: Length
     root: Positioned
 
+    @cached_property
+    def positions(self) -> Mapping[Path, Positioned]:
+        return MappingProxyType(dict(self.root.walk()))
+
+    def bounds_for(self, paths: Iterable[Path]) -> Bounds:
+        return Bounds.union(self.positions[path].bounds for path in paths)
+
     def ink(self) -> Iterator[tuple[Path, Glyph | Rule]]:
         """Yield marks in paint order, relative to the equation's top left."""
-        for path, placement in self.root.walk():
+        for path, placement in self.positions.items():
             for rule in placement.box.rules:
                 yield (
                     path,

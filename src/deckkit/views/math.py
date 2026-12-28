@@ -214,9 +214,8 @@ class _ExpandedMath(ExpandedPrimitive):
         layers: list[Drawable] = []
         paint = metadata.for_part()
         if self.backgrounds:
-            placements = dict(geometry.root.walk())
             for identity, match, color in self.backgrounds:
-                local = Bounds.union(placements[path].bounds for path in match)
+                local = geometry.bounds_for(match)
                 rect = local.translated(bounds.x, bounds.y)
                 layers.append(
                     DrawableRectangle(
