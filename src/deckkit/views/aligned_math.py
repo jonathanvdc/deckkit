@@ -16,7 +16,11 @@ _Cell = Union[str, MathExpr, Math, None]
 
 
 def _row(source: str | Iterable[_Cell]) -> GridRow:
-    items = parse_alignment(source) if isinstance(source, str) else tuple(source)
+    items: tuple[_Cell, ...]
+    if isinstance(source, str):
+        items = parse_alignment(source)
+    else:
+        items = tuple(source)
     if not any(item is not None for item in items):
         raise ValueError("Expected at least one expression per aligned row")
     return GridRow(
