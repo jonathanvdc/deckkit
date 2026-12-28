@@ -11,7 +11,7 @@ from ..geometry import PathGeometry, Point
 from ..graphs import Boundary, Port
 from ..layout import AnchorGeometry
 from ..spatial import proximity
-from ..units import POINT_TOLERANCE, Length, exceeds, matches, pt
+from ..units import POINT_TOLERANCE, Length, exceeds, pt
 from .checks import DiagnosticCode, SceneCheck
 from .diagnostics import Diagnostic, Severity
 from .graphs import GraphEdge, GraphEndpoint, GraphInspection
@@ -30,25 +30,12 @@ class AttachmentFailure:
     assigned: Point | None
 
 
-def _attached(endpoint: GraphEndpoint) -> bool:
-    point, anchor = endpoint.point, endpoint.anchor
-    if point is None or anchor is None:
-        return False
-    if isinstance(endpoint.port.attachment, Boundary):
-        region = anchor.region
-        return region.contains(point, inset=-POINT_TOLERANCE) and not region.contains(
-            point, inset=POINT_TOLERANCE
-        )
-    expected = endpoint.assigned
-    return (
-        expected is not None
-        and matches(expected.x, point.x)
-        and matches(expected.y, point.y)
-    )
-
-
-def valid_attachments(graph: Selection | None = None) -> SceneCheck:
-    """Check visible contacts at the assigned slot or on the requested boundary."""
+def valid_attachments(
+    graph: Selection | None = None, *, require_boundary: bool = False
+) -> SceneCheck:
+    """Verify port assignments and optionally require contact with the outline."""
+    if not isinstance(require_boundary, bool):
+        raise TypeError("require_boundary must be a bool")
 
     def check(scene: SceneInspection) -> Iterator[Diagnostic]:
         for diagram in scene.layout.graphs(graph):
@@ -56,18 +43,20 @@ def valid_attachments(graph: Selection | None = None) -> SceneCheck:
                 if edge.placement.hidden:
                     continue
                 for end, contact in (("source", edge.source), ("target", edge.target)):
-                    if _attached(contact):
+                    attached = contact.attached
+                    if attached and (not require_boundary or contact.on_boundary):
                         continue
                     port = contact.port
                     target = f"node {port.node!r}"
                     if port.member is not None:
                         target += f" member {port.member!r}"
+                    expected = "outline of" if attached else "requested port on"
                     details = AttachmentFailure(port, contact.point, contact.assigned)
                     yield Diagnostic(
                         DiagnosticCode.INVALID_ATTACHMENT,
                         Severity.WARNING,
                         scene.at(edge.placement),
-                        f"Edge {end} misses the requested port on {target}",
+                        f"Edge {end} misses the {expected} {target}",
                         details,
                         group_key=(end, details),
                     )

@@ -7,9 +7,10 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 from ..geometry import PathGeometry, Point
-from ..graphs import Graph, Port
+from ..graphs import Boundary, Graph, Port
 from ..graphs._decisions import GraphDecisions, PortBinding
 from ..layout import AnchorGeometry
+from ..units import POINT_TOLERANCE, matches
 from .queries import LayoutQuery, Selection, root_selector
 from .snapshot import LayoutNode
 
@@ -22,6 +23,29 @@ class GraphEndpoint:
     anchor: AnchorGeometry | None
     assigned: Point | None
     point: Point | None
+
+    @property
+    def on_boundary(self) -> bool:
+        """Whether the untrimmed contact lies on the actual oriented outline."""
+        if self.point is None or self.anchor is None:
+            return False
+        region = self.anchor.region
+        return region.contains(
+            self.point, inset=-POINT_TOLERANCE
+        ) and not region.contains(self.point, inset=POINT_TOLERANCE)
+
+    @property
+    def attached(self) -> bool:
+        """Whether the route meets the requested boundary or assigned point."""
+        if isinstance(self.port.attachment, Boundary):
+            return self.on_boundary
+        return (
+            self.anchor is not None
+            and self.point is not None
+            and self.assigned is not None
+            and matches(self.assigned.x, self.point.x)
+            and matches(self.assigned.y, self.point.y)
+        )
 
 
 @dataclass(frozen=True)

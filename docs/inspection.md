@@ -528,7 +528,11 @@ Boundary ports have no fixed assignment. Hidden routes can keep their
 slots. Unavailable routes have no assignment, contact or path.
 
 `valid_attachments()` checks visible routes against each requested
-boundary or assigned point. `minimum_edge_clearance(pt(4), graph="formula")`
+boundary or assigned point. This is also available as `endpoint.attached`.
+Set `require_boundary=True` to additionally require `endpoint.on_boundary`
+for every visible contact. This catches side slots outside rotated shapes
+as well as intentional offsets and center attachments.
+`minimum_edge_clearance(pt(4), graph="formula")`
 checks visible paths against other nodes and siblings of member ports.
 An edge may leave its own enclosure. Re-entering an endpoint is a
 conflict even when clearance is zero. Pass the checks to `LayoutOverlay`

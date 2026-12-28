@@ -283,3 +283,29 @@ def test_port_stability_describes_moved_and_retargeted_member_contacts():
     assert "source changed from anchor 'x'" in issue.message
     assert "to anchor 'y'" in issue.message
     assert "target moved 10 pt down" in issue.message
+
+
+@pytest.mark.parametrize("attachment", [Distributed("bottom"), "bottom", None])
+def test_oblique_member_distinguishes_the_assigned_slot_from_the_outline(attachment):
+    port = (
+        Port("a", "x", side=attachment)
+        if isinstance(attachment, str)
+        else Port("a", "x", attachment)
+    )
+    node = NodeGroup({"x": Rectangle().frame(width=pt(80), height=pt(20))}).rotation(45)
+    scene = inspect(
+        Graph(
+            {"a": node, "b": "B"}, [Edge(port, "b", key="edge")], layout=LayeredLayout()
+        )
+    )
+    contact = scene.layout.graph().edge("edge").source
+    assert contact.attached
+    assert not scene.check(valid_attachments())
+    issues = scene.check(valid_attachments(require_boundary=True))
+    if attachment is None:
+        assert contact.on_boundary
+        assert not issues
+    else:
+        assert not contact.on_boundary
+        (issue,) = issues
+        assert "source misses the outline of node 'a' member 'x'" in issue.message
