@@ -24,7 +24,11 @@ from deckkit.views.semantic import Terminal
 
 class Walkthrough(Slide):
     def __init__(
-        self, title: str, evolution: CodeEvolution, builds: SlideTimeline, font: Font
+        self,
+        title: str,
+        evolution: CodeEvolution[str],
+        builds: SlideTimeline,
+        font: Font,
     ) -> None:
         self.title = title
         self.evolution = evolution
@@ -63,14 +67,10 @@ def _state(version: str, focus: int, caption: str, *, changes: bool = True) -> S
 
 def make_deck(theme: ClarityTheme, code_font: Font) -> Deck:
     guarded = CodeEvolution.from_text(
-        (
-            "initial",
-            "items = load()\nresult = transform(items, limit=10)\nsave(result)",
-        ),
-        (
-            "guarded",
-            "items = load()\nif items:\n    result = transform(items, limit=25)\n    save(result)",
-        ),
+        {
+            "initial": "items = load()\nresult = transform(items, limit=10)\nsave(result)",
+            "guarded": "items = load()\nif items:\n    result = transform(items, limit=25)\n    save(result)",
+        },
         language="python",
     )
     guarded_builds = SlideTimeline(
@@ -96,10 +96,9 @@ def make_deck(theme: ClarityTheme, code_font: Font) -> Deck:
         ),
     )
     pipeline = CodeEvolution.from_text(
-        (
-            "pipeline",
-            "records = read_source()\nclean = normalize(records)\nreport = summarize(clean)\npublish(report)",
-        ),
+        {
+            "pipeline": "records = read_source()\nclean = normalize(records)\nreport = summarize(clean)\npublish(report)"
+        },
         language="python",
     )
     pipeline_builds = SlideTimeline(

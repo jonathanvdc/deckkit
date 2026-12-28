@@ -23,14 +23,10 @@ def _text(lines: Iterable[CodeLine]) -> list[str]:
 
 def test_prepares_insertions_edits_reordering_and_indentation():
     evolution = CodeEvolution.from_text(
-        (
-            "initial",
-            "items = load()\nresult = transform(items, limit=10)\nsave(result)\nfinish()",
-        ),
-        (
-            "guarded",
-            "items = load()\nif items:\n    result = transform(items, limit=25)\n    finish()\n    save(result)",
-        ),
+        {
+            "initial": "items = load()\nresult = transform(items, limit=10)\nsave(result)\nfinish()",
+            "guarded": "items = load()\nif items:\n    result = transform(items, limit=25)\n    finish()\n    save(result)",
+        },
     )
     before = evolution.at("initial").lines
     after = evolution.at("guarded", focus=3).lines
@@ -50,9 +46,8 @@ def test_prepares_insertions_edits_reordering_and_indentation():
 
 def test_repeated_lines_use_local_anchors_and_explicit_keys_handle_rewrites():
     evolution = CodeEvolution(
-        (
-            "before",
-            (
+        {
+            "before": (
                 CodeLine("begin()"),
                 CodeLine("log()"),
                 CodeLine("middle()"),
@@ -60,10 +55,7 @@ def test_repeated_lines_use_local_anchors_and_explicit_keys_handle_rewrites():
                 CodeLine("end()"),
                 CodeLine("close()", key="last"),
             ),
-        ),
-        (
-            "after",
-            (
+            "after": (
                 CodeLine("begin()"),
                 CodeLine("log()"),
                 CodeLine("middle()"),
@@ -72,7 +64,7 @@ def test_repeated_lines_use_local_anchors_and_explicit_keys_handle_rewrites():
                 CodeLine("end()"),
                 CodeLine("write_report()", key="last"),
             ),
-        ),
+        },
     )
     old = evolution.at("before").lines
     new = evolution.at("after").lines
@@ -84,8 +76,7 @@ def test_repeated_lines_use_local_anchors_and_explicit_keys_handle_rewrites():
 
 def test_complete_source_is_highlighted_and_empty_versions_are_supported():
     evolution = CodeEvolution.from_text(
-        ("empty", ""),
-        ("source", 'value = """\nmultiline\n"""\n'),
+        {"empty": "", "source": 'value = """\nmultiline\n"""\n'},
         language="python",
     )
     assert _text(evolution.at("empty").lines) == [""]
@@ -119,14 +110,10 @@ def test_layered_marks_keep_contiguous_bands_independent_of_row_marks(compiler):
 @pytest.mark.parametrize("axes", [None, "both"])
 def test_evolution_exports_motion_and_independent_band_fades(compiler, tmp_path, axes):
     evolution = CodeEvolution.from_text(
-        (
-            "initial",
-            "items = load()\nresult = transform(items, limit=10)\nsave(result)",
-        ),
-        (
-            "guarded",
-            "items = load()\nif items:\n    result = transform(items, limit=25)\n    save(result)",
-        ),
+        {
+            "initial": "items = load()\nresult = transform(items, limit=10)\nsave(result)",
+            "guarded": "items = load()\nif items:\n    result = transform(items, limit=25)\n    save(result)",
+        },
     )
 
     class Demo(Slide):
@@ -194,21 +181,23 @@ def test_documents_are_reusable_in_listings_diffs_and_evolution():
 
     first = CodeDocument((CodeLine("before", key="operation"),))
     second = CodeDocument((CodeLine("after", key="operation"),))
-    changed = CodeEvolution(("a", first), ("b", second)).at("b")
+    changed = CodeEvolution({"a": first, "b": second}).at("b")
     assert changed.source.resolve(CodeSelection.line("operation")).lines == (1, 1)
     assert (
         Diff.from_documents(first, second).hunks[0].lines[1].content is second.lines[0]
     )
     source = "x\r\ny\r\n"
-    assert CodeEvolution.from_text(("v", source)).at("v").text == Code(source).text
+    assert CodeEvolution.from_text({"v": source}).at("v").text == Code(source).text
 
 
 def test_focus_tracks_a_named_line_or_a_subexpression(compiler):
     from deckkit.views import CodeSelection
 
     versions = CodeEvolution(
-        ("before", (CodeLine("return x", key="answer"),)),
-        ("after", (CodeLine("log()"), CodeLine("    return x", key="answer"))),
+        {
+            "before": (CodeLine("return x", key="answer"),),
+            "after": (CodeLine("log()"), CodeLine("    return x", key="answer")),
+        },
     )
     for version, row in [("before", 0), ("after", 1)]:
         code = versions.at(version, focus=CodeSelection.line("answer"))
@@ -230,10 +219,7 @@ def test_evolution_reserves_independent_maxima_for_styled_listings(compiler):
     from deckkit.themes import CodeTextStyle, Typography
 
     versions = CodeEvolution.from_text(
-        ("empty", ""),
-        ("short", "x"),
-        ("tall", "a\nb\nc"),
-        ("wide", "    a much wider line"),
+        {"empty": "", "short": "x", "tall": "a\nb\nc", "wide": "    a much wider line"},
     )
 
     def measure(version, **kwargs):
@@ -266,7 +252,7 @@ def test_evolution_reserves_independent_maxima_for_styled_listings(compiler):
 def test_focus_band_spans_reserved_listing_even_when_right_aligned(compiler, axes):
     from deckkit.geometry import RelativePoint
 
-    versions = CodeEvolution.from_text(("short", "x"), ("long", "longer listing\nx"))
+    versions = CodeEvolution.from_text({"short": "x", "long": "longer listing\nx"})
     listing = versions.at(
         "short", axes=axes, alignment=RelativePoint.bottom_right, focus=1
     )
@@ -281,10 +267,9 @@ def test_focus_band_spans_reserved_listing_even_when_right_aligned(compiler, axe
 
 def test_authored_mark_keys_cannot_collide_with_generated_bands(compiler):
     versions = CodeEvolution(
-        ("a", [CodeLine("x", key="k")]),
-        (
-            "b",
-            [
+        {
+            "a": [CodeLine("x", key="k")],
+            "b": [
                 CodeLine(
                     "y",
                     key="k",
@@ -294,7 +279,7 @@ def test_authored_mark_keys_cannot_collide_with_generated_bands(compiler):
                     ),
                 )
             ],
-        ),
+        },
     )
     before, after = (versions.at(v, focus=1) for v in ("a", "b"))
     assert before.lines[0].marks[-1] == after.lines[0].marks[-1]
@@ -307,7 +292,7 @@ def test_version_formatting_measures_all_wrapped_peers_once():
     from deckkit.themes import ClarityTheme
 
     compiler = Compiler(ClarityTheme())
-    versions = CodeEvolution.from_text(("short", "x"), ("long", "f(first, second)"))
+    versions = CodeEvolution.from_text({"short": "x", "long": "f(first, second)"})
     applied = []
 
     def layout(name, formatting):
@@ -331,14 +316,14 @@ def test_version_formatting_measures_all_wrapped_peers_once():
         measure("short").height < measure("long").height == left.height == right.height
     )
     assert applied == ["short", "long"]
-    assert versions.changes("long") == formatted.changes("long")
+    assert versions.compare("long") == formatted.compare("long")
 
 
 def test_evolution_reserves_space_for_version_specific_range_typography(compiler):
     from deckkit.fonts import Font
     from deckkit.themes import SpanStyle, Typography
 
-    versions = CodeEvolution.from_text(("before", "x"), ("after", "y"))
+    versions = CodeEvolution.from_text({"before": "x", "after": "y"})
     style = SpanStyle(font=Typography(Font("Source Code Pro"), pt(64)))
     formatted = versions.formatted(
         lambda name, listing: listing.style("y", style) if name == "after" else listing
@@ -363,7 +348,7 @@ def test_evolution_reserves_space_for_version_specific_range_typography(compiler
 def test_formatting_preserves_document_identity_and_reports_the_failing_version():
     from deckkit.views import CodeDocument, CodeFormat
 
-    versions = CodeEvolution.from_text(("one", "print(x)"), ("two", "print(y)"))
+    versions = CodeEvolution.from_text({"one": "print(x)", "two": "print(y)"})
     with pytest.raises(ValueError, match="two.*'x'"):
         versions.formatted(lambda _, fmt: fmt.soft_breaks("x"))
     with pytest.raises(TypeError, match="one.*SpanStyle") as problem:
@@ -382,7 +367,7 @@ def test_formatted_code_reuses_resolved_selections_and_keeps_line_keys(compiler)
     doc = CodeDocument((CodeLine("return one + two", key="result"),))
     style = SpanStyle(text_role="value")
     versions = (
-        CodeEvolution(("only", doc))
+        CodeEvolution({"only": doc})
         .formatted(lambda _, fmt: fmt.soft_breaks("two"))
         .formatted(
             lambda _, fmt: fmt.style(CodeSelection.within("result", "one"), style)

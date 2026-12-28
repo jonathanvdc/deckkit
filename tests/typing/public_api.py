@@ -699,16 +699,16 @@ def check_api(compiler: Compiler) -> None:
     Code(formatting, language="python")  # type: ignore[call-overload]
     Code(formatting, CodeLine("y"))  # type: ignore[call-overload]
     assert_type(
-        CodeEvolution(("first", doc)).formatted(lambda _, fmt: fmt.soft_breaks("x")),
-        CodeEvolution,
+        CodeEvolution({"first": doc}).formatted(lambda _, fmt: fmt.soft_breaks("x")),
+        CodeEvolution[str],
     )
-    delta = CodeEvolution(("first", doc)).changes("first")
+    delta = CodeEvolution({"first": doc}).compare("first")
     assert_type(delta, CodeComparison)
     assert_type(delta.lines("edited", side=side), tuple[TextSelection, ...])
     assert_type(delta.ranges("edited", unit=unit), tuple[TextRange, ...])
-    assert_type(CodeEvolution(("first", doc)).at("first", focus="x"), Code)
+    assert_type(CodeEvolution({"first": doc}).at("first", focus="x"), Code)
     assert_type(
-        CodeEvolution(("first", doc)).at("first", axes="both").anchor("term", "x"),
+        CodeEvolution({"first": doc}).at("first", axes="both").anchor("term", "x"),
         Code,
     )
     assert_type(CodeBlock(Code("print('hello')")), CodeBlock)

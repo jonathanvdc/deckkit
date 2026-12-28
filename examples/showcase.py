@@ -128,8 +128,7 @@ _TOTALS = f"{_BASELINE_MS} ms to {_IMPROVED_MS} ms"
 _RUN_BEFORE = "passes = load()\nsave(passes)"
 _RUN_AFTER = "passes = load()\nif passes:\n    save(passes)"
 _EVOLUTION = CodeEvolution.from_text(
-    ("initial", _RUN_BEFORE),
-    ("guarded", _RUN_AFTER),
+    {"initial": _RUN_BEFORE, "guarded": _RUN_AFTER},
 )
 
 _CODE_INK = Color("#DCEBE2")
@@ -676,11 +675,11 @@ _EVOLUTION_CODE = Walkthrough(
     "Select a code version on each click",
     "The listing and terminal read the same authored slide states",
     r"""
-    versions = CodeEvolution.from_text(
-        ("initial", "passes = load()\nsave(passes)"),
-        ("guarded", "passes = load()\nif passes:\n"
-                    "    save(passes)"),
-    )
+    versions = CodeEvolution.from_text({
+        "initial": "passes = load()\nsave(passes)",
+        "guarded": "passes = load()\nif passes:\n"
+                   "    save(passes)",
+    })
     timeline = SlideTimeline.advance_through(
         State(version="initial", focus=1, entries=0),
         State(version="guarded", focus=2, entries=2),

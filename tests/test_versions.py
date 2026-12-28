@@ -19,3 +19,12 @@ def test_versions_preserve_order_and_predecessors():
         Versions({})
     with pytest.raises(ValueError, match="None"):
         Versions({None: "invalid"})
+
+
+def test_version_keys_need_not_be_strings():
+    from deckkit.views import CodeEvolution
+
+    code = CodeEvolution.from_text({10: "x", 3: "y", 17: "z"})
+    assert code.versions.previous(3).text == "x"
+    assert code.compare(17, since=10).before.text == "x"
+    assert code.at(3).text == "y"

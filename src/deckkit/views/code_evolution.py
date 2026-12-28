@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Mapping, Sequence
 from copy import copy
 from dataclasses import dataclass, replace
-from types import MappingProxyType
+from typing import Generic, TypeVar
 
 from ..animation import Animation, FallbackPolicy, Transition
+from ..evolution import Versions
 from ..geometry import RelativePoint
 from ..layout import Axes
 from ..selection import Selection, TextSelection
@@ -17,6 +18,8 @@ from .code_document import CodeDocument, CodeHighlighter, CodeLine, CodeMark, _s
 from .code_format import CodeFormat
 from .decorations import Outline
 from .modifier_views import SizeReservationSpec
+
+_K = TypeVar("_K", bound=Hashable)
 
 
 @dataclass(frozen=True)
@@ -54,32 +57,27 @@ def _line_keys(
 
 
 @dataclass(frozen=True, init=False)
-class CodeEvolution:
+class CodeEvolution(Generic[_K]):
     """Prepare named code versions once, then select them from slide state.
 
-    Pass structured versions as pairs of a name and a sequence of CodeLine
+    Pass structured versions as a mapping to documents or sequences of CodeLine
     values. A repeated explicit line key identifies the same line across builds.
     """
 
     language: str | None
-    _versions: Mapping[str, _Version]
+    versions: Versions[_K, CodeDocument]
+    _versions: Versions[_K, _Version]
     _mark_prefix: str
 
     def __init__(
         self,
-        *versions: tuple[str, CodeDocument | Sequence[CodeLine]],
+        versions: Mapping[_K, CodeDocument | Sequence[CodeLine]],
+        *,
         language: str | None = None,
     ) -> None:
         _scope(language, "CodeEvolution.language")
-        if not versions:
-            raise ValueError("CodeEvolution requires at least one version")
-
-        documents: dict[str, CodeDocument] = {}
-        for name, source in versions:
-            if not isinstance(name, str) or not name.strip() or name in documents:
-                raise ValueError(
-                    "CodeEvolution version names must be nonempty and unique"
-                )
+        documents: dict[_K, CodeDocument] = {}
+        for name, source in Versions(versions).items():
             document = (
                 source
                 if isinstance(source, CodeDocument)
@@ -110,7 +108,7 @@ class CodeEvolution:
         while prefix in prefixes:
             prefix = "_" + prefix
         object.__setattr__(self, "_mark_prefix", prefix)
-        prepared: dict[str, _Version] = {}
+        prepared: dict[_K, _Version] = {}
         previous = CodeDocument((CodeLine(),), language)
         keys: tuple[str, ...] = ()
         for index, (name, document) in enumerate(documents.items()):
@@ -121,39 +119,38 @@ class CodeEvolution:
             prepared[name] = _Version(index, comparison, keys, CodeFormat(document))
             previous = document
         object.__setattr__(self, "language", language)
-        object.__setattr__(self, "_versions", MappingProxyType(prepared))
+        sources = Versions(prepared)
+        object.__setattr__(self, "_versions", sources)
+        object.__setattr__(self, "versions", sources.map(lambda _, v: v.document))
 
     @classmethod
     def from_text(
         cls,
-        *versions: tuple[str, str],
+        versions: Mapping[_K, str],
+        *,
         language: str | None = None,
         highlighter: CodeHighlighter | None = None,
-    ) -> CodeEvolution:
+    ) -> CodeEvolution[_K]:
         """Prepare source versions, optionally highlighting each complete snippet."""
         return cls(
-            *(
-                (
-                    name,
-                    CodeDocument.from_text(
-                        source, language=language, highlighter=highlighter
-                    ),
+            Versions(versions).map(
+                lambda _, source: CodeDocument.from_text(
+                    source, language=language, highlighter=highlighter
                 )
-                for name, source in versions
             )
         )
 
     def formatted(
-        self, format_listing: Callable[[str, CodeFormat], CodeFormat]
-    ) -> CodeEvolution:
+        self, format_listing: Callable[[_K, CodeFormat], CodeFormat]
+    ) -> CodeEvolution[_K]:
         """Apply source-preserving formatting once to every named version.
 
         Use soft_breaks and range styles here so size reservations measure
         the formatted peers too. Return a format for the supplied document,
         which already has its language resolved. Apply view modifiers to at().
         """
-        versions = {}
-        for name, version in self._versions.items():
+
+        def apply(name: _K, version: _Version) -> _Version:
             try:
                 formatting = format_listing(name, version.formatting)
             except TypeError as error:
@@ -166,12 +163,13 @@ class CodeEvolution:
                 raise ValueError(
                     f"Format for {name!r} must preserve the source document"
                 )
-            versions[name] = replace(version, formatting=formatting)
+            return replace(version, formatting=formatting)
+
         result = copy(self)
-        object.__setattr__(result, "_versions", MappingProxyType(versions))
+        object.__setattr__(result, "_versions", self._versions.map(apply))
         return result
 
-    def changes(self, version: str, *, since: str | None = None) -> CodeComparison:
+    def compare(self, version: _K, *, since: _K | None = None) -> CodeComparison:
         """Compare a version to its predecessor, or to a named baseline.
 
         The first version follows an empty document. A named baseline
@@ -184,7 +182,7 @@ class CodeEvolution:
 
     def at(
         self,
-        version: str,
+        version: _K,
         *,
         focus: Selection | int | None = None,
         show_changes: bool = True,

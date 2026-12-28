@@ -102,23 +102,25 @@ def test_code_evolution_exposes_the_comparison_behind_default_marks():
     from deckkit.views import CodeEvolution
 
     versions = CodeEvolution.from_text(
-        ("first", "run(10)"), ("second", "run(100)"), ("third", "start()\nrun(100)")
+        {"first": "run(10)", "second": "run(100)", "third": "start()\nrun(100)"}
     )
-    assert versions.changes("first").before.text == ""
+    assert versions.compare("first").before.text == ""
     assert not versions.at("first").lines[0].marks
-    diff = versions.changes("second")
+    diff = versions.compare("second")
     assert diff.changes[0].kinds == {"edited"}
     assert versions.at("second").lines[0].marks[0].role == "edited"
-    assert not versions.changes("third").lines("edited")
-    assert versions.changes("third", since="first").lines("edited")
+    assert not versions.compare("third").lines("edited")
+    assert versions.compare("third", since="first").lines("edited")
 
 
 def test_generated_matching_keys_never_collide_with_later_explicit_keys():
     from deckkit.views import CodeEvolution
 
     evolution = CodeEvolution(
-        ("before", (CodeLine("start()"),)),
-        ("after", (CodeLine("start()"), CodeLine("new()", key="auto:0:0"))),
+        {
+            "before": (CodeLine("start()"),),
+            "after": (CodeLine("start()"), CodeLine("new()", key="auto:0:0")),
+        },
     )
     old = evolution.at("before").lines[0]
     first, second = evolution.at("after").lines
@@ -141,13 +143,15 @@ def test_evolution_retains_keyed_blank_lines_and_infers_one_language():
     from deckkit.views import CodeEvolution
 
     versions = CodeEvolution(
-        ("initial", (CodeLine("", key="placeholder"),)),
-        ("next", CodeDocument((CodeLine("x", key="placeholder"),), "custom")),
+        {
+            "initial": (CodeLine("", key="placeholder"),),
+            "next": CodeDocument((CodeLine("x", key="placeholder"),), "custom"),
+        },
     )
-    first = versions.changes("initial")
+    first = versions.compare("initial")
     assert first.before.language == first.after.language == "custom"
     assert first.changes[0].after.line.key == "placeholder"
-    assert versions.changes("next").changes[0].kinds == {"edited"}
+    assert versions.compare("next").changes[0].kinds == {"edited"}
     assert versions.at("initial", focus=1).lines[0].key == "placeholder"
 
 

@@ -140,7 +140,7 @@ before = CodeDocument.from_text("return price", language="python")
 after = CodeDocument.from_text("return price * count", language="python")
 listing = Code(after).highlight(CodeSelection.token("keyword"))
 comparison = Diff.from_documents(before, after, layout="split")
-versions = CodeEvolution(("original", before), ("scaled", after))
+versions = CodeEvolution({"original": before, "scaled": after})
 focused = versions.at("scaled", focus="count")
 ```
 
@@ -223,8 +223,10 @@ from deckkit.views.semantic import CodeBlock
 from deckkit.views.slides import TitledSlide
 
 evolution = CodeEvolution.from_text(
-    ("initial", "data = load()\nsave(data)"),
-    ("guarded", "data = load()\nif data:\n    save(data)"),
+    {
+        "initial": "data = load()\nsave(data)",
+        "guarded": "data = load()\nif data:\n    save(data)",
+    },
     language="python",
 )
 
@@ -277,7 +279,7 @@ from deckkit.units import pt
 from deckkit.views import CodeEvolution
 
 calls = CodeEvolution.from_text(
-    ("short", "f(a, second)"), ("long", "f(first, second)")
+    {"short": "f(a, second)", "long": "f(first, second)"}
 ).formatted(lambda name, listing: listing.soft_breaks("second", align_after="("))
 preview = calls.at("short", axes="both").frame(width=pt(130))
 ```
@@ -306,7 +308,7 @@ PowerPoint with `python -m examples.code_evolution output/code-evolution.pptx`.
 ### Select the parts that changed
 
 Use a `CodeComparison` between two documents to decorate either listing.
-`evolution.changes("new")` returns the comparison used by the default
+`evolution.compare("new")` returns the comparison used by the default
 change bands. The first version follows an empty document. Pass
 `since="original"` for a direct comparison with any other version.
 
@@ -314,8 +316,8 @@ change bands. The first version follows an empty document. Pass
 from deckkit.themes import Color
 from deckkit.views import Code, CodeEvolution, Underline
 
-versions = CodeEvolution.from_text(("old", "print(total)"), ("new", "print(totals)"))
-changes = versions.changes("new")
+versions = CodeEvolution.from_text({"old": "print(total)", "new": "print(totals)"})
+changes = versions.compare("new")
 listing = Code(changes.after)
 for part in changes.ranges("edited", unit="grapheme"):
     listing = listing.decorate(part, Underline(Color("#157A50")))
