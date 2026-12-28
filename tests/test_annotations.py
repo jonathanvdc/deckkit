@@ -346,10 +346,13 @@ def test_custom_annotation_receives_target_geometry_mapping(compiler):
             return Plan()
 
     scene = compiler.compile_view(
-        Annotated(Text("Input").key("content"), Custom()), inspect=True
+        Annotated(Text("Input").key("content"), Custom().tag("badge")), inspect=True
     )
     content = scene.layout.find(key="content").bounds
-    assert scene.layout.find(key="placed").bounds.x == content.x + content.width
+    assert (
+        scene.layout.find(key="placed", tag="badge").bounds.x
+        == content.x + content.width
+    )
 
 
 @pytest.mark.parametrize("forward", [False, True])

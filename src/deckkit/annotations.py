@@ -251,7 +251,8 @@ class Annotation(ABC):
         object.__setattr__(result, "tags", self.tags | tag_set((name, *others)))
         return result
 
-    def _apply_modifiers(self, view: View) -> View:
+    def _placement_view(self) -> View:
+        view = self.view
         if self.tags:
             view = view._with(("tags", self.tags))
         if self.key is not None:
@@ -328,9 +329,7 @@ class Connector(Annotation):
         stroke = self.stroke
         if not isinstance(stroke, Stroke):
             stroke = Stroke(style=stroke, width=DEFAULT_CONNECTOR_WIDTH)
-        return self._apply_modifiers(
-            _Connector(self.start_marker, self.end_marker, stroke)
-        )
+        return _Connector(self.start_marker, self.end_marker, stroke)
 
     def _resolve_endpoint(
         self,
@@ -426,7 +425,7 @@ class Label(Annotation):
 
     @property
     def view(self) -> View:
-        return self._apply_modifiers(self.content)
+        return self.content
 
     def resolve(self, lookup: Callable[[str], ViewIdentity]) -> ResolvedLabel:
         return ResolvedLabel(
@@ -451,7 +450,7 @@ class Annotated(LayoutView):
         object.__setattr__(self, "annotations", tuple(annotations))
         super().__init__(
             _as_view(content, "Annotated.content"),
-            *(annotation.view for annotation in annotations),
+            *(annotation._placement_view() for annotation in annotations),
             *(
                 _Connector("none", "none", a.leader)
                 for a in annotations
