@@ -13,8 +13,10 @@ from .expressions import (
     Symbol,
     SymbolKind,
 )
+from .geometry import MathGeometry
 from .parser import MathSyntaxError, parse_math
 from .selection import MathSelection
+from .typesetting import typeset
 
 __all__ = [
     "Delimited",
@@ -22,6 +24,7 @@ __all__ = [
     "MathChangeKind",
     "MathComparison",
     "MathExpr",
+    "MathGeometry",
     "MathSelection",
     "MathSyntaxError",
     "Matrix",
@@ -34,4 +37,5 @@ __all__ = [
     "TermChange",
     "TermReference",
     "parse_math",
+    "typeset",
 ]

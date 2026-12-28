@@ -9,14 +9,13 @@ from fontTools.pens.svgPathPen import SVGPathPen
 
 from ..drawables.math import DrawableMath
 from ..fonts import ResolvedFont
-from ..math._boxes import Rule
-from ..math._font import math_font
+from ..math.geometry import Rule, draw_glyph
 
 
 @lru_cache(maxsize=2048)
 def _outline(face: ResolvedFont, index: int) -> str:
     pen = SVGPathPen(None)
-    math_font(face).draw_glyph_with_pen(index, pen)
+    draw_glyph(face, index, pen)
     return str(pen.getCommands())
 
 

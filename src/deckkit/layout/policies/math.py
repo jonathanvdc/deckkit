@@ -5,16 +5,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from uharfbuzz import OTMathConstant
-
 from ..._font_fitting import FontSize
 from ...fonts import Font
-from ...math._boxes import MathGeometry
-from ...math._font import MathMetrics
-from ...math._typeset import Typesetter
 from ...math.expressions import MathExpr
 from ...math.selection import Match
-from ...units import Length, pt
+from ...math.typesetting import typeset
+from ...units import Length
 from .. import (
     CAP_CENTER,
     FIRST_BASELINE,
@@ -51,27 +47,21 @@ class MathLayout:
     ) -> LayoutPlan:
         size = context.environment.get(FontSize) or self.size
         face = context.font_resolver.resolve(self.font)
-        engine = Typesetter(MathMetrics(face, size.points), self.display)
-        box = engine.layout(self.expression)
-        leading = engine.metrics.constant(OTMathConstant.MATH_LEADING) / 2
-        baseline = pt(max(box.ascent, 0.68 * engine.em) + leading)
-        height = baseline + pt(max(box.descent, 0.18 * engine.em) + leading)
-        root = box.at(y=baseline.points)
-        geometry = MathGeometry(face, size, root)
+        geometry = typeset(self.expression, font=face, size=size, display=self.display)
         anchors = {
             name: LocalAnchor(geometry.bounds_for(paths))
             for name, paths in self.anchors
         }
         return LayoutPlan.box(
-            pt(box.width),
-            height,
+            geometry.width,
+            geometry.height,
             presentation_data=geometry,
             exports=LayoutExports(
                 anchors=anchors,
                 vertical_guides={
-                    FIRST_BASELINE: baseline,
-                    LAST_BASELINE: baseline,
-                    CAP_CENTER: baseline - pt(engine.axis),
+                    FIRST_BASELINE: geometry.baseline,
+                    LAST_BASELINE: geometry.baseline,
+                    CAP_CENTER: geometry.axis,
                 },
             ),
         )

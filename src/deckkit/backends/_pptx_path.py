@@ -8,8 +8,7 @@ from typing import Any
 from fontTools.pens.basePen import BasePen
 
 from ..drawables.math import DrawableMath
-from ..math._boxes import Rule
-from ..math._font import Glyph, math_font
+from ..math.geometry import Glyph, Rule, draw_glyph
 from ._pptx_drawing import emu, xml_element
 
 
@@ -68,12 +67,11 @@ def outline_path(node: DrawableMath, marks: Iterable[Rule | Glyph]) -> Any:
         "h": max(1, emu(node.bounds.height)),
         "stroke": 0,
     }
-    face = math_font(node.geometry.font)
     for mark in marks:
         path = xml_element("a:path", **units)
         if isinstance(mark, Glyph):
             pen = _GlyphPen(path, mark.x, mark.y, mark.scale)
-            face.draw_glyph_with_pen(mark.index, pen)
+            draw_glyph(node.geometry.font, mark.index, pen)
         else:
             x, y = mark.x, mark.y
             l, t, r, b = (

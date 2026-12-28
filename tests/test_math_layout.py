@@ -179,3 +179,17 @@ def test_small_font_check_sees_nested_scripts_within_one_editable_equation():
     assert report.check(minimum_font_size(middle, text_role="math"))
     assert report.check(minimum_font_size(middle))
     assert not report.check(minimum_font_size(smallest))
+
+
+def test_typeset_without_layout_engine():
+    from deckkit.math import typeset
+    from deckkit.units import pt
+
+    expr = parse_math(r"\frac{a}{b}")
+    font = DefaultFontResolver().resolve(STIX_MATH)
+    geometry = typeset(expr, font=font, size=pt(24))
+    assert pt(0) < geometry.axis < geometry.baseline < geometry.height
+    assert geometry.width == geometry.bounds_for([()]).width
+    assert geometry.expression is expr
+    with pytest.raises(ValueError, match="positive"):
+        typeset(expr, font=font, size=pt(0))

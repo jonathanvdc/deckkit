@@ -6,22 +6,24 @@ from collections.abc import Iterator
 from dataclasses import dataclass, replace
 
 from ..fonts import Font
-from ..math._boxes import MathGeometry, Rule
-from ..math._font import Glyph
 from ..math.comparison import TermReference
 from ..math.expressions import MathExpr, Path, linear_text
+from ..math.geometry import Glyph, MathGeometry, Rule
 from ..units import pt
 from .drawable import Drawable
 
 
 @dataclass(frozen=True)
 class DrawableMath(Drawable):
-    expression: MathExpr
     requested_font: Font
     geometry: MathGeometry
     display: bool
     color: str
     colors: tuple[tuple[Path, str], ...] = ()
+
+    @property
+    def expression(self) -> MathExpr:
+        return self.geometry.expression
 
     def color_at(self, path: Path) -> str:
         # Later edits take precedence, even when a parent was styled last.
@@ -43,9 +45,8 @@ class DrawableMath(Drawable):
     ) -> Iterator[DrawableMath]:
         """Project measured subtrees to independent shapes with local coordinates."""
         for term, identity in identities:
-            origin = self.geometry.term(term.paths)
-            box = origin.box
-            if not box.height or not box.width:
+            bounds, geometry = self.geometry.project(term)
+            if not bounds.height.points or not bounds.width.points:
                 continue
             colors = tuple(
                 (relative, color)
@@ -55,9 +56,8 @@ class DrawableMath(Drawable):
             yield replace(
                 self,
                 identity=f"{self.identity}/{identity}",
-                bounds=origin.bounds.translated(self.bounds.x, self.bounds.y),
-                expression=term.expression,
-                geometry=replace(self.geometry, root=box.at(y=box.ascent)),
+                bounds=bounds.translated(self.bounds.x, self.bounds.y),
+                geometry=geometry,
                 colors=colors,
             )
 

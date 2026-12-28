@@ -8,8 +8,7 @@ from itertools import count, groupby
 from typing import Any
 
 from ..drawables.math import DrawableMath
-from ..math._boxes import Rule
-from ..math._font import Glyph
+from ..math.geometry import Glyph, Rule
 from ._omml import A14, equation
 from ._pptx_drawing import emu, xml_element
 from ._pptx_path import outline_path
