@@ -147,6 +147,22 @@ def test_link_boundary_preserves_shaping_and_is_not_merged_by_glyph_paint():
     assert [r.text for r in runs if r.metadata.link] == ["two"]
 
 
+@pytest.mark.parametrize("suffix", ["", " more"])
+def test_visual_run_projection_drops_actions_without_changing_export(suffix):
+    from deckkit.drawables import DrawableRichText
+
+    paragraph = Text.compose(TextSpan("read").link_to("next"), suffix)
+    scene = (
+        Deck([Slide(paragraph), Slide("details").key("next")])
+        .inspect()
+        .slide(1)
+        .state()
+    )
+    (line,) = scene.drawing.find(drawable_type=DrawableRichText).metrics.lines
+    assert all(run.link is None for run in line.paint_runs())
+    assert [run.text for run in line.glyph_runs() if run.link] == ["read"]
+
+
 def test_dynamic_fields_resolve_before_wrapping_and_keep_occurrence_order(tmp_path):
     from pptx import Presentation
 

@@ -232,7 +232,8 @@ class MeasuredTextLine:
 
         for _, group in groupby(self.runs, key):
             first, *rest = group
-            yield first._joined(rest) if rest else first
+            painted = first._joined(rest) if rest else first
+            yield replace(painted, link=None) if painted.link is not None else painted
 
 
 @dataclass(frozen=True)

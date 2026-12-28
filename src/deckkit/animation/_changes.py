@@ -65,7 +65,6 @@ def _same_visual_value(before: object, after: object) -> bool:
             _same_visual_value(getattr(before, f.name), getattr(after, f.name))
             for f in fields(before)
             if f.compare
-            and not (isinstance(before, MeasuredTextRun) and f.name == "link")
         )
     return False
 
