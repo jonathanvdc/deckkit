@@ -331,3 +331,26 @@ def test_keyed_spans_share_source_coordinates_with_style_and_inspection():
     assert scene.layout.find(view_type=Text).anchor("call") is not None
     with pytest.raises(ValueError, match="Unknown text span"):
         text.highlight(TextSelection.span("missing"))
+
+
+@pytest.mark.parametrize(
+    "width,expected", [(500, "The root comes first"), (170, "Root first")]
+)
+def test_inline_references_in_alternatives_share_one_citation(width, expected):
+    from deckkit.citations import Citations, Reference
+    from deckkit.views import ViewThatFits
+
+    works = Citations({"tree": Reference("Drawing trees")})
+    citation = works.cite("tree", locator="p. 7")
+    adaptive = citation.occurrence.anchor(
+        ViewThatFits(
+            Text.compose("The root comes first ", citation.inline()),
+            Text.compose("Root first ", citation.inline()),
+            measurement="ideal",
+            axes="width",
+        )
+    )
+    deck = Deck([Slide(adaptive.frame(width=pt(width))), Slide(works.bibliography())])
+    first, second = deck.inspect().scenes()
+    assert first.drawing.find(text=expected + " [1, p. 7]")
+    assert second.drawing.find(text="[1] Drawing trees")

@@ -1015,6 +1015,20 @@ same formatting options as its standalone value. A citation registers
 its source in reading order and shares numbering with standalone citations.
 See [variables and references](variables.md).
 
+Inside `ViewThatFits`, register the citation on the wrapper. Each
+alternative can read the label with `citation.inline()`. This keeps the
+bibliography independent of which layout fits.
+
+```python
+from deckkit.views import Text, ViewThatFits
+
+citation = papers.cite("trees", locator="p. 7")
+adaptive = citation.occurrence.anchor(ViewThatFits(
+    Text.compose("The root comes first ", citation.inline()),
+    Text.compose("Root first ", citation.inline()),
+))
+```
+
 With a field, `Text.compose` returns a view whose text resolves before
 measurement. Use view modifiers on the paragraph and `style=` on individual
 fields. Without fields it returns a `Text` with immediate source access.
