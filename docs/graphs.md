@@ -158,6 +158,11 @@ graph. Each version works on its own, including when jumping directly to
 a later build. With step enum keys, `step.latest(evolution.versions)`
 holds a version through intervening steps.
 
+Use `first.then(second)` to join two independently prepared sequences.
+This keeps each phase’s own reserved layout. The first snapshot in
+`second` follows the last in `first`, so its changes include the transition
+between layouts. Version keys must be disjoint. Neither input changes.
+
 `changes(version)` compares with the previous entry in declaration order,
 starting with an empty graph. `GraphChanges.between(before, after)`
 compares any pair. Changes concern active node, member and edge keys and

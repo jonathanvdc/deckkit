@@ -206,3 +206,32 @@ def test_stages_set_earliest_visibility_subject_to_owners_and_endpoint_dependenc
     assert evolution.changes(2).added == GraphElements(
         nodes=["op"], members=[("op", "x")], edges=["use"]
     )
+
+
+def test_independent_phases_join_at_their_authored_boundary():
+    initial = Graph({"input": "x"}, [], layout=LayeredLayout())
+    final = Graph(
+        {"input": "x", "result": "y"},
+        [Edge("result", "input", key="use")],
+        layout=LayeredLayout(),
+    )
+    start = GraphEvolution({"entry": initial})
+    finish = GraphEvolution.revealing(
+        final,
+        {
+            "new": GraphElements(),
+            "connect": GraphElements(edges=["use"]),
+        },
+    )
+    combined = start.then(finish)
+    assert tuple(combined.versions) == ("entry", "new", "connect")
+    assert combined.at("entry") is initial
+    assert combined.at("new") is finish.at("new")
+    assert combined.changes("new").added == GraphElements(nodes=["result"])
+    assert combined.changes("connect") == finish.changes("connect")
+    assert tuple(start.versions) == ("entry",)
+    assert finish.changes("new").added == GraphElements(nodes=["input", "result"])
+    with pytest.raises(ValueError, match="Duplicate graph version 'new'"):
+        combined.then(finish)
+    with pytest.raises(TypeError, match="GraphEvolution"):
+        start.then(finish.versions)

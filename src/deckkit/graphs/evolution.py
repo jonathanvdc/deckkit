@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Hashable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Generic, TypeVar
 
@@ -143,9 +143,10 @@ class GraphEvolution(Generic[_K]):
     """Choose a graph by version. The mapping's iteration order defines predecessors."""
 
     versions: Mapping[_K, Graph]
-    _previous: Mapping[_K, Graph | None]
+    _previous: Mapping[_K, Graph | None] = field(repr=False)
 
     def __init__(self, versions: Mapping[_K, Graph]) -> None:
+        versions = dict(versions)
         if not versions:
             raise ValueError("GraphEvolution requires at least one version")
         previous: dict[_K, Graph | None] = {}
@@ -155,7 +156,7 @@ class GraphEvolution(Generic[_K]):
                 raise TypeError("GraphEvolution versions must be Graph values")
             previous[key] = last
             last = graph
-        object.__setattr__(self, "versions", MappingProxyType(dict(versions)))
+        object.__setattr__(self, "versions", MappingProxyType(versions))
         object.__setattr__(self, "_previous", MappingProxyType(previous))
 
     @classmethod
@@ -185,6 +186,15 @@ class GraphEvolution(Generic[_K]):
             )
             later = later | added
         return cls({key: versions[key] for key in stages})
+
+    def then(self, other: GraphEvolution[_K]) -> GraphEvolution[_K]:
+        """Append independently prepared versions, retaining the transition between phases."""
+        if not isinstance(other, GraphEvolution):
+            raise TypeError("Expected a GraphEvolution")
+        for key in other.versions:
+            if key in self.versions:
+                raise ValueError(f"Duplicate graph version {key!r}")
+        return GraphEvolution({**self.versions, **other.versions})
 
     def at(self, version: _K) -> Graph:
         return self.versions[version]
