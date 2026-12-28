@@ -1009,25 +1009,31 @@ from deckkit.views import Slide, Text
 papers = Citations({"trees": Reference("Drawing trees")})
 claim = Text.compose(
     "See ",
-    papers.inline("trees", locator="p. 7"),
+    papers.inline("trees", locator="p. 7").link_to("references"),
     " on slide ",
     slide_count.inline(),
     " of ",
     slide_count.inline(final=True),
     ".",
 )
-reading = Deck([Slide(claim), Slide(papers.bibliography())])
+reading = Deck([Slide(claim), Slide(papers.bibliography()).key("references")])
 ```
 
 A variable or numbered occurrence supplies an `inline()` field with the
 same formatting options as its standalone value. A citation registers
 its source in reading order and shares numbering with standalone citations.
+Use `link_to` on a field to make just its rendered value clickable.
 See [variables and references](variables.md).
 
 Inside `ViewThatFits`, register the citation on the wrapper. Each
 alternative can read the label with `citation.inline_reference()`.
 This method only reads an existing number. Use `papers.inline("trees")`
 to cite the work directly in a paragraph.
+
+A hidden graph node or label can still register its citations when the
+graph reserves space for it. To number a reference on its first visible
+build, use `inline_reference()` inside the graph and apply
+`citation.occurrence.anchor(diagram)` on the build that introduces it.
 
 ```python
 from deckkit.views import Text, ViewThatFits

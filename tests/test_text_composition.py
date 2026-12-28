@@ -370,3 +370,43 @@ def test_inline_references_in_alternatives_share_one_citation(width, expected):
     first, second = deck.inspect().scenes()
     assert first.drawing.find(text=expected + " [1, p. 7]")
     assert second.drawing.find(text="[1] Drawing trees")
+
+
+def test_linked_inline_fields_keep_registration_and_multiline_text(tmp_path):
+    from xml.etree import ElementTree
+
+    from pptx import Presentation
+    from pptx.oxml.ns import qn
+
+    from deckkit.citations import Citations, Reference
+    from deckkit.variables import Variable
+
+    works = Citations({"tree": Reference("Drawing trees")})
+    item = Variable(initial="figure\r\n1").inline(style=SpanStyle(weight="bold"))
+    label = Text.compose(
+        "See ", item.link_to("figure"), " in ", works.inline("tree").link_to("refs")
+    )
+    deck = Deck(
+        [
+            Slide(label),
+            Slide("Tree").key("figure"),
+            Slide(works.bibliography()).key("refs"),
+        ]
+    )
+    path = tmp_path / "fields.pptx"
+    deck.write_pptx(path)
+    intro, figure, refs = Presentation(path).slides
+    assert intro._element.xpath(".//a:r[a:rPr/a:hlinkClick]/a:t/text()") == [
+        "figure",
+        "1",
+        "[1]",
+    ]
+    assert [
+        intro.part.related_part(link.get(qn("r:id")))
+        for link in intro._element.iter(qn("a:hlinkClick"))
+    ] == [figure.part, figure.part, refs.part]
+    assert "Drawing trees" in "".join(refs._element.xpath(".//a:t/text()"))
+    root = ElementTree.parse(deck.write_svgs(tmp_path / "svg")[0])
+    assert [
+        "".join(a.find(".//{*}text").itertext()) for a in root.findall(".//{*}a")
+    ] == ["figure", "1", "[1]"]

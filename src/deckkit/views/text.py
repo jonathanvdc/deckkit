@@ -85,14 +85,20 @@ class TextSpan(Linkable):
 
 
 @dataclass(frozen=True)
-class InlineField:
+class InlineField(Linkable):
     """Resolve a fragment in the completed build, before paragraph measurement."""
 
     render: Callable[[Context], str]
     style: SpanStyle | None = None
     occurrence: Occurrence[Any] | None = None
+    link: SlideLink | None = None
+
+    def _with_link(self, link: SlideLink) -> Self:
+        return replace(self, link=link)
 
     def __post_init__(self) -> None:
+        if self.link is not None and not isinstance(self.link, SlideLink):
+            raise TypeError("Expected a SlideLink")
         if not callable(self.render):
             raise TypeError("An inline field needs a render function")
         if self.style is not None and not isinstance(self.style, SpanStyle):
@@ -107,14 +113,15 @@ class InlineField:
         value = self.render(context)
         if not isinstance(value, str):
             raise TypeError("An inline field must render a string")
-        if self.style is None:
+        if self.style is None and self.link is None:
             yield value
             return
         # Preserve separators verbatim until composition can see both
         # halves of a CRLF split across a field and its neighbor.
+        style = self.style or SpanStyle()
         for i, part in enumerate(re.split(r"(\r\n?|\n)", value)):
             if part:
-                yield part if i % 2 else TextSpan(part, self.style)
+                yield part if i % 2 else TextSpan(part, style, link=self.link)
 
 
 @dataclass(frozen=True)
