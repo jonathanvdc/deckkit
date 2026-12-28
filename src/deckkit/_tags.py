@@ -8,7 +8,7 @@ from collections.abc import Iterable
 def tag_name(name: str) -> str:
     if not isinstance(name, str) or not name.strip():
         raise ValueError("A tag must be a nonempty string")
-    return str(name)
+    return str.__str__(name)
 
 
 def tag_set(names: Iterable[str]) -> frozenset[str]:

@@ -79,6 +79,42 @@ wide = scene.layout.find_all(where=lambda node: node.bounds.width > pt(140))
 assert bar_node in wide
 ```
 
+### Select placements by tag
+
+Use a key for identity and tags for membership. Tags are additive, local
+to the placement and independent of paint, layout and animation.
+Several placements can have the same tag. Changing only tags leaves
+the visual build unchanged.
+
+```python
+from deckkit import Deck
+from deckkit.inspection import LayoutSelector, for_each, no_overlap, stable_bounds
+from deckkit.views import HStack, Slide, Text
+
+pairs = HStack(
+    Text("Read").key("reader").tag("stage", "input"),
+    Text("Write").key("writer").tag("stage"),
+).key("pipeline")
+pipeline = Deck([Slide(pairs)]).inspect()
+stages = LayoutSelector(tag="stage")
+root = pipeline.slide(1).state().layout.find(key="pipeline")
+assert len(root.find_all(stages)) == 2
+assert root.find(tag="input").key == "reader"
+assert not pipeline.check(
+    no_overlap(stages, within="pipeline"),
+    for_each(stages, stable_bounds()),
+)
+```
+
+`Edge`, `Connector` and `Label` accept the same `.tag(...)` modifier.
+Tag a wrapper after applying a frame to check the frame's allocation.
+Tag the content before framing to check its own size. Descendants do
+not inherit tags. A selector may combine one tag with a key, view type
+or other filters. Use `where=lambda n: {"a", "b"} <= n.tags` for a
+conjunction. Build comparisons select by destination properties.
+`for_each` follows identities found in its baseline, even if tags change.
+Check the number of matches separately when an empty selection is an error.
+
 ## Explain fitting decisions
 
 Pass `trace=True` to capture the measurements behind each placement. This

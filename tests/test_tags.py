@@ -80,3 +80,15 @@ def test_annotations_keep_content_tags_and_survive_graph_projection():
     assert len(layout.find_all(tag="link")) == 2
     assert layout.find(tag="cost").tags == {"number", "cost"}
     assert graph.edges[0].tags == {"operand", "link"}
+
+
+def test_string_enum_tags_use_their_underlying_text():
+    from enum import Enum
+
+    class Tag(str, Enum):
+        TERM = "term"
+
+    layout = Deck([Slide(Text("x").tag(Tag.TERM))]).inspect().slide(1).state().layout
+    term = layout.find(tag="term")
+    assert layout.find(tag=Tag.TERM) is term
+    assert all(type(name) is str for name in term.tags)
