@@ -11,7 +11,7 @@ from ..drawables import Drawable, DrawableGroup, DrawableMetadata, DrawableRecta
 from ..drawables.math import DrawableMath
 from ..expanded_views import ExpandedMetadata, ExpandedPrimitive, tracked_field
 from ..geometry import Bounds
-from ..layout import Placement
+from ..layout import AxisSet, Placement
 from ..layout.policies.math import MathLayout
 from ..math._boxes import MathGeometry
 from ..math.expressions import MathExpr, Named, Path
@@ -138,7 +138,18 @@ class Math(PrimitiveView):
                 for peer in spec.references
             )
             object.__setattr__(
-                copy, "_reservation", (replace(spec, references=peers), modifiers)
+                copy,
+                "_reservation",
+                (
+                    replace(
+                        spec,
+                        references=peers,
+                        vertical_alignment="first_baseline"
+                        if AxisSet.of(spec.axes).height
+                        else None,
+                    ),
+                    modifiers,
+                ),
             )
         return Inline(copy)
 

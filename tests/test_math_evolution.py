@@ -106,5 +106,5 @@ def test_stable_size_uses_each_versions_font_and_the_paragraph_math_style():
     assert large == regular
     versions = MathEvolution({0: r"\sum_{i=0}^n x_i", 1: "x"})
     first, second = frames(versions, inline=True)
-    assert (first.width, first.height) == (second.width, second.height)
+    assert first == second
     assert first.height < frames(versions)[0].height
