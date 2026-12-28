@@ -554,8 +554,11 @@ boundary or assigned point. This is also available as `endpoint.attached`.
 Set `require_boundary=True` to additionally require `endpoint.on_boundary`
 for every visible contact. This catches side slots outside rotated shapes
 as well as intentional offsets and center attachments.
-`minimum_edge_clearance(pt(4), graph="formula")`
-checks visible paths against other nodes and siblings of member ports.
+Both checks accept `graph=` to select diagrams and `edges=` to narrow
+their visible edges. For example,
+`minimum_edge_clearance(pt(4), graph="formula", edges=LayoutSelector(tag="operand"))`
+checks operand paths against other nodes and siblings of member ports.
+Filtering edges leaves all obstacles in place.
 An edge may leave its own enclosure. Re-entering an endpoint is a
 conflict even when clearance is zero. Pass the checks to `LayoutOverlay`
 to see missed attachments and conflicts. Across builds,

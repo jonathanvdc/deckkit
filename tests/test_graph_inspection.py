@@ -2,7 +2,7 @@ import pytest
 
 from deckkit import Deck
 from deckkit.annotations import Connector, Label
-from deckkit.geometry import PathGeometry, Point
+from deckkit.geometry import PathGeometry, Point, RelativePoint
 from deckkit.graphs import (
     Distributed,
     Edge,
@@ -400,3 +400,34 @@ def test_graph_local_queries_exclude_members_auxiliary_connectors_and_nested_edg
     )
     with pytest.raises(TypeError, match="either"):
         graph.find_nodes(LayoutSelector(tag="op"), key="a")
+
+
+def test_graph_checks_select_visible_edges_independently_of_obstacles_and_graphs():
+    def sample(key):
+        graph = obstacle_graph(0)
+        return Graph(
+            graph.nodes,
+            [
+                graph.edges[0].tag("data"),
+                Edge(
+                    "first", "second", key="reserved", route="straight", visible=False
+                ).tag("data"),
+                Edge(
+                    Port("first", attachment=RelativePoint.center),
+                    "second",
+                    key="guide",
+                    route="straight",
+                ).tag("guide"),
+            ],
+            layout=graph.layout,
+        ).key(key)
+
+    scene = inspect(HStack(sample("one"), sample("two")))
+    data = LayoutSelector(tag="data")
+    (issue,) = scene.check(minimum_edge_clearance(graph="one", edges=data))
+    assert issue.location.key == "line"
+    assert issue.details.other == scene.layout.graph("one").node("obstacle").identity
+    assert len(scene.check(minimum_edge_clearance(edges="line"))) == 2
+    assert not scene.check(valid_attachments(edges=data, require_boundary=True))
+    (bad,) = scene.check(valid_attachments("two", edges="guide", require_boundary=True))
+    assert bad.location.key == "guide"
