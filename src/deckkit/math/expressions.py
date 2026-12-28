@@ -1,0 +1,196 @@
+"""Immutable mathematical syntax, independent of notation and rendering."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass
+from typing import Literal, get_args
+
+from .._xml import require_xml_text
+
+SymbolKind = Literal[
+    "variable",
+    "ordinary",
+    "operator",
+    "binary",
+    "relation",
+    "open",
+    "close",
+    "punctuation",
+    "large",
+    "text",
+    "space",
+]
+LARGE_OPERATORS = "∑∏∐∫∬∭∮⋃⋂"
+LEFT_DELIMITERS = "([{⟨⌊⌈|‖"
+RIGHT_DELIMITERS = ")]}⟩⌋⌉|‖"
+Path = tuple[int, ...]
+
+
+def symbol_kind(value: str) -> SymbolKind:
+    if len(value) == 1:
+        if value in LARGE_OPERATORS:
+            return "large"
+        if value in "±∓+−×÷⋅∗*/∧∨∩∪⊕⊗∘∖":
+            return "binary"
+        if value in "=><≈≡≠∼≔≤≥≪≫∝∈∉⊂⊆⊃⊇→←↔⇒⇐⇔↦∣⊥":
+            return "relation"
+        if value in LEFT_DELIMITERS:
+            return "open"
+        if value in RIGHT_DELIMITERS:
+            return "close"
+        if value in ",;:":
+            return "punctuation"
+        if value.isalpha():
+            return "variable"
+    return "ordinary"
+
+
+def _literal(value: str, label: str) -> None:
+    if not isinstance(value, str) or not value or "\n" in value or "\r" in value:
+        raise ValueError(f"{label} must be nonempty single-line text")
+    require_xml_text(value, label)
+
+
+class MathExpr:
+    """An expression's child order is also its stable local addressing scheme."""
+
+    @property
+    def children(self) -> tuple[MathExpr, ...]:
+        return ()
+
+    def __post_init__(self) -> None:
+        if any(not isinstance(child, MathExpr) for child in self.children):
+            raise TypeError("Expected a mathematical expression")
+
+    def walk(self, path: Path = ()) -> Iterator[tuple[Path, MathExpr]]:
+        yield path, self
+        for i, child in enumerate(self.children):
+            yield from child.walk((*path, i))
+
+    def key(self, name: str) -> Named:
+        return Named(name, self)
+
+
+@dataclass(frozen=True)
+class Symbol(MathExpr):
+    """A variable, operator, number or upright text fragment."""
+
+    value: str
+    kind: SymbolKind | None = None
+
+    def __post_init__(self) -> None:
+        _literal(self.value, "Math symbol")
+        if self.kind is None:
+            if self.value == "-":
+                object.__setattr__(self, "value", "−")
+            object.__setattr__(self, "kind", symbol_kind(self.value))
+        elif self.kind not in get_args(SymbolKind):
+            raise ValueError("Unknown mathematical symbol kind")
+
+
+@dataclass(frozen=True, init=False)
+class Row(MathExpr):
+    items: tuple[MathExpr, ...]
+
+    def __init__(self, *items: MathExpr) -> None:
+        if not items:
+            raise ValueError("A mathematical row needs content")
+        object.__setattr__(self, "items", items)
+        self.__post_init__()
+
+    @property
+    def children(self) -> tuple[MathExpr, ...]:
+        return self.items
+
+
+@dataclass(frozen=True)
+class Script(MathExpr):
+    base: MathExpr
+    lower: MathExpr | None = None
+    upper: MathExpr | None = None
+
+    def __post_init__(self) -> None:
+        if self.lower is None and self.upper is None:
+            raise ValueError("Expected a subscript or superscript")
+        super().__post_init__()
+
+    @property
+    def children(self) -> tuple[MathExpr, ...]:
+        return (
+            self.base,
+            *(part for part in (self.lower, self.upper) if part is not None),
+        )
+
+
+@dataclass(frozen=True)
+class Fraction(MathExpr):
+    numerator: MathExpr
+    denominator: MathExpr
+
+    @property
+    def children(self) -> tuple[MathExpr, ...]:
+        return self.numerator, self.denominator
+
+
+@dataclass(frozen=True)
+class Radical(MathExpr):
+    body: MathExpr
+    degree: MathExpr | None = None
+
+    @property
+    def children(self) -> tuple[MathExpr, ...]:
+        return (self.body,) if self.degree is None else (self.body, self.degree)
+
+
+@dataclass(frozen=True)
+class Delimited(MathExpr):
+    body: MathExpr
+    left: str = "("
+    right: str = ")"
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        for delimiter in (self.left, self.right):
+            if (
+                not isinstance(delimiter, str)
+                or len(delimiter) > 1
+                or delimiter not in LEFT_DELIMITERS + RIGHT_DELIMITERS
+            ):
+                raise ValueError("Invalid mathematical delimiter")
+
+    @property
+    def children(self) -> tuple[MathExpr, ...]:
+        return (self.body,)
+
+
+@dataclass(frozen=True, init=False)
+class Matrix(MathExpr):
+    rows: tuple[tuple[MathExpr, ...], ...]
+
+    def __init__(self, rows: Iterable[Iterable[MathExpr]]) -> None:
+        data = tuple(tuple(row) for row in rows)
+        if not data or not data[0] or any(len(row) != len(data[0]) for row in data):
+            raise ValueError("A matrix needs nonempty rows of equal length")
+        object.__setattr__(self, "rows", data)
+        self.__post_init__()
+
+    @property
+    def children(self) -> tuple[MathExpr, ...]:
+        return tuple(item for row in self.rows for item in row)
+
+
+@dataclass(frozen=True)
+class Named(MathExpr):
+    """Give a subexpression a stable identity and export its bounds."""
+
+    name: str
+    body: MathExpr
+
+    def __post_init__(self) -> None:
+        _literal(self.name, "Term key")
+        super().__post_init__()
+
+    @property
+    def children(self) -> tuple[MathExpr, ...]:
+        return (self.body,)
