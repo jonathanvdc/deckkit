@@ -479,6 +479,8 @@ class SharedWidthLayout:
 
     dependencies = staticmethod(LayoutDependencies.combining)
 
+    preferences = staticmethod(_content_preferences)
+
     def relationships(
         self, children: Sequence[LayoutOccurrence]
     ) -> tuple[SharedWidth, ...]:
@@ -492,8 +494,8 @@ class SharedWidthLayout:
         context: LayoutContext,
     ) -> LayoutPlan:
         (child,) = children
-        plan = child.measure(ProposedSize())
         width = context.shared_width(self.group)
+        plan = child.measure(proposal.replacing(width=width))
         position = {
             "leading": RelativePoint.left,
             "center": RelativePoint.center,

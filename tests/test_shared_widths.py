@@ -56,3 +56,18 @@ def test_shared_width_invalid_inputs():
         Text("hi").shared_width("group")
     with pytest.raises(ValueError, match="alignment"):
         Text("hi").shared_width(SharedWidthGroup(), alignment="invalid")
+
+
+def test_shared_width_proposes_the_group_width_and_preserves_flexible_height():
+    from deckkit.views import Rectangle
+
+    group = SharedWidthGroup()
+    pair = VStack(
+        Rectangle().key("fill").flex().shared_width(group),
+        Rectangle().frame(width=pt(30)).shared_width(group).flex(),
+        spacing=pt(0),
+    ).frame(height=pt(300))
+    layout = Deck([Slide(pair)]).inspect().slide(1).state().layout
+    box = layout.find(key="fill").bounds
+    assert box.width == pt(30)
+    assert box.height == pt(150)
