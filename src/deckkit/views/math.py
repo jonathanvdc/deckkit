@@ -12,7 +12,7 @@ from ..geometry import Bounds
 from ..layout import Placement
 from ..layout.policies.math import MathLayout
 from ..math._boxes import MathGeometry
-from ..math.expressions import MathExpr, Named
+from ..math.expressions import MathExpr, Named, Path
 from ..math.parser import parse_math
 from ..theme import ForegroundColor, MathFont, TextStyle
 from .inline import Inline
@@ -25,6 +25,7 @@ class Math(PrimitiveView):
 
     expression: MathExpr
     display: bool
+    _anchors: tuple[tuple[str, Path], ...]
 
     def __init__(self, source: str | MathExpr, *, display: bool = True) -> None:
         expression = parse_math(source) if isinstance(source, str) else source
@@ -32,14 +33,15 @@ class Math(PrimitiveView):
             raise TypeError("Math requires a string or mathematical expression")
         if not isinstance(display, bool):
             raise TypeError("display must be a boolean")
-        names: set[str] = set()
+        names: dict[str, Path] = {}
         for path, item in expression.walk():
             if len(path) > 100:
                 raise ValueError("Mathematical expressions may nest at most 100 levels")
             if isinstance(item, Named):
                 if item.name in names:
                     raise ValueError(f"Duplicate math term {item.name!r}")
-                names.add(item.name)
+                names[item.name] = path
+        object.__setattr__(self, "_anchors", tuple(names.items()))
         object.__setattr__(self, "expression", expression)
         object.__setattr__(self, "display", display)
 
@@ -51,7 +53,11 @@ class Math(PrimitiveView):
     def expand(self, context: Context, metadata: ExpandedMetadata) -> ExpandedPrimitive:
         env = context.environment
         layout = MathLayout(
-            self.expression, env[MathFont], env[TextStyle].size, self.display
+            self.expression,
+            env[MathFont],
+            env[TextStyle].size,
+            self.display,
+            self._anchors,
         )
         return _ExpandedMath(metadata, layout, env[ForegroundColor].hex)
 
