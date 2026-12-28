@@ -378,8 +378,8 @@ class Text(_TextRanges, _TextPrimitive):
                 raise TypeError(
                     "Use strings, TextSpan, TextBoundary, InlineField or Inline(view) in Text.compose, or build separate TextLine values"
                 )
-        factory = _ParagraphBody if objects else cls
-        body = factory._paragraph(tuple(fragments), flow, fill, text_role)
+        paragraph = cls._paragraph(tuple(fragments), flow, fill, text_role)
+        body: SelectableText = _ParagraphBody(paragraph) if objects else paragraph
         for occurrence in pending:
             body = occurrence.anchor(body)
         return _InlineParagraph(cls, body, *objects) if objects else body
@@ -391,7 +391,7 @@ class Text(_TextRanges, _TextPrimitive):
         flow: TextFlow,
         fill: LinearGradient | None,
         text_role: str | None,
-    ) -> SelectableText:
+    ) -> Text | _DynamicParagraph:
         static = tuple(p for p in parts if not isinstance(p, InlineField))
         if len(static) == len(parts):
             return cls(
@@ -605,8 +605,21 @@ class Text(_TextRanges, _TextPrimitive):
         )
 
 
-class _ParagraphBody(Text):
-    """The private shaping child of a composed paragraph with inline objects."""
+@dataclass(frozen=True)
+class _ParagraphBody(SelectableText, _TextPrimitive):
+    """Shape the runs without creating a second authored Text occurrence."""
+
+    content: Text | _DynamicParagraph
+
+    def _edit(self, edit: _RangeEdit) -> Self:
+        result = self._copy()
+        object.__setattr__(result, "content", self.content._edit(edit))
+        return result
+
+    def expand(
+        self, context: Context, metadata: ExpandedMetadata
+    ) -> ExpandedText | ExpandedDeferred:
+        return self.content.expand(context, metadata)
 
 
 @dataclass(frozen=True)

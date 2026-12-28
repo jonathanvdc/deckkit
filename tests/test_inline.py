@@ -297,3 +297,13 @@ def test_paragraph_export_interleaves_editable_shapes_in_reading_order(tmp_path)
         elif item.tag.endswith("}AlternateContent"):
             sequence.append(item.find(".//{*}cNvPr").get("descr"))
     assert sequence == labels == ["If ", "x>0", ", then ", "y<0", "."]
+
+
+def test_inline_text_inspection_matches_the_authored_paragraph_once():
+    from deckkit import Deck
+    from deckkit.views import InlineField, Math, Slide, Text
+
+    for prefix in ("Value ", InlineField(lambda _: "Value ")):
+        content = Text.compose(prefix, Math("x")).key("author")
+        report = Deck([Slide(content)]).inspect()
+        assert report.slide(1).state().layout.find(view_type=Text).key == "author"
