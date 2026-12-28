@@ -128,3 +128,28 @@ def test_hidden_inline_objects_reserve_their_anchor_without_paint(compiler):
         return anchor.bounds
 
     assert build(True) == build(False)
+
+
+def test_inline_preserves_paragraph_identity(compiler):
+    from deckkit.views import Inline, Rectangle, Text
+
+    def label(view):
+        return (
+            compiler.compile_view(view.key("label"), inspect=True)
+            .inspect()
+            .layout.find(key="label", view_type=Text)
+        )
+
+    assert (
+        label(Text("one")).identity
+        == label(
+            Text.compose("one", Inline(Rectangle().frame(width=pt(10), height=pt(10))))
+        ).identity
+    )
+
+    class Bad:
+        def as_inline(self):
+            return None
+
+    with pytest.raises(TypeError, match="as_inline"):
+        Text.compose(Bad())

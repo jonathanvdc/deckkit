@@ -39,6 +39,18 @@ class Inline:
 
 @dataclass(frozen=True, init=False)
 class _InlineParagraph(SelectableText, LayoutView):
+    paragraph_type: type[SelectableText]
+
+    def __init__(
+        self, paragraph_type: type[SelectableText], body: SelectableText, *objects: View
+    ) -> None:
+        super().__init__(body, *objects)
+        object.__setattr__(self, "paragraph_type", paragraph_type)
+
+    @property
+    def _identity_type(self) -> type[SelectableText]:
+        return self.paragraph_type
+
     def resolve_layout(self, lookup: object) -> InlineLayout:
         return InlineLayout()
 

@@ -39,7 +39,7 @@ from ._ranges import SelectableText, _RangeEdit, _RangeStyle, _TextRanges
 from .build_animation import BuildAnimatedView, BuildSlot
 from .composite_view import CompositeView
 from .decorations import DecoratedText
-from .inline import InlineContent, _InlineParagraph
+from .inline import Inline, InlineContent, _InlineParagraph
 from .primitive_view import _TextPrimitive
 from .view import View
 
@@ -357,6 +357,8 @@ class Text(_TextRanges, _TextPrimitive):
                 fragments.append(part)
             elif isinstance(part, InlineContent):
                 item = part.as_inline()
+                if not isinstance(item, Inline):
+                    raise TypeError("as_inline() must return Inline")
                 fragments.append(
                     _ObjectSpan("\ufffc", key=item.key, index=len(objects))
                 )
@@ -365,8 +367,10 @@ class Text(_TextRanges, _TextPrimitive):
                 raise TypeError(
                     "Use strings, TextSpan, TextBoundary, InlineField or Inline(view) in Text.compose, or build separate TextLine values"
                 )
-        paragraph = cls._paragraph(tuple(fragments), flow, fill, text_role)
-        return _InlineParagraph(paragraph, *objects) if objects else paragraph
+        if objects:
+            body = _ParagraphBody._paragraph(tuple(fragments), flow, fill, text_role)
+            return _InlineParagraph(cls, body, *objects)
+        return cls._paragraph(tuple(fragments), flow, fill, text_role)
 
     @classmethod
     def _paragraph(
@@ -591,6 +595,10 @@ class Text(_TextRanges, _TextPrimitive):
             indent_end=self._indent_end,
             text_roles=self._roles(lines),
         )
+
+
+class _ParagraphBody(Text):
+    """The private shaping child of a composed paragraph with inline objects."""
 
 
 @dataclass(frozen=True)

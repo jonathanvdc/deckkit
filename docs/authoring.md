@@ -1013,6 +1013,30 @@ paragraph size and spacing. The code face supplies its own weight and
 italic setting. Pass a `SpanStyle` to override either one. You can still
 style a selection spanning several fragments on the resulting `Text`.
 
+### Put a view inside a paragraph
+
+```python
+from deckkit.units import pt
+from deckkit.views import Inline, Rectangle, Text, TextSelection
+
+marker = Rectangle().frame(width=pt(14), height=pt(10)).key("swatch")
+legend = Text.compose("Look for ", Inline(marker, key="sample"), " on the map.")
+focused = legend.highlight(TextSelection.span("sample"))
+```
+
+`Inline` measures its child at its ideal size, aligns its first baseline
+(or bottom edge) with the text and wraps it as one object. Give flexible
+views a frame. Add `.alignment_guide("first_baseline", ...)` to adjust
+the child. The `Inline` key names a range in the paragraph. The child's
+`.key()` preserves its own identity as surrounding content changes.
+
+Each object occupies one source position (U+FFFC). A range can highlight
+the reserved space. Style the child itself to change its appearance.
+A hidden child keeps its space and hides its own range anchor. PowerPoint
+uses separate editable objects and text boxes. Use shape-based tables
+for these paragraphs. To let a component participate directly, implement
+`as_inline(self) -> Inline` on it.
+
 ### Include computed values
 
 ```python
