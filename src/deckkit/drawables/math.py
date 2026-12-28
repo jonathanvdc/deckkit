@@ -10,7 +10,7 @@ from ..math.comparison import TermReference
 from ..math.expressions import MathExpr, Path, linear_text
 from ..math.geometry import Glyph, MathGeometry, Rule
 from ..units import pt
-from .drawable import Drawable
+from .drawable import Drawable, FontUsage
 
 
 @dataclass(frozen=True)
@@ -69,6 +69,22 @@ class DrawableMath(Drawable):
     @property
     def text(self) -> str:
         return linear_text(self.expression)
+
+    @property
+    def accessible_text(self) -> str:
+        return self.text
+
+    def font_usage(self) -> tuple[FontUsage, ...]:
+        return (
+            FontUsage(
+                self.requested_font,
+                self.geometry.font,
+                self.geometry.size,
+                self.text,
+                "math",
+                self.geometry.glyph_sizes,
+            ),
+        )
 
 
 def _math_mark(mark: Glyph | Rule) -> tuple[object, ...]:

@@ -29,8 +29,8 @@ def draw_math(parent: Element, node: DrawableMath) -> None:
         opacity=str(float(node.metadata.opacity)),
         role="math",
     )
-    group.set("aria-label", node.text)
-    SubElement(group, "title").text = node.text
+    group.set("aria-label", node.accessible_text)
+    SubElement(group, "title").text = node.accessible_text
     for color, mark in node.ink():
         if isinstance(mark, Rule):
             element = SubElement(

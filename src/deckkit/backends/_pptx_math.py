@@ -24,7 +24,7 @@ def add_math(shapes: Any, node: DrawableMath) -> Any:
     shape = shapes.add_textbox(
         emu(bounds.x), emu(bounds.y), emu(bounds.width), emu(bounds.height)
     )
-    shape.element.find(".//" + qn("p:cNvPr")).set("descr", node.text)
+    shape.element.find(".//" + qn("p:cNvPr")).set("descr", node.accessible_text)
     frame = shape.text_frame
     frame.margin_left = frame.margin_right = frame.margin_top = frame.margin_bottom = 0
     frame.word_wrap = False

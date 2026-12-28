@@ -8,7 +8,6 @@ from typing import Any, Literal
 from .._characters import grapheme_ends
 from .._xml import xml_label
 from ..drawables import Drawable, DrawableGroup, DrawableRichText, DrawableText
-from ..drawables.math import DrawableMath
 from ..identity import KeySegment
 from ._pptx_drawing import walk_shapes
 from ._pptx_native import NativeGraphic
@@ -26,11 +25,12 @@ def _caption(text: str) -> str:
 
 
 def _description(node: Drawable, shape: Any) -> str:
-    if isinstance(node, DrawableMath):
-        return _caption(node.text) or "Equation"
     if isinstance(node, DrawableText) and node.is_slide_number:
         return "Slide number"
+    # Each emitted row can have a more specific label than the parent.
     if shape.has_text_frame and (caption := _caption(shape.text)):
+        return caption
+    if node.accessible_text and (caption := _caption(node.accessible_text)):
         return caption
     source = node.source if isinstance(node, NativeGraphic) else node
     kind = type(source).__name__.removeprefix("Drawable")

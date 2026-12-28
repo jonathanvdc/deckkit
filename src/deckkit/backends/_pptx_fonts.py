@@ -13,10 +13,7 @@ from typing import TYPE_CHECKING
 from fontTools.ttLib import TTFont
 
 from .._bundled_fonts import is_bundled_face
-from ..drawables import Drawable, DrawableText
-from ..drawables.chart import DrawableChart
-from ..drawables.math import DrawableMath
-from ..drawables.table import DrawableTable
+from ..drawables import Drawable
 from ..fonts import EmbeddedFont, FontEmbeddingError, FontFile, ResolvedFont
 from ..structure import SlideLocation
 from ._font_embedding import open_embeddable_font
@@ -34,22 +31,7 @@ _FontKey = tuple[str, bool, bool]
 
 def _faces(scene: Drawable) -> Iterable[ResolvedFont]:
     for node in scene.walk():
-        if isinstance(node, DrawableText):
-            yield node.font
-        elif isinstance(node, DrawableMath):
-            yield node.geometry.font
-        elif isinstance(node, DrawableChart) and node.native_error is None:
-            # Office draws its own ticks even when the preview thinned all
-            # of them. Retain every face actually referenced by chart XML.
-            data = node.data
-            for style in (data.ticks, data.titles, data.legend_text, data.label_text):
-                if style is not None:
-                    yield style.font
-        elif isinstance(node, DrawableTable):
-            for cell in node.wrap_spaces:
-                for space in cell:
-                    if space is not None:
-                        yield space.font
+        yield from node.editable_fonts()
 
 
 def collect_embedded_fonts(

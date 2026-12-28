@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Literal, Union
 
@@ -101,6 +102,14 @@ class ChartData:
 @dataclass(frozen=True)
 class DrawableChart(DrawableGroup):
     model: ChartData | str = "has no data"
+
+    def editable_fonts(self) -> Iterator[ResolvedFont]:
+        # A native chart can display ticks omitted by the preview.
+        if self.native_error is None:
+            data = self.data
+            for style in (data.ticks, data.titles, data.legend_text, data.label_text):
+                if style is not None:
+                    yield style.font
 
     @property
     def native_error(self) -> str | None:

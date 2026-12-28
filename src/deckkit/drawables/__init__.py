@@ -2,7 +2,7 @@
 
 from .bounds import Bounds
 from .connector import DrawableConnector
-from .drawable import Drawable, DrawableMetadata
+from .drawable import Drawable, DrawableMetadata, FontUsage
 from .ellipse import DrawableEllipse
 from .group import DrawableGroup
 from .image import DrawableImage
@@ -36,6 +36,7 @@ __all__ = [
     "DrawableRectangle",
     "DrawableRichText",
     "DrawableText",
+    "FontUsage",
     "PathClose",
     "PathCubic",
     "PathLine",

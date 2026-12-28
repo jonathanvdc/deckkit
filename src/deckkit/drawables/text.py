@@ -8,7 +8,7 @@ from ..measurement import MeasuredText
 from ..paint import ResolvedLinearGradient
 from ..units import Length
 from .bounds import Bounds
-from .drawable import Drawable
+from .drawable import Drawable, FontUsage
 
 TextPlacement = Literal["block", "rows"]
 
@@ -27,3 +27,10 @@ class DrawableText(Drawable):
     is_slide_number: bool = False
     explicit_typeface: bool = False
     text_placement: TextPlacement = "block"
+
+    @property
+    def accessible_text(self) -> str:
+        return self.text
+
+    def font_usage(self) -> tuple[FontUsage, ...]:
+        return (FontUsage(self.requested_font, self.font, self.font_size, self.text),)

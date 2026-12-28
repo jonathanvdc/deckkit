@@ -9,6 +9,7 @@ if TYPE_CHECKING:
 
 from ..animation import Animation, Transition
 from ..effects import ResolvedShadow
+from ..fonts import Font, ResolvedFont
 from ..geometry import Point
 from ..identity import ViewIdentity
 from ..measurement import MeasuredRichText
@@ -30,6 +31,18 @@ class TextSource:
     geometry: TextGeometry
     roles: tuple[str | None, ...]
     measured: MeasuredRichText
+
+
+@dataclass(frozen=True)
+class FontUsage:
+    """One emitted text component, including reduced-size mathematical glyphs."""
+
+    requested: Font
+    resolved: ResolvedFont
+    size: Length
+    text: str
+    role: str | None = None
+    glyph_sizes: tuple[Length, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -63,6 +76,20 @@ class Drawable:
     @property
     def children(self) -> tuple[Drawable, ...]:
         return ()
+
+    @property
+    def accessible_text(self) -> str | None:
+        """A plain-text equivalent of this primitive, excluding its children."""
+        return None
+
+    def font_usage(self) -> tuple[FontUsage, ...]:
+        """Fonts painted by this primitive. Descendants report their own runs."""
+        return ()
+
+    def editable_fonts(self) -> Iterator[ResolvedFont]:
+        """Faces used by the editable representation, including unpainted labels."""
+        for usage in self.font_usage():
+            yield usage.resolved
 
     def _local_point(self, point: Point) -> tuple[Length, Length]:
         return point.x - self.bounds.x, point.y - self.bounds.y

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cached_property
 from typing import TYPE_CHECKING
@@ -13,6 +14,7 @@ from .group import DrawableGroup
 from .line import DrawableLine
 
 if TYPE_CHECKING:
+    from ..fonts import ResolvedFont
     from ..layout.specifications import EdgeInsets
     from ..measurement import MeasuredTextRun
 
@@ -53,6 +55,12 @@ class DrawableTableRow(DrawableGroup):
 @dataclass(frozen=True)
 class DrawableTable(DrawableGroup):
     geometry: TableGeometry | None = None
+
+    def editable_fonts(self) -> Iterator[ResolvedFont]:
+        for row in self.wrap_spaces:
+            for space in row:
+                if space is not None:
+                    yield space.font
 
     @cached_property
     def wrap_spaces(self) -> tuple[tuple[MeasuredTextRun | None, ...], ...]:

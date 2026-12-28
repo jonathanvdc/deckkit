@@ -9,10 +9,9 @@ from itertools import groupby
 from typing import TYPE_CHECKING, Literal, overload
 
 from .._matching import TreeIndex
-from ..drawables import Drawable, DrawableText
+from ..drawables import Drawable
 from ..drawables.drawable import TextSource
 from ..drawables.geometry import drawing_elements
-from ..drawables.math import DrawableMath
 from ..fitting import FitDecision
 from ..fonts import Font, ResolvedFont
 from ..geometry import Bounds, Point, RelativePoint, Transform
@@ -272,22 +271,22 @@ def capture(
     role_fonts: dict[ViewIdentity, list[FontSample]] = {}
     for element in drawing_elements(canvas):
         d = element.drawable
-        if (
-            element.visible
-            and element.owner is not None
-            and isinstance(d, DrawableMath)
-        ):
-            sample = FontSample(
-                element.identity,
-                d.geometry.size,
-                d.requested_font,
-                d.geometry.font,
-                d.text,
-                "math",
-                d.geometry.glyph_sizes,
-            )
-            fonts.setdefault(element.owner, []).append(sample)
-            role_fonts.setdefault(element.owner, []).append(sample)
+        if element.visible and element.owner is not None:
+            for usage in d.font_usage():
+                if not usage.text.strip() and usage.role is None:
+                    continue
+                sample = FontSample(
+                    element.identity,
+                    usage.size,
+                    usage.requested,
+                    usage.resolved,
+                    usage.text,
+                    usage.role,
+                    usage.glyph_sizes,
+                )
+                fonts.setdefault(element.owner, []).append(sample)
+                if usage.role is not None:
+                    role_fonts.setdefault(element.owner, []).append(sample)
         source = d.metadata.text_source
         if (
             element.include_in_bounds
@@ -297,17 +296,6 @@ def capture(
         ):
             role_fonts.setdefault(element.owner, []).extend(
                 _role_samples(element.identity, source)
-            )
-        if (
-            element.visible
-            and element.owner is not None
-            and isinstance(d, DrawableText)
-            and d.text.strip()
-        ):
-            fonts.setdefault(element.owner, []).append(
-                FontSample(
-                    element.identity, d.font_size, d.requested_font, d.font, d.text
-                )
             )
 
     def visit(resolved: ResolvedPlacement) -> LayoutNode:
