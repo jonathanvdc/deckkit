@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
+from functools import cached_property
 from types import MappingProxyType
 
 from ..geometry import PathGeometry, Point
-from ..graphs import Boundary, Graph, Port
+from ..graphs import Boundary, Graph, GraphChanges, GraphElements, Port
 from ..graphs._decisions import GraphDecisions, PortBinding
+from ..graphs.evolution import _Topology
 from ..layout import AnchorGeometry
 from ..units import POINT_TOLERANCE, matches
 from .queries import LayoutQuery, Selection, root_selector
@@ -74,6 +76,31 @@ class GraphInspection:
 
     def edge(self, key: str | int) -> GraphEdge:
         return self.edges[str(key)]
+
+    @cached_property
+    def _visible(self) -> _Topology:
+        nodes = {k for k, node in self.nodes.items() if node.visible_bounds is not None}
+        members = (
+            (key, name)
+            for key in nodes
+            for name, anchor in self.nodes[key].anchors.items()
+            if anchor.visible
+        )
+        endpoints = {
+            key: (edge.source.port, edge.target.port)
+            for key, edge in self.edges.items()
+            if edge.placement.visible
+        }
+        return _Topology(nodes, members, endpoints)
+
+    @property
+    def visible_elements(self) -> GraphElements:
+        """Visible nodes, exported member anchors and edges, by local key."""
+        return self._visible.elements
+
+    def changes_from(self, before: GraphInspection) -> GraphChanges:
+        """Compare visible topology independently of styles and layout positions."""
+        return self._visible.changes_from(before._visible)
 
 
 def _inspect(

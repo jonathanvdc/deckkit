@@ -529,6 +529,15 @@ and the actual contact before trimming. Coordinates are in slide space.
 Boundary ports have no fixed assignment. Hidden routes can keep their
 slots. Unavailable routes have no assignment, contact or path.
 
+Use `graph.visible_elements` for the keys of nodes with visible bounds,
+visible exported member anchors and visible edges. This includes anchors
+forwarded through wrappers and keyed text spans. A forced visible edge
+can outlive its hidden endpoints. Use `after.changes_from(before)` on
+two inspected graphs to find added, removed and retargeted elements.
+It compares local keys, so you can also compare separately compiled
+graphs. Unlike [authored graph versions](graphs.md), these changes
+reflect the resolved visibility of the builds you inspected.
+
 `valid_attachments()` checks visible routes against each requested
 boundary or assigned point. This is also available as `endpoint.attached`.
 Set `require_boundary=True` to additionally require `endpoint.on_boundary`

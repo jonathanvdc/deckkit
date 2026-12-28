@@ -309,3 +309,56 @@ def test_oblique_member_distinguishes_the_assigned_slot_from_the_outline(attachm
         assert not contact.on_boundary
         (issue,) = issues
         assert "source misses the outline of node 'a' member 'x'" in issue.message
+
+
+@pytest.mark.parametrize("reserve", [False, True])
+def test_visible_elements_follow_compiled_anchors_and_hidden_enclosures(reserve):
+    from deckkit.graphs import GraphChanges, GraphElements
+    from deckkit.views import TextSpan
+
+    def version(hidden):
+        group = NodeGroup(
+            {"x": Text("+").hidden(when=hidden)},
+            reserve_hidden=reserve,
+        ).padding(pt(8))
+        term = Text.compose("Use ", TextSpan.code("map", key="call"))
+        return inspect(
+            Graph(
+                {"op": group, "name": term},
+                [
+                    Edge(Port("op", "x"), Port("name", "call"), key="use"),
+                    Edge("op", "name", visible=True, key="forced"),
+                ],
+                layout=LayeredLayout(),
+            )
+        ).layout.graph()
+
+    start, end = version(True), version(False)
+    assert start.visible_elements == GraphElements(
+        nodes=["name"], members=[("name", "call")], edges=["forced"]
+    )
+    revealed = GraphElements(nodes=["op"], members=[("op", "x")], edges=["use"])
+    assert end.changes_from(start) == GraphChanges(
+        revealed, GraphElements(), frozenset()
+    )
+    assert start.changes_from(end).removed == revealed
+
+
+def test_visible_topology_compares_local_port_keys_across_scopes():
+    def graph(name, member, side):
+        return Graph(
+            {"op": NodeGroup({"x": "x", "y": "y"}), "other": "X"},
+            [Edge(Port("op", member, side=side), "other", key="link")],
+            layout=LayeredLayout(),
+        ).key(name)
+
+    layout = inspect(
+        HStack(
+            graph("first", "x", "bottom"),
+            graph("next", "x", "right"),
+            graph("third", "y", "bottom"),
+        )
+    ).layout
+    first = layout.graph("first")
+    assert not layout.graph("next").changes_from(first).retargeted
+    assert layout.graph("third").changes_from(first).retargeted == {"link"}
