@@ -98,7 +98,7 @@ def _visual_properties(drawable: Drawable) -> tuple[tuple[str, Any], ...]:
             "font": drawable.geometry.font,
             "size": drawable.geometry.size,
             "display": drawable.display,
-            "ink": tuple(drawable.ink()),
+            "ink": drawable.appearance(),
         }
     elif isinstance(drawable, DrawableLine):
         properties["start"] = local(drawable.start)

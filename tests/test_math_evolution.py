@@ -175,3 +175,35 @@ def test_nary_motion_preserves_operands_local_colors_and_positions(tmp_path):
             assert len(body.findall(".//{*}sSub")) == 2
             assert body.find(".//{*}srgbClr[@val='C84212']") is not None
             assert "".join(body.itertext()).endswith(")")
+
+
+def test_roundoff_in_rebased_sum_coordinates_preserves_native_motion(tmp_path):
+    from xml.etree import ElementTree as ET
+    from zipfile import ZipFile
+
+    from deckkit import Deck
+    from deckkit.animation import SlideTimeline
+    from deckkit.views import MathEvolution, Slide
+
+    term = r"\sum_i(x_i+y_i)"
+    versions = MathEvolution({0: "x+y+" + term, 1: term + "+x+y"})
+
+    class Move(Slide):
+        def timeline(self):
+            return SlideTimeline.steps(2)
+
+        def body(self, context):
+            return versions.at(context.state["step"], axes="both")
+
+    file = tmp_path / "sum.pptx"
+    Deck([Move()]).write_pptx(file)
+    with ZipFile(file) as z:
+        slide = ET.fromstring(z.read("ppt/slides/slide1.xml"))
+    # Reordering can require a replacement at the new z position after
+    # motion. The original editable sum must still animate to its new slot.
+    sums = {
+        s.find(".//{*}cNvPr").get("id")
+        for s in slide.findall(".//{*}Choice")
+        if s.find(".//{*}nary") is not None
+    }
+    assert sums & {t.get("spid") for t in slide.findall(".//{*}animMotion//{*}spTgt")}

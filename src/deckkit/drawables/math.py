@@ -10,6 +10,7 @@ from ..math._boxes import MathGeometry, Rule
 from ..math._font import Glyph
 from ..math.comparison import TermReference
 from ..math.expressions import MathExpr, Path, linear_text
+from ..units import pt
 from .drawable import Drawable
 
 
@@ -32,6 +33,10 @@ class DrawableMath(Drawable):
     def ink(self) -> Iterator[tuple[str, Glyph | Rule]]:
         for path, mark in self.geometry.ink():
             yield self.color_at(path), mark
+
+    def appearance(self) -> tuple[tuple[str, tuple[object, ...]], ...]:
+        """Expose painted marks in length units for tolerance-aware motion."""
+        return tuple((color, _math_mark(mark)) for color, mark in self.ink())
 
     def parts(
         self, identities: tuple[tuple[TermReference, str], ...]
@@ -59,3 +64,10 @@ class DrawableMath(Drawable):
     @property
     def text(self) -> str:
         return linear_text(self.expression)
+
+
+def _math_mark(mark: Glyph | Rule) -> tuple[object, ...]:
+    """Use the same point tolerance for rebased ink as for whole shapes."""
+    if isinstance(mark, Glyph):
+        return (mark.index, mark.scale, pt(mark.x), pt(mark.y))
+    return (pt(mark.width), pt(mark.height), pt(mark.x), pt(mark.y))
