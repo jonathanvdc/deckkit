@@ -889,6 +889,62 @@ explicitly.
 See [Present source code and terminal output](presenting-code.md) for syntax
 highlighting, code marks, diffs, and animated walkthroughs.
 
+### Compose a paragraph
+
+Use `Text.compose` for prose with styled fragments. String parts can
+contain line breaks. A `TextSpan` holds a single line of text. Plain
+strings, spans and `TextBoundary` positions form one source for wrapping,
+styling and selection.
+
+```python
+from deckkit.themes import SpanStyle
+from deckkit.views import Text, TextSpan
+
+call = TextSpan.code("map", SpanStyle(weight="bold"), key="function")
+caption = Text.compose(
+    "On this map, ", call, " runs once per point. ",
+    TextSpan("See the results").link_to("results", optional=True),
+)
+assert caption.text == "On this map, map runs once per point. See the results"
+```
+
+The `function` anchor identifies just the second occurrence of “map”.
+Use it with [a range annotation](#anchor-a-text-range). Keys must be
+unique in the paragraph. Keys and links must cover whole graphemes.
+Inline slide and section links work in PowerPoint runs, native table
+cells and linked SVG previews.
+
+`TextSpan.code` selects `CodeFont` and the `"code"` text role. It keeps the
+paragraph size and spacing. The code face supplies its own weight and
+italic setting. Pass a `SpanStyle` to override either one. You can still
+style a selection spanning several fragments on the resulting `Text`.
+
+### Include computed values
+
+```python
+from deckkit import Deck
+from deckkit.citations import Citations, Reference
+from deckkit.variables import slide_count
+from deckkit.views import Slide, Text
+
+papers = Citations({"trees": Reference("Drawing trees")})
+claim = Text.compose(
+    "See ", papers.inline("trees", locator="p. 7"),
+    " on slide ", slide_count.inline(), " of ", slide_count.inline(final=True), "."
+)
+reading = Deck([Slide(claim), Slide(papers.bibliography())])
+```
+
+A variable or numbered occurrence supplies an `inline()` field with the
+same formatting options as its standalone value. A citation registers
+its source in reading order and shares numbering with standalone citations.
+See [variables and references](variables.md).
+
+With a field, `Text.compose` returns a view whose text resolves before
+measurement. Use view modifiers on the paragraph and `style=` on individual
+fields. Without fields it returns a `Text` with immediate source access.
+Arbitrary views are separate layout elements and cannot appear inside a run.
+
 ### Anchor a text range
 
 Use a named range to point at words inside a keyed view. The anchor follows
