@@ -4,21 +4,31 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from operator import itemgetter
 
+from deckkit.annotations import Anchor, Annotated, Connector
+from deckkit.canvas import Stroke
 from deckkit.fonts import Font
-from deckkit.themes import SpanStyle, Typography
+from deckkit.geometry import RelativePoint
+from deckkit.themes import Typography
 from deckkit.units import pt
 from deckkit.views import (
+    CompositeView,
+    Grid,
+    GridRow,
+    Highlight,
     Strikethrough,
     Text,
+    TextSelection,
     TextSpan,
-    Underline,
     View,
 )
 from deckkit.views.semantic import CellStyle, ColumnWidth, RowStyle, Table, TableColumn
 
 from . import charts, listings
+from .rewriting import outline_operands
+from .strategies import style_policies
 from .style import (
     BLUE,
     GRAY,
@@ -31,26 +41,41 @@ from .style import (
     SANS,
     TEAL,
     Page,
-    box,
+    block,
     code,
     column,
     comparison,
-    panel,
+    comparison_rows,
+    emphasis,
+    identifier,
+    inline_link,
+    label,
     row,
-    symbol,
     text,
 )
+
+
+def kernel(name: str) -> Text:
+    return Text.compose(TextSpan.code(name))
 
 
 def megabytes(value: str) -> Text:
     return Text(f"{value}\u00a0MB")
 
 
+def speedup(value: str) -> Text:
+    return text(value, 24, BLUE if value != "1×" else GRAY, True)
+
+
 def calls(value: str) -> Text:
+    """Set each routine in code and draw the eye to matrix multiplication."""
+    matrix_product = emphasis(TEAL)
     parts = re.split(r"\b([A-Za-z_]\w*)\b", value)
-    return Text.compose(
-        *(TextSpan.code(s) if i % 2 else s for i, s in enumerate(parts))
-    )
+
+    def call(name: str) -> TextSpan:
+        return TextSpan.code(name, matrix_product if name == "gemm" else None)
+
+    return Text.compose(*(call(s) if i % 2 else s for i, s in enumerate(parts)))
 
 
 def field(
@@ -58,12 +83,17 @@ def field(
     index: int,
     weight: float = 1,
     cell: Callable[[str], Text] | None = None,
+    *,
+    numeric: bool = False,
 ) -> TableColumn[tuple[str, ...], str]:
     return TableColumn(
         header,
         itemgetter(index),
         key=header,
         cell=cell,
+        style=CellStyle(
+            alignment=RelativePoint.right if numeric else RelativePoint.left
+        ),
         width=ColumnWidth(weight=weight),
     )
 
@@ -120,103 +150,190 @@ def rewriting():
                .unionMany(unionCmds)"""
     return comparison(
         (
-            "Classic",
-            code(sequential, 14).highlight(
-                "matchAndCompress", foreground=RED, background=ROSE
-            ),
+            "Classic  /  Sequential graph mutations",
+            code(sequential, 15)
+            .style("matchAndCompress", emphasis(RED, ROSE))
+            .style("apply", emphasis(RED, ROSE)),
             RED,
         ),
         (
-            "Deferred",
-            code(parallel, 14)
-            .highlight("findMatches", foreground=TEAL, background=MINT)
-            .highlight("computeUpdates", foreground=TEAL, background=MINT),
+            "Foresight  /  Parallel matching and update planning",
+            code(parallel, 15)
+            .style("findMatches", emphasis(TEAL, MINT))
+            .style("computeUpdates", emphasis(TEAL, MINT)),
             TEAL,
         ),
-        gap=38,
+        gap=28,
     )
 
 
-def batch(number, operations, width, color):
-    return (
-        row(
-            text(f"Batch {number}", 19, PAPER, True),
-            symbol(operations, 18, PAPER),
-            gap=20,
+@dataclass(frozen=True)
+class AddDependencies(CompositeView):
+    """Only mul depends on pow. Move plus into the first batch beside pow."""
+
+    by_batch: bool
+
+    def body(self, context):
+        def operation(name):
+            fill = MINT if name in {"pow", "plus"} else MIST
+            return block(name, 96, 36, fill, 20, literal=True).key(name)
+
+        if self.by_batch:
+            rows = (
+                GridRow(label("Batch 1", TEAL), operation("pow"), operation("plus")),
+                GridRow(label("Batch 2", BLUE), operation("mul")),
+            )
+        else:
+            rows = (
+                GridRow(label("Match 1", GRAY), label("Match 2", GRAY)),
+                GridRow(operation("pow")),
+                GridRow(operation("mul"), operation("plus")),
+            )
+
+        return Annotated(
+            Grid(
+                *rows,
+                alignment=RelativePoint.center,
+                horizontal_spacing=pt(20),
+                vertical_spacing=pt(22),
+            ),
+            Connector(
+                Anchor("pow", RelativePoint.bottom),
+                Anchor("mul", RelativePoint.top),
+                stroke=Stroke(GRAY, pt(1.75)),
+                gap=pt(2),
+            ),
         )
-        .frame(width=pt(width), height=pt(48))
-        .background(box(width, 48, color))
-    )
 
 
 def batching():
-    initial, simplified, batched = (code(doc, 15) for doc in listings.COMMANDS)
-    stages = (
-        initial.decorate(listings.REMOVED_ADD, Strikethrough(RED)),
-        simplified.decorate(listings.REUSED_CLASS, Underline(BLUE)),
-        batched.highlight(listings.INDEPENDENT_ADDS, background=MINT),
+    initial, simplified, batched = (
+        code(doc, 18, leading=1.2)
+        for doc in (listings.INITIAL, listings.ANNOTATED, listings.REORDERED)
     )
     return column(
         comparison(
-            *(
-                (name, source, color)
-                for name, source, color in zip(
-                    ("Initial commands", "After simplification", "After batching"),
-                    stages,
-                    (GRAY, BLUE, TEAL),
-                )
+            (
+                "Initial commands",
+                outline_operands(
+                    initial.decorate(listings.REMOVED_ADD, Strikethrough(RED))
+                ),
+                GRAY,
             ),
-            gap=40,
+            (
+                "After simplification",
+                outline_operands(
+                    simplified.decorate(listings.REUSED_CLASS, Highlight(MINT)).style(
+                        listings.REUSED_CLASS, emphasis(TEAL)
+                    )
+                ),
+                GRAY,
+            ),
+            (
+                "Reordered commands",
+                outline_operands(
+                    batched.highlight(
+                        listings.INDEPENDENT_ADDS, foreground=TEAL, background=MINT
+                    )
+                ),
+                INK,
+            ),
+            gap=36,
         ),
         row(
-            batch(1, "pow + plus", 254, BLUE),
-            text("→", 28, RED),
-            batch(2, "mul", 212, TEAL),
-            text("→", 28, RED),
-            batch(3, "union", 220, INK),
+            AddDependencies(by_batch=False),
+            text("→", 56, INK, True),
+            AddDependencies(by_batch=True),
+            gap=62,
         ),
         align="center",
-        gap=25,
+        gap=18,
     )
 
 
 def policy():
-    return row(
-        column(
-            panel("Classic loop", code(listings.VANILLA[0], 14), 351),
-            panel("As a strategy", code(listings.VANILLA[2], 14), 351, TEAL),
-        ),
-        column(
-            panel(
-                "Scheduler and stopping condition",
-                code(listings.API, 14),
-                455,
-            ),
-            panel(
-                "With a backoff scheduler",
-                code(
-                    "strategy = BackoffRuleApplication(rules, n, c)\n  .withTimeout(timeout)\n"
-                    "  .withIterationLimit(iterationLimit)\n  .repeatUntilStable\nstrategy(egraph)",
-                    14,
+    # The paper shows condensed loops. Slides 37 and 39 spell out the
+    # assignment of the new e-graph at the end of each iteration.
+    classic = """def saturate_naive(egraph, rules):
+  while true:
+    egraph' = rewrite(egraph, rules)
+    if egraph' == egraph:
+      return egraph'"""
+    general = """def saturate(egraph, rules, condition, scheduler):
+  i = 0
+  while true:
+    egraph' = rewrite(egraph, scheduler(rules, i))
+    if egraph' == egraph or condition(egraph'):
+      return egraph'
+    i += 1"""
+    maximal = """strategy = MaximalRuleApplication(rules)
+  .repeatUntilStable
+strategy(egraph)"""
+    backoff = """strategy = BackoffRuleApplication(rules, n, c)
+  .withTimeout(timeout)
+  .withIterationLimit(iterationLimit)
+  .repeatUntilStable
+strategy(egraph)"""
+
+    def listing(source, **policies):
+        return style_policies(code(source, 15, leading=1.25), **policies)
+
+    return Grid(
+        *comparison_rows(
+            (
+                "Classic loop",
+                listing(
+                    classic,
+                    stop=("egraph' == egraph",),
+                    schedule=(TextSelection.literal("rules", occurrence=2),),
                 ),
-                455,
-                TEAL,
+                GRAY,
             ),
-            gap=6,
+            (
+                "Scheduler and stopping condition",
+                listing(
+                    general,
+                    stop=("condition",),
+                    schedule=("scheduler",),
+                ),
+                GRAY,
+            ),
         ),
-        gap=36,
-        align="top",
+        *comparison_rows(
+            (
+                "As a strategy",
+                listing(
+                    maximal,
+                    schedule=("MaximalRuleApplication",),
+                    stop=("repeatUntilStable",),
+                ),
+                INK,
+            ),
+            (
+                "With a backoff scheduler",
+                listing(
+                    backoff,
+                    schedule=("BackoffRuleApplication",),
+                    stop=("withTimeout", "repeatUntilStable"),
+                    compose=("withIterationLimit",),
+                ),
+                INK,
+            ),
+        ),
+        columns=(ColumnWidth(weight=1),) * 2,
+        horizontal_spacing=pt(34),
+        vertical_spacing=pt(16),
     )
 
 
+# Figure 5 is pseudocode. Preserve the paper's increment and strict comparison.
 ITERATION_LIMIT = """def withIterationLimit(inner_strat, limit):
   i = 0
   def apply(egraph):
-    nonlocal i
-    if i >= limit:
-      return None
     i += 1
-    return inner_strat(egraph)
+    if i < limit:
+      return inner_strat(egraph)
+    return None
   return apply"""
 
 
@@ -225,6 +342,13 @@ def figures():
         Page(
             "Figure 2  /  Rewriting algorithms",
             rewriting(),
+            caption=Text.compose(
+                "Rewrite to a fixed point.    ",
+                TextSpan.code("addMany"),
+                " and ",
+                TextSpan.code("unionMany"),
+                " are partially parallel.",
+            ),
         ).key("rewriting"),
         Page(
             "Figure 3  /  Command reordering",
@@ -236,28 +360,35 @@ def figures():
         ).key("policies"),
         Page(
             "Figure 5  /  Limiting iterations",
-            code(ITERATION_LIMIT, 22).style(
-                "withIterationLimit", SpanStyle(foreground=BLUE, weight="bold")
-            ),
+            style_policies(
+                code(ITERATION_LIMIT, 27),
+                compose=("withIterationLimit",),
+                stop=("i += 1", "i < limit"),
+            ).highlight("i < limit", background=ROSE),
         ).key("iteration-limit"),
         Page(
             "Figure 6  /  Saturation time across engines",
             charts.relative_time(),
-            caption="Baseline   egg = 1×    ·    Lower is faster",
+            caption=charts.TIME_CAPTION,
         ).key("engine-time"),
         Page(
             "Figure 7  /  Saturation speedups",
             charts.saturation(),
-            caption="Foresight vs. LIAR   ·   BLAS kernels",
+            caption=charts.SATURATION_CAPTION,
         ).key("engine-speedups"),
         Page(
-            "Figure 8  /  Parallel speedup by component",
-            charts.scaling(direct_labels=True),
-            caption=Text.compose(
-                TextSpan.code("stencil2d").link_to(
-                    "scaling", optional=True, tooltip="Open the scaling walkthrough"
+            Text.compose(
+                "Figure 8  /  Parallel speedup on ",
+                inline_link(
+                    identifier("stencil2d"),
+                    "scaling",
+                    tooltip="Open the scaling walkthrough",
                 ),
-                "    ·    Approximate speedups",
+            ),
+            charts.scaling(),
+            caption=(
+                "Estimates    ·    Matching and application scale well, metadata partially. "
+                "Hashconsing stays sequential."
             ),
         ).key("component-scaling"),
         Page(
@@ -287,18 +418,18 @@ def figures():
             "Table 1  /  Memory usage",
             table(
                 (
-                    field("Kernel", 0),
-                    field("Foresight Java heap", 1, cell=megabytes),
-                    field("egg peak RSS", 2, cell=megabytes),
+                    field("Kernel", 0, cell=kernel),
+                    field("Foresight Java heap", 1, cell=megabytes, numeric=True),
+                    field("egg peak RSS", 2, cell=megabytes, numeric=True),
                 ),
-                674,
+                748,
                 [
                     ("Horner", "40", "4"),
                     ("20mm", "17", "3"),
                     ("40mm", "21", "4"),
                     ("80mm", "55", "13"),
                 ],
-                22,
+                24,
             ),
             caption="Foresight   ·   Eight threads",
         ).key("memory"),
@@ -306,17 +437,12 @@ def figures():
             "Table 2  /  BLAS idioms found by Foresight",
             table(
                 (
-                    field(
-                        "Kernel",
-                        0,
-                        0.85,
-                        lambda name: Text.compose(TextSpan.code(name)),
-                    ),
+                    field("Kernel", 0, 0.85, kernel),
                     field("LIAR solution", 1, 1.55, calls),
                     field("Foresight solution", 2, 1.7, calls),
-                    field("Speedup", 3, 0.8),
+                    field("Speedup", 3, 0.8, speedup, numeric=True),
                 ),
-                836,
+                860,
                 [
                     (
                         "2mm",

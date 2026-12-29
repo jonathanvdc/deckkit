@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass, replace
 from enum import auto
 from functools import cache
 
@@ -10,18 +11,17 @@ from deckkit.annotations import (
     Anchor,
     Beside,
     BesidePath,
+    Connector,
+    InlinePath,
     Label,
     OuterChannel,
     PathAnchor,
 )
 from deckkit.canvas import Stroke
 from deckkit.constraints import (
-    AlignX,
     AlignY,
     Below,
     Between,
-    DistributeX,
-    DistributeY,
     Pin,
     RightOf,
 )
@@ -37,22 +37,18 @@ from deckkit.graphs import (
     GraphEvolution,
     KeepPositions,
     LayeredLayout,
-    LayerOrder,
     NodeGroup,
     Port,
     RelativeLayout,
     SameLayer,
     Side,
 )
-from deckkit.themes import CodeFont
+from deckkit.themes import Color
 from deckkit.units import pt
 from deckkit.views import (
     Grid,
     GridRow,
-    Inline,
     Rectangle,
-    Text,
-    TextSpan,
     View,
 )
 
@@ -69,29 +65,60 @@ from .style import (
     block,
     code,
     column,
-    identifier,
-    label,
+    emphasis,
+    ink_on,
+    node_frame,
     reveal,
-    row,
     symbol,
     text,
 )
 
 
-def rewrite_rules(size, color, focus=None):
+@dataclass(frozen=True)
+class RuleMatch:
+    """One rule, the e-node it matches, and its substitution in this example."""
+
+    name: str
+    pattern: str
+    replacement: str
+    subject: tuple[str, str]
+    before: str
+    after: str
+
+    @property
+    def site(self):
+        return f'"{self.name}" @ {self.subject[0]}'
+
+
+POWER = RuleMatch(
+    "pow n",
+    "pow(x, n)",
+    "x * pow(x, n - 1)",
+    ("c", "pow"),
+    "pow(d, 3)",
+    "d * pow(d, 2)",
+)
+DOUBLE = RuleMatch("mul 2", "2 * y", "y + y", ("a", "times"), "2 * c", "c + c")
+
+
+def _rewrite_rules(focus):
+    size = 20
+
     def cell(value):
-        snippet = code(value, size, color)
+        snippet = code(value, size, INK)
         if value == focus:
-            return snippet.highlight(value, foreground=TEAL, background=MINT)
+            return snippet.style(value, emphasis(TEAL, MINT))
         return snippet
 
     return Grid(
         *(
-            GridRow(cell(name), cell(before), symbol("⇒", size, color), cell(after))
-            for name, before, after in (
-                ('"pow n"', "pow(x, n)", "x * pow(x, n - 1)"),
-                ('"mul 2"', "2 * y", "y + y"),
+            GridRow(
+                symbol(f'"{rule.name}"', size, BLUE),
+                cell(rule.pattern),
+                symbol("⇒", size, BLUE),
+                cell(rule.replacement),
             )
+            for rule in (POWER, DOUBLE)
         ),
         horizontal_spacing=pt(size),
         vertical_spacing=pt(3),
@@ -99,63 +126,55 @@ def rewrite_rules(size, color, focus=None):
     ).key("rewrite-rules")
 
 
-def bound_variable(index, prefix=""):
-    return Text.compose(
-        prefix + "•", TextSpan.subscript(str(index)), text_role="code"
-    ).font(face=CodeFont, weight="bold")
-
-
-def binder_caption():
-    return Text.compose(
-        Inline(bound_variable(0), key="index"),
-        " = ",
-        identifier("i"),
-        "      ",
-        Inline(bound_variable(1), key="accumulator"),
-        " = ",
-        identifier("a"),
-    )
-
-
 SOURCE = "2 * pow(v, 3)"
 RESULT = "2 * v * pow(v, 2)"
 
 
-def edge(source, target, *, gap=7):
+def edge(source, target, *, gap=7, stroke=GRAY):
     return Edge(
         source,
         target,
         key=f"{source}-to-{target}",
-        stroke=GRAY,
+        stroke=stroke,
         gap=pt(gap),
     )
 
 
 def enode(value, width, fill, *, height=36, size=18):
     """One operator or literal, rendered as editable text on a solid outline."""
+    title = symbol(value, size, ink_on(fill))
+    return node_frame(title, width, height, fill, outlined=True)
+
+
+def class_tag(name):
     return (
-        symbol(value, size, PAPER if fill == RED else INK)
-        .frame(width=pt(width), height=pt(height))
-        .background(
-            Rectangle(fill=fill, corner_radius=pt(5), stroke=Stroke(INK, pt(1)))
-        )
+        symbol(name, 15, PAPER)
+        .frame(width=pt(20), height=pt(20))
+        .background(Rectangle(fill=INK, corner_radius=pt(10)))
+    )
+
+
+def class_outline(scale: float = 1) -> Rectangle:
+    """Mark e-classes in both diagrams and command operands."""
+    return Rectangle(
+        fill_opacity=0,
+        stroke=Stroke(
+            GRAY,
+            pt(2 * scale),
+            dash=(pt(0.25 * scale), pt(4.5 * scale)),
+            line_cap="round",
+        ),
+        corner_radius=pt(8 * scale),
     )
 
 
 def eclass(members, *, name=None, outlined=True):
     """Keep space for later alternatives as the dotted outline grows."""
-    outline: View = Rectangle(
-        fill_opacity=0,
-        stroke=Stroke(GRAY, pt(1.7), dash=(pt(0.25), pt(4)), line_cap="round"),
-    ).key("boundary")
+    outline: View = class_outline().key("boundary")
     if name is not None:
-        tag = (
-            symbol(name, 15, PAPER)
-            .frame(width=pt(20), height=pt(20))
-            .background(Rectangle(fill=INK, corner_radius=pt(10)))
-        )
         outline = outline.overlay(
-            tag.offset(x=pt(13), y=pt(-6)), alignment=RelativePoint.top_right
+            class_tag(name).offset(x=pt(13), y=pt(-6)),
+            alignment=RelativePoint.top_right,
         )
     return NodeGroup(
         members,
@@ -174,16 +193,20 @@ def operand(
     aligned=False,
     key=None,
     route="straight",
+    departure=None,
     destination=None,
+    selected=False,
+    constrain=True,
 ):
     """Pin the aligned chain and spread other operands along each side."""
     policy = Side if aligned else Distributed
     return Edge(
-        Port(source, member, attachment=policy("bottom")),
+        Port(source, member, attachment=departure or policy("bottom")),
         Port(target, attachment=destination or policy("top")),
         key=key or f"{source}-to-{target}",
-        stroke=Stroke(GRAY, pt(1.6)),
+        stroke=Stroke(RED, pt(2.6)) if selected else Stroke(GRAY, pt(1.85)),
         route=route,
+        constrain=constrain,
     ).tag("operand")
 
 
@@ -191,10 +214,28 @@ class Analysis(StepEnum):
     QUESTION = auto()
     RULES = auto()
     LEAVES = auto()
-    POWER = auto()
-    PRODUCT = auto()
+    SQUARE = auto()
+    CUBE = auto()
     ROOT = auto()
     LIMITS = auto()
+
+
+@dataclass(frozen=True)
+class Minimum:
+    value: int
+    member: str
+    step: Analysis
+
+
+# The side table in the metadata example is the result of this same analysis.
+COSTS = {
+    "a": Minimum(16, "times", Analysis.ROOT),
+    "b": Minimum(1, "two", Analysis.LEAVES),
+    "c": Minimum(12, "pow", Analysis.CUBE),
+    "d": Minimum(1, "var", Analysis.LEAVES),
+    "e": Minimum(1, "three", Analysis.LEAVES),
+    "f": Minimum(12, "pow", Analysis.SQUARE),
+}
 
 
 class Rewrite(StepEnum):
@@ -203,26 +244,56 @@ class Rewrite(StepEnum):
     SUM = auto()
 
 
+# Highlight the same three e-nodes in the loop, the SSA walkthrough and the API.
+ADDED_OPERATORS = (("a", "plus"), ("c", "times"), ("f", "pow"))
+
+
+@dataclass(frozen=True)
+class _GraphStyle:
+    width: int
+    height: int
+    size: int
+    spacing: int
+    layers: int
+    name_classes: bool = False
+
+
+_DETAILED = _GraphStyle(49, 36, 20, 46, 34, name_classes=True)
+_CYCLE = _GraphStyle(40, 27, 17, 32, 25)
+_INSET = _GraphStyle(33, 26, 16, 29, 20)
+
+
 @cache
-def _rewrites(costs: Analysis | None, *, compact=False) -> GraphEvolution[Rewrite]:
+def _rewrites(
+    costs: Analysis | None,
+    *,
+    style: _GraphStyle = _DETAILED,
+    focus: tuple[tuple[str, str], ...] = (),
+    accent: Color = TEAL,
+) -> GraphEvolution[Rewrite]:
     """Each rewrite adds an operator to the class containing its equivalent."""
 
-    def item(value, fill):
-        size = 18 if value not in ("×", "+") else 23
-        if compact:
-            return enode(value, 37, fill, height=26, size=size - 3)
-        return enode(value, 46, fill, size=size)
+    def group(name, **members):
+        def item(key, value):
+            fill = {"two": MINT, "three": MINT, "var": ROSE}.get(key, MIST)
+            if (name, key) in focus:
+                fill = accent
+            size = style.size + (5 if value in ("×", "+") else 0)
+            return enode(value, style.width, fill, height=style.height, size=size)
 
-    def op(value):
-        return item(value, MIST)
+        # The introductory diagrams don't refer to classes by letter.
+        return eclass(
+            {key: item(key, value) for key, value in members.items()},
+            name=name if style.name_classes else None,
+        )
 
     nodes = {
-        "a": eclass({"times": op("×"), "plus": op("+")}, name="a"),
-        "b": eclass({"two": item("2", MINT)}, name="b"),
-        "c": eclass({"times": op("×"), "pow": op("pow")}, name="c"),
-        "d": eclass({"var": item("v", ROSE)}, name="d"),
-        "e": eclass({"three": item("3", MINT)}, name="e"),
-        "f": eclass({"pow": op("pow")}, name="f"),
+        "a": group("a", times="×", plus="+"),
+        "b": group("b", two="2"),
+        "c": group("c", times="×", pow="pow"),
+        "d": group("d", var="v"),
+        "e": group("e", three="3"),
+        "f": group("f", pow="pow"),
     }
 
     # Both operands of the addition reference c. Separate ports keep them legible.
@@ -250,32 +321,27 @@ def _rewrites(costs: Analysis | None, *, compact=False) -> GraphEvolution[Rewrit
         for key in ("sum-left", "sum-right")
     ]
     if costs is not None:
-        for key, value, threshold in (
-            ("b", 1, Analysis.LEAVES),
-            ("d", 1, Analysis.LEAVES),
-            ("e", 1, Analysis.LEAVES),
-            ("f", 12, Analysis.POWER),
-            ("c", 12, Analysis.PRODUCT),
-            ("a", 16, Analysis.ROOT),
-        ):
+        for key, minimum in COSTS.items():
             left = key in ("a", "b", "f")
             annotations.append(
                 Label(
                     Port(key),
-                    symbol(str(value), 18, RED),
+                    symbol(
+                        str(minimum.value), 21, RED if costs is minimum.step else INK
+                    ),
                     placement=Beside(
                         "left" if left else "right", gap=pt(9), allow_sliding=True
                     ),
                     key=f"cost-{key}",
-                    visible=costs >= threshold,
+                    visible=costs >= minimum.step,
                 ).tag("cost")
             )
     graph = Graph(
         nodes,
         links,
         layout=LayeredLayout(
-            node_spacing=pt(30 if compact else 46),
-            layer_spacing=pt(26 if compact else 34),
+            node_spacing=pt(style.spacing),
+            layer_spacing=pt(style.layers),
             constraints=[
                 SameLayer("b", "d", "e"),
                 Align("a", "c"),
@@ -293,8 +359,29 @@ def _rewrites(costs: Analysis | None, *, compact=False) -> GraphEvolution[Rewrit
     )
 
 
-def egraph(phase: Rewrite = Rewrite.ORIGINAL, *, costs: Analysis | None = None):
-    return _rewrites(costs).at(phase).frame(width=pt(366), height=pt(286))
+def egraph(
+    phase: Rewrite = Rewrite.ORIGINAL,
+    *,
+    costs: Analysis | None = None,
+    focus: tuple[tuple[str, str], ...] = (),
+    accent: Color = TEAL,
+    width=366,
+):
+    return (
+        _rewrites(costs, focus=focus, accent=accent)
+        .at(phase)
+        .frame(width=pt(width), height=pt(286))
+    )
+
+
+def rewrite_example(example, *, focus=None, show_rules=True):
+    """Keep the two rules in place from the search tree to the parallel algorithm."""
+    return column(
+        reveal(_rewrite_rules(focus), show_rules),
+        example.frame(height=pt(316)),
+        align="center",
+        gap=16,
+    )
 
 
 class RewriteCycle(StepEnum):
@@ -311,46 +398,104 @@ class Programmable(StepEnum):
     PARALLEL = auto()
 
 
-def _cycle_stage(phase, title):
-    return column(
-        text(title, 19, RED, True),
-        _rewrites(None, compact=True).at(phase).frame(width=pt(221), height=pt(227)),
-        align="center",
-        gap=7,
+# Process flow stays visually distinct from operands, including in the
+# inset beside the saturation-loop code. Return through the gaps between
+# leaves so the arrow never appears to consume a variable.
+_FLOW = Stroke(INK, pt(2.5))
+
+
+def _flow(source, target):
+    return edge(source, target, gap=4, stroke=_FLOW)
+
+
+def _feedback():
+    return Edge(
+        Anchor("rewrite", RelativePoint(0.69, 1)),
+        Anchor("build", RelativePoint(0.31, 1)),
+        key="feedback",
+        constrain=False,
+        route=OuterChannel("repeat", "bottom", clearance=pt(16), around="endpoints"),
+        stroke=_FLOW,
+        gap=pt(5),
     )
 
 
-def _cycle_versions() -> GraphEvolution[RewriteCycle]:
-    cycle = Graph(
-        {
-            "input": code(SOURCE, 16),
-            "build": _cycle_stage(Rewrite.ORIGINAL, "Build e-graph"),
-            "rewrite": _cycle_stage(Rewrite.SUM, "E-match + rewrite"),
-            "extract": column(label("Extract"), code(RESULT, 16), gap=7),
-        },
-        [
-            edge("input", "build"),
-            edge("build", "rewrite"),
-            edge("rewrite", "extract"),
-            Edge(
-                Anchor("rewrite", RelativePoint.bottom),
-                Anchor("build", RelativePoint.bottom),
-                key="feedback",
-                constrain=False,
-                route=OuterChannel(
-                    "repeat", "bottom", clearance=pt(16), around="endpoints"
+def saturation_loop():
+    """Recall the same graph transformation beside the library code."""
+    states = _rewrites(None, style=_INSET, focus=ADDED_OPERATORS)
+    return Graph(
+        {"build": states.at(Rewrite.ORIGINAL), "rewrite": states.at(Rewrite.SUM)},
+        [_flow("build", "rewrite"), _feedback()],
+        layout=LayeredLayout(direction="right", layer_spacing=pt(45)),
+        annotations=[
+            Label(
+                PathAnchor("build-to-rewrite", at=0.37),
+                column(
+                    text("E-match", 17, INK, True),
+                    text("+ rewrite", 17, INK, True),
+                    gap=0,
+                    align="center",
                 ),
-                stroke=RED,
-                gap=pt(3),
+                placement=BesidePath(side="above", gap=pt(10)),
+                key="rewrite-label",
+            ),
+            Label(
+                PathAnchor("feedback", segment="longest"),
+                text("Repeat", 17, INK, True),
+                placement=InlinePath(padding=pt(9)),
+                key="repeat-label",
             ),
         ],
-        layout=LayeredLayout(direction="right", layer_spacing=pt(39)),
+    )
+
+
+def _cycle_stage(phase, title, *, highlight=False):
+    return column(
+        block(title, 221, 30, RED, 17)
+        if highlight
+        else text(title, 20, INK, True).frame(height=pt(30)),
+        _rewrites(None, style=_CYCLE, focus=ADDED_OPERATORS)
+        .at(phase)
+        .frame(width=pt(221), height=pt(227)),
+        align="center",
+        gap=4,
+    )
+
+
+@cache
+def _cycle_versions(controls: Programmable | None) -> GraphEvolution[RewriteCycle]:
+    strategies = controls is not None and controls >= Programmable.STRATEGIES
+    parallel = controls is Programmable.PARALLEL
+    cycle = Graph(
+        {
+            "input": code(SOURCE, 17),
+            "build": _cycle_stage(Rewrite.ORIGINAL, "Build e-graph"),
+            "rewrite": _cycle_stage(
+                Rewrite.SUM,
+                "Parallel e-match + rewrite" if parallel else "E-match + rewrite",
+                highlight=parallel,
+            ),
+            "extract": column(
+                text("Extract", 21, RED, True), symbol(RESULT, 17, RED), gap=2
+            ),
+        },
+        [
+            _flow("input", "build"),
+            _flow("build", "rewrite"),
+            _flow("rewrite", "extract"),
+            _feedback(),
+        ],
+        layout=LayeredLayout(direction="right", layer_spacing=pt(34)),
         annotations=[
             Label(
                 PathAnchor("feedback", segment="longest"),
-                text("Repeat until saturation", 18, RED, True),
+                block("Saturation strategies", 221, 30, RED, 17)
+                if strategies
+                else text("Repeat until saturation", 18, INK, True).frame(
+                    height=pt(30)
+                ),
                 key="repeat-caption",
-                placement=BesidePath(side="below", gap=pt(6)),
+                placement=BesidePath(side="below", gap=pt(4)),
             )
         ],
     )
@@ -366,166 +511,10 @@ def _cycle_versions() -> GraphEvolution[RewriteCycle]:
     )
 
 
-CYCLE_VERSIONS = _cycle_versions()
-
-
 def rewrite_cycle(step: RewriteCycle | Programmable):
-    phase = step if isinstance(step, RewriteCycle) else RewriteCycle.EXTRACT
-    return column(
-        rewrite_rules(16, BLUE) if isinstance(step, RewriteCycle) else None,
-        CYCLE_VERSIONS.at(phase),
-        row(
-            reveal(
-                block("Saturation strategies", 255, 44, MIST),
-                step >= Programmable.STRATEGIES,
-            ),
-            reveal(
-                block("Parallel matching + rewriting", 295, 44, MINT),
-                step >= Programmable.PARALLEL,
-            ),
-        )
-        if isinstance(step, Programmable)
-        else None,
-        align="center",
-        gap=16,
-    )
-
-
-class Fold(StepEnum):
-    SUM = "Start with an array sum"
-    MULTIPLY = "x = x * 1"
-    CONSTRUCT = "f(i) = build(N, f)@i"
-    FILL = "fill(c) = build(N, λi. c)"
-    DOT = "Recognize the dot product"
-    EXTRACT = "Extract the library call"
-
-
-def fold_graph(step: Fold | None = None):
-    """Show the sum alone, or reserve space for the full rewrite sequence."""
-
-    def item(value, width=36, fill=MIST):
-        return enode(value, width, fill, height=29, size=16)
-
-    def single(value, width=36, fill=MIST):
-        return eclass({"op": item(value, width, fill)})
-
-    fold = {"fold": item("ifold N", 78)}
-    load = {"index": item(bound_variable(0, "xs@"), 56, MINT)}
-    if step is not None:
-        fold["dot"] = item("dot", 52, RED if step is Fold.EXTRACT else MINT)
-        load["times"] = item("×", 36, ROSE)
-
-    nodes = {
-        "fold": eclass(fold),
-        "zero": single("0", fill=MINT),
-        "lambda": single("λa"),
-        "xs": single("xs", 42, RED if step is Fold.EXTRACT else MINT),
-        "index": single("λi"),
-        "add": single("+"),
-        "a": single(bound_variable(1), fill=MINT),
-        "load": eclass(load),
-    }
-    links = [
-        operand("fold", "fold", "zero"),
-        operand("fold", "fold", "lambda"),
-        operand("fold", "fold", "xs"),
-        operand("lambda", "op", "index"),
-        operand("index", "op", "add"),
-        operand("add", "op", "a"),
-        operand("add", "op", "load"),
-    ]
-    if step is None:
-        return Graph(
-            nodes,
-            links,
-            layout=LayeredLayout(
-                node_spacing=pt(34),
-                layer_spacing=pt(25),
-                constraints=[
-                    LayerOrder("zero", "lambda", "xs"),
-                    Align(
-                        Port("fold", "fold", side="bottom"),
-                        "lambda",
-                        "index",
-                        "add",
-                        strength="strong",
-                    ),
-                    Between("add", "a", "load", "x"),
-                    RightOf("load", "a", gap=pt(48)),
-                ],
-            ),
-        )
-
-    nodes |= {
-        "one": eclass(
-            {
-                "literal": item("1", 36, RED if step is Fold.EXTRACT else MINT),
-                "index": item(bound_variable(0, "@"), 38, ROSE),
-            }
-        ),
-        "array": eclass(
-            {
-                "build": item("build N", 76),
-                "fill": item("fill", 46, RED if step is Fold.EXTRACT else MINT),
-            }
-        ),
-        "body": single("λj"),
-    }
-    # Share rows with the rewrite on the right, keeping the vertical
-    # lambda chain and the two operands aligned as alternatives appear.
-    layout = RelativeLayout(
-        [
-            Pin("zero", x=pt(10), anchor=RelativePoint.left),
-            Pin("fold", y=pt(0), anchor=RelativePoint.top),
-            DistributeY("fold", "lambda", "index", "add", "load", "one", gap=pt(21)),
-            AlignY("zero", "lambda", "xs"),
-            DistributeX("zero", "lambda", "xs", gap=pt(20)),
-            AlignX("zero", "a"),
-            AlignX("lambda", "index", "add"),
-            AlignX("fold", "load"),
-            AlignY("a", "load"),
-            RightOf("load", "a", gap=pt(20)),
-            AlignY("index", "array"),
-            AlignY("add", "body"),
-            AlignX("array", "body", "one"),
-            RightOf("array", "index", gap=pt(74)),
-        ]
-    )
-    links += [
-        operand("load", "times", "one"),
-        Edge(
-            Port("load", "times", side="right"),
-            Port("load", attachment=Side("top", at=0.78)),
-            key="reuse-load",
-            stroke=GRAY,
-            constrain=False,
-        ).tag("operand"),
-        operand("array", "build", "body"),
-        operand("body", "op", "one"),
-        operand("array", "fill", "one"),
-        Edge(
-            Port("one", "index", side="right"),
-            Port("array", side="right"),
-            key="index-array",
-            stroke=GRAY,
-            route=OuterChannel("return", "right", clearance=pt(16)),
-        ).tag("operand"),
-        operand("fold", "dot", "xs", key="dot-xs"),
-        operand("fold", "dot", "array"),
-    ]
-    rewrites = GraphEvolution.revealing(
-        Graph(nodes, links, layout=layout),
-        {
-            Fold.SUM: GraphElements(),
-            Fold.MULTIPLY: GraphElements(nodes=["one"], members=[("load", "times")]),
-            Fold.CONSTRUCT: GraphElements(
-                nodes=["array", "body"], members=[("one", "index")]
-            ),
-            Fold.FILL: GraphElements(members=[("array", "fill")]),
-            Fold.DOT: GraphElements(members=[("fold", "dot")]),
-        },
-    )
-    return step.latest(rewrites.versions).frame(width=pt(375), height=pt(340))
+    if isinstance(step, RewriteCycle):
+        return rewrite_example(_cycle_versions(None).at(step))
+    return rewrite_example(_cycle_versions(step).at(RewriteCycle.EXTRACT))
 
 
 class Incremental(StepEnum):
@@ -536,23 +525,34 @@ class Incremental(StepEnum):
     QUESTION = auto()
 
 
-def _power_versions(*, named=False) -> GraphEvolution[Incremental]:
+# The side table and the two views of the graph share the same class IDs.
+POWER_CLASSES = {"cube": "a", "three": "b", "two": "c", "v": "d", "square": "e"}
+_DONE = {"square", "two"}
+ACTIVITY = {
+    name: "done" if key in _DONE else "active" for key, name in POWER_CLASSES.items()
+}
+
+
+def _power_versions(*, named=False, dim_previous=True) -> GraphEvolution[Incremental]:
     """The old square and the new cube share the variable v."""
 
-    def power(*, reverse=False):
+    def group(key, members):
+        return eclass(members, name=POWER_CLASSES[key] if named else None)
+
+    def power(key, *, added=False):
         members = {
             "pow": enode("pow", 54, MIST),
-            "times": enode("×", 42, MIST, size=22),
+            "times": enode("×", 42, TEAL if added else MIST, size=22),
         }
-        return eclass(
-            dict(reversed(members.items())) if reverse else members,
-            name=("c" if reverse else "a") if named else None,
-        )
+        # Put the exponent beside its own pow operator.
+        if key == "square":
+            members = dict(reversed(members.items()))
+        return group(key, members)
 
     nodes = {
-        "square": power(reverse=True),
-        "two": eclass({"n": enode("2", 42, MINT)}, name="e" if named else None),
-        "v": eclass({"var": enode("v", 72, ROSE)}, name="d" if named else None),
+        "square": power("square", added=not named),
+        "two": group("two", {"n": enode("2", 42, MINT)}),
+        "v": group("v", {"var": enode("v", 72, ROSE)}),
     }
     links = [
         operand("square", "pow", "two"),
@@ -578,11 +578,16 @@ def _power_versions(*, named=False) -> GraphEvolution[Incremental]:
         },
     )
     # Preserve the initial square even when jumping straight to the cube.
+    nodes["square"] = power("square")
+    if dim_previous:
+        # The variable v is still active as an operand of the cube.
+        for key in _DONE:
+            nodes[key] = nodes[key].opacity(0.68)
     cube = Graph(
         {
             **nodes,
-            "cube": power(),
-            "three": eclass({"n": enode("3", 42, MINT)}, name="b" if named else None),
+            "cube": power("cube", added=not named),
+            "three": group("three", {"n": enode("3", 42, MINT)}),
         },
         [
             *links,
@@ -613,11 +618,32 @@ def _power_versions(*, named=False) -> GraphEvolution[Incremental]:
 
 POWER_VERSIONS = _power_versions()
 ACTIVE_CLASSES = _power_versions(named=True).at(Incremental.PRODUCT)
+ALL_CLASSES = _power_versions(named=True, dim_previous=False).at(Incremental.PRODUCT)
 
 
 def incremental_graph(step: Incremental):
+    graph = step.latest(POWER_VERSIONS.versions)
+    question = column(
+        text("Did this e-class already exist?", 22, RED, True),
+        text("→ Not an e-class analysis", 22, INK, True),
+        gap=3,
+    )
+    cue = Label(
+        Anchor("two", RelativePoint.bottom, offset_x=pt(29), offset_y=pt(48)),
+        question,
+        alignment=RelativePoint.top_right,
+        visible=step is Incremental.QUESTION,
+        key="question",
+    )
+    arrow = Connector(
+        Anchor("question", RelativePoint.top_right, offset_x=pt(-29)),
+        Anchor("two", RelativePoint.bottom),
+        stroke=Stroke(RED, pt(2.25)),
+        gap=pt(6),
+        key="previous-class",
+    )
     return (
-        step.latest(POWER_VERSIONS.versions)
+        replace(graph, annotations=[cue, arrow])
         .key("power-graph")
-        .frame(width=pt(360), height=pt(270), alignment=RelativePoint.top_left)
+        .frame(width=pt(376), height=pt(363), alignment=RelativePoint.top_left)
     )

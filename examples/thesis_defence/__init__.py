@@ -28,7 +28,7 @@ from deckkit.inspection import (
 )
 from deckkit.units import pt
 
-from . import appendix, circuits, figures, talk
+from . import additional, appendix, chapters, circuits, figures, talk
 from .style import THEME
 
 
@@ -39,7 +39,7 @@ def defence_deck() -> Deck:
             Section("LIAR", talk.recognition(), key="liar"),
             Section("SkeleShare", talk.hardware(), key="skeleshare"),
             Section("Foresight", talk.engine(), key="foresight"),
-            Section("Conclusion", [talk.conclusion()], key="conclusion"),
+            Section("Conclusion", [chapters.conclusion()], key="conclusion"),
             Section(
                 "Background",
                 appendix.backup(),
@@ -48,7 +48,7 @@ def defence_deck() -> Deck:
             Section("Foresight", figures.figures(), key="figures"),
             Section(
                 "LIAR & SkeleShare",
-                appendix.additional_examples(),
+                additional.slides(),
                 key="additional",
             ),
         ],
@@ -93,6 +93,16 @@ def check_builds(report: DeckInspection) -> Diagnostics:
         # Both the class and its operator have the key 'fold'.
         "fold": [stable_anchor("fold", key="fold", view_type=NodeGroup)],
         "ingredients": [check_positions],
+        "attach": [stable_bounds(key="metadata-listing")],
+        "approach": [check_positions, stable_bounds(key="pipeline")],
+        "tiling": [
+            stable_anchor("inner", key="padded", from_step=additional.Tiling.PAD),
+            stable_anchor("inner", key="convolution"),
+        ],
+        **{
+            key: [stable_bounds(key="annotated"), stable_bounds(key="bare")]
+            for key in ("metadata", "metadata-active")
+        },
         "incremental": [
             check_positions,
             stable_bounds(key="reuse"),
@@ -107,6 +117,9 @@ def check_builds(report: DeckInspection) -> Diagnostics:
         ],
         "matching": [
             routes,
+            stable_bounds(key="before"),
+            stable_bounds(key="after"),
+            stable_path(key="apply", when="visible"),
             for_each(LayoutSelector(tag="power-input"), stable_ports()),
         ],
         "extraction": [
@@ -135,7 +148,10 @@ def check_builds(report: DeckInspection) -> Diagnostics:
             stable_bounds(key="strategy-panel"),
             # The highlight follows the edit, but always spans the whole listing.
             stable(
-                key="change", measure=lambda n: n.bounds.width, name="Highlight width"
+                key="change",
+                measure=lambda n: n.bounds.width,
+                name="Highlight width",
+                tolerance=pt(1e-6),
             ),
         ],
         "parallelism": [stable_bounds(key="invocation")],

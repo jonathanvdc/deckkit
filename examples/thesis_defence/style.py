@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Callable, Generic, TypeVar
 
 from deckkit.animation import SlideTimeline, StepEnum
+from deckkit.canvas import Stroke
 from deckkit.fonts import Font
 from deckkit.geometry import RelativePoint
 from deckkit.structure import CurrentSlide
@@ -33,6 +34,8 @@ from deckkit.views import (
     GridCell,
     GridRow,
     HStack,
+    Inline,
+    InlineField,
     Rectangle,
     SelectableText,
     Slide,
@@ -44,10 +47,10 @@ from deckkit.views import (
     ZStack,
 )
 
-RED = Color("#D9163B")
+RED = Color("#CF1036")
 INK = Color("#102039")
 GRAY = Color("#465972")
-TEAL = Color("#007969")
+TEAL = Color("#006F61")
 BLUE = Color("#2254AB")
 PAPER = Color("#FFFFFF")
 MIST = Color("#E6EFFB")
@@ -60,10 +63,10 @@ THEME = ClarityTheme(
     {
         PrimaryColor: INK,
         MutedColor: GRAY,
-        ChartLegendTextStyle: Typography(Font(SANS.family, 700), pt(16)),
-        ChartTickTextStyle: Typography(SANS, pt(14)),
-        ChartDataLabelTextStyle: Typography(Font(SANS.family, 700), pt(15)),
-        ChartAxisTitleTextStyle: Typography(SANS, pt(15)),
+        ChartLegendTextStyle: Typography(Font(SANS.family, 700), pt(18)),
+        ChartTickTextStyle: Typography(SANS, pt(16)),
+        ChartDataLabelTextStyle: Typography(Font(SANS.family, 700), pt(17)),
+        ChartAxisTitleTextStyle: Typography(SANS, pt(17)),
     },
     font=SANS,
     code_font=MONO,
@@ -90,6 +93,19 @@ def symbol(
 ) -> SelectableText:
     content = Text(s, text_role="code") if isinstance(s, str) else s
     return text(content.font(face=CodeFont), size, color, bold)
+
+
+def emphasis(ink: Color, fill: Color | None = None) -> SpanStyle:
+    """Keep the cue visible when a projector washes out the tint."""
+    return SpanStyle(foreground=ink, background=fill, weight="bold")
+
+
+def inline_link(
+    title: TextSpan | InlineField, target: str, *, tooltip: str | None = None
+) -> Inline:
+    # Link a baseline-aligned text box so PowerPoint keeps the surrounding
+    # type and color instead of applying its default hyperlink treatment.
+    return Inline(Text.compose(title).link_to(target, optional=True, tooltip=tooltip))
 
 
 def identifier(name: str) -> TextSpan:
@@ -127,13 +143,23 @@ def label(s, color=RED):
     return text(s.upper(), 15, color, True)
 
 
-def block(s, w, h=54, fill=INK, size=19, *, literal=False):
-    color = INK if fill in (MIST, ROSE, MINT, PAPER) else PAPER
-    return (
-        (symbol if literal else text)(s, size, color, True)
-        .frame(width=pt(w), height=pt(h))
-        .background(Rectangle(fill=fill))
+def ink_on(fill: Color) -> Color:
+    return INK if fill in (MIST, ROSE, MINT, PAPER) else PAPER
+
+
+def node_frame(content: View, w, h, fill, *, outlined=False):
+    """Reserve rounded, outlined nodes for the members of e-classes."""
+    background = (
+        Rectangle(fill=fill, corner_radius=pt(5), stroke=Stroke(INK, pt(1)))
+        if outlined
+        else Rectangle(fill=fill)
     )
+    return content.frame(width=pt(w), height=pt(h)).background(background)
+
+
+def block(s, w, h=54, fill=INK, size=19, *, literal=False):
+    title = (symbol if literal else text)(s, size, ink_on(fill), True)
+    return node_frame(title, w, h, fill)
 
 
 def panel(heading, body, width, color=RED):
@@ -142,9 +168,9 @@ def panel(heading, body, width, color=RED):
     )
 
 
-def comparison(*items: tuple[str, View, Color], gap: float = 27) -> Grid:
-    """Keep headings intact while listings and prose share the available width."""
-    return Grid(
+def comparison_rows(*items: tuple[str, View, Color]) -> tuple[GridRow, ...]:
+    """Keep headings intact and make the rules follow the width of the code."""
+    return (
         GridRow(
             *(
                 GridCell(label(name, color), keep_together=True)
@@ -160,6 +186,12 @@ def comparison(*items: tuple[str, View, Color], gap: float = 27) -> Grid:
             )
         ),
         GridRow(*(body.key(name) for name, body, _ in items)),
+    )
+
+
+def comparison(*items: tuple[str, View, Color], gap: float = 27) -> Grid:
+    return Grid(
+        *comparison_rows(*items),
         columns=(ColumnWidth(weight=1),) * len(items),
         horizontal_spacing=pt(gap),
         vertical_spacing=pt(14),
@@ -191,7 +223,8 @@ class Page(Slide, Generic[T]):
     title: str | SelectableText
     draw: View | Callable[[T], View]
     steps: type[T] | None = None
-    caption: str | SelectableText = ""
+    caption: str | SelectableText | Callable[[T], SelectableText] = ""
+    emblem: View | Callable[[T], View] | None = None
 
     @property
     def clicks(self):
@@ -203,12 +236,14 @@ class Page(Slide, Generic[T]):
         )
 
     def body(self, context):
-        if callable(self.draw):
+        def resolve(content):
+            if not callable(content):
+                return content
             if self.steps is None:
                 raise ValueError("A drawing function needs steps")
-            view = self.draw(self.steps.current(context.state))
-        else:
-            view = self.draw
+            return content(self.steps.current(context.state))
+
+        view = resolve(self.draw)
         if not self.title:  # Full-bleed cover and chapter openers
             return view
         here = context.environment[CurrentSlide]
@@ -229,16 +264,19 @@ class Page(Slide, Generic[T]):
                 else "Return to the title slide",
             )
         return stage(
-            at(box(8, 39, RED), 0, 54, RelativePoint.left),
+            at(box(8, 34, RED), 0, 52, RelativePoint.left),
             at(
-                text(self.title, 38, INK, True).named("Slide title"),
+                text(self.title, 35, INK, True).named("Slide title"),
                 49,
                 52,
                 RelativePoint.left,
             ),
+            at(resolve(self.emblem), 908, 51, RelativePoint.right)
+            if self.emblem is not None
+            else None,
             at(view.frame(width=pt(860), height=pt(400)), 480, 293),
             at(
-                text(self.caption, 16, GRAY).named("Figure note"),
+                text(resolve(self.caption), 16, GRAY).named("Figure note"),
                 50,
                 514,
                 RelativePoint.left,

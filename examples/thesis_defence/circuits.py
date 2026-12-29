@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import auto
 
 from deckkit.animation import StepEnum
@@ -9,6 +10,7 @@ from deckkit.annotations import (
     Anchor,
     Annotated,
     Beside,
+    BesidePath,
     Channel,
     Connector,
     Label,
@@ -34,15 +36,19 @@ from deckkit.graphs import (
     LayeredLayout,
     LayerOrder,
     Port,
+    Side,
     TreeLayout,
 )
+from deckkit.themes import Color
 from deckkit.units import pt
 from deckkit.views import (
     ConstraintLayout,
+    Ellipse,
     Math,
     Text,
 )
 
+from . import illustrations as art
 from .diagrams import eclass, edge, enode, operand
 from .style import (
     BLUE,
@@ -50,6 +56,7 @@ from .style import (
     INK,
     MINT,
     MIST,
+    PAPER,
     RED,
     ROSE,
     TEAL,
@@ -58,8 +65,11 @@ from .style import (
     box,
     code,
     column,
+    emphasis,
     identifier,
+    ink_on,
     label,
+    node_frame,
     reveal,
     row,
     stage,
@@ -69,71 +79,111 @@ from .style import (
 
 
 def node(title, width, fill, height=42):
-    return block(title, width, height, fill, 17, literal=True)
+    return block(title, width, height, fill, 20, literal=True)
 
 
 def fpga():
-    # A programmable route across the array of logic blocks.
-    active = {(0, 0), (1, 0), (1, 1), (2, 1), (3, 1), (3, 2)}
-    wires = []
-    blocks = {}
+    # Each row and column runs from a pin, through the fabric, to another pin.
+    parts = {}
     constraints: list[PositionConstraint] = []
-    for j in range(3):
-        row_keys = [f"logic-{i}-{j}" for i in range(4)]
-        constraints.extend([AlignY(*row_keys), DistributeX(*row_keys, gap=pt(37))])
-    for i in range(4):
-        column_keys = [f"logic-{i}-{j}" for j in range(3)]
-        constraints.append(AlignX(*column_keys))
-        if i == 0:
-            constraints.append(DistributeY(*column_keys, gap=pt(51)))
-        for j, key in enumerate(column_keys):
-            color = RED if (i, j) in active else MIST
-            blocks[key] = block("Logic", 82, 52, color, 17)
-            for x, y in ((i + 1, j), (i, j + 1)):
-                if x < 4 and y < 3:
-                    used = (i, j) in active and (x, y) in active
-                    wires.append(
-                        Connector(
-                            key,
-                            f"logic-{x}-{y}",
-                            key=f"wire-{i}-{j}-{x}-{y}",
-                            layer="background",
-                            end_marker="none",
-                            stroke=Stroke(RED, pt(5)) if used else Stroke(GRAY, pt(1)),
-                        )
-                    )
-    array = Annotated(
-        ConstraintLayout(blocks, constraints).frame(width=pt(460), height=pt(300)),
-        *wires,
-    )
-    layout = row(
-        column(
-            symbol("10110", 19, BLUE),
-            symbol("01101", 19, BLUE),
-            symbol("11001", 19, BLUE),
-            label("Configuration"),
-            gap=3,
+    wires = []
+
+    # Follow one configuration from an input to an output.
+    route = ("left-0", "logic-0-0", "logic-1-0", "logic-1-1", "logic-2-1", "right-1")
+    active = set(zip(route, route[1:]))
+
+    def chain(keys, *, horizontal):
+        align, distribute, gap = (
+            (AlignY, DistributeX, 58) if horizontal else (AlignX, DistributeY, 31)
+        )
+        constraints.extend([align(*keys), distribute(*keys, gap=pt(gap))])
+        for pin in (keys[0], keys[-1]):
+            parts[pin] = Ellipse(
+                fill=art.GOLD if pin in route else PAPER,
+                stroke=Stroke(INK if pin in route else GRAY, pt(2)),
+            ).frame(width=pt(15), height=pt(15))
+        for start, end in zip(keys, keys[1:]):
+            wires.append(
+                Connector(
+                    start,
+                    end,
+                    key=f"wire-{start}-{end}",
+                    layer="background",
+                    end_marker="none",
+                    stroke=Stroke(RED, pt(6))
+                    if (start, end) in active
+                    else Stroke(GRAY, pt(2)),
+                )
+            )
+
+    for j in range(2):
+        blocks = [f"logic-{i}-{j}" for i in range(3)]
+        for key in blocks:
+            parts[key] = block("Logic", 103, 57, BLUE, 23)
+        chain([f"left-{j}", *blocks, f"right-{j}"], horizontal=True)
+    for i in range(3):
+        chain(
+            [f"top-{i}", f"logic-{i}-0", f"logic-{i}-1", f"bottom-{i}"],
+            horizontal=False,
+        )
+
+    def caption(title, subtitle, key, color):
+        return column(
+            text(title, 23, color, True).key(key),
+            text(subtitle, 20, GRAY),
+            gap=4,
             align="center",
+        )
+
+    diagram = stage(
+        at(
+            column(
+                art.configuration(),
+                text("Configuration", 22, INK, True),
+                align="center",
+                gap=9,
+            ).key("file"),
+            85,
+            131,
         ),
-        text("→", 30, RED),
-        array,
-        column(
-            label("Logic blocks"),
-            text("Implement functions", 20, GRAY),
-            label("Programmable routing").key("routing"),
-            text("Connect blocks", 20, GRAY),
-            gap=14,
+        at(ConstraintLayout(parts, constraints).key("fabric"), 548, 131),
+        at(caption("Logic blocks", "Implement functions", "blocks", BLUE), 356, 351),
+        at(
+            caption("Programmable routing", "Custom connections", "routing", RED),
+            629,
+            351,
         ),
-        gap=14,
+        h=400,
     )
+    guides = Stroke(GRAY, pt(1.7), dash=(pt(5), pt(4)))
     return Annotated(
-        layout,
+        diagram,
+        *wires,
         Connector(
-            Anchor("routing", RelativePoint.left, offset_x=pt(-6)),
-            PathAnchor("wire-3-1-3-2"),
+            Anchor("file", RelativePoint.right),
+            Anchor("fabric", RelativePoint.left),
+            key="program",
+            stroke=Stroke(INK, pt(3)),
+            gap=pt(9),
+        ),
+        Label(
+            PathAnchor("program"),
+            text("Program", 18, INK, True),
+            placement=BesidePath("above", gap=pt(9)),
+        ),
+        Connector(
+            Anchor("blocks", RelativePoint.top),
+            Anchor("logic-0-1", RelativePoint(0.2, 1)),
+            key="block-callout",
+            gap=pt(7),
+            stroke=guides,
+        ),
+        Connector(
+            Anchor("routing", RelativePoint.top),
+            PathAnchor("wire-logic-1-1-logic-2-1"),
             key="route-callout",
             gap=pt(5),
-            stroke=Stroke(GRAY, pt(1.5), dash=(pt(4), pt(3))),
+            stroke=guides,
         ),
     )
 
@@ -155,7 +205,7 @@ LARGE = r"(64 \times 3 \times 3) \times 64 \times T"
 SMALL = r"(64 \times 2 \times 2) \times 64 \times T"
 
 
-def tensor(name, dimensions, key, *, size=16):
+def tensor(name, dimensions, key, *, size=18):
     return text(
         Text.compose(
             identifier(name), "  ", Math(dimensions).as_inline(key="dimensions")
@@ -164,51 +214,122 @@ def tensor(name, dimensions, key, *, size=16):
     ).key(key)
 
 
+_GAP = 35
+_HEIGHT = 49
+_CALL_WIDTH = 112
+
+
+@dataclass(frozen=True)
+class Expansion:
+    """The two operations that take the place of one high-level call."""
+
+    operator: str
+    prepare: str
+    width: int
+    color: Color
+
+    def original(self):
+        return node(self.operator, self.width + _GAP + _CALL_WIDTH, BLUE, _HEIGHT)
+
+    def parts(self, key, *, shared=False):
+        return [
+            (self.prepare, node(self.prepare, self.width, self.color, _HEIGHT)),
+            (
+                key,
+                node(
+                    "Invoke" if shared else "MatVec",
+                    _CALL_WIDTH,
+                    MINT if shared else TEAL,
+                    _HEIGHT,
+                ),
+            ),
+        ]
+
+
+_CONV = Expansion("Conv", "Slide2D", 110, BLUE)
+_MATVEC = Expansion("MatVec", "Pad", 83, RED)
+
+
 def _pipeline(parts, *, key="pipeline"):
+    def wires(a, b):
+        # Preserve the parallel window outputs in both views of the circuit.
+        if a == "Slide2D":
+            for offset in (0.25, 0.5, 0.75):
+                yield Connector(
+                    Anchor(a, RelativePoint(1, offset)),
+                    Anchor(b, RelativePoint(0, offset)),
+                    gap=pt(4),
+                    stroke=Stroke(GRAY, pt(1.6)),
+                )
+        else:
+            yield edge(a, b, gap=4)
+
     return Annotated(
-        row(*(part.key(key) for key, part in parts), gap=35),
-        *(edge(a, b, gap=4) for (a, _), (b, _) in zip(parts, parts[1:])),
+        row(*(part.key(name) for name, part in parts), gap=_GAP),
+        *(line for (a, _), (b, _) in zip(parts, parts[1:]) for line in wires(a, b)),
     ).key(key)
 
 
-def _matrix(padded):
-    # The active 2×2 region stays blue as the extra row and column appear.
+def _matrix(n, *, window=None, pad=False):
+    """Use a common cell size for the sliding window and padded kernel."""
+
+    def color(i, j):
+        if window is not None:
+            x, y = window
+            return BLUE if x <= i < x + 3 and y <= j < y + 3 else MIST
+        if pad and (i == 2 or j == 2):
+            return RED
+        return BLUE
+
     return column(
-        *(
-            row(
-                *(
-                    reveal(
-                        box(9, 9, BLUE if i < 2 and j < 2 else RED),
-                        padded or (i < 2 and j < 2),
-                    )
-                    for i in range(3)
-                ),
-                gap=2,
-            )
-            for j in range(3)
-        ),
+        *(row(*(box(12, 12, color(i, j)) for i in range(n)), gap=2) for j in range(n)),
         gap=2,
     )
 
 
+def padding_example():
+    return row(_matrix(2), symbol("→", 29, RED), _matrix(3, pad=True), gap=22)
+
+
 def _weights(target, name, shape, key):
-    return Label(
-        Anchor(target, RelativePoint.top),
-        tensor(name, shape, key),
-        placement=Beside("above", gap=pt(28), alternatives=()),
-        leader=Stroke(GRAY, pt(1.5)),
+    port = Anchor(target, RelativePoint.top)
+    return (
+        Label(
+            port,
+            tensor(name, shape, key),
+            placement=Beside("above", gap=pt(28), alternatives=()),
+        ),
+        Connector(Anchor(key, RelativePoint.bottom), port, stroke=GRAY, gap=pt(3)),
     )
 
 
-def _dataflow(expression, pipeline, *details, links):
+def _program(version: Invocation | None = None):
+    """The widths of Conv and MatVec reserve their complete implementations."""
+
+    def parts(key, expansion):
+        if version is None:
+            return [(key, expansion.original())]
+        return expansion.parts(key, shared=version is Invocation.SHARED)
+
+    return _pipeline(
+        [
+            ("input", node("In", 74, MIST, _HEIGHT)),
+            *parts("conv", _CONV),
+            ("flatten", node("Flatten", 118, BLUE, _HEIGHT)),
+            *parts("matvec", _MATVEC),
+        ]
+    )
+
+
+def _dataflow(expression, pipeline, links):
     """Keep the expression and inputs in place as the circuit changes."""
     return Annotated(
-        stage(at(expression, 430, 24), at(pipeline, 430, 161), *details, h=394),
-        _weights("conv", "cWgt", LARGE, "conv-weights"),
-        _weights("matvec", "fWgt", SMALL, "weights"),
+        stage(at(expression, 430, 24), at(pipeline, 430, 149), h=394),
+        *_weights("conv", "cWgt", LARGE, "conv-weights"),
+        *_weights("matvec", "fWgt", SMALL, "weights"),
         Label(
             Anchor("input", RelativePoint.bottom),
-            Math(INPUT).font(size=pt(15)),
+            Math(INPUT).font(size=pt(18)),
             placement=Beside("below", gap=pt(10), alternatives=()),
         ),
         *links,
@@ -219,121 +340,97 @@ EXPRESSION = "MatVec(fWgt, Flatten(Conv(cWgt, In)))"
 
 
 def lowering(step: Lowering):
-    expression = code(EXPRESSION, 23)
-    if step >= Lowering.LOWER:
-        expression = expression.highlight(
-            "fWgt" if step is Lowering.PAD else "Conv(cWgt, In)",
-            foreground=RED,
-            background=ROSE,
-        )
-    pipeline = _pipeline(
-        [
-            ("input", node("In", 74, MIST, 49)),
-            ("conv", node("Conv", 161, BLUE, 49)),
-            ("flatten", node("Flatten", 118, MIST, 49)),
-            ("matvec", node("MatVec", 161, BLUE, 49)),
-        ]
-    )
+    expression = code(EXPRESSION, 26)
+    if step is Lowering.LOWER:
+        expression = expression.style("Conv(cWgt, In)", emphasis(BLUE, MIST))
+    if step is Lowering.PAD:
+        expression = expression.style("fWgt", emphasis(RED, ROSE))
 
-    def implementation(key, preparation, color):
+    def implementation(key, expansion, matrix):
         return column(
-            _pipeline(
-                [
-                    (preparation, node(preparation, 110, color, 46)),
-                    (f"{key}-call", node("MatVec", 126, TEAL, 46)),
-                ],
-                key=key + "-pipeline",
-            ),
-            Math(LARGE).font(size=pt(17)),
+            _pipeline(expansion.parts(f"{key}-call"), key=key + "-pipeline"),
+            Math(LARGE).font(size=pt(19)),
+            matrix.frame(height=pt(54)),
             align="center",
-            gap=8,
+            gap=11,
         ).key(key)
 
-    return _dataflow(
-        expression,
-        reveal(pipeline, step >= Lowering.PIPELINE),
-        at(
-            reveal(implementation("lower", "Slide2D", BLUE), step >= Lowering.LOWER),
-            236,
-            292,
-        ),
-        at(reveal(implementation("pad", "Pad", RED), step >= Lowering.PAD), 624, 292),
-        at(reveal(label("Lower"), step >= Lowering.LOWER), 236, 364),
-        at(
-            reveal(
-                row(_matrix(False), symbol("→", 20, RED), _matrix(True)),
-                step >= Lowering.PAD,
-            ),
-            624,
-            364,
-        ),
-        links=[
+    windows = row(
+        label("Lower", BLUE),
+        *(_matrix(4, window=(i, j)) for j in range(2) for i in range(2)),
+        gap=12,
+    )
+    padded = padding_example()
+    links = []
+    for source, key, expansion, matrix, first in (
+        ("conv", "lower", _CONV, windows, Lowering.LOWER),
+        ("matvec", "pad", _MATVEC, padded, Lowering.PAD),
+    ):
+        origin = Anchor(source, RelativePoint.bottom)
+        links.append(
+            Label(
+                origin,
+                reveal(implementation(key, expansion, matrix), step >= first),
+                placement=Beside("below", gap=pt(65), alternatives=()),
+            )
+        )
+        links.append(
             Connector(
-                Anchor(source, RelativePoint.bottom),
-                Anchor(target, RelativePoint.top),
-                key=f"{source}-to-{target}",
+                origin,
+                Anchor(expansion.prepare, RelativePoint.top),
+                key=f"{source}-to-{key}",
                 route=Channel("preparation", "horizontal"),
                 gap=pt(4),
                 stroke=GRAY,
             )
-            for source, target in (("conv", "lower"), ("matvec", "pad"))
-        ],
-    )
+        )
+    return _dataflow(expression, reveal(_program(), step >= Lowering.PIPELINE), links)
 
 
 def invocation(step: Invocation):
-    shared = step is Invocation.SHARED
-
-    def call():
-        return node("Invoke" if shared else "MatVec", 112, TEAL, 49)
-
-    pipeline = _pipeline(
-        [
-            ("input", node("In", 74, MIST, 49)),
-            ("slide", node("Slide2D", 110, BLUE, 49)),
-            ("conv", call()),
-            ("flatten", node("Flatten", 118, MIST, 49)),
-            ("prepare", node("Pad", 83, RED, 49)),
-            ("matvec", call()),
-        ]
-    )
     circuit = column(
-        node("MatVec", 156, TEAL, 48),
-        Math(LARGE).font(size=pt(17)),
+        block("MatVec", 181, 60, TEAL, 25, literal=True).key("circuit"),
+        Math(LARGE).font(size=pt(19)),
         align="center",
         gap=7,
-    ).key("circuit")
-    # Dimension labels follow their calls. Their lower edges start the two
-    # routes, leaving the entire formula clear of the wiring.
-    links = []
+    )
+    # Each call sends operands and receives a result. Route the return
+    # outside the request, keeping both clear of the dimension label.
+    # The trailing edge of Flatten is halfway between the two calls.
+    links = [
+        Label(
+            Anchor("flatten", RelativePoint.bottom_right, offset_y=pt(104)),
+            reveal(circuit, step is Invocation.SHARED),
+            alignment=RelativePoint.top,
+        )
+    ]
     for call_key, key, side in (
         ("conv", "lower", RelativePoint.left),
         ("matvec", "pad", RelativePoint.right),
     ):
-        links.extend(
-            [
-                Label(
-                    Anchor(call_key, RelativePoint.bottom),
-                    Math(LARGE).font(size=pt(16)),
-                    key=key,
-                    placement=Beside("below", gap=pt(14), alternatives=()),
-                ),
+        links.append(
+            Label(
+                Anchor(call_key, RelativePoint.bottom),
+                Math(LARGE).font(size=pt(18)),
+                key=key,
+                placement=Beside("below", gap=pt(14), alternatives=()),
+            )
+        )
+        inward = 1 if side == RelativePoint.left else -1
+        for direction, offset in (("invoke", 10), ("return", -10)):
+            links.append(
                 Connector(
-                    Anchor(key, RelativePoint.bottom),
-                    Anchor("circuit", side),
-                    key=f"invoke-{key}",
+                    Anchor(key, RelativePoint.bottom, offset_x=pt(inward * offset)),
+                    Anchor("circuit", side, offset_y=pt(-offset)),
+                    key=f"{direction}-{key}",
+                    start_marker="arrow" if direction == "return" else "none",
+                    end_marker="arrow" if direction == "invoke" else "none",
                     route="orthogonal",
                     gap=pt(5),
-                    stroke=Stroke(TEAL, pt(2)),
-                ),
-            ]
-        )
-    return _dataflow(
-        code(EXPRESSION, 23),
-        pipeline,
-        at(reveal(circuit, shared), 547, 334),
-        links=links,
-    )
+                    stroke=Stroke(TEAL, pt(2.6)),
+                )
+            )
+    return _dataflow(code(EXPRESSION, 26), _program(step), links)
 
 
 class Skeleton(StepEnum):
@@ -343,36 +440,43 @@ class Skeleton(StepEnum):
     DOT = auto()
 
 
+def _sized_matvec(name, dimensions, fill, *, outlined=True, width=158):
+    color = ink_on(fill)
+    content = column(
+        symbol(name, 18, color),
+        Math(dimensions).font(size=pt(15)).foreground_style(color),
+        align="center",
+        gap=0,
+    )
+    return node_frame(content, width, 50, fill, outlined=outlined)
+
+
 def skeleton(step: Skeleton):
     def typed(name, dimensions):
         return column(
             node(name, 102, MIST, 36),
-            Math(dimensions).font(size=pt(14)),
+            Math(dimensions).font(size=pt(16)),
             align="center",
             gap=2,
         )
 
-    original = Graph(
-        {
-            "conv": node("Conv", 110, BLUE),
-            "w": typed("cWgt", LARGE),
-            "in": typed("In", INPUT),
-        },
-        [edge("conv", "w", gap=2), edge("conv", "in", gap=2)],
-        layout=TreeLayout(node_spacing=pt(18), layer_spacing=pt(58)),
-    )
     nodes = {
+        "original": node("Conv", 112, BLUE),
+        "weights": typed("cWgt", LARGE),
+        "input": typed("In", INPUT),
         "conv": node("ConvSk", 112, BLUE),
         "w": typed("cWgt", LARGE),
         "in": typed("In", INPUT),
         "ab": node("A, b →", 109, ROSE),
-        "mv": node("MatVecSk", 125, TEAL),
+        "mv": _sized_matvec("MatVecSk", LARGE, TEAL, outlined=False),
         "a": typed("A", LARGE),
         "b": typed("b", r"64 \times T"),
         "cd": node("c, d →", 105, ROSE),
         "dot": node("Dot", 105, INK),
     }
     links = [
+        ("original", "weights"),
+        ("original", "input"),
         ("conv", "w"),
         ("conv", "in"),
         ("conv", "ab"),
@@ -382,13 +486,22 @@ def skeleton(step: Skeleton):
         ("mv", "cd"),
         ("cd", "dot"),
     ]
+    # Lay both trees out together. The arrow between their roots is
+    # visible before the first click, as in the original presentation.
     expanded = Graph(
         nodes,
         [edge(a, b, gap=2) for a, b in links],
-        layout=TreeLayout(
-            node_spacing=pt(20),
-            layer_spacing=pt(25),
-        ),
+        layout=TreeLayout(node_spacing=pt(26), layer_spacing=pt(27)),
+        annotations=[
+            Connector(
+                Anchor("original", RelativePoint.right),
+                Anchor("conv", RelativePoint.left),
+                stroke=Stroke(RED, pt(3)),
+                gap=pt(25),
+                visible=True,
+                key="abstract",
+            )
+        ],
     )
     skeletons = GraphEvolution.revealing(
         expanded,
@@ -399,63 +512,70 @@ def skeleton(step: Skeleton):
             Skeleton.DOT: GraphElements(nodes=["dot"]),
         },
     )
-    return row(
-        original.frame(width=pt(277), height=pt(160)),
-        text("→", 42, RED),
-        skeletons.at(step).frame(width=pt(520), height=pt(380)),
-        gap=10,
-    )
+    return skeletons.at(step)
 
 
 class Extraction(StepEnum):
-    ORIGINAL = ("Original expression", "Two operators")
-    SKELETON = ("Skeleton IR", Text.compose("Expose ", identifier("MatVec")))
-    CLASSES = ("E-graph construction", "Build the e-classes")
-    SATURATE = ("Saturation", "Apply the padding rule")
+    ORIGINAL = ("Original expression", "")
+    SKELETON = ("Skeleton IR", "")
+    CLASSES = ("E-graph construction", "")
+    SATURATE = ("Saturation", Text.compose(identifier("MatVec"), " padding rule"))
     EXTRACT = ("Extraction", Text.compose("Share one ", identifier("MatVec")))
 
 
 def extraction(step: Extraction):
     def item(value, width, fill=MIST):
-        return enode(value, width, fill, height=32, size=17)
+        return enode(value, width, fill, height=32, size=18)
 
     def single(value, width, fill=MIST):
         return eclass(
             {"op": item(value, width, fill)}, outlined=step >= Extraction.CLASSES
         )
 
+    extracted = step is Extraction.EXTRACT
+    # MatVecSk takes a matrix, a vector and a dot product implementation.
+    parameters = ("matrix", "vector", "dot-impl")
     nodes = {
         "top": eclass(
             {
-                "matvec": item(
+                "matvec": _sized_matvec(
                     "MatVecSk" if step >= Extraction.SKELETON else "MatVec",
-                    140,
-                    MIST if step >= Extraction.EXTRACT else MINT,
+                    SMALL,
+                    MIST if extracted else BLUE,
                 ),
-                "pad": item("Padded MatVecSk", 165, MINT),
+                "pad": _sized_matvec(
+                    "Padded MatVecSk", LARGE, RED if extracted else ROSE, width=185
+                ),
             },
             outlined=step >= Extraction.CLASSES,
         ),
-        "flatten": single("Flatten", 115),
+        "flatten": single("Flatten", 115, BLUE),
         "f": single("fWgt", 85),
         "function": single("a, b →", 90, ROSE),
         "body": single("…", 45),
-        "conv": single("ConvSk" if step >= Extraction.SKELETON else "Conv", 115, MINT),
+        "conv": single("ConvSk" if step >= Extraction.SKELETON else "Conv", 115, BLUE),
         "in": single("In", 72),
         "c": single("cWgt", 86),
         "ab": single("A, b →", 100, ROSE),
-        "mv": single("MatVecSk", 128, MINT),
+        "mv": eclass(
+            {"op": _sized_matvec("MatVecSk", LARGE, TEAL)},
+            outlined=step >= Extraction.CLASSES,
+        ),
+        **{key: eclass({"op": symbol("…", 18)}, outlined=False) for key in parameters},
     }
     links = [
         operand("top", "matvec", "flatten", aligned=True).tag("original-route"),
-        operand("top", "matvec", "f").tag("original-route"),
+        operand("top", "matvec", "f", departure=Side("bottom", at=0.7)).tag(
+            "original-route"
+        ),
         operand("flatten", "op", "conv", aligned=True).tag("original-route"),
         operand("top", "matvec", "function"),
         operand("function", "op", "body", aligned=True),
         operand("conv", "op", "in"),
         operand("conv", "op", "c", aligned=True).tag("original-route"),
         operand("conv", "op", "ab"),
-        operand("ab", "op", "mv", aligned=True),
+        operand("ab", "op", "mv", aligned=True, selected=extracted),
+        *(operand("mv", "op", key) for key in parameters),
         operand("top", "pad", "f", key="pad-to-f"),
         Edge(
             Port("top", "pad", side="top"),
@@ -469,7 +589,7 @@ def extraction(step: Extraction):
             Port("ab", side="right"),
             key="shared-matvec",
             route=OuterChannel("share", "right", clearance=pt(23)),
-            stroke=Stroke(RED, pt(3)),
+            stroke=Stroke(RED, pt(3)) if extracted else Stroke(GRAY, pt(1.85)),
         ).tag("operand"),
     ]
     graph = Graph(
@@ -477,10 +597,11 @@ def extraction(step: Extraction):
         links,
         layout=LayeredLayout(
             node_spacing=pt(35),
-            layer_spacing=pt(41),
+            layer_spacing=pt(19),
             constraints=[
                 Align(Port("top", "matvec", side="bottom"), "flatten", "conv", "c"),
-                Align("ab", "mv"),
+                Align("ab", "mv", "vector"),
+                DistributeX(*parameters, gap=pt(56)),
                 LayerOrder("flatten", "function", "f"),
                 LayerOrder("in", "c", "ab"),
                 Align("function", "body"),
@@ -492,21 +613,25 @@ def extraction(step: Extraction):
         graph,
         {
             Extraction.ORIGINAL: GraphElements(),
-            Extraction.SKELETON: GraphElements(nodes=["ab", "mv", "function", "body"]),
+            Extraction.SKELETON: GraphElements(
+                nodes=["ab", "mv", "function", "body", *parameters]
+            ),
             Extraction.SATURATE: GraphElements(members=[("top", "pad")]),
-            Extraction.EXTRACT: GraphElements(edges=["shared-matvec"]),
         },
     )
     title, detail = step.value
     return row(
         step.latest(stages.versions).key("extraction-graph"),
         column(
-            label(title),
-            text(detail, 23, INK, True),
+            text(title, 24, INK, True),
             tensor("In", INPUT, "input-size"),
             tensor("cWgt", LARGE, "conv-size"),
             tensor("fWgt", SMALL, "fc-size"),
-            gap=18,
-        ).frame(width=pt(230), alignment=RelativePoint.left),
+            reveal(padding_example(), step >= Extraction.SATURATE),
+            reveal(text(detail or " ", 22, RED, True), bool(detail)).frame(
+                width=pt(265), height=pt(37), alignment=RelativePoint.left
+            ),
+            gap=17,
+        ).frame(width=pt(265), alignment=RelativePoint.left),
         gap=48,
     )

@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from enum import auto
+from itertools import groupby
 
 from deckkit.animation import StepEnum
 from deckkit.annotations import Anchor, Annotated, Label
-from deckkit.canvas import Stroke
+from deckkit.canvas import CanvasScene, Line, Stroke
 from deckkit.charts import (
     Axis,
     BandScaleSpec,
@@ -26,16 +27,31 @@ from deckkit.charts import (
     SeriesKeys,
     value,
 )
-from deckkit.geometry import RelativePoint
+from deckkit.geometry import Point, RelativePoint
 from deckkit.themes import (
     ChartAxisTitleTextStyle,
     ChartDataLabelTextStyle,
+    ChartLegendTextStyle,
     ChartTickTextStyle,
     Color,
 )
 from deckkit.units import pt
+from deckkit.views import Canvas, Rectangle
 
-from .style import BLUE, GRAY, INK, RED, TEAL, text
+from .style import (
+    BLUE,
+    GRAY,
+    INK,
+    PAPER,
+    RED,
+    TEAL,
+    block,
+    box,
+    column,
+    reveal,
+    row,
+    text,
+)
 
 # The two slides measure different things. The geometric means are as printed.
 RUNTIME = (
@@ -90,7 +106,7 @@ RELATIVE_TIME = {
     "80mm": (3.6, 31, 30, 4.1, 1.6),
 }
 GOLD = Color("#A55A03")
-VIOLET = Color("#7353AF")
+SLATE = Color("#79899C")
 
 
 class Throughput(StepEnum):
@@ -102,14 +118,24 @@ class Throughput(StepEnum):
 
 
 def throughput(step: Throughput, *, data=GOPS, maximum=800):
-    return grouped_chart(
+    chart = _grouped_chart(
         data,
-        (("Baseline", GRAY), ("SkeleShare", TEAL)),
+        (("Baseline", SLATE), ("SkeleShare", TEAL)),
         step.value,
-        Axis(title="Throughput (GOPS)"),
+        Axis(title="Throughput (GOPS)", line=None, tick_mark=None),
         LinearScaleSpec(domain=(0, maximum)),
         padding=0.6 if len(data) == 2 else 0.32,
+        legend=Legend(position="top", title=""),
     )
+    return (
+        chart.frame(width=pt(860), height=pt(396))
+        .font(for_role=ChartLegendTextStyle, size=pt(22))
+        .font(for_role=ChartTickTextStyle, size=pt(20))
+        .font(for_role=ChartAxisTitleTextStyle, size=pt(20))
+    )
+
+
+TIME_CAPTION = "Baseline   egg = 1×    ·    Lower is faster"
 
 
 class RelativeTime(StepEnum):
@@ -121,36 +147,67 @@ class RelativeTime(StepEnum):
     PARALLEL = 5
 
 
-def relative_time(step: RelativeTime | None = None):
+def relative_time(step: RelativeTime = RelativeTime.PARALLEL):
     series = (
         ("egglog", GRAY),
-        ("slotted", GOLD),
-        ("hegg", VIOLET),
-        ("Foresight, sequential", BLUE),
-        ("Foresight, parallel", RED),
+        ("slotted", SLATE),
+        ("hegg", Color("#ACBACB")),
+        ("Foresight, sequential", Color("#629ED9")),
+        ("Foresight, parallel", BLUE),
     )
-    return grouped_chart(
-        RELATIVE_TIME,
-        series,
-        len(series) if step is None else step.value,
-        Axis(
-            title="Saturation time relative to egg",
-            formatter=lambda t: f"{t:g}×",
-            tick_count=7,
+    plot = (
+        _grouped_chart(
+            RELATIVE_TIME,
+            series,
+            step.value,
+            Axis(
+                title="Saturation time relative to egg",
+                line=None,
+                tick_mark=None,
+                formatter=lambda t: f"{t:g}×",
+                tick_count=7,
+            ),
+            LogScaleSpec(domain=(1, 64), base=2),
+            baseline=1,
+            padding=0.15,
+            label=lambda r: f"{r[2]:g}",
+        )
+        .font(for_role=ChartTickTextStyle, size=pt(18))
+        .font(for_role=ChartDataLabelTextStyle, size=pt(18))
+    )
+    # The engine comparison introduces each Foresight mode with its bars.
+    # Reserve every entry so neither the key nor the plot moves on a click.
+    legend_count = max(step.value, RelativeTime.ENGINES.value)
+    legend = row(
+        *(
+            reveal(
+                row(box(12, 12, color), text(name, 18, INK, True), gap=8),
+                i < legend_count,
+            )
+            for i, (name, color) in enumerate(series)
         ),
-        LogScaleSpec(domain=(1, 64), base=2),
-        baseline=1,
-        padding=0.15,
+        gap=20,
+    )
+    return column(
+        legend, plot.frame(width=pt(860), height=pt(352)), gap=10, align="center"
     )
 
 
-def grouped_chart(data, series, visible, axis, scale, *, padding, baseline=0):
+def _measurements(data, names):
+    """Each kernel has a slot for every series, including absent measurements."""
+    rows = []
+    for kernel, amounts in data.items():
+        if len(amounts) != len(names):
+            raise ValueError(f"Expected {len(names)} measurements for {kernel}")
+        rows.extend((kernel, name, amount) for name, amount in zip(names, amounts))
+    return rows
+
+
+def _grouped_chart(
+    data, series, visible, axis, scale, *, padding, baseline=0, legend=None, label=None
+):
     names, colors = zip(*series)
-    rows = [
-        (kernel, name, amount)
-        for kernel, values in data.items()
-        for name, amount in zip(names, values)
-    ]
+    rows = _measurements(data, names)
     return Chart(
         BarMark(
             rows,
@@ -160,18 +217,36 @@ def grouped_chart(data, series, visible, axis, scale, *, padding, baseline=0):
             position="grouped",
             group_domain=names,
             baseline=baseline,
-            label=(lambda r: f"{r[2]:g}") if baseline else None,
+            label=label,
             key=lambda r: r[0],
             visible=lambda r: r[1] in names[:visible],
         ),
         label_policy="automatic",
-        x_axis=Axis(grid=False),
+        x_axis=Axis(grid=False, tick_mark=None),
         y_axis=axis,
         x_scale=BandScaleSpec(padding_inner=padding, padding_outer=padding / 2),
         y_scale=scale,
         color_scale=OrdinalScaleSpec(colors, domain=names),
-        legend=Legend(position="top", title=""),
-    ).frame(width=pt(850), height=pt(382))
+        legend=legend,
+    )
+
+
+_KERNEL_AXIS = Axis(
+    grid=False,
+    label_rotation=-45,
+    label_policy="all",
+    line=None,
+    tick_mark=None,
+)
+
+
+def _geomean_band(*, visible=True):
+    return RegionMark(
+        PlotRegion(x=("geomean", "geomean")),
+        fill=INK,
+        fill_opacity=0.09 if visible else 0,
+        include_in_domain=False,
+    )
 
 
 def solution_speedups():
@@ -199,14 +274,11 @@ def solution_speedups():
         "vsum": (0.97, 3.6, 0.95),
         "geomean": (1.26, 0.15, 1.35),
     }
-    rows = [
-        (kernel, name, amount)
-        for kernel, values in results.items()
-        for name, amount in zip(series, values)
-    ]
+    rows = _measurements(results, series)
     return (
         Chart(
-            RuleMark(y=1, stroke=Stroke(INK, pt(1)), key="parity"),
+            _geomean_band(),
+            RuleMark(y=1, stroke=Stroke(GRAY, pt(0.7)), key="parity"),
             BarMark(
                 rows,
                 x=value("Kernel", lambda r: r[0]),
@@ -226,122 +298,169 @@ def solution_speedups():
             label_policy="automatic",
             legend=Legend(position="top", title=""),
             color_scale=OrdinalScaleSpec(tuple(series.values()), domain=tuple(series)),
-            x_scale=BandScaleSpec(padding_inner=0.15, padding_outer=0.14),
-            x_axis=Axis(grid=False, label_rotation=-42, label_policy="all"),
+            plot_insets=ChartInsets(left=pt(2), right=pt(2)),
+            x_scale=BandScaleSpec(padding_inner=0.055, padding_outer=0.045),
+            x_axis=_KERNEL_AXIS,
             y_scale=LogScaleSpec(domain=(lower, upper)),
             y_axis=Axis(
                 ticks=tuple(10 ** (i / 10) for i in range(-2, 3)),
-                title="Speedup",
+                line=None,
+                tick_mark=None,
                 formatter=lambda t: f"{t:.2f}×" if t != 1 else "1×",
             ),
         )
-        .font(for_role=ChartDataLabelTextStyle, size=pt(13))
+        .font(for_role=ChartDataLabelTextStyle, size=pt(14))
         .frame(width=pt(860), height=pt(363))
     )
 
 
-class Runtime(StepEnum):
+SATURATION_CAPTION = "Foresight vs. LIAR   ·   BLAS kernels"
+
+
+class Speedups(StepEnum):
     AXES = auto()
     KERNELS = auto()
     GEOMEAN = auto()
 
 
-def runtime(step: Runtime):
-    def color(row):
-        name, ratio = row
-        return INK if name == "geomean" else TEAL if ratio > 1 else RED
-
-    return Chart(
-        BarMark(
-            RUNTIME,
-            x=value("Kernel", lambda r: r[0]),
-            y=value("Speedup", lambda r: r[1]),
-            baseline=1,
-            fill=color,
-            label=DataLabel(text=lambda r: f"{r[1]:.2f}", color="series"),
-            key=lambda r: r[0],
-            visible=lambda r: (
-                step >= (Runtime.GEOMEAN if r[0] == "geomean" else Runtime.KERNELS)
-            ),
-        ),
-        RuleMark(y=1, stroke=Stroke(INK, pt(2)), key="parity"),
-        label_policy="automatic",
-        x_axis=Axis(grid=False, label_rotation=-42, label_policy="all"),
-        x_scale=BandScaleSpec(padding_inner=0.36, padding_outer=0.22),
-        y_axis=Axis(
-            title="Speedup",
-            ticks=(0.01, 0.1, 1, 10, 100),
-            formatter=lambda t: f"{t:g}×",
-        ),
-        y_scale=LogScaleSpec(domain=(0.01, 100)),
-    ).frame(width=pt(850), height=pt(382))
+def runtime(step: Speedups):
+    return _speedups(RUNTIME, step, show_losses=True)
 
 
-class Saturation(StepEnum):
-    FIRST = auto()
-    KERNELS = auto()
-    GEOMEAN = auto()
+def saturation(step: Speedups = Speedups.GEOMEAN):
+    return _speedups(SATURATION, step, show_losses=False)
 
 
-def saturation(step: Saturation | None = None):
-    # Start with one kernel, reveal the rest, then add the geometric mean.
+def _speedups(data, step, *, show_losses):
+    """Reserve the geometric mean from the start and emphasize it on the last click."""
+
     def visible(row):
-        if step is None:
-            return True
-        if row[0] == "geomean":
-            return step >= Saturation.GEOMEAN
-        return step >= Saturation.KERNELS or row == SATURATION[0]
+        return step >= (Speedups.GEOMEAN if row[0] == "geomean" else Speedups.KERNELS)
 
-    return Chart(
-        BarMark(
-            SATURATION,
-            visible=visible,
-            x=value("Kernel", lambda r: r[0]),
-            y=value("Speedup", lambda r: r[1]),
-            baseline=1,
-            fill=lambda r: RED if r[0] == "geomean" else BLUE,
-            label=DataLabel(suffix="×"),
-            key=lambda r: r[0],
+    ticks = (0.01, 0.1, 1, 10, 100) if show_losses else (1, 10, 100)
+
+    def fill(row):
+        if row[0] == "geomean":
+            return INK
+        return BLUE if row[1] >= 1 else RED
+
+    def label(row):
+        if row[0] == "geomean":
+            return None
+        return f"{row[1]:.2f}" if show_losses else f"{row[1]:g}"
+
+    series = SeriesKeys("Speedup")
+    plot = (
+        Chart(
+            _geomean_band(visible=step >= Speedups.GEOMEAN),
+            RuleMark(
+                y=1, stroke=Stroke(INK, pt(2.6 if show_losses else 1)), key="parity"
+            ),
+            BarMark(
+                data,
+                x=value("Kernel", lambda r: r[0]),
+                y=value("Speedup", lambda r: r[1]),
+                series=series.name,
+                visible=visible,
+                baseline=1,
+                fill=fill,
+                # Near parity the run time bars are too short for inside labels.
+                label=DataLabel(
+                    text=label,
+                    color="series" if show_losses else PAPER,
+                    position="outside" if show_losses else "inside",
+                ),
+                key=lambda r: r[0],
+            ),
+            label_policy="automatic",
+            plot_insets=ChartInsets(left=pt(2), top=pt(2), bottom=pt(2)),
+            x_axis=_KERNEL_AXIS,
+            x_scale=BandScaleSpec(padding_inner=0.33, padding_outer=0.28),
+            y_scale=LogScaleSpec(domain=(ticks[0], ticks[-1] if show_losses else 128)),
+            y_axis=Axis(
+                ticks=ticks,
+                formatter=lambda t: f"{t:g}×",
+                line=None,
+                tick_mark=None,
+            ),
+        )
+        .font(for_role=ChartDataLabelTextStyle, size=pt(20))
+        .font(for_role=ChartTickTextStyle, size=pt(18))
+        .frame(width=pt(860), height=pt(396))
+        .key("speedups")
+    )
+    return Annotated(
+        plot,
+        Label(
+            Anchor.descendant(
+                "speedups", series.datum("geomean"), RelativePoint.top, offset_y=pt(-5)
+            ),
+            block(f"{dict(data)['geomean']:g}×", 84, 44, INK, 27),
+            key="geometric-mean",
+            alignment=RelativePoint.bottom,
         ),
-        label_policy="automatic",
-        x_axis=Axis(grid=False, label_rotation=-42, label_policy="all"),
-        x_scale=BandScaleSpec(padding_inner=0.38, padding_outer=0.19),
-        y_scale=LogScaleSpec(domain=(1, 100)),
-        y_axis=Axis(
-            title="Saturation speedup",
-            ticks=(1, 10, 100),
-            formatter=lambda t: f"{t:g}×",
-        ),
-    ).frame(width=pt(850), height=pt(382))
+    )
 
 
 # Read from the plotted markers in Figures 8 and 10, rounded for display.
+_DASH = (pt(8), pt(4))
+
+
+# Pair related measurements by color. Use dashes for the second of each pair.
 SCALING = (
-    ("Total saturation", INK, (1, 1.34, 1.57, 1.53, 1.55, 1.69, 1.63, 1.63)),
-    ("E-node insertions", GOLD, (1, 1.2, 1.48, 1.42, 1.37, 1.55, 1.41, 1.41)),
-    ("E-class unions", TEAL, (1, 1.03, 1.03, 1.05, 0.95, 1.06, 0.99, 0.98)),
-    ("E-node metadata", RED, (1, 1.73, 2.19, 2.38, 2.98, 2.90, 3.81, 3.70)),
-    ("Metadata unions", VIOLET, (1, 1.63, 1.81, 1.56, 1.66, 1.66, 1.71, 1.78)),
-    ("E-matching", BLUE, (1, 1.56, 2.25, 2.30, 2.88, 3.00, 2.95, 3.05)),
+    (
+        "Total saturation",
+        Stroke(INK, pt(3.6)),
+        (1, 1.34, 1.57, 1.53, 1.55, 1.69, 1.63, 1.63),
+    ),
+    (
+        "E-node insertions",
+        Stroke(TEAL, pt(2.4)),
+        (1, 1.2, 1.48, 1.42, 1.37, 1.55, 1.41, 1.41),
+    ),
+    (
+        "E-class unions",
+        Stroke(TEAL, pt(2.4), dash=_DASH),
+        (1, 1.03, 1.03, 1.05, 0.95, 1.06, 0.99, 0.98),
+    ),
+    (
+        "E-node metadata",
+        Stroke(RED, pt(2.4)),
+        (1, 1.73, 2.19, 2.38, 2.98, 2.90, 3.81, 3.70),
+    ),
+    (
+        "Metadata unions",
+        Stroke(RED, pt(2.4), dash=_DASH),
+        (1, 1.63, 1.81, 1.56, 1.66, 1.66, 1.71, 1.78),
+    ),
+    (
+        "E-matching",
+        Stroke(BLUE, pt(2.4)),
+        (1, 1.56, 2.25, 2.30, 2.88, 3.00, 2.95, 3.05),
+    ),
     (
         "Command generation",
-        Color("#BA437F"),
+        Stroke(BLUE, pt(2.4), dash=_DASH),
         (1, 1.46, 2.04, 2.47, 2.35, 3.04, 2.86, 2.73),
     ),
 )
 INCREMENTAL = (
-    ("Isolated", BLUE, (85, 185, 220, 260, 300, 315, 390, 365, 640, 725)),
-    ("Incremental", RED, (10, 20, 30, 45, 50, 65, 70, 85, 105, 115)),
+    (
+        "Isolated",
+        Stroke(BLUE, pt(2.4)),
+        (85, 185, 220, 260, 300, 315, 390, 365, 640, 725),
+    ),
+    ("Incremental", Stroke(RED, pt(3.6)), (10, 20, 30, 45, 50, 65, 70, 85, 105, 115)),
 )
 
 
 class Scaling(StepEnum):
-    TOTAL = auto()
+    AXES = auto()
     COMPONENTS = auto()
 
 
-def scaling(step: Scaling | None = None, *, direct_labels=False):
-    return trends(
+def scaling(step: Scaling = Scaling.COMPONENTS):
+    plot = trends(
         SCALING,
         "Threads",
         "Speedup",
@@ -350,8 +469,31 @@ def scaling(step: Scaling | None = None, *, direct_labels=False):
         axis=Axis(
             title="Speedup (log scale)", ticks=(1, 2, 4), formatter=lambda t: f"{t:g}×"
         ),
-        show_all=step is None or step >= Scaling.COMPONENTS,
-        direct_labels=direct_labels,
+        show=step >= Scaling.COMPONENTS,
+    )
+    if step is Scaling.COMPONENTS:
+        return plot
+
+    def entry(name, stroke):
+        sample = CanvasScene(Line(Point(pt(0), pt(4)), Point(pt(36), pt(4)), stroke))
+        return row(
+            Canvas(lambda context, size: sample).frame(width=pt(36), height=pt(8)),
+            text(name, 18, stroke.style, True),
+            gap=10,
+        )
+
+    # Introduce the components in the same margin as the eventual direct labels.
+    groups = [
+        column(*(entry(name, stroke) for name, stroke, _ in group), gap=8)
+        for _, group in groupby(SCALING, key=lambda component: component[1].style)
+    ]
+    key = column(*groups, gap=24)
+    return plot.overlay(
+        key.padding(pt(12))
+        .background(Rectangle(fill=PAPER))
+        .offset(y=pt(-28))
+        .key("component-key"),
+        alignment=RelativePoint.right,
     )
 
 
@@ -363,7 +505,6 @@ def incremental_time():
         stride=100,
         scale=LinearScaleSpec(domain=(0, 800)),
         axis=Axis(title="Saturation time (ms)"),
-        direct_labels=True,
     )
 
 
@@ -375,10 +516,10 @@ def trends(
     stride,
     scale,
     axis,
-    show_all=True,
-    direct_labels=False,
+    show=True,
 ):
-    names, colors, _ = zip(*series)
+    strokes = {name: stroke for name, stroke, _ in series}
+    colors = tuple(stroke.style for stroke in strokes.values())
     rows = [
         (name, i * stride, amount)
         for name, _, values in series
@@ -388,8 +529,8 @@ def trends(
     y = value(y_title, lambda r: r[2])
     group = value("Series", lambda r: r[0])
 
-    def visible(r):
-        return show_all or r[0] == names[0]
+    def visible(_):
+        return show
 
     return (
         Chart(
@@ -398,11 +539,11 @@ def trends(
                 x=x,
                 y=y,
                 color=group,
-                stroke=lambda r: Stroke(width=pt(3.5 if r[0] == names[0] else 2)),
+                stroke=lambda r: strokes[r[0]],
                 visible=visible,
                 point_radius=pt(4),
                 key=lambda r: r[1],
-                label=direct_labels,
+                label=True,
             ),
             PointMark(rows, x=x, y=y, color=group, radius=pt(3.6), visible=visible),
             label_policy="automatic",
@@ -414,127 +555,10 @@ def trends(
             y_axis=axis,
             y_scale=scale,
             x_scale=LinearScaleSpec(domain=(stride, len(series[0][2]) * stride)),
-            color_scale=OrdinalScaleSpec(colors, domain=names),
-            legend=None if direct_labels else Legend(position="bottom", title=""),
-        )
-        .frame(width=pt(850), height=pt(382))
-        .grouped(f"{y_title} by {x_title}")
-    )
-
-
-def compute_history():
-    # Approximate year and training compute in petaflop/s-days of labelled systems only.
-    systems = (
-        ("Perceptron", 1959, 1e-14),
-        ("NETtalk", 1987, 1e-9),
-        ("ALVINN", 1988, 6e-10),
-        ("TD-Gammon v2.1", 1994, 2.3e-7),
-        ("RNN for speech", 1994, 3e-9),
-        ("LeNet-5", 1998, 6.3e-8),
-        ("Deep belief nets", 2006, 2.5e-5),
-        ("BiLSTM for speech", 2005, 2.8e-7),
-        ("AlexNet", 2012, 0.0063),
-        ("DQN", 2014, 3e-5),
-        ("VGG", 2014, 0.12),
-        ("ResNets", 2015, 0.21),
-        ("TI7 Dota 1v1", 2017, 8),
-        ("Neural translation", 2017, 32),
-        ("AlphaGo Zero", 2017, 2000),
-    )
-    # Separate the two labels that would otherwise sit beside the same point.
-    offsets = {"RNN for speech": (10, 7), "LeNet-5": (10, 0)}
-    plot = (
-        Chart(
-            RegionMark(PlotRegion(x=(2012, 2021)), fill=RED, fill_opacity=0.055),
-            *(
-                LineMark(
-                    [
-                        (start, initial),
-                        (end, initial * 2 ** ((end - start) * 12 / months)),
-                    ],
-                    x=value("Year", lambda r: r[0]),
-                    y=value("Compute", lambda r: r[1]),
-                    stroke=Stroke(color, pt(1.5), dash=(pt(5), pt(5))),
-                    point_radius=pt(0),
-                    series=key,
-                )
-                for key, start, end, initial, months, color in (
-                    ("Earlier trend", 1959, 2012, 2e-13, 24, BLUE),
-                    ("Recent trend", 2012, 2018, 1e-3, 3.4, RED),
-                )
-            ),
-            PointMark(
-                systems,
-                x=value("Year", lambda r: r[1]),
-                y=value("Compute", lambda r: r[2]),
-                label=lambda r: None if r[0] in offsets else r[0],
-                key=lambda r: r[0],
-                radius=pt(5),
-                fill=lambda r: RED if r[1] >= 2012 else BLUE,
-            ),
-            label_policy="automatic",
-            x_axis=Axis(tick_count=7),
-            y_axis=Axis(
-                title="Training compute (petaflop/s-days)",
-                formatter=lambda t: f"{t:.0e}" if t != 1 else "1",
-                ticks=tuple(10**i for i in range(-14, 5, 2)),
-            ),
-            x_scale=LinearScaleSpec(domain=(1955, 2021)),
-            y_scale=LogScaleSpec(domain=(1e-15, 1e5)),
+            color_scale=OrdinalScaleSpec(colors, domain=tuple(strokes)),
             legend=None,
         )
-        .frame(width=pt(850), height=pt(380))
-        .key("systems")
-    )
-    return Annotated(
-        plot,
-        *(
-            Label(
-                Anchor.descendant(
-                    "systems",
-                    SeriesKeys("Compute").datum(name),
-                    offset_x=pt(dx),
-                    offset_y=pt(dy),
-                ),
-                text(name, 15, BLUE, True),
-                alignment=RelativePoint.top_left,
-            )
-            for name, (dx, dy) in offsets.items()
-        ),
-    )
-
-
-# Schematic charts use relative heights along a logarithmic axis. The
-# original slides do not give numerical values for the individual samples.
-def trend_stroke(color):
-    return Stroke(color, pt(5), line_join="round", line_cap="round")
-
-
-def trend(name, points, color, *, visible=True, segment=None):
-    return LineMark(
-        points,
-        x=value("Time", lambda p: p[0]),
-        y=value("Relative height", lambda p: p[1]),
-        point_radius=pt(0),
-        series=name,
-        key=lambda p: p[0],
-        stroke=trend_stroke(color),
-        visible=lambda p: visible,
-        segment=segment,
-    )
-
-
-def schematic(*marks, years, title):
-    axis = Stroke(GRAY, pt(2))
-    return (
-        Chart(
-            *marks,
-            plot_insets=ChartInsets(pt(12), pt(46), pt(10), pt(52)),
-            x_scale=LinearScaleSpec(domain=years),
-            y_scale=LinearScaleSpec(domain=(0, 1)),
-            x_axis=Axis(title=title, ticks=(), tick_mark=None, grid=False, line=axis),
-            y_axis=Axis(ticks=(), line=axis),
-        )
-        .font(for_role=ChartTickTextStyle, size=pt(17))
-        .font(for_role=ChartAxisTitleTextStyle, size=pt(17), weight="bold")
+        .font(for_role=ChartDataLabelTextStyle, size=pt(18))
+        .frame(width=pt(850), height=pt(382))
+        .grouped(f"{y_title} by {x_title}")
     )
